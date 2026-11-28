@@ -316,7 +316,7 @@ export function CardEditor({
           {tab === "details" && <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_15rem]">
           <Panel title="">
             <Clearable><input value={m.title} onChange={(e) => set({ title: e.target.value })} placeholder="Title" aria-label="Title" className="field text-[14px] font-medium" /></Clearable>
-            <div className="mt-2"><RichBodyEditor key={m.id} value={m.body} onChange={(body) => set({ body })} placeholder={kind === "worksheet" ? "The worksheet students fill in: headings, prompts, a table with empty cells…" : "What students should read, watch or do"} /></div>
+            <div className="mt-2"><RichBodyEditor key={m.id} tall value={m.body} onChange={(body) => set({ body })} placeholder={kind === "worksheet" ? "The worksheet students fill in: headings, prompts, a table with empty cells…" : "What students should read, watch or do"} /></div>
             <MathPreview text={m.body} />
             <div className="mt-3">
           {attachments.length > 0 && <div className="mb-1.5 px-0.5 text-[11.5px] font-medium uppercase tracking-[0.06em] text-ink-3">Attachments</div>}
@@ -376,11 +376,7 @@ export function CardEditor({
             </div>
           </Panel>
           {/* The card itself beside what's on it, as students see it in their hand; its look can be changed here. */}
-          <div className="md:sticky md:top-0">
-            <Panel title="">
-              <div className="py-1"><TiltPreview m={m} onLook={(look) => set({ look })} /></div>
-            </Panel>
-          </div>
+          <div className="py-2 md:sticky md:top-0"><TiltPreview m={m} onLook={(look) => set({ look })} /></div>
           </div>}
 
           {tab === "answers" && (kind === "content" ? (

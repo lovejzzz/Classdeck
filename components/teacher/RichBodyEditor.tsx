@@ -199,10 +199,12 @@ export type CollabSetup = {
   readOnly?: boolean;
 };
 
-export function RichBodyEditor({ value = "", onChange, placeholder, collab, compact = false, label = "Body", onSubmit }: {
+export function RichBodyEditor({ value = "", onChange, placeholder, collab, compact = false, tall = false, label = "Body", onSubmit }: {
   value?: string; onChange?: (md: string) => void; placeholder?: string; collab?: CollabSetup;
   /** A smaller box (a post or a reply). */
   compact?: boolean;
+  /** A tall box (a card's text in its editor window): room to write without the box growing line by line. */
+  tall?: boolean;
   label?: string;
   /** ⌘/Ctrl + Enter. */
   onSubmit?: () => void;
@@ -248,7 +250,7 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
     contentType: "markdown",
     immediatelyRender: false,
     editorProps: {
-      attributes: { "aria-label": label, class: `rich-editor-content ${compact ? "min-h-[3.25rem]" : "min-h-[7.5rem]"} px-3 py-2.5 outline-none` },
+      attributes: { "aria-label": label, class: `rich-editor-content ${compact ? "min-h-[3.25rem]" : tall ? "min-h-[max(18rem,calc(90vh-22rem))]" : "min-h-[7.5rem]"} px-3 py-2.5 outline-none` },
       handleKeyDown: (_view, e) => {
         // Choosing whom to @mention: arrows move, Enter or Tab picks, Escape closes.
         const { mq: q, people: list } = mention.current;
@@ -307,7 +309,7 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
       {editor ? <Toolbar editor={editor} /> : <div className="h-[37px] border-b border-line" aria-hidden="true" />}
       <div className="max-h-[28rem] overflow-y-auto text-[13.5px] leading-relaxed">
         <EditorContent editor={editor} />
-        {!editor && <div className={compact ? "min-h-[3.25rem]" : "min-h-[7.5rem]"} aria-hidden="true" />}
+        {!editor && <div className={compact ? "min-h-[3.25rem]" : tall ? "min-h-[max(18rem,calc(90vh-22rem))]" : "min-h-[7.5rem]"} aria-hidden="true" />}
       </div>
       {mq && hits.length > 0 && editor && createPortal(
         // On the page itself: a dialog's transform would move a fixed box inside it.
