@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CARD_SIZE, formatSize, heroOf, hostOf } from "@/lib/cards";
 import { LookPanel, LookTrigger } from "./CardLookMenu";
@@ -374,7 +374,7 @@ export function CardEditor({
       </div>
 
       {/* On Access, a press on empty space closes what's open (a step's settings, or a card opened below the road). */}
-      <div className="flex-1 overflow-y-auto bg-[#f7f7f5]"
+      <div data-editor-scroll className="flex-1 overflow-y-auto bg-[#f7f7f5]"
         onMouseDown={(e) => {
           if (tab !== "access" || !flowPicked) return;
           const t = e.target as HTMLElement;
@@ -749,7 +749,6 @@ export function CardEditor({
                     <div className="rounded-xl border border-line bg-[#fafaf9] p-2" aria-label="What's next" role="group">
                       <div className="mb-3 flex items-center gap-2 px-1">
                         <span className="flex-1 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-3">What’s next</span>
-                        {onTree && <button onClick={onTree} className="press whitespace-nowrap text-[11px] font-medium text-[#4b56a8] hover:underline">Change on the map</button>}
                       </div>
                       <div className="grid grid-cols-3 gap-x-1.5 gap-y-3.5">
                         {tiles.map((t) => {
@@ -1020,9 +1019,29 @@ function FlowArrow({ order }: { order: number }) {
 }
 
 /** An opened small card on Access, in two columns: when it's dealt (the score or answer, on which card) and what
- *  the card says, formatted, cut after a few lines. */
+ *  the card says, formatted: in full while it fits the window, faded out at the window's end when it doesn't. */
 function PeekDetails({ cond, said, on, question, body, onEdit }: { cond: string; said?: string; on: string; question?: string; body?: string; onEdit: () => void }) {
   const score = /^\d/.test(cond);
+  const box = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLDivElement>(null);
+  const [max, setMax] = useState(240);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current, inner = words.current, scroll = el?.closest<HTMLElement>("[data-editor-scroll]");
+    if (!el || !inner || !scroll) return;
+    const measure = () => {
+      const top = el.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop;
+      // Room left for the button and the paddings under it.
+      // A phone's window scrolls anyway: there, up to most of a screen.
+      const room = Math.max(240, Math.floor(scroll.clientWidth < 640 ? scroll.clientHeight - 200 : scroll.clientHeight - top - 120));
+      setMax(room);
+      setCut(inner.offsetHeight > room + 1);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(scroll); ro.observe(inner);
+    return () => ro.disconnect();
+  }, [body, question]);
   return (
     <div className="grid gap-3">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-5">
@@ -1036,9 +1055,9 @@ function PeekDetails({ cond, said, on, question, body, onEdit }: { cond: string;
           <div className="mb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-ink-3">On the card</div>
           {question && <div className="mb-1 text-[13px] font-medium leading-snug">{question}</div>}
           {body?.trim() ? (
-            <div className="relative max-h-[6.4em] overflow-hidden text-[12.5px] leading-relaxed text-ink-2" data-peek-body>
-              <RichText text={body} className="[&>*]:!my-0 space-y-1.5" />
-              <div aria-hidden className="pointer-events-none absolute inset-x-0 top-[calc(6.4em-1.5rem)] h-6 bg-gradient-to-t from-[#fafaf9] to-transparent" />
+            <div ref={box} style={{ maxHeight: max }} className="relative overflow-hidden text-[12.5px] leading-relaxed text-ink-2" data-peek-body>
+              <div ref={words}><RichText text={body} className="[&>*]:!my-0 space-y-1.5" /></div>
+              {cut && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#fafaf9] to-transparent" />}
             </div>
           ) : !question && <div className="text-[12.5px] text-ink-3">Nothing written on this card yet.</div>}
         </div>

@@ -751,7 +751,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           onNext={at >= 0 && at < order.length - 1 ? () => step(1) : undefined}
           onSaveToLibrary={() => saveToLibrary(curModule)}
           onDeleteCard={readOnly ? undefined : (id) => { const l = allLessons().find((x) => x.modules.some((y) => y.id === id)); const c = l?.modules.find((y) => y.id === id); if (l && c) void removeCard(l, c); }}
-          onTree={readOnly ? undefined : () => { showOnMap(curModule.id); if (view !== "map") closeEditor(); }}
+          onTree={readOnly ? undefined : () => { showOnMap(curModule.id); closeEditor(); }}
           onOpen={readOnly ? undefined : (id) => setEditing({ lessonId: cur.id, moduleId: id })}
           onGo={(id) => {
             const lid = allLessons().find((l) => l.modules.some((x) => x.id === id))?.id;

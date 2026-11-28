@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.43",
+    date: "2026-11-28",
+    changes: [
+      "A card opened in What’s next or Comes from shows all its words while the window has room, and fades out only when it doesn’t.",
+      "Removed Change on the map from What’s next. Branch by score on the map now closes the card window, so the map is in view.",
+    ],
+  },
+  {
     version: "0.3.42",
     date: "2026-11-28",
     changes: [
