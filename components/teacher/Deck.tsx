@@ -16,7 +16,7 @@ import { useShortcuts } from "@/lib/shortcuts";
 import { useUrlState } from "@/lib/urlState";
 import { nextNumber } from "@/lib/templates";
 import { AddWeek } from "./WeekTemplates";
-import { CardEditor } from "./CardEditor";
+import { CardEditor, type EditorView } from "./CardEditor";
 import { CourseMap } from "./CourseMap";
 import { newCard, type CardKind } from "@/lib/kinds";
 import { branchBelow, deleteCardIn, leavesOf, parentOf, SCORE, slotOf, targetsOf, topOf, wiresOf } from "@/lib/branching";
@@ -43,6 +43,9 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   // The cards opened from the editor (Edit this card, an answer's card), to go back and forward between, like a browser.
   const [navBack, setNavBack] = useState<string[]>([]);
   const [navFwd, setNavFwd] = useState<string[]>([]);
+  // How each card's window was left while it's open (tab, what was open), so Back and Forward return to it as it was.
+  const views = useRef(new Map<string, EditorView>());
+  const restoring = useRef<string | null>(null);
   // A card or lesson the map should bring into view (set when moving there from the list or the editor).
   const [mapFocus, setMapFocus] = useState<{ id: string; at: number } | null>(null);
   /** Show a card or lesson on the course map. */
@@ -434,7 +437,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   }
   function closeEditor(fromHistory = false) {
     openRef.current = false;
-    setNavBack([]); setNavFwd([]);
+    setNavBack([]); setNavFwd([]); views.current.clear();
     setEditorOpen(false);
     setTimeout(() => !openRef.current && setEditing(null), 500);
     if (!fromHistory) setCardParam(null, { back: pushedRef.current });
@@ -728,6 +731,8 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
       {cur && curModule && (
         <CardEditor
           key={curModule.id}
+          initialView={restoring.current === curModule.id ? views.current.get(curModule.id) : undefined}
+          onView={(v) => { views.current.set(curModule.id, v); restoring.current = null; }}
           lesson={cur}
           module={curModule}
           students={course.students}
@@ -762,8 +767,8 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             const titleOf = (id?: string) => (id ? all.flatMap((l) => l.modules).find((x) => x.id === id)?.title || "Untitled card" : undefined);
             const prev = navBack[navBack.length - 1], next = navFwd[navFwd.length - 1];
             return {
-              onBackCard: prev ? () => { setNavBack((b) => b.slice(0, -1)); setNavFwd((f) => [...f, curModule.id]); go(prev); } : undefined,
-              onForwardCard: next ? () => { setNavFwd((f) => f.slice(0, -1)); setNavBack((b) => [...b, curModule.id]); go(next); } : undefined,
+              onBackCard: prev ? () => { restoring.current = prev; setNavBack((b) => b.slice(0, -1)); setNavFwd((f) => [...f, curModule.id]); go(prev); } : undefined,
+              onForwardCard: next ? () => { restoring.current = next; setNavFwd((f) => f.slice(0, -1)); setNavBack((b) => [...b, curModule.id]); go(next); } : undefined,
               backTitle: titleOf(prev), forwardTitle: titleOf(next),
             };
           })()}

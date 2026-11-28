@@ -18,7 +18,7 @@ import { RichBodyEditor } from "./RichBodyEditor";
 import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, kindMeta, asKind, faceMeta, familyOf, isPoll, kindOf, newCard, type CardKind } from "@/lib/kinds";
 import type { Attachment, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
 import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
-import { plainText } from "@/lib/markdown";
+import { RichText } from "@/components/RichText";
 import { GroupingPicker, SignupGroups } from "./Groupings";
 import { bandLabel, bandsOf, canBranch, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, sharedOnly, snapBands, targetsOf, triesFor, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
@@ -98,7 +98,7 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, students, open, onChange, onClose, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged,
+  lesson, module: m, students, open, onChange, onClose, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged,
 }: {
   /** Delete another card (one in this group's hand): asks first, and offers Undo. */
   onDeleteCard?: (id: string) => void;
@@ -113,6 +113,9 @@ export function CardEditor({
   onGo?: (id: string) => void;
   /** Came here from an answer on another card: a way back to it. (Replaced by Back and Forward in the header.) */
   back?: { title: string; note: string; go: () => void };
+  /** How this card was last left (its tab, what was open on Access), to come back to it as it was (Back). */
+  initialView?: EditorView;
+  onView?: (v: EditorView) => void;
   /** Back and forward between the cards opened from the editor (undefined: nowhere to go), with their titles. */
   onBackCard?: () => void;
   onForwardCard?: () => void;
@@ -147,7 +150,7 @@ export function CardEditor({
 }) {
 
   // Which part of the card is showing (kept from card to card), and the ··· menu.
-  const [tabPicked, setTab] = useState<"details" | "answers" | "feedback" | "access">("details");
+  const [tabPicked, setTab] = useState<"details" | "answers" | "feedback" | "access">(initialView?.tab ?? "details");
   const [more, setMore] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const moreOpen = useRef(false);
@@ -260,21 +263,21 @@ export function CardEditor({
   // What's next as small cards: one per card an answer (or score range) deals, an empty one for those that deal nothing.
   const nextTiles = nextRows.flatMap((r, ri) => (r.to.length ? r.to.map((id) => ({ ri, r, id })) : [{ ri, r, id: "" }]));
   const tone = (ri: number) => ["#4b56a8", "#1f8a7a", "#c27a1e", "#b4466a", "#7552b8", "#2f7fb5"][ri % 6];
-  // The next card opened under What's next ("row:card"), to read before going to it.
   // The small card opened in What's next ("row:card"); its details open below the row, like every step's settings.
-  const [nextSel, setNextSel] = useState<string | null>(null);
+  const [nextSel, setNextSel] = useState<string | null>(initialView?.nextSel ?? null);
   // Which "Comes from" card is open (several answers can deal this one).
-  const [fromPeek, setFromPeek] = useState(0);
+  const [fromPeek, setFromPeek] = useState(initialView?.fromPeek ?? 0);
 
-  // Who and when, as short rows: a row opens to change it. Who opens by itself when it needs picking.
   // Access: which step's settings are open (one at a time). Who opens by itself when it needs picking; when the
   // settings close, they stay drawn until they've slid shut.
   const whoWarn = a.kind === "student" && !chosen.length && !chosenGroups.length;
-  const [flowPicked, setFlowPicked] = useState<null | "who" | "when" | "peers" | "teachers" | "from" | "next">(null);
+  const [flowPicked, setFlowPicked] = useState<null | "who" | "when" | "peers" | "teachers" | "from" | "next">(initialView?.flow ?? null);
+  // Tell the course how this card is left, so Back can bring it back the same way.
+  useEffect(() => { onView?.({ tab: tabPicked, flow: flowPicked, nextSel, fromPeek }); }, [onView, tabPicked, flowPicked, nextSel, fromPeek]);
   const flowOpen = whoWarn || a.kind === "branch" ? "who" : flowPicked;
-  const [flowShownState, setFlowShown] = useState<null | "who" | "when" | "peers" | "teachers" | "from" | "next">(null);
+  const [flowShownState, setFlowShown] = useState<null | "who" | "when" | "peers" | "teachers" | "from" | "next">(initialView?.flow ?? null);
   const flowShown = flowOpen ?? flowShownState;
-  const [flowSettled, setFlowSettled] = useState(false);
+  const [flowSettled, setFlowSettled] = useState(!!initialView?.flow);
   // Another card: its Access starts closed.
   const [flowFor, setFlowFor] = useState(m.id);
   if (flowFor !== m.id) { setFlowFor(m.id); setFlowPicked(null); setFlowShown(null); setNextSel(null); }
@@ -777,31 +780,21 @@ export function CardEditor({
                   {flowShown && (
                     <div className="rounded-xl border border-line bg-[#fafaf9] px-3.5 py-3 text-[13px]" role="group" aria-label={flowShown === "next" ? "Next card" : flowShown === "from" ? "Comes from" : flowShown === "who" ? "Who gets this card" : flowShown === "when" ? "When" : flowShown === "teachers" ? "Teachers" : "Classmates"}>
                       <div className="mb-2 flex items-center gap-2">
-                        <span className="flex-1 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{flowShown === "next" ? (() => { const t = nextTiles.find((x) => `${x.ri}:${x.id}` === nextSel); return t ? (/^\d/.test(t.r.cond) ? `What’s next · score ${t.r.cond}` : `What’s next · answer ${t.r.cond}`) : "What’s next"; })() : flowShown === "from" ? (comesFrom[fromPeek] ? (comesFrom[fromPeek].cond.match(/^\d/) ? `Comes from · score ${comesFrom[fromPeek].cond}` : `Comes from · answer ${comesFrom[fromPeek].cond}${comesFrom[fromPeek].said ? ` · ${comesFrom[fromPeek].said}` : ""}`) : "Comes from") : flowShown === "who" ? "Who gets this card" : flowShown === "when" ? (meeting ? "Required, and the meeting’s date" : "Required, and the due date") : flowShown === "teachers" ? "Teachers who give feedback" : "Classmates and the work"}</span>
+                        <span className="flex-1 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{flowShown === "next" ? "What’s next" : flowShown === "from" ? "Comes from" : flowShown === "who" ? "Who gets this card" : flowShown === "when" ? (meeting ? "Required, and the meeting’s date" : "Required, and the due date") : flowShown === "teachers" ? "Teachers who give feedback" : "Classmates and the work"}</span>
                         {!(flowShown === "who" && (whoWarn || a.kind === "branch")) && <button onClick={() => toggleFlow(flowShown)} aria-label="Close" className="press flex h-6 w-6 items-center justify-center rounded-md text-ink-3 hover:bg-lane hover:text-ink"><Icon name="x" size={12} /></button>}
                       </div>
                       {flowShown === "next" && (() => {
-                        // The small card already shows its title: here is what it doesn't, the answer in full and what it says.
+                        // The small card already shows its title: here, when it's dealt and what it says.
                         const t = nextTiles.find((x) => `${x.ri}:${x.id}` === nextSel && x.id);
                         const c = t ? cardOf(t.id) : undefined;
                         if (!t || !c) return null;
-                        return (
-                          <div className="grid gap-1.5">
-                            {t.r.said && <span className="text-[13px] font-medium leading-snug">“{t.r.said}”</span>}
-                            <span className="line-clamp-3 text-[12px] leading-relaxed text-ink-2">{c.body?.trim() ? plainText(c.body) : "Nothing written on this card yet."}</span>
-                            <span className="mt-0.5 flex flex-wrap gap-1.5"><button onClick={() => (onGo ? onGo(t.id) : onTree?.())} className="btn btn-dark press h-7 px-2.5 text-[12px]">Edit this card</button></span>
-                          </div>
-                        );
+                        return <PeekDetails cond={t.r.cond} said={t.r.said} on={m.title} body={c.body} onEdit={() => (onGo ? onGo(t.id) : onTree?.())} />;
                       })()}
                       {flowShown === "from" && comesFrom[fromPeek] && (() => {
-                        const src = cardOf(comesFrom[fromPeek].from);
-                        return (
-                          <div className="grid gap-1.5">
-                            {(() => { const q = src?.questions?.find((x) => (x.next ?? []).some((slot, i) => targetsOf(x, i).includes(m.id) || (!!inGroup && targetsOf(x, i).includes(inGroup)))); return q?.text?.trim() ? <span className="text-[13px] font-medium leading-snug">{q.text.trim()}</span> : null; })()}
-                            {src?.body?.trim() && <span className="line-clamp-3 text-[12px] leading-relaxed text-ink-2">{plainText(src.body)}</span>}
-                            <span className="mt-0.5 flex flex-wrap gap-1.5"><button onClick={() => (onGo ? onGo(comesFrom[fromPeek].from) : onTree?.())} className="btn btn-dark press h-7 px-2.5 text-[12px]">Edit this card</button></span>
-                          </div>
-                        );
+                        const f = comesFrom[fromPeek];
+                        const src = cardOf(f.from);
+                        const q = src?.questions?.find((x) => (x.next ?? []).some((_, i) => targetsOf(x, i).includes(m.id) || (!!inGroup && targetsOf(x, i).includes(inGroup))));
+                        return <PeekDetails cond={f.cond} said={f.said} on={src?.title || f.title} question={q?.text?.trim()} body={src?.body} onEdit={() => (onGo ? onGo(f.from) : onTree?.())} />;
                       })()}
                       {flowShown === "who" && <div>
             {/* Who gets it: set on the map (answers deal cards), so said here rather than picked; some students is the exception. */}
@@ -1025,6 +1018,38 @@ function FlowArrow({ order }: { order: number }) {
     </span>
   );
 }
+
+/** An opened small card on Access, in two columns: when it's dealt (the score or answer, on which card) and what
+ *  the card says, formatted, cut after a few lines. */
+function PeekDetails({ cond, said, on, question, body, onEdit }: { cond: string; said?: string; on: string; question?: string; body?: string; onEdit: () => void }) {
+  const score = /^\d/.test(cond);
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-5">
+        <div className="min-w-0">
+          <div className="mb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-ink-3">When</div>
+          <div className="text-[15px] font-semibold leading-snug">{score ? `Score ${cond}` : `Answer ${cond}`}</div>
+          {said && <div className="mt-0.5 text-[13px] leading-snug text-ink-2">“{said}”</div>}
+          <div className="mt-1 truncate text-[12px] text-ink-3">on {on || "Untitled card"}</div>
+        </div>
+        <div className="min-w-0 sm:border-l sm:border-line sm:pl-5">
+          <div className="mb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-ink-3">On the card</div>
+          {question && <div className="mb-1 text-[13px] font-medium leading-snug">{question}</div>}
+          {body?.trim() ? (
+            <div className="relative max-h-[6.4em] overflow-hidden text-[12.5px] leading-relaxed text-ink-2" data-peek-body>
+              <RichText text={body} className="[&>*]:!my-0 space-y-1.5" />
+              <div aria-hidden className="pointer-events-none absolute inset-x-0 top-[calc(6.4em-1.5rem)] h-6 bg-gradient-to-t from-[#fafaf9] to-transparent" />
+            </div>
+          ) : !question && <div className="text-[12.5px] text-ink-3">Nothing written on this card yet.</div>}
+        </div>
+      </div>
+      <span className="flex flex-wrap gap-1.5"><button onClick={onEdit} className="btn btn-dark press h-7 px-2.5 text-[12px]">Edit this card</button></span>
+    </div>
+  );
+}
+
+/** How a card's window was left: its tab, the Access step or small card open. */
+export type EditorView = { tab: "details" | "answers" | "feedback" | "access"; flow: null | "who" | "when" | "peers" | "teachers" | "from" | "next"; nextSel: string | null; fromPeek: number };
 
 /** One part of a card. */
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {

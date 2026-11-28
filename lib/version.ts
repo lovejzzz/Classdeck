@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.42",
+    date: "2026-11-28",
+    changes: [
+      "A card opened in What’s next or Comes from reads in two parts: When (the score or answer, and on which card) and On the card (its words, formatted). One above the other on a phone.",
+      "Back and Forward bring a card back as you left it: the same tab, with the same small card open.",
+    ],
+  },
+  {
     version: "0.3.41",
     date: "2026-11-28",
     changes: [
