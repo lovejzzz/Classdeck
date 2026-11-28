@@ -19,6 +19,7 @@ import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, kindMeta, asKind, 
 import type { Attachment, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
 import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
 import { suitOfCard } from "@/lib/ui";
+import { plainText } from "@/lib/markdown";
 import { GroupingPicker, SignupGroups } from "./Groupings";
 import { bandLabel, bandsOf, canBranch, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, sharedOnly, snapBands, targetsOf, triesFor, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
@@ -236,9 +237,11 @@ export function CardEditor({
   const comesFrom = roadWires.filter((w) => w.to === m.id || (!!inGroup && w.to === inGroup)).map((w) => {
     const src = cardOf(w.from);
     const q = src?.questions?.find((x) => x.id === w.q);
-    return { from: w.from, title: src?.title || "Untitled card", why: w.q === SCORE && w.score ? `score ${bandLabel(w.score)}` : `answer ${String.fromCharCode(65 + w.option)}${q?.options[w.option]?.trim() ? ` · ${q.options[w.option].trim()}` : ""}` };
+    const score = w.q === SCORE && w.score ? bandLabel(w.score) : undefined;
+    return { from: w.from, title: src?.title || "Untitled card", cond: score ?? String.fromCharCode(65 + w.option), said: score ? undefined : q?.options[w.option]?.trim() || undefined,
+      why: score ? `score ${score}` : `answer ${String.fromCharCode(65 + w.option)}${q?.options[w.option]?.trim() ? ` · ${q.options[w.option].trim()}` : ""}` };
   });
-  const nextRows: { cond: string; to: string[] }[] = (() => {
+  const nextRows: { cond: string; to: string[]; said?: string }[] = (() => {
     const out = roadWires.filter((w) => w.from === m.id);
     if (scored(m) && m.bands?.length) {
       const bands = bandsOf(m);
@@ -247,23 +250,27 @@ export function CardEditor({
     }
     const q = (m.questions ?? []).find((x) => canBranch(x) && (x.next ?? []).some((slot) => targetsOf(x, x.next!.indexOf(slot)).length));
     if (!q) return [];
-    return q.options.map((o, i) => ({ cond: String.fromCharCode(65 + i), to: out.filter((w) => w.q === q.id && w.option === i).map((w) => w.to) }));
+    return q.options.map((o, i) => ({ cond: String.fromCharCode(65 + i), said: o.trim() || undefined, to: out.filter((w) => w.q === q.id && w.option === i).map((w) => w.to) }));
   })();
   const hasNext = nextRows.some((r) => r.to.length);
+  // The next card opened under What's next ("row:card"), to read before going to it.
+  const [nextPeek, setNextPeek] = useState<string | null>(null);
+  // Which "Comes from" card is open (several answers can deal this one).
+  const [fromPeek, setFromPeek] = useState(0);
 
   // Who and when, as short rows: a row opens to change it. Who opens by itself when it needs picking.
   // Access: which step's settings are open (one at a time). Who opens by itself when it needs picking; when the
   // settings close, they stay drawn until they've slid shut.
   const whoWarn = a.kind === "student" && !chosen.length && !chosenGroups.length;
-  const [flowPicked, setFlowPicked] = useState<null | "who" | "when" | "peers" | "teachers">(null);
+  const [flowPicked, setFlowPicked] = useState<null | "who" | "when" | "peers" | "teachers" | "from">(null);
   const flowOpen = whoWarn || a.kind === "branch" ? "who" : flowPicked;
-  const [flowShownState, setFlowShown] = useState<null | "who" | "when" | "peers" | "teachers">(null);
+  const [flowShownState, setFlowShown] = useState<null | "who" | "when" | "peers" | "teachers" | "from">(null);
   const flowShown = flowOpen ?? flowShownState;
   const [flowSettled, setFlowSettled] = useState(false);
   // Another card: its Access starts closed.
   const [flowFor, setFlowFor] = useState(m.id);
-  if (flowFor !== m.id) { setFlowFor(m.id); setFlowPicked(null); setFlowShown(null); }
-  const toggleFlow = (k: "who" | "when" | "peers" | "teachers") => {
+  if (flowFor !== m.id) { setFlowFor(m.id); setFlowPicked(null); setFlowShown(null); setNextPeek(null); }
+  const toggleFlow = (k: "who" | "when" | "peers" | "teachers" | "from") => {
     setFlowSettled(false);
     if (flowPicked === k) { setFlowShown(k); setFlowPicked(null); return; }
     setFlowPicked(k); setFlowShown(k);
@@ -653,24 +660,20 @@ export function CardEditor({
           <section aria-label="Who gets this card and who sees the work" className="rounded-xl border border-line bg-white p-4 sm:p-5">
             {/* Across: one row on a grid (steps shrink rather than wrap), the open settings on the row below. */}
             <div className="flex flex-col items-stretch md:grid md:items-center"
-              style={{ gridTemplateColumns: [...(comesFrom.length ? ["minmax(0,auto)", "minmax(0.75rem,1fr)"] : []), "minmax(0,auto)", "minmax(0.75rem,1fr)", "minmax(0,auto)", ...(workCard ? ["minmax(0.75rem,1fr)", "minmax(0,auto)"] : []), ...(workCard || hasNext ? ["1.75rem", hasNext ? "minmax(14rem,17rem)" : "9.5rem"] : ["1fr"])].join(" ") }}>
+              style={{ gridTemplateColumns: [...(comesFrom.length ? ["minmax(0,auto)", "minmax(0.75rem,1fr)"] : []), "minmax(0,auto)", "minmax(0.75rem,1fr)", "minmax(0,auto)", ...(workCard ? ["minmax(0.75rem,1fr)", "minmax(0,auto)"] : []), ...(workCard || hasNext ? ["1.75rem", hasNext ? "minmax(17rem,22rem)" : "9.5rem"] : ["1fr"])].join(" ") }}>
               {/* Where it comes from: the answers (or scores) on other cards that deal it. Press one to go there. */}
               {comesFrom.length > 0 && <>
-                <div style={{ order: -4 }} className="grid gap-1">
+                <div style={{ order: -4 }} className="grid grid-cols-3 gap-x-1.5 gap-y-3.5 pt-2 md:flex md:w-[7.5rem] md:flex-col">
                   {comesFrom.map((c, i) => (
-                    <button key={i} onClick={() => (onGo ? onGo(c.from) : onTree?.())} title={`Open “${c.title}”`}
-                      className="press flex min-w-0 flex-col rounded-xl border border-dashed border-line-strong bg-white/60 px-3 py-2 text-left hover:border-ink-3 md:max-w-[12rem]">
-                      <span className="text-[11px] text-ink-3">Comes from</span>
-                      <span className="truncate text-[13px] font-medium">{c.title}</span>
-                      <span className="truncate text-[11px] text-ink-3">{c.why}</span>
-                    </button>
+                    <MiniCard key={i} card={cardOf(c.from)} tab={c.cond} tone="#6f6f6c" label="Comes from" said={c.said}
+                      on={flowOpen === "from" && fromPeek === i} onClick={() => { if (flowOpen === "from" && fromPeek !== i) { setFromPeek(i); return; } setFromPeek(i); toggleFlow("from"); }} />
                   ))}
                 </div>
                 <FlowArrow order={-2} />
               </>}
               <FlowStep order={0} label="Students" value={whoSummary} warn={whoWarn} icon={dealtBy.length ? "split" : a.kind === "student" ? "user" : "users"} open={flowOpen === "who"} onClick={() => toggleFlow("who")} />
               <FlowArrow order={2} />
-              <FlowStep order={4} label="This card" value={`${m.due ? `${meeting ? "Meets" : "Due"} ${shortDay(m.due)}${m.dueTime ? ` · ${m.dueTime}` : ""}` : meeting ? "No meeting date" : "No due date"} · ${m.optional ? "Optional" : "Required"}`} card open={flowOpen === "when"} onClick={() => toggleFlow("when")} />
+              <FlowStep order={4} label={meeting ? "Meeting" : "Due"} value={`${m.optional ? "Optional" : "Required"} · ${m.due ? `${shortDay(m.due)}${m.dueTime ? ` · ${m.dueTime}` : ""}` : meeting ? "no date yet" : "no due date"}`} card open={flowOpen === "when"} onClick={() => toggleFlow("when")} />
               {workCard && <>
                 <FlowArrow order={6} />
                 <FlowStep order={8} label="Hand in" value="their work" icon="submit" />
@@ -719,45 +722,72 @@ export function CardEditor({
                 </div>
                     </div>
                   )}
-                  {hasNext && (
+                  {hasNext && (() => {
+                    // Each card it deals, drawn small as a card with its answer (or score range) on a tab; an answer that
+                    // deals nothing is an empty card, "on as usual". Pressing a card opens it below, to read, with the way
+                    // to its editor.
+                    const tiles = nextRows.flatMap((r, ri) => (r.to.length ? r.to.map((id) => ({ ri, r, id })) : [{ ri, r, id: "" }]));
+                    const tone = (ri: number) => ["#4b56a8", "#1f8a7a", "#c27a1e", "#b4466a", "#7552b8", "#2f7fb5"][ri % 6];
+                    const peek = tiles.find((t) => `${t.ri}:${t.id}` === nextPeek && t.id);
+                    const pc = peek ? cardOf(peek.id) : undefined;
+                    return (
                     <div className="rounded-xl border border-line bg-[#fafaf9] p-2" aria-label="What's next" role="group">
-                      <div className="mb-1.5 flex items-center px-1 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-3">
-                        <span className="flex-1">What’s next{scored(m) ? ", by score" : ", by answer"}</span>
-                        {onTree && <button onClick={onTree} className="press normal-case tracking-normal text-[11px] font-medium text-[#4b56a8] hover:underline">Change on the map</button>}
+                      <div className="mb-3 flex items-center gap-2 px-1">
+                        <span className="flex-1 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-3">What’s next</span>
+                        {onTree && <button onClick={onTree} className="press whitespace-nowrap text-[11px] font-medium text-[#4b56a8] hover:underline">Change on the map</button>}
                       </div>
-                      <ul className="grid gap-1">
-                        {nextRows.map((r, i) => (
-                          <li key={i} className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-1.5">
-                            <span className="rounded-full border border-line bg-white px-1.5 py-0.5 text-center font-mono text-[10.5px] text-ink-2">{r.cond}</span>
-                            {r.to.length ? (
-                              <span className="grid gap-1">
-                                {r.to.map((id) => (
-                                  <button key={id} onClick={() => (onGo ? onGo(id) : onTree?.())} title={`Open “${cardOf(id)?.title ?? ""}”`}
-                                    className="press flex min-w-0 items-center gap-1.5 rounded-lg border border-line bg-white px-2 py-1 text-left hover:border-line-strong">
-                                    <span className="h-4 w-1 flex-none rounded-full" style={{ background: cardOf(id) ? suitOfCard(cardOf(id)!).tint : "#ccc" }} />
-                                    <span className="truncate text-[12.5px] font-medium">{cardOf(id)?.title || "Untitled card"}</span>
-                                  </button>
-                                ))}
-                              </span>
-                            ) : <span className="px-1 text-[11.5px] text-ink-3">on as usual</span>}
-                          </li>
-                        ))}
-                      </ul>
+                      <div className="grid grid-cols-3 gap-x-1.5 gap-y-3.5">
+                        {tiles.map((t) => {
+                          const c = t.id ? cardOf(t.id) : undefined;
+                          const key = `${t.ri}:${t.id}`;
+                          const on = nextPeek === key;
+                          const tab = <span className="absolute -top-2 left-2 z-[1] h-4 rounded-full px-1.5 font-mono text-[9.5px] font-semibold leading-4 text-white" style={{ background: tone(t.ri) }}>{t.r.cond}</span>;
+                          return c ? (
+                            <MiniCard key={key} card={c} tab={t.r.cond} tone={tone(t.ri)} said={t.r.said} on={on} onClick={() => setNextPeek(on ? null : key)} />
+                          ) : (
+                            <div key={key} className="relative flex min-h-[6.25rem] min-w-0 items-center justify-center rounded-[11px] border border-dashed border-line-strong px-1.5 text-center text-[10.5px] leading-snug text-ink-3" title={t.r.said ? `${t.r.cond}: ${t.r.said}` : t.r.cond}>
+                              {tab}on as usual
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {peek && pc && (
+                        <div className="rise mt-2.5 grid gap-1.5 rounded-lg border border-line bg-white px-2.5 py-2">
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.08em]" style={{ color: tone(peek.ri) }}>{/^\d/.test(peek.r.cond) ? `Score ${peek.r.cond}` : `Answer ${peek.r.cond}${peek.r.said ? ` · ${peek.r.said}` : ""}`}</span>
+                          <span className="text-[13px] font-semibold leading-snug">{pc.title || "Untitled card"}</span>
+                          {pc.body?.trim() && <span className="line-clamp-3 text-[12px] leading-relaxed text-ink-2">{plainText(pc.body)}</span>}
+                          <span className="mt-0.5 flex flex-wrap gap-1.5">
+                            <button onClick={() => (onGo ? onGo(peek.id) : onTree?.())} className="btn btn-dark press h-7 px-2.5 text-[12px]">Edit this card</button>
+                            <button onClick={() => setNextPeek(null)} className="btn btn-quiet press h-7 px-2 text-[12px]">Close</button>
+                          </span>
+                        </div>
+                      )}
                     </div>
-                  )}
+                    );
+                  })()}
                 </div>
               </>}
               {/* The open step's settings: under its step when down (its order puts it there), under the row when across. */}
-              <div style={{ order: flowShown === "who" ? 1 : flowShown === "when" ? 5 : 13 }}
+              <div style={{ order: flowShown === "from" ? -3 : flowShown === "who" ? 1 : flowShown === "when" ? 5 : 13 }}
                 className={`grid basis-full transition-[grid-template-rows,opacity,margin] duration-300 ease-[var(--ease-out)] md:col-span-full md:!order-last ${flowOpen ? "mb-1 mt-3 grid-rows-[1fr] opacity-100 md:mb-0 md:mt-4" : "grid-rows-[0fr] opacity-0"}`}
                 onTransitionEnd={(e) => { if (e.target === e.currentTarget && !flowOpen) setFlowShown(null); }}>
                 <div className={flowOpen && flowSettled ? "min-h-0" : "min-h-0 overflow-hidden"} onTransitionEnd={(e) => e.stopPropagation()}>
                   {flowShown && (
-                    <div className="rounded-xl border border-line bg-[#fafaf9] px-3.5 py-3 text-[13px]" role="group" aria-label={flowShown === "who" ? "Who gets this card" : flowShown === "when" ? "When" : flowShown === "teachers" ? "Teachers" : "Classmates"}>
+                    <div className="rounded-xl border border-line bg-[#fafaf9] px-3.5 py-3 text-[13px]" role="group" aria-label={flowShown === "from" ? "Comes from" : flowShown === "who" ? "Who gets this card" : flowShown === "when" ? "When" : flowShown === "teachers" ? "Teachers" : "Classmates"}>
                       <div className="mb-2 flex items-center gap-2">
-                        <span className="flex-1 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{flowShown === "who" ? "Who gets this card" : flowShown === "when" ? (meeting ? "Meeting and required" : "Due date and required") : flowShown === "teachers" ? "Teachers who give feedback" : "Classmates and the work"}</span>
+                        <span className="flex-1 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{flowShown === "from" ? (comesFrom[fromPeek] ? (comesFrom[fromPeek].cond.match(/^\d/) ? `Comes from · score ${comesFrom[fromPeek].cond}` : `Comes from · answer ${comesFrom[fromPeek].cond}${comesFrom[fromPeek].said ? ` · ${comesFrom[fromPeek].said}` : ""}`) : "Comes from") : flowShown === "who" ? "Who gets this card" : flowShown === "when" ? (meeting ? "Required, and the meeting’s date" : "Required, and the due date") : flowShown === "teachers" ? "Teachers who give feedback" : "Classmates and the work"}</span>
                         {!(flowShown === "who" && (whoWarn || a.kind === "branch")) && <button onClick={() => toggleFlow(flowShown)} aria-label="Close" className="press flex h-6 w-6 items-center justify-center rounded-md text-ink-3 hover:bg-lane hover:text-ink"><Icon name="x" size={12} /></button>}
                       </div>
+                      {flowShown === "from" && comesFrom[fromPeek] && (() => {
+                        const src = cardOf(comesFrom[fromPeek].from);
+                        return (
+                          <div className="grid gap-1.5">
+                            <span className="text-[13px] font-semibold leading-snug">{src?.title || "Untitled card"}</span>
+                            {src?.body?.trim() && <span className="line-clamp-3 text-[12px] leading-relaxed text-ink-2">{plainText(src.body)}</span>}
+                            <span className="mt-0.5 flex flex-wrap gap-1.5"><button onClick={() => (onGo ? onGo(comesFrom[fromPeek].from) : onTree?.())} className="btn btn-dark press h-7 px-2.5 text-[12px]">Edit this card</button></span>
+                          </div>
+                        );
+                      })()}
                       {flowShown === "who" && <div>
             {/* Who gets it: set on the map (answers deal cards), so said here rather than picked; some students is the exception. */}
             <div className="flex items-start gap-2.5 text-[12.5px]">
@@ -823,7 +853,18 @@ export function CardEditor({
               </div>
             )}
 </div>}
-                      {flowShown === "when" && <div className="grid gap-2">
+                      {flowShown === "when" && <div className="grid gap-2.5">
+                        {/* Required first (the usual), then Optional; then the date. */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span role="radiogroup" aria-label="Required or optional" className="inline-flex rounded-lg bg-lane p-0.5">
+                            {([[false, "Required"], [true, "Optional"]] as const).map(([v, label]) => (
+                              <button key={label} role="radio" aria-checked={!!m.optional === v} onClick={() => set({ optional: v || undefined })}
+                                className={`press h-7 rounded-md px-3 text-[12.5px] ${!!m.optional === v ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>{label}</button>
+                            ))}
+                          </span>
+                          <Info text="Optional: students see it marked Optional. It doesn’t count toward finishing the lesson, catching up, or the certificate." />
+                        </div>
+                        <div className="border-t border-line pt-2.5">
             <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-1 text-[12.5px]">
               {/* No due date is the default: picked until a date is set. */}
               <button onClick={() => set({ due: undefined, dueTime: undefined })} aria-pressed={!m.due}
@@ -845,10 +886,7 @@ export function CardEditor({
               {calendar && course && <DueCalendar course={course} moduleId={m.id} cardTitle={m.title} due={m.due} onPick={(day) => set({ due: day })} onClose={() => setCalendar(false)} />}
             </div>
 
-                        <label className="flex cursor-pointer items-center gap-2 border-t border-line pt-2.5">
-                          <span className="flex flex-1 items-center gap-1.5 text-ink-2">Optional <Info text="Students see it marked Optional. It doesn’t count toward finishing the lesson, catching up, or the certificate." /></span>
-                          <Switch on={!!m.optional} label="Optional" onChange={(v) => set({ optional: v || undefined })} />
-                        </label>
+</div>
                       </div>}
                       {flowShown === "teachers" && (
                         <div>
@@ -932,6 +970,23 @@ function FlowStep({ order, label, value, icon, warn, card, open, onClick }: { or
   return onClick
     ? <button style={{ order }} onClick={onClick} aria-expanded={!!open} className={`press ${cls} hover:border-line-strong`}>{body}</button>
     : <div style={{ order }} className={cls}>{body}</div>;
+}
+
+/** A card drawn small (its suit, a strip of art, its title) with a tab on top: the answer or score that links it. */
+function MiniCard({ card, tab, tone, said, label, on, onClick }: { card?: Module; tab: string; tone: string; said?: string; label?: string; on: boolean; onClick: () => void }) {
+  const suit = card ? suitOfCard(card) : undefined;
+  const tint = suit?.tint ?? "#8a8a85";
+  return (
+    <button onClick={onClick} aria-expanded={on} aria-label={`${label ? `${label}: ` : ""}${card?.title || "Untitled card"}, ${/^\d/.test(tab) ? `score ${tab}` : `answer ${tab}`}`} title={said ? `${tab}: ${said}` : tab}
+      className={`press relative min-w-0 rounded-[11px] border bg-white p-[3px] text-left transition-shadow ${on ? "border-ink shadow-[0_0_0_3px_rgba(27,27,26,0.08)]" : "border-line hover:border-line-strong hover:shadow-[0_8px_16px_-12px_rgba(20,20,18,0.45)]"}`}>
+      <span className="absolute -top-2 left-2 z-[1] h-4 rounded-full px-1.5 font-mono text-[9.5px] font-semibold leading-4 text-white" style={{ background: tone }}>{tab}</span>
+      <span className="flex min-h-[5.75rem] flex-col gap-1 rounded-[8px] border border-dashed p-1.5" style={{ borderColor: `${tint}55` }}>
+        <span className="text-[8.5px] font-semibold uppercase tracking-[0.1em]" style={{ color: tint }}>{label ?? `● ${suit?.name ?? "Card"}`}</span>
+        <span className="h-5 flex-none rounded-[4px]" style={{ background: `${tint}1f` }} />
+        <span className="line-clamp-3 text-[11px] font-semibold leading-snug text-ink">{card?.title || "Untitled card"}</span>
+      </span>
+    </button>
+  );
 }
 
 /** The line between two steps: down on a phone, across on a wide window. */

@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.39",
+    date: "2026-11-28",
+    changes: [
+      "In Access, What’s next shows the cards a card deals as small cards, each with its answer or score range on a tab; an answer that deals nothing is an empty card, “on as usual”. Comes from is a small card too.",
+      "Pressing one of those cards opens it in place (its answer, what the card says) with Edit this card, instead of jumping straight to it.",
+      "The card’s step is called Due, and says Required or Optional first, then the date; inside, Required and Optional come first, then the due date.",
+    ],
+  },
+  {
     version: "0.3.38",
     date: "2026-11-28",
     changes: [
