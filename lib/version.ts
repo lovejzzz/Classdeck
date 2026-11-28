@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.38",
+    date: "2026-11-28",
+    changes: [
+      "The card tree is part of Access’s road now, instead of a separate box above it. A card dealt by an answer starts with Comes from (the card and the answer, press it to go there), and Students says who: “Who answered B”.",
+      "After the card, its exits: Who sees it (cards students hand in) and What’s next, every score range or answer with the card it deals, and the ones that deal nothing marked “on as usual”, so a gap like 67–99% is plain to see. Press a card to open it; Change on the map goes to the tree.",
+    ],
+  },
+  {
     version: "0.3.37",
     date: "2026-11-28",
     changes: [

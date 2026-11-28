@@ -19,7 +19,6 @@ import { AddWeek } from "./WeekTemplates";
 import { CardEditor } from "./CardEditor";
 import { CourseMap } from "./CourseMap";
 import { newCard, type CardKind } from "@/lib/kinds";
-import { NeighborGraph } from "./NeighborGraph";
 import { branchBelow, deleteCardIn, leavesOf, parentOf, SCORE, slotOf, targetsOf, topOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
 
@@ -761,7 +760,6 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             const from = allLessons().flatMap((l) => l.modules).find((x) => x.id === cameFrom.moduleId);
             return from ? { title: from.title || "Untitled card", note: cameFrom.note, go: () => { const c = cameFrom; setCameFrom(null); edit(c.lessonId, c.moduleId); if (view === "map") setMapFocus({ id: c.moduleId, at: clock() }); } } : undefined;
           })() : undefined}
-          neighbors={<NeighborGraph card={curModule} lessons={allLessons()} onGo={(lid, id) => { edit(lid, id); if (view === "map") setMapFocus({ id, at: clock() }); }} onMap={view === "map" ? undefined : () => { showOnMap(curModule.id); closeEditor(); }} />}
           allCards={courseCards}
           onDuplicate={() => {
             const copy: Module = { ...structuredClone(curModule), id: uid("m-"), title: `${curModule.title} (copy)` };

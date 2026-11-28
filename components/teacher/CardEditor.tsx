@@ -18,8 +18,9 @@ import { RichBodyEditor } from "./RichBodyEditor";
 import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, kindMeta, asKind, faceMeta, familyOf, isPoll, kindOf, newCard, type CardKind } from "@/lib/kinds";
 import type { Attachment, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
 import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
+import { suitOfCard } from "@/lib/ui";
 import { GroupingPicker, SignupGroups } from "./Groupings";
-import { DEFAULT_BANDS, parentOf, SCORE, scoreCount, sharedOnly, snapBands, targetsOf, triesFor, wiresOf } from "@/lib/branching";
+import { bandLabel, bandsOf, canBranch, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, sharedOnly, snapBands, targetsOf, triesFor, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
 import { AudioPlayer } from "../cards/Media";
 import { MediaLift } from "../cards/MediaLift";
@@ -97,7 +98,7 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, students, open, onChange, onClose, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, neighbors, undoBar, onGo, back, course, onCourseChanged,
+  lesson, module: m, students, open, onChange, onClose, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, back, course, onCourseChanged,
 }: {
   /** Delete another card (one in this group's hand): asks first, and offers Undo. */
   onDeleteCard?: (id: string) => void;
@@ -228,6 +229,28 @@ export function CardEditor({
     return { from: w.from, label: `answer ${String.fromCharCode(65 + w.option)} on ${title}` };
   });
 
+  // The card's road through the card tree (Access): the answers or scores that deal it (where it comes from), and what
+  // each of its own answers or score ranges deals (what's next), with the ones that deal nothing said too.
+  const roadWires = wiresOf(everyCard);
+  const cardOf = (id: string) => everyCard.find((c) => c.id === id);
+  const comesFrom = roadWires.filter((w) => w.to === m.id || (!!inGroup && w.to === inGroup)).map((w) => {
+    const src = cardOf(w.from);
+    const q = src?.questions?.find((x) => x.id === w.q);
+    return { from: w.from, title: src?.title || "Untitled card", why: w.q === SCORE && w.score ? `score ${bandLabel(w.score)}` : `answer ${String.fromCharCode(65 + w.option)}${q?.options[w.option]?.trim() ? ` · ${q.options[w.option].trim()}` : ""}` };
+  });
+  const nextRows: { cond: string; to: string[] }[] = (() => {
+    const out = roadWires.filter((w) => w.from === m.id);
+    if (scored(m) && m.bands?.length) {
+      const bands = bandsOf(m);
+      const rows = bands.map((b, i) => ({ cond: bandLabel(b), to: out.filter((w) => w.q === SCORE && w.option === i).map((w) => w.to) }));
+      return bands[0].min > 0 ? [{ cond: bandLabel({ min: 0, max: bands[0].min }), to: [] }, ...rows] : rows;
+    }
+    const q = (m.questions ?? []).find((x) => canBranch(x) && (x.next ?? []).some((slot) => targetsOf(x, x.next!.indexOf(slot)).length));
+    if (!q) return [];
+    return q.options.map((o, i) => ({ cond: String.fromCharCode(65 + i), to: out.filter((w) => w.q === q.id && w.option === i).map((w) => w.to) }));
+  })();
+  const hasNext = nextRows.some((r) => r.to.length);
+
   // Who and when, as short rows: a row opens to change it. Who opens by itself when it needs picking.
   // Access: which step's settings are open (one at a time). Who opens by itself when it needs picking; when the
   // settings close, they stay drawn until they've slid shut.
@@ -248,7 +271,7 @@ export function CardEditor({
   };
   const whoSummary = a.kind === "branch" ? `The “${a.variant}” path`
     : a.kind === "student" ? (whoWarn ? "No one yet" : someLabel)
-    : dealtBy.length ? `From ${dealtBy[0].label}${dealtBy.length > 1 ? ` +${dealtBy.length - 1}` : ""}`
+    : dealtBy.length ? (comesFrom.length === 1 ? (comesFrom[0].why.startsWith("score") ? `Who scored ${comesFrom[0].why.slice(6)}` : `Who answered ${comesFrom[0].why.slice(7, 8)}`) : `Dealt by ${comesFrom.length} answers`)
     : "Everyone";
   // Cards where students hand in something of their own (words, a recording, a worksheet, posts): AI feedback can read it.
   const workCard = kind === "answer" || kind === "worksheet" || kind === "discussion";
@@ -335,7 +358,7 @@ export function CardEditor({
           </div>
         )}
 
-        <div className="mx-auto max-w-3xl space-y-2.5 px-4 pb-8 pt-3 sm:px-6 sm:pt-5">
+        <div className={`mx-auto space-y-2.5 px-4 pb-8 pt-3 sm:px-6 sm:pt-5 ${tab === "access" ? "max-w-none" : "max-w-3xl"}`}>
           {tab === "details" && <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_15rem]">
           <Panel title="">
             <Clearable><input value={m.title} onChange={(e) => set({ title: e.target.value })} placeholder="Title" aria-label="Title" className="field text-[14px] font-medium" /></Clearable>
@@ -623,22 +646,45 @@ export function CardEditor({
           ))}
 
           {tab === "access" && <>
-          {neighbors && <div key={m.id} className="rise">{neighbors}</div>}
           {/* Access as a picture of the card's road: who gets it, the card (when, required or not), handing in, and who
               sees the work. Across on a wide window, down on a phone. A step opens its settings in the page's flow
               (under the row when across, right under the step when down), so nothing covers anything; the steps after
               it slide down to make room and back up when it closes. */}
           <section aria-label="Who gets this card and who sees the work" className="rounded-xl border border-line bg-white p-4 sm:p-5">
             {/* Across: one row on a grid (steps shrink rather than wrap), the open settings on the row below. */}
-            <div className={`flex flex-col items-stretch md:grid md:items-center ${workCard ? "md:grid-cols-[minmax(0,auto)_minmax(0.75rem,1fr)_minmax(0,auto)_minmax(0.75rem,1fr)_minmax(0,auto)_minmax(0.75rem,1fr)_9.5rem]" : "md:grid-cols-[minmax(0,auto)_minmax(0.75rem,4rem)_minmax(0,auto)_1fr]"}`}>
+            <div className="flex flex-col items-stretch md:grid md:items-center"
+              style={{ gridTemplateColumns: [...(comesFrom.length ? ["minmax(0,auto)", "minmax(0.75rem,1fr)"] : []), "minmax(0,auto)", "minmax(0.75rem,1fr)", "minmax(0,auto)", ...(workCard ? ["minmax(0.75rem,1fr)", "minmax(0,auto)"] : []), ...(workCard || hasNext ? ["1.75rem", hasNext ? "minmax(14rem,17rem)" : "9.5rem"] : ["1fr"])].join(" ") }}>
+              {/* Where it comes from: the answers (or scores) on other cards that deal it. Press one to go there. */}
+              {comesFrom.length > 0 && <>
+                <div style={{ order: -4 }} className="grid gap-1">
+                  {comesFrom.map((c, i) => (
+                    <button key={i} onClick={() => (onGo ? onGo(c.from) : onTree?.())} title={`Open “${c.title}”`}
+                      className="press flex min-w-0 flex-col rounded-xl border border-dashed border-line-strong bg-white/60 px-3 py-2 text-left hover:border-ink-3 md:max-w-[12rem]">
+                      <span className="text-[11px] text-ink-3">Comes from</span>
+                      <span className="truncate text-[13px] font-medium">{c.title}</span>
+                      <span className="truncate text-[11px] text-ink-3">{c.why}</span>
+                    </button>
+                  ))}
+                </div>
+                <FlowArrow order={-2} />
+              </>}
               <FlowStep order={0} label="Students" value={whoSummary} warn={whoWarn} icon={dealtBy.length ? "split" : a.kind === "student" ? "user" : "users"} open={flowOpen === "who"} onClick={() => toggleFlow("who")} />
               <FlowArrow order={2} />
               <FlowStep order={4} label="This card" value={`${m.due ? `${meeting ? "Meets" : "Due"} ${shortDay(m.due)}${m.dueTime ? ` · ${m.dueTime}` : ""}` : meeting ? "No meeting date" : "No due date"} · ${m.optional ? "Optional" : "Required"}`} card open={flowOpen === "when"} onClick={() => toggleFlow("when")} />
               {workCard && <>
                 <FlowArrow order={6} />
                 <FlowStep order={8} label="Hand in" value="their work" icon="submit" />
-                <FlowArrow order={10} />
-                {/* Who sees what's handed in: three side by side on a phone, one above another across. */}
+              </>}
+              {/* After it, two exits: who sees what's handed in (cards students hand in), and what each answer or score
+                  deals next. Across: stacked on the right of a fork; down: one after the other. */}
+              {(workCard || hasNext) && <>
+                <span style={{ order: 10 }} aria-hidden="true" className={`relative mx-auto block h-4 w-px bg-line-strong md:mx-0 md:h-full md:w-full md:bg-transparent ${workCard && hasNext ? "md:before:absolute md:before:left-0 md:before:top-1/2 md:before:h-px md:before:w-1/2 md:before:bg-line-strong md:after:absolute md:after:left-1/2 md:after:top-[22%] md:after:h-[56%] md:after:w-1/2 md:after:rounded-l-lg md:after:border md:after:border-r-0 md:after:border-line-strong" : "md:before:absolute md:before:left-0 md:before:top-1/2 md:before:h-px md:before:w-full md:before:bg-line-strong"}`}>
+                  <span className="absolute -bottom-px left-1/2 -translate-x-1/2 border-x-[4px] border-t-[5px] border-x-transparent border-t-line-strong md:hidden" />
+                </span>
+                <div style={{ order: 12 }} className="grid min-w-0 gap-2">
+                  {workCard && (
+                    <div className="rounded-xl border border-line bg-[#fafaf9] p-2" aria-label="Who sees it" role="group">
+                      <div className="mb-1.5 px-1 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-3">Who sees it</div>
                 <div style={{ order: 12 }} className="grid grid-cols-3 gap-2 md:grid-cols-1 md:gap-1.5">
                   {/* The course's teachers: just you on a course of your own (nothing to pick); with co-teachers, all of them
                       unless you pick some. */}
@@ -670,6 +716,35 @@ export function CardEditor({
                       ? <a href="/settings#ai" target="_blank" rel="noreferrer" title="Connect your AI in Settings (opens in a new tab)" className="btn btn-ghost press h-6 px-2 text-[11.5px]">Connect</a>
                       : <Switch on={!!m.aiFeedback} label="AI feedback" disabled={!ai} onChange={(v) => set({ aiFeedback: v || undefined })} />}
                   </div>
+                </div>
+                    </div>
+                  )}
+                  {hasNext && (
+                    <div className="rounded-xl border border-line bg-[#fafaf9] p-2" aria-label="What's next" role="group">
+                      <div className="mb-1.5 flex items-center px-1 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-3">
+                        <span className="flex-1">What’s next{scored(m) ? ", by score" : ", by answer"}</span>
+                        {onTree && <button onClick={onTree} className="press normal-case tracking-normal text-[11px] font-medium text-[#4b56a8] hover:underline">Change on the map</button>}
+                      </div>
+                      <ul className="grid gap-1">
+                        {nextRows.map((r, i) => (
+                          <li key={i} className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-1.5">
+                            <span className="rounded-full border border-line bg-white px-1.5 py-0.5 text-center font-mono text-[10.5px] text-ink-2">{r.cond}</span>
+                            {r.to.length ? (
+                              <span className="grid gap-1">
+                                {r.to.map((id) => (
+                                  <button key={id} onClick={() => (onGo ? onGo(id) : onTree?.())} title={`Open “${cardOf(id)?.title ?? ""}”`}
+                                    className="press flex min-w-0 items-center gap-1.5 rounded-lg border border-line bg-white px-2 py-1 text-left hover:border-line-strong">
+                                    <span className="h-4 w-1 flex-none rounded-full" style={{ background: cardOf(id) ? suitOfCard(cardOf(id)!).tint : "#ccc" }} />
+                                    <span className="truncate text-[12.5px] font-medium">{cardOf(id)?.title || "Untitled card"}</span>
+                                  </button>
+                                ))}
+                              </span>
+                            ) : <span className="px-1 text-[11.5px] text-ink-3">on as usual</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               </>}
               {/* The open step's settings: under its step when down (its order puts it there), under the row when across. */}
