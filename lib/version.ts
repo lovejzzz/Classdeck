@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.41",
+    date: "2026-11-28",
+    changes: [
+      "A card opened in What’s next (or Comes from) shows its details below the road, like every step’s settings, so the road beside it stays where it is. A press on empty space closes it.",
+      "The answer or score on each small card sits on its top right.",
+      "Required or Optional is explained right beside the choice, instead of in a tooltip.",
+      "The card window’s top bar: Back and Forward on the left, to return to the card you came from after Edit this card (greyed when there’s nowhere to go); undo, redo and history next to the ⋯.",
+    ],
+  },
+  {
     version: "0.3.40",
     date: "2026-11-28",
     changes: [

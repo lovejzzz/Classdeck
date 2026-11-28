@@ -98,7 +98,7 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, students, open, onChange, onClose, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, back, course, onCourseChanged,
+  lesson, module: m, students, open, onChange, onClose, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged,
 }: {
   /** Delete another card (one in this group's hand): asks first, and offers Undo. */
   onDeleteCard?: (id: string) => void;
@@ -111,8 +111,13 @@ export function CardEditor({
   undoBar?: React.ReactNode;
   /** Open another card (in any lesson): the card an answer deals. */
   onGo?: (id: string) => void;
-  /** Came here from an answer on another card: a way back to it. */
+  /** Came here from an answer on another card: a way back to it. (Replaced by Back and Forward in the header.) */
   back?: { title: string; note: string; go: () => void };
+  /** Back and forward between the cards opened from the editor (undefined: nowhere to go), with their titles. */
+  onBackCard?: () => void;
+  onForwardCard?: () => void;
+  backTitle?: string;
+  forwardTitle?: string;
   /** Every card in the course (a card tree can deal cards in later lessons). */
   allCards?: Module[];
   /** Open the lesson's card tree (to wire answers to follow-up cards). */
@@ -252,10 +257,12 @@ export function CardEditor({
     return q.options.map((o, i) => ({ cond: String.fromCharCode(65 + i), said: o.trim() || undefined, to: out.filter((w) => w.q === q.id && w.option === i).map((w) => w.to) }));
   })();
   const hasNext = nextRows.some((r) => r.to.length);
+  // What's next as small cards: one per card an answer (or score range) deals, an empty one for those that deal nothing.
+  const nextTiles = nextRows.flatMap((r, ri) => (r.to.length ? r.to.map((id) => ({ ri, r, id })) : [{ ri, r, id: "" }]));
+  const tone = (ri: number) => ["#4b56a8", "#1f8a7a", "#c27a1e", "#b4466a", "#7552b8", "#2f7fb5"][ri % 6];
   // The next card opened under What's next ("row:card"), to read before going to it.
-  const [nextPeek, setNextPeekState] = useState<string | null>(null);
-  const [nextShown, setNextShown] = useState<string | null>(null);
-  const setNextPeek = (k: string | null) => { setNextPeekState(k); if (k) setNextShown(k); };
+  // The small card opened in What's next ("row:card"); its details open below the row, like every step's settings.
+  const [nextSel, setNextSel] = useState<string | null>(null);
   // Which "Comes from" card is open (several answers can deal this one).
   const [fromPeek, setFromPeek] = useState(0);
 
@@ -263,15 +270,15 @@ export function CardEditor({
   // Access: which step's settings are open (one at a time). Who opens by itself when it needs picking; when the
   // settings close, they stay drawn until they've slid shut.
   const whoWarn = a.kind === "student" && !chosen.length && !chosenGroups.length;
-  const [flowPicked, setFlowPicked] = useState<null | "who" | "when" | "peers" | "teachers" | "from">(null);
+  const [flowPicked, setFlowPicked] = useState<null | "who" | "when" | "peers" | "teachers" | "from" | "next">(null);
   const flowOpen = whoWarn || a.kind === "branch" ? "who" : flowPicked;
-  const [flowShownState, setFlowShown] = useState<null | "who" | "when" | "peers" | "teachers" | "from">(null);
+  const [flowShownState, setFlowShown] = useState<null | "who" | "when" | "peers" | "teachers" | "from" | "next">(null);
   const flowShown = flowOpen ?? flowShownState;
   const [flowSettled, setFlowSettled] = useState(false);
   // Another card: its Access starts closed.
   const [flowFor, setFlowFor] = useState(m.id);
-  if (flowFor !== m.id) { setFlowFor(m.id); setFlowPicked(null); setFlowShown(null); setNextPeek(null); }
-  const toggleFlow = (k: "who" | "when" | "peers" | "teachers" | "from") => {
+  if (flowFor !== m.id) { setFlowFor(m.id); setFlowPicked(null); setFlowShown(null); setNextSel(null); }
+  const toggleFlow = (k: "who" | "when" | "peers" | "teachers" | "from" | "next") => {
     setFlowSettled(false);
     if (flowPicked === k) { setFlowShown(k); setFlowPicked(null); return; }
     setFlowPicked(k); setFlowShown(k);
@@ -323,10 +330,17 @@ export function CardEditor({
       aria-label="Edit card"
     >
       <div className="flex h-14 flex-none items-center gap-1 border-b border-line pl-4 pr-2.5">
-        {/* Undo, redo and history, in sight (they cover this card's changes too). [ and ] still go to the
-            previous and next card. */}
-        {undoBar && <div className="flex items-center gap-0.5">{undoBar}</div>}
+        {/* Back and forward between the cards opened from here (Edit this card), like a browser: greyed when there's
+            nowhere to go. [ and ] still go to the previous and next card in the lesson. */}
+        <div className="flex items-center gap-0.5">
+          <button onClick={onBackCard} disabled={!onBackCard} aria-label={backTitle ? `Back to “${backTitle}”` : "Back"} title={backTitle ? `Back to “${backTitle}”` : "Back"}
+            className="btn btn-quiet press h-8 w-8 justify-center px-0 disabled:opacity-30"><Icon name="back" size={16} /></button>
+          <button onClick={onForwardCard} disabled={!onForwardCard} aria-label={forwardTitle ? `Forward to “${forwardTitle}”` : "Forward"} title={forwardTitle ? `Forward to “${forwardTitle}”` : "Forward"}
+            className="btn btn-quiet press h-8 w-8 justify-center px-0 disabled:opacity-30"><Icon name="back" size={16} className="rotate-180" /></button>
+        </div>
         <span className="min-w-0 flex-1" />
+        {/* Undo, redo and history (they cover this card's changes too), beside the ⋯. */}
+        {undoBar && <div className="mr-1 flex items-center gap-0.5">{undoBar}</div>}
         <div ref={moreRef} className="relative">
           <button onClick={() => setMore((v) => !v)} aria-label="More actions" aria-expanded={more} aria-haspopup="menu" title="Duplicate, collect, delete"
             className={`btn btn-quiet press h-8 w-8 justify-center px-0 ${more ? "bg-lane" : ""}`}><Icon name="more" size={16} /></button>
@@ -356,15 +370,14 @@ export function CardEditor({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto bg-[#f7f7f5]">
-        {back && (
-          <div className="px-4 pt-3">
-            <button onClick={back.go} className="press flex w-full min-w-0 items-center gap-2 rounded-xl bg-[#eef0fb] px-3 py-2 text-left text-[12.5px] text-[#4b56a8] hover:bg-[#e3e6f8]">
-              <Icon name="arrow" size={12} className="flex-none rotate-180" />
-              <span className="min-w-0 flex-1 truncate">Back to <b className="font-semibold">{back.title}</b><span className="text-[#4b56a8]/70"> · {back.note}</span></span>
-            </button>
-          </div>
-        )}
+      {/* On Access, a press on empty space closes what's open (a step's settings, or a card opened below the road). */}
+      <div className="flex-1 overflow-y-auto bg-[#f7f7f5]"
+        onMouseDown={(e) => {
+          if (tab !== "access" || !flowPicked) return;
+          const t = e.target as HTMLElement;
+          if (t.closest("button, a, input, textarea, select, label, [role=group], [role=radiogroup], [role=switch], [role=dialog] [role=dialog], [data-flow-panel]")) return;
+          toggleFlow(flowPicked);
+        }}>
 
         <div className={`mx-auto space-y-2.5 px-4 pb-8 pt-3 sm:px-6 sm:pt-5 ${tab === "access" ? "max-w-none" : "max-w-3xl"}`}>
           {tab === "details" && <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_15rem]">
@@ -728,12 +741,7 @@ export function CardEditor({
                     // Each card it deals, drawn small as a card with its answer (or score range) on a tab; an answer that
                     // deals nothing is an empty card, "on as usual". Pressing a card opens it below, to read, with the way
                     // to its editor.
-                    const tiles = nextRows.flatMap((r, ri) => (r.to.length ? r.to.map((id) => ({ ri, r, id })) : [{ ri, r, id: "" }]));
-                    const tone = (ri: number) => ["#4b56a8", "#1f8a7a", "#c27a1e", "#b4466a", "#7552b8", "#2f7fb5"][ri % 6];
-                    const peek = tiles.find((t) => `${t.ri}:${t.id}` === nextPeek && t.id);
-                    // What's drawn in the opened part: the open card, or (while it slides shut) the last one.
-                    const shown = peek ?? tiles.find((t) => `${t.ri}:${t.id}` === nextShown && t.id);
-                    const sc = shown ? cardOf(shown.id) : undefined;
+                    const tiles = nextTiles;
                     return (
                     <div className="rounded-xl border border-line bg-[#fafaf9] p-2" aria-label="What's next" role="group">
                       <div className="mb-3 flex items-center gap-2 px-1">
@@ -744,10 +752,11 @@ export function CardEditor({
                         {tiles.map((t) => {
                           const c = t.id ? cardOf(t.id) : undefined;
                           const key = `${t.ri}:${t.id}`;
-                          const on = nextPeek === key;
-                          const tab = <span className="absolute -top-2 left-2 z-[1] h-4 rounded-full px-1.5 font-mono text-[9.5px] font-semibold leading-4 text-white" style={{ background: tone(t.ri) }}>{t.r.cond}</span>;
+                          const on = flowOpen === "next" && nextSel === key;
+                          const tab = <span className="absolute -top-2 right-2 z-[1] h-4 rounded-full px-1.5 font-mono text-[9.5px] font-semibold leading-4 text-white" style={{ background: tone(t.ri) }}>{t.r.cond}</span>;
                           return c ? (
-                            <MiniCard key={key} card={c} tab={t.r.cond} tone={tone(t.ri)} said={t.r.said} on={on} onClick={() => setNextPeek(on ? null : key)} />
+                            <MiniCard key={key} card={c} tab={t.r.cond} tone={tone(t.ri)} said={t.r.said} on={on}
+                              onClick={() => { if (flowOpen === "next" && nextSel !== key) { setNextSel(key); return; } setNextSel(key); toggleFlow("next"); }} />
                           ) : (
                             <div key={key} className="relative flex aspect-[5/7] min-w-0 items-center justify-center rounded-[9px] border border-dashed border-line-strong px-1.5 text-center text-[10.5px] leading-snug text-ink-3" title={t.r.said ? `${t.r.cond}: ${t.r.said}` : t.r.cond}>
                               {tab}on as usual
@@ -755,40 +764,35 @@ export function CardEditor({
                           );
                         })}
                       </div>
-                      {/* The card opened: the card itself already shows its title, so here is what it doesn't: the answer
-                          (or score) in full, and what the card says. It slides open, so the road beside it glides. */}
-                      <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-out)] ${peek ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
-                        onTransitionEnd={(e) => { if (e.target === e.currentTarget && !peek) setNextShown(null); }}>
-                        <div className="min-h-0 overflow-hidden">
-                          {shown && sc && (
-                            <div className="mt-2.5 grid gap-1.5 rounded-lg border border-line bg-white px-2.5 py-2">
-                              <span className="text-[10px] font-semibold uppercase tracking-[0.08em]" style={{ color: tone(shown.ri) }}>{/^\d/.test(shown.r.cond) ? `Score ${shown.r.cond}` : `Answer ${shown.r.cond}`}</span>
-                              {shown.r.said && <span className="text-[13px] font-medium leading-snug">“{shown.r.said}”</span>}
-                              <span className="line-clamp-3 text-[12px] leading-relaxed text-ink-2">{sc.body?.trim() ? plainText(sc.body) : "Nothing written on this card yet."}</span>
-                              <span className="mt-0.5 flex flex-wrap gap-1.5">
-                                <button onClick={() => (onGo ? onGo(shown.id) : onTree?.())} className="btn btn-dark press h-7 px-2.5 text-[12px]">Edit this card</button>
-                                <button onClick={() => setNextPeek(null)} className="btn btn-quiet press h-7 px-2 text-[12px]">Close</button>
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
                     </div>
                     );
                   })()}
                 </div>
               </>}
               {/* The open step's settings: under its step when down (its order puts it there), under the row when across. */}
-              <div style={{ order: flowShown === "from" ? -3 : flowShown === "who" ? 1 : flowShown === "when" ? 5 : 13 }}
+              <div style={{ order: flowShown === "from" ? -3 : flowShown === "who" ? 1 : flowShown === "when" ? 5 : 13 }} data-flow-panel
                 className={`grid basis-full transition-[grid-template-rows,opacity,margin] duration-300 ease-[var(--ease-out)] md:col-span-full md:!order-last ${flowOpen ? "mb-1 mt-3 grid-rows-[1fr] opacity-100 md:mb-0 md:mt-4" : "grid-rows-[0fr] opacity-0"}`}
                 onTransitionEnd={(e) => { if (e.target === e.currentTarget && !flowOpen) setFlowShown(null); }}>
                 <div className={flowOpen && flowSettled ? "min-h-0" : "min-h-0 overflow-hidden"} onTransitionEnd={(e) => e.stopPropagation()}>
                   {flowShown && (
-                    <div className="rounded-xl border border-line bg-[#fafaf9] px-3.5 py-3 text-[13px]" role="group" aria-label={flowShown === "from" ? "Comes from" : flowShown === "who" ? "Who gets this card" : flowShown === "when" ? "When" : flowShown === "teachers" ? "Teachers" : "Classmates"}>
+                    <div className="rounded-xl border border-line bg-[#fafaf9] px-3.5 py-3 text-[13px]" role="group" aria-label={flowShown === "next" ? "Next card" : flowShown === "from" ? "Comes from" : flowShown === "who" ? "Who gets this card" : flowShown === "when" ? "When" : flowShown === "teachers" ? "Teachers" : "Classmates"}>
                       <div className="mb-2 flex items-center gap-2">
-                        <span className="flex-1 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{flowShown === "from" ? (comesFrom[fromPeek] ? (comesFrom[fromPeek].cond.match(/^\d/) ? `Comes from · score ${comesFrom[fromPeek].cond}` : `Comes from · answer ${comesFrom[fromPeek].cond}${comesFrom[fromPeek].said ? ` · ${comesFrom[fromPeek].said}` : ""}`) : "Comes from") : flowShown === "who" ? "Who gets this card" : flowShown === "when" ? (meeting ? "Required, and the meeting’s date" : "Required, and the due date") : flowShown === "teachers" ? "Teachers who give feedback" : "Classmates and the work"}</span>
+                        <span className="flex-1 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{flowShown === "next" ? (() => { const t = nextTiles.find((x) => `${x.ri}:${x.id}` === nextSel); return t ? (/^\d/.test(t.r.cond) ? `What’s next · score ${t.r.cond}` : `What’s next · answer ${t.r.cond}`) : "What’s next"; })() : flowShown === "from" ? (comesFrom[fromPeek] ? (comesFrom[fromPeek].cond.match(/^\d/) ? `Comes from · score ${comesFrom[fromPeek].cond}` : `Comes from · answer ${comesFrom[fromPeek].cond}${comesFrom[fromPeek].said ? ` · ${comesFrom[fromPeek].said}` : ""}`) : "Comes from") : flowShown === "who" ? "Who gets this card" : flowShown === "when" ? (meeting ? "Required, and the meeting’s date" : "Required, and the due date") : flowShown === "teachers" ? "Teachers who give feedback" : "Classmates and the work"}</span>
                         {!(flowShown === "who" && (whoWarn || a.kind === "branch")) && <button onClick={() => toggleFlow(flowShown)} aria-label="Close" className="press flex h-6 w-6 items-center justify-center rounded-md text-ink-3 hover:bg-lane hover:text-ink"><Icon name="x" size={12} /></button>}
                       </div>
+                      {flowShown === "next" && (() => {
+                        // The small card already shows its title: here is what it doesn't, the answer in full and what it says.
+                        const t = nextTiles.find((x) => `${x.ri}:${x.id}` === nextSel && x.id);
+                        const c = t ? cardOf(t.id) : undefined;
+                        if (!t || !c) return null;
+                        return (
+                          <div className="grid gap-1.5">
+                            {t.r.said && <span className="text-[13px] font-medium leading-snug">“{t.r.said}”</span>}
+                            <span className="line-clamp-3 text-[12px] leading-relaxed text-ink-2">{c.body?.trim() ? plainText(c.body) : "Nothing written on this card yet."}</span>
+                            <span className="mt-0.5 flex flex-wrap gap-1.5"><button onClick={() => (onGo ? onGo(t.id) : onTree?.())} className="btn btn-dark press h-7 px-2.5 text-[12px]">Edit this card</button></span>
+                          </div>
+                        );
+                      })()}
                       {flowShown === "from" && comesFrom[fromPeek] && (() => {
                         const src = cardOf(comesFrom[fromPeek].from);
                         return (
@@ -873,7 +877,7 @@ export function CardEditor({
                                 className={`press h-7 rounded-md px-3 text-[12.5px] ${!!m.optional === v ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>{label}</button>
                             ))}
                           </span>
-                          <Info text="Optional: students see it marked Optional. It doesn’t count toward finishing the lesson, catching up, or the certificate." />
+                          <span className="min-w-0 flex-1 text-[11.5px] leading-snug text-ink-3">{m.optional ? "Students see it marked Optional. It doesn’t count toward finishing the lesson, catching up, or the certificate." : "Every student does it; it counts toward finishing the lesson."}</span>
                         </div>
                         <div className="border-t border-line pt-2.5">
             <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-1 text-[12.5px]">
@@ -988,7 +992,7 @@ function MiniCard({ card, tab, tone, said, label, on, onClick }: { card?: Module
   return (
     <button onClick={onClick} aria-expanded={on} aria-label={`${label ? `${label}: ` : ""}${card?.title || "Untitled card"}, ${/^\d/.test(tab) ? `score ${tab}` : `answer ${tab}`}`} title={said ? `${tab}: ${said}` : tab}
       className={`press group relative block min-w-0 rounded-[9px] text-left transition-[box-shadow,transform] duration-200 ${on ? "shadow-[0_0_0_2px_#1b1b1a,0_10px_20px_-12px_rgba(20,20,18,0.5)]" : "hover:-translate-y-0.5 hover:shadow-[0_10px_20px_-12px_rgba(20,20,18,0.45)]"}`}>
-      <span className="absolute -top-2 left-2 z-[2] h-4 rounded-full px-1.5 font-mono text-[9.5px] font-semibold leading-4 text-white shadow-[0_1px_2px_rgba(0,0,0,0.2)]" style={{ background: tone }}>{tab}</span>
+      <span className="absolute -top-2 right-2 z-[2] h-4 rounded-full px-1.5 font-mono text-[9.5px] font-semibold leading-4 text-white shadow-[0_1px_2px_rgba(0,0,0,0.2)]" style={{ background: tone }}>{tab}</span>
       {card ? <ScaledFace m={card} /> : <span className="block aspect-[5/7] w-full rounded-[9px] border border-dashed border-line-strong" />}
     </button>
   );

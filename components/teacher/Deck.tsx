@@ -40,7 +40,9 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   const [drafts, setDrafts] = useState<Record<string, Lesson>>({});
   const [editing, setEditing] = useState<{ lessonId: string; moduleId: string } | null>(null);
   // Opened from an answer on another card (the card it deals): where to go back to.
-  const [cameFrom, setCameFrom] = useState<{ lessonId: string; moduleId: string; to: string; note: string } | null>(null);
+  // The cards opened from the editor (Edit this card, an answer's card), to go back and forward between, like a browser.
+  const [navBack, setNavBack] = useState<string[]>([]);
+  const [navFwd, setNavFwd] = useState<string[]>([]);
   // A card or lesson the map should bring into view (set when moving there from the list or the editor).
   const [mapFocus, setMapFocus] = useState<{ id: string; at: number } | null>(null);
   /** Show a card or lesson on the course map. */
@@ -432,6 +434,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   }
   function closeEditor(fromHistory = false) {
     openRef.current = false;
+    setNavBack([]); setNavFwd([]);
     setEditorOpen(false);
     setTimeout(() => !openRef.current && setEditing(null), 500);
     if (!fromHistory) setCardParam(null, { back: pushedRef.current });
@@ -747,19 +750,23 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           onOpen={readOnly ? undefined : (id) => setEditing({ lessonId: cur.id, moduleId: id })}
           onGo={(id) => {
             const lid = allLessons().find((l) => l.modules.some((x) => x.id === id))?.id;
-            if (!lid) return;
-            const src = curModule;
-            const q = src.questions?.find((x) => x.options.some((_, i) => targetsOf(x, i).includes(id)));
-            const oi = q ? q.options.findIndex((_, i) => targetsOf(q, i).includes(id)) : -1;
-            const o = q && oi >= 0 ? q.options[oi]?.trim() : "";
-            setCameFrom({ lessonId: cur.id, moduleId: src.id, to: id, note: oi >= 0 ? `answer ${String.fromCharCode(65 + oi)}${o ? `: ${o}` : ""}` : "an answer" });
+            if (!lid || id === curModule.id) return;
+            setNavBack((b) => [...b, curModule.id]);
+            setNavFwd([]);
             edit(lid, id);
             if (view === "map") setMapFocus({ id, at: clock() });
           }}
-          back={cameFrom && cameFrom.to === curModule.id ? (() => {
-            const from = allLessons().flatMap((l) => l.modules).find((x) => x.id === cameFrom.moduleId);
-            return from ? { title: from.title || "Untitled card", note: cameFrom.note, go: () => { const c = cameFrom; setCameFrom(null); edit(c.lessonId, c.moduleId); if (view === "map") setMapFocus({ id: c.moduleId, at: clock() }); } } : undefined;
-          })() : undefined}
+          {...(() => {
+            const all = allLessons();
+            const go = (id: string) => { const lid = all.find((l) => l.modules.some((x) => x.id === id))?.id; if (lid) { edit(lid, id); if (view === "map") setMapFocus({ id, at: clock() }); } };
+            const titleOf = (id?: string) => (id ? all.flatMap((l) => l.modules).find((x) => x.id === id)?.title || "Untitled card" : undefined);
+            const prev = navBack[navBack.length - 1], next = navFwd[navFwd.length - 1];
+            return {
+              onBackCard: prev ? () => { setNavBack((b) => b.slice(0, -1)); setNavFwd((f) => [...f, curModule.id]); go(prev); } : undefined,
+              onForwardCard: next ? () => { setNavFwd((f) => f.slice(0, -1)); setNavBack((b) => [...b, curModule.id]); go(next); } : undefined,
+              backTitle: titleOf(prev), forwardTitle: titleOf(next),
+            };
+          })()}
           allCards={courseCards}
           onDuplicate={() => {
             const copy: Module = { ...structuredClone(curModule), id: uid("m-"), title: `${curModule.title} (copy)` };
