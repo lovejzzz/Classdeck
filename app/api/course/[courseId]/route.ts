@@ -308,7 +308,7 @@ function view(request: Request, courseId: string): Response {
   };
   if (!as) {
     const owner = course.ownerId ? d.users[course.ownerId] : undefined;
-    state.me = { role: roleOf(session, course) ?? (course.id === DEMO ? "owner" : "viewer"), owner: owner ? { name: owner.name, email: owner.email, picture: owner.picture } : undefined, mail: mailReady() };
+    state.me = { role: roleOf(session, course) ?? (course.id === DEMO ? "owner" : "viewer"), owner: owner ? { name: owner.name, email: owner.email, picture: owner.picture } : undefined, mail: mailReady(), email: teacherOf(session)?.email };
   }
   // Visitors to the open demo get a light session so they can upload recordings there.
   const headers: Record<string, string> = !session && course.id === DEMO ? { "Set-Cookie": startSession({ kind: "demo" }, 7) } : {};

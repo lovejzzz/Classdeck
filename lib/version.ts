@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.37",
+    date: "2026-11-28",
+    changes: [
+      "A card’s Access is drawn as its road: the students who get it → the card (its due date, required or optional) → handing in → who sees the work. Across on a wide window, top to bottom on a phone.",
+      "Press a step to change it. Its settings open below the row (on a phone, right under the step, with the steps after it sliding down), so nothing is covered, and slide back when closed.",
+      "Who sees the work: Teachers, Classmates, then AI. A course with one teacher shows Teachers · you, with nothing to pick. With co-teachers, all of them give feedback on a card unless you pick some; only the ones picked get its red dot and Handed in notes, though any of them can still answer.",
+      "With no AI connected, the AI box has a Connect button that opens Settings, instead of a switch that does nothing.",
+    ],
+  },
+  {
     version: "0.3.36",
     date: "2026-11-28",
     changes: [

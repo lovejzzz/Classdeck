@@ -19,7 +19,8 @@ import { LogoMark } from "@/components/Logo";
 import { op, setPreview, useConnectors, useCourse } from "@/lib/client";
 import { toast } from "@/lib/toast";
 import { useUrlState } from "@/lib/urlState";
-import type { ClassEvent } from "@/lib/types";
+import type { ClassEvent, Module } from "@/lib/types";
+import { reviewsCard } from "@/components/teacher/CardFeedback";
 import { reviewableCard } from "@/lib/kinds";
 import { StudentViewButton } from "@/components/teacher/StudentViewButton";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -148,7 +149,8 @@ export default function TeachPage() {
       groupLabel: studentName(e.studentId),
       source: one ? moduleOf(e.moduleId)?.m.title ?? "" : lessonsHit.length === 1 ? lessonsHit[0]! : `${lessonsHit.length} lessons`,
       // Its section: work handed in, a discussion (a mention of you is a message), or progress (answers, quizzes, done).
-      cat: r.length === 1 && handIn(e) ? "handins" : e.kind === "post" && e.text.startsWith("Mentioned you") ? "mentions" : e.kind === "post" || e.kind === "studio" || e.kind === "feedback" ? "discussion" : "progress",
+      // Work handed in is the Handed in section's for the teachers who give feedback on that card (all of them, unless some are picked).
+      cat: r.length === 1 && handIn(e) && reviewsCard(moduleOf(e.moduleId)?.m ?? ({} as Module), state.me?.email) ? "handins" : r.length === 1 && handIn(e) ? "progress" : e.kind === "post" && e.text.startsWith("Mentioned you") ? "mentions" : e.kind === "post" || e.kind === "studio" || e.kind === "feedback" ? "discussion" : "progress",
       icon: KIND[wrong.length ? "wrong" : e.kind].icon,
       tint: KIND[wrong.length ? "wrong" : e.kind].tint,
       title: studentName(e.studentId),
@@ -309,7 +311,7 @@ export default function TeachPage() {
               <Icon name="arrow" size={13} />
             </button>
           )}
-          {tab === "map" && <Deck course={course} readOnly={viewer} onRefresh={refresh} progress={state.progress} choices={state.choices} view="map" />}
+          {tab === "map" && <Deck course={course} readOnly={viewer} onRefresh={refresh} progress={state.progress} choices={state.choices} view="map" me={state.me} />}
           {tab === "students" && lesson && (
             <StudentsPage courseId={courseId} state={state} connectors={connectors} lesson={lesson} setLesson={setPicked} who={who} setWho={setWho} sel={sel} setSel={setSel}
               readOnly={viewer} onMessage={viewer ? undefined : setTalkingTo} onInvite={() => setInviting(true)} onChanged={refresh} />

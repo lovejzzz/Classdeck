@@ -10,7 +10,7 @@ import type { ConnectorInfo } from "@/lib/connectors/types";
 import { uid } from "@/lib/profile";
 import { toast } from "@/lib/toast";
 import { ask } from "../Confirm";
-import type { Course, Lesson, Module, ProgressMap, TrashEntry } from "@/lib/types";
+import type { Course, CourseState, Lesson, Module, ProgressMap, TrashEntry } from "@/lib/types";
 import { Icon } from "../Icon";
 import { useShortcuts } from "@/lib/shortcuts";
 import { useUrlState } from "@/lib/urlState";
@@ -30,7 +30,9 @@ const clock = () => Date.now();
 /** What a saved card keeps (not where it is, who it's for, its due date or its tie to My cards), to tell if it changed. */
 const lookOfContent = (m: Module) => JSON.stringify({ ...m, id: "", audience: undefined, due: undefined, collected: undefined });
 
-export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly = false, view = "map", onView }: {
+export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly = false, view = "map", onView, me }: {
+  /** Who's looking (their email) and the course's owner: who gives feedback on a card. */
+  me?: CourseState["me"];
   course: Course; connectors?: ConnectorInfo[]; readOnly?: boolean; onRefresh: () => unknown; progress?: ProgressMap; choices?: Record<string, Record<string, string>>;
   /** Only the course map now (the list of weeks became part of it). */
   view?: "map";
@@ -731,6 +733,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           course={course}
           onCourseChanged={onRefresh}
           progress={progress}
+          me={me}
           started={course.students.filter((st) => { const p = progress[st.id]?.[curModule.id]; return !!p && (p.status !== "todo" || !!p.output || !!p.work?.length); }).length}
           open={editorOpen}
           onChange={change}

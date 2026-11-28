@@ -14,6 +14,9 @@ import { kindOf } from "@/lib/kinds";
 /** Work handed in that hasn't had feedback since (new, or a revision come in): it gets the red dot. */
 export const waitsForFeedback = (p?: ProgressMap[string][string]) => p?.status === "done" && (!p.review || (p.handedAt ?? 0) > p.review.at);
 
+/** Does this teacher give feedback on this card? (No teachers picked: all of them do.) */
+export const reviewsCard = (m: Module, email?: string) => !m.reviewers?.length || (!!email && m.reviewers.includes(email.toLowerCase()));
+
 /** How many students' work on this card waits for the teacher's feedback. */
 export function waitingCount(course: Course, m: Module, progress: ProgressMap): number {
   return course.students.filter((s) => waitsForFeedback(progress[s.id]?.[m.id])).length;

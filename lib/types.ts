@@ -280,6 +280,9 @@ export interface Module {
   /** Classmates and a student's handed-in work (answer and worksheet cards): "see" it once they've handed in their own,
    *  or "comment" on it too. Unset: only the teacher (and the AI, if on) sees it. */
   peers?: "see" | "comment";
+  /** Which of the course's teachers give feedback on this card's work (their emails). Unset: all of them. Their red dot
+   *  and the "Handed in" notes are theirs; anyone teaching the course can still answer. */
+  reviewers?: string[];
   /** With "comment": how many classmates' work each student comments on before the card counts as done (0 or unset: none). */
   peerReplies?: number;
   aiFeedback?: boolean;
@@ -664,7 +667,7 @@ export interface CourseState {
   nudges: Nudge[];
   /** For students, votes are counts only (plus their own) and hands are their own. */
   /** Teacher views only: this teacher's role, and who owns the course. */
-  me?: { role: "owner" | "editor" | "viewer"; owner?: { name: string; email: string; picture?: string }; mail?: boolean };
+  me?: { role: "owner" | "editor" | "viewer"; owner?: { name: string; email: string; picture?: string }; mail?: boolean; /** The viewer's own email. */ email?: string };
 }
 
 /** Feedback, scores, and links sent to a student's card from an outside tool. */
