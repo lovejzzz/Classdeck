@@ -66,7 +66,7 @@ export default function Home() {
       <main className="flex w-full flex-1 flex-col items-center justify-center px-4 py-16">
         <div className="rise"><Wordmark /></div>
         <p className="rise mt-6 max-w-xl text-center text-[clamp(18px,2.6vw,24px)] font-medium leading-snug tracking-tight text-ink" style={{ "--i": 1 } as React.CSSProperties}>
-          Every answer opens a different door.
+          One course. A different hand for every student.
         </p>
         <div className="rise mt-8 w-full max-w-sm" style={{ "--i": 2 } as React.CSSProperties}>
           <SignInPanel as={codeParam ? "student" : undefined} startMode={codeParam || sharedParam ? "signup" : "login"} onDone={() => window.location.reload()}
