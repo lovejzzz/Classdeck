@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.40",
+    date: "2026-11-28",
+    changes: [
+      "The small cards in What’s next and Comes from are the cards themselves, scaled down: the same face, art and shape (5 by 7) as on the map and in students’ hands.",
+      "A card opened below shows what the small card doesn’t: the answer (or score) in full and what the card says, then Edit this card. Its title isn’t repeated.",
+      "Opening and closing slides smoothly, so the road beside it glides to its new place instead of jumping.",
+    ],
+  },
+  {
     version: "0.3.39",
     date: "2026-11-28",
     changes: [

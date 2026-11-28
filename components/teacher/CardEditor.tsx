@@ -18,7 +18,6 @@ import { RichBodyEditor } from "./RichBodyEditor";
 import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, kindMeta, asKind, faceMeta, familyOf, isPoll, kindOf, newCard, type CardKind } from "@/lib/kinds";
 import type { Attachment, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
 import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
-import { suitOfCard } from "@/lib/ui";
 import { plainText } from "@/lib/markdown";
 import { GroupingPicker, SignupGroups } from "./Groupings";
 import { bandLabel, bandsOf, canBranch, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, sharedOnly, snapBands, targetsOf, triesFor, wiresOf } from "@/lib/branching";
@@ -254,7 +253,9 @@ export function CardEditor({
   })();
   const hasNext = nextRows.some((r) => r.to.length);
   // The next card opened under What's next ("row:card"), to read before going to it.
-  const [nextPeek, setNextPeek] = useState<string | null>(null);
+  const [nextPeek, setNextPeekState] = useState<string | null>(null);
+  const [nextShown, setNextShown] = useState<string | null>(null);
+  const setNextPeek = (k: string | null) => { setNextPeekState(k); if (k) setNextShown(k); };
   // Which "Comes from" card is open (several answers can deal this one).
   const [fromPeek, setFromPeek] = useState(0);
 
@@ -663,7 +664,8 @@ export function CardEditor({
               style={{ gridTemplateColumns: [...(comesFrom.length ? ["minmax(0,auto)", "minmax(0.75rem,1fr)"] : []), "minmax(0,auto)", "minmax(0.75rem,1fr)", "minmax(0,auto)", ...(workCard ? ["minmax(0.75rem,1fr)", "minmax(0,auto)"] : []), ...(workCard || hasNext ? ["1.75rem", hasNext ? "minmax(17rem,22rem)" : "9.5rem"] : ["1fr"])].join(" ") }}>
               {/* Where it comes from: the answers (or scores) on other cards that deal it. Press one to go there. */}
               {comesFrom.length > 0 && <>
-                <div style={{ order: -4 }} className="grid grid-cols-3 gap-x-1.5 gap-y-3.5 pt-2 md:flex md:w-[7.5rem] md:flex-col">
+                <div style={{ order: -4 }} className="grid grid-cols-3 gap-x-1.5 gap-y-3.5 md:flex md:w-[6.5rem] md:flex-col">
+                  <span className="col-span-3 -mb-1 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-3">Comes from</span>
                   {comesFrom.map((c, i) => (
                     <MiniCard key={i} card={cardOf(c.from)} tab={c.cond} tone="#6f6f6c" label="Comes from" said={c.said}
                       on={flowOpen === "from" && fromPeek === i} onClick={() => { if (flowOpen === "from" && fromPeek !== i) { setFromPeek(i); return; } setFromPeek(i); toggleFlow("from"); }} />
@@ -729,7 +731,9 @@ export function CardEditor({
                     const tiles = nextRows.flatMap((r, ri) => (r.to.length ? r.to.map((id) => ({ ri, r, id })) : [{ ri, r, id: "" }]));
                     const tone = (ri: number) => ["#4b56a8", "#1f8a7a", "#c27a1e", "#b4466a", "#7552b8", "#2f7fb5"][ri % 6];
                     const peek = tiles.find((t) => `${t.ri}:${t.id}` === nextPeek && t.id);
-                    const pc = peek ? cardOf(peek.id) : undefined;
+                    // What's drawn in the opened part: the open card, or (while it slides shut) the last one.
+                    const shown = peek ?? tiles.find((t) => `${t.ri}:${t.id}` === nextShown && t.id);
+                    const sc = shown ? cardOf(shown.id) : undefined;
                     return (
                     <div className="rounded-xl border border-line bg-[#fafaf9] p-2" aria-label="What's next" role="group">
                       <div className="mb-3 flex items-center gap-2 px-1">
@@ -745,23 +749,30 @@ export function CardEditor({
                           return c ? (
                             <MiniCard key={key} card={c} tab={t.r.cond} tone={tone(t.ri)} said={t.r.said} on={on} onClick={() => setNextPeek(on ? null : key)} />
                           ) : (
-                            <div key={key} className="relative flex min-h-[6.25rem] min-w-0 items-center justify-center rounded-[11px] border border-dashed border-line-strong px-1.5 text-center text-[10.5px] leading-snug text-ink-3" title={t.r.said ? `${t.r.cond}: ${t.r.said}` : t.r.cond}>
+                            <div key={key} className="relative flex aspect-[5/7] min-w-0 items-center justify-center rounded-[9px] border border-dashed border-line-strong px-1.5 text-center text-[10.5px] leading-snug text-ink-3" title={t.r.said ? `${t.r.cond}: ${t.r.said}` : t.r.cond}>
                               {tab}on as usual
                             </div>
                           );
                         })}
                       </div>
-                      {peek && pc && (
-                        <div className="rise mt-2.5 grid gap-1.5 rounded-lg border border-line bg-white px-2.5 py-2">
-                          <span className="text-[10px] font-semibold uppercase tracking-[0.08em]" style={{ color: tone(peek.ri) }}>{/^\d/.test(peek.r.cond) ? `Score ${peek.r.cond}` : `Answer ${peek.r.cond}${peek.r.said ? ` · ${peek.r.said}` : ""}`}</span>
-                          <span className="text-[13px] font-semibold leading-snug">{pc.title || "Untitled card"}</span>
-                          {pc.body?.trim() && <span className="line-clamp-3 text-[12px] leading-relaxed text-ink-2">{plainText(pc.body)}</span>}
-                          <span className="mt-0.5 flex flex-wrap gap-1.5">
-                            <button onClick={() => (onGo ? onGo(peek.id) : onTree?.())} className="btn btn-dark press h-7 px-2.5 text-[12px]">Edit this card</button>
-                            <button onClick={() => setNextPeek(null)} className="btn btn-quiet press h-7 px-2 text-[12px]">Close</button>
-                          </span>
+                      {/* The card opened: the card itself already shows its title, so here is what it doesn't: the answer
+                          (or score) in full, and what the card says. It slides open, so the road beside it glides. */}
+                      <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-out)] ${peek ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                        onTransitionEnd={(e) => { if (e.target === e.currentTarget && !peek) setNextShown(null); }}>
+                        <div className="min-h-0 overflow-hidden">
+                          {shown && sc && (
+                            <div className="mt-2.5 grid gap-1.5 rounded-lg border border-line bg-white px-2.5 py-2">
+                              <span className="text-[10px] font-semibold uppercase tracking-[0.08em]" style={{ color: tone(shown.ri) }}>{/^\d/.test(shown.r.cond) ? `Score ${shown.r.cond}` : `Answer ${shown.r.cond}`}</span>
+                              {shown.r.said && <span className="text-[13px] font-medium leading-snug">“{shown.r.said}”</span>}
+                              <span className="line-clamp-3 text-[12px] leading-relaxed text-ink-2">{sc.body?.trim() ? plainText(sc.body) : "Nothing written on this card yet."}</span>
+                              <span className="mt-0.5 flex flex-wrap gap-1.5">
+                                <button onClick={() => (onGo ? onGo(shown.id) : onTree?.())} className="btn btn-dark press h-7 px-2.5 text-[12px]">Edit this card</button>
+                                <button onClick={() => setNextPeek(null)} className="btn btn-quiet press h-7 px-2 text-[12px]">Close</button>
+                              </span>
+                            </div>
+                          )}
                         </div>
-                      )}
+                      </div>
                     </div>
                     );
                   })()}
@@ -782,7 +793,7 @@ export function CardEditor({
                         const src = cardOf(comesFrom[fromPeek].from);
                         return (
                           <div className="grid gap-1.5">
-                            <span className="text-[13px] font-semibold leading-snug">{src?.title || "Untitled card"}</span>
+                            {(() => { const q = src?.questions?.find((x) => (x.next ?? []).some((slot, i) => targetsOf(x, i).includes(m.id) || (!!inGroup && targetsOf(x, i).includes(inGroup)))); return q?.text?.trim() ? <span className="text-[13px] font-medium leading-snug">{q.text.trim()}</span> : null; })()}
                             {src?.body?.trim() && <span className="line-clamp-3 text-[12px] leading-relaxed text-ink-2">{plainText(src.body)}</span>}
                             <span className="mt-0.5 flex flex-wrap gap-1.5"><button onClick={() => (onGo ? onGo(comesFrom[fromPeek].from) : onTree?.())} className="btn btn-dark press h-7 px-2.5 text-[12px]">Edit this card</button></span>
                           </div>
@@ -974,18 +985,31 @@ function FlowStep({ order, label, value, icon, warn, card, open, onClick }: { or
 
 /** A card drawn small (its suit, a strip of art, its title) with a tab on top: the answer or score that links it. */
 function MiniCard({ card, tab, tone, said, label, on, onClick }: { card?: Module; tab: string; tone: string; said?: string; label?: string; on: boolean; onClick: () => void }) {
-  const suit = card ? suitOfCard(card) : undefined;
-  const tint = suit?.tint ?? "#8a8a85";
   return (
     <button onClick={onClick} aria-expanded={on} aria-label={`${label ? `${label}: ` : ""}${card?.title || "Untitled card"}, ${/^\d/.test(tab) ? `score ${tab}` : `answer ${tab}`}`} title={said ? `${tab}: ${said}` : tab}
-      className={`press relative min-w-0 rounded-[11px] border bg-white p-[3px] text-left transition-shadow ${on ? "border-ink shadow-[0_0_0_3px_rgba(27,27,26,0.08)]" : "border-line hover:border-line-strong hover:shadow-[0_8px_16px_-12px_rgba(20,20,18,0.45)]"}`}>
-      <span className="absolute -top-2 left-2 z-[1] h-4 rounded-full px-1.5 font-mono text-[9.5px] font-semibold leading-4 text-white" style={{ background: tone }}>{tab}</span>
-      <span className="flex min-h-[5.75rem] flex-col gap-1 rounded-[8px] border border-dashed p-1.5" style={{ borderColor: `${tint}55` }}>
-        <span className="text-[8.5px] font-semibold uppercase tracking-[0.1em]" style={{ color: tint }}>{label ?? `● ${suit?.name ?? "Card"}`}</span>
-        <span className="h-5 flex-none rounded-[4px]" style={{ background: `${tint}1f` }} />
-        <span className="line-clamp-3 text-[11px] font-semibold leading-snug text-ink">{card?.title || "Untitled card"}</span>
-      </span>
+      className={`press group relative block min-w-0 rounded-[9px] text-left transition-[box-shadow,transform] duration-200 ${on ? "shadow-[0_0_0_2px_#1b1b1a,0_10px_20px_-12px_rgba(20,20,18,0.5)]" : "hover:-translate-y-0.5 hover:shadow-[0_10px_20px_-12px_rgba(20,20,18,0.45)]"}`}>
+      <span className="absolute -top-2 left-2 z-[2] h-4 rounded-full px-1.5 font-mono text-[9.5px] font-semibold leading-4 text-white shadow-[0_1px_2px_rgba(0,0,0,0.2)]" style={{ background: tone }}>{tab}</span>
+      {card ? <ScaledFace m={card} /> : <span className="block aspect-[5/7] w-full rounded-[9px] border border-dashed border-line-strong" />}
     </button>
+  );
+}
+
+/** A card's real face (as students see it in their hand), drawn at its usual size and scaled to fit: a true small card. */
+function ScaledFace({ m }: { m: Module }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const { w, h } = CARD_SIZE.deck;
+  const [scale, setScale] = useState(0.5);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setScale(e.contentRect.width / w));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [w]);
+  return (
+    <span ref={box} className="relative block aspect-[5/7] w-full overflow-hidden rounded-[9px]" aria-hidden="true">
+      <span className="pointer-events-none absolute left-0 top-0 origin-top-left" style={{ width: w, height: h, transform: `scale(${scale})` }}><CardFace m={m} /></span>
+    </span>
   );
 }
 
