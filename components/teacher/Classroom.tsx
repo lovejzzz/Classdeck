@@ -303,6 +303,22 @@ export function Classroom({
               // A shared doc is written in its live copy above; what's said here is about the copy handed in.
               !selModule.questions && kindOf(selModule) !== "content" && <p className="mt-3 text-[13px] text-ink-3">{sharedDoc(selModule) ? "Not handed in yet. Once it is, you can comment on any passage of the copy they hand in." : "Nothing written yet."}</p>
             )}
+            {/* Classmates' comments on this work (cards whose classmates can comment): the teacher can delete any. */}
+            {!!selProgress?.peerNotes?.length && (
+              <div className="mt-3">
+                <p className="text-[11.5px] font-medium uppercase tracking-[0.06em] text-ink-3">Classmates’ comments</p>
+                <ul className="mt-1.5 space-y-1.5">
+                  {selProgress.peerNotes.map((n) => (
+                    <li key={n.id} className="flex items-start gap-2">
+                      <Avatar name={course.students.find((x) => x.id === n.by)?.name ?? "?"} size={22} />
+                      <span className="min-w-0 flex-1 rounded-xl bg-lane px-2.5 py-1.5 text-[13px] leading-snug"><span className="mr-1.5 font-medium">{course.students.find((x) => x.id === n.by)?.name ?? "A classmate"}</span><span className="whitespace-pre-wrap">{n.text}</span></span>
+                      {!readOnly && <button onClick={async () => { const r = await op<{ ok?: boolean; error?: string }>(courseId, { op: "removePeerNote", studentId: n.by, moduleId: selModule.id, to: sel!.sid, noteId: n.id }); toast(r.ok === false ? r.error ?? "Couldn’t delete it" : "Comment deleted", { icon: "trash", tone: r.ok === false ? "bad" : "plain" }); }}
+                        aria-label="Delete this comment" className="press mt-1 text-ink-3 hover:text-bad"><Icon name="trash" size={12} /></button>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {(() => {
               // A card in a group with tries: which try the student is on, and the score that counts (best or average).
               const tg = triedGroup(selModule.id, lesson.modules);

@@ -1097,8 +1097,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
       className={`w-full rounded-md border border-[#4b56a8]/50 bg-white px-1.5 outline-none ring-2 ring-[#4b56a8]/15 ${cls}`}
     />
   );
+  // A click on text that a double-click renames waits a moment before opening the card's window, so a double-click
+  // renames in place instead (the window would otherwise open over the map between the two clicks).
+  const openSoon = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startTyping = (id: string, field: string, value: string) => (e: React.MouseEvent) => {
     if (readOnly) return;
+    if (openSoon.current) { clearTimeout(openSoon.current); openSoon.current = null; }
     e.stopPropagation();
     setTyping({ id, field, value });
   };
@@ -1672,6 +1676,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
                     if (own && !own.classList.contains("tree-head") && !passes) return;
                     if (dragged || typing || jiggle || window.getSelection()?.toString()) return;
                     if ((e.shiftKey || picking) && !readOnly) { setPicks((s) => { const n = new Set(s); if (n.has(m.id)) n.delete(m.id); else n.add(m.id); return n; }); return; }
+                    if (e.detail > 1) return;
+                    if (!readOnly && t.closest("[data-rename]")) {
+                      if (openSoon.current) clearTimeout(openSoon.current);
+                      openSoon.current = setTimeout(() => { openSoon.current = null; onEdit(nd.lessonId, m.id); }, 260);
+                      return;
+                    }
                     onEdit(nd.lessonId, m.id);
                   }}
                   className={`tree-node absolute flex cursor-pointer flex-col rounded-[18px] border bg-white ${moving?.id === m.id ? "border-dashed !border-[#4b56a8] opacity-35" : ""} ${m.type === "group" ? `isolate ${level !== "far" ? "tree-sleeve" : ""}` : ""} ${fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "border-bad" : "tree-target border-[#4b56a8]") : isSel || picks.has(m.id) ? "tree-picked border-[#4b56a8]" : drag?.over === m.id && targetable ? "tree-target border-[#4b56a8]" : drag && !targetable && m.id !== drag.port.from ? "border-line opacity-45" : hot === m.id ? "border-line-strong" : "border-line"}`}
@@ -1715,7 +1725,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
                         </span>
                         {typing?.id === m.id && typing.field === "title"
                           ? <span className="block px-2 pt-0.5">{typeBox("h-7 text-[14px] font-semibold")}</span>
-                          : <span onDoubleClick={startTyping(m.id, "title", m.title)} className="block truncate px-3.5 pt-1 text-[14px] font-semibold leading-snug text-ink">{m.title || "Untitled card"}</span>}
+                          : <span data-rename onDoubleClick={startTyping(m.id, "title", m.title)} className="block truncate px-3.5 pt-1 text-[14px] font-semibold leading-snug text-ink">{m.title || "Untitled card"}</span>}
                       </>
                     )}
                   </Head>
@@ -1754,7 +1764,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
                         <div key={q.id}>
                           {typing?.id === m.id && typing.field === `q:${q.id}`
                             ? <div className="flex items-center px-2" style={{ height: SEC }}>{typeBox("h-6 text-[11.5px]")}</div>
-                            : <div onDoubleClick={startTyping(m.id, `q:${q.id}`, q.text)} className="truncate px-3.5 text-[11.5px] leading-[28px] text-ink-3" style={{ height: SEC }} title={readOnly ? undefined : "Double-click to edit"}><MathText text={q.text.trim() || m.title || "Question"} /></div>}
+                            : <div data-rename onDoubleClick={startTyping(m.id, `q:${q.id}`, q.text)} className="truncate px-3.5 text-[11.5px] leading-[28px] text-ink-3" style={{ height: SEC }} title={readOnly ? undefined : "Double-click to edit"}><MathText text={q.text.trim() || m.title || "Question"} /></div>}
                           {q.options.map((o, oi) => {
                             const to = targetsOf(q, oi).length > 0;
                             return (
@@ -1762,7 +1772,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
                                 <span className={`flex h-5 w-5 flex-none items-center justify-center rounded-md text-[10.5px] font-semibold transition-colors ${to ? "text-white" : isRight(q, oi) ? "bg-ok/15 text-ok" : "bg-lane text-ink-3"} ${q.kind === "multi" ? "!rounded-[4px]" : ""}`} style={to ? { background: pathColor(oi) } : undefined} title={isRight(q, oi) && !m.poll ? "A right answer" : undefined}>{letter(oi)}</span>
                                 {typing?.id === m.id && typing.field === `o:${q.id}:${oi}`
                                   ? <span className="min-w-0 flex-1 pr-3">{typeBox("h-6 text-[12.5px]")}</span>
-                                  : <span onDoubleClick={startTyping(m.id, `o:${q.id}:${oi}`, o)} className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2" title={readOnly ? undefined : "Double-click to edit"}>{o.trim() ? <MathText text={o.trim()} /> : `Option ${oi + 1}`}</span>}
+                                  : <span data-rename onDoubleClick={startTyping(m.id, `o:${q.id}:${oi}`, o)} className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2" title={readOnly ? undefined : "Double-click to edit"}>{o.trim() ? <MathText text={o.trim()} /> : `Option ${oi + 1}`}</span>}
                                 {wentBadge(m.id, q.id, oi)}
                                 <PortDot color={pathColor(oi)} wired={!!to} readOnly={readOnly} label={to ? `Answer ${letter(oi)} deals ${targetsOf(q, oi).length > 1 ? `${targetsOf(q, oi).length} cards` : "a card"}. Add or change` : `Deal a card for answer ${letter(oi)}`} onPointerDown={(e) => startDrag(e, { from: m.id, q: q.id, option: oi })} />
                               </div>

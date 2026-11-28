@@ -33,7 +33,7 @@ type Ctx = { params: Promise<{ courseId: string }> };
 const STUDENT_OPS = new Set([
   "feel", "chooseElective", "setProgress", "uptake", "chooseBranch", "addWork", "renameWork", "removeWork", "rate", "star", "answer",
   "retakeGroup", "rehearse", "fillForm", "editPost",
-  "messageTeacher", "readMyMessages", "docReply", "handInShared",
+  "messageTeacher", "readMyMessages", "docReply", "handInShared", "peerNote", "removePeerNote",
 ]);
 
 const AUTO_LESSON = /^Lesson \d+$/;
@@ -259,9 +259,27 @@ function view(request: Request, courseId: string): Response {
         }
         view.reveal = reveal;
       }
+      // Classmates' comments on this work, with their names. And a card that asks for comments on classmates isn't
+      // done for the student until they've written them (the teacher still sees it handed in).
+      if (p.peerNotes?.length) view.peerNotes = p.peerNotes.map((n) => ({ ...n, name: nameIn(course, n.by), mine: n.by === as }));
+      if (mod?.peers === "comment" && mod.peerReplies && p.status === "done") {
+        const left = Math.max(0, Math.min(mod.peerReplies, peersWithWork(all, mod.id, as).length) - peerGiven(all, mod.id, as));
+        if (left > 0) { view.status = "doing"; view.handedIn = true; view.peerLeft = left; }
+      }
       own[mid] = view;
     }
     progress = { [as]: own };
+  }
+  // Classmates' work on cards that share it, once this student has handed in their own.
+  let peerWork: CourseState["peerWork"];
+  if (as) {
+    for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) {
+      if (!m.peers || all[as]?.[m.id]?.status !== "done") continue;
+      (peerWork ??= {})[m.id] = peersWithWork(all, m.id, as).map((sid) => {
+        const q = all[sid][m.id];
+        return { studentId: sid, name: nameIn(course, sid), output: q.output, work: q.work, at: q.handedAt, notes: m.peers === "comment" ? (q.peerNotes ?? []).map((n) => ({ ...n, name: nameIn(course, n.by), mine: n.by === as })) : [] };
+      });
+    }
   }
   const allPosts = d.posts[courseId] ?? [];
   // Students don't see others' posts that await approval, or who wrote an anonymous post.
@@ -286,6 +304,7 @@ function view(request: Request, courseId: string): Response {
     marks: as ? (d.marks[courseId] ?? []).filter((mk) => visibleWork(course, as).has(mk.attachmentId)) : (d.marks[courseId] ?? []),
     uptake: as ? { [as]: d.uptake[courseId]?.[as] ?? {} } : (d.uptake[courseId] ?? {}),
     nudges: (d.nudges[courseId] ?? []).filter((n) => !as || n.studentId === as),
+    ...(peerWork ? { peerWork } : {}),
   };
   if (!as) {
     const owner = course.ownerId ? d.users[course.ownerId] : undefined;
@@ -295,6 +314,13 @@ function view(request: Request, courseId: string): Response {
   const headers: Record<string, string> = !session && course.id === DEMO ? { "Set-Cookie": startSession({ kind: "demo" }, 7) } : {};
   return Response.json(state, { headers });
 }
+
+const nameIn = (course: Course, sid: string) => course.students.find((s) => s.id === sid)?.name ?? "A classmate";
+/** Classmates (not `me`) who have handed in this card, oldest hand-in first. */
+const peersWithWork = (all: ProgressMap, mid: string, me: string) =>
+  Object.entries(all).filter(([sid, p]) => sid !== me && p[mid]?.status === "done").sort((a, b) => (a[1][mid].handedAt ?? 0) - (b[1][mid].handedAt ?? 0)).map(([sid]) => sid);
+/** How many classmates' work on this card `me` has commented on. */
+const peerGiven = (all: ProgressMap, mid: string, me: string) => Object.entries(all).filter(([sid, p]) => sid !== me && p[mid]?.peerNotes?.some((n) => n.by === me)).length;
 
 /** Recordings a student may see and comment on: their own work. */
 function visibleWork(course: Course, studentId: string): Set<string> {
@@ -820,6 +846,31 @@ async function change(request: Request, courseId: string, body: Record<string, a
       break;
 
     // —— student ——
+    case "peerNote": {
+      // A comment on a classmate's handed-in work: on cards whose classmates can comment, once both have handed in.
+      const found = findModule(course, body.moduleId);
+      const all = (d.progress[courseId] ??= {});
+      const to = String(body.to ?? "");
+      const text = String(body.text ?? "").trim().slice(0, 1000);
+      if (found?.mod.peers !== "comment") return fail("Classmates can’t comment on this card");
+      if (!text) return fail("Write a comment");
+      if (to === body.studentId || !course.students.some((s) => s.id === to)) return fail("Pick a classmate’s work");
+      if (all[body.studentId]?.[body.moduleId]?.status !== "done") return fail("Hand in your own first");
+      const q = all[to]?.[body.moduleId];
+      if (q?.status !== "done") return fail("They haven’t handed in yet");
+      (q.peerNotes ??= []).push({ id: uid("pn-"), by: body.studentId, text, at: Date.now() });
+      if (q.peerNotes.length > 200) q.peerNotes.splice(0, q.peerNotes.length - 200);
+      break;
+    }
+    case "removePeerNote": {
+      // The comment's writer (or the teacher, acting as them) takes it back.
+      const q = d.progress[courseId]?.[String(body.to ?? "")]?.[body.moduleId];
+      const n = q?.peerNotes?.find((x) => x.id === body.noteId);
+      if (!q || !n) return fail("That comment isn’t there any more", 404);
+      if (n.by !== body.studentId) return fail("You can only delete your own comments", 403);
+      q.peerNotes = q.peerNotes!.filter((x) => x !== n);
+      break;
+    }
     case "setProgress": {
       if (body.status !== undefined && !["todo", "doing", "done"].includes(body.status)) return fail("Unknown status");
       const p = mine(body.studentId, body.moduleId);

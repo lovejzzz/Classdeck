@@ -14,7 +14,7 @@ import { docKey, groupingOf, roleOn } from "@/lib/shared";
 import { SharedDoc } from "../SharedDoc";
 import { RichBodyEditor } from "../teacher/RichBodyEditor";
 import { DocNotes } from "./DocNotes";
-import type { AnswerValue, Course, Lesson, Module, Post, Progress, Student } from "@/lib/types";
+import type { AnswerValue, Course, Lesson, Module, PeerWork as PeerWorkT, Post, Progress, Student } from "@/lib/types";
 import { MediaView } from "../cards/Media";
 import { Icon, StatusIcon } from "../Icon";
 import { ReadAloud } from "../ReadAloud";
@@ -28,6 +28,7 @@ import { Checklist, HighlightableText, Playlist, Prompts, promptsToText, ReviewN
 import { RichText } from "../RichText";
 import { isRich, plainText } from "@/lib/markdown";
 import { WorkComposer } from "./WorkComposer";
+import { NotesOnMine, PeerWork } from "./PeerWork";
 
 const WORK_TYPES = new Set(["explore", "practice", "submit", "reflect", "selfcheck"]);
 
@@ -37,6 +38,8 @@ export interface DetailProps {
   studentId: string;
   module: Module;
   progress?: Progress;
+  /** Classmates' handed-in work on this card (when the card shares it and this student has handed in). */
+  peerWork?: PeerWorkT[];
   posts: Post[];
   students: Student[];
   connectors: ConnectorInfo[];
@@ -96,7 +99,9 @@ export function CardDetail(p: DetailProps) {
   const starred = !!p.progress?.starred;
   // When this card is one of several paths, the others, side by side.
   const paths = m.choice ? p.lesson.modules.filter((x) => x.choice?.slot === m.choice!.slot) : [];
-  useShortcuts([{ keys: "mod+enter", label: "Mark done", run: () => save("done"), enabled: hasOutput && !m.choice }]);
+  // Handed in: done, or waiting only on comments to classmates (the card then isn't done for the student yet).
+  const handed = p.progress?.status === "done" || !!p.progress?.handedIn;
+  useShortcuts([{ keys: "mod+enter", label: "Mark done", run: () => save("done"), enabled: hasOutput && !m.choice && !handed }]);
 
   async function star() {
     const r = await op<{ ok: boolean; error?: string }>(p.courseId, { op: "star", studentId: p.studentId, moduleId: m.id, starred: !starred });
@@ -430,29 +435,34 @@ export function CardDetail(p: DetailProps) {
           </div>
         )}
 
+        {/* Classmates and this work: their comments on yours, and (once yours is in) what they handed in. */}
+        <NotesOnMine notes={p.progress?.peerNotes ?? []} />
+        {m.peers && handed && p.peerWork && <PeerWork courseId={p.courseId} studentId={p.studentId} m={m} peers={p.peerWork} left={p.progress?.peerLeft} onChanged={p.onChanged} />}
+
         {(hasOutput || doneOnly || shared) && !m.choice && !(sharedKey?.includes(":g:solo-") && pollFor) && (
           // Stays in view at the bottom of the card while you scroll through long content.
           <div className="sticky -bottom-3 z-10 -mx-6 -mb-6 mt-7 flex flex-wrap items-center gap-3 rounded-b-[inherit] border-t border-line bg-white/95 px-6 pb-6 pt-3 backdrop-blur sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-11">
             {/* Once it's in, there's nothing to press: what they change still saves as they type. */}
-            {!(p.progress?.status === "done" && !doneOnly) && (
+            {!(handed && !doneOnly) && (
               <button onClick={() => (shared ? void handInShared() : save("done"))} disabled={finishing} className={`btn btn-dark press ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>
-                <Icon name="check" size={14} /> {doneOnly ? (p.progress?.status === "done" ? "Done" : meta.doneLabel) : review?.verdict === "revise" ? "Hand in revision" : personal || (shared && m.writers === "group") ? "Hand in" : shared ? "Done" : meta.doneLabel}
+                <Icon name="check" size={14} /> {doneOnly ? (handed ? "Done" : meta.doneLabel) : review?.verdict === "revise" ? "Hand in revision" : personal || (shared && m.writers === "group") ? "Hand in" : shared ? "Done" : meta.doneLabel}
               </button>
             )}
-            {p.progress?.status !== "done" && (
+            {!handed && (
               // Not now: close it without finishing (anything written is kept). It stays in your hand for later.
               <button onClick={() => { if (hasOutput) save(); p.onClose(false); }} className={`btn btn-ghost press ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`} title="Close it for now; it stays in your hand, not done">
                 <Icon name="clock" size={14} /> Later
               </button>
             )}
-            {checklist.length > 0 && p.progress?.status !== "done" && (
+            {checklist.length > 0 && !handed && (
               <span className={`mono text-[11.5px] ${checks.length === checklist.length ? "text-ok" : ""}`}>{checks.length}/{checklist.length} steps</span>
             )}
-            {p.progress?.status === "done" ? (
+            {handed ? (
               doneOnly ? null : (
                 <span className="flex items-center gap-1.5 text-[13px] text-ink-2" aria-live="polite">
                   <StatusIcon status="done" size={14} /> {m.type === "submit" || personal || (shared && m.writers === "group") ? "Handed in" : "Done"}
                   <span className="text-ink-3">· {dirty || inFlight > 0 ? "Saving…" : retry ? "Not saved yet. Trying again…" : shared ? "Changes save as you type" : "Saved"}</span>
+                  {!!p.progress?.peerLeft && <span className="text-[#a0561f]">· comment on {p.progress.peerLeft} more classmate{p.progress.peerLeft === 1 ? "" : "s"} to finish</span>}
                 </span>
               )
             ) : doneOnly ? null : (

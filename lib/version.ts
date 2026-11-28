@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.34",
+    date: "2026-11-28",
+    changes: [
+      "A card opens in a window in the middle of the screen (the whole screen on a phone) instead of a narrow panel at the side: room to write.",
+      "Its parts are five tabs: Details (title and what’s on it), Answers, Feedback, Access (who gets it and when) and Visual (the card’s front).",
+      "Feedback says who answers students’ work: you always; your AI, if you turn it on; and now classmates. On open answers and worksheets each student fills in, classmates can see each other’s work once they’ve handed in their own, or see it and comment, with a number of classmates each student comments on before the card counts as done.",
+      "Students see their classmates’ work under their own once it’s in, comment on it, and see what classmates said about theirs. You see the comments when you look at a student’s work, and can delete any.",
+      "Double-clicking a title or an answer on the map renames it in place, without opening the card.",
+    ],
+  },
+  {
     version: "0.3.33",
     date: "2026-11-28",
     changes: [

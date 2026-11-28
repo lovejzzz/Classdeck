@@ -1,6 +1,5 @@
 "use client";
 
-import { usePanelShift } from "./usePanelShift";
 import { createPortal } from "react-dom";
 import { lessonDates, localDay, shortDate, type LessonDate } from "@/lib/dates";
 import { ScheduleDialog } from "./ScheduleDialog";
@@ -46,7 +45,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   /** Show a card or lesson on the course map. */
   const showOnMap = (id: string) => { setMapFocus({ id, at: clock() }); if (view !== "map") onView?.("map"); };
   const [editorOpen, setEditorOpen] = useState(false);
-  usePanelShift(editorOpen);
+  // The card editor is a window over the map now, so the map's controls don't move aside for it.
   const [saving, setSaving] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   // Lessons whose last save didn't go through: tried again by themselves (sooner at first, then less often).

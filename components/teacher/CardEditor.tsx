@@ -136,7 +136,7 @@ export function CardEditor({
 }) {
 
   // Which part of the card is showing (kept from card to card), and the ··· menu.
-  const [tab, setTab] = useState<"content" | "answers" | "who">("content");
+  const [tabPicked, setTab] = useState<"details" | "answers" | "feedback" | "access" | "visual">("details");
   const [more, setMore] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const moreOpen = useRef(false);
@@ -235,6 +235,10 @@ export function CardEditor({
     : "Everyone";
   // Cards where students hand in something of their own (words, a recording, a worksheet, posts): AI feedback can read it.
   const workCard = kind === "answer" || kind === "worksheet" || kind === "discussion";
+  // Feedback is only for cards where students hand in something; on any other card, its tab isn't there.
+  const tab = tabPicked === "feedback" && !workCard ? "details" : tabPicked;
+  // Classmates see work each student did on their own (not a worksheet a group or the class writes together).
+  const peerOn = kind === "answer" || (kind === "worksheet" && (!m.writers || m.writers === "each"));
 
   /** Turn the card into another kind or answer form. Its words and media stay; what only the old one used goes. */
   async function toKind(k: CardKind) {
@@ -252,11 +256,12 @@ export function CardEditor({
 
   // Rendered into <body> so no animated ancestor can become its positioning box.
   return createPortal(
-    <aside
-      className={`fixed bottom-0 right-0 top-0 z-40 flex w-full max-w-[30rem] flex-col border-l border-line bg-white shadow-[-24px_0_60px_-30px_rgba(20,20,18,0.35)] transition-transform duration-500 ease-[var(--ease-out)] ${open ? "translate-x-0" : "translate-x-[105%]"}`}
+    // A window in the middle of the screen (the whole screen on a phone), over the dimmed map: room to write.
+    <div className={`fixed inset-0 z-40 flex items-center justify-center bg-ink/25 transition-opacity duration-300 sm:p-6 ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} aria-hidden={!open} inert={!open}>
+    <div role="dialog" aria-modal="true"
+      className={`flex h-full w-full flex-col overflow-hidden bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] transition-transform duration-300 ease-[var(--ease-out)] sm:h-[min(90vh,900px)] sm:max-w-[56rem] sm:rounded-2xl ${open ? "scale-100" : "scale-[0.97]"}`}
       aria-label="Edit card"
-      aria-hidden={!open}
-      inert={!open}
     >
       <div className="flex h-14 flex-none items-center gap-1 border-b border-line pl-4 pr-2.5">
         <div className="flex items-center rounded-lg bg-lane p-0.5">
@@ -282,10 +287,11 @@ export function CardEditor({
         </div>
         <button onClick={onClose} aria-label="Close editor" className="btn btn-quiet press h-8 w-8 flex-none justify-center px-0"><Icon name="x" size={16} /></button>
       </div>
-      {/* Three parts of a card, one at a time: what's on it, how students answer, and who gets it when. */}
-      <div className="flex-none border-b border-line px-4 py-2">
+      {/* The parts of a card, one at a time, in the order a teacher makes one: what it says, how students answer, who
+          gives feedback (cards where students hand in something), who gets it and when, and how its front looks. */}
+      <div className="flex-none border-b border-line px-4 py-2 sm:px-6">
         <div role="tablist" aria-label="Parts of the card" className="flex rounded-lg bg-lane p-0.5">
-          {([["content", "Content"], ["answers", kind === "group" ? "Cards" : "Answers"], ["who", "Who & when"]] as const).map(([id, label]) => (
+          {([["details", "Details"], ["answers", kind === "group" ? "Cards" : "Answers"], ...(workCard ? [["feedback", "Feedback"] as const] : []), ["access", "Access"], ["visual", "Visual"]] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
               className={`press h-7 flex-1 rounded-md text-[12.5px] ${tab === id ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>{label}</button>
           ))}
@@ -302,8 +308,8 @@ export function CardEditor({
           </div>
         )}
 
-        <div className="space-y-2.5 px-4 pb-8 pt-3">
-          {tab === "content" && <>
+        <div className="mx-auto max-w-3xl space-y-2.5 px-4 pb-8 pt-3 sm:px-6 sm:pt-5">
+          {tab === "details" && <>
           <Panel title="">
             <Clearable><input value={m.title} onChange={(e) => set({ title: e.target.value })} placeholder="Title" aria-label="Title" className="field text-[14px] font-medium" /></Clearable>
             <div className="mt-2"><RichBodyEditor key={m.id} value={m.body} onChange={(body) => set({ body })} placeholder={kind === "worksheet" ? "The worksheet students fill in: headings, prompts, a table with empty cells…" : "What students should read, watch or do"} /></div>
@@ -365,11 +371,14 @@ export function CardEditor({
           </div>
             </div>
           </Panel>
-          {/* The card's front, as students see it in their hand; its look can be changed here. */}
+          </>}
+
+          {tab === "visual" && (
+          // The card's front, as students see it in their hand; its look can be changed here.
           <Panel title="Card front">
             <div className="py-2"><TiltPreview m={m} onLook={(look) => set({ look })} /></div>
           </Panel>
-          </>}
+          )}
 
           {tab === "answers" && (kind === "content" ? (
           <Panel title="Answers">
@@ -591,7 +600,7 @@ export function CardEditor({
           </Panel>
           ))}
 
-          {tab === "who" && <>
+          {tab === "access" && <>
           {neighbors && <div key={m.id} className="rise">{neighbors}</div>}
           <Panel title="Who and when">
             {/* One short row each; a row opens to change it. Explanations wait behind the (i). */}
@@ -701,7 +710,18 @@ export function CardEditor({
                 <span className="flex flex-1 items-center gap-1.5 text-ink-2">Optional <Info text="Students see it marked Optional. It doesn’t count toward finishing the lesson, catching up, or the certificate." /></span>
                 <Switch on={!!m.optional} label="Optional" onChange={(v) => set({ optional: v || undefined })} />
               </label>
-              {(workCard || m.aiFeedback) && (
+            </div>
+          </Panel>
+          </>}
+
+          {tab === "feedback" && <>
+          <Panel title="Who gives feedback">
+            <div className="divide-y divide-line text-[13px]">
+              <div className="flex items-center gap-2 py-2.5">
+                <span className="flex flex-1 items-center gap-1.5 text-ink-2">You <Info text="What students hand in comes to you to read and answer: Students → their work, or Handed in in your inbox." /></span>
+                <span className="text-[12.5px] text-ink-3">Always</span>
+              </div>
+              {true && (
                 <div className="py-2.5">
                   <label className={`flex items-center gap-2 ${!ai && !m.aiFeedback ? "" : "cursor-pointer"}`}>
                     <span className="flex flex-1 items-center gap-1.5 text-ink-2">AI feedback <Info text="When a student hands in, your AI gives them a few lines of feedback right away. You still review their work." /></span>
@@ -713,11 +733,35 @@ export function CardEditor({
                   {m.aiFeedback && !workCard && <p className="mt-1 text-[11.5px] text-ink-3">This card has nothing handed in to read, so the AI has nothing to answer.</p>}
                 </div>
               )}
+              {peerOn ? (
+                <div className="py-2.5">
+                  <span className="flex items-center gap-1.5 text-ink-2">Classmates <Info text="Once a student has handed in their own, they see what classmates handed in on this card, and can comment on it if you allow it. You can delete any comment." /></span>
+                  <div role="radiogroup" aria-label="Classmates" className="mt-2 grid gap-1.5 sm:grid-cols-3">
+                    {([[undefined, "Off", "Only you"], ["see", "See their work", "after handing in"], ["comment", "See and comment", "after handing in"]] as const).map(([v, label, hint]) => (
+                      <button key={label} role="radio" aria-checked={m.peers === v} onClick={() => set({ peers: v, peerReplies: v === "comment" ? m.peerReplies : undefined })}
+                        className={`press rounded-lg border px-2.5 py-2 text-left ${m.peers === v ? "border-ink bg-ink/[0.03]" : "border-line hover:border-line-strong"}`}>
+                        <span className="block text-[12.5px] font-medium text-ink">{label}</span>
+                        <span className="block text-[11.5px] text-ink-3">{hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {m.peers === "comment" && (
+                    <label className="mt-2.5 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-2">
+                      Each student comments on
+                      <input type="number" min={0} max={10} value={m.peerReplies ?? 0} aria-label="Classmates each student comments on"
+                        onChange={(e) => set({ peerReplies: Math.max(0, Math.min(10, Number(e.target.value) || 0)) || undefined })} className="field h-7 w-14 py-0 text-center text-[12.5px]" />
+                      classmate{(m.peerReplies ?? 0) === 1 ? "" : "s"} before the card counts as done{!m.peerReplies ? " (0: no need)" : ""}.
+                    </label>
+                  )}
+                </div>
+              ) : kind === "discussion" ? (
+                <div className="py-2.5 text-[12.5px] text-ink-2">Classmates reply to each other in the discussion itself; how many replies each student writes is under Answers.</div>
+              ) : null}
             </div>
           </Panel>
           </>}
 
-          {tab === "who" && older.length > 0 && (
+          {tab === "access" && older.length > 0 && (
             <p className="px-1 text-[12px] text-ink-3">
               Older settings on this card still apply: {older.join(" · ")}.{" "}
               <button onClick={() => set(clearOlder(m))} className="underline underline-offset-2 hover:text-ink">Clear them</button>
@@ -727,7 +771,8 @@ export function CardEditor({
       </div>
       {editing && <ImageEditor source={editing.url} title={`Edit ${editing.name || "picture"}`} onKeep={(f) => saveEdited(editing, f)} onCancel={() => setEditing(null)} />}
       {viewing && <MediaLift a={viewing.a} title={viewing.a.name || m.title} from={viewing.from} open={viewing.open} onClose={() => setViewing((v) => v && { ...v, open: false })} onGone={() => setViewing(null)} />}
-    </aside>,
+    </div>
+    </div>,
     document.body,
   );
 }

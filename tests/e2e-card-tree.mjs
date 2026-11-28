@@ -233,7 +233,7 @@ await page.keyboard.press("Escape");
 await settle(800);
 check("map: the group is one node listing its cards", (await page.locator(`[data-node="${g6?.id}"]`).count()) === 1 && (await page.locator(`[data-node="m-all1"]`).count()) === 0);
 await page.locator(`[data-node="${g6?.id}"] button[aria-label^="Edit"]`).first().click();
-await page.locator('aside[aria-label="Edit card"]').getByRole("tab", { name: "Cards" }).click();
+await page.locator('[aria-label="Edit card"]').getByRole("tab", { name: "Cards" }).click();
 await page.getByRole("button", { name: "Ungroup (keep the cards)" }).click();
 await settle();
 c6 = (await T.get(`/api/course/${cid}`)).course;

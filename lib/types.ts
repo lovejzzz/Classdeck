@@ -277,6 +277,11 @@ export interface Module {
   /** A meeting card (a Zoom/Meet/Teams link on it): the meeting's time on its due date, "HH:MM". */
   dueTime?: string;
   /** Question cards: AI (the teacher's own, set up in Settings → AI) gives students feedback once they hand in. */
+  /** Classmates and a student's handed-in work (answer and worksheet cards): "see" it once they've handed in their own,
+   *  or "comment" on it too. Unset: only the teacher (and the AI, if on) sees it. */
+  peers?: "see" | "comment";
+  /** With "comment": how many classmates' work each student comments on before the card counts as done (0 or unset: none). */
+  peerReplies?: number;
   aiFeedback?: boolean;
   /** Optional: there for students who want it, but it doesn't count toward finishing (lesson progress, catching up,
    *  the certificate). */
@@ -523,6 +528,12 @@ export interface Progress {
   run?: { key: string; output: string; error?: string; at: number };
   /** When the work was last handed in (a revision too). */
   handedAt?: number;
+  /** Classmates' comments on this work (cards whose classmates can comment), oldest first. To a student they come with
+   *  names (`name`), and `mine` on their own. */
+  peerNotes?: PeerNote[];
+  /** Sent to the student only: handed in, but the card isn't done until they comment on `peerLeft` more classmates. */
+  handedIn?: boolean;
+  peerLeft?: number;
   /** Feedback from earlier rounds (newest first): a revision asked, then the work looked at again. */
   earlier?: Review[];
   /** The card was put back in the student's hand by "Ask to revise" (so taking that back, or approving, finishes it again). */
@@ -629,6 +640,12 @@ export interface Live {
 
 export type ProgressMap = Record<string, Record<string, Progress>>; // 学生 → 模块 → 进度
 
+/** A classmate's comment on a student's handed-in work. */
+export interface PeerNote { id: string; by: string; text: string; at: number; name?: string; mine?: boolean }
+
+/** Sent to a student who has handed in a card whose classmates see each other's work: what each classmate handed in. */
+export interface PeerWork { studentId: string; name: string; output?: string; work?: Attachment[]; at?: number; notes: PeerNote[] }
+
 export interface CourseState {
   course: Course;
   progress: ProgressMap;
@@ -637,6 +654,8 @@ export interface CourseState {
   events: ClassEvent[]; // 只有老师端拿到
   /** Paths students picked: student → slot → variant. */
   choices: Record<string, Record<string, string>>;
+  /** For a student: classmates' handed-in work on cards that share it, by card (only once they've handed in their own). */
+  peerWork?: Record<string, PeerWork[]>;
   /** Timestamped notes on recordings this viewer can see. */
   marks: Mark[];
   /** Feedback a student marked as tried: student → feedback key → when. */
