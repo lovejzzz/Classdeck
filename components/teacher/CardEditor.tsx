@@ -16,7 +16,8 @@ import { clearOlder, olderSettings } from "@/lib/cardmodel";
 import { MathPreview } from "../MathText";
 import { RichBodyEditor } from "./RichBodyEditor";
 import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, kindMeta, asKind, faceMeta, familyOf, isPoll, kindOf, newCard, type CardKind } from "@/lib/kinds";
-import type { Attachment, Course, Lesson, Module, Question, Skill, Student } from "@/lib/types";
+import type { Attachment, Course, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
+import { CardFeedback, waitingCount } from "./CardFeedback";
 import { GroupingPicker, SignupGroups } from "./Groupings";
 import { DEFAULT_BANDS, parentOf, SCORE, scoreCount, sharedOnly, snapBands, targetsOf, triesFor, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
@@ -96,7 +97,7 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, students, open, onChange, onClose, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, position, started = 0, onTree, onOpen, allCards, neighbors, undoBar, onGo, back, course, onCourseChanged,
+  lesson, module: m, students, open, onChange, onClose, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, onTree, onOpen, allCards, neighbors, undoBar, onGo, back, course, onCourseChanged,
 }: {
   /** Delete another card (one in this group's hand): asks first, and offers Undo. */
   onDeleteCard?: (id: string) => void;
@@ -126,6 +127,8 @@ export function CardEditor({
   skills?: Skill[];
   /** How many students have already worked on this card (changing what comes back doesn't move their work). */
   started?: number;
+  /** Everyone's progress, for the Feedback tab (work handed in on this card, to answer). */
+  progress?: ProgressMap;
   lesson: Lesson;
   module: Module;
   students: Student[];
@@ -136,7 +139,7 @@ export function CardEditor({
 }) {
 
   // Which part of the card is showing (kept from card to card), and the ··· menu.
-  const [tabPicked, setTab] = useState<"details" | "answers" | "feedback" | "access" | "visual">("details");
+  const [tabPicked, setTab] = useState<"details" | "answers" | "feedback" | "access">("details");
   const [more, setMore] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const moreOpen = useRef(false);
@@ -235,10 +238,12 @@ export function CardEditor({
     : "Everyone";
   // Cards where students hand in something of their own (words, a recording, a worksheet, posts): AI feedback can read it.
   const workCard = kind === "answer" || kind === "worksheet" || kind === "discussion";
-  // Feedback is only for cards where students hand in something; on any other card, its tab isn't there.
-  const tab = tabPicked === "feedback" && !workCard ? "details" : tabPicked;
   // Classmates see work each student did on their own (not a worksheet a group or the class writes together).
   const peerOn = kind === "answer" || (kind === "worksheet" && (!m.writers || m.writers === "each"));
+  // The Feedback tab is where work handed in on this card is answered: cards where each student hands in their own.
+  const feedbackTab = peerOn && !!course && !!progress;
+  const tab = tabPicked === "feedback" && !feedbackTab ? "details" : tabPicked;
+  const waiting = feedbackTab ? waitingCount(course!, m, progress!) : 0;
 
   /** Turn the card into another kind or answer form. Its words and media stay; what only the old one used goes. */
   async function toKind(k: CardKind) {
@@ -264,20 +269,15 @@ export function CardEditor({
       aria-label="Edit card"
     >
       <div className="flex h-14 flex-none items-center gap-1 border-b border-line pl-4 pr-2.5">
-        <div className="flex items-center rounded-lg bg-lane p-0.5">
-          <button onClick={onPrev} disabled={!onPrev} aria-label="Previous card ([)" title="Previous card ([)" className="press flex h-7 w-7 items-center justify-center rounded-md text-ink-2 hover:bg-white disabled:opacity-30"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg></button>
-          <button onClick={onNext} disabled={!onNext} aria-label="Next card (])" title="Next card (])" className="press flex h-7 w-7 items-center justify-center rounded-md text-ink-2 hover:bg-white disabled:opacity-30"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg></button>
-        </div>
-        {/* Which card this is, short ("4/9"). Undo, Duplicate, Collect and Delete wait in the ··· menu, so the
-            header fits a phone and Close is always in the corner. */}
-        <span className="mono flex-none px-1 text-[12px] text-ink-2" title={position ? `Card ${position.index + 1} of ${position.total} · ${position.lesson}` : undefined}>{position ? `${position.index + 1}/${position.total}` : ""}</span>
+        {/* Undo, redo and history, in sight (they cover this card's changes too). [ and ] still go to the
+            previous and next card. */}
+        {undoBar && <div className="flex items-center gap-0.5">{undoBar}</div>}
         <span className="min-w-0 flex-1" />
         <div ref={moreRef} className="relative">
-          <button onClick={() => setMore((v) => !v)} aria-label="More actions" aria-expanded={more} aria-haspopup="menu" title="Undo, duplicate, collect, delete"
+          <button onClick={() => setMore((v) => !v)} aria-label="More actions" aria-expanded={more} aria-haspopup="menu" title="Duplicate, collect, delete"
             className={`btn btn-quiet press h-8 w-8 justify-center px-0 ${more ? "bg-lane" : ""}`}><Icon name="more" size={16} /></button>
           {more && (
             <div role="menu" className="pop absolute right-0 top-9 z-10 w-52 rounded-xl border border-line bg-white p-1 shadow-[0_12px_32px_-12px_rgba(20,20,18,0.3)]">
-              {undoBar && <div className="flex items-center gap-0.5 border-b border-line px-1.5 pb-1 pt-0.5">{undoBar}</div>}
               <button role="menuitem" onClick={() => { setMore(false); onDuplicate(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="layers" size={13} /> Duplicate</button>
               {/* Collect: a copy kept in Saved cards, to reuse in any course. */}
               {onSaveToLibrary && <button role="menuitem" onClick={() => { setMore(false); onSaveToLibrary(); }} title="Keep a copy in Saved cards, to reuse in any of your courses" className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="star" size={13} /> Collect</button>}
@@ -291,9 +291,13 @@ export function CardEditor({
           gives feedback (cards where students hand in something), who gets it and when, and how its front looks. */}
       <div className="flex-none border-b border-line px-4 py-2 sm:px-6">
         <div role="tablist" aria-label="Parts of the card" className="flex rounded-lg bg-lane p-0.5">
-          {([["details", "Details"], ["answers", kind === "group" ? "Cards" : "Answers"], ...(workCard ? [["feedback", "Feedback"] as const] : []), ["access", "Access"], ["visual", "Visual"]] as const).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-              className={`press h-7 flex-1 rounded-md text-[12.5px] ${tab === id ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>{label}</button>
+          {([["details", "Details"], ["answers", kind === "group" ? "Cards" : "Answers"], ...(feedbackTab ? [["feedback", "Feedback"] as const] : []), ["access", "Access"]] as const).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} aria-label={id === "feedback" && waiting ? `Feedback, ${waiting} waiting` : undefined}
+              className={`press relative h-7 flex-1 rounded-md text-[12.5px] ${tab === id ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>
+              {label}
+              {/* Work handed in that waits for your feedback. */}
+              {id === "feedback" && waiting > 0 && <span className="ml-1.5 inline-block h-2 w-2 -translate-y-px rounded-full bg-[#e5484d] align-middle" />}
+            </button>
           ))}
         </div>
       </div>
@@ -309,7 +313,7 @@ export function CardEditor({
         )}
 
         <div className="mx-auto max-w-3xl space-y-2.5 px-4 pb-8 pt-3 sm:px-6 sm:pt-5">
-          {tab === "details" && <>
+          {tab === "details" && <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_15rem]">
           <Panel title="">
             <Clearable><input value={m.title} onChange={(e) => set({ title: e.target.value })} placeholder="Title" aria-label="Title" className="field text-[14px] font-medium" /></Clearable>
             <div className="mt-2"><RichBodyEditor key={m.id} value={m.body} onChange={(body) => set({ body })} placeholder={kind === "worksheet" ? "The worksheet students fill in: headings, prompts, a table with empty cells…" : "What students should read, watch or do"} /></div>
@@ -371,14 +375,13 @@ export function CardEditor({
           </div>
             </div>
           </Panel>
-          </>}
-
-          {tab === "visual" && (
-          // The card's front, as students see it in their hand; its look can be changed here.
-          <Panel title="Card front">
-            <div className="py-2"><TiltPreview m={m} onLook={(look) => set({ look })} /></div>
-          </Panel>
-          )}
+          {/* The card itself beside what's on it, as students see it in their hand; its look can be changed here. */}
+          <div className="md:sticky md:top-0">
+            <Panel title="">
+              <div className="py-1"><TiltPreview m={m} onLook={(look) => set({ look })} /></div>
+            </Panel>
+          </div>
+          </div>}
 
           {tab === "answers" && (kind === "content" ? (
           <Panel title="Answers">
@@ -714,7 +717,9 @@ export function CardEditor({
           </Panel>
           </>}
 
-          {tab === "feedback" && <>
+          {tab === "feedback" && course && progress && <CardFeedback course={course} m={m} progress={progress} />}
+
+          {tab === "access" && workCard && (
           <Panel title="Who gives feedback">
             <div className="divide-y divide-line text-[13px]">
               <div className="flex items-center gap-2 py-2.5">
@@ -759,7 +764,7 @@ export function CardEditor({
               ) : null}
             </div>
           </Panel>
-          </>}
+          )}
 
           {tab === "access" && older.length > 0 && (
             <p className="px-1 text-[12px] text-ink-3">

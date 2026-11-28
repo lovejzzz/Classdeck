@@ -695,7 +695,7 @@ function ExportMenu({ items }: { items: [string, () => void][] }) {
 }
 
 /** The teacher's response to one piece of work: a note, and either "looks good" or "revise". */
-function ReviewBox({ courseId, studentId, moduleId, name, review, done, skills, levels, onNext, rateOpen = false, group, fresh = false }: {
+export function ReviewBox({ courseId, studentId, moduleId, name, review, done, skills, levels, onNext, rateOpen = false, group, fresh = false }: {
   /** A revision has come in since the last feedback: a new round, so the note starts empty (the last one is shown above). */
   fresh?: boolean;
   /**

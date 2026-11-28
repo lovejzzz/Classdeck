@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.35",
+    date: "2026-11-28",
+    changes: [
+      "A card’s window is simpler: Details (what’s on it, with the card itself beside it), Answers, Feedback and Access. Undo, redo and history sit in its top row; the card-to-card arrows are gone ([ and ] still move between cards).",
+      "Feedback is where you answer the work handed in on that card: everyone who handed it in, what waits for you first, their work, the AI’s feedback, and Looks good or Ask to revise. A red dot on Feedback shows when new work is waiting.",
+      "Who gives feedback (you, AI feedback, classmates) moved into Access, under who gets the card and when.",
+    ],
+  },
+  {
     version: "0.3.34",
     date: "2026-11-28",
     changes: [
