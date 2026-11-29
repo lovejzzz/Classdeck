@@ -75,7 +75,7 @@ export function useInbox(course: Course | undefined, studentId: string, progress
       if (!r) continue;
       reviews.push({
         id: `r:${m.id}:${r.at}`, at: r.at, group: l.id, groupLabel: l.title, source: l.title, icon: r.verdict === "revise" ? "reset" : "check",
-        title: r.verdict === "revise" ? "Your teacher asked for a revision" : "Your teacher reviewed your work", text: r.text ? `${m.title}: ${r.text}` : m.title,
+        title: r.verdict === "revise" ? "Your teacher asked for a revision" : "Feedback from your teacher", text: r.text ? `${m.title}: ${r.text}` : m.title,
       });
     }
   }

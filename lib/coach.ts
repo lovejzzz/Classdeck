@@ -88,7 +88,7 @@ export function feedbackFor(state: CourseState, studentId: string): FeedbackItem
   const title = (mid?: string) => allCards(course).find((x) => x.m.id === mid)?.m.title ?? "";
   const items: FeedbackItem[] = [];
   for (const [mid, p] of Object.entries(mine)) {
-    if (p.review) items.push({ key: `r:${mid}:${p.review.at}`, from: "Teacher", kind: "teacher", text: p.review.text || (p.review.verdict === "good" ? "Looks good." : "Please revise."), where: title(mid), moduleId: mid, at: p.review.at });
+    if (p.review) items.push({ key: `r:${mid}:${p.review.at}`, from: "Teacher", kind: "teacher", text: p.review.text || (p.review.verdict === "good" ? "Done." : "Please revise."), where: title(mid), moduleId: mid, at: p.review.at });
     // Feedback sent in from a form or another tool counts as the teacher's.
     for (const u of p.updates ?? []) {
       const score = u.score ? `Score: ${u.score.value}${u.score.max ? ` / ${u.score.max}` : ""}.` : "";

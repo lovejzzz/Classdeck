@@ -179,7 +179,7 @@ export function FormFill({ courseId, studentId, name, m, skills, levels, prev, o
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-ink-2">Card</span>
             <div className="inline-flex rounded-lg bg-white p-0.5 ring-1 ring-line">
-              {([["", "Leave as is"], ["done", "Mark done"], ["revise", "Ask to revise"]] as const).map(([v, label]) => (
+              {([["", "Leave as is"], ["done", "Mark done"], ["revise", "Ask for a revision"]] as const).map(([v, label]) => (
                 <button key={label} onClick={() => setStatus(v)} aria-pressed={status === v}
                   className={`press h-7 rounded-md px-2.5 text-[12px] ${status === v ? "bg-ink text-white" : "text-ink-2 hover:bg-lane"}`}>{label}</button>
               ))}

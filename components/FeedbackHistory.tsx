@@ -5,6 +5,7 @@ import { op } from "@/lib/client";
 import { toast } from "@/lib/toast";
 import { ask } from "./Confirm";
 import { Icon } from "./Icon";
+import { MediaView } from "./cards/Media";
 import { wordDiff } from "@/lib/diff";
 import type { Review } from "@/lib/types";
 
@@ -56,7 +57,7 @@ export function EarlierFeedback({ earlier, teacher = false, edit }: { earlier?: 
         {earlier.map((r) => {
           const body = (
             <>
-              <span className="block text-[11.5px] text-ink-3">{r.verdict === "revise" ? (teacher ? "You asked for a revision" : "Asked for a revision") : "Looks good"} · {day(r.at)}</span>
+              <span className="block text-[11.5px] text-ink-3">{r.verdict === "revise" ? (teacher ? "You asked for a revision" : "Asked for a revision") : "Feedback"} · {day(r.at)}</span>
               {r.text && <span className="block whitespace-pre-wrap leading-snug">{r.text}</span>}
             </>
           );
@@ -67,6 +68,7 @@ export function EarlierFeedback({ earlier, teacher = false, edit }: { earlier?: 
                   <span className="min-w-0 flex-1">{body}</span><Icon name="pencil" size={12} className="mt-1 flex-none text-ink-3 group-hover:text-ink" />
                 </button>
                 : body}
+              {r.attachments?.map((a) => <div key={a.id} className="mt-1.5"><MediaView a={a} /></div>)}
             </li>
           );
         })}
@@ -95,7 +97,7 @@ function EditEarlier({ r, edit, onClose }: { r: Review; edit: { courseId: string
         <button type="button" onClick={() => save(true)} disabled={busy} className="btn btn-quiet press h-7 px-2 text-[12px] hover:!text-bad"><Icon name="trash" size={12} /> Delete</button>
         <span className="flex-1" />
         <button type="button" onClick={onClose} className="btn btn-quiet press h-7 px-2 text-[12px]">Cancel</button>
-        <button type="button" onClick={() => save(false)} disabled={busy || !text.trim() || text === r.text} className="btn btn-dark press h-7 px-2.5 text-[12px]">Save</button>
+        <button type="button" onClick={() => save(false)} disabled={busy || (!text.trim() && !r.attachments?.length) || text === r.text} className="btn btn-dark press h-7 px-2.5 text-[12px]">Save</button>
       </div>
     </div>
   );

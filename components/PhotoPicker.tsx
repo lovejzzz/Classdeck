@@ -61,7 +61,7 @@ export function PhotoPicker({ picture, onPicked, onClose }: { picture?: string |
 
   return createPortal(
     <div data-photo-picker className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/30 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Your photo" className="pop flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] outline-none">
+      <div ref={box} tabIndex={-1} style={{ outline: "none" }} role="dialog" aria-modal="true" aria-label="Your photo" className="pop flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] outline-none">
         <div className="flex h-14 flex-none items-center border-b border-line pl-5 pr-2.5">
           <h2 className="flex-1 text-[15px] font-semibold">Your photo</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="btn btn-quiet press h-8 w-8 justify-center px-0"><Icon name="x" size={15} /></button>

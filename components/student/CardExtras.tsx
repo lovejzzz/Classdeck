@@ -10,13 +10,13 @@ import { Icon } from "../Icon";
 import { MediaView } from "../cards/Media";
 
 /** The teacher's note on this work, pinned to the top of the card. */
-export function ReviewNote({ review, big, skills = [], levels = [] }: { review: Review; big?: boolean; skills?: Skill[]; levels?: Level[] }) {
+export function ReviewNote({ review, big, skills = [], levels = [], note }: { /** Sent before anything was handed in. */ note?: boolean; review: Review; big?: boolean; skills?: Skill[]; levels?: Level[] }) {
   const revise = review.verdict === "revise";
   return (
     <div className={`pop mt-5 rounded-xl border px-4 py-3 ${revise ? "border-warn/40 bg-warn/[0.06]" : "border-ok/35 bg-ok/[0.05]"}`} role="note">
       <div className={`flex items-center gap-2 text-[12.5px] font-medium ${revise ? "text-warn" : "text-ok"}`}>
-        <Icon name={revise ? "reset" : "check"} size={14} strokeWidth={2} />
-        {revise ? "Your teacher asked for a revision" : "Your teacher says: looks good"}
+        <Icon name={revise ? "reset" : note ? "message" : "check"} size={14} strokeWidth={2} />
+        {revise ? "Your teacher asked for a revision" : note ? "A note from your teacher" : "Your teacher’s feedback"}
         <span className="flex-1" />
         <span className="font-normal text-ink-3">{new Date(review.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
       </div>

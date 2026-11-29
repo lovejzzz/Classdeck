@@ -9,7 +9,7 @@ import { useShortcuts } from "@/lib/shortcuts";
 import { asked, dueOf, optionOrder } from "@/lib/grading";
 import { toast } from "@/lib/toast";
 import { TYPE_META, suitOfCard } from "@/lib/ui";
-import { faceMeta, familyOf, isPoll, kindOf, sharedDoc, writesOwn } from "@/lib/kinds";
+import { isNote, faceMeta, familyOf, isPoll, kindOf, sharedDoc, writesOwn } from "@/lib/kinds";
 import { docKey, groupingOf, roleOn } from "@/lib/shared";
 import { SharedDoc } from "../SharedDoc";
 import { RichBodyEditor } from "../teacher/RichBodyEditor";
@@ -261,7 +261,7 @@ export function CardDetail(p: DetailProps) {
           </div>
         )}
 
-        {review && !m.choice && <ReviewNote review={review} big={p.big} skills={p.course.skills} levels={p.course.levels} />}
+        {review && !m.choice && <ReviewNote review={review} note={isNote(p.progress)} big={p.big} skills={p.course.skills} levels={p.course.levels} />}
         {p.progress?.ai ? <AiNote ai={p.progress.ai} work={p.progress.work} /> : m.aiFeedback && (
           <p className="mt-5 flex items-center gap-1.5 text-[12px] text-ink-3"><Icon name="sparkles" size={11} /> AI feedback when you hand in</p>
         )}

@@ -268,12 +268,22 @@ export const reviewableCard = (m: KindFields & Pick<Module, "writers" | "choice"
   // A Content card is only read (an older "Watch & listen" card included): nothing to review.
   (kindOf(m) !== "content" && ["explore", "practice", "submit", "reflect"].includes(m.type) && !m.questions?.length && !m.choice) || writesOwn(m) || (kindOf(m) === "worksheet" && m.writers === "group");
 
-/**
- * Handed-in work waiting for the teacher: done, and either not reviewed yet, or handed in again after the teacher asked
- * for a revision.
- */
-export const awaitingFeedback = (p?: { status: string; updatedAt: number; review?: { verdict?: string; at: number } }) =>
-  !!p && p.status === "done" && (!p.review || (p.review.verdict === "revise" && p.updatedAt > p.review.at));
+type Handed = { status: string; updatedAt: number; handedAt?: number; reopened?: boolean; review?: { verdict?: string; at: number; on?: string } };
+/** Work waiting for the teacher: handed in (or in again), and nothing said about it since. */
+export const awaitingFeedback = (p?: Handed) =>
+  // Handed in, and nothing said about it since. (A note sent before they handed in doesn't count as feedback on it.)
+  !!p && p.status === "done" && (!p.review || (p.handedAt !== undefined ? p.handedAt > p.review.at : p.review.verdict === "revise" && p.updatedAt > p.review.at));
+
+/** Where a student's work on a card stands, for the teacher: in words, and how it looks. */
+export type WorkState = { key: "needs" | "revising" | "done" | "none" | "started"; label: string };
+export function workState(p?: Handed): WorkState {
+  if (awaitingFeedback(p)) return { key: "needs", label: p!.review && (p!.review.verdict === "revise" || p!.review.on !== undefined) ? "Handed in again" : "Needs feedback" };
+  if (p?.status === "done") return { key: "done", label: "Feedback given" };
+  if (p?.review?.verdict === "revise") return { key: "revising", label: "Revising" };
+  return p && p.status === "doing" ? { key: "started", label: "Working on it" } : { key: "none", label: "Not started" };
+}
+/** Feedback that's only a note: sent when nothing was handed in (or before this hand-in). */
+export const isNote = (p?: Handed) => !!p?.review && p.review.verdict !== "revise" && (p.status !== "done" || (p.handedAt ?? 0) > p.review.at);
 
 /** A card with choices that has neither words nor options yet: students don't see it until the teacher writes them. */
 export const unasked = (m: KindFields) => kindOf(m) === "choice" && !(m.questions ?? []).some(isAsked);

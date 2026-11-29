@@ -3,6 +3,19 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.47",
+    date: "2026-11-28",
+    changes: [
+      "Feedback has one button, Submit, at the bottom right. Submitting finishes the card; tick Ask for a revision first to send it back instead. What you sent then shows as sent, to Edit or Delete, and the next note starts empty.",
+      "Along the top of the feedback window each student’s status is written under their name (Needs feedback, Handed in again, Revising, Feedback given, Working on it, Overdue, Not started). Who needs feedback comes first, the window’s top right counts them, and pressing the count goes to the next.",
+      "A card’s Feedback tab says the same, and shows a group’s worksheet once, under the group’s name.",
+      "Fixed: work handed in after you had sent a note on it never showed as waiting for you. Work handed in again after feedback now shows too, everywhere.",
+      "Fixed: changing feedback you had already sent could leave a copy of it under Earlier feedback while the student was typing.",
+      "Students read “Your teacher’s feedback” instead of “looks good”, and “A note from your teacher” for one sent before they handed in.",
+      "On a phone, long names no longer cover the class grid.",
+    ],
+  },
+  {
     version: "0.3.46",
     date: "2026-11-28",
     changes: [

@@ -1444,7 +1444,7 @@
         "id": "m-bfxddzc",
         "type": "read",
         "title": "Give feedback",
-        "body": "Work students hand in waits for you in **Students**. Open it, write what they did well and one thing to try next. You can record how you'd say it, attach a file, or **Rate skills**.\n\nThen press **Looks good**, or **Ask to revise**: the student sees the card come back to them, and hands in again.",
+        "body": "Work students hand in waits for you in **Students**. Open it, write what they did well and one thing to try next. You can record how you'd say it, attach a file, or **Rate skills**.\n\nThen press **Submit**. To have them try again, tick **Ask for a revision** first: the card goes back to them, and they hand in again.",
         "audience": {
          "kind": "all"
         },

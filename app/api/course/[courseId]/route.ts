@@ -941,7 +941,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const added = links.filter((u) => !have.has(u)).map((url): Attachment => ({ id: uid("w-"), kind: "link", name: new URL(url).hostname.replace(/^www\./, ""), url: url.slice(0, 1000) }));
       if (added.length) p.work = [...(p.work ?? []), ...added].slice(-12);
       if (form.finish && p.status !== "done") {
-        p.status = "done";
+        p.status = "done"; p.handedAt = Date.now(); p.reopened = undefined;
         logEvent(courseId, { kind: "done", studentId: body.studentId, moduleId: found.mod.id, text: `Finished “${found.mod.title}”` });
       } else if (p.status === "todo") p.status = "doing";
       p.updatedAt = Date.now();
@@ -1288,13 +1288,21 @@ async function change(request: Request, courseId: string, body: Record<string, a
         if (v >= 1 && v <= 4) levels[sk.id] = v;
       }
       const attachments = (Array.isArray(body.attachments) ? body.attachments : []).map(cleanAttachment).filter((a: Attachment | null): a is Attachment => !!a).slice(0, 3);
+      if (verdict === "revise" && !String(body.text ?? "").trim() && !attachments.length) return fail("Say what to revise first");
+      // Changing feedback already sent (Edit): the same feedback, so it keeps its time and the version it was about.
+      const editing = typeof body.edit === "number" ? body.edit : undefined;
+      if (editing !== undefined && p.review?.at !== editing) return fail("That feedback has changed since you opened it");
       const review: NonNullable<Progress["review"]> = { verdict, text: String(body.text ?? "").slice(0, 5000), at: Date.now(), levels: Object.keys(levels).length ? levels : undefined, attachments: attachments.length ? attachments : undefined };
       for (const x of reviewed) {
         const was = x.review;
+        if (editing !== undefined && was && was.verdict === verdict) {
+          if (was.at === editing) x.review = { ...review, at: was.at, on: was.on };
+          continue;
+        }
         const on = typeof x.output === "string" && x.output ? x.output.slice(0, 20000) : undefined;
         // A new round (the work changed since the last feedback) keeps the last one; changing feedback on the same
         // version (a typo, a second thought) just replaces it.
-        if (was && (was.on ?? "") !== (on ?? "")) x.earlier = [was, ...(x.earlier ?? [])].slice(0, 10);
+        if (was && editing === undefined && (was.on ?? "") !== (on ?? "")) x.earlier = [was, ...(x.earlier ?? [])].slice(0, 10);
         x.review = { ...review, on };
         // Asking for a revision puts the card back in the student's hand; approving it (or taking the request back)
         // without another hand-in finishes it again.
@@ -1308,7 +1316,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const ef = findModule(course, body.moduleId);
       if (!ef || !course.students.some((st) => st.id === body.studentId)) return fail("No such card");
       const at = Number(body.at), words = String(body.text ?? "").trim().slice(0, 5000);
-      if (!body.remove && !words) return fail("Write something, or delete it");
+      if (!body.remove && !words && !mine(body.studentId, body.moduleId).earlier?.find((r) => r.at === at)?.attachments?.length) return fail("Write something, or delete it");
       const had = sharers(ef.mod, body.studentId).map((sid) => mine(sid, body.moduleId)).filter((x) => x.earlier?.some((r) => r.at === at));
       if (!had.length) return fail("That feedback is gone");
       for (const x of had) {
