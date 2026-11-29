@@ -32,6 +32,15 @@ function clean(m: Partial<Module>, inSet?: Set<string>): Module | null {
   return withKind(fold({ ...rest, id: inSet ? String(rest.id ?? "") : "", audience: { kind: "all" }, tools: Array.isArray(rest.tools) ? rest.tools : [], attachments: Array.isArray(rest.attachments) ? rest.attachments : [], title: String(rest.title ?? "").slice(0, 120), body: String(rest.body ?? "").slice(0, 8000) } as Module));
 }
 
+/** A set's cards, cleaned; or what's wrong with them. */
+function cleanSet(given: Partial<Module>[]): Module[] | string {
+  const ids = new Set(given.map((m) => String(m?.id ?? "")).filter(Boolean));
+  const modules = given.slice(0, 60).map((m) => clean(m, ids));
+  if (!modules.length || modules.some((m) => !m)) return "That didn’t look like a set of cards";
+  if (JSON.stringify(modules).length > MAX_BYTES * 8) return "This is too big to save";
+  return modules as Module[];
+}
+
 export async function POST(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
@@ -46,13 +55,11 @@ export async function POST(request: Request) {
   let card: SavedCard;
   if (Array.isArray(body.modules)) {
     // A set: a whole lesson, or a card group with its cards.
-    const ids = new Set(body.modules.map((m) => String(m?.id ?? "")).filter(Boolean));
-    const modules = body.modules.slice(0, 60).map((m) => clean(m, ids));
-    if (!modules.length || modules.some((m) => !m)) return Response.json({ ok: false, error: "That didn’t look like a set of cards" }, { status: 400 });
-    if (JSON.stringify(modules).length > MAX_BYTES * 8) return Response.json({ ok: false, error: "This is too big to save" }, { status: 400 });
+    const modules = cleanSet(body.modules);
+    if (typeof modules === "string") return Response.json({ ok: false, error: modules }, { status: 400 });
     const name = String(body.name ?? "").trim().slice(0, 60) || "Saved cards";
-    const { id: _id, ...first } = modules[0]!; // eslint-disable-line @typescript-eslint/no-unused-vars
-    card = { id: uid("my-"), name, module: first, set: { kind: body.kind === "group" ? "group" : "lesson", modules: modules as Module[] }, at: Date.now() };
+    const { id: _id, ...first } = modules[0]; // eslint-disable-line @typescript-eslint/no-unused-vars
+    card = { id: uid("my-"), name, module: first, set: { kind: body.kind === "group" ? "group" : "lesson", modules }, at: Date.now() };
   } else {
     const m = clean(body.module ?? {});
     if (!m) return Response.json({ ok: false, error: "That didn’t look like a card" }, { status: 400 });
@@ -70,14 +77,26 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
-  let body: { id?: unknown; module?: Partial<Module> };
+  let body: { id?: unknown; name?: unknown; module?: Partial<Module>; modules?: Partial<Module>[] };
   try {
     body = JSON.parse(await request.text(), (k, v) => (UNSAFE_KEY.test(k) ? undefined : v));
   } catch {
     return Response.json({ ok: false, error: "That didn’t look like a card" }, { status: 400 });
   }
   const card = (t.cards ?? []).find((c) => c.id === String(body.id ?? ""));
-  if (!card || card.set) return Response.json({ ok: false, error: "That card isn’t in Saved cards any more" }, { status: 404 });
+  // A saved group is updated with a group, a card with a card.
+  if (!card || (card.set ? card.set.kind !== "group" || !Array.isArray(body.modules) : Array.isArray(body.modules))) return Response.json({ ok: false, error: "That card isn’t in Saved cards any more" }, { status: 404 });
+  if (card.set) {
+    const modules = cleanSet(body.modules!);
+    if (typeof modules === "string") return Response.json({ ok: false, error: modules }, { status: 400 });
+    const { id: _id, ...first } = modules[0]; // eslint-disable-line @typescript-eslint/no-unused-vars
+    card.module = first;
+    card.set.modules = modules;
+    card.name = String(body.name ?? "").trim().slice(0, 60) || card.name;
+    card.at = Date.now();
+    save();
+    return Response.json({ ok: true, card });
+  }
   const m = clean(body.module ?? {});
   if (!m) return Response.json({ ok: false, error: "That didn’t look like a card" }, { status: 400 });
   const { id: _id, ...next } = m; // eslint-disable-line @typescript-eslint/no-unused-vars

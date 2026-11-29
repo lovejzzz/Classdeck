@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CARD_SIZE, formatSize, heroOf, hostOf } from "@/lib/cards";
-import { LookPanel, LookTrigger } from "./CardLookMenu";
+import { LookPanel, LookTrigger, SaveStar } from "./CardLookMenu";
 import { audienceStudents, groupByRef, groupsOf, studentsOf, uid } from "@/lib/profile";
 import { fmtTime, meetingOf, parseTime, videoEmbed } from "@/lib/media";
 import { useAiSetup } from "./AiSettings";
@@ -31,11 +31,14 @@ import { Avatar, Icon } from "../Icon";
 import { AttachMenu } from "../AttachMenu";
 import { GroupHand } from "./GroupHand";
 import { KindPick, copyOfSaved } from "./KindPick";
+import { suitOfCard } from "@/lib/ui";
 import { useLibrary } from "./NewCardFan";
 import { groupingsOf, signupGroupId, signupGroupingId } from "@/lib/shared";
 
 /** A card preview that tilts toward the pointer, so teachers see exactly what students will hold. */
-function TiltPreview({ m, onLook }: { m: Module; onLook?: (look: Module["look"]) => void }) {
+function TiltPreview({ m, onLook, onSave }: { m: Module; onLook?: (look: Module["look"]) => void; onSave?: () => unknown }) {
+  const library = useLibrary();
+  const tint = suitOfCard(m).tint;
   const ref = useRef<HTMLDivElement>(null);
   const { w, h } = CARD_SIZE.deck;
   // A card whose video or recording plays here holds still, so its controls are easy to hit.
@@ -58,8 +61,9 @@ function TiltPreview({ m, onLook }: { m: Module; onLook?: (look: Module["look"])
     >
       <div ref={ref} className="relative h-full w-full rounded-[14px] shadow-[0_18px_36px_-16px_rgba(20,20,18,0.35)] transition-transform duration-300 ease-[var(--ease-spring)]">
         <CardFace m={m} index={0} playable />
-        {/* The ⋮ is on the card, so it tilts with it. */}
-        {onLook && <LookTrigger open={menu} onToggle={() => setMenu((v) => !v)} />}
+        {/* The ⋮ and the star are on the card, so they tilt with it. */}
+        {onSave && <SaveStar saved={!!m.collected && library.some((c) => c.id === m.collected)} onSave={onSave} tint={tint} />}
+        {onLook && <LookTrigger tint={tint} open={menu} onToggle={() => setMenu((v) => !v)} />}
       </div>
       {onLook && menu && <LookPanel m={m} onLook={onLook} onClose={() => setMenu(false)} />}
     </div>
@@ -129,7 +133,7 @@ export function CardEditor({
   onOpen?: (id: string) => void;
   onDuplicate: () => void;
   /** Keep a copy among the teacher's saved cards, to reuse in any course. */
-  onSaveToLibrary?: () => void;
+  onSaveToLibrary?: () => unknown;
   onPrev?: () => void;
   onNext?: () => void;
   position?: { index: number; total: number; lesson: string };
@@ -345,13 +349,11 @@ export function CardEditor({
         {/* Undo, redo and history (they cover this card's changes too), beside the ⋯. */}
         {undoBar && <div className="mr-1 flex items-center gap-0.5">{undoBar}</div>}
         <div ref={moreRef} className="relative">
-          <button onClick={() => setMore((v) => !v)} aria-label="More actions" aria-expanded={more} aria-haspopup="menu" title="Duplicate, collect, delete"
+          <button onClick={() => setMore((v) => !v)} aria-label="More actions" aria-expanded={more} aria-haspopup="menu" title="Duplicate, delete"
             className={`btn btn-quiet press h-8 w-8 justify-center px-0 ${more ? "bg-lane" : ""}`}><Icon name="more" size={16} /></button>
           {more && (
             <div role="menu" className="pop absolute right-0 top-9 z-10 w-52 rounded-xl border border-line bg-white p-1 shadow-[0_12px_32px_-12px_rgba(20,20,18,0.3)]">
               <button role="menuitem" onClick={() => { setMore(false); onDuplicate(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="layers" size={13} /> Duplicate</button>
-              {/* Collect: a copy kept in Saved cards, to reuse in any course. */}
-              {onSaveToLibrary && <button role="menuitem" onClick={() => { setMore(false); onSaveToLibrary(); }} title="Keep a copy in Saved cards, to reuse in any of your courses" className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="star" size={13} /> Collect</button>}
               <button role="menuitem" onClick={() => { setMore(false); onDelete(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] text-bad hover:bg-bad/[0.06]"><Icon name="trash" size={13} /> Delete</button>
             </div>
           )}
@@ -446,7 +448,7 @@ export function CardEditor({
             </div>
           </Panel>
           {/* The card itself beside what's on it, as students see it in their hand; its look can be changed here. */}
-          <div className="py-2 md:sticky md:top-0"><TiltPreview m={m} onLook={(look) => set({ look })} /></div>
+          <div className="py-2 md:sticky md:top-0"><TiltPreview m={m} onLook={(look) => set({ look })} onSave={onSaveToLibrary} /></div>
           </div>}
 
           {tab === "answers" && (kind === "content" ? (

@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.54",
+    date: "2026-11-29",
+    changes: [
+      "Save a card or a card group with the star in the bottom left corner of its picture in Details. It fills in once the card is in Saved cards; pressing it again saves the newest version there instead of a second copy, now for card groups too. It replaces Collect in the ⋯ menu.",
+      "The three dots for a card’s picture and colour are bigger, and on white in the card’s colour, so they’re easy to see on any card or photo. They and the star show when you point at the card, and stay on touch screens.",
+      "The picture and colour panel is no longer cut off at the window’s edge; on phones and tablets it opens under the card.",
+      "Card groups on the map no longer have the pencil and star over their corner: rename a group in its Details, or by double-clicking its title.",
+    ],
+  },
+  {
     version: "0.3.53",
     date: "2026-11-29",
     changes: [

@@ -7,19 +7,36 @@ import { toast } from "@/lib/toast";
 import { CARD_COLORS, suitOfCard } from "@/lib/ui";
 import type { Module } from "@/lib/types";
 
-/** The ⋮ on the card itself (it tilts with the card): a quiet ghost button that shows on hover. */
-export function LookTrigger({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+/** A button set into a corner of the card, on white and in the card's dark colour, so it reads on any colour, foil or photo.
+ *  With a mouse it shows while the pointer is on the card (or it has the focus); a touch screen has no hover, so it's always there. */
+const corner = "press absolute z-10 grid h-7 w-7 place-items-center rounded-lg bg-white before:absolute before:-inset-1.5 before:content-['']";
+const onHover = "transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:not-focus-visible:opacity-0 [@media(hover:hover)]:group-hover/look:opacity-100!";
+
+/** The ⋮ in a card's top right corner: opens its picture and colour. It's on the card, so it tilts with it. */
+export function LookTrigger({ open, onToggle, tint }: { open: boolean; onToggle: () => void; tint: string }) {
   return (
     <button onClick={(e) => { e.stopPropagation(); onToggle(); }} aria-label="Card picture and colour" aria-expanded={open} title="Picture and colour"
-      data-look-trigger
-      className={`press absolute right-[7px] top-[5px] z-10 grid h-6 w-6 place-items-center rounded-md text-ink-2 transition-[opacity,background-color] hover:bg-black/[0.06] hover:text-ink ${open ? "bg-black/[0.06] opacity-100" : "opacity-0 group-hover/look:opacity-100 focus-visible:opacity-100"}`}>
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
+      data-look-trigger style={{ color: tint }}
+      className={`${corner} right-1 top-1 shadow-[0_1px_3px_rgba(20,20,18,0.22)] hover:shadow-[0_2px_6px_rgba(20,20,18,0.34)] ${open ? "ring-2 ring-current" : onHover}`}>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.5" r="2.3" /><circle cx="12" cy="12" r="2.3" /><circle cx="12" cy="19.5" r="2.3" /></svg>
+    </button>
+  );
+}
+
+/** The star in a card's bottom left corner: keeps a copy in Saved cards (filled once there's one; then it keeps the newest version). */
+export function SaveStar({ saved, onSave, tint }: { saved: boolean; onSave: () => unknown; tint: string }) {
+  const [busy, setBusy] = useState(false);
+  const label = saved ? "In Saved cards. Press to save the changes there too" : "Save to Saved cards";
+  return (
+    <button disabled={busy} onClick={async (e) => { e.stopPropagation(); setBusy(true); try { await onSave(); } finally { setBusy(false); } }}
+      aria-label={label} title={label} style={{ color: tint }} className={`${corner} bottom-1 left-1 hover:bg-lane ${busy ? "opacity-50" : onHover}`}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.8l2.85 5.9 6.45.9-4.7 4.5 1.15 6.45L12 17.5l-5.75 3.05L7.4 14.1 2.7 9.6l6.45-.9z" /></svg>
     </button>
   );
 }
 
 /**
- * Beside the card (to its right, never over it), a tall panel: a picture for the card (upload one, or use one of its
+ * Beside the card (to its right, or under it where there is no room; never over it), a tall panel: a picture for the card (upload one, or use one of its
  * own), then its colour, three to a row: six soft washes, gold, silver and platinum, and three holographic foils.
  */
 export function LookPanel({ m, onLook, onClose }: { m: Module; onLook: (look: Module["look"]) => void; onClose: () => void }) {
@@ -32,6 +49,8 @@ export function LookPanel({ m, onLook, onClose }: { m: Module; onLook: (look: Mo
   // A look with nothing in it is no look at all; the family's own colour is no colour of its own.
   const put = (next: Module["look"]) => onLook(next && (next.color || next.image) ? next : undefined);
 
+  // Under the card (a phone), it may open out of sight.
+  useEffect(() => { void box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, []);
   useEffect(() => {
     const away = (e: PointerEvent) => { const t = e.target as HTMLElement; if (!box.current?.contains(t) && !t.closest("[data-look-trigger]")) onClose(); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
@@ -51,7 +70,7 @@ export function LookPanel({ m, onLook, onClose }: { m: Module; onLook: (look: Mo
 
   return (
     <div ref={box} role="menu" aria-label="Card picture and colour"
-      className="pop absolute left-[calc(100%+14px)] top-0 z-20 flex w-[118px] flex-col gap-2 rounded-2xl border border-line bg-white p-2.5 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]">
+      className="pop absolute inset-x-0 top-[calc(100%+12px)] z-20 mx-auto flex w-[132px] scroll-mb-6 after:absolute after:top-full after:h-6 after:w-px after:content-[''] lg:after:hidden flex-col gap-2 rounded-2xl border border-line bg-white p-2 lg:inset-x-auto lg:left-[calc(100%+8px)] lg:top-0 lg:w-[110px] shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]">
       <button role="menuitem" disabled={busy} onClick={() => file.current?.click()} title={look.image ? "Change the picture" : "Upload a picture"}
         className="press flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line-strong text-[12px] text-ink-2 hover:border-ink/40 hover:text-ink disabled:opacity-50">
         <Icon name={busy ? "clock" : "image"} size={13} />{busy ? "…" : "Picture"}

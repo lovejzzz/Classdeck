@@ -19,7 +19,7 @@ import { AddWeek } from "./WeekTemplates";
 import { CardEditor, type EditorView } from "./CardEditor";
 import { CourseMap } from "./CourseMap";
 import { newCard, type CardKind } from "@/lib/kinds";
-import { branchBelow, deleteCardIn, leavesOf, parentOf, SCORE, slotOf, targetsOf, topOf, wiresOf } from "@/lib/branching";
+import { branchBelow, deleteCardIn, leavesOf, SCORE, slotOf, targetsOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
 
 /** The time, for grouping quick edits into one undo step (only ever called from event handlers). */
@@ -467,37 +467,47 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     edit(l.id, m.id);
   }
 
+  /** A card group with the cards in it (and in its groups); any other card by itself. */
+  function withCards(m: Module): Module[] {
+    const all = m.type === "group" ? allLessons().find((x) => x.modules.some((y) => y.id === m.id))?.modules ?? [] : [];
+    const ids = new Set([m.id]);
+    for (const id of ids) all.find((x) => x.id === id)?.members?.forEach((c) => ids.add(c));
+    return [m, ...all.filter((x) => x.id !== m.id && ids.has(x.id))];
+  }
+  /** What a saved copy would hold, to tell whether it has changed. */
+  const contentOf = (m: Module) => withCards(m).map(lookOfContent).join();
+
   /** Save to my cards: one card, or a card group with its cards, or (from a lesson's menu) a whole lesson. */
   async function saveToLibrary(m: Module | null, lesson?: Lesson) {
     const l = lesson ?? (m ? allLessons().find((x) => x.modules.some((y) => y.id === m.id)) : undefined);
     const body = lesson
       ? { name: lesson.title, kind: "lesson", modules: lesson.modules }
       : m && m.type === "group" && l
-        ? { name: m.title, kind: "group", modules: [m, ...l.modules.filter((x) => x.id !== m.id && topOf(x.id, parentOf(l.modules)) === m.id)] }
+        ? { name: m.title, kind: "group", modules: withCards(m) }
         : { module: m, name: m?.title };
-    // A card already in My cards: Collect again keeps its newest version there (no second copy).
-    if (m && !lesson && m.type !== "group" && m.collected && (await updateCollected(m, true))) return;
+    // A card (or group) already in Saved cards: saving again keeps its newest version there (no second copy).
+    if (m && !lesson && m.collected && (await updateCollected(m, true))) return;
     const r = await fetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ ok: false }));
     if (!r.ok) return toast(r.error ?? "Couldn’t save it", { icon: "x", tone: "bad" });
     await loadLibrary(true);
-    // One card: it remembers it's in My cards, so changing it later asks whether to update that copy too.
-    if (m && !lesson && m.type !== "group" && l && r.card?.id) {
+    // One card or group: it remembers it's in My cards, so changing it later asks whether to update that copy too.
+    if (m && !lesson && l && r.card?.id) {
       const now = lessonOf(l.id);
       change({ ...now, modules: now.modules.map((x) => (x.id === m.id ? { ...x, collected: r.card.id } : x)) }, false);
-      if (openedAs.current?.id === m.id) openedAs.current = { id: m.id, was: lookOfContent({ ...m, collected: r.card.id }) };
+      if (openedAs.current?.id === m.id) openedAs.current = { id: m.id, was: contentOf(m) };
     }
     toast(`Saved${lesson ? ` “${lesson.title}” and its ${lesson.modules.length} cards` : ""}. To use it in any of your courses, press + Card on a lesson, then Saved cards.`, { icon: "star" });
   }
 
   /** Put a collected card's newest version in My cards. False when it isn't there any more (then it's collected anew). */
   async function updateCollected(m: Module, quiet = false): Promise<boolean> {
-    const r = await fetch("/api/library", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: m.collected, module: m }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+    const r = await fetch("/api/library", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(m.type === "group" ? { id: m.collected, name: m.title, modules: withCards(m) } : { id: m.collected, module: m }) }).then((x) => x.json()).catch(() => ({ ok: false }));
     if (!r.ok) {
       if (!quiet) toast(r.error ?? "Couldn’t save it to Saved cards", { icon: "x", tone: "bad" });
       return false;
     }
     await loadLibrary(true);
-    if (openedAs.current?.id === m.id) openedAs.current = { id: m.id, was: lookOfContent(m) };
+    if (openedAs.current?.id === m.id) openedAs.current = { id: m.id, was: contentOf(m) };
     toast(`Saved the changes to “${m.title || "the card"}” in Saved cards`, { icon: "star" });
     return true;
   }
@@ -511,12 +521,12 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     const find = (x: string) => allLessons().flatMap((l) => l.modules).find((m) => m.id === x);
     if (prev && prev.id !== id) {
       const m = find(prev.id);
-      if (m?.collected && lookOfContent(m) !== prev.was && !readOnly) {
+      if (m?.collected && contentOf(m) !== prev.was && !readOnly) {
         ask({ title: `Update the saved copy?`, body: `“${m.title || "This card"}” is in Saved cards. Save these changes there too, so the next copy you put down has them? Copies already in your courses stay as they are.`, confirm: "Save to Saved cards", cancel: "Not now" })
           .then((yes) => { if (yes) updateCollected(m); });
       }
     }
-    if (id && prev?.id !== id) { const m = find(id); openedAs.current = m ? { id, was: lookOfContent(m) } : null; }
+    if (id && prev?.id !== id) { const m = find(id); openedAs.current = m ? { id, was: contentOf(m) } : null; }
     else if (!id) openedAs.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editorOpen, editing?.moduleId]);
@@ -673,7 +683,6 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             todayId={course.currentLessonId}
             students={course.students}
             live={course.mapLive !== false}
-            onSaveGroup={readOnly ? undefined : (g) => saveToLibrary(g)}
             progress={progress}
             readOnly={readOnly}
             busy={editorOpen}

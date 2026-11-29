@@ -44,7 +44,7 @@ export function KindPick({ saved, onKind, onSaved, onForget }: {
           ))}
         </div>
       ) : (
-        <p className="px-2 pb-1.5 pt-0.5 text-[12px] leading-snug text-ink-3">No saved cards yet. Open a card and press Collect at the top of its panel; it shows up here in all your courses.</p>
+        <p className="px-2 pb-1.5 pt-0.5 text-[12px] leading-snug text-ink-3">No saved cards yet. Open a card and press the star in its corner; it shows up here in all your courses.</p>
       )}
     </div>
   );

@@ -319,7 +319,7 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
  * lesson or into a later one). Zoomed out, cards shrink to their titles; zoomed in, they show what to do. Drag from a
  * port onto a card to deal it, or into empty space for a new card. Click a card to edit it in the panel.
  */
-export function CourseMap({ lessons, weekOf, todayId, students, live = true, onSaveGroup, progress, readOnly, busy, selected, onDeselect, focus, onChange, onChangeMany, onEdit, onAddLesson, addLessonLabel, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany }: {
+export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onChange, onChangeMany, onEdit, onAddLesson, addLessonLabel, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany }: {
   /** Delete several picked cards at once (it asks first, and offers Undo). */
   onDeleteMany?: (ms: Module[]) => void;
   /** Lesson id → its week's full title, for the contents panel. */
@@ -339,8 +339,6 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
   weekOf: Record<string, string>;
   todayId?: string;
   students: { id: string; name: string }[];
-  /** Keep a card group (named, with its cards) in My cards. */
-  onSaveGroup?: (g: Module) => void;
   /** Show students' paths: how many went down each answer, and the wires moving (the course's setting). */
   live?: boolean;
   progress: ProgressMap;
@@ -1709,15 +1707,6 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
                       className="pop absolute -right-2.5 -top-2.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#4b56a8] text-white shadow-md hover:bg-[#3c4690]">
                       <Icon name="layers" size={12} />
                     </button>
-                  )}
-                  {m.type === "group" && level !== "far" && !readOnly && (
-                    // On the sleeve: rename it, and keep it (named, with its cards) in My cards.
-                    <span className="absolute right-[5px] top-[5px] z-10 flex items-center rounded-lg bg-white">
-                      <button onClick={(e) => { e.stopPropagation(); setTyping({ id: m.id, field: "title", value: m.title }); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Rename ${m.title}`} data-tip="Rename"
-                        className="press grid h-6 w-6 place-items-center rounded-md text-ink-3 hover:bg-black/[0.05] hover:text-ink"><Icon name="pencil" size={12} /></button>
-                      {onSaveGroup && <button onClick={(e) => { e.stopPropagation(); onSaveGroup(m); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Save ${m.title} to Saved cards`} data-tip="Save to Saved cards"
-                        className="press grid h-6 w-6 place-items-center rounded-md text-ink-3 hover:bg-black/[0.05] hover:text-ink"><Icon name="star" size={12} /></button>}
-                    </span>
                   )}
                   {inbound.length > 0 && <span className={`absolute left-1/2 z-10 -translate-x-1/2 rounded-full border-2 border-white shadow-[0_0_0_3px_rgba(255,255,255,0.6)] ${level === "far" ? "-top-[8px] h-3.5 w-3.5" : "-top-[7px] h-3 w-3"}`} style={{ background: colorOf(inbound[0]) }} />}
                   {(() => {
