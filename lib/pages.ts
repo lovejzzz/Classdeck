@@ -69,11 +69,18 @@ export function peerWorkFor(course: Course, m: Module, me: string): PeerWork[] {
   });
 }
 
-/** Has anyone begun on this card? (Who writes it can't change then: one page can't be split, or several made one.) */
+/**
+ * Has a student begun on this card? (Who writes it can't change then: one page can't be split, or several made one.)
+ * Opening it isn't beginning, and demo students (or students no longer in the class) don't count.
+ */
 export function begun(course: Course, m: Module): boolean {
   const all: ProgressMap = db().progress[course.id] ?? {};
   const start = (m.start ?? "").trim();
-  if (Object.values(all).some((row) => { const p = row[m.id]; return !!p && (p.status === "done" || !!p.work?.length || (!!p.output?.trim() && p.output.trim() !== start)); })) return true;
+  const real = course.students.filter((s) => !s.demo);
+  if (!real.length) return false;
+  if (real.some((s) => { const p = all[s.id]?.[m.id]; return !!p && (p.status === "done" || !!p.work?.length || (!!p.output?.trim() && p.output.trim() !== start)); })) return true;
+  // A shared page with words on it, that a student has opened.
+  if (!real.some((s) => all[s.id]?.[m.id])) return false;
   return Object.entries((db().collab[course.id] ?? {}) as Record<string, { md: string }>).some(([key, e]) => key.startsWith(`${m.id}:`) && !!e.md.trim() && e.md.trim() !== start);
 }
 

@@ -137,6 +137,29 @@ const change = async (id, x) => { const l = await lessonNow(); await api(T, C, {
 ok("who writes stays once students have begun", !(await change("disc", { writers: "group" })).writers && (await change("grp", { writers: undefined })).writers === "group");
 ok("…the rest can change", (await change("disc", { title: "New name", peers: undefined })).title === "New name" && !(await see("Ben")).peers("disc"));
 ok("…and nothing given is lost when it's opened again", (await change("disc", { ...mates() })).peers === "comment" && (await see("Ana")).p.disc.peerNotes.some((n) => n.text === "From me"));
+{ // Opening a page, or a demo student's work on it, fixes nothing; a student's does.
+  const made = await api(T, "/api/courses", { title: "Begun", start: "blank" }), B2 = `/api/course/${made.id ?? made.d?.id}`;
+  const st = () => api(T, B2);
+  const put = async (x) => { const l = (await st()).course.weeks[0].lessons[0]; await api(T, B2, { op: "saveLesson", lesson: { ...l, modules: l.modules.length ? l.modules.map((m) => ({ ...m, ...x })) : [{ id: "m-tog", type: "submit", kind: "answer", title: "P", body: "", start: "", writers: "class", audience: { kind: "all" }, tools: [], attachments: [] }] } }); return (await st()).course.weeks[0].lessons[0].modules[0]; };
+  await put({});
+  await api(T, B2, { op: "addDemoStudent", name: "Demo D" });
+  const demo = (await st()).course.students[0];
+  ok("a demo student is there", !!demo?.demo, (await st()).course.students);
+  await api(T, B2, { op: "setProgress", studentId: demo.id, moduleId: "m-tog", status: "doing" });
+  ok("opened by a demo student: not begun", !(await st()).me.begun.includes("m-tog"));
+  await api(T, `/api/collab/${made.id ?? made.d?.id}`, { doc: "m-tog:class", md: "demo wrote this", keep: true });
+  ok("written by a demo student: it can still change", !(await st()).me.begun.includes("m-tog") && (await put({ writers: undefined })).writers === undefined && (await put({ writers: "class" })).writers === "class");
+  await api(T, B2, { op: "addStudents", names: "Real R" });
+  const real = (await st()).course.students.find((s) => !s.demo);
+  ok("a student joins later: still not begun", !(await st()).me.begun.includes("m-tog"));
+  await api(T, `/api/collab/${made.id ?? made.d?.id}`, { doc: "m-tog:class", md: "", keep: true });
+  await put({ writers: undefined });
+  await api(T, B2, { op: "setProgress", studentId: real.id, moduleId: "m-tog", status: "doing" });
+  ok("a student only opened it: it can still change", (await put({ writers: "class" })).writers === "class");
+  await put({ writers: undefined });
+  await api(T, B2, { op: "setProgress", studentId: real.id, moduleId: "m-tog", status: "done", output: "mine" });
+  ok("a student handed it in: it stays, and the editor knows", (await st()).me.begun.includes("m-tog"));
+}
 ok("before anyone begins, it can", (await change("w3", { writers: undefined })).writers === undefined);
 const bad = await change("home", { peersNow: "yes", peersIn: "x", start: 5, writers: "nobody" });
 ok("odd values are cleaned", bad.peersNow === undefined && bad.peersIn === undefined && bad.start === undefined && bad.writers === undefined, bad);

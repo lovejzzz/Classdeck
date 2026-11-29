@@ -315,8 +315,8 @@ export function CardEditor({
   const peerOn = page && writes !== "class";
   // The Feedback tab is where work handed in on this card is answered: cards where each student hands in their own.
   const feedbackTab = peerOn && !!course && !!progress;
-  // Once students have begun, who writes it stays. A page written together has begun when anyone has opened it.
-  const begunHere = page && Object.values(progress ?? {}).some((row) => { const p = row[m.id]; return !!p && (p.status === "done" || !!p.work?.length || (writes === "each" ? !!p.output?.trim() && p.output.trim() !== (m.start ?? "").trim() : p.status === "doing")); });
+  // Once students have begun (not demo students, and not by only opening it), who writes it stays.
+  const begunHere = page && !!me?.begun?.includes(m.id);
   // Groups to start from when the course has no Discussion groups: the ones made last.
   const someGroups = course && !course.groups?.length ? groupingsOf(course).at(-1)?.id : undefined;
   // In groups: who's in none of them (they write on their own), and groups only part of which has the card.

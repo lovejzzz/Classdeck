@@ -690,7 +690,7 @@ export interface CourseState {
   nudges: Nudge[];
   /** For students, votes are counts only (plus their own) and hands are their own. */
   /** Teacher views only: this teacher's role, and who owns the course. */
-  me?: { role: "owner" | "editor" | "viewer"; owner?: { name: string; email: string; picture?: string }; mail?: boolean; /** The viewer's own email. */ email?: string };
+  me?: { role: "owner" | "editor" | "viewer"; owner?: { name: string; email: string; picture?: string }; mail?: boolean; /** The viewer's own email. */ email?: string; /** Pages students have begun (lib/pages.ts): how those are written stays. */ begun?: string[] };
 }
 
 /** Feedback, scores, and links sent to a student's card from an outside tool. */
