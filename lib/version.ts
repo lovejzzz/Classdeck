@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.50",
+    date: "2026-11-28",
+    changes: [
+      "A card’s icon now shows what the card is about: a leaf for photosynthesis, a magnet for Newton’s laws, columns for ancient Rome. It comes from the card’s title, question and text, in English or Chinese, never from its answers. A card whose words don’t say shows its kind, as before.",
+      "Cards are half colour: the top half is a block of the card’s colour (or its metal or foil) with the icon on a little paper card, or your own picture or video edge to edge; the kind, title and text are on white below. The playing-card frame and corners stay.",
+    ],
+  },
+  {
     version: "0.3.49",
     date: "2026-11-28",
     changes: [

@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { faceMeta, unfinished } from "@/lib/kinds";
+import { unfinished } from "@/lib/kinds";
 import { cardColor, suitOfCard } from "@/lib/ui";
-import { CardFrame } from "../cards/CardFrame";
+import { CardFrame, CardIcon, IconSheet } from "../cards/CardFrame";
 import { reducedMotion } from "@/lib/spring";
 import type { Module } from "@/lib/types";
 
@@ -177,9 +177,9 @@ export function GroupHand({ cards, selected, onSelect, onAdd, onReorder, onDelet
             aria-label={`${i + 1}. ${c.title || "Untitled card"}${ok ? "" : ", not finished"}`}
             className={`hand-card absolute cursor-pointer touch-none rounded-[12px] ${picked ? "hand-picked" : ""} ${dragged ? "cursor-grabbing" : ""}`} style={style}>
             <span data-hand-face className={`flex h-full w-full flex-col items-stretch justify-start overflow-hidden rounded-[12px] border bg-white text-left ${picked ? "border-[#4b56a8]" : "border-line"}`}>
-              <CardFrame tint={tint} gradient={cardColor(c)?.frame} width={cardColor(c)?.frame ? 1.5 : undefined} icon={faceMeta(c).icon} inset={4} radius={8} size={10} />
-              <span className="block truncate px-5 pt-2 text-center text-[9px] font-medium" style={{ color: tint }}>{faceMeta(c).name}</span>
-              <span className="line-clamp-2 block px-2.5 text-center text-[11.5px] font-semibold leading-tight">{c.title || "Untitled card"}</span>
+              <CardFrame tint={tint} gradient={cardColor(c)?.frame} top="34px" mark={<CardIcon m={c} size={10} />} inset={4} radius={8} pad={1} />
+              <span className="flex h-[34px] flex-none items-center justify-center" style={{ background: cardColor(c)?.foil ? cardColor(c)!.cover : tint }}><IconSheet m={c} tint={tint} h={24} /></span>
+              <span className="mt-1 line-clamp-2 block px-2.5 text-center text-[11.5px] font-semibold leading-tight">{c.title || "Untitled card"}</span>
               <span className="mt-1.5 grid gap-[3px] px-3">
                 {rows.length ? rows.map((_, k) => <span key={k} className={`block h-[10px] rounded-[3px] ${right(k) ? "bg-ok/25" : "bg-lane"}`} />)
                   : [0, 1, 2].map((k) => <span key={k} className="block h-[5px] rounded-full bg-lane" style={{ width: `${[92, 78, 60][k]}%` }} />)}

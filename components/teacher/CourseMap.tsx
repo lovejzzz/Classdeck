@@ -5,8 +5,7 @@ import { createPortal } from "react-dom";
 import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups } from "@/lib/branching";
 import { MAP_ADD, bandTone, cardColor, pathColor, suitOfCard } from "@/lib/ui";
 import { FAMILIES, faceMeta, kindOf, newCard as makeCard, unfinished, blankContent, type CardKind } from "@/lib/kinds";
-import { CardFrame } from "../cards/CardFrame";
-import { KindArt } from "../cards/KindArt";
+import { CardFrame, CardIcon, IconSheet } from "../cards/CardFrame";
 import { MathText, plainMath } from "../MathText";
 import { plainText } from "@/lib/markdown";
 import { isAsked } from "@/lib/grading";
@@ -29,7 +28,9 @@ import type { SavedCard } from "@/lib/store";
 // A card on the map is a playing card: 5 wide by 7 tall. Only a card group (a stack) can grow taller.
 const W = 230;
 const CARD_H = Math.round((W * 7) / 5);
-const HEAD = 72;
+const HEAD = 60; // its kind and title
+const TOP_ART = 148; // the coloured top of a card, with its picture
+const TOP_ROWS = 46; // the same on a card whose answers (or cards) fill the rest
 const FAR_H = 96; // a card zoomed out: its colour and a big title
 const SEC = 28; // a question's (or the score's) title row
 const ROW = 30; // one answer or one score band
@@ -60,16 +61,18 @@ const isQuiz = (m: Module, cards?: Module[]) => m.type === "group" && (!cards ||
 const wantsQuestion = (m: Module) => kindOf(m) === "choice" && !branchQs(m).length && !otherQs(m).length;
 /** Whether a card's node has anything under its head: answers, score ranges, its group's cards, or that invitation. */
 const hasBody = (m: Module) => branchQs(m).length > 0 || otherQs(m).length > 0 || isQuiz(m) || wantsQuestion(m);
-/** A card whose answers fill its face still shows its media, in a strip above them. */
+/** How tall a card's coloured top is: short above answers, unless it holds a picture, video or recording of its own. */
+const artH = (m: Module, level: Level) => (level === "far" || !(hasBody(m) || m.type === "group") ? TOP_ART : mediaStrip(m) ? MEDIA : TOP_ROWS);
+/** A card with answers and media of its own. */
 const mediaStrip = (m: Module) => m.type !== "group" && !!m.attachments?.length && hasBody(m);
 const letter = (i: number) => String.fromCharCode(65 + i);
 
 /** The rows on a card at a zoom level: its head, (zoomed in) a preview, then each question's answers and the score bands. */
 function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = [], cards: Module[] = members, open = false): { h: number; ports: Map<string, number>; clip?: number; more?: boolean } {
   const ports = new Map<string, number>();
-  if (level === "far") return { h: Math.max(CARD_H, m.type === "group" ? FAR_H + members.length * 26 + PAD : 0), ports };
-  let y = HEAD;
-  if (mediaStrip(m)) y += MEDIA;
+  if (level === "far") return { h: Math.max(CARD_H, m.type === "group" ? TOP_ART + FAR_H + members.length * 26 + PAD : 0), ports };
+  const head = artH(m, level) + HEAD;
+  let y = head;
   // A card group: a row per card, with that card's answers (their ports keyed by the card), then the group's score.
   const cardRows = (c: Module) => {
     y += SEC;
@@ -102,8 +105,8 @@ function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = 
     }
     // What room is left goes to the card rows (the last one fades out where it's cut; beside a long score that may be
     // little or none: the fan above still shows the cards).
-    const clip = Math.max(0, limit - PAD - scoreH - HEAD);
-    const cut = HEAD + clip;
+    const clip = Math.max(0, limit - PAD - scoreH - head);
+    const cut = head + clip;
     for (const [k, v] of ports) ports.set(k, v >= memEnd ? v - (memEnd - cut) : Math.min(v, cut - 6));
     return { h: cut + scoreH + PAD, ports, clip, more: true };
   }
@@ -1711,13 +1714,27 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
                     </span>
                   )}
                   {inbound.length > 0 && <span className={`absolute left-1/2 z-10 -translate-x-1/2 rounded-full border-2 border-white shadow-[0_0_0_3px_rgba(255,255,255,0.6)] ${level === "far" ? "-top-[8px] h-3.5 w-3.5" : "-top-[7px] h-3 w-3"}`} style={{ background: colorOf(inbound[0]) }} />}
-                  <CardFrame tint={suit.tint} icon={faceMeta(m).icon} gradient={m.type === "group" && nd.members?.length && !cardColor(m) ? `linear-gradient(90deg, ${[...nd.members, nd.members[nd.members.length - 1]].map((c) => suitOfCard(c).tint).join(", ")})` : cardColor(m)?.frame} width={m.type === "group" && !cardColor(m)?.frame ? 1 : undefined} inset={8} radius={11} size={level === "far" ? 22 : 15} />
-                  <Head onPointerDown={(e: React.PointerEvent) => startMove(e, m.id)} onContextMenu={(e: React.MouseEvent) => { if (!readOnly) e.preventDefault(); }} className={`tree-head block w-full flex-none select-none overflow-hidden rounded-t-[17px] text-left [-webkit-touch-callout:none] ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ height: level === "far" ? FAR_H : HEAD }} aria-label={`Edit ${m.title}`} title={readOnly ? undefined : "Click to edit · double-click the title to rename · drag to another lesson"}>
+                  {(() => {
+                    const own = cardColor(m), top = artH(m, level);
+                    // A group's colours are its cards'.
+                    const blend = m.type === "group" && nd.members?.length && !own ? `linear-gradient(90deg, ${[...nd.members, nd.members[nd.members.length - 1]].map((c) => suitOfCard(c).tint).join(", ")})` : undefined;
+                    return (
+                      <>
+                        {/* The coloured top, with the card's picture: dragging it moves the card, like its head. */}
+                        <div onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("button, a, input, audio, video, [role=slider]")) startMove(e, m.id); }} className={`relative flex-none select-none overflow-hidden rounded-t-[17px] ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
+                          style={{ height: top, background: own?.foil ? own.cover : blend ?? suit.tint }}>
+                          <MapArt m={m} tint={suit.tint} h={level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />
+                        </div>
+                        <CardFrame tint={suit.tint} gradient={own?.frame ?? blend} width={blend ? 1 : undefined} top={`${top}px`} mark={<CardIcon m={m} size={level === "far" ? 22 : 15} />} inset={8} radius={11} />
+                      </>
+                    );
+                  })()}
+                  <Head onPointerDown={(e: React.PointerEvent) => startMove(e, m.id)} onContextMenu={(e: React.MouseEvent) => { if (!readOnly) e.preventDefault(); }} className={`tree-head block w-full flex-none select-none overflow-hidden text-left [-webkit-touch-callout:none] ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ height: level === "far" ? FAR_H : HEAD }} aria-label={`Edit ${m.title}`} title={readOnly ? undefined : "Click to edit · double-click the title to rename · drag to another lesson"}>
 {level === "far" ? (
-                      <span className="line-clamp-2 px-10 pt-5 text-center text-[26px] font-semibold leading-[1.15] text-ink">{m.title || "Untitled card"}</span>
+                      <span className="line-clamp-2 px-5 pt-3 text-center text-[26px] font-semibold leading-[1.15] text-ink">{m.title || "Untitled card"}</span>
                     ) : (
                       <>
-                        <span className={`flex items-center justify-center gap-1 pt-[17px] text-[10px] font-semibold uppercase tracking-[0.05em] ${m.type === "group" && !readOnly ? "px-[60px]" : "px-8"}`} style={{ color: suit.tint }}>
+                        <span className={`flex items-center justify-center gap-1 pt-[10px] text-[10px] font-semibold uppercase tracking-[0.05em] px-4`} style={{ color: suit.tint }}>
                           <span className="flex-none whitespace-nowrap">{m.type === "group" ? (() => { const gs = (nd.members ?? []).filter((c) => c.type === "group").length, n = leavesOf(m, lessonCards).length; return gs ? `${gs} group${gs === 1 ? "" : "s"} · ${n} cards` : `${n} cards`; })() : faceMeta(m).name}</span>
                           <span className="truncate font-medium normal-case tracking-normal text-ink-3">
                             · {unfinished(m) ? <span className="text-[#a0561f]">{blankContent(m) ? "hidden until it has something in it" : "hidden until it has a question"}</span> : fromElsewhere ? `dealt in ${fromLesson?.title}` : inbound.length ? (inbound.some((w) => w.q !== SCORE) ? "dealt by an answer" : "dealt by a score") : m.audience.kind === "student" ? someOf(m) : "everyone"}{m.optional ? " · optional" : ""}
@@ -1736,13 +1753,6 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
                   )}
                   {level !== "far" && (hasBody(m) || nd.members) && (
                     <div className="flex-none pb-[28px]">
-                      {mediaStrip(m) && (
-                        <div className="px-3.5 pb-1 pt-2.5" style={{ height: MEDIA }}>
-                          <div className="relative h-full overflow-hidden rounded-[10px]">
-                            <MapArt m={m} tint={suit.tint} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />
-                          </div>
-                        </div>
-                      )}
                       {nd.members && (
                       <div className={nd.clip !== undefined ? "relative overflow-hidden" : undefined} style={nd.clip !== undefined ? { maxHeight: nd.clip } : undefined}>
                       {nd.members.map((c) => c.type === "group" ? (
@@ -1814,8 +1824,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
                       )}
                     </div>
                   )}
-                  {!nd.members && <CardRest m={m} far={level === "far"} art={level === "far" || !hasBody(m)} tint={suit.tint} cover={suit.cover}
-                    onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />}
+                  {!nd.members && <CardRest m={m} far={level === "far"} lines={hasBody(m) ? 8 : 4} />}
                   {dealsSome(m.id) && (() => {
                     // A paper tab at the top of the right edge, where the wires leave: fold the cards it deals away, or
                     // bring them back. White with an arrow: some are folded away; pale blue: they're showing.
@@ -1871,7 +1880,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
             {flying.map((f) => (
               <div key={f.key} aria-hidden="true" className="tree-fly pointer-events-none absolute z-30 overflow-hidden rounded-[18px] border border-[#4b56a8]/50 bg-white shadow-[0_24px_50px_-18px_rgba(20,20,18,0.55)]"
                 style={{ left: f.from.x - W / 2, top: f.from.y - 20, width: W, "--fx": `${f.to.x - f.from.x + W / 2}px`, "--fy": `${f.to.y - f.from.y + 20}px` } as React.CSSProperties}>
-                <span className="absolute inset-y-0 left-3.5 flex h-[38px] items-center" style={{ color: suitOfCard(f.m).tint }}><Icon name={faceMeta(f.m).icon} size={15} strokeWidth={2} /></span>
+                <span className="absolute inset-y-0 left-3.5 flex h-[38px] items-center" style={{ color: suitOfCard(f.m).tint }}><CardIcon m={f.m} size={15} /></span>
                 <span className="block truncate py-[9px] pl-9 pr-3.5 text-[14px] font-semibold text-ink">{f.m.title || "Untitled card"}</span>
               </div>
             ))}
@@ -1891,7 +1900,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
               }
               return (
                 <div className="pointer-events-none absolute z-30 rotate-[2deg] overflow-hidden rounded-[18px] border border-[#4b56a8] bg-white shadow-[0_24px_50px_-18px_rgba(20,20,18,0.55)]" style={{ left: moving.x - W / 2, top: moving.y - 20, width: W }}>
-                  <span className="absolute inset-y-0 left-3.5 flex h-[38px] items-center" style={{ color: suitOfCard(m).tint }}><Icon name={faceMeta(m).icon} size={15} strokeWidth={2} /></span>
+                  <span className="absolute inset-y-0 left-3.5 flex h-[38px] items-center" style={{ color: suitOfCard(m).tint }}><CardIcon m={m} size={15} /></span>
                   <span className="block truncate py-[9px] pl-9 pr-3.5 text-[14px] font-semibold text-ink">{m.title || "Untitled card"}</span>
                   {moving.join ? (
                     <span className={`block border-t border-line px-3.5 py-1.5 text-[11.5px] ${whyNoJoin(moving.id) ? "text-bad" : "text-[#4b56a8]"}`}>{whyNoJoin(moving.id) ? "Can’t go in this group" : "Add to the group"}</span>
@@ -1997,9 +2006,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
 }
 
 /** A path through these points at right angles, each corner rounded. */
-/** The rest of a card below its head and answers: its picture (or drawing) and the start of what to do, like a playing card's face. */
 /** A card's media on the map: its picture, video, recording or file (a video or a picture opens big), or its drawing. */
-function MapArt({ m, tint, cover, onMedia }: { m: Module; tint: string; cover: string; onMedia?: (a: Attachment, el: HTMLElement, e: React.MouseEvent) => void }) {
+function MapArt({ m, tint, h, cover, onMedia }: { m: Module; tint: string; h: number; cover: string; onMedia?: (a: Attachment, el: HTMLElement, e: React.MouseEvent) => void }) {
   const first = heroOf(m);
   const yt = first?.kind === "link" ? videoEmbed(first.url)?.src.match(/youtube[^/]*\/embed\/([\w-]+)/)?.[1] : undefined;
   const open = (e: React.MouseEvent<HTMLElement>) => first && onMedia?.(first, e.currentTarget, e);
@@ -2021,33 +2029,24 @@ function MapArt({ m, tint, cover, onMedia }: { m: Module; tint: string; cover: s
   if (first?.kind === "audio") return <div className="absolute inset-0"><Recording a={first} cover={cover} /></div>;
   if (first?.kind === "file") return (
     <a href={first.url} target="_blank" rel="noreferrer" data-art onClick={(e) => e.stopPropagation()} aria-label={`Open ${first.name || "the file"} on “${m.title}”`} className="absolute inset-0">
-      <KindArt m={m} tint={tint} bare />
+      <span className="flex h-full w-full items-center justify-center"><IconSheet m={m} tint={tint} h={h} /></span>
     </a>
   );
-  return <KindArt m={m} tint={tint} bare />;
+  return <span className="flex h-full w-full items-center justify-center"><IconSheet m={m} tint={tint} h={h} /></span>;
 }
 
-function CardRest({ m, far, art, tint, cover, onMedia }: { m: Module; far: boolean; art: boolean; tint: string; cover: string; onMedia?: (a: Attachment, el: HTMLElement, e: React.MouseEvent) => void }) {
-  // A table reads as noise in a few lines of preview: the drawing shows there is one.
+/** The rest of a card below its head and answers: the start of what to do. */
+function CardRest({ m, far, lines }: { m: Module; far: boolean; lines: 4 | 8 }) {
+  // A table reads as noise in a few lines of preview: it's left out.
   const body = plainText(m.body, { tables: false }).trim();
+  if (far || !body) return <div className="min-h-0 flex-1" />;
   return (
     // The padding sits inside the clipped box, so a card whose answers fill it hides the preview instead of spilling.
     <div className="min-h-0 flex-1 overflow-hidden">
-    <div className={`flex h-full flex-col gap-2 ${far ? "px-6 pb-9 pt-1" : "px-[18px] pb-[29px] pt-1"}`}>
-      {art && (
-        <div className="relative min-h-[3rem] flex-1 overflow-hidden rounded-[12px]">
-          <MapArt m={m} tint={tint} cover={cover} onMedia={onMedia} />
-        </div>
-      )}
-      {/* Line breaks kept (a heading, then its text), with blank lines between blocks closed up. */}
-      {!far && body && <p className={`flex-none whitespace-pre-line text-[12px] leading-[1.45] text-ink-2 ${art ? "line-clamp-3" : "line-clamp-[8]"}`}><MathText text={body.replace(/\n{2,}/g, "\n")} /></p>}
-      {/* Nothing more to say: the card's drawing fills the rest of its face, as on a playing card. */}
-      {!far && !body && !art && (
-        <div className="relative min-h-0 flex-1 overflow-hidden rounded-[12px] opacity-80">
-          <KindArt m={m} tint={tint} bare />
-        </div>
-      )}
-    </div>
+      <div className={`px-[18px] ${lines === 4 ? "text-center" : "text-left"}`}>
+        {/* Line breaks kept (a heading, then its text), with blank lines between blocks closed up. */}
+        <p className={`whitespace-pre-line text-[12px] leading-[1.45] text-ink-2 ${lines === 4 ? "line-clamp-4" : "line-clamp-[8]"}`}><MathText text={body.replace(/\n{2,}/g, "\n")} /></p>
+      </div>
     </div>
   );
 }
@@ -2312,10 +2311,10 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
             className={`fan-card absolute left-1/2 top-0 block rounded-[10px] border bg-white transition-opacity duration-200 ${live ? "cursor-pointer touch-none" : ""} ${dragged ? "!border-[#4b56a8] ring-2 ring-[#4b56a8]/25" : ""} ${adding ? (c === adding ? `${bad ? "!border-bad" : "!border-[#4b56a8] ring-2 ring-[#4b56a8]/25"}` : "opacity-30") : ""} ${c.type === "group" ? "border-[#c9cdee] shadow-[3px_-3px_0_-1px_#fff,3px_-3px_0_0_#d9dcf1,6px_-6px_0_-1px_#fff,6px_-6px_0_0_#e3e5f5,0_6px_14px_-8px_rgba(20,20,18,0.45)]" : "border-line shadow-[0_6px_14px_-8px_rgba(20,20,18,0.45)]"}`}
             style={{ width: 92, height: 128, marginLeft: -46, "--a": `${a}deg`, "--d": `${i * 55}ms`, zIndex: dragged ? 20 : i } as React.CSSProperties}>
             <span data-fan-face className="relative block h-full overflow-hidden rounded-[9px] bg-white">
-              <CardFrame tint={c.type === "group" ? "#4b56a8" : suit.tint} gradient={cardColor(c)?.frame} icon={faceMeta(c).icon} inset={4} radius={6} size={9} width={cardColor(c)?.frame ? 1.5 : undefined} />
-              <span className="block truncate px-4 pt-2 text-center text-[7px] font-semibold uppercase tracking-[0.06em]" style={{ color: c.type === "group" ? "#4b56a8" : suit.tint }}>{c.type === "group" ? `Group · ${c.members?.length ?? 0}` : faceMeta(c).name}</span>
+              <span className="flex h-[46px] items-center justify-center" style={{ background: cardColor(c)?.foil ? cardColor(c)!.cover : c.type === "group" ? "#4b56a8" : suit.tint }}><IconSheet m={c} tint={c.type === "group" ? "#4b56a8" : suit.tint} h={32} /></span>
+              <CardFrame tint={c.type === "group" ? "#4b56a8" : suit.tint} gradient={cardColor(c)?.frame} top="46px" mark={<CardIcon m={c} size={9} />} inset={4} radius={6} pad={1} width={1} />
+              <span className="block truncate px-2.5 pt-1 text-center text-[7px] font-semibold uppercase tracking-[0.05em]" style={{ color: c.type === "group" ? "#4b56a8" : suit.tint }}>{c.type === "group" ? `Group · ${c.members?.length ?? 0}` : faceMeta(c).name}</span>
               <span className="block truncate px-2.5 text-center text-[9.5px] font-semibold leading-tight text-ink">{c.title || "Untitled card"}</span>
-              <span className="mx-2.5 mt-0.5 block h-[46px] overflow-hidden rounded-[6px]">{c.type === "group" ? <span className="block h-full" style={{ background: suit.cover }} /> : <KindArt m={c} tint={suit.tint} bare />}</span>
             </span>
             {live && jiggle && act.onDelete && (
               <button type="button" data-fan-delete onClick={(e) => { e.stopPropagation(); act.onDelete!(c); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Delete ${c.title || "this card"}`}
