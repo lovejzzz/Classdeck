@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.58",
+    date: "2026-11-29",
+    changes: [
+      "A student only gets what’s on a card they have: a shared page or a discussion given to some students can’t be opened, written in, replied to or received by the others, not even outside the site’s own pages.",
+      "A group’s page handed in counts only for the groupmates who have the card, and a discussion asks for no more replies than there are classmates who have it.",
+      "Moved to another group, a student can still read what they wrote with the first one, and keeps a card they had started.",
+      "Removing groups no longer leaves a card with nobody: the students who had it keep it, and you’re told before.",
+    ],
+  },
+  {
     version: "0.3.57",
     date: "2026-11-29",
     changes: ["The icon on every card stands straight.", "The map’s trash shows no number."],

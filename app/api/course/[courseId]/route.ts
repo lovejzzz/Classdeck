@@ -4,7 +4,7 @@ import { mergeLesson, moveAnswers, type LessonBase } from "@/lib/merge";
 import { publicOrigin } from "@/lib/origin";
 import { canBeStudent, canTeach, DEMO, getSession, teacherOf, startSession, unauthorized, canSeeTeacher, roleOf, teacherAccessHint } from "@/lib/auth";
 import { cloneLesson, cloneWeek } from "@/lib/clone";
-import { findLesson, groupByRef, uid, visibleModules, wallOf } from "@/lib/profile";
+import { findLesson, uid, visibleModules, wallOf } from "@/lib/profile";
 import { db, endPreview, inPreview, logEvent, reset, runPreview, save } from "@/lib/store";
 import { mentionsIn, plainText } from "@/lib/markdown";
 import { randomCode, safeUrl } from "@/lib/uploads";
@@ -14,10 +14,11 @@ import { isCorrect, asked, mixedOrder, wallProgress } from "@/lib/grading";
 import { foldWeeks } from "@/lib/cardmodel";
 import { familyOf, kindOf, kindWeeks, reviewableCard, unfinished } from "@/lib/kinds";
 import { quizWeeks, quizzesToGroups } from "@/lib/quizgroups";
-import { canBranch, countedOf, averaged, cardsOf, cleanCourseWiring, deals, wiresOf, dealsByScore, groupScore, groupsAbove, leavesOf, orphansOf, parentOf, pathsFor, SCORE, scoreCount, scoresIn, treeView, triedGroup, triesFor } from "@/lib/branching";
+import { canBranch, countedOf, averaged, cardsOf, cleanCourseWiring, deals, wiresOf, dealsByScore, groupScore, groupsAbove, leavesOf, orphansOf, parentOf, pathsFor, SCORE, scoreCount, scoresIn, triedGroup, triesFor } from "@/lib/branching";
 import { mailReady, sendInvite, takeAllowance } from "@/lib/mail";
 import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
-import { docKey, entryOf, setText, writersOf } from "@/lib/collab";
+import { docKey, entryOf, setText } from "@/lib/collab";
+import { earlierPages, findModule, groupsBefore, groupsChanged, onBoard, treeOf, writersHaving } from "@/lib/board";
 import { cleanAttachment, cleanCard } from "@/lib/cleancard";
 import { DEFAULT_GROUPING, DEMO_PREFIX, DEMO_STUDENTS, demoStudent, groupFor, isDemoStudent, nameGroups, nextDemoName, repliesNeeded, signupGroupId, signupGroupingId, syncSignup } from "@/lib/shared";
 
@@ -65,15 +66,8 @@ const tallyOf = (course: Course, m: Module): number[] | undefined => {
   return counts;
 };
 /** The course's tree as one student sees it. */
-const treeOf = (course: Course, studentId: string) => treeView(course.weeks, db().progress[course.id]?.[studentId]);
-
-function findModule(course: Course, moduleId: string): { lesson: Lesson; mod: Module } | undefined {
-  for (const w of course.weeks) for (const lesson of w.lessons) {
-    const mod = lesson.modules.find((m) => m.id === moduleId);
-    if (mod) return { lesson, mod };
-  }
-}
-
+/** Replies a student owes on a discussion, counting only classmates who have the card. */
+const needed = (course: Course, m: Module, sid: string) => repliesNeeded(course, m, sid, (id) => onBoard(course, id, m.id));
 
 /** What a student receives: only their cards, no answer keys, no version labels, their own work. */
 function forStudent(course: Course, studentId: string, chosen: Record<string, string>): Course {
@@ -138,7 +132,9 @@ function forStudent(course: Course, studentId: string, chosen: Record<string, st
           aiWatches: (m.aiFeedback && owner?.ai?.provider === "gemini") || undefined,
           tally: m.poll ? tallyOf(course, m) : undefined,
           // A discussion that asks for replies: how many this student needs (fewer in a small group).
-          repliesNeeded: m.type === "wall" && m.wall?.replies ? repliesNeeded(course, m, studentId) : undefined,
+          repliesNeeded: m.type === "wall" && m.wall?.replies ? needed(course, m, studentId) : undefined,
+          // What they wrote with a group they're no longer in: to read.
+          earlier: (() => { const list = earlierPages(course, m, studentId); return list.length ? list : undefined; })(),
           signupView: m.signup && m.poll ? (() => {
             const gs = course.groupings?.find((g) => g.id === signupGroupingId(m.id));
             const groups = (m.questions?.[0]?.options ?? []).map((_, i) => gs?.groups.find((g) => g.id === signupGroupId(m.id, i))?.studentIds ?? []);
@@ -289,9 +285,12 @@ function view(request: Request, courseId: string): Response {
     const mod = findModule(course, p.moduleId)?.mod;
     return groupFor(course, mod, as!)?.id === p.groupId;
   };
+  // Nor posts of a discussion that isn't theirs.
+  const theirs = new Map<string, boolean>();
+  const has = (mid: string) => { if (!theirs.has(mid)) theirs.set(mid, onBoard(course, as!, mid)); return theirs.get(mid)!; };
   const posts: Post[] = as
     ? allPosts
-        .filter((p) => (p.approved !== false || p.studentId === as) && inMyFeed(p))
+        .filter((p) => (p.approved !== false || p.studentId === as) && has(p.moduleId) && inMyFeed(p))
         .map((p) => ({ ...p, mine: p.studentId === as, studentId: p.anonymous && p.studentId !== as && p.studentId !== "teacher" ? "" : p.studentId }))
     : allPosts;
   const state: CourseState = {
@@ -403,6 +402,13 @@ async function change(request: Request, courseId: string, body: Record<string, a
   if (body.moduleId !== undefined && body.moduleId !== null && body.moduleId !== "" && !(typeof body.moduleId === "string" && findModule(course, body.moduleId))) return fail("This card was changed or removed by your teacher. Close it and look at your board again.");
   // A student only acts on cards that are on their own board.
   if (actor && actor !== "teacher" && typeof body.moduleId === "string" && body.moduleId && !canTeach(session, course) && !onBoard(course, actor, body.moduleId)) return fail("That card isn’t on your board");
+  // React, reply and editing a post name the post: the same rule, by the card it's on.
+  if (actor && actor !== "teacher" && ["react", "comment", "editPost"].includes(body.op) && !canTeach(session, course)) {
+    const post = (d.posts[courseId] ?? []).find((p) => p.id === (body.op === "react" ? body.id : body.postId));
+    if (post && !onBoard(course, actor, post.moduleId)) return fail("That card isn’t on your board");
+    if (post?.groupId && post.studentId !== actor && groupFor(course, findModule(course, post.moduleId)?.mod, actor)?.id !== post.groupId) return fail("That’s in another group");
+  }
+  const groupsWere = groupsBefore(course);
   const prog = (d.progress[courseId] ??= {});
   const mine = (sid: string, mid: string): Progress => {
     if (!isStudent(sid) || !findModule(course, mid)) throw new Error("Unknown student or card");
@@ -419,7 +425,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
   /** Whose progress shares one piece of work with this student's: everyone who wrote a group's worksheet, or just them. */
   function sharers(mod: Module, sid: string): string[] {
     const key = mod.writers === "group" && kindOf(mod) === "worksheet" ? docKey(course!, mod, sid) : null;
-    const who = key ? writersOf(course!, key).filter((x) => course!.students.some((st) => st.id === x)) : [];
+    const who = key ? writersHaving(course!, key) : [];
     return who.includes(sid) ? who : [sid];
   }
   /** Everything a (demo) student did: their progress, choices and posts. */
@@ -1360,7 +1366,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const md = entryOf(courseId, key)?.md ?? "";
       if (!md.trim()) return fail("Write something first");
       setText(courseId, key, md, true);
-      const who = found.mod.writers === "group" ? writersOf(course, key) : [body.studentId];
+      const who = found.mod.writers === "group" ? [...new Set([body.studentId as string, ...writersHaving(course, key)])] : [body.studentId];
       for (const sid of who) {
         const p = mine(sid, body.moduleId);
         p.output = md;
@@ -1409,7 +1415,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         logEvent(courseId, { kind: "post", studentId: body.studentId, moduleId: body.moduleId, text: w.approval ? `Waiting for approval: ${said}` : said ? `${toYou}${said}` : "Posted an attachment" });
         const p = mine(body.studentId, body.moduleId);
         // With peer replies required, posting starts the card; replying to enough classmates finishes it.
-        p.status = wallProgress(d.posts[courseId], body.moduleId, body.studentId, repliesNeeded(course, found.mod, body.studentId)).done ? "done" : "doing";
+        p.status = wallProgress(d.posts[courseId], body.moduleId, body.studentId, needed(course, found.mod, body.studentId)).done ? "done" : "doing";
         p.updatedAt = Date.now();
         startAiFeedback(course, found.mod, body.studentId, p);
       }
@@ -1446,7 +1452,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         // Without that reply, a peer-review card may not be finished any more.
         if (c.from !== "teacher" && (w.replies ?? 0) > 0 && course.students.some((st) => st.id === c.from)) {
           const p = mine(c.from, post.moduleId);
-          if (p.status === "done" && !wallProgress(d.posts[courseId], post.moduleId, c.from, repliesNeeded(course, findModule(course, post.moduleId)!.mod, c.from)).done) { p.status = "doing"; p.updatedAt = Date.now(); }
+          if (p.status === "done" && !wallProgress(d.posts[courseId], post.moduleId, c.from, needed(course, findModule(course, post.moduleId)!.mod, c.from)).done) { p.status = "doing"; p.updatedAt = Date.now(); }
         }
         break;
       }
@@ -1472,7 +1478,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (who !== "teacher" && mentionsIn(text).includes("teacher")) logEvent(courseId, { kind: "post", studentId: who, moduleId: post.moduleId, text: `Mentioned you: ${plainText(text).replace(/\s+/g, " ").trim().slice(0, 80)}` });
       // A reply can be what finishes a peer-review card.
       if (who !== "teacher" && (w.replies ?? 0) > 0 && course.students.some((st) => st.id === who)) {
-        const prog = wallProgress(d.posts[courseId], post.moduleId, who, repliesNeeded(course, findModule(course, post.moduleId)!.mod, who));
+        const prog = wallProgress(d.posts[courseId], post.moduleId, who, needed(course, findModule(course, post.moduleId)!.mod, who));
         const p = mine(who, post.moduleId);
         if (prog.done && p.status !== "done") { p.status = "done"; p.updatedAt = Date.now(); }
       }
@@ -1613,13 +1619,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
   }
     // Every group is "… Group": named that way whatever made it (the teacher, a sign-up poll, Make groups).
     nameGroups(course);
-    // Groups changed: a card for some groups forgets the ones that are gone.
-    if (["saveGrouping", "deleteGrouping", "setGroups", "autoGroup", "deleteGroup"].includes(body.op)) {
-      for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) {
-        const a = m.audience;
-        if (a.kind === "student" && a.groups?.length) { const keep = a.groups.filter((ref) => groupByRef(course, ref)); a.groups = keep.length ? keep : undefined; }
-      }
-    }
+    // Groups changed, whatever changed them: nobody loses a card or a page they'd begun.
+    groupsChanged(course, groupsWere);
     // After anything that adds or moves lessons, placeholder names follow position: Lesson 1, 2, 3 across the course.
     if (STRUCTURAL.has(body.op)) {
       renumberLessons(course);
@@ -1637,14 +1638,3 @@ async function change(request: Request, courseId: string, body: Record<string, a
   return Response.json({ ok: true, ...extra });
 }
 
-/** Whether a card is on this student's board: visible to them, and not in an elective they haven't chosen. */
-function onBoard(course: Course, studentId: string, moduleId: string): boolean {
-  const found = findModule(course, moduleId);
-  if (!found) return false;
-  const chosen = db().choices[course.id]?.[studentId] ?? {};
-  if (found.lesson.elective && !chosen[`elective:${found.lesson.id}`]) return false;
-  const shown = new Set(visibleModules(found.lesson, studentId, chosen, treeOf(course, studentId), course).map((m) => m.id));
-  // A card group is on the board when its cards are (trying it again is done on the group).
-  if (found.mod.type === "group") return leavesOf(found.mod, found.lesson.modules).some((c) => shown.has(c.id));
-  return shown.has(moduleId);
-}

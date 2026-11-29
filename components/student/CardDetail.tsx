@@ -383,6 +383,14 @@ export function CardDetail(p: DetailProps) {
           </div>
         )}
 
+        {/* What they wrote with a group they've since left: to read. */}
+        {(m.earlier ?? []).map((md, i) => (
+          <details key={i} className="mt-4 rounded-xl border border-line px-4 py-3">
+            <summary className="cursor-pointer text-[13px] text-ink-2">What you wrote with your earlier group</summary>
+            <RichText text={md} className="mt-3 text-[14px] leading-[1.7] text-ink-2" />
+          </details>
+        ))}
+
         {personal && !m.choice && (
           <div className="mt-6">
             <div className="eyebrow mb-1.5">Your copy · it saves as you go</div>

@@ -17,6 +17,9 @@ const freeColor = (taken: string[]) => GROUP_COLORS.find((c) => !taken.some((x) 
 const usedBy = (course: Course, id: string) => course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).filter((m) =>
   ((m.grouping ?? DEFAULT_GROUPING) === id && (m.writers === "group" || !!m.wall?.byGroup)) || (!!m.signup && signupGroupingId(m.id) === id)).length;
 
+/** How many cards go only to some groups of a grouping (Access). */
+const onlyFor = (course: Course, id: string) => course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).filter((m) => m.audience?.kind === "student" && m.audience.groups?.some((ref) => ref.startsWith(`${id}~`))).length;
+
 /**
  * Make or change a grouping: its name, its named groups, and who is in each. Tap a group to choose it, then tap
  * students to put them in it (tap one in a group to take them out). Or split the class at random.
@@ -194,7 +197,7 @@ export function GroupingsList({ course, onChanged, readOnly }: { course: Course;
                   <>
                     <button onClick={() => setEditing(g)} className="btn btn-quiet press h-8 px-2 text-[12px]"><Icon name="users" size={12} /> Edit</button>
                     {g.id !== DEFAULT_GROUPING && (
-                      <button onClick={async () => { if (n && !(await ask({ title: `Remove “${g.name}”?`, body: `${n} card${n === 1 ? " uses" : "s use"} these groups. Worksheets that groups were filling in start again with new, empty copies for the other groups, and discussions in groups regroup.`, confirm: "Remove", danger: true }))) return; await op(course.id, { op: "deleteGrouping", id: g.id }); await onChanged(); toast(n ? `Removed “${g.name}”; its cards use the Discussion groups now` : `Removed “${g.name}”`, { icon: "users", tone: "plain" }); }}
+                      <button onClick={async () => { const only = onlyFor(course, g.id); if ((n || only) && !(await ask({ title: `Remove “${g.name}”?`, body: [only ? `${only} card${only === 1 ? " goes" : "s go"} only to these groups. The students in them now keep ${only === 1 ? "it" : "them"}; nobody else gets ${only === 1 ? "it" : "them"}.` : "", n ? `${n} card${n === 1 ? " uses" : "s use"} these groups. Worksheets that groups were filling in start again with new, empty copies for the other groups (students can still read what they wrote), and discussions in groups regroup.` : ""].filter(Boolean).join(" "), confirm: "Remove", danger: true }))) return; await op(course.id, { op: "deleteGrouping", id: g.id }); await onChanged(); toast(n ? `Removed “${g.name}”; its cards use the Discussion groups now` : `Removed “${g.name}”`, { icon: "users", tone: "plain" }); }}
                         className="btn btn-quiet press h-8 px-2 text-[12px] hover:!text-bad"><Icon name="x" size={12} /> Remove</button>
                     )}
                   </>

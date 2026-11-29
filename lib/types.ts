@@ -237,6 +237,8 @@ export interface Module {
   writers?: "each" | "group" | "class";
   /** Which grouping "Each group" (writing together, or a discussion in groups) uses. Unset: the course's Discussion groups. */
   grouping?: string;
+  /** For a student: pages they wrote on this card with a group they've since left, to read. */
+  earlier?: string[];
   /**
    * A poll whose answers make groups: each option is a group, and a student's vote puts them in it (they can change
    * it until the groups are locked). The groups are a grouping of the course (signupGrouping), for other cards to use.

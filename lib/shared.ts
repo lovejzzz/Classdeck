@@ -121,13 +121,14 @@ export function syncSignup(course: Course, m: Module) {
 
 /**
  * How many classmates a student must reply to on a discussion that asks for replies: what the card asks, but never more
- * than there are others to reply to (in their group, when it's discussed in groups), so a small group can still finish.
+ * than there are others to reply to who have the card (in their group, when it's discussed in groups), so a small group
+ * can still finish.
  */
-export function repliesNeeded(course: Pick<Course, "groups" | "groupings" | "students">, m: Module, studentId: string): number {
+export function repliesNeeded(course: Pick<Course, "groups" | "groupings" | "students">, m: Module, studentId: string, has: (id: string) => boolean): number {
   const asked = m.wall?.replies ?? 0;
   if (!asked) return 0;
   const pool = m.wall?.byGroup ? groupFor(course, m, studentId)?.studentIds ?? [] : course.students.map((s) => s.id);
-  const others = pool.filter((id) => id !== studentId && course.students.some((s) => s.id === id)).length;
+  const others = pool.filter((id) => id !== studentId && course.students.some((s) => s.id === id) && has(id)).length;
   return Math.min(asked, others);
 }
 

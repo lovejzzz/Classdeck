@@ -1,5 +1,6 @@
 import { canSeeTeacher, canTeach, getSession, teacherOf } from "@/lib/auth";
-import { applyEdit, cardOf, entryOf, listen, moveCursor, setText, writersOf } from "@/lib/collab";
+import { applyEdit, cardOf, entryOf, listen, moveCursor, setText } from "@/lib/collab";
+import { writersHaving } from "@/lib/board";
 import { db } from "@/lib/store";
 import type { Course } from "@/lib/types";
 
@@ -17,10 +18,9 @@ function access(request: Request, course: Course, key: string): { name: string; 
   if (!m || (m.writers !== "group" && m.writers !== "class")) return null;
   if (!(m.writers === "class" ? key === `${m.id}:class` : key.startsWith(`${m.id}:g:`))) return null;
   const session = getSession(request);
-  const writers = writersOf(course, key);
   const u = teacherOf(session);
   const seat = u ? course.students.find((s) => s.userId === u.id) : session?.kind === "student" && session.courseId === course.id ? course.students.find((s) => s.id === session.studentId) : undefined;
-  if (seat && writers.includes(seat.id)) return { name: seat.name, write: true };
+  if (seat && writersHaving(course, key).includes(seat.id)) return { name: seat.name, write: true };
   if (canSeeTeacher(session, course)) return { name: u?.name ? `${u.name} (teacher)` : "Teacher", write: canTeach(session, course) };
   return null;
 }
@@ -41,6 +41,9 @@ export async function GET(request: Request, { params }: Ctx) {
   const stream = new ReadableStream({
     start(controller) {
       const send = (event: string, data: unknown) => {
+        // Someone who no longer has the card, or moved to another group, stops getting what's written here.
+        const now = db().courses[courseId];
+        if (!now || !access(request, now, key)) { cleanup(); try { controller.close(); } catch {} return; }
         try { controller.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)); } catch { cleanup(); }
       };
       controller.enqueue(enc.encode("retry: 2000\n\n"));

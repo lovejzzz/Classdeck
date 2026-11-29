@@ -102,7 +102,7 @@ export function Classroom({
   const wallPosts = (state.posts ?? []).filter((p) => peerWalls.some((m) => m.id === p.moduleId) && p.studentId !== "teacher");
   const fromClassmate = (p: (typeof wallPosts)[number]) => (p.comments ?? []).some((c) => c.from !== p.studentId && c.from !== "teacher");
   const wallWaiting = (sid: string) => wallPosts.find((p) => p.studentId === sid && !fromClassmate(p))?.moduleId;
-  const wallOwing = (sid: string) => peerWalls.find((m) => wallPosts.some((p) => p.moduleId === m.id && p.studentId === sid) && !wallProgress(wallPosts, m.id, sid, repliesNeeded(course, m, sid)).done)?.id;
+  const wallOwing = (sid: string) => peerWalls.find((m) => wallPosts.some((p) => p.moduleId === m.id && p.studentId === sid) && !wallProgress(wallPosts, m.id, sid, repliesNeeded(course, m, sid, (id) => !!visible[id]?.has(m.id))).done)?.id;
   const waiting = course.students.filter((st) => !!wallWaiting(st.id));
   const owing = course.students.filter((st) => !!wallOwing(st.id));
   const lateCard = (sid: string) => lesson.modules.find((m) => visible[sid].has(m.id) && isLate(m, progress[sid]?.[m.id], now))?.id;

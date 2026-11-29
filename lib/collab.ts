@@ -15,6 +15,8 @@ export interface CollabEntry {
   history: CollabVersion[];
   /** Who has written since the last version was kept. */
   pending?: string[];
+  /** Students who wrote here with this group and have since left it: they can still read it (lib/board.ts). */
+  past?: string[];
 }
 
 const VERSION_EVERY = 5 * 60_000;
