@@ -36,6 +36,7 @@ const act = (n, b) => api(S[n].c, C, { studentId: S[n].id, ...b });
 const hand = (n, id, output) => act(n, { op: "setProgress", moduleId: id, status: "done", output });
 const note = (n, id, to, text, x) => act(n, { op: "peerNote", moduleId: id, to: S[to].id, text, ...x });
 const write = (n, key, md) => api(S[n].c, `/api/collab/${cid}`, { doc: key, md });
+const change0 = async (id, x) => { const l = await lessonNow(); await api(T, C, { op: "saveLesson", lesson: { ...l, modules: l.modules.map((m) => (m.id === id ? { ...m, ...x } : m)) } }); return M(id); };
 const key = (id, g) => `${id}:g:${lab.id}~${g.id}`;
 
 // Old cards
@@ -137,6 +138,29 @@ const change = async (id, x) => { const l = await lessonNow(); await api(T, C, {
 ok("who writes stays once students have begun", !(await change("disc", { writers: "group" })).writers && (await change("grp", { writers: undefined })).writers === "group");
 ok("…the rest can change", (await change("disc", { title: "New name", peers: undefined })).title === "New name" && !(await see("Ben")).peers("disc"));
 ok("…and nothing given is lost when it's opened again", (await change("disc", { ...mates() })).peers === "comment" && (await see("Ana")).p.disc.peerNotes.some((n) => n.text === "From me"));
+{ // Only some students give feedback: they alone see the others' pages; everyone reads and answers what's on their own.
+  const l = await lessonNow();
+  await api(T, C, { op: "saveLesson", lesson: { ...l, modules: [...l.modules, pg("by", { peers: "comment", peersNow: true, peerReplies: 1, peersIn: "some", peersBy: [Ana.id] }), pg("bynone", { peers: "comment", peersNow: true, peerReplies: 1, peersIn: "some" })] } });
+  await hand("Ana", "by", "A here"); await hand("Ben", "by", "B here"); await hand("Chloe", "by", "C here");
+  const a = await see("Ana"), b = await see("Ben");
+  ok("some: who was picked sees everyone's", a.peers("by")?.map((x) => x.output).sort().join() === "B here,C here", a.peers("by"));
+  ok("…and owes feedback", a.p.by.peerLeft === 1 && a.p.by.status === "doing");
+  ok("…the others see none of it, and are done", b.peers("by") === undefined && b.p.by.status === "done" && !b.p.by.peerLeft && !JSON.stringify(b).includes("C here"));
+  ok("…and aren't told who was picked", b.m("by").peersBy === undefined && a.m("by").peersBy === undefined);
+  ok("…nor can they give any, past the page", (await note("Ben", "by", "Ana", "x")).s === 400);
+  ok("the picked one gives feedback, and is done", (await note("Ana", "by", "Ben", "Nice")).ok && (await see("Ana")).p.by.status === "done");
+  const n = (await see("Ben")).p.by.peerNotes;
+  ok("it arrives, and can be answered and marked", n?.length === 1 && (await note("Ben", "by", "Ben", "Thanks", { replyTo: n[0].id })).ok && (await act("Ben", { op: "peerNote", moduleId: "by", to: Ben.id, helpful: n[0].id })).ok);
+  ok("…by the writer only, not a third student", (await note("Chloe", "by", "Ben", "me too", { replyTo: n[0].id })).s === 400);
+  await change0("by", { peersBy: [Chloe.id, Chloe.id, "nobody"] });
+  ok("someone else picked: Ana no longer sees them, Chloe does", !(await see("Ana")).peers("by") && (await see("Chloe")).peers("by").length === 2 && (await see("Ana")).p.by.status === "done");
+  await change0("by", { peersIn: undefined });
+  ok("everyone again: the feedback is still there, the list goes", (await see("Dan")).peers("by")?.length === 3 && (await M("by")).peersBy === undefined && (await see("Ben")).p.by.peerNotes.length === 2);
+  await hand("Ana", "bynone", "x"); await hand("Ben", "bynone", "y");
+  ok("no one picked yet: no one sees or owes anything", !(await see("Ana")).peers("bynone") && (await see("Ana")).p.bynone.status === "done");
+  const f = JSON.stringify(await (await fetch(`${B}${C}/file`, { headers: { cookie: `cd_s=${T}` } })).json().catch(() => ({})));
+  ok("handing in late still waits: after they hand in", (await change0("by", { peersIn: "some", peersBy: [Dan.id], peersNow: undefined })) && !(await see("Dan")).peers("by") && f.length > 0);
+}
 { // Opening a page, or a demo student's work on it, fixes nothing; a student's does.
   const made = await api(T, "/api/courses", { title: "Begun", start: "blank" }), B2 = `/api/course/${made.id ?? made.d?.id}`;
   const st = () => api(T, B2);

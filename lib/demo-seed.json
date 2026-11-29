@@ -687,7 +687,7 @@
         "type": "read",
         "kind": "content",
         "title": "Change your mind later",
-        "body": "Students hand in on Monday. On Tuesday, turn on **Teachers and classmates**: the homework is a discussion now, and nothing has to move. Turn it off again and it’s private again.\n\nOnly one thing stays once students have begun: whether they write on their own, in groups or together.\n\n**After they hand in** keeps classmates’ pages out of sight until a student has handed in their own: good for work you don’t want copied.",
+        "body": "Students hand in on Monday. On Tuesday, set **Classmates** to **Everyone**: the homework is a discussion now, and nothing has to move. Set it to **No one** and it’s private again.\n\nOnly one thing stays once students have begun: whether they write on their own, in groups or together.\n\n**After they hand in** keeps classmates’ pages out of sight until a student has handed in their own: good for work you don’t want copied.",
         "audience": {
          "kind": "all"
         },

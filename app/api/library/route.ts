@@ -23,7 +23,7 @@ export async function GET(request: Request) {
 function clean(m: Partial<Module>, inSet?: Set<string>): Module | null {
   if (!m || typeof m !== "object" || !TYPE_ORDER.includes(m.type as Module["type"])) return null;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { audience, due, choice, picked, personal, dealtFor, collected, ...rest } = m as Module;
+  const { audience, due, choice, picked, personal, dealtFor, collected, peersBy, ...rest } = m as Module;
   const keep = (id: string | null) => (id && inSet?.has(id) ? id : null);
   // A card tree's wiring is kept only between cards saved together.
   if (Array.isArray(rest.questions)) rest.questions = rest.questions.map((q) => (inSet && q.next ? { ...q, next: q.next.map((x) => mapSlot(x, keep)) } : (({ next: _n, ...o }) => o)(q))); // eslint-disable-line @typescript-eslint/no-unused-vars

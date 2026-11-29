@@ -132,6 +132,9 @@ export function repliesNeeded(course: Pick<Course, "groups" | "groupings" | "stu
   return Math.min(asked, others);
 }
 
+/** Does this student give feedback on classmates' pages on a card (and so see them)? */
+export const givesFeedback = (m: Pick<Module, "peers" | "peersIn" | "peersBy">, sid: string) => !!m.peers && (m.peersIn !== "some" || !!m.peersBy?.includes(sid));
+
 /**
  * Whether a student is in the class yet. Someone invited by email who hasn't made or linked an account isn't: they're
  * on the list, not late. Demo students, and names added before accounts, count as in.

@@ -63,7 +63,8 @@ export function cleanCard(raw: Module): Module {
   m.peers = m.peers === "see" || m.peers === "comment" ? m.peers : undefined;
   m.peerReplies = m.peers === "comment" && Number(m.peerReplies) > 0 ? Math.min(10, Math.round(Number(m.peerReplies))) : undefined;
   m.peersNow = (m.peers === "comment" && m.peersNow === true) || undefined;
-  m.peersIn = m.peers && m.peersIn === "group" ? "group" : undefined;
+  m.peersIn = m.peers && (m.peersIn === "group" || m.peersIn === "some") ? m.peersIn : undefined;
+  m.peersBy = m.peersIn === "some" ? [...new Set((Array.isArray(m.peersBy) ? m.peersBy : []).map(String).filter((x) => x.length <= 80))].slice(0, 500) : undefined;
   m.peerPrompts = (m.peers === "comment" && m.peerPrompts === true) || undefined;
   if (m.writers !== "group" && m.writers !== "class") m.writers = undefined;
   if (m.start !== undefined) m.start = typeof m.start === "string" ? m.start.slice(0, 12000) : undefined;

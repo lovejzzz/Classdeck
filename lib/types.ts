@@ -287,8 +287,11 @@ export interface Module {
   peers?: "see" | "comment";
   /** Classmates see each other's pages right away (a discussion); unset: once they've handed in their own. */
   peersNow?: boolean;
-  /** Only classmates in the student's group (the card's grouping). Unset: everyone who has the card. */
-  peersIn?: "group";
+  /** Which classmates: those in the student's group (the card's grouping), or only some students (peersBy), who see
+   *  everyone's pages and give feedback on them. Unset: everyone who has the card. */
+  peersIn?: "group" | "some";
+  /** With peersIn "some": the students who give feedback. */
+  peersBy?: string[];
   /** A classmate's feedback comes in three parts: what I noticed, the effect it had, one thing to try next. */
   peerPrompts?: boolean;
   /** Which of the course's teachers give feedback on this card's work (their emails). Unset: all of them. Their red dot

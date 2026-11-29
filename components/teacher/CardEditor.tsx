@@ -19,6 +19,7 @@ import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, kindMeta, asKind, 
 import type { Attachment, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
 import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
 import { RichText } from "@/components/RichText";
+import { WordMenu } from "./WordMenu";
 import { GroupingPicker, SignupGroups } from "./Groupings";
 import { bandLabel, bandsOf, canBranch, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
@@ -322,6 +323,19 @@ export function CardEditor({
   // In groups: who's in none of them (they write on their own), and groups only part of which has the card.
   const groupsOn = page && (writes === "group" || m.peersIn === "group") && course ? groupingOf(course, m)?.groups ?? [] : [];
   const haveIt = a.kind === "student" ? reachIds : students.map((s) => s.id);
+  // Which classmates give feedback: no one, everyone, those in their group, or some students (who have the card).
+  const peersWho = !m.peers ? "none" : m.peersIn === "group" && writes === "each" ? "group" : m.peersIn === "some" ? "some" : "all";
+  const peersBy = (m.peersBy ?? []).filter((id) => haveIt.includes(id) && students.some((s) => s.id === id));
+  const pickPeers = (who: "none" | "all" | "group" | "some") => {
+    if (who === peersWho) return;
+    set({
+      peers: who === "none" ? undefined : m.peers ?? "comment",
+      peersIn: who === "group" || who === "some" ? who : undefined,
+      peersBy: who === "some" ? m.peersBy ?? [] : undefined,
+      ...(who === "none" ? { peersNow: undefined, peerReplies: undefined } : m.peers ? {} : { peersNow: true, peerReplies: 1 }),
+      ...(who === "group" ? { grouping: m.grouping ?? someGroups } : {}),
+    });
+  };
   const groupless = groupsOn.length ? students.filter((s) => haveIt.includes(s.id) && !groupsOn.some((g) => g.studentIds.includes(s.id))) : [];
   const partly = groupsOn.filter((g) => { const n = g.studentIds.filter((id) => haveIt.includes(id)).length; return n > 0 && n < g.studentIds.filter((id) => students.some((s) => s.id === id)).length; });
   const tab = tabPicked === "feedback" && !feedbackTab ? "details" : tabPicked;
@@ -731,7 +745,7 @@ export function CardEditor({
                     <button onClick={() => toggleFlow("peers")} aria-expanded={flowOpen === "peers"}
                       className={`press flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left ${flowOpen === "peers" ? "border-ink shadow-[0_0_0_3px_rgba(27,27,26,0.08)]" : m.peers ? "border-line hover:border-line-strong" : "border-dashed border-line-strong bg-white/60 hover:border-ink-3"}`}>
                       <span className="text-[12.5px] font-medium md:flex-1">Classmates</span>
-                      <span className="text-[11px] text-ink-3">{m.peers === "comment" ? m.peerReplies ? `to ${m.peerReplies}` : "on" : m.peers === "see" ? "see" : "off"}</span>
+                      <span className={`max-w-full truncate text-[11px] ${peersWho === "some" && !peersBy.length ? "text-warn" : "text-ink-3"}`}>{peersWho === "none" ? "no one" : peersWho === "all" ? "everyone" : peersWho === "group" ? "their group" : !peersBy.length ? "no one yet" : peersBy.length === 1 ? students.find((s) => s.id === peersBy[0])?.name : `${peersBy.length} students`}</span>
                     </button>
                   ) : (
                     <div className="flex flex-col items-center gap-1 rounded-xl border border-line bg-white px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left">
@@ -787,7 +801,7 @@ export function CardEditor({
                   {flowShown && (
                     <div className="rounded-xl border border-line bg-[#fafaf9] px-3.5 py-3 text-[13px]" role="group" aria-label={flowShown === "next" ? "Next card" : flowShown === "from" ? "Comes from" : flowShown === "who" ? (page ? "Who writes" : "Who gets this card") : flowShown === "when" ? "When" : flowShown === "teachers" ? "Teachers" : "Classmates"}>
                       <div className="mb-2 flex items-center gap-2">
-                        <span className="flex-1 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{flowShown === "next" ? "What’s next" : flowShown === "from" ? "Comes from" : flowShown === "who" ? (page ? "Who writes" : "Who gets this card") : flowShown === "when" ? (meeting ? "Required, and the meeting’s date" : "Required, and the due date") : flowShown === "teachers" ? "Teachers who give feedback" : "Classmates’ feedback"}</span>
+                        <span className="flex-1 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{flowShown === "next" ? "What’s next" : flowShown === "from" ? "Comes from" : flowShown === "who" ? (page ? "Who writes" : "Who gets this card") : flowShown === "when" ? (meeting ? "Required, and the meeting’s date" : "Required, and the due date") : flowShown === "teachers" ? "Teachers who give feedback" : "Classmates who give feedback"}</span>
                         {!(flowShown === "who" && (whoWarn || a.kind === "branch")) && <button onClick={() => toggleFlow(flowShown)} aria-label="Close" className="press flex h-6 w-6 items-center justify-center rounded-md text-ink-3 hover:bg-lane hover:text-ink"><Icon name="x" size={12} /></button>}
                       </div>
                       {flowShown === "next" && (() => {
@@ -940,35 +954,41 @@ export function CardEditor({
                         </div>
                       )}
                       {flowShown === "peers" && peerOn && (
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span role="radiogroup" aria-label="Who gives feedback" className="inline-flex rounded-lg bg-lane p-0.5">
-                              {([[undefined, "Teachers"], ...(m.peers === "see" ? [["see", "Classmates only look"] as const] : []), ["comment", "Teachers and classmates"]] as const).map(([v, label]) => (
-                                <button key={label} role="radio" aria-checked={m.peers === v} onClick={() => set({ peers: v, peersNow: v === "comment" && m.peers !== "comment" ? true : v ? m.peersNow : undefined, peerReplies: v === "comment" ? (m.peers === "comment" ? m.peerReplies : 1) : undefined })}
-                                  className={`press h-7 rounded-md px-3 text-[12.5px] ${m.peers === v ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>{label}</button>
-                              ))}
-                            </span>
+                        <div className="text-[12.5px] text-ink-2">
+                          {/* Which classmates, first; then one sentence says when they see pages and what each gives. */}
+                          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Classmates who give feedback">
+                            {([["none", "No one"], ["all", "Everyone"], ...(writes === "each" ? [["group", "Their group"] as const] : []), ["some", "Some students"]] as const).map(([v, label]) => (
+                              <button key={v} role="radio" aria-checked={peersWho === v} onClick={() => pickPeers(v)}
+                                className={`press inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 ${peersWho === v ? "border-ink bg-ink/[0.04] font-medium text-ink" : "border-line text-ink-2 hover:border-line-strong"}`}>{label}{peersWho === v && <Icon name="check" size={11} />}</button>
+                            ))}
                           </div>
-                          {m.peers === "comment" && (
-                            <div className="mt-2.5 grid gap-2.5 text-[12.5px] text-ink-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                They see each other’s pages
-                                <Seg value={m.peersNow ? "now" : "after"} options={[["now", "Right away"], ["after", "After they hand in"]]} onPick={(v) => set({ peersNow: v === "now" || undefined })} />
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                Each gives feedback to
-                                <Seg value={String(m.peerReplies ?? 0)} options={[["0", "Anyone"], ["1", "1"], ["2", "2"], ["3", "3"], ...((m.peerReplies ?? 0) > 3 ? [[String(m.peerReplies), String(m.peerReplies)] as [string, string]] : [])]} onPick={(v) => set({ peerReplies: Number(v) || undefined })} />
-                                {!!m.peerReplies && <span className="text-[11.5px] text-ink-3">before the card counts as done</span>}
-                              </div>
-                              {writes === "each" && course && (groupingsOf(course).length > 0 || m.peersIn) && (
-                                <div className="flex flex-wrap items-center gap-2">
-                                  Classmates
-                                  <Seg value={m.peersIn ?? "all"} options={[["all", "Everyone"], ["group", "Their group"]]} onPick={(v) => set({ peersIn: v === "group" ? "group" : undefined, ...(v === "group" ? { grouping: m.grouping ?? someGroups } : {}) })} />
-                                  {m.peersIn === "group" && <GroupingPicker course={course} value={m.grouping} onPick={(id) => set({ grouping: id })} onChanged={() => onCourseChanged?.()} />}
-                                </div>
-                              )}
-                              <label className="flex items-center gap-2"><input type="checkbox" checked={!!m.peerPrompts} onChange={(e) => set({ peerPrompts: e.target.checked || undefined })} className="accent-[#4b56a8]" /> With three prompts: what I noticed, the effect it had, one thing to try next</label>
+                          {peersWho === "group" && writes === "each" && course && <div className="mt-2.5"><GroupingPicker course={course} value={m.grouping} onPick={(id) => set({ grouping: id })} onChanged={() => onCourseChanged?.()} /></div>}
+                          {peersWho === "some" && (
+                            <div className="mt-2.5 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto" role="group" aria-label="Students who give feedback">
+                              {students.filter((s) => haveIt.includes(s.id)).map((s) => {
+                                const on = peersBy.includes(s.id);
+                                return (
+                                  <button key={s.id} aria-pressed={on} onClick={() => set({ peersBy: on ? peersBy.filter((x) => x !== s.id) : [...peersBy, s.id] })}
+                                    className={`press inline-flex h-7 items-center gap-1.5 rounded-full border pl-1 pr-2.5 ${on ? "border-ink bg-ink/[0.04] font-medium text-ink" : "border-line text-ink-2 hover:border-line-strong"}`}>
+                                    <Avatar name={s.name} size={20} />{s.name}{on && <Icon name="check" size={11} />}
+                                  </button>
+                                );
+                              })}
+                              {!haveIt.length && <span className="text-ink-3">No students yet.</span>}
                             </div>
+                          )}
+                          {peersWho === "some" && !peersBy.length && haveIt.length > 0 && <p className="mt-2 text-[11.5px] text-warn">No one gives feedback yet: pick who does.</p>}
+                          {peersWho !== "none" && (
+                            <p className="mt-3 border-t border-line pt-3 leading-[2]">
+                              They see {peersWho === "some" ? "everyone’s" : "each other’s"} {writes === "group" ? "groups’ pages" : "pages"}{" "}
+                              {m.peers === "see" ? "after they hand in" : <WordMenu label="When they see pages" value={m.peersNow ? "now" : "after"} options={[["now", "right away"], ["after", "after they hand in"]]} onPick={(v) => set({ peersNow: v === "now" || undefined })} />}
+                              {" "}and {m.peers === "see" ? "" : "each gives feedback to "}
+                              <WordMenu label="How much feedback" value={m.peers === "see" ? "see" : String(m.peerReplies ?? 0)}
+                                options={[...(m.peers === "see" ? [["see", "only look"] as [string, string]] : []), ["0", "anyone they like"], ["1", "1 classmate"], ["2", "2 classmates"], ["3", "3 classmates"], ...((m.peerReplies ?? 0) > 3 ? [[String(m.peerReplies), `${m.peerReplies} classmates`] as [string, string]] : [])]}
+                                onPick={(v) => v !== "see" && set({ peers: "comment", peerReplies: Number(v) || undefined })}
+                                ticks={m.peers === "see" ? undefined : [{ label: "With three prompts: noticed, effect, try next", on: !!m.peerPrompts, onChange: (on) => set({ peerPrompts: on || undefined }) }]} />
+                              {m.peerPrompts && m.peers === "comment" ? ", with three prompts" : ""}.
+                            </p>
                           )}
                         </div>
                       )}

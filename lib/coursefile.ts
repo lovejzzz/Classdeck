@@ -113,6 +113,7 @@ export function readCourseFile(raw: unknown): Read {
           tools: Array.isArray(m.tools) ? (m.tools as Module["tools"]) : [],
           attachments: Array.isArray(m.attachments) ? (m.attachments as Module["attachments"]) : [],
           collected: undefined,
+          peersBy: undefined,
         });
       }
       lessons.push({ id: "", title: str(l.title, 80) || "Lesson 0", modules, branches: {}, ...(typeof l.goal === "string" && l.goal ? { goal: l.goal.slice(0, 300) } : {}), ...(l.elective === true ? { elective: true } : {}) });

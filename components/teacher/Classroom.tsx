@@ -10,7 +10,7 @@ import type { ConnectorInfo } from "@/lib/connectors/types";
 import { visibleModules } from "@/lib/profile";
 import { awaitingFeedback, workState, isNote, faceMeta, isPoll, kindOf, reviewableCard, sharedDoc, openPage, waitsOn, writesOwn } from "@/lib/kinds";
 import { FeedThread, PageView } from "../student/PeerWork";
-import { docKey, groupFor, groupingOf, roleOn, repliesNeeded, joined, version } from "@/lib/shared";
+import { docKey, givesFeedback, groupFor, groupingOf, roleOn, repliesNeeded, joined, version } from "@/lib/shared";
 import { SharedDoc } from "../SharedDoc";
 import { DocReview } from "./DocReview";
 import { STATUS_LABEL, TYPE_META, suitOfCard } from "@/lib/ui";
@@ -108,9 +108,10 @@ export function Classroom({
   const peerPages = lesson.modules.filter((m) => kindOf(m) === "answer" && m.peers === "comment" && m.writers !== "class");
   const inOn = (m: Module, sid: string) => visible[sid].has(m.id) && progress[sid]?.[m.id]?.status === "done";
   const sameGroup = (m: Module, a: string, b: string) => { const g = groupFor(course, m, a); return !!g && g.id !== "all" && g.studentIds.includes(b); };
-  const othersOn = (m: Module, sid: string) => course.students.filter((x) => x.id !== sid && inOn(m, x.id) && !(m.writers === "group" && sameGroup(m, sid, x.id)) && (m.peersIn !== "group" || m.writers === "group" || groupFor(course, m, sid)?.studentIds.includes(x.id)));
+  const othersOn = (m: Module, sid: string) => (givesFeedback(m, sid) ? pagesFor(m, sid) : []);
+  const pagesFor = (m: Module, sid: string) => course.students.filter((x) => x.id !== sid && inOn(m, x.id) && !(m.writers === "group" && sameGroup(m, sid, x.id)) && (m.peersIn !== "group" || m.writers === "group" || groupFor(course, m, sid)?.studentIds.includes(x.id)));
   const pageKey = (m: Module, sid: string) => (m.writers === "group" ? groupFor(course, m, sid)?.id : undefined) ?? sid;
-  const pageWaiting = (sid: string) => peerPages.find((m) => inOn(m, sid) && othersOn(m, sid).length > 0 && !progress[sid][m.id].peerNotes?.some((n) => n.by !== "teacher" && !n.replyTo))?.id;
+  const pageWaiting = (sid: string) => peerPages.find((m) => inOn(m, sid) && course.students.some((x) => othersOn(m, x.id).some((y) => y.id === sid)) && !progress[sid][m.id].peerNotes?.some((n) => n.by !== "teacher" && !n.replyTo))?.id;
   const pageOwing = (sid: string) => peerPages.find((m) => {
     if (!m.peerReplies || !inOn(m, sid)) return false;
     const others = othersOn(m, sid), all = new Set(others.map((x) => pageKey(m, x.id)));

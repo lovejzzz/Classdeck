@@ -21,7 +21,7 @@ import { docKey, entryOf, setText } from "@/lib/collab";
 import { earlierPages, findModule, groupsBefore, groupsChanged, onBoard, treeOf, writersHaving } from "@/lib/board";
 import { begun, feedbackLeft, keepWriters, notesFor, othersPages, pageText, peerWorkFor, seesPages, sharers as sharersOf } from "@/lib/pages";
 import { cleanAttachment, cleanCard } from "@/lib/cleancard";
-import { DEFAULT_GROUPING, DEMO_PREFIX, DEMO_STUDENTS, demoStudent, groupFor, isDemoStudent, nameGroups, nextDemoName, repliesNeeded, signupGroupId, signupGroupingId, syncSignup, version } from "@/lib/shared";
+import { DEFAULT_GROUPING, DEMO_PREFIX, DEMO_STUDENTS, demoStudent, givesFeedback, groupFor, isDemoStudent, nameGroups, nextDemoName, repliesNeeded, signupGroupId, signupGroupingId, syncSignup, version } from "@/lib/shared";
 
 import type { AnswerValue, Attachment, Course, ExternalUpdate, FormPart, CourseState, Lesson, Module, Post, Progress, ProgressMap, Question, Student, Week } from "@/lib/types";
 
@@ -148,6 +148,7 @@ function forStudent(course: Course, studentId: string, chosen: Record<string, st
           })() : undefined,
           paths: paths.get(m.id),
           audience: { kind: "all" as const },
+          peersBy: undefined,
           personal: m.audience?.kind !== "all" && !m.choice && !m.picked,
           questions: asked(m).length ? asked(m).map(publicQuestion) : undefined,
         })),
@@ -201,7 +202,7 @@ function view(request: Request, courseId: string): Response {
       course: {
         ...course, students: [], groups: [], groupings: undefined, joinCode: "", access: undefined, waiting: undefined, people: undefined, ownerId: undefined, trash: undefined,
         // Cards made for one student stay private; shared and path cards are shown without who they're for.
-        weeks: course.weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => ({ ...l, branches: {}, modules: l.modules.filter((m) => m.audience?.kind !== "student" && !unfinished(m)).map((m) => ({ ...m, bands: undefined, audience: m.audience?.kind === "branch" ? m.audience : { kind: "all" as const }, questions: asked(m).length ? asked(m).map(publicQuestion) : undefined })) })) })),
+        weeks: course.weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => ({ ...l, branches: {}, modules: l.modules.filter((m) => m.audience?.kind !== "student" && !unfinished(m)).map((m) => ({ ...m, bands: undefined, peersBy: undefined, audience: m.audience?.kind === "branch" ? m.audience : { kind: "all" as const }, questions: asked(m).length ? asked(m).map(publicQuestion) : undefined })) })) })),
       },
       progress: {}, posts: [], toolUse: {}, events: [], choices: {}, marks: [], uptake: {}, nudges: [],
     };
@@ -271,7 +272,7 @@ function view(request: Request, courseId: string): Response {
   let peerWork: CourseState["peerWork"];
   if (as) {
     for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) {
-      if (!seesPages(m, all[as]?.[m.id]) || !onBoard(course, as, m.id)) continue;
+      if (!givesFeedback(m, as) || !seesPages(m, all[as]?.[m.id]) || !onBoard(course, as, m.id)) continue;
       (peerWork ??= {})[m.id] = peerWorkFor(course, m, as);
     }
   }

@@ -156,7 +156,7 @@ await clip("page", `/teach/${practice}`, async ({ page, click, type, sleep }) =>
   await sleep(700);
   await click(page.getByRole("button", { name: /Classmates/ }));
   await sleep(700);
-  await click(page.getByRole("radio", { name: "Teachers and classmates" }));
+  await click(page.getByRole("radio", { name: "Everyone", exact: true }));
   await sleep(1400);
   await page.keyboard.press("Escape");
   await sleep(1600);

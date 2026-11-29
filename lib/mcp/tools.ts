@@ -342,7 +342,7 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>) {
     score_deals: m.bands?.length && w ? m.bands.map((b) => `${b.min}+ → ${b.next ? w.title.get(b.next) ?? b.next : "nothing"}`) : undefined,
     start: m.start?.trim() ? clip(m.start, 6000) : undefined,
     writers: m.writers && m.writers !== "each" ? m.writers : undefined,
-    feedback: m.peers === "comment" ? { from: m.peersIn === "group" ? "teachers and their group" : "teachers and classmates", when: m.peersNow ? "right_away" : "after_hand_in", each_to: m.peerReplies, prompts: m.peerPrompts } : undefined,
+    feedback: m.peers === "comment" ? { from: m.peersIn === "group" ? "teachers and their group" : m.peersIn === "some" ? "teachers and some students" : "teachers and classmates", when: m.peersNow ? "right_away" : "after_hand_in", each_to: m.peerReplies, prompts: m.peerPrompts } : undefined,
     discussion: m.wall ? { replies: m.wall.replies, anonymous: m.wall.anonymous || undefined, by_groups: m.wall.byGroup || undefined } : undefined,
     signup: m.signup ? { max_per_option: m.signup.max } : undefined,
     form: m.form ? m.form.title : undefined,

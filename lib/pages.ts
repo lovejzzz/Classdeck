@@ -2,7 +2,7 @@
 // may see, and whose feedback is whose. A page a group writes is one page (its feedback is kept with each member).
 import { entryOf } from "./collab";
 import { findModule, onBoard, writersHaving } from "./board";
-import { docKey, groupFor, version } from "./shared";
+import { docKey, givesFeedback, groupFor, version } from "./shared";
 import { sharedDoc, writesOwn } from "./kinds";
 import { db } from "./store";
 import type { Course, Module, PeerNote, PeerWork, Progress, ProgressMap } from "./types";
@@ -22,7 +22,7 @@ export function pageText(course: Course, m: Module, sid: string, p?: Progress): 
 
 /** Classmates' pages a student may see on a card, one per page (a group's once), those handed in first first. */
 export function othersPages(course: Course, m: Module, me: string): { sid: string; ids: string[] }[] {
-  if (!m.peers || m.writers === "class") return [];
+  if (!givesFeedback(m, me) || m.writers === "class") return [];
   const all = db().progress[course.id] ?? {};
   const mine = new Set(sharers(course, m, me));
   const group = m.peersIn === "group" && m.writers !== "group" ? groupFor(course, m, me) : undefined;
