@@ -718,7 +718,7 @@ async function main() {
   check("the saved card's file still loads", (await A.get(fa.url)).status !== 404);
   check("the other file is gone", (await A.get(fb.url)).status === 404);
 
-  // ---- Co-teachers: only Google-verified accounts match an invite; only the owner manages people
+  // ---- Co-teachers: only accounts with a proven address match an invite; only the owner manages people
   {
     const share = made["template/writing"];
     const bEmail = `t-b-${run}@example.test`;

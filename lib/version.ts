@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.48",
+    date: "2026-11-28",
+    changes: [
+      "A teacher you share a course with can open it with any account whose email is confirmed, by the code we send or by Google. Someone who hasn’t confirmed yet is asked to, right there.",
+      "When an address is taken back from someone who had signed up with it without confirming it, their MCP link and AI key on that account stop working too.",
+    ],
+  },
+  {
     version: "0.3.47",
     date: "2026-11-28",
     changes: [

@@ -247,7 +247,7 @@ export function InviteTeachers({ course, me, onClose, onChanged }: { course: Cou
     else toast(note);
   }
   const link = `${origin}/teach/${course.id}`;
-  const mail = `mailto:${encodeURIComponent(people.map((p) => p.email).join(","))}?subject=${encodeURIComponent(`${course.title} on Questhand`)}&body=${encodeURIComponent(`I’ve shared ${course.title} with you on Questhand: ${link}\n\nSign in with Google using this email address to open it.`)}`;
+  const mail = `mailto:${encodeURIComponent(people.map((p) => p.email).join(","))}?subject=${encodeURIComponent(`${course.title} on Questhand`)}&body=${encodeURIComponent(`I’ve shared ${course.title} with you on Questhand: ${link}\n\nSign in with this email address (or make an account with it) to open it.`)}`;
   return (
     <ShareBox
       title={`Share “${course.title}” with teachers`}
@@ -286,7 +286,7 @@ export function InviteTeachers({ course, me, onClose, onChanged }: { course: Cou
       linkLabel="Copy link"
       extra={people.length > 0 ? <a href={mail} className="btn btn-quiet press h-10 rounded-full px-3"><Icon name="message" size={14} /> Email the link</a> : undefined}
       note={owner
-        ? "Each teacher signs in with Google using the address you add here. Questhand doesn’t send emails, so send them the link yourself."
+        ? "Each teacher signs in with the address you add here and confirms it (with Google, or a code we email them). The invitation itself isn’t emailed, so send them the link yourself."
         : "Only the course’s owner can change who has access."}
       onClose={onClose}
     />

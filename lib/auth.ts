@@ -1,3 +1,4 @@
+import { CONFIRM_FIRST } from "./access";
 import crypto from "crypto";
 import { db, save, type Session, type User } from "./store";
 import type { Course } from "./types";
@@ -105,14 +106,16 @@ export function isAdmin(session: Session | null): boolean {
 export type Role = "owner" | "editor" | "viewer";
 
 /**
- * This teacher's role in a course. A co-teacher counts only once they've signed in with Google using the invited
- * address: a password account could claim any email, so it never matches an invite.
+ * This teacher's role in a course. A co-teacher counts only once the invited address is proven theirs, by signing in
+ * with Google or typing the code sent to it: anyone can sign up with any email, so an unproven one never matches.
+ * (Not lib/verify's `verified`, which lets every account through on a dev computer.)
  */
+const proven = (u: { google?: string; emailVerified?: boolean }) => !!u.google || !!u.emailVerified;
 export function roleOf(session: Session | null, course: Course): Role | null {
   if (session?.kind !== "teacher" || !session.userId) return null;
   if (course.ownerId === session.userId) return "owner";
   const u = db().users[session.userId];
-  if (!u?.google || !course.people?.length) return null;
+  if (!u || !proven(u) || !course.people?.length) return null;
   const email = u.email.toLowerCase();
   return course.people.find((p) => p.email.toLowerCase() === email)?.role ?? null;
 }
@@ -164,12 +167,12 @@ export const unauthorized = (who: "teacher" | "student", msg?: string, detail?: 
 
 /**
  * Why a signed-in teacher can't open a course's teacher view, in words they can act on (none if they aren't signed
- * in). An invited address only counts once its owner signs in with Google, since a password account can't prove it.
+ * in). An invited address only counts once it's proven theirs (a code, or Google).
  */
 export function teacherAccessHint(session: Session | null, course: Course): string | undefined {
   const t = teacherOf(session);
   if (!t) return undefined;
   const invited = course.people?.some((p) => p.email.toLowerCase() === t.email.toLowerCase());
-  if (invited && !t.google) return `This course was shared with ${t.email}. To open it, sign in with Google using that address: an email-and-password account can’t prove it owns the address.`;
+  if (invited && !proven(t)) return `${CONFIRM_FIRST} This course was shared with ${t.email}: type the code we send there, or sign in with Google using that address.`;
   return `You’re signed in as ${t.email}, and this course isn’t shared with that account. Ask its owner to add you, or sign in with the account they shared it with.`;
 }

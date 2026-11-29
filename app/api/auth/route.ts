@@ -98,6 +98,8 @@ export async function POST(request: Request) {
       if (!ok.ok) { save(); return fail(ok.error); }
       const c = u.verify.claim;
       u.hash = c.hash; u.salt = c.salt;
+      // Nothing whoever had it before set up keeps a way in: their AI app's link, or their AI key.
+      u.mcp = undefined; u.ai = undefined;
       setAccountName(u, c.first, c.last);
       u.emailVerified = true; u.mustVerify = undefined; u.verify = undefined;
       for (const [k, s] of Object.entries(d.sessions)) if (s.userId === u.id) delete d.sessions[k];
@@ -215,6 +217,8 @@ export async function POST(request: Request) {
         // and every other session on the account ends.
         u.hash = "";
         u.salt = "";
+        // Unless the address was proven theirs, their AI app's link and AI key go too.
+        if (!u.emailVerified) { u.mcp = undefined; u.ai = undefined; }
         for (const [k, s] of Object.entries(d.sessions)) if (s.userId === u.id) delete d.sessions[k];
       }
       u.google = who.sub;
