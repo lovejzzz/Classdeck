@@ -212,8 +212,8 @@ button:disabled { cursor: not-allowed; }
 @keyframes hand-edit-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 .hand-edit { animation: hand-edit-in 0.32s var(--ease-out); }
 @media (prefers-reduced-motion: reduce) { .hand-card { transition: none; } .hand-edit { animation: none; } }
-/* The coloured bar on a card's head: its family's colour, fading off to the right. */
-.tree-bar { background-color: var(--bar); -webkit-mask-image: linear-gradient(90deg, #000 40%, rgba(0, 0, 0, 0.35)); mask-image: linear-gradient(90deg, #000 40%, rgba(0, 0, 0, 0.35)); }
+/* A card's frame drawn as a gradient (metals, foils, a group's colours): only its padding shows. */
+.card-frame-gradient { -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 /* Each lesson's band: a soft panel with a light top edge. */
 .tree-lesson { background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.18) 140px, rgba(255, 255, 255, 0.1)); box-shadow: inset 0 0 0 1px rgba(20, 20, 18, 0.045); }
 .tree-lesson-today { background: linear-gradient(180deg, rgba(47, 138, 85, 0.09), rgba(47, 138, 85, 0.035) 160px, rgba(47, 138, 85, 0.025)); box-shadow: inset 0 0 0 1px rgba(47, 138, 85, 0.14); }

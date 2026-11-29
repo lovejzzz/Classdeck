@@ -15,13 +15,14 @@ import { cardColor } from "@/lib/ui";
  * Drawn as one SVG with no filters (a shadow is a second, offset piece of paper), so cards that scale and move as
  * they open stay smooth.
  */
-export function KindArt({ m, tint }: { m: Module; tint: string }) {
+/** bare: no coloured ground behind it (on a card, whose own paper it lies on). */
+export function KindArt({ m, tint, bare = false }: { m: Module; tint: string; bare?: boolean }) {
   const face = faceOf(m);
   const color = cardColor(m);
   const c = palette(m.id, tint, color?.foil ? { id: color.id, cover: color.cover } : undefined);
   const inner = draw(face, m, c);
   return (
-    <div className="relative h-full w-full overflow-hidden" aria-hidden="true" style={{ background: c.bg }}>
+    <div className="relative h-full w-full overflow-hidden" aria-hidden="true" style={bare ? undefined : { background: c.bg }}>
       <svg viewBox="14 5 132 90" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 h-full w-full" dangerouslySetInnerHTML={{ __html: (c.defs ?? "") + inner }} />
     </div>
   );

@@ -3,6 +3,7 @@ import { videoEmbed } from "@/lib/media";
 import { cardColor, suitOfCard } from "@/lib/ui";
 import type { Module, Status } from "@/lib/types";
 import { Icon, StatusIcon } from "../Icon";
+import { CardFrame } from "./CardFrame";
 import { KindArt } from "./KindArt";
 import { PlayArt, playableArt } from "./PlayArt";
 import { faceMeta } from "@/lib/kinds";
@@ -43,13 +44,18 @@ function Art({ m, playable }: { m: Module; playable?: boolean }) {
     );
   }
   // A recording, a file, a link or a meeting, or nothing at all: drawn in paper, from what is in the card.
-  return <KindArt m={m} tint={meta.tint} />;
+  return <KindArt m={m} tint={meta.tint} bare />;
 }
+/** Whether a card's picture is its own (a photo, a video, something to play) and not our drawing. */
+const ownPicture = (m: Module, playable?: boolean) => {
+  const a = heroOf(m);
+  return !!a && (a.kind === "image" || a.kind === "video" || (a.kind === "link" && /youtube/.test(videoEmbed(a.url)?.src ?? "")) || (!!playable && !!playableArt(a)));
+};
 
 
 /**
- * The face of a card, laid out like a playing card:
- * corner index top-left, artwork window, title, content pips, mirrored corner bottom-right.
+ * The face of a card, laid out like a playing card: a fine frame, the kind's mark in two opposite corners, its name and
+ * the title centred, and the picture in the middle.
  */
 export function CardFace({
   m, status, personal, badge, big = false, footer, due, playable = false,
@@ -63,42 +69,31 @@ export function CardFace({
   const tag = badge ?? (m.choice ? (m.choice.recommended ? "Recommended path" : "Pick a path") : m.picked ? "Your path" : personal ? "For you" : undefined);
   const meta = suitOfCard(m);
   const kind = faceMeta(m);
-  const question = meta.id === "question";
   const foil = cardColor(m);
-  // One shell per family: Content cards a clean double frame; Question cards a dashed inner frame and a coloured foot.
+  const own = ownPicture(m, playable);
   return (
-    <div className="@container relative flex h-full w-full flex-col overflow-hidden rounded-[14px] border bg-white select-none"
-      // Gold, silver, platinum and the holographic foils: the card's edge is the metal (a gradient border).
-      style={foil?.frame ? { border: "2px solid transparent", background: `linear-gradient(#fff, #fff) padding-box, ${foil.frame} border-box` } : { borderColor: `${meta.tint}40` }}>
+    <div className="@container relative flex h-full w-full flex-col overflow-hidden rounded-[14px] border border-line bg-white text-center select-none">
       {/* A holographic card shimmers faintly all over; a metal one has a soft sheen. */}
-      {foil?.foil === "holo" && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[1] rounded-[12px] mix-blend-multiply" style={{ background: foil.cover, opacity: 0.3 }} />}
-      {foil?.foil === "metal" && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[1] rounded-[12px]" style={{ background: "linear-gradient(155deg, transparent 38%, rgba(255,255,255,0.55) 48%, transparent 58%)" }} />}
-      <div className={`pointer-events-none absolute inset-[5px] rounded-[10px] border ${question ? "border-dashed" : ""}`} style={{ borderColor: `${meta.tint}${question ? "55" : "30"}` }} />
-      {question && <div className="pointer-events-none absolute inset-x-[5px] bottom-[5px] h-[22%] rounded-b-[10px]" style={{ background: `linear-gradient(to top, ${meta.tint}1f, transparent)` }} />}
-      {/* corner: the suit, and one status (done, or a due date that's close or past) */}
-      <div className="relative flex min-h-[18px] items-center gap-1.5 px-3 pt-2.5" style={{ color: meta.tint }}>
-        <span className="rounded-full" style={{ background: meta.tint, width: big ? 7 : 6, height: big ? 7 : 6 }} />
-        <span className={`font-semibold uppercase tracking-[0.1em] ${big ? "text-[11px]" : "text-[10px]"}`}>{suitOfCard(m).name}</span>
-        <span className="flex-1" />
-        {status === "done" ? <StatusIcon status="done" size={big ? 15 : 13} /> : due && due.tone !== "later" ? (
+      {foil?.foil === "holo" && <div aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[12px] mix-blend-multiply" style={{ background: foil.cover, opacity: 0.3 }} />}
+      {foil?.foil === "metal" && <div aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[12px]" style={{ background: "linear-gradient(155deg, transparent 38%, rgba(255,255,255,0.55) 48%, transparent 58%)" }} />}
+      <CardFrame tint={meta.tint} gradient={foil?.frame} icon={kind.icon} inset={big ? 8 : 7} size={big ? 17 : 14} />
+      {status === "done" && <span className="absolute z-[3] rounded-full bg-white p-[2px]" style={{ right: big ? 5 : 4, top: big ? 5 : 4 }}><StatusIcon status="done" size={big ? 18 : 15} /></span>}
+      {/* the kind, then the title */}
+      <div className={`relative truncate px-7 font-semibold uppercase tracking-[0.07em] ${big ? "pt-5 text-[11px]" : "pt-[15px] text-[9.5px]"}`} style={{ color: meta.tint }}>{kind.name}</div>
+      <div className={`relative px-4 pt-1 font-semibold leading-[1.25] ${big ? "min-h-[46px] text-[17px]" : "min-h-[38px] text-[13.5px]"} ${footer ? "line-clamp-2" : "line-clamp-3"}`}>{m.title}</div>
+      {/* artwork */}
+      <div className={`relative mx-3.5 mt-1.5 min-h-0 flex-1 overflow-hidden rounded-[8px] transition-[filter] duration-500 ${own ? "border border-line/80" : ""} ${status === "done" ? "saturate-[0.35]" : ""}`}>
+        <Art m={m} playable={playable} />
+        {tag && <span className="pill absolute left-1/2 top-1.5 h-[18px] max-w-[92%] -translate-x-1/2 truncate px-1.5 text-[10px]">{tag}</span>}
+      </div>
+      {footer && <div className="relative flex items-center justify-center gap-1.5 px-7 pt-1 text-ink-3">{footer}</div>}
+      {/* when it's due, if that's close or past: in the foot, between the corners */}
+      <div className={`relative flex flex-none items-center justify-center ${big ? "h-[34px]" : "h-[28px]"}`}>
+        {status !== "done" && due && due.tone !== "later" && (
           <span title={due.label} className={`whitespace-nowrap rounded-full px-1.5 py-[1px] text-[10px] font-medium ${due.tone === "late" ? "bg-bad/10 text-bad" : due.tone === "plain" ? "bg-black/[0.05] text-ink-2" : "bg-warn/10 text-warn"}`}>
             {due.label.replace("Due ", "").replace(/ days? late/, "d late")}
           </span>
-        ) : null}
-      </div>
-      {/* artwork */}
-      <div className={`relative mx-2.5 mt-2 h-[44%] flex-none overflow-hidden rounded-[8px] border border-line/80 transition-[filter] duration-500 ${status === "done" ? "saturate-[0.35]" : ""}`}>
-        <Art m={m} playable={playable} />
-        {tag && <span className="pill absolute left-1.5 top-1.5 h-[18px] max-w-[85%] truncate px-1.5 text-[10px]">{tag}</span>}
-      </div>
-      {/* title */}
-      <div className={`relative px-3 pt-2.5 font-medium leading-[1.25] ${big ? "text-[16px]" : "text-[13.5px]"} line-clamp-3`}>{m.title}</div>
-      <div className="flex-1" />
-      {footer && <div className="relative flex items-center gap-1.5 px-3 pb-2.5 text-ink-3">{footer}</div>}
-      {/* the index corner, like a playing card's: what kind of card it is */}
-      <div className="relative flex items-center justify-end gap-1 px-3 pb-2.5 font-medium" style={{ color: meta.tint }}>
-        <Icon name={kind.icon} size={big ? 13 : 11} />
-        <span className={big ? "text-[11px]" : "text-[10px]"}>{kind.name}</span>
+        )}
       </div>
     </div>
   );

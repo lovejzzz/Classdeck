@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { faceMeta, unfinished } from "@/lib/kinds";
-import { suitOfCard } from "@/lib/ui";
+import { cardColor, suitOfCard } from "@/lib/ui";
+import { CardFrame } from "../cards/CardFrame";
 import { reducedMotion } from "@/lib/spring";
 import type { Module } from "@/lib/types";
 
@@ -176,15 +177,15 @@ export function GroupHand({ cards, selected, onSelect, onAdd, onReorder, onDelet
             aria-label={`${i + 1}. ${c.title || "Untitled card"}${ok ? "" : ", not finished"}`}
             className={`hand-card absolute cursor-pointer touch-none rounded-[12px] ${picked ? "hand-picked" : ""} ${dragged ? "cursor-grabbing" : ""}`} style={style}>
             <span data-hand-face className={`flex h-full w-full flex-col items-stretch justify-start overflow-hidden rounded-[12px] border bg-white text-left ${picked ? "border-[#4b56a8]" : "border-line"}`}>
-              <span className="block h-[4px] flex-none" style={{ background: tint }} />
-              <span className="block truncate px-2 pt-1.5 text-[9.5px] font-medium" style={{ color: tint }}>{faceMeta(c).name}</span>
-              <span className="line-clamp-2 block px-2 text-[11.5px] font-semibold leading-tight">{c.title || "Untitled card"}</span>
-              <span className="mt-1.5 grid gap-[3px] px-2">
+              <CardFrame tint={tint} gradient={cardColor(c)?.frame} width={cardColor(c)?.frame ? 1.5 : undefined} icon={faceMeta(c).icon} inset={4} radius={8} size={10} />
+              <span className="block truncate px-5 pt-2 text-center text-[9px] font-medium" style={{ color: tint }}>{faceMeta(c).name}</span>
+              <span className="line-clamp-2 block px-2.5 text-center text-[11.5px] font-semibold leading-tight">{c.title || "Untitled card"}</span>
+              <span className="mt-1.5 grid gap-[3px] px-3">
                 {rows.length ? rows.map((_, k) => <span key={k} className={`block h-[10px] rounded-[3px] ${right(k) ? "bg-ok/25" : "bg-lane"}`} />)
                   : [0, 1, 2].map((k) => <span key={k} className="block h-[5px] rounded-full bg-lane" style={{ width: `${[92, 78, 60][k]}%` }} />)}
               </span>
-              <span className="absolute bottom-1.5 left-2 font-mono text-[10px] text-ink-3">{i + 1}</span>
-              <span className={`absolute bottom-2 right-2 h-[7px] w-[7px] rounded-full ${ok ? "bg-ok" : "bg-warn"}`} title={ok ? "Ready" : "Not finished yet"} />
+              <span className="absolute bottom-2 left-2.5 font-mono text-[10px] text-ink-3">{i + 1}</span>
+              <span className={`absolute right-2 top-2 z-[3] h-[7px] w-[7px] shadow-[0_0_0_2px_#fff] rounded-full ${ok ? "bg-ok" : "bg-warn"}`} title={ok ? "Ready" : "Not finished yet"} />
             </span>
             {jiggle && onDelete && cards.length > 0 && (
               <button type="button" data-hand-delete onClick={(e) => { e.stopPropagation(); onDelete(c.id); }} aria-label={`Delete ${c.title || "this card"}`}

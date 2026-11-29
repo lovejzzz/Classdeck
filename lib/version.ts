@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.49",
+    date: "2026-11-28",
+    changes: [
+      "Cards look like playing cards: a fine frame in the card’s colour, the mark of its kind in two opposite corners, its name and title centred, and the picture in the middle. The bar along the top is gone. On the map, in the editor and for students.",
+      "Gold, silver, platinum and the holographic cards have their metal or foil as the frame, on the map too. Titles on holographic cards are no longer washed out.",
+    ],
+  },
+  {
     version: "0.3.48",
     date: "2026-11-28",
     changes: [
