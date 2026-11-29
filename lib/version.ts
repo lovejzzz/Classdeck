@@ -3,6 +3,18 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.45",
+    date: "2026-11-28",
+    changes: [
+      "A new logo: one card, and three see-through cards flying out of it. It’s on every page, in emails, on the browser tab and on a phone’s home screen.",
+      "Feedback on students’ work opens as a window instead of a side panel: everyone who has the card along the top (who handed it in first, a red dot on who waits for you), the work on the left, your feedback beside it. Go from student to student with a press or ← →, and from card to card with the card’s name. A note you’ve begun is kept while you look at someone else’s work.",
+      "Press your photo (in Settings or the account menu) to upload a picture or pick one of twenty drawn faces. Remove photo is gone.",
+      "Cover ideas are made by your AI once per course and kept; it’s asked again only when you press Four more. Covers it drew are kept too.",
+      "Privacy & Terms and the changelog have a Back button at the top left. Privacy & Terms is brought up to date (photos, messages, templates, classmates’ feedback, AI and MCP).",
+      "Settings: “Use from Claude or ChatGPT” is now called MCP.",
+    ],
+  },
+  {
     version: "0.3.44",
     date: "2026-11-28",
     changes: [

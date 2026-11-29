@@ -122,7 +122,7 @@ export default function Home() {
     <>
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-8">
       <header className="flex items-center gap-3">
-        <span className="flex items-center gap-2 text-[13px] font-medium text-ink-2"><LogoMark size={15} />Questhand</span>
+        <span className="flex items-center gap-2 text-[13px] font-medium text-ink-2"><LogoMark size={20} />Questhand</span>
         <span className="flex-1" />
         <AccountMenu />
       </header>

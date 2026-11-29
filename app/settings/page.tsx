@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { PhotoButton } from "@/components/PhotoPicker";
 import { Avatar, CONNECTOR_ICON, Icon } from "@/components/Icon";
 import { ToolRunner } from "@/components/ToolTray";
-import { uploadFile, useConnectors } from "@/lib/client";
+import { useConnectors } from "@/lib/client";
 import { CATEGORIES, type ConnectorInfo } from "@/lib/connectors/types";
 import { toast } from "@/lib/toast";
 import { ask } from "@/components/Confirm";
@@ -99,7 +100,6 @@ export default function SettingsPage() {
 /** A student's settings, on one card: who they are (photo, email, how they sign in), reminders, and their classes. */
 function StudentSettings({ studying }: { studying: Studying[] }) {
   const [me, setMe] = useState<Me | null>(null);
-  const [busy, setBusy] = useState(false);
   // Reminders are the browser's notifications: on, not asked yet, or blocked (only the browser can unblock them).
   const [notify, setNotify] = useState<NotificationPermission | "none">("default");
   useEffect(() => {
@@ -109,16 +109,6 @@ function StudentSettings({ studying }: { studying: Studying[] }) {
   }, []);
   if (!me) return <div className="card skeleton mt-6 h-64" aria-busy="true" />;
   const post = (body: object) => fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Can’t reach the server" }));
-  async function photo(f?: File) {
-    if (!f) return;
-    if (!f.type.startsWith("image/")) return toast("Pick a picture (JPEG, PNG, WebP or GIF)", { icon: "x", tone: "bad" });
-    setBusy(true);
-    const up = await uploadFile(f, () => {});
-    const r = up.ok ? await post({ action: "setPicture", url: up.url }) : { ok: false, error: up.error };
-    setBusy(false);
-    if (!r.ok) return toast(r.error ?? "Couldn’t use that picture", { icon: "x", tone: "bad" });
-    setMe({ ...me!, picture: r.picture }); toast("Photo changed", { icon: "check" });
-  }
   async function signOut() {
     await post({ action: "logout" });
     window.location.href = "/";
@@ -128,14 +118,12 @@ function StudentSettings({ studying }: { studying: Studying[] }) {
   return (
     <section className="card rise mt-6 overflow-hidden">
       <div className="flex items-center gap-4 px-5 py-5">
-        <label className={`group relative flex-none cursor-pointer rounded-full ${busy ? "opacity-60" : ""}`} title="Change photo">
+        <PhotoButton picture={me.picture} onPicked={(u) => setMe({ ...me, picture: u })} iconSize={15}>
           {me.picture
             // eslint-disable-next-line @next/next/no-img-element
             ? <img src={me.picture} alt="" referrerPolicy="no-referrer" className="h-14 w-14 rounded-full object-cover" />
             : <Avatar name={me.name} size={56} />}
-          <span className="absolute inset-0 grid place-items-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true"><Icon name="camera" size={15} /></span>
-          <input type="file" accept="image/*" aria-label="Change photo" className="sr-only" disabled={busy} onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ""; }} />
-        </label>
+        </PhotoButton>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[16px] font-semibold">{me.name}</div>
           <div className="truncate text-[12.5px] text-ink-3" data-tip={`Signs in with ${methods}`}>{me.email}</div>
@@ -181,7 +169,7 @@ function StudentSettings({ studying }: { studying: Studying[] }) {
 
 type AiState = { active: AiProvider | null } | null;
 
-/** A teacher's two settings beyond their account, one row each: their AI, and using Questhand from Claude or ChatGPT.
+/** A teacher's two settings beyond their account, one row each: their AI, and MCP (using Questhand from an AI app of theirs).
  * The site owner also has a row for the tools and APIs. A row opens to change it. */
 function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, null>) => void }) {
   const { canAdd } = useConnectors();
@@ -217,7 +205,7 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
   return (
     <section className="card rise mt-4 overflow-hidden">
       {row("ai", "AI", aiText, <AiSettings bare />, !!ai?.active)}
-      {row("mcp", "Use from Claude or ChatGPT", mcpText, <McpSettings bare />, !!mcp?.used)}
+      {row("mcp", "MCP", mcpText, <McpSettings bare />, !!mcp?.used)}
       {row("templates", "Templates", tplCount === undefined ? "" : tplCount ? `${tplCount} template${tplCount === 1 ? "" : "s"}` : "None yet", <Templates />)}
       {canAdd && row("tools", "Tools and APIs · site owner", "", <ToolsList />)}
     </section>
@@ -480,22 +468,11 @@ function NameFields({ me, onSaved }: { me: { name: string; firstName?: string | 
 /** The account: photo, name, email, how they sign in, and signing out. */
 function AccountTab() {
   const [me, setMe] = useState<Me | null>(null);
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
     fetch("/api/auth").then((r) => r.json()).then((j) => { if (j.kind === "teacher") setMe(j); }).catch(() => {});
   }, []);
   if (!me) return <div className="card skeleton mt-6 h-64" aria-busy="true" />;
   const post = (body: object) => fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Can’t reach the server" }));
-  async function photo(f?: File) {
-    if (!f) return;
-    if (!f.type.startsWith("image/")) return toast("Pick a picture (JPEG, PNG, WebP or GIF)", { icon: "x", tone: "bad" });
-    setBusy(true);
-    const up = await uploadFile(f, () => {});
-    const r = up.ok ? await post({ action: "setPicture", url: up.url }) : { ok: false, error: up.error };
-    setBusy(false);
-    if (!r.ok) return toast(r.error ?? "Couldn’t use that picture", { icon: "x", tone: "bad" });
-    setMe({ ...me!, picture: r.picture }); toast("Photo changed", { icon: "check" });
-  }
   async function signOut() {
     await post({ action: "logout" });
     window.location.href = "/";
@@ -506,20 +483,16 @@ function AccountTab() {
   return (
     <section className="card rise mt-6 overflow-hidden">
       <div className="flex items-center gap-4 px-5 py-5">
-        <label className={`group relative flex-none cursor-pointer rounded-full ${busy ? "opacity-60" : ""}`} title="Change photo">
+        <PhotoButton picture={me.picture} onPicked={(u) => setMe({ ...me, picture: u })} iconSize={16}>
           {me.picture
             // eslint-disable-next-line @next/next/no-img-element
             ? <img src={me.picture} alt="" referrerPolicy="no-referrer" className="h-16 w-16 rounded-full object-cover" />
             : <Avatar name={me.name} size={64} />}
-          <span className="absolute inset-0 grid place-items-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true"><Icon name="camera" size={16} /></span>
-          <input type="file" accept="image/*" aria-label="Change photo" className="sr-only" disabled={busy} onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ""; }} />
-        </label>
+        </PhotoButton>
         <div className="min-w-0">
           <div className="truncate text-[17px] font-semibold">{me.name}</div>
           <div className="truncate text-[13px] text-ink-3">{me.email}</div>
         </div>
-        <span className="flex-1" />
-        {me.picture && <button onClick={async () => { const r = await post({ action: "setPicture", url: null }); if (r.ok) setMe({ ...me, picture: r.picture }); }} className="btn btn-quiet press h-8 text-[12.5px]">Remove photo</button>}
       </div>
       <div className={row}>
         <span className={label}>Name</span>

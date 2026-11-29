@@ -719,7 +719,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
     case "suggestCovers": {
       // —— teacher —— Four paper covers (the teacher's AI picks them from what the course teaches, or its name does),
       // words to find photos with, and a scene to draw. Nothing changes until one is picked.
-      const ideas = await suggestCovers(course, teacherOf(session));
+      const ideas = await suggestCovers(course, teacherOf(session), body.again === true);
       return Response.json({ ok: true, ...ideas });
     }
     case "drawCover": {

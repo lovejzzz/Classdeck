@@ -176,9 +176,9 @@ export default function TeachPage() {
     <div className="flex-1 overflow-x-clip">
       {courseId !== "demo" && <ConnectionBanner needAuth={needAuth} error={error} signInHref={`/login?next=/teach/${courseId}`} />}
       <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur">
-        <div className="panel-shift-head mx-auto w-full max-w-[100rem] pl-4 pr-4 sm:pl-10 sm:pr-6 flex h-14 items-center gap-3">
+        <div className="mx-auto w-full max-w-[100rem] pl-4 pr-4 sm:pl-10 sm:pr-6 flex h-14 items-center gap-3">
           <Link href="/" className="flex items-center gap-2 text-[13px] font-medium text-ink-2 hover:text-ink">
-            <LogoMark size={15} />Questhand
+            <LogoMark size={20} />Questhand
           </Link>
           <span className="text-line-strong">/</span>
           <h1 className="truncate text-[14px] font-medium">{course.title}</h1>
@@ -251,7 +251,7 @@ export default function TeachPage() {
       </header>
 
       <div className="mx-auto w-full max-w-[100rem] pl-4 pr-4 sm:pl-10 sm:pr-6 py-6">
-        <div className="panel-shift-row flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative flex max-w-full overflow-x-auto rounded-lg bg-lane p-0.5 [--tab:4.25rem] [scrollbar-width:none] sm:[--tab:5rem]" role="tablist">
             <span
               className="absolute inset-y-0.5 left-0.5 w-[var(--tab)] rounded-md bg-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition-transform duration-300 ease-[var(--ease-out)]"

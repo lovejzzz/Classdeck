@@ -45,7 +45,7 @@ export default function WelcomePage() {
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center px-4 py-16">
-      <Link href="/" className="rise flex items-center gap-2 text-[13px] font-medium text-ink-2"><LogoMark size={15} />Questhand</Link>
+      <Link href="/" className="rise flex items-center gap-2 text-[13px] font-medium text-ink-2"><LogoMark size={20} />Questhand</Link>
       {rename ? (
         <form className="rise mt-6" onSubmit={(e) => { e.preventDefault(); if (hash && rename.name.trim()) void use(hash, rename.name.trim()); }}>
           <h1 className="text-[22px] font-semibold tracking-tight">Choose your name in this class</h1>

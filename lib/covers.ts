@@ -9,6 +9,7 @@ import { db, save, type User } from "./store";
 import type { Course } from "./types";
 import { storedName, UPLOAD_DIR } from "./uploads";
 
+type Made = { covers: CoverIdea[]; photo: string; scene: string; byAi: boolean; /** The AI was asked (and paid for). */ asked: boolean };
 export type CoverIdea = { motif: string; color: string; seed: number };
 
 /** What the course is about, briefly: its name, and its weeks' and lessons' titles. */
@@ -19,35 +20,66 @@ function outline(c: Course) {
 }
 
 /** Four paper covers for a course, words to search photos with, and a picture to draw. Without AI: from its name. */
-export async function suggestCovers(c: Course, user: User | undefined): Promise<{ covers: CoverIdea[]; photo: string; scene: string; byAi: boolean }> {
+async function makeCovers(c: Course, user: User | undefined, had?: CoverIdea[]): Promise<Made> {
   const auto = autoCover(c);
   const fallback = () => {
     const others = COVER_COLORS.filter((x) => x !== auto.color);
     const motifs = MOTIFS.filter((m) => m.words.test(`${c.title} ${c.subtitle ?? ""}`)).map((m) => m.id);
     return [auto, ...[0, 1, 2].map((i) => ({ motif: motifs[(i + 1) % motifs.length] ?? auto.motif, color: others[(auto.seed + i * 3) % others.length], seed: (auto.seed + 97 * (i + 1)) % 1000 }))];
   };
-  const plain = { covers: fallback(), photo: c.title, scene: c.title, byAi: false };
+  const none = { covers: fallback(), photo: c.title, scene: c.title, byAi: false, asked: false };
   const ai = aiOf(user);
-  if (!ai) return plain;
+  if (!ai) return none;
+  const plain = { ...none, asked: true };
   const system = "You choose cover art for a course on a learning site. Answer with JSON only, no prose.";
   const text = `${outline(c)}
 
 Pick four different covers. Each is a paper-cut scene: one motif and one paper colour.
 Motifs: ${MOTIFS.map((m) => `${m.id} (${m.name})`).join(", ")}.
 Colours: ${COVER_COLORS.join(", ")}.
-Choose motifs that fit what this course teaches (the closest ones; repeat one in a second colour if only one fits), and colours that suit the subject.
+${had?.length ? `Already offered: ${had.map((x) => `${x.motif} in ${x.color}`).join(", ")}. Pick different ones.\n` : ""}Choose motifs that fit what this course teaches (the closest ones; repeat one in a second colour if only one fits), and colours that suit the subject.
 Also give "photo": 2 to 4 words to search for a photo that fits the course, and "scene": one sentence describing a simple picture for its cover, with no words or letters in it.
 Answer as {"covers":[{"motif":"…","color":"#…"}, …4], "photo":"…", "scene":"…"}`;
   try {
     const out = await ask(ai.provider, ai.key, ai.model, system, text);
     const j = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1)) as { covers?: { motif?: string; color?: string }[]; photo?: string; scene?: string };
-    const covers = (j.covers ?? []).filter((x) => isMotif(x.motif) && isCoverColor(x.color)).slice(0, 4).map((x, i) => ({ motif: x.motif!, color: x.color!.toLowerCase(), seed: (auto.seed + 131 * i) % 1000 }));
+    const covers = (j.covers ?? []).filter((x) => isMotif(x.motif) && isCoverColor(x.color)).slice(0, 4).map((x, i) => ({ motif: x.motif!, color: x.color!.toLowerCase(), seed: ((had?.[0]?.seed ?? auto.seed - 67) + 67 + 131 * i) % 1000 }));
     if (!covers.length) return plain;
     while (covers.length < 4) covers.push(fallback()[covers.length]);
-    return { covers, photo: String(j.photo ?? c.title).slice(0, 60), scene: String(j.scene ?? c.title).slice(0, 300), byAi: true };
+    return { covers, photo: String(j.photo ?? c.title).slice(0, 60), scene: String(j.scene ?? c.title).slice(0, 300), byAi: true, asked: true };
   } catch {
     return plain;
   }
+}
+
+/** (Made if missing: a dev server started before this collection existed holds a database without it.) */
+const ideasOf = () => (db().coverIdeas ??= {});
+const making = new Map<string, Promise<Made>>();
+
+/**
+ * A course's cover ideas. Asking the AI costs the teacher, so it's asked once per course and the answer kept; after
+ * that only when they press Four more (`again`). Ideas made from the course's name cost nothing and aren't kept, so a
+ * teacher who connects an AI later still gets its ideas. Two pages opening at once share one request.
+ */
+export async function suggestCovers(c: Course, user: User | undefined, again = false): Promise<Made & { cached: boolean; drawn: { url: string; by: string }[] }> {
+  const kept = ideasOf()[c.id];
+  const drawn = kept?.drawn ?? [];
+  if (kept?.covers.length && !again) return { ...kept, asked: true, cached: true, drawn };
+  const key = `${c.id}:${user?.id ?? ""}`;
+  let job = making.get(key);
+  if (!job) {
+    // Four more: the motifs it already offered, so it picks others.
+    job = makeCovers(c, user, again ? kept?.covers : undefined).finally(() => making.delete(key));
+    making.set(key, job);
+  }
+  const made = await job;
+  const had = ideasOf()[c.id];
+  // A failed ask keeps the ideas there were.
+  if (made.asked && (made.byAi || !had?.covers.length)) {
+    ideasOf()[c.id] = { covers: made.covers, photo: made.photo, scene: made.scene, byAi: made.byAi, ...(had?.drawn ? { drawn: had.drawn } : {}) };
+    save(c.id);
+  }
+  return { ...made, cached: false, drawn: had?.drawn ?? [] };
 }
 
 /** The teacher's Google key, if they have one saved (in use or not). */
@@ -101,5 +133,9 @@ export async function drawCover(c: Course, user: User, scene: string): Promise<{
   }
   db().uploads[stored] = { by: `u:${user.id}`, size: bytes.length, at: Date.now() };
   save();
-  return { url: `/api/upload/${stored}`, by: `Drawn by ${model.replace("models/", "")}` };
+  const made = { url: `/api/upload/${stored}`, by: `Drawn by ${model.replace("models/", "")}` };
+  const kept = ideasOf()[c.id];
+  ideasOf()[c.id] = { ...(kept ?? { covers: [], photo: c.title, scene, byAi: false }), drawn: [made, ...(kept?.drawn ?? [])].slice(0, 4) };
+  save(c.id);
+  return made;
 }

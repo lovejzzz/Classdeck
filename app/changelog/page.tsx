@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BackButton } from "@/components/BackButton";
 import { LogoMark } from "@/components/Logo";
 import { CHANGELOG } from "@/lib/version";
 
@@ -8,8 +9,10 @@ export const metadata: Metadata = { title: "Changelog · Questhand" };
 /** What changed in each version of Questhand, newest first. */
 export default function Changelog() {
   return (
-    <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-10">
-      <Link href="/" className="inline-flex items-center gap-2 text-[13px] font-medium text-ink-2 hover:text-ink"><LogoMark size={15} />Questhand</Link>
+    <>
+    <div className="px-2 pt-3 sm:px-4"><BackButton /></div>
+    <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-10 pt-4">
+      <Link href="/" className="inline-flex items-center gap-2 text-[13px] font-medium text-ink-2 hover:text-ink"><LogoMark size={20} />Questhand</Link>
       <h1 className="mt-6 text-[26px] font-semibold tracking-tight">Changelog</h1>
       <div className="mt-8 space-y-10">
         {CHANGELOG.map((v) => (
@@ -25,5 +28,6 @@ export default function Changelog() {
         ))}
       </div>
     </main>
+    </>
   );
 }

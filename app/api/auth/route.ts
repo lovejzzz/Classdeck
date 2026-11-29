@@ -1,3 +1,4 @@
+import { isAvatar } from "@/lib/avatars";
 import { clientIp } from "@/lib/origin";
 import { canTeach, checkSecret, endSession, getSession, hashSecret, roleOf, startSession, teacherOf, throttled } from "@/lib/auth";
 import { uid } from "@/lib/profile";
@@ -247,6 +248,10 @@ export async function POST(request: Request) {
       if (body.url === null) {
         u.picture = undefined;
         u.pictureOwn = undefined;
+      } else if (isAvatar(body.url)) {
+        // One of the drawn faces. Theirs, so signing in with Google doesn't put Google's photo back.
+        u.picture = body.url;
+        u.pictureOwn = true;
       } else {
         const m = /^\/api\/upload\/([a-z0-9]+\.(?:jpg|jpeg|png|webp|gif))$/.exec(String(body.url ?? ""));
         if (!m || db().uploads[m[1]]?.by !== `u:${t.id}`) return fail("That picture couldn’t be used");

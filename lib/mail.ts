@@ -41,10 +41,10 @@ export function inviteHtml(p: { course: string; teacher: string; link: string })
 <tr><td align="center" style="padding:40px 16px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px">
     <tr><td align="center" style="padding:0 0 22px">
-      <a href="${origin}" style="text-decoration:none;color:#1b1b1a;font:600 17px/1 ${font};letter-spacing:-0.01em"><img src="${origin}/email/mark.png" width="40" height="28" alt="" style="display:inline-block;vertical-align:middle;border:0;margin-right:8px">Questhand</a>
+      <a href="${origin}" style="text-decoration:none;color:#1b1b1a;font:600 17px/1 ${font};letter-spacing:-0.01em"><img src="${origin}/email/mark-cards.png" width="30" height="30" alt="" style="display:inline-block;vertical-align:middle;border:0;margin-right:8px">Questhand</a>
     </td></tr>
     <tr><td style="background:#ffffff;border:1px solid #e6e6e3;border-radius:18px">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${suit("#3d68a6", "border-top-left-radius:17px")}${suit("#a0561f")}${suit("#9a4a8c", "border-top-right-radius:17px")}</tr></table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${suit("#4c86e0", "border-top-left-radius:17px")}${suit("#de6fa6")}${suit("#f49a4b", "border-top-right-radius:17px")}</tr></table>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
         <tr><td style="padding:36px 36px 0;font:600 12px/1.4 ${font};letter-spacing:0.08em;text-transform:uppercase;color:#6b6b66">You’re invited</td></tr>
         <tr><td style="padding:8px 36px 0;font:600 28px/1.2 ${font};letter-spacing:-0.02em;color:#1b1b1a">${course}</td></tr>
@@ -167,7 +167,7 @@ export function shareInviteMail(p: ShareMail): { subject: string; text: string; 
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:#f6f6f4"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f6f6f4"><tr><td align="center" style="padding:40px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px">
-<tr><td align="center" style="padding:0 0 22px"><a href="${origin}" style="text-decoration:none;color:#1b1b1a;font:600 17px/1 ${font}"><img src="${origin}/email/mark.png" width="40" height="28" alt="" style="display:inline-block;vertical-align:middle;border:0;margin-right:8px">Questhand</a></td></tr>
+<tr><td align="center" style="padding:0 0 22px"><a href="${origin}" style="text-decoration:none;color:#1b1b1a;font:600 17px/1 ${font}"><img src="${origin}/email/mark-cards.png" width="30" height="30" alt="" style="display:inline-block;vertical-align:middle;border:0;margin-right:8px">Questhand</a></td></tr>
 <tr><td style="background:#ffffff;border:1px solid #e6e6e3;border-radius:18px;padding:32px 32px 30px">
 <div style="font:600 12px/1.4 ${font};letter-spacing:0.08em;text-transform:uppercase;color:#6b6b66">A template for you</div>
 <div style="padding-top:8px;font:400 16px/1.55 ${font};color:#3f3f3c"><strong style="color:#1b1b1a">${esc(from)}</strong> shared a course template with you on Questhand.</div>

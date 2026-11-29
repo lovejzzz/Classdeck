@@ -115,6 +115,9 @@ export interface Session {
   exp: number;
 }
 
+/** A course's cover ideas, as last made. */
+export type CoverIdeas = { covers: { motif: string; color: string; seed: number }[]; photo: string; scene: string; byAi: boolean; drawn?: { url: string; by: string }[] };
+
 export interface DB {
   courses: Record<string, Course>;
   progress: Record<string, ProgressMap>;
@@ -134,6 +137,8 @@ export interface DB {
   dms: Record<string, DirectMessage[]>;
   /** Each teacher's templates, by user id (kept one row per teacher, the same way as a course's collections). */
   templates: Record<string, Template[]>;
+  /** Per course: the cover ideas made for it (and pictures drawn), so they're made once, not each time Settings opens. */
+  coverIdeas: Record<string, CoverIdeas>;
   /** Messages between two accounts, by the pair of user ids ("u-a~u-b", sorted). */
   letters: Record<string, Letter[]>;
   /** Templates sent in messages, by share id. */
@@ -161,7 +166,7 @@ const OLD_FILE = path.join(DIR, "classdeck.db");
 const LEGACY = path.join(DIR, "db.json");
 // One row per id. Mostly per course; "templates" is per teacher (by user id), "letters" per pair of accounts, "shares"
 // per shared template, "pending" per email address (none of those ids can match a course id).
-const PER_COURSE = ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "pins", "uptake", "nudges", "plans", "demo", "dms", "collab", "templates", "letters", "shares", "pending"] as const;
+const PER_COURSE = ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "pins", "uptake", "nudges", "plans", "demo", "dms", "collab", "templates", "letters", "shares", "pending", "coverIdeas"] as const;
 const GLOBAL = ["users", "sessions", "customConnectors", "uploads"] as const;
 
 const g = globalThis as unknown as { __lmsdb?: DB; __lmsfilled?: boolean; __lmssql?: DatabaseSync; __lmswritten?: Map<string, string>; __preview?: DB; __previews?: Map<string, { at: number; data: Record<string, unknown> }> };
@@ -186,6 +191,7 @@ function fresh(custom: Manifest[] = []): DB {
     dms: { [course.id]: [] },
     collab: { [course.id]: {} },
     templates: {},
+    coverIdeas: {},
     letters: {},
     shares: {},
     pending: {},

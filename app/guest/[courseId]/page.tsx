@@ -1,5 +1,6 @@
 "use client";
 
+import { LogoMark } from "@/components/Logo";
 import { useParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { CardFace } from "@/components/cards/CardFace";
@@ -38,7 +39,7 @@ function Guest({ courseId, token }: { courseId: string; token: string }) {
     <div className="flex-1 overflow-x-clip">
       <header className="border-b border-line bg-white/70">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 text-[13px]">
-          <span className="inline-block h-4 w-4 rounded-[5px] bg-ink" />
+          <LogoMark size={20} />
           <span className="font-medium">{course.title}</span>
           {course.subtitle && <span className="text-ink-3">{course.subtitle}</span>}
           <span className="flex-1" />

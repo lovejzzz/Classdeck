@@ -42,15 +42,16 @@ export function CoverPicker({ course, onChanged, readOnly }: { course: Course; o
     if (r.ok === false) toast(r.error ?? "That didn’t save", { icon: "x", tone: "bad" });
     else toast(note, { icon: "image" });
   }
-  async function suggest() {
+  async function suggest(again = false) {
     setBusy("ideas");
-    const r = await op<{ ok?: boolean; covers?: Idea[]; photo?: string; scene?: string; byAi?: boolean }>(course.id, { op: "suggestCovers" });
+    const r = await op<{ ok?: boolean; covers?: Idea[]; photo?: string; scene?: string; byAi?: boolean; drawn?: { url: string; by: string }[] }>(course.id, { op: "suggestCovers", again: again || undefined });
     setBusy(null);
     if (!r.covers) { toast("Couldn’t make covers. Try again.", { icon: "x", tone: "bad" }); return null; }
     setIdeas(r.covers);
     setByAi(!!r.byAi);
     if (r.photo && !words) setWords(r.photo);
     if (r.scene) setScene(r.scene);
+    if (r.drawn?.length) setDrawn(r.drawn);
     return r;
   }
   async function search(q = words) {
@@ -121,7 +122,7 @@ export function CoverPicker({ course, onChanged, readOnly }: { course: Course; o
                 ) : <span key={k} className="aspect-[16/10] animate-pulse rounded-[8px] bg-lane" />)}
               </div>
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                <button type="button" onClick={() => suggest()} disabled={busy === "ideas"} className="btn btn-ghost press h-8 px-3 text-[12.5px]">
+                <button type="button" onClick={() => suggest(true)} disabled={busy === "ideas"} className="btn btn-ghost press h-8 px-3 text-[12.5px]">
                   <Icon name="sparkles" size={12} /> {busy === "ideas" ? "Thinking…" : "Four more"}
                 </button>
                 {ideas && <span className="text-[11.5px] text-ink-3">{byAi ? "Picked by your AI from the course" : "From the course’s name"}</span>}

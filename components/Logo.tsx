@@ -1,22 +1,29 @@
-/**
- * Questhand's mark: three playing cards (5 wide by 7 tall) fanned out, one in each suit's colour.
- * size is the height of one card in pixels.
- */
+import { useId } from "react";
+
+/** The mark's three cards, each with the trail it leaves as it flies out of the first one. The tab and phone icons and
+ *  the emails' mark (app/icon.svg, favicon.ico, apple-icon.png, public/email/mark-cards.png) are drawn from the same
+ *  shapes: change them together. */
+const CARDS = [
+  { from: "#7db4ff", to: "#2f6fd6", trail: "M28 108L44 34 88 46 52 116Z", x: 64, y: 36, w: 40, r: -14 },
+  { from: "#f0a0c8", to: "#cf4f8f", trail: "M36 108L92 48 128 84 56 126Z", x: 116, y: 60, w: 44, r: 28 },
+  { from: "#ffc07a", to: "#f0872e", trail: "M44 118L120 104 130 140 50 134Z", x: 126, y: 122, w: 40, r: 76 },
+];
+
+/** Questhand's mark: one card, and three see-through cards flying out of it. size is its height in pixels. */
 export function LogoMark({ size = 16, className = "" }: { size?: number; className?: string }) {
-  const h = size, w = (size * 5) / 7, r = Math.max(1.5, size * 0.14);
-  const cards = [
-    { rot: -16, x: -w * 0.42, fill: "#3d68a6" },
-    { rot: 0, x: 0, fill: "#a0561f" },
-    { rot: 16, x: w * 0.42, fill: "#9a4a8c" },
-  ];
-  const W = w * 2.3, H = h * 1.2;
+  const id = useId();
   return (
-    <svg width={W} height={H} viewBox={`${-W / 2} ${-H / 2 - h * 0.05} ${W} ${H}`} aria-hidden="true" className={`inline-block flex-none ${className}`}>
-      {cards.map((c, i) => (
-        <g key={i} transform={`translate(${c.x} ${h * 0.08 * Math.abs(i - 1)}) rotate(${c.rot} 0 ${h * 0.45})`}>
-          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={r} fill={c.fill} stroke="var(--color-canvas, #f6f6f4)" strokeWidth={Math.max(1, size * 0.07)} />
-        </g>
-      ))}
+    <svg width={size} height={size} viewBox="11 2 150 150" aria-hidden="true" className={`inline-block flex-none ${className}`} style={{ isolation: "isolate" }}>
+      <defs>
+        {CARDS.map((c, i) => (
+          <linearGradient key={i} id={`${id}-${i}`} gradientUnits="userSpaceOnUse" x1="20" y1="150" x2="140" y2="10">
+            <stop offset="0" stopColor={c.to} /><stop offset="1" stopColor={c.from} />
+          </linearGradient>
+        ))}
+      </defs>
+      {CARDS.map((c, i) => <path key={i} d={c.trail} fill={`url(#${id}-${i})`} opacity={0.45} style={{ mixBlendMode: "multiply" }} />)}
+      {CARDS.map((c, i) => <rect key={i} x={c.x - c.w / 2} y={c.y - c.w * 0.7} width={c.w} height={c.w * 1.4} rx={c.w * 0.17} transform={`rotate(${c.r} ${c.x} ${c.y})`} fill={`url(#${id}-${i})`} opacity={0.92} style={{ mixBlendMode: "multiply" }} />)}
+      <rect x={15} y={90.6} width={42} height={58.8} rx={7.1} fill="#1b1b1a" />
     </svg>
   );
 }
@@ -25,7 +32,7 @@ export function LogoMark({ size = 16, className = "" }: { size?: number; classNa
 export function Wordmark() {
   return (
     <div className="flex flex-col items-center gap-5">
-      <LogoMark size={64} />
+      <LogoMark size={92} />
       <h1 className="text-[clamp(40px,8vw,64px)] font-semibold leading-none tracking-[-0.03em]">Questhand</h1>
     </div>
   );
