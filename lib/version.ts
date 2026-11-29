@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.55",
+    date: "2026-11-29",
+    changes: [
+      "A card you add flies from the window you picked it in to its place in the lesson, and then opens.",
+      "Whenever a card is open in the editor, the map slides so that card stands left of the window, uncovered: from the map, a search, a link, back and forward, or a card in a group (its group stands there).",
+      "Add a card is bigger, and says what a Question card is for: quizzes, homework, discussions.",
+    ],
+  },
+  {
     version: "0.3.54",
     date: "2026-11-29",
     changes: [

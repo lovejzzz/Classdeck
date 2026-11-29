@@ -329,10 +329,11 @@ export function CardEditor({
 
   // Rendered into <body> so no animated ancestor can become its positioning box.
   return createPortal(
-    // A window in the middle of the screen (the whole screen on a phone), over the dimmed map: room to write.
-    <div className={`fixed inset-0 z-40 flex items-center justify-center bg-ink/25 transition-opacity duration-300 sm:p-6 ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
+    // A window over the dimmed map (the whole screen on a phone): in the middle, or as far right as leaves the card being
+    // edited its place on the map, left of the window (lib/editorslot.ts has the same numbers).
+    <div className={`fixed inset-0 z-40 flex items-center justify-center bg-ink/25 transition-opacity duration-300 sm:p-6 lg:justify-start lg:pl-[max(300px,calc((100vw-56rem)/2))] ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} aria-hidden={!open} inert={!open}>
-    <div role="dialog" aria-modal="true"
+    <div role="dialog" aria-modal="true" data-editor-window
       className={`flex h-full w-full flex-col overflow-hidden bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] transition-transform duration-300 ease-[var(--ease-out)] sm:h-[min(90vh,900px)] sm:max-w-[56rem] sm:rounded-2xl ${open ? "scale-100" : "scale-[0.97]"}`}
       aria-label="Edit card"
     >

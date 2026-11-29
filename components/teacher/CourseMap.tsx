@@ -21,6 +21,7 @@ import { toast } from "@/lib/toast";
 import { reducedMotion } from "@/lib/spring";
 import { ask } from "../Confirm";
 import { loadLibrary, useLibrary } from "./NewCardFan";
+import { editorLeft } from "@/lib/editorslot";
 import { KindPick, copyOfSaved } from "./KindPick";
 import type { SavedCard } from "@/lib/store";
 
@@ -522,7 +523,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   // A card just put down comes into view, so it never lands out of sight below the fold (a moved card stays put).
   const shown = useRef<string | null>(null);
   useEffect(() => {
-    if (!fresh || shown.current === fresh || !targets.has(fresh) || !born.has(fresh)) return;
+    if (!fresh || fresh === landing || shown.current === fresh || !targets.has(fresh) || !born.has(fresh)) return;
     shown.current = fresh;
     requestAnimationFrame(() => bringIntoView(fresh));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -544,42 +545,89 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     return () => { window.removeEventListener("resize", measure); ro.disconnect(); };
   }, []);
 
-  // The card panel (30rem, fixed on the right) shouldn't cover the map: while it's open the map's right edge moves in
-  // to meet it, and what's under the panel is reached by scrolling right.
-  const PANEL = 480;
-  const [gap, setGap] = useState(0);
-  useEffect(() => {
-    const measure = () => {
-      const wrap = scroller.current?.parentElement;
-      if (!wrap || !selected || window.innerWidth < 900) return setGap(0);
-      setGap(Math.max(0, Math.round(wrap.getBoundingClientRect().right - (window.innerWidth - PANEL) + 12)));
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [selected]);
-
-  // As the panel slides in, the map makes room and, if the card being edited would end up under the panel, scrolls it
-  // into view at the same time (worked out for the width the map is about to have), not after.
-  const gapWas = useRef(0);
-  useEffect(() => {
-    const was = gapWas.current;
-    gapWas.current = gap;
-    if (!selected) return;
-    const el = scroller.current, n = targets.get(selected);
-    if (!el || !n) return;
-    const room = el.clientWidth - (gap - was);
-    const left = n.x * zoom - el.scrollLeft, right = (n.x + W) * zoom - el.scrollLeft;
-    // Up or down too, for a card opened from somewhere else (a search, a link): one scroll, so neither cancels the other.
-    const top = n.y * zoom - el.scrollTop, below = top + 120 * zoom > el.clientHeight;
-    const across = left < 0 || right > room, upDown = top < 0 || below;
-    if (across || upDown) el.scrollTo({
-      left: across ? Math.max(0, (n.x + W / 2) * zoom - room / 2) : el.scrollLeft,
-      top: upDown ? Math.max(0, n.y * zoom - el.clientHeight / 2.4) : el.scrollTop,
-      behavior: "smooth",
+  // The card being edited stands left of the editor's window, not under it, whatever opened it. A card just added goes
+  // there first (it lands, then its window opens). Meanwhile the map has room past its ends, so any card can get there.
+  const [landing, setLanding] = useState<string | null>(null);
+  const slotted = landing ?? selected ?? null;
+  const [roomy, setRoomy] = useState<{ right: number; below: number } | null>(null);
+  const zoomWas = useRef<number | null>(null);
+  const smooth = (): ScrollBehavior => (reducedMotion() ? "auto" : "smooth");
+  /** Scroll a card into the room left of the editor's window. False where there's none (a small screen). */
+  function toSlot(id: string, z = zoom): boolean {
+    const el = scroller.current, n = nodes.get(nodeOf(id)), edge = editorLeft(window.innerWidth);
+    if (!el || !n || edge == null) return false;
+    const r = el.getBoundingClientRect(), w = W * z;
+    const from = Math.max(0, r.left) + 6, room = edge - 12 - from;
+    // Zoomed in too far for a card to fit there: zoom out while the window is open.
+    if (w > room && room > 120) { zoomWas.current ??= z; setZoom(Math.floor((room / W) * 100) / 100); return true; }
+    const top = Math.max(0, r.top) - r.top, see = Math.min(r.bottom, window.innerHeight) - Math.max(0, r.top), fan = n.m.type === "group" ? FAN * z : 0;
+    el.scrollTo({
+      left: Math.max(0, n.x * z - (from - r.left) - (room - w) / 2),
+      top: Math.max(0, n.y * z - top - Math.max(20 + fan, (see - n.h * z) / 2)),
+      behavior: smooth(),
     });
+    return true;
+  }
+  const slotNode = slotted ? nodes.get(nodeOf(slotted)) : undefined;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (slotted) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- measured from the page
+      setRoomy((now) => now ?? (editorLeft(window.innerWidth) == null ? null : { right: el.clientWidth, below: el.clientHeight }));
+      return;
+    }
+    if (zoomWas.current != null) { const z = zoomWas.current; zoomWas.current = null; zoomTo(z); }
+    // Closed: the map scrolls back within its own ends before the extra room goes, so it doesn't jump.
+    const t0 = setTimeout(() => {
+      const left = Math.max(0, width * zoomer.current.zoom - el.clientWidth), top = Math.max(0, (height + 170) * zoomer.current.zoom - el.clientHeight);
+      if (el.scrollLeft > left || el.scrollTop > top) el.scrollTo({ left: Math.min(left, el.scrollLeft), top: Math.min(top, el.scrollTop), behavior: smooth() });
+    }, 60);
+    const t = setTimeout(() => setRoomy(null), 700);
+    return () => { clearTimeout(t0); clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gap, selected]);
+  }, [slotted]);
+  useEffect(() => {
+    if (!slotted || !slotNode) return;
+    const go = () => { if (!toSlot(slotted)) bringIntoView(slotted); };
+    const raf = requestAnimationFrame(go);
+    window.addEventListener("resize", go);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", go); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slotted, !!roomy, slotNode?.x, slotNode?.y, zoom, fill]);
+
+  // A card just added: it flies from where it was picked to its place, and only then does its window open.
+  const pickedFrom = useRef<DOMRect | null>(null);
+  const landed = useRef<string | null>(null);
+  const onLanded = useRef<() => void>(() => {});
+  function land(id: string, then: () => void) {
+    if (reducedMotion()) { then(); return; }
+    onLanded.current = then;
+    setLanding(id);
+  }
+  useEffect(() => {
+    if (!landing || landed.current === landing || !targets.has(landing)) return;
+    landed.current = landing;
+    const el = scroller.current?.querySelector<HTMLElement>(`[data-node="${landing}"]`), r = pickedFrom.current, n = targets.get(landing)!;
+    pickedFrom.current = null;
+    if (el && r && scroller.current) {
+      const p = toCanvas(r.left + r.width / 2, r.top + r.height / 2), k = Math.min(1, Math.min(r.width, 170) / zoom / W);
+      el.style.zIndex = "40";
+      const h = el.offsetHeight;
+      el.animate([
+        { translate: `${p.x - n.x - W / 2}px ${p.y - n.y - h / 2}px`, scale: String(k), rotate: "-4deg", opacity: 1, transform: "none" },
+        { translate: `${(p.x - n.x - W / 2) * 0.3}px ${(p.y - n.y - h / 2) * 0.3 - 34}px`, scale: "1.04", rotate: "2deg", opacity: 1, transform: "none", offset: 0.6 },
+        { translate: "0 0", scale: "1", rotate: "0deg", opacity: 1, transform: "none" },
+      ], { duration: 620, easing: "cubic-bezier(0.3, 0.7, 0.3, 1)" }).finished.then(() => { el.style.zIndex = ""; }, () => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landing, targets]);
+  useEffect(() => {
+    if (!landing) return;
+    // A moment to see it in its place, then open it (the editor then holds the map where it is).
+    const t = setTimeout(() => { onLanded.current(); requestAnimationFrame(() => requestAnimationFrame(() => setLanding(null))); }, 760);
+    return () => clearTimeout(t);
+  }, [landing]);
 
   // The contents panel opens while the pointer is over the map's left edge or the panel (it closes a moment after).
   const [toc, setToc] = useState(false);
@@ -628,6 +676,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
 
   /** Scroll so a card (or a lesson's region) sits in view (the map already stops at the editor panel when it's open). */
   function bringIntoView(id: string, z = zoom) {
+    if (slotted && nodeOf(slotted) === nodeOf(id) && toSlot(id, z)) return;
     const el = scroller.current;
     if (!el) return;
     const n = targets.get(id);
@@ -825,8 +874,6 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const src = lesson.modules.find((m) => m.id === port.from)!;
     const what = port.q === SCORE ? `Score ${bandLabel(bandsOf(src)[port.option])}` : plainMath(src.questions?.find((x) => x.id === port.q)?.options[port.option]?.trim() ?? "");
     const card = from ? copyOf(from) : blank(type, what ? `If “${what.slice(0, 40)}”` : `New ${familyName(type)} card`);
-    const p = portPos(port);
-    born.set(card.id, { x: p.x + 40, y: p.y - HEAD / 2 });
     setMenu(null);
     fold(nodeOf(port.from), false);
     if (into === lesson.id) {
@@ -842,19 +889,15 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       const target = lessons.find((l) => l.id === into)!;
       await onChangeMany([{ ...target, modules: [...target.modules, card] }, withWire(lesson, port, card.id)]);
     }
-    setFresh(card.id);
-    onEdit(into, card.id);
+    land(card.id, () => onEdit(into, card.id));
   }
   function addCard(lessonId: string, type: CardKind, from?: SavedCard) {
     const l = lessons.find((x) => x.id === lessonId)!;
     const cards = from ? copiesOf(from) : [blank(type, `New ${familyName(type)} card`)];
     const card = cards[0];
-    const r = regions.find((x) => x.lesson.id === lessonId);
-    if (r) cards.forEach((c, i) => born.set(c.id, { x: r.x + r.w - W + i * 12, y: r.y + TOP - 40 }));
     setMenu(null);
     onChange({ ...l, modules: [...l.modules, ...cards] });
-    setFresh(card.id);
-    onEdit(lessonId, card.id);
+    land(card.id, () => onEdit(lessonId, card.id));
   }
 
   async function forgetSaved(sc: SavedCard) {
@@ -866,7 +909,11 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
 
   /** What a new card can be (Content, Question, or a Saved card). An answer deals one card, so its menu offers saved single cards only. */
   function kindPicker(onKind: (t: CardKind) => void, onSaved: (sc: SavedCard) => void, singles = false) {
-    return <KindPick saved={singles ? savedAll.filter((x) => !x.set) : savedAll} onKind={onKind} onSaved={onSaved} onForget={forgetSaved} />;
+    return (
+      <div onClickCapture={(e) => { pickedFrom.current = (e.target as HTMLElement).closest("button")?.getBoundingClientRect() ?? null; }}>
+        <KindPick saved={singles ? savedAll.filter((x) => !x.set) : savedAll} onKind={onKind} onSaved={onSaved} onForget={forgetSaved} />
+      </div>
+    );
   }
 
   /** Why the picked cards can't become a card group, or null if they can. */
@@ -1435,13 +1482,13 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       )}
       {jiggle && (
         // In the map's top-right corner, where it stays while the map scrolls under it.
-        <div className="pop absolute top-2.5 z-30 flex items-center gap-3 rounded-2xl border border-line bg-white py-1.5 pl-4 pr-1.5 text-[13px] shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ right: gap + 10, transition: "right 0.45s cubic-bezier(0.22, 1, 0.36, 1)" }}>
+        <div className="pop absolute top-2.5 z-30 flex items-center gap-3 rounded-2xl border border-line bg-white py-1.5 pl-4 pr-1.5 text-[13px] shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ right: 10 }}>
           <span className="text-ink-2">Tap <span className="inline-flex h-4 w-4 -translate-y-[1px] align-middle items-center justify-center rounded-full bg-[#6f6f6c]"><span className="block h-[2px] w-2 rounded-full bg-white" /></span> to delete a card, <span className="inline-flex h-4 w-4 -translate-y-[1px] align-middle items-center justify-center rounded-full bg-[#4b56a8] text-white"><Icon name="layers" size={9} /></span> to group it with others</span>
           <button onClick={() => setJiggle(false)} className="btn btn-dark press h-8 px-4 text-[12.5px]">Done</button>
         </div>
       )}
       {gather && (
-        <div className="pop absolute top-2.5 z-30 flex items-center gap-3 rounded-2xl border border-line bg-white py-1.5 pl-4 pr-1.5 text-[13px] shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ right: gap + 10, transition: "right 0.45s cubic-bezier(0.22, 1, 0.36, 1)" }}>
+        <div className="pop absolute top-2.5 z-30 flex items-center gap-3 rounded-2xl border border-line bg-white py-1.5 pl-4 pr-1.5 text-[13px] shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ right: 10 }}>
           <Icon name="layers" size={14} className="text-[#4b56a8]" />
           <span className="text-ink-2">Drag cards into the empty place to put them in the group</span>
           <button onClick={endGather} className="btn btn-dark press h-8 px-4 text-[12.5px]">Done</button>
@@ -1503,7 +1550,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
         onKeyDown={onKey}
         aria-label="Course map"
         className="tree-canvas relative overscroll-contain h-[calc(100dvh-11.75rem)] sm:h-[calc(100dvh-9.5rem)] min-h-[30rem] overflow-auto rounded-2xl border border-line bg-canvas outline-none focus-visible:ring-2 focus-visible:ring-[#4b56a8]/30"
-        style={{ backgroundSize: `${22 * zoom}px ${22 * zoom}px`, height: fill ?? undefined, marginRight: gap, transition: "margin-right 0.5s var(--ease-out)" }}
+        style={{ backgroundSize: `${22 * zoom}px ${22 * zoom}px`, height: fill ?? undefined }}
         onPointerDown={(e) => {
           // Only empty space starts a box or a drag: the map's background, a lesson's band and the words in its header
           // (not a card, a button, a box to type in, or a menu).
@@ -1553,10 +1600,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       >
         {/* While Add a card is open beside the last card of the widest lesson, the map makes room for it on the right. */}
         {/* Room under the last row for the floating toolbar, so it never sits on the Lesson / week buttons. */}
-        {/* While the card panel is open there's a panel's width of room past the last card, so even a card at the far
-            right can scroll clear of the panel (the map narrows as the panel slides in, which would stop it short). */}
-        <div data-canvas="1" style={{ width: Math.max(width, menu && "add" in menu ? menu.x + 320 : 0) * zoom + (gap > 0 ? PANEL : 0), height: (height + 170) * zoom }} className="relative">
-          <div data-canvas="1" className="absolute left-0 top-0 origin-top-left" style={{ width: Math.max(width, menu && "add" in menu ? menu.x + 320 : 0), height: height + 170, transform: `scale(${zoom})` }}>
+        {/* While a card is open in the editor there's room past the ends, so even the last card can stand beside its window. */}
+        <div data-canvas="1" style={{ width: Math.max(width, menu && "add" in menu ? menu.x + 390 : 0) * zoom + (roomy?.right ?? 0), height: (height + 170) * zoom + (roomy?.below ?? 0) }} className="relative">
+          <div data-canvas="1" className="absolute left-0 top-0 origin-top-left" style={{ width: Math.max(width, menu && "add" in menu ? menu.x + 390 : 0), height: height + 170, transform: `scale(${zoom})` }}>
             {/* Lessons: a quiet band each, with its name and a way to add a card. */}
             {regions.map((r) => {
               const today = r.lesson.id === todayId;
@@ -1666,7 +1712,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const scoring = isQuiz(m, lessonCards);
               const bands = scoring ? bandsOf(m) : [];
               const nQ = scoring ? scoreCount(m, lessonCards) : 0;
-              const isSel = selected === m.id;
+              const isSel = !!slotted && nodeOf(slotted) === m.id;
               // While its title is being typed, the head isn't a button (a text box can't sit inside one).
               const Head = typing?.id === m.id && typing.field === "title" ? "div" : "button";
               return (
@@ -1908,10 +1954,10 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               );
             })()}
             {menu && "add" in menu && (
-              <div ref={scrollIntoMap} className="pop absolute z-20 w-[296px] rounded-2xl border border-line bg-white p-3 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]" style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()}>
-                <div className="px-1 pb-3">
-                  <div className="text-[13.5px] font-semibold text-ink">Add a card</div>
-                  <div className="truncate text-[11.5px] text-ink-3">to {lessons.find((l) => l.id === menu.add)?.title} · every student gets it</div>
+              <div ref={scrollIntoMap} className="pop absolute z-20 w-[364px] rounded-[20px] border border-line bg-white p-4 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]" style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()}>
+                <div className="px-1 pb-4">
+                  <div className="text-[16px] font-semibold text-ink">Add a card</div>
+                  <div className="truncate text-[13px] text-ink-3">to {lessons.find((l) => l.id === menu.add)?.title} · every student gets it</div>
                 </div>
                 {kindPicker((t) => addCard(menu.add, t), (sc) => addCard(menu.add, "content", sc))}
               </div>
@@ -1929,7 +1975,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const groups = lessons.map((l) => ({ l, cards: others.filter((x) => x.lessonId === l.id) })).filter((g) => g.cards.length);
               const into = menuLesson ?? lessons[fromLi].id;
               return (
-                <div ref={keepInView} className="pop absolute z-20 w-72 rounded-2xl border border-line bg-white p-2 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]" style={{ left: menu.x + 14, top: Math.max(8, menu.y - 24) }} onPointerDown={(e) => e.stopPropagation()}>
+                <div ref={keepInView} className="pop absolute z-20 w-[348px] rounded-2xl border border-line bg-white p-2 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]" style={{ left: menu.x + 14, top: Math.max(8, menu.y - 24) }} onPointerDown={(e) => e.stopPropagation()}>
                   <div className="px-2 pb-1.5 pt-0.5 text-[12px] font-medium text-ink">
                     {isScore ? `Score ${band ? bandLabel(band) : ""}` : `Answer ${letter(menu.port.option)}${q?.options[menu.port.option]?.trim() ? ` · “${plainMath(q.options[menu.port.option].trim())}”` : ""}`}
                   </div>

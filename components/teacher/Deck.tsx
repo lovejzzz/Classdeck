@@ -464,7 +464,9 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   function addCard(l: Lesson, kind: CardKind) {
     const m = newCard(kind);
     change({ ...l, modules: [...l.modules, m] });
-    edit(l.id, m.id);
+    // It lands on the map first, then opens.
+    setMapFocus({ id: m.id, at: clock() });
+    setTimeout(() => edit(l.id, m.id), 600);
   }
 
   /** A card group with the cards in it (and in its groups); any other card by itself. */

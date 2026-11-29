@@ -51,14 +51,14 @@ export function KindPick({ saved, onKind, onSaved, onForget }: {
   // The two kinds as two small cards, like the ones they put down; the teacher's saved cards as a stack under them.
   return (
     <div>
-      <div className="flex justify-center gap-2.5">
+      <div className="flex justify-center gap-3">
         {NEW_KINDS.map((t) => (
           <button key={t} onClick={() => onKind(t)} aria-label={`New ${FAMILIES.find((f) => f.start === t)!.name} card`} className="press rounded-[12px] transition-transform hover:-translate-y-1 focus-visible:-translate-y-1">
             <KindCard kind={t} />
           </button>
         ))}
       </div>
-      <button onClick={() => setList(true)} className="press mt-2.5 flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-lane">
+      <button onClick={() => setList(true)} className="press mt-3 flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-lane">
         <span className="relative h-[44px] w-[44px] flex-none" aria-hidden="true">
           {(saved.length ? saved.slice(0, 3) : [null, null, null]).map((sc, i, all) => {
             const suit = sc ? suitOfCard(sc.module as Module) : null;
@@ -71,8 +71,8 @@ export function KindPick({ saved, onKind, onSaved, onForget }: {
           })}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[12.5px] font-medium text-ink">Saved cards</span>
-          <span className="block truncate text-[11px] text-ink-3">{saved.length ? `${saved.length} card${saved.length === 1 ? "" : "s"} you saved, from any course` : "Cards you save show up here"}</span>
+          <span className="block text-[14px] font-medium text-ink">Saved cards</span>
+          {saved.length > 0 && <span className="block truncate text-[12px] text-ink-3">{`${saved.length} card${saved.length === 1 ? "" : "s"} you saved, from any course`}</span>}
         </span>
         <Icon name="chevron" size={13} className="-rotate-90 flex-none text-ink-3" />
       </button>
