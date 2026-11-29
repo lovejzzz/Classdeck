@@ -146,8 +146,8 @@ await page.getByRole("button", { name: "Deal a card for answer A" }).waitFor();
 await settle(800);
 await unfold();
 await page.getByRole("button", { name: "Deal a card for answer A" }).click();
-await page.locator(".pop").getByRole("button", { name: /^Week 1: Lesson 2$/ }).click();
-await page.locator(".pop").getByRole("button", { name: "New Content card", exact: true }).click();
+await page.locator("[data-map-pop]").getByRole("button", { name: /^Week 1: Lesson 2$/ }).click();
+await page.locator("[data-map-pop]").getByRole("button", { name: "New Content card", exact: true }).click();
 await settle();
 await page.keyboard.press("Escape");
 await settle(1200);
@@ -158,13 +158,13 @@ check("tree: the new card is hidden from the student until dealt", !(await stude
 
 // 4b) One answer, a second card: it's added beside the first (not swapped for it), and can be taken off on its own.
 await page.locator('[data-node="m-src"]').getByRole("button", { name: "Answer A deals a card. Add or change" }).click();
-await page.locator(".pop").getByRole("button", { name: /Lesson 2 for everyone/ }).click();
+await page.locator("[data-map-pop]").getByRole("button", { name: /Lesson 2 for everyone/ }).click();
 await page.getByRole("button", { name: "Deal it by this answer" }).click();
 await settle(1200);
 now = await server();
 check("tree: a second card on one answer is added, the first kept", JSON.stringify([...(now.src?.questions?.[0]?.next?.[0] ?? [])].sort()) === JSON.stringify([made, "m-all2"].sort()), now.src?.questions);
 await page.locator('[data-node="m-src"]').getByRole("button", { name: "Answer A deals 2 cards. Add or change" }).click();
-await page.locator(".pop").getByRole("button", { name: /Disconnect “Lesson 2 for everyone”/ }).click();
+await page.locator("[data-map-pop]").getByRole("button", { name: /Disconnect “Lesson 2 for everyone”/ }).click();
 await page.keyboard.press("Escape");
 await settle(1200);
 now = await server();

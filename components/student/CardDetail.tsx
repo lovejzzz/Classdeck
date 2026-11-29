@@ -3,6 +3,7 @@
 import { MathText, hasMath, plainMath } from "../MathText";
 import { useEffect, useState } from "react";
 import { EarlierFeedback } from "../FeedbackHistory";
+import { useDropGuard } from "@/lib/filedrop";
 import { op } from "@/lib/client";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { useShortcuts } from "@/lib/shortcuts";
@@ -239,9 +240,12 @@ export function CardDetail(p: DetailProps) {
   // Students only see tools that are ready to use; one that still needs a key from the site owner is left out.
   // Tools on cards were cut in the simplification; any still saved on a card stay out of sight.
   const tools: typeof m.tools = [];
+  // Files dropped anywhere on the card go with what they hand in.
+  const [zone, setZone] = useState<HTMLElement | null>(null);
+  useDropGuard();
 
   return (
-    <div className={`grid ${tools.length && !m.choice ? "md:grid-cols-[1fr_20rem]" : ""}`}>
+    <div ref={setZone} className={`relative grid ${tools.length && !m.choice ? "md:grid-cols-[1fr_20rem]" : ""}`}>
       <div className="min-w-0 p-6 sm:p-8">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -462,7 +466,7 @@ export function CardDetail(p: DetailProps) {
               {(p.progress?.work?.length ?? 0) > 0 ? "Your files" : "Add a recording, file, or link"}
               {m.submitTo === "personal" ? " · saved to your personal board" : ""}
             </div>
-            <WorkComposer courseId={p.courseId} studentId={p.studentId} moduleId={m.id} work={p.progress?.work ?? []} mine={earlierTakes} onChanged={p.onChanged} aiWatches={m.aiWatches} />
+            <WorkComposer courseId={p.courseId} studentId={p.studentId} moduleId={m.id} work={p.progress?.work ?? []} mine={earlierTakes} zone={zone} onChanged={p.onChanged} aiWatches={m.aiWatches} />
           </div>
         )}
 

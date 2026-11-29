@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.62",
+    date: "2026-11-29",
+    changes: [
+      "Add a card opens and closes smoothly: it grows out of + Card and shrinks back, and the map stays still. The window for a card an answer deals does the same.",
+      "Drop files anywhere on a card’s window to add them to the card, or anywhere on a student’s page to add them to their work. Posts, replies and feedback take dropped files too; several at once is fine.",
+      "Words typed while a file uploads to a card are kept.",
+    ],
+  },
+  {
     version: "0.3.61",
     date: "2026-11-29",
     changes: [

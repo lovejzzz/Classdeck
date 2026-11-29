@@ -13,8 +13,10 @@ import { AttachMenu } from "../AttachMenu";
  * Each take keeps its own label, so two comparable attempts sit side by side.
  */
 export function WorkComposer({
-  courseId, studentId, moduleId, work, onChanged, hint, aiWatches, mine = [],
+  courseId, studentId, moduleId, work, onChanged, hint, aiWatches, mine = [], zone,
 }: {
+  /** Files dropped anywhere on this element (the card) are added too. */
+  zone?: HTMLElement | null;
   /** The student's recordings and files on other cards, newest first, to use again here. */
   mine?: { from: string; work: Attachment }[];
   courseId: string; studentId: string; moduleId: string; work: Attachment[]; onChanged: () => void; hint?: string;
@@ -60,7 +62,7 @@ export function WorkComposer({
       )}
 
       <div className={work.length ? "mt-3" : ""}>
-        <AttachMenu label={hint} onAdd={add} aiWatches={aiWatches} />
+        <AttachMenu label={hint} onAdd={add} zone={zone} aiWatches={aiWatches} />
         {mine.length > 0 && (
           <div className="mt-2">
             <button onClick={() => setPicking((v) => !v)} aria-expanded={picking} className="btn btn-quiet press h-8 px-2 text-[12.5px]"><Icon name="layers" size={12} /> Use one from another card</button>

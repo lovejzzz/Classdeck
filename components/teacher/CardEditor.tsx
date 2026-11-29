@@ -26,6 +26,7 @@ import { AudioPlayer } from "../cards/Media";
 import { MediaLift } from "../cards/MediaLift";
 import { ImageEditor } from "../ImageEditor";
 import { uploadFile } from "@/lib/client";
+import { useDropGuard } from "@/lib/filedrop";
 import { playableArt } from "../cards/PlayArt";
 import { Avatar, Icon } from "../Icon";
 import { AttachMenu } from "../AttachMenu";
@@ -208,7 +209,18 @@ export function CardEditor({
     if (x.kind === "image" || x.kind === "video" || (x.kind === "link" && videoEmbed(x.url))) return setViewing({ a: x, from: el.getBoundingClientRect(), open: true });
     window.open(x.url, "_blank", "noopener");
   };
-  const addAttachment = (a: Omit<Attachment, "id">) => set({ attachments: [...attachments, { ...a, id: uid("a-") }] });
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  useDropGuard();
+  // Added to the card as it is by then: an upload takes a moment, and its words may have changed meanwhile.
+  const addAttachment = (a: Omit<Attachment, "id">) => {
+    const cur = lessonRef.current.modules.find((x) => x.id === m.id);
+    if (!cur || !here.current) { toast(`The card was closed before ${a.name ?? "the file"} was ready`, { icon: "x", tone: "bad" }); return; }
+    put({ ...cur, attachments: [...(cur.attachments ?? []), { ...a, id: uid("a-") }] });
+    toast(`Added ${a.name ?? a.kind}`, { icon: "upload" });
+  };
+  // Files dropped anywhere on the window go on the card (from Details, or from Answers).
+  const [zone, setZone] = useState<HTMLElement | null>(null);
   const a = m.audience;
   const chosen = studentsOf(a);
   const chosenGroups = groupsOf(a).filter((ref) => !course || groupByRef(course, ref));
@@ -345,7 +357,7 @@ export function CardEditor({
     <div className={`fixed inset-0 z-40 flex items-center justify-center sm:p-6 lg:justify-start lg:pl-[max(300px,calc((100vw-56rem)/2))] ${open ? "" : "pointer-events-none"}`}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} aria-hidden={!open} inert={!open}>
     <div aria-hidden="true" className={`editor-shade pointer-events-none absolute inset-0 bg-ink/25 ${open ? "editor-on" : ""}`} />
-    <div role="dialog" aria-modal="true" data-editor-window
+    <div ref={setZone} role="dialog" aria-modal="true" data-editor-window
       className={`editor-window relative flex h-full w-full flex-col overflow-hidden bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] sm:h-[min(90vh,900px)] sm:max-w-[56rem] sm:rounded-2xl ${open ? "editor-on" : ""}`}
       aria-label="Edit card"
     >
@@ -456,7 +468,7 @@ export function CardEditor({
             })}
           </div>
           <div className="mt-2">
-            <AttachMenu compact teacher onAdd={(a) => { addAttachment(a); toast(`Added ${a.name ?? a.kind}`, { icon: "upload" }); }} />
+            <AttachMenu compact teacher zone={zone} onAdd={addAttachment} />
           </div>
             </div>
           </Panel>
@@ -464,6 +476,7 @@ export function CardEditor({
           <div className="py-2 md:sticky md:top-0"><TiltPreview m={m} onLook={(look) => set({ look })} onSave={onSaveToLibrary} /></div>
           </div>}
 
+          {tab === "answers" && kind !== "group" && <div className="hidden"><AttachMenu teacher zone={zone} onAdd={addAttachment} /></div>}
           {tab === "answers" && (kind === "content" ? (
           <Panel title="Answers">
             <p className="text-[12.5px] text-ink-2">Students read or watch this card. There’s nothing to answer.</p>

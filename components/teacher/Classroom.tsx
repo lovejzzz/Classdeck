@@ -885,6 +885,7 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
   const [start, setStart] = useState({ text: sent ? review.text : "", rubric: sent ? review.levels ?? {} : {}, files: sent ? review.attachments ?? [] : [], back: sent && review.verdict === "revise" });
   const [text, setText] = useState(kept?.text ?? start.text);
   const [rubric, setRubric] = useState<Record<string, number>>(kept?.rubric ?? start.rubric);
+  const [zone, setZone] = useState<HTMLElement | null>(null);
   const [files, setFiles] = useState<Attachment[]>(kept?.files ?? start.files);
   const [back, setBack] = useState(kept?.back ?? start.back);
   // (What it opened with isn't a draft; only a change to it is.)
@@ -934,7 +935,7 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
   if (!writing) {
     const asked = review.verdict === "revise";
     return (
-      <section aria-label="Your feedback" className="mt-6 flex flex-col border-t border-line pt-5">
+      <section ref={setZone} aria-label="Your feedback" className="relative mt-6 flex flex-col border-t border-line pt-5">
         <span className="text-[12px] font-medium uppercase tracking-[0.08em] text-ink-3">{group?.shared ? "Feedback to the group" : "Your feedback"}</span>
         <div className="mt-2 rounded-xl border border-line bg-white px-3.5 py-2.5" data-sent>
           <div className="flex items-center gap-1 text-[12.5px]">
@@ -1006,7 +1007,7 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
       )}
       {files.length < 3 && (
         <div className="mt-2">
-          <AttachMenu compact teacher label="Record how you’d play or say it, so they can hear it." onAdd={(a) => setFiles((f) => [...f, { ...a, id: `fb-${Math.random().toString(36).slice(2, 9)}` }])} />
+          <AttachMenu compact teacher zone={zone} label="Record how you’d play or say it, so they can hear it." onAdd={(a) => setFiles((f) => (f.length < 3 ? [...f, { ...a, id: `fb-${Math.random().toString(36).slice(2, 9)}` }] : f))} />
         </div>
       )}
       {!done && !sent && <p className="mt-2 text-[12px] text-ink-3">{who} hasn’t handed this in yet, but can read what you send.</p>}

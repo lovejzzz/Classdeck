@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { uploadFile } from "@/lib/client";
+import { useFileDrop } from "@/lib/filedrop";
 import { toast } from "@/lib/toast";
 import type { Attachment } from "@/lib/types";
 import { Icon } from "./Icon";
@@ -17,7 +18,9 @@ type Mode = "audio" | "video" | "screen" | "photo" | "draw" | "link";
  * Everyone gets Link, Upload, Draw and Record (a choice of audio, video, the screen or a photo); students see Record
  * first, since that's what they hand in.
  */
-export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pdf,.doc,.docx,.ppt,.pptx,.key,.txt,.csv", compact = false, teacher = false, aiWatches = false }: {
+export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pdf,.doc,.docx,.ppt,.pptx,.key,.txt,.csv", compact = false, teacher = false, aiWatches = false, zone }: {
+  /** Files dropped anywhere on this element are added too. */
+  zone?: HTMLElement | null;
   /** The card's AI watches videos: recording a video offers a closer look at gestures. */
   aiWatches?: boolean;
   onAdd: (a: Omit<Attachment, "id">) => Promise<void> | void;
@@ -44,15 +47,17 @@ export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pd
     return () => window.removeEventListener("pointerdown", off);
   }, [more]);
 
-  async function upload(f: File, name?: string, transcript?: string, duration?: number, fps?: number) {
+  async function upload(f: File, name?: string, transcript?: string, duration?: number, fps?: number, dropped = false) {
     setBusy(true);
     setProgress(0);
     const r = await uploadFile(f, setProgress);
     setBusy(false);
     if (!r.ok) return toast(r.error, { icon: "x", tone: "bad" });
     await onAdd({ kind: r.kind, url: r.url, name: name ?? r.name, size: r.size, transcript, duration, fps });
-    setMode(null);
+    // A dropped file leaves what else is open here (a recording, a link being typed) as it was.
+    if (!dropped) setMode(null);
   }
+  useFileDrop(zone, async (files) => { for (const f of files) await upload(f, undefined, undefined, undefined, undefined, true); });
 
   const stamp = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   // Everyone records the same four ways, from one Record menu.

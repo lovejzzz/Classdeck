@@ -22,6 +22,7 @@ import { reducedMotion } from "@/lib/spring";
 import { ask } from "../Confirm";
 import { loadLibrary, useLibrary } from "./NewCardFan";
 import { EDITOR_EASE, EDITOR_MS, editorLeft } from "@/lib/editorslot";
+import { MapPop } from "./MapPop";
 import { KindPick, copyOfSaved } from "./KindPick";
 import type { SavedCard } from "@/lib/store";
 
@@ -281,39 +282,8 @@ function useGlide(target: Map<string, { x: number; y: number }>, spawnAt: (id: s
 }
 
 type Port = { from: string; q: string; option: number };
-/**
- * Keep a pop-up menu inside the map's visible area: once it's drawn, nudge it left or up by as much as it sticks out
- * past the map's edge (or the window's). Measured on screen, then turned back into the map's own units, since the
- * map may be zoomed.
- */
-function keepInView(el: HTMLElement | null) {
-  if (!el) return;
-  el.style.translate = "";
-  const r = el.getBoundingClientRect();
-  const box = el.closest(".tree-canvas")?.getBoundingClientRect();
-  const right = Math.min(box?.right ?? innerWidth, innerWidth) - 10, bottom = Math.min(box?.bottom ?? innerHeight, innerHeight) - 10;
-  const left = Math.max(box?.left ?? 0, 0) + 10, top = Math.max(box?.top ?? 0, 0) + 10;
-  const dx = r.right > right ? Math.max(right - r.right, left - r.left) : 0;
-  const dy = r.bottom > bottom ? Math.max(bottom - r.bottom, top - r.top) : 0;
-  if (!dx && !dy) return;
-  const k = r.width / (el.offsetWidth || r.width);
-  el.style.translate = `${dx / k}px ${dy / k}px`;
-}
-
-/** A menu that opens beside what it belongs to: scroll the map to show it, rather than move it over the cards. */
-function scrollIntoMap(el: HTMLElement | null) {
-  if (!el) return;
-  const sc = el.closest(".tree-canvas") as HTMLElement | null;
-  if (sc) {
-    const over = el.getBoundingClientRect().right - (Math.min(sc.getBoundingClientRect().right, innerWidth) - 12);
-    if (over > 0) sc.scrollBy({ left: over, behavior: reducedMotion() ? "auto" : "smooth" });
-  }
-  // Anything still out of view (below the map's bottom, or a map that can't scroll that far) is nudged as usual.
-  setTimeout(() => keepInView(el), 400);
-}
-
 // `saved`: the menu is showing the teacher's saved cards instead of Content / Question.
-type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: string; x: number; y: number };
+type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: string; x: number; y: number; w: number; h: number };
 
 /**
  * The course map: every lesson's cards on one canvas, with the wires that deal follow-ups (by answer or score, within a
@@ -367,6 +337,16 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   // Playing-card sized cards are tall: start a little zoomed out so a lesson shows several at once.
   const [zoom, setZoom] = useState(1);
   const level = levelOf(zoom);
+  /** Where the open menu's button or dot is now, on screen; null once it's scrolled out of the map. */
+  const menuAnchor = () => {
+    const el = scroller.current;
+    if (!menu || !el) return null;
+    const r = el.getBoundingClientRect();
+    const left = r.left + menu.x * zoom - el.scrollLeft, top = r.top + menu.y * zoom - el.scrollTop;
+    const w = "add" in menu ? menu.w * zoom : 0, h = "add" in menu ? menu.h * zoom : 0;
+    if (left + w < r.left - 20 || left > r.right + 20 || top + h < r.top - 20 || top > r.bottom + 20) return null;
+    return { left, top, right: left + w + ("add" in menu ? 0 : 6), bottom: top + h };
+  };
   // A card inside a group has its ports on the group's node.
   const groupOf = useMemo(() => new Map(all.flatMap((x) => (x.m.type === "group" ? (x.m.members ?? []).map((id) => [id, x.m.id] as const) : []))), [all]);
   const nodeOf = (id: string) => topOf(id, groupOf);
@@ -1623,11 +1603,10 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           window.addEventListener("pointerup", up);
         }}
       >
-        {/* While Add a card is open beside the last card of the widest lesson, the map makes room for it on the right. */}
         {/* Room under the last row for the floating toolbar, so it never sits on the Lesson / week buttons. */}
         {/* While a card is open in the editor there's room past the ends, so even the last card can stand beside its window. */}
-        <div data-canvas="1" style={{ width: Math.max(width, menu && "add" in menu ? menu.x + 390 : 0) * zoom + (roomy?.right ?? 0), height: (height + 170) * zoom + (roomy?.below ?? 0) }} className="relative">
-          <div ref={inner} data-canvas="1" className="absolute left-0 top-0 origin-top-left" style={{ width: Math.max(width, menu && "add" in menu ? menu.x + 390 : 0), height: height + 170, transform: `scale(${zoom})` }}>
+        <div data-canvas="1" style={{ width: width * zoom + (roomy?.right ?? 0), height: (height + 170) * zoom + (roomy?.below ?? 0) }} className="relative">
+          <div ref={inner} data-canvas="1" className="absolute left-0 top-0 origin-top-left" style={{ width, height: height + 170, transform: `scale(${zoom})` }}>
             {/* Lessons: a quiet band each, with its name and a way to add a card. */}
             {regions.map((r) => {
               const today = r.lesson.id === todayId;
@@ -1644,7 +1623,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       : today && <span className="chip h-5 flex-none bg-ok/10 text-[11px] text-ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</span>}
                     <span className="flex-1" />
                     {!readOnly && level !== "far" && (
-                      <button onClick={(e) => { e.stopPropagation(); const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); const p = toCanvas(b.right + 8, b.top); setMenu({ add: r.lesson.id, x: p.x, y: p.y }); }}
+                      <button onClick={(e) => { e.stopPropagation(); const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); const p = toCanvas(b.left, b.top); setMenu((now) => (now && "add" in now && now.add === r.lesson.id ? null : { add: r.lesson.id, x: p.x, y: p.y, w: b.width / zoom, h: b.height / zoom })); }} data-map-add aria-expanded={!!menu && "add" in menu && menu.add === r.lesson.id}
                         className="press flex h-7 flex-none items-center gap-1 rounded-lg bg-white px-2 text-[12px] text-ink-2 shadow-sm hover:text-ink"><Icon name="plus" size={12} /> Card</button>
                     )}
                   </div>
@@ -1978,8 +1957,10 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 </div>
               );
             })()}
+            <MapPop id={menu ? ("add" in menu ? `add-${menu.add}` : `port-${menu.port.from}-${menu.port.q}-${menu.port.option}`) : null} anchor={menuAnchor} lift={menu && "port" in menu ? 24 : 0} onClose={() => setMenu(null)}
+              className={menu ? ("add" in menu ? "w-[364px]" : "w-[348px]") : ""}>
             {menu && "add" in menu && (
-              <div ref={scrollIntoMap} className="pop absolute z-20 w-[364px] rounded-[20px] border border-line bg-white p-4 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]" style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()}>
+              <div className="p-4">
                 <div className="px-1 pb-4">
                   <div className="text-[16px] font-semibold text-ink">Add a card</div>
                   <div className="truncate text-[13px] text-ink-3">to {lessons.find((l) => l.id === menu.add)?.title} · every student gets it</div>
@@ -1987,7 +1968,6 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 {kindPicker((t) => addCard(menu.add, t), (sc) => addCard(menu.add, "content", sc))}
               </div>
             )}
-
             {menu && "port" in menu && (() => {
               const src = all.find((x) => x.m.id === menu.port.from)?.m;
               const isScore = menu.port.q === SCORE;
@@ -2000,7 +1980,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const groups = lessons.map((l) => ({ l, cards: others.filter((x) => x.lessonId === l.id) })).filter((g) => g.cards.length);
               const into = menuLesson ?? lessons[fromLi].id;
               return (
-                <div ref={keepInView} className="pop absolute z-20 w-[348px] rounded-2xl border border-line bg-white p-2 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]" style={{ left: menu.x + 14, top: Math.max(8, menu.y - 24) }} onPointerDown={(e) => e.stopPropagation()}>
+                <div className="p-2">
                   <div className="px-2 pb-1.5 pt-0.5 text-[12px] font-medium text-ink">
                     {isScore ? `Score ${band ? bandLabel(band) : ""}` : `Answer ${letter(menu.port.option)}${q?.options[menu.port.option]?.trim() ? ` · “${plainMath(q.options[menu.port.option].trim())}”` : ""}`}
                   </div>
@@ -2055,11 +2035,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 </div>
               );
             })()}
+            </MapPop>
           </div>
         </div>
         {/* Not while the + Card menu is open: the hint would cover it. */}
         {nothing && !menu && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+          <div className="fade pointer-events-none absolute inset-0 flex items-center justify-center p-6">
             <div className="max-w-sm rounded-2xl border border-line bg-white px-5 py-4 text-center text-[13px] text-ink-2 shadow-sm">
               This course has no cards yet. Use <b>+ Card</b> on a lesson to put one down. Give a Question card some choices, then drag each answer to the card it deals.
             </div>

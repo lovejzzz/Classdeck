@@ -71,6 +71,7 @@ export function Composer({ placeholder, onSend, compact, topics, onCancel, autoF
   onCancel?: () => void;
   autoFocusLabel?: string;
 }) {
+  const [zone, setZone] = useState<HTMLElement | null>(null);
   const [text, setText] = useState("");
   const [work, setWork] = useState<Draft[]>([]);
   const [topic, setTopic] = useState(topics?.[0]);
@@ -88,7 +89,7 @@ export function Composer({ placeholder, onSend, compact, topics, onCancel, autoF
     if (ok) { setText(""); setWork([]); setParts({}); }
   }
   return (
-    <div className={compact ? "" : "rounded-xl border border-line bg-white p-2.5"}>
+    <div ref={setZone} className={`relative ${compact ? "" : "rounded-xl border border-line bg-white p-2.5"}`}>
       {structured ? (
         <div className="space-y-2 rounded-xl border border-line bg-[#fafaf9] p-2.5">
           {PARTS.map((x, i) => (
@@ -126,7 +127,7 @@ export function Composer({ placeholder, onSend, compact, topics, onCancel, autoF
         </div>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <AttachMenu compact onAdd={(a) => setWork((x) => [...x, a].slice(0, 6))} />
+        <AttachMenu compact zone={zone} onAdd={(a) => setWork((x) => [...x, a].slice(0, 6))} />
         {quote && (
           <button onClick={() => { setText((t) => `> ${quote}\n\n${t}`); setQuote(""); window.getSelection()?.removeAllRanges(); }} title={`Quote: “${quote}”`}
             className="btn btn-quiet press h-8 max-w-[14rem] px-2 text-[12px]"><Icon name="sparkles" size={12} /><span className="truncate">Quote “{quote}”</span></button>

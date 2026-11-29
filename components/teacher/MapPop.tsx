@@ -1,0 +1,83 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { reducedMotion } from "@/lib/spring";
+
+const GAP = 12;
+export type Anchor = { left: number; top: number; right: number; bottom: number };
+
+/**
+ * A menu beside something on the map. It floats over the page (not in the map), so opening and closing it never scrolls
+ * or resizes the map: it grows out of what it belongs to, follows it while the map moves, and shrinks back into it.
+ * `id` says which menu it is (null: closed); what it showed stays while it closes.
+ */
+export function MapPop({ id, anchor, lift = 0, onClose, className, children }: {
+  id: string | null;
+  /** Where what it belongs to is now, on screen; null when it's out of sight (the menu closes). */
+  anchor: () => Anchor | null;
+  /** How far above its anchor's top it starts. */
+  lift?: number;
+  onClose: () => void;
+  className: string;
+  children: React.ReactNode;
+}) {
+  const [kept, setKept] = useState<React.ReactNode>(null);
+  if (id && kept !== children) setKept(children);
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const run = useRef<Animation | null>(null);
+  const now = useRef({ anchor, onClose });
+  useLayoutEffect(() => { now.current = { anchor, onClose }; });
+
+  useLayoutEffect(() => {
+    const b = box.current, el = inner.current;
+    if (!b || !el) return;
+    if (!id) {
+      const s = getComputedStyle(el), from = { opacity: s.opacity, transform: s.transform };
+      run.current?.cancel();
+      const out = (run.current = el.animate([from, { opacity: 0, transform: "scale(0.94)" }], { duration: reducedMotion() ? 0 : 170, easing: "cubic-bezier(0.4, 0, 0.6, 1)", fill: "forwards" }));
+      out.onfinish = () => setKept(null);
+      return;
+    }
+    const place = () => {
+      const r = now.current.anchor();
+      if (!r) return now.current.onClose();
+      const w = b.offsetWidth, h = b.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+      let left = r.right + 8, top = r.top - lift;
+      if (left + w > vw - GAP) {
+        left = r.left - 8 - w;
+        // No room on either side (a phone): under it.
+        if (left < GAP) { left = Math.max(GAP, Math.min(r.right - w, vw - w - GAP)); top = r.bottom + 8; }
+      }
+      top = Math.max(GAP, Math.min(top, vh - h - GAP));
+      left = Math.round(left); top = Math.round(top);
+      b.style.transform = `translate(${left}px, ${top}px)`;
+      el.style.transformOrigin = `${Math.max(0, Math.min(w, (r.left + r.right) / 2 - left))}px ${Math.max(0, Math.min(h, (r.top + r.bottom) / 2 - top))}px`;
+    };
+    place();
+    run.current?.cancel();
+    if (!reducedMotion()) run.current = el.animate([{ opacity: 0, transform: "scale(0.9)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    const away = (e: PointerEvent) => { const t = e.target as Element; if (!b.contains(t) && !t.closest("[data-map-add], [data-confirm]")) now.current.onClose(); };
+    const ro = new ResizeObserver(place);
+    ro.observe(b);
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    document.addEventListener("pointerdown", away, true);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+      document.removeEventListener("pointerdown", away, true);
+    };
+  }, [id, lift]);
+  useEffect(() => () => run.current?.cancel(), []);
+
+  if (!kept) return null;
+  return createPortal(
+    <div ref={box} data-map-pop className={`fixed left-0 top-0 z-[35] max-w-[calc(100vw-24px)] ${className} ${id ? "" : "pointer-events-none"}`} onPointerDown={(e) => e.stopPropagation()}>
+      <div ref={inner} className="max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain rounded-[20px] border border-line bg-white shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)] will-change-[transform,opacity]">{id ? children : kept}</div>
+    </div>,
+    document.body,
+  );
+}
