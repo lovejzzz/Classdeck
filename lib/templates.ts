@@ -27,7 +27,7 @@ export const CARD_TEMPLATES: CardTemplate[] = [
   },
   {
     id: "share", name: "Share and discuss", description: "Everyone posts their work and replies to classmates.",
-    make: () => base({ type: "wall", kind: "discussion", title: "Share and discuss", body: "Post your work and one question about it. Then reply to two classmates.", minutes: 15, wall: { posting: "students", comments: true, reactions: "likes", anonymous: false, approval: false, replies: 2 } }),
+    make: () => base({ type: "submit", kind: "answer", title: "Share and discuss", body: "Post your work and one question about it. Then reply to two classmates.", minutes: 15, peers: "comment", peersNow: true, peerReplies: 2 }),
   },
   {
     id: "reflect", name: "Reflect and next goal", description: "What changed, what to keep, what’s next.",
@@ -128,7 +128,7 @@ export const WEEK_TEMPLATES: WeekTemplate[] = [
       card("s-against", { type: "submit", kind: "answer", title: "Argue the other side", body: "You agree, so make the strongest case against the reading. Then say whether it changed your mind.", minutes: 10 }),
       card("s-both", { type: "submit", kind: "answer", title: "Weigh both sides", body: "Write the best point for and the best point against. Which one weighs more for you?", minutes: 10 }),
       card("s-for", { type: "submit", kind: "answer", title: "Argue the other side", body: "You disagree, so make the strongest case for the reading. Then say whether it changed your mind.", minutes: 10 }),
-      card("s-talk", { type: "wall", kind: "discussion", title: "Class discussion", body: "Post your position and your best reason. Reply to someone who stands somewhere else.", minutes: 20, wall: { posting: "students", comments: true, reactions: "likes", anonymous: false, approval: false, replies: 1 } }),
+      card("s-talk", { type: "submit", kind: "answer", title: "Class discussion", body: "Post your position and your best reason. Reply to someone who stands somewhere else.", minutes: 20, peers: "comment", peersNow: true, peerReplies: 1 }),
       card("s-response", { type: "submit", kind: "answer", title: "Your response", body: "A short written response: your position after the discussion, and what moved you (or didn’t).", minutes: 20 }),
     ]),
   },
@@ -140,7 +140,7 @@ export const WEEK_TEMPLATES: WeekTemplate[] = [
       card("j-brief", { type: "read", kind: "content", title: "The brief", body: "What to make, the limits, and what a strong piece looks like.", minutes: 10 }),
       card("j-inspo", { type: "read", kind: "content", title: "Inspiration", body: "A few examples to look at. Note what you’d borrow from each.", minutes: 15 }),
       card("j-plan", { type: "submit", kind: "answer", title: "Your plan", body: "Sketch or describe what you’ll make, and the first step you’ll take.", minutes: 10 }),
-      card("j-wip", { type: "wall", kind: "discussion", title: "Work in progress", body: "Post your work so far and one question about it. Give two classmates one thing that works and one to try.", minutes: 20, wall: { posting: "students", comments: true, reactions: "likes", anonymous: false, approval: false, replies: 2 } }),
+      card("j-wip", { type: "submit", kind: "answer", title: "Work in progress", body: "Post your work so far and one question about it. Give two classmates one thing that works and one to try.", minutes: 20, peers: "comment", peersNow: true, peerReplies: 2 }),
       card("j-final", { type: "submit", kind: "answer", title: "Hand in the final piece", body: "Hand in what you made, with a sentence on what you changed after feedback.", minutes: 30 }),
       card("j-back", { type: "submit", kind: "answer", title: "Look back", body: "What worked? What would you do differently next time?", minutes: 10 }),
     ]),
@@ -156,7 +156,7 @@ export const WEEK_TEMPLATES: WeekTemplate[] = [
       card("c-read", { type: "read", kind: "content", title: "Path: read", body: "A text that takes on the question. Note two lines that stood out.", minutes: 15 }),
       card("c-make", { type: "read", kind: "content", title: "Path: make", body: "Start making something that answers the question. Keep it small.", minutes: 15 }),
       card("c-show", { type: "submit", kind: "answer", title: "Show what you found", body: "Hand in what you made or noticed on your path, in any form.", minutes: 15 }),
-      card("c-gallery", { type: "wall", kind: "discussion", title: "Gallery", body: "Post what you made and reply to someone who took a different path.", minutes: 15, wall: { posting: "students", comments: true, reactions: "likes", anonymous: false, approval: false, replies: 1 } }),
+      card("c-gallery", { type: "submit", kind: "answer", title: "Gallery", body: "Post what you made and reply to someone who took a different path.", minutes: 15, peers: "comment", peersNow: true, peerReplies: 1 }),
     ]),
   },
 ];

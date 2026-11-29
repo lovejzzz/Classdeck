@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.59",
+    date: "2026-11-29",
+    changes: [
+      "Question cards have two ways to answer: Choices, and Page. A Page is what students make: words, a drawing, a recording or a file. What you type on it is where they start.",
+      "Who it’s for and who sees it is all on Access, in two places. Who writes: everyone or only some, on their own, in groups, or together. Who gives feedback: teachers, or classmates too, right away or after they hand in. So the same Page is homework, a discussion, a group’s live page or a class page, and its card says which.",
+      "Homework can turn into a discussion at any time: open feedback to classmates, and nothing has to move. Once students have begun, only how they write it stays.",
+      "Feedback on a page can be answered, by anyone who sees it; it can be words, a recording or a file; and it says when the page has changed since. The bell tells students.",
+      "Worksheets became Pages that start from what was on them, with students’ work as it was. Discussions made before stay as they are.",
+    ],
+  },
+  {
     version: "0.3.58",
     date: "2026-11-29",
     changes: [

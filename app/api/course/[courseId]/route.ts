@@ -12,15 +12,16 @@ import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
 import { isCorrect, asked, mixedOrder, wallProgress } from "@/lib/grading";
 import { foldWeeks } from "@/lib/cardmodel";
-import { familyOf, kindOf, kindWeeks, reviewableCard, unfinished } from "@/lib/kinds";
+import { familyOf, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
 import { quizWeeks, quizzesToGroups } from "@/lib/quizgroups";
 import { canBranch, countedOf, averaged, cardsOf, cleanCourseWiring, deals, wiresOf, dealsByScore, groupScore, groupsAbove, leavesOf, orphansOf, parentOf, pathsFor, SCORE, scoreCount, scoresIn, triedGroup, triesFor } from "@/lib/branching";
 import { mailReady, sendInvite, takeAllowance } from "@/lib/mail";
 import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
 import { docKey, entryOf, setText } from "@/lib/collab";
 import { earlierPages, findModule, groupsBefore, groupsChanged, onBoard, treeOf, writersHaving } from "@/lib/board";
+import { feedbackLeft, keepWriters, notesFor, othersPages, pageText, peerWorkFor, seesPages, sharers as sharersOf } from "@/lib/pages";
 import { cleanAttachment, cleanCard } from "@/lib/cleancard";
-import { DEFAULT_GROUPING, DEMO_PREFIX, DEMO_STUDENTS, demoStudent, groupFor, isDemoStudent, nameGroups, nextDemoName, repliesNeeded, signupGroupId, signupGroupingId, syncSignup } from "@/lib/shared";
+import { DEFAULT_GROUPING, DEMO_PREFIX, DEMO_STUDENTS, demoStudent, groupFor, isDemoStudent, nameGroups, nextDemoName, repliesNeeded, signupGroupId, signupGroupingId, syncSignup, version } from "@/lib/shared";
 
 import type { AnswerValue, Attachment, Course, ExternalUpdate, FormPart, CourseState, Lesson, Module, Post, Progress, ProgressMap, Question, Student, Week } from "@/lib/types";
 
@@ -257,24 +258,21 @@ function view(request: Request, courseId: string): Response {
       }
       // Classmates' comments on this work, with their names. And a card that asks for comments on classmates isn't
       // done for the student until they've written them (the teacher still sees it handed in).
-      if (p.peerNotes?.length) view.peerNotes = p.peerNotes.map((n) => ({ ...n, name: nameIn(course, n.by), mine: n.by === as }));
-      if (mod?.peers === "comment" && mod.peerReplies && p.status === "done") {
-        const left = Math.max(0, Math.min(mod.peerReplies, peersWithWork(all, mod.id, as).length) - peerGiven(all, mod.id, as));
+      if (p.peerNotes?.length && mod) view.peerNotes = notesFor(course, p.peerNotes, pageText(course, mod, as, p), as);
+      if (mod && p.status === "done") {
+        const left = feedbackLeft(course, mod, as);
         if (left > 0) { view.status = "doing"; view.handedIn = true; view.peerLeft = left; }
       }
       own[mid] = view;
     }
     progress = { [as]: own };
   }
-  // Classmates' work on cards that share it, once this student has handed in their own.
+  // Classmates' pages on cards that share them: right away, or once this student has handed in their own.
   let peerWork: CourseState["peerWork"];
   if (as) {
     for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) {
-      if (!m.peers || all[as]?.[m.id]?.status !== "done") continue;
-      (peerWork ??= {})[m.id] = peersWithWork(all, m.id, as).map((sid) => {
-        const q = all[sid][m.id];
-        return { studentId: sid, name: nameIn(course, sid), output: q.output, work: q.work, at: q.handedAt, notes: m.peers === "comment" ? (q.peerNotes ?? []).map((n) => ({ ...n, name: nameIn(course, n.by), mine: n.by === as })) : [] };
-      });
+      if (!seesPages(m, all[as]?.[m.id]) || !onBoard(course, as, m.id)) continue;
+      (peerWork ??= {})[m.id] = peerWorkFor(course, m, as);
     }
   }
   const allPosts = d.posts[courseId] ?? [];
@@ -313,13 +311,6 @@ function view(request: Request, courseId: string): Response {
   const headers: Record<string, string> = !session && course.id === DEMO ? { "Set-Cookie": startSession({ kind: "demo" }, 7) } : {};
   return Response.json(state, { headers });
 }
-
-const nameIn = (course: Course, sid: string) => course.students.find((s) => s.id === sid)?.name ?? "A classmate";
-/** Classmates (not `me`) who have handed in this card, oldest hand-in first. */
-const peersWithWork = (all: ProgressMap, mid: string, me: string) =>
-  Object.entries(all).filter(([sid, p]) => sid !== me && p[mid]?.status === "done").sort((a, b) => (a[1][mid].handedAt ?? 0) - (b[1][mid].handedAt ?? 0)).map(([sid]) => sid);
-/** How many classmates' work on this card `me` has commented on. */
-const peerGiven = (all: ProgressMap, mid: string, me: string) => Object.entries(all).filter(([sid, p]) => sid !== me && p[mid]?.peerNotes?.some((n) => n.by === me)).length;
 
 /** Recordings a student may see and comment on: their own work. */
 function visibleWork(course: Course, studentId: string): Set<string> {
@@ -422,12 +413,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
     course!.groups = course!.groups?.map((g) => ({ ...g, studentIds: g.studentIds.filter((x) => x !== gone) }));
     for (const gs of course!.groupings ?? []) for (const g of gs.groups) g.studentIds = g.studentIds.filter((x) => x !== gone);
   }
-  /** Whose progress shares one piece of work with this student's: everyone who wrote a group's worksheet, or just them. */
-  function sharers(mod: Module, sid: string): string[] {
-    const key = mod.writers === "group" && kindOf(mod) === "worksheet" ? docKey(course!, mod, sid) : null;
-    const who = key ? writersHaving(course!, key) : [];
-    return who.includes(sid) ? who : [sid];
-  }
+  /** Whose progress shares one piece of work with this student's: everyone who writes a group's page, or just them. */
+  const sharers = (mod: Module, sid: string) => sharersOf(course!, mod, sid);
   /** Everything a (demo) student did: their progress, choices and posts. */
   function clearWork(sid: string) {
     delete d.progress[courseId]?.[sid];
@@ -820,6 +807,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       for (const next of list) {
         delete (next as { session?: unknown }).session;
         next.modules = quizzesToGroups(next.modules).map(cleanCard);
+        // Once students have begun a page, who writes it stays.
+        keepWriters(course, next.modules);
         if (next.date !== undefined && !(typeof next.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(next.date))) next.date = undefined;
         for (const w of course.weeks) {
           const i = w.lessons.findIndex((l) => l.id === next.id);
@@ -853,19 +842,32 @@ async function change(request: Request, courseId: string, body: Record<string, a
 
     // —— student ——
     case "peerNote": {
-      // A comment on a classmate's handed-in work: on cards whose classmates can comment, once both have handed in.
+      // Feedback on a classmate's page (or an answer to feedback, on anyone's, your own too): on Pages whose classmates
+      // give feedback, right away or once you've handed in yours.
       const found = findModule(course, body.moduleId);
+      const m = found?.mod;
       const all = (d.progress[courseId] ??= {});
       const to = String(body.to ?? "");
-      const text = String(body.text ?? "").trim().slice(0, 1000);
-      if (found?.mod.peers !== "comment") return fail("Classmates can’t comment on this card");
-      if (!text) return fail("Write a comment");
-      if (to === body.studentId || !course.students.some((s) => s.id === to)) return fail("Pick a classmate’s work");
-      if (all[body.studentId]?.[body.moduleId]?.status !== "done") return fail("Hand in your own first");
+      const text = String(body.text ?? "").trim().slice(0, 4000);
+      const work = (Array.isArray(body.work) ? body.work : []).map(cleanAttachment).filter((a: Attachment | null): a is Attachment => !!a).slice(0, 4);
+      if (!m || m.peers !== "comment" || m.writers === "class") return fail("Classmates can’t comment on this card");
+      if (!text && !work.length) return fail("Write a comment");
+      // The teacher gives feedback here too (asTeacher), on any page.
+      const asTeacher = body.asTeacher === true && canTeach(session, course);
+      const own = !asTeacher && sharers(m, body.studentId).includes(to);
       const q = all[to]?.[body.moduleId];
-      if (q?.status !== "done") return fail("They haven’t handed in yet");
-      (q.peerNotes ??= []).push({ id: uid("pn-"), by: body.studentId, text, at: Date.now() });
-      if (q.peerNotes.length > 200) q.peerNotes.splice(0, q.peerNotes.length - 200);
+      const replyTo = typeof body.replyTo === "string" && body.replyTo ? body.replyTo : undefined;
+      if (own && !replyTo) return fail("Pick a classmate’s work");
+      if (!asTeacher && !own && !seesPages(m, all[body.studentId]?.[body.moduleId])) return fail("Hand in your own first");
+      if (q?.status !== "done" && !own) return fail("They haven’t handed in yet");
+      if (!own && !asTeacher && !othersPages(course, m, body.studentId).some((x) => x.ids.includes(to))) return fail("Pick a classmate’s work");
+      if (replyTo && !q?.peerNotes?.some((n) => n.id === replyTo)) return fail("That comment isn’t there any more");
+      const note = { id: uid("pn-"), by: asTeacher ? "teacher" : (body.studentId as string), text, at: Date.now(), work: work.length ? work : undefined, replyTo, on: version(pageText(course, m, to, q)) };
+      for (const sid of sharers(m, to)) {
+        const list = (mine(sid, body.moduleId).peerNotes ??= []);
+        list.push({ ...note });
+        if (list.length > 200) list.splice(0, list.length - 200);
+      }
       break;
     }
     case "removePeerNote": {
@@ -873,8 +875,12 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const q = d.progress[courseId]?.[String(body.to ?? "")]?.[body.moduleId];
       const n = q?.peerNotes?.find((x) => x.id === body.noteId);
       if (!q || !n) return fail("That comment isn’t there any more", 404);
-      if (n.by !== body.studentId) return fail("You can only delete your own comments", 403);
-      q.peerNotes = q.peerNotes!.filter((x) => x !== n);
+      if (n.by !== body.studentId && !(body.asTeacher === true && canTeach(session, course))) return fail("You can only delete your own comments", 403);
+      // The answers under it go with it, on everyone's copy of the page.
+      const gone = new Set([n.id]);
+      for (let more = true; more;) { more = false; for (const x of q.peerNotes ?? []) if (x.replyTo && gone.has(x.replyTo) && !gone.has(x.id)) { gone.add(x.id); more = true; } }
+      const pm = findModule(course, body.moduleId)?.mod;
+      for (const row of Object.values(d.progress[courseId] ?? {})) { const x = row[body.moduleId]; if ((x === q || pm?.writers === "group") && x?.peerNotes) x.peerNotes = x.peerNotes.filter((y) => !gone.has(y.id)); }
       break;
     }
     case "setProgress": {
@@ -904,6 +910,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (body.status === "done" && mustWatch.some((x) => !(p.watched ?? []).includes(x.id))) return fail("Watch the required videos first");
       if (Array.isArray(body.responses)) p.responses = body.responses.slice(0, 12).map((x: unknown) => String(x ?? "").slice(0, 4000));
       if (body.status === "done" && steps.length && (p.checks?.length ?? 0) < steps.length) return fail("Tick every step on the checklist first");
+      // A Page handed in as it was given says nothing (unless something is added to it).
+      if (body.status === "done" && p.status !== "done" && mod && writesOwn(mod) && !p.work?.length && String(body.output ?? p.output ?? mod.start ?? "").trim() === (mod.start ?? "").trim()) return fail("Write something first");
       // When it was handed in (each time, revisions too), so work handed in after its due date shows as late.
       if (body.status) { if (body.status === "done" && p.status !== "done") p.handedAt = Date.now(); p.status = body.status; if (body.status === "done") p.reopened = undefined; }
       if (typeof body.output === "string") p.output = body.output.slice(0, 8000);
@@ -1364,7 +1372,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const key = found && docKey(course, found.mod, body.studentId);
       if (!found || !key) return fail("This card isn’t shared");
       const md = entryOf(courseId, key)?.md ?? "";
-      if (!md.trim()) return fail("Write something first");
+      if (!md.trim() || md.trim() === (found.mod.start ?? "").trim()) return fail("Write something first");
       setText(courseId, key, md, true);
       const who = found.mod.writers === "group" ? [...new Set([body.studentId as string, ...writersHaving(course, key)])] : [body.studentId];
       for (const sid of who) {

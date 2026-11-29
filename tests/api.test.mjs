@@ -851,7 +851,8 @@ async function main() {
     made["writing"] = wc;
     const l0 = courseOf(await A.state(wc)).weeks[0].lessons[0];
     await A.op(wc, { op: "saveLesson", lesson: { ...l0, modules: [{ id: "m-own", type: "read", kind: "content", title: "Your copy", body: "## Start here\n\n| a | b |\n|---|---|\n| 1 | |", audience: { kind: "all" }, tools: [], attachments: [], writers: "each" }] } });
-    check("a Text card keeps who writes in it", modulesOf(courseOf(await A.state(wc)))[0].writers === "each");
+    const wcNow = courseOf(await A.state(wc));
+    check("a Text card students write in becomes a Page that starts from its text", (() => { const m = modulesOf(wcNow)[0]; return m.kind === "answer" && m.start.startsWith("## Start here") && !m.writers; })());
     await A.op(wc, { op: "addStudents", names: "Uma\nVic" });
     const links = (await A.op(wc, { op: "setupLinks" })).links;
     const uma = await invited(wc, links.find((x) => x.name === "Uma").link, "Uma");

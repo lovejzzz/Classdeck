@@ -84,6 +84,8 @@ export interface Comment {
   work?: Attachment[];
   /** The reply it answers (a thread); unset: it answers the post. */
   replyTo?: string;
+  /** Feedback on a Page that has changed since. */
+  stale?: boolean;
   /** Marked helpful by the post's author (structured feedback). */
   helpful?: boolean;
 }
@@ -230,11 +232,12 @@ export interface Module {
   questions?: Question[];
   wall?: WallSettings;
   /**
-   * Who writes in a Text card's text. Unset: only the teacher (students read it). "each": every student gets their own
-   * copy, starting from the teacher's text, to write in and hand in. "group": each group shares one copy and writes in
-   * it together, live; "class": the whole class shares one.
+   * Who writes a Page. Unset: each student, their own. "group": each group writes one together, live; "class": everyone
+   * writes one together. ("each" is from before, when a card students filled in was a worksheet.)
    */
   writers?: "each" | "group" | "class";
+  /** The page students start from (a Page): what's on it when they first open it. Unset: a blank box to write in. */
+  start?: string;
   /** Which grouping "Each group" (writing together, or a discussion in groups) uses. Unset: the course's Discussion groups. */
   grouping?: string;
   /** For a student: pages they wrote on this card with a group they've since left, to read. */
@@ -279,9 +282,15 @@ export interface Module {
   /** A meeting card (a Zoom/Meet/Teams link on it): the meeting's time on its due date, "HH:MM". */
   dueTime?: string;
   /** Question cards: AI (the teacher's own, set up in Settings → AI) gives students feedback once they hand in. */
-  /** Classmates and a student's handed-in work (answer and worksheet cards): "see" it once they've handed in their own,
-   *  or "comment" on it too. Unset: only the teacher (and the AI, if on) sees it. */
+  /** Who gives feedback on a Page besides the teachers. "comment": classmates who have the card, on each other's.
+   *  "see": they see each other's but don't comment (from before). Unset: only the teachers (and the AI, if on). */
   peers?: "see" | "comment";
+  /** Classmates see each other's pages right away (a discussion); unset: once they've handed in their own. */
+  peersNow?: boolean;
+  /** Only classmates in the student's group (the card's grouping). Unset: everyone who has the card. */
+  peersIn?: "group";
+  /** A classmate's feedback comes in three parts: what I noticed, the effect it had, one thing to try next. */
+  peerPrompts?: boolean;
   /** Which of the course's teachers give feedback on this card's work (their emails). Unset: all of them. Their red dot
    *  and the "Handed in" notes are theirs; anyone teaching the course can still answer. */
   reviewers?: string[];
@@ -646,10 +655,20 @@ export interface Live {
 export type ProgressMap = Record<string, Record<string, Progress>>; // 学生 → 模块 → 进度
 
 /** A classmate's comment on a student's handed-in work. */
-export interface PeerNote { id: string; by: string; text: string; at: number; name?: string; mine?: boolean }
+export interface PeerNote {
+  id: string; by: string; text: string; at: number; name?: string; mine?: boolean;
+  /** A recording, picture or file with it, or instead of words. */
+  work?: Attachment[];
+  /** The feedback it answers; unset: it's on the page. */
+  replyTo?: string;
+  /** Which version of the page it was about (a short code of its text). */
+  on?: string;
+  /** Sent to students: the page has changed since. */
+  stale?: boolean;
+}
 
 /** Sent to a student who has handed in a card whose classmates see each other's work: what each classmate handed in. */
-export interface PeerWork { studentId: string; name: string; output?: string; work?: Attachment[]; at?: number; notes: PeerNote[] }
+export interface PeerWork { studentId: string; name: string; /** Written as formatted text. */ rich?: boolean; output?: string; work?: Attachment[]; at?: number; notes: PeerNote[] }
 
 export interface CourseState {
   course: Course;

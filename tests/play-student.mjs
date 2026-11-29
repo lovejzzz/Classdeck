@@ -80,19 +80,19 @@ async function handle(m, tries = 0) {
     await wait(1200);
     return wrong ? "answered (wrong)" : "answered";
   }
-  if (m.kind === "answer" || m.type === "submit") {
-    const text = say[m.title] ?? `My plan: start the lesson with a short story card, then one question that branches, so students who aren't sure get an extra example.`;
-    await d.locator("textarea").first().fill(text);
-    await d.getByRole("button", { name: /^Hand in/ }).first().click();
-    await wait(1500);
-    return "handed in";
-  }
-  if (m.kind === "worksheet") {
+  if (m.kind === "answer" && (m.writers === "group" || m.writers === "class" || m.start !== undefined)) {
     const ed = d.locator("[contenteditable=true]").first();
     if (await ed.count()) { await ed.click(); await page.keyboard.press("End"); await page.keyboard.type(say[m.title] ?? " Fractions with pizza slices"); await wait(1500); }
     const b = d.getByRole("button", { name: /^(Hand in|Done)$/ });
     if (await b.count()) { await b.first().click(); await wait(1200); return "filled in and handed in"; }
     return "filled in";
+  }
+  if (m.kind === "answer" || m.type === "submit") {
+    const text = say[m.title] ?? `My plan: start the lesson with a short story card, then one question that branches, so students who aren't sure get an extra example.`;
+    await d.locator("textarea").first().fill(text);
+    await d.getByRole("button", { name: /^(Hand in|Post)/ }).first().click();
+    await wait(1500);
+    return "handed in";
   }
   if (m.kind === "discussion") return "skipped (discussion)";
   const done = d.getByRole("button", { name: /^(Done|Mark done)$/ });

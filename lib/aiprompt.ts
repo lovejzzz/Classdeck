@@ -2,7 +2,7 @@
 // (the course, the lesson's goal, the card, the student's work, what they picked earlier, the teacher's request for a
 // revision). Pure: no database, no network, so tests and the prompt evaluation build it straight from data.
 import { codeKey, pythonIn } from "./code";
-import { kindOf } from "./kinds";
+import { kindOf, openPage, writesOwn } from "./kinds";
 import type { Attachment, Module, Progress, Review } from "./types";
 
 export type FeedbackInput = {
@@ -52,8 +52,8 @@ Try next: at most two changes that would help most, tied to what the card asks. 
 Your next step: one small, concrete thing to practise before the next card or session.`;
 
 const KINDS: Record<string, string> = {
-  answer: `This card asks for an open answer. If it asks the student to reflect, or to share their goals, hopes, worries or experience (a journal, a survey question), there's no right answer: respond to what they shared, connect it to what's coming up in the course, and make Try next about getting more out of the course, not about fixing their writing. Treat a worry with care.`,
-  worksheet: `This card is a worksheet: its text is a template the student fills in. Notice which parts they filled in well and which they left empty or thin.`,
+  answer: `This card asks the student to make something of their own. If it asks the student to reflect, or to share their goals, hopes, worries or experience (a journal, a survey question), there's no right answer: respond to what they shared, connect it to what's coming up in the course, and make Try next about getting more out of the course, not about fixing their writing. Treat a worry with care.`,
+  worksheet: `This card gives the student a page with words already on it, to fill in. (What was there is quoted as the starting page.) Notice which parts they filled in well and which they left empty or thin.`,
   discussion: `This card is a class discussion. Give feedback on the student's own post. Replying to classmates is a separate step that comes later, so don't mention replies.`,
   quiz: `This card is a quiz. For an answer marked not right, help them see why, briefly and without lecturing; for right answers, a short note is enough. Talk only about the questions they answered.`,
   poll: `This card asks for the student's choices or opinions. There are no right answers: respond to what they chose and connect it to the course.`,
@@ -68,7 +68,8 @@ Delivery: what you saw and heard, with a time (m:ss) for each point: the recordi
 function cardKind(m: Module): keyof typeof KINDS {
   const k = kindOf(m);
   if (k === "discussion" || m.type === "wall") return "discussion";
-  if (k === "worksheet") return "worksheet";
+  if (openPage(m)) return "discussion";
+  if (writesOwn(m) && m.start?.trim()) return "worksheet";
   if (k === "choice") return m.poll ? "poll" : "quiz";
   return "answer";
 }
@@ -103,6 +104,7 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
     x.lesson ? `Lesson: ${x.lesson.week ? `${x.lesson.week} · ` : ""}${x.lesson.title}${x.lesson.goal ? ` (goal: ${x.lesson.goal})` : ""}` : "",
     `Card: “${m.title}”`,
     plain(m.body ?? "").slice(0, 3000),
+    m.start?.trim() ? `The starting page:\n${plain(m.start).slice(0, 2000)}` : "",
     m.criteria ? `Done when: ${m.criteria}` : "",
   ].filter(Boolean).join("\n");
   const ahead = (x.upcoming ?? []).slice(0, 4).map((u) => `- ${u}`).join("\n");

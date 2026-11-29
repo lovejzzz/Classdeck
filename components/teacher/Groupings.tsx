@@ -15,7 +15,7 @@ const freeColor = (taken: string[]) => GROUP_COLORS.find((c) => !taken.some((x) 
 /** How many cards use a grouping. */
 /** How many cards use a grouping: written in groups, discussed in groups, or the sign-up poll that makes it. */
 const usedBy = (course: Course, id: string) => course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).filter((m) =>
-  ((m.grouping ?? DEFAULT_GROUPING) === id && (m.writers === "group" || !!m.wall?.byGroup)) || (!!m.signup && signupGroupingId(m.id) === id)).length;
+  ((m.grouping ?? DEFAULT_GROUPING) === id && (m.writers === "group" || m.peersIn === "group" || !!m.wall?.byGroup)) || (!!m.signup && signupGroupingId(m.id) === id)).length;
 
 /** How many cards go only to some groups of a grouping (Access). */
 const onlyFor = (course: Course, id: string) => course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).filter((m) => m.audience?.kind === "student" && m.audience.groups?.some((ref) => ref.startsWith(`${id}~`))).length;
@@ -182,7 +182,7 @@ export function GroupingsList({ course, onChanged, readOnly }: { course: Course;
         <h3 className="flex-1 text-[15px] font-medium">Groups</h3>
         {!readOnly && <button onClick={() => setEditing("new")} className="btn btn-ghost press h-8"><Icon name="plus" size={13} /> New groups</button>}
       </div>
-      <p className="mt-1 text-[13px] text-ink-3">Groups are made on a card (a worksheet for Each group, or a discussion in groups) and kept here, for other cards to use. Make new ones whenever the groups change.</p>
+      <p className="mt-1 text-[13px] text-ink-3">Groups are made on a card (a Page written in groups) and kept here, for other cards to use. Make new ones whenever the groups change.</p>
       {all.length ? (
         <ul className="mt-3 divide-y divide-line">
           {all.map((g) => {
@@ -197,7 +197,7 @@ export function GroupingsList({ course, onChanged, readOnly }: { course: Course;
                   <>
                     <button onClick={() => setEditing(g)} className="btn btn-quiet press h-8 px-2 text-[12px]"><Icon name="users" size={12} /> Edit</button>
                     {g.id !== DEFAULT_GROUPING && (
-                      <button onClick={async () => { const only = onlyFor(course, g.id); if ((n || only) && !(await ask({ title: `Remove “${g.name}”?`, body: [only ? `${only} card${only === 1 ? " goes" : "s go"} only to these groups. The students in them now keep ${only === 1 ? "it" : "them"}; nobody else gets ${only === 1 ? "it" : "them"}.` : "", n ? `${n} card${n === 1 ? " uses" : "s use"} these groups. Worksheets that groups were filling in start again with new, empty copies for the other groups (students can still read what they wrote), and discussions in groups regroup.` : ""].filter(Boolean).join(" "), confirm: "Remove", danger: true }))) return; await op(course.id, { op: "deleteGrouping", id: g.id }); await onChanged(); toast(n ? `Removed “${g.name}”; its cards use the Discussion groups now` : `Removed “${g.name}”`, { icon: "users", tone: "plain" }); }}
+                      <button onClick={async () => { const only = onlyFor(course, g.id); if ((n || only) && !(await ask({ title: `Remove “${g.name}”?`, body: [only ? `${only} card${only === 1 ? " goes" : "s go"} only to these groups. The students in them now keep ${only === 1 ? "it" : "them"}; nobody else gets ${only === 1 ? "it" : "them"}.` : "", n ? `${n} card${n === 1 ? " uses" : "s use"} these groups. Pages that groups were writing start again, empty, for the other groups (students can still read what they wrote), and discussions in groups regroup.` : ""].filter(Boolean).join(" "), confirm: "Remove", danger: true }))) return; await op(course.id, { op: "deleteGrouping", id: g.id }); await onChanged(); toast(n ? `Removed “${g.name}”; its cards use the Discussion groups now` : `Removed “${g.name}”`, { icon: "users", tone: "plain" }); }}
                         className="btn btn-quiet press h-8 px-2 text-[12px] hover:!text-bad"><Icon name="x" size={12} /> Remove</button>
                     )}
                   </>

@@ -70,7 +70,7 @@ const inv = await S.post("/api/auth", { action: "invite", courseId: cid, token: 
 const ana = inv.studentId;
 const built = await state();
 const cards = built.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules));
-check("the course has every kind of card", ["content", "choice", "answer", "worksheet", "discussion", "group"].every((k) => cards.some((m) => m.kind === k)), [...new Set(cards.map((m) => m.kind))]);
+check("the course has every kind of card", ["content", "choice", "answer", "group"].every((k) => cards.some((m) => m.kind === k)), [...new Set(cards.map((m) => m.kind))]);
 console.log(`course ${cid}: ${built.weeks.length} weeks, ${cards.length} cards`);
 
 // ---- The browser, watching for errors and flicker on every page.
@@ -189,7 +189,7 @@ for (const m of cards) {
 check("every card's editor opens", opened >= cards.length - 2, `${opened} of ${cards.length}; not open: ${missed.join(", ")}`);
 if (missed.length) console.log("  editors that didn't open:", missed.join(", "));
 // Buttons in a few editors (one of each kind).
-const oneOfEach = ["content", "choice", "answer", "worksheet", "discussion", "group"].map((k) => cards.find((m) => m.kind === k)).filter(Boolean);
+const oneOfEach = ["content", "choice", "answer", "group"].map((k) => cards.find((m) => m.kind === k)).filter(Boolean);
 for (const m of oneOfEach) {
   await tp.goto(`${B}/teach/${cid}?card=${m.id}`); await settle(900);
   const n = await pressAll(tp, "[role=dialog], aside, body", `teacher editor ${m.kind}`, 30);

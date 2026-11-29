@@ -112,13 +112,13 @@ function guessType(title: string, body: string): ModuleType | "rating" | "peer" 
 function card(title: string, body: string, forceType?: ModuleType): Module {
   const minutes = Number(body.match(/(\d{1,3})\s*(?:min|minutes)\b/i)?.[1]) || undefined;
   const type = forceType ?? guessType(title, body);
-  // A peer-review session (what Collab Studio was) is a discussion in groups: each student posts their work and gives
+  // A peer-review session (what Collab Studio was) is a Page discussed in groups: each student posts their work and gives
   // structured feedback to two groupmates.
   if (type === "peer") return {
-    id: uid("m-"), type: "wall", kind: "discussion", title: title.replace(/[.:]\s*$/, "").slice(0, 90), body: body.trim().slice(0, 4000),
+    id: uid("m-"), type: "submit", kind: "answer", title: title.replace(/[.:]\s*$/, "").slice(0, 90), body: body.trim().slice(0, 4000),
     audience: { kind: "all" }, tools: [],
     minutes: minutes && minutes <= 180 ? minutes : undefined,
-    wall: { posting: "students", comments: true, reactions: "likes", anonymous: false, approval: false, replies: 2, byGroup: true, structured: true },
+    peers: "comment", peersNow: true, peersIn: "group", peerReplies: 2, peerPrompts: true,
   };
   // A self-check is a poll: how confident do they feel?
   if (type === "rating") return {

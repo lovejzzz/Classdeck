@@ -128,7 +128,7 @@
        "id": "m-cjg6wv1",
        "type": "read",
        "title": "Two kinds of card",
-       "body": "**Content** cards hold something to read, watch or listen to.\n\n**Question** cards ask something back. Under **How students answer**, pick one of four:\n\n- **Choices**: with a right answer, or a poll with none.\n- **Open answer**: students hand in words, a drawing, a recording or a file.\n- **Worksheet**: they fill in the page you wrote.\n- **Discussion**: a feed of posts and replies.",
+       "body": "**Content** cards hold something to read, watch or listen to.\n\n**Question** cards ask something back. Under **How students answer**, pick one of two:\n\n- **Choices**: they pick, with a right answer, or a poll with none.\n- **Page**: they make something: words, a drawing, a recording or a file. Who writes it and who gives feedback, on **Access**, make it homework, a discussion or a live document.",
        "audience": {
         "kind": "all"
        },
@@ -207,7 +207,7 @@
          "options": [
           "A poll",
           "A Content card",
-          "A Discussion card"
+          "A Page"
          ],
          "answer": 1,
          "explain": "A Content card holds words, pictures, videos, links and recordings."
@@ -231,8 +231,8 @@
          "text": "Students should vote, and no answer is right. Which card?",
          "options": [
           "Choices, with Has a right answer: No",
-          "Open answer",
-          "Worksheet"
+          "A Page",
+          "A Content card"
          ],
          "answer": 0,
          "explain": "A poll is a Choices card with no right answer. After voting, students see how the class voted."
@@ -256,11 +256,11 @@
          "text": "A student should write a paragraph or upload a photo of their work. Which card?",
          "options": [
           "Content",
-          "Open answer",
+          "A Page",
           "Choices"
          ],
          "answer": 1,
-         "explain": "An Open answer card takes words, a drawing, a recording or a file."
+         "explain": "A Page takes words, a drawing, a recording or a file."
         }
        ]
       },
@@ -268,7 +268,7 @@
        "id": "m-6sidjy5",
        "type": "read",
        "title": "The card kinds, side by side",
-       "body": "- **Content**: something to read, watch or listen to.\n- **Choices with a right answer**: checked at once. One answer, several, an order, or a short typed answer.\n- **Choices with no right answer**: a poll.\n- **Open answer**: students hand in work, and you give feedback.\n- **Worksheet**: a page to fill in, alone, in a group or as a class.\n- **Discussion**: posts and replies.\n\nYou got this card because of your quiz score. Students who scored higher went straight on.",
+       "body": "- **Content**: something to read, watch or listen to.\n- **Choices with a right answer**: checked at once. One answer, several, an order, or a short typed answer.\n- **Choices with no right answer**: a poll.\n- **Page**: students make something, alone, in a group or all together, and you (or classmates too) give feedback. With classmates, it’s a discussion.\n\nYou got this card because of your quiz score. Students who scored higher went straight on.",
        "audience": {
         "kind": "all"
        },
@@ -626,7 +626,7 @@
        "id": "m-cp9185j",
        "type": "read",
        "title": "Who gets a card",
-       "body": "A card's panel says who gets it, under **Who & when**:\n\n- **Everyone gets this card**: the usual.\n- **Students get it from** an answer or a score: set on the Map, by drawing the line.\n- **Only some students or groups**: pick them by name.",
+       "body": "A card's panel says who it's for, on **Access**:\n\n- **Everyone**: the usual.\n- **Students get it from** an answer or a score: set on the Map, by drawing the line.\n- **Only some students or groups**: pick them by name.",
        "audience": {
         "kind": "all"
        },
@@ -813,7 +813,7 @@
        "id": "m-za1d336",
        "type": "read",
        "title": "One undo for everything",
-       "body": "Everything saves as you go: you'll see **Saved** at the top right.\n\n**Undo** (⌘Z or Ctrl+Z) and **Redo** sit at the top of the page and in every card's **\u22ef** menu: one undo for every change, on the Map or in a card. The clock beside them is **History**: every change, to step back to.",
+       "body": "Everything saves as you go: you'll see **Saved** at the top right.\n\n**Undo** (⌘Z or Ctrl+Z) and **Redo** sit at the top of the page and in every card's **⋯** menu: one undo for every change, on the Map or in a card. The clock beside them is **History**: every change, to step back to.",
        "audience": {
         "kind": "all"
        },
@@ -883,8 +883,8 @@
       {
        "id": "m-g6mhcbe",
        "type": "read",
-       "title": "Worksheets",
-       "body": "When students should fill something in, make a Question card and pick **Worksheet** under How students answer. Your text is the worksheet: headings, prompts, a table with empty cells.\n\n**Who fills it in**:\n\n- **Each student**: everyone gets their own copy.\n- **Each group**: a group shares one copy and writes in it together, live.\n- **Whole class**: one copy for everyone.",
+       "title": "Pages",
+       "body": "When students should make something, use a Question card and pick **Page** under How students answer. What you type on it is where they start: headings, prompts, a table with empty cells. Leave it blank for a blank page.\n\n**Who writes**, on Access:\n\n- **On their own**: everyone gets their own page.\n- **In groups**: a group shares one page and writes on it together, live.\n- **Together**: one page for everyone.",
        "audience": {
         "kind": "all"
        },
@@ -895,17 +895,17 @@
       },
       {
        "id": "m-lnmh1zt",
-       "type": "read",
-       "title": "Try it: plan a lesson in your own copy",
-       "body": "## My first lesson\n\n**Topic:** \n\n**By the end, students can:** \n\n| Card | What students do |\n| --- | --- |\n| 1 | |\n| 2 | |\n| 3 | |\n\n**The question that branches, and what each answer deals:** ",
+       "type": "submit",
+       "title": "Try it: plan a lesson on your own page",
+       "body": "Plan a lesson you’ll teach soon. The page has headings to fill in.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
        "attachments": [],
-       "kind": "worksheet",
-       "writers": "each",
-       "minutes": 8
+       "kind": "answer",
+       "minutes": 8,
+       "start": "## My first lesson\n\n**Topic:** \n\n**By the end, students can:** \n\n| Card | What students do |\n| --- | --- |\n| 1 | |\n| 2 | |\n| 3 | |\n\n**The question that branches, and what each answer deals:** "
       },
       {
        "id": "m-dwg69f0",
@@ -937,7 +937,7 @@
        "id": "m-yedk9j6",
        "type": "read",
        "title": "AI feedback on handed-in work",
-       "body": "Connect your own AI account once, in your account's **Settings → AI** (Claude, ChatGPT or Gemini, with your own key). Then turn on **AI feedback** under **Who & when** on any Open answer, Worksheet or Discussion card.\n\nWhen a student hands in, they get a few lines of feedback right away: what works, one thing to try next. You see it too, beside their work, and your own feedback still counts most.",
+       "body": "Connect your own AI account once, in your account's **Settings → AI** (Claude, ChatGPT or Gemini, with your own key). Then turn on **AI feedback** on **Access** for any Page.\n\nWhen a student hands in, they get a few lines of feedback right away: what works, one thing to try next. You see it too, beside their work, and your own feedback still counts most.",
        "audience": {
         "kind": "all"
        },
@@ -961,7 +961,7 @@
        "id": "m-a7gki7f",
        "type": "read",
        "title": "Writing together",
-       "body": "With a worksheet for **Each group**, every group shares one copy and sees each other typing. Make the groups right on the card: name them, split the class at random, or tap students into each group.\n\nGroups are kept in **Students → Class list and groups**, so other cards can use them.",
+       "body": "With a Page written **In groups**, every group shares one page and sees each other typing. Make the groups right on the card: name them, split the class at random, or tap students into each group.\n\nGroups are kept in **Students → Class list and groups**, so other cards can use them.",
        "audience": {
         "kind": "all"
        },
@@ -987,7 +987,7 @@
        "id": "m-0bi7gr8",
        "type": "practice",
        "title": "Pick your study group",
-       "body": "Choose the group you'll work with for the rest of the course. The next worksheet is shared with your group.",
+       "body": "Choose the group you'll work with for the rest of the course. The next page is shared with your group.",
        "audience": {
         "kind": "all"
        },
@@ -1012,18 +1012,19 @@
       },
       {
        "id": "m-06ywa2d",
-       "type": "read",
+       "type": "submit",
        "title": "Our group's first lesson",
-       "body": "Fill this in together: everyone in your group writes in the same copy, live.\n\n**Topic:** \n\n\n| Card | Kind     | What students do |\n| ---- | -------- | ---------------- |\n| 1    | Content  |                  |\n| 2    | Question |                  |\n| 3    |          |                  |\n\n\n**Who builds which card:** ",
+       "body": "Fill this in together: everyone in your group writes on the same page, live.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
        "attachments": [],
-       "kind": "worksheet",
+       "kind": "answer",
        "writers": "group",
        "minutes": 10,
-       "grouping": "gs-m-0bi7gr8"
+       "grouping": "gs-m-0bi7gr8",
+       "start": "**Topic:** \n\n\n| Card | Kind     | What students do |\n| ---- | -------- | ---------------- |\n| 1    | Content  |                  |\n| 2    | Question |                  |\n| 3    |          |                  |\n\n\n**Who builds which card:** "
       },
       {
        "id": "m-dmk06py",
@@ -1045,23 +1046,24 @@
       },
       {
        "id": "m-tulgh7b",
-       "type": "read",
+       "type": "submit",
        "title": "Our class in numbers",
-       "body": "## How long did this course take you?\n\nAdd a row with your name and about how many minutes you've spent on Questhand 101 so far. Everyone writes in this one table.\n\n| Name | Minutes |\n| --- | --- |\n| Example | 40 |",
+       "body": "How long did this course take you? Add a row with your name and about how many minutes you've spent on Questhand 101 so far. Everyone writes in this one table.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
        "attachments": [],
-       "kind": "worksheet",
+       "kind": "answer",
        "writers": "class",
-       "minutes": 2
+       "minutes": 2,
+       "start": "| Name | Minutes |\n| --- | --- |\n| Example | 40 |"
       },
       {
        "id": "m-squ1508",
        "type": "read",
        "title": "Setting up a discussion",
-       "body": "A Discussion card is a feed of posts, each with its replies.\n\n- Posts are written like a card: formatting, math, and Record, Upload, Draw or Link.\n- You choose who posts, whether students reply and react, and whether posts wait for your approval.\n- Ask for replies, such as “reply to two classmates”, and the card is done when they have.",
+       "body": "A discussion is a Page that classmates give feedback on. On Access, under **Who gives feedback**, pick **Teachers and classmates**.\n\n- **Right away**: everyone sees what the others post, and replies.\n- **After they hand in**: they see each other's pages once theirs is in.\n- **Each gives feedback to** 1, 2 or 3: the card is done when they have.\n\nYou can open up any page this way later: homework turns into a discussion, with nothing to move.",
        "audience": {
         "kind": "all"
        },
@@ -1072,7 +1074,7 @@
       },
       {
        "id": "m-9zo401p",
-       "type": "wall",
+       "type": "submit",
        "title": "Introduce yourself",
        "body": "Post a line about you and what you teach. Then reply to one classmate; try a voice reply with Record.",
        "audience": {
@@ -1080,35 +1082,26 @@
        },
        "tools": [],
        "attachments": [],
-       "kind": "discussion",
-       "wall": {
-        "posting": "students",
-        "comments": true,
-        "reactions": "likes",
-        "anonymous": false,
-        "approval": false,
-        "replies": 1
-       }
+       "kind": "answer",
+       "peers": "comment",
+       "peersNow": true,
+       "peerReplies": 1
       },
       {
        "id": "m-q6bt9zi",
-       "type": "wall",
+       "type": "submit",
        "title": "Peer review: your lesson plan",
-       "body": "Post your lesson plan: a few lines, a photo of a sketch, or the worksheet you filled in. Then give feedback on two plans.\n\nEach reply has three parts: **what I noticed**, **the effect it had on me**, and **one thing to try next**.",
+       "body": "Post your lesson plan: a few lines, a photo of a sketch, or the page you filled in. Then give feedback on two plans.\n\nFeedback has three parts: **what I noticed**, **the effect it had on me**, and **one thing to try next**.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
        "attachments": [],
-       "kind": "discussion",
-       "wall": {
-        "posting": "students",
-        "comments": true,
-        "reactions": "likes",
-        "anonymous": false,
-        "approval": false,
-        "replies": 2
-       }
+       "kind": "answer",
+       "peers": "comment",
+       "peersNow": true,
+       "peerReplies": 2,
+       "peerPrompts": true
       }
      ]
     },
@@ -1353,7 +1346,7 @@
       },
       {
        "id": "m-ciwkbm1",
-       "type": "wall",
+       "type": "submit",
        "title": "Share one idea",
        "body": "What will your first Questhand lesson be about? Post one idea, and reply to someone else's.",
        "audience": {
@@ -1361,15 +1354,10 @@
        },
        "tools": [],
        "attachments": [],
-       "kind": "discussion",
-       "wall": {
-        "posting": "students",
-        "comments": true,
-        "reactions": "likes",
-        "anonymous": false,
-        "approval": false,
-        "replies": 1
-       }
+       "kind": "answer",
+       "peers": "comment",
+       "peersNow": true,
+       "peerReplies": 1
       }
      ]
     },

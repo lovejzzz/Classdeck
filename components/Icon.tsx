@@ -33,6 +33,7 @@ const P: Record<string, React.ReactNode> = {
   submit: <><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.4 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.4-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.8 1.1z" /></>,
   quiz: <><circle cx="12" cy="12" r="9.5" /><circle cx="12" cy="12" r="5.5" /><circle cx="12" cy="12" r="1.5" /></>,
   questions: <><path d="m3 6.5 2 2 3.5-4" /><path d="m3 17 2 2 3.5-4" /><path d="M12.5 7H21" /><path d="M12.5 17.5H21" /></>,
+  page: <><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5z" /><path d="M8 11h8" /><path d="M8 15h5" /></>,
   discuss: <><path d="M14.5 8.5a2 2 0 0 1-2 2H6l-4 3.5v-10a2 2 0 0 1 2-2h8.5a2 2 0 0 1 2 2z" /><path d="M18 8h2a2 2 0 0 1 2 2v11.5l-4-3.5h-6.5a2 2 0 0 1-2-2v-1.5" /></>,
   reflect: <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z" />,
   lock: <><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7.5a4 4 0 0 1 8 0V11" /></>,

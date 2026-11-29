@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Note } from "../NotificationCenter";
-import type { Course, Nudge, Post, Progress } from "@/lib/types";
+import type { Course, Nudge, Post, Progress, CourseState } from "@/lib/types";
 import { mentionsIn, plainText } from "@/lib/markdown";
 
 // 学生端的通知：老师给你加了新卡片、换了今天的课。
@@ -15,7 +15,7 @@ interface Saved {
   seenAt: number;
 }
 
-export function useInbox(course: Course | undefined, studentId: string, progress?: Record<string, Progress>, nudges: Nudge[] = [], posts: Post[] = []) {
+export function useInbox(course: Course | undefined, studentId: string, progress?: Record<string, Progress>, nudges: Nudge[] = [], posts: Post[] = [], peerWork: CourseState["peerWork"] = {}) {
   const key = course ? `inbox:v2:${course.id}:${studentId}` : "";
   const [saved, setSaved] = useState<Saved | null>(null);
 
@@ -101,6 +101,18 @@ export function useInbox(course: Course | undefined, studentId: string, progress
       reviews.push({ id: `m:${p.moduleId}#${c.id}`, at: c.at, group: p.moduleId, groupLabel: cardTitle(p.moduleId), source: cardTitle(p.moduleId), icon: "message",
         title: `${nameOf(c.from)} replied to your ${toMyReply ? "reply" : "post"}`, text: words ? (words.length > 140 ? `${words.slice(0, 140)}…` : words) : "A recording or a file" });
     }
+  }
+  // Feedback on your page, and answers to feedback you gave (on anyone's page).
+  const pages = [
+    ...Object.entries(progress ?? {}).map(([id, p]) => ({ id, notes: p.peerNotes ?? [], mine: true })),
+    ...Object.entries(peerWork).flatMap(([id, list]) => list.map((w) => ({ id, notes: w.notes, mine: false }))),
+  ];
+  for (const pg of pages) for (const n of pg.notes) {
+    if (n.by === studentId) continue;
+    const toMine = !!n.replyTo && pg.notes.find((x) => x.id === n.replyTo)?.by === studentId;
+    if (!toMine && !pg.mine) continue;
+    reviews.push({ id: `m:${pg.id}#${n.id}`, at: n.at, group: pg.id, groupLabel: cardTitle(pg.id), source: cardTitle(pg.id), icon: "message",
+      title: `${n.name ?? "A classmate"} ${toMine ? "answered your feedback" : n.replyTo ? "answered on your page" : "gave feedback on your page"}`, text: gist(n.text) });
   }
   const unread = [...(saved?.notes ?? []), ...reviews].filter((n) => n.at > (saved?.seenAt ?? 0)).sort((a, b) => b.at - a.at);
   function clear() {

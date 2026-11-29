@@ -15,12 +15,12 @@ import { Clearable } from "../Clearable";
 import { clearOlder, olderSettings } from "@/lib/cardmodel";
 import { MathPreview } from "../MathText";
 import { RichBodyEditor } from "./RichBodyEditor";
-import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, kindMeta, asKind, faceMeta, familyOf, isPoll, kindOf, newCard, type CardKind } from "@/lib/kinds";
+import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, kindMeta, asKind, faceMeta, familyOf, isPoll, kindOf, openPage, newCard, type CardKind } from "@/lib/kinds";
 import type { Attachment, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
 import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
 import { RichText } from "@/components/RichText";
 import { GroupingPicker, SignupGroups } from "./Groupings";
-import { bandLabel, bandsOf, canBranch, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, sharedOnly, snapBands, targetsOf, triesFor, wiresOf } from "@/lib/branching";
+import { bandLabel, bandsOf, canBranch, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
 import { AudioPlayer } from "../cards/Media";
 import { MediaLift } from "../cards/MediaLift";
@@ -33,7 +33,7 @@ import { GroupHand } from "./GroupHand";
 import { KindPick, copyOfSaved } from "./KindPick";
 import { suitOfCard } from "@/lib/ui";
 import { useLibrary } from "./NewCardFan";
-import { groupingsOf, signupGroupId, signupGroupingId } from "@/lib/shared";
+import { DEFAULT_GROUPING, groupingOf, groupingsOf, signupGroupId, signupGroupingId } from "@/lib/shared";
 
 /** A card preview that tilts toward the pointer, so teachers see exactly what students will hold. */
 function TiltPreview({ m, onLook, onSave }: { m: Module; onLook?: (look: Module["look"]) => void; onSave?: () => unknown }) {
@@ -70,8 +70,8 @@ function TiltPreview({ m, onLook, onSave }: { m: Module; onLook?: (look: Module[
   );
 }
 
-/** Who fills in a worksheet. */
-const FILLERS = [["each", "Each student"], ["group", "Each group"], ["class", "Whole class"]] as const;
+/** How the students who have a Page write it. */
+const WRITERS = [["each", "On their own"], ["group", "In groups"], ["class", "Together"]] as const;
 
 /** The cards an answer deals, as chips: the first by name, any more as “+N” (each opens its card). */
 function Dealt({ ids, titleOf, onGo, onTree }: { ids: string[]; titleOf: (id: string) => string; onGo?: (id: string) => void; onTree?: () => void }) {
@@ -296,11 +296,22 @@ export function CardEditor({
     : dealtBy.length ? (comesFrom.length === 1 ? (comesFrom[0].why.startsWith("score") ? `Who scored ${comesFrom[0].why.slice(6)}` : `Who answered ${comesFrom[0].why.slice(7, 8)}`) : `Dealt by ${comesFrom.length} answers`)
     : "Everyone";
   // Cards where students hand in something of their own (words, a recording, a worksheet, posts): AI feedback can read it.
-  const workCard = kind === "answer" || kind === "worksheet" || kind === "discussion";
-  // Classmates see work each student did on their own (not a worksheet a group or the class writes together).
-  const peerOn = kind === "answer" || (kind === "worksheet" && (!m.writers || m.writers === "each"));
+  const workCard = kind === "answer" || kind === "discussion";
+  const page = kind === "answer";
+  const writes = m.writers === "group" || m.writers === "class" ? m.writers : "each";
+  // Classmates give feedback on each other's pages (a page the whole class writes is everyone's already).
+  const peerOn = page && writes !== "class";
   // The Feedback tab is where work handed in on this card is answered: cards where each student hands in their own.
   const feedbackTab = peerOn && !!course && !!progress;
+  // Once students have begun, who writes it stays. A page written together has begun when anyone has opened it.
+  const begunHere = page && Object.values(progress ?? {}).some((row) => { const p = row[m.id]; return !!p && (p.status === "done" || !!p.work?.length || (writes === "each" ? !!p.output?.trim() && p.output.trim() !== (m.start ?? "").trim() : p.status === "doing")); });
+  // Groups to start from when the course has no Discussion groups: the ones made last.
+  const someGroups = course && !course.groups?.length ? groupingsOf(course).at(-1)?.id : undefined;
+  // In groups: who's in none of them (they write on their own), and groups only part of which has the card.
+  const groupsOn = page && (writes === "group" || m.peersIn === "group") && course ? groupingOf(course, m)?.groups ?? [] : [];
+  const haveIt = a.kind === "student" ? reachIds : students.map((s) => s.id);
+  const groupless = groupsOn.length ? students.filter((s) => haveIt.includes(s.id) && !groupsOn.some((g) => g.studentIds.includes(s.id))) : [];
+  const partly = groupsOn.filter((g) => { const n = g.studentIds.filter((id) => haveIt.includes(id)).length; return n > 0 && n < g.studentIds.filter((id) => students.some((s) => s.id === id)).length; });
   const tab = tabPicked === "feedback" && !feedbackTab ? "details" : tabPicked;
   // The course's teachers who can give feedback: its owner, and teachers it's shared with who can edit.
   const teachers = [
@@ -390,7 +401,7 @@ export function CardEditor({
           {tab === "details" && <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_15rem]">
           <Panel title="">
             <Clearable><input value={m.title} onChange={(e) => set({ title: e.target.value })} placeholder="Title" aria-label="Title" className="field text-[14px] font-medium" /></Clearable>
-            <div className="mt-2"><RichBodyEditor key={m.id} tall value={m.body} onChange={(body) => set({ body })} placeholder={kind === "worksheet" ? "The worksheet students fill in: headings, prompts, a table with empty cells…" : "What students should read, watch or do"} /></div>
+            <div className="mt-2"><RichBodyEditor key={m.id} tall value={m.body} onChange={(body) => set({ body })} placeholder="What students should read, watch or do" /></div>
             <MathPreview text={m.body} />
             <div className="mt-3">
           {attachments.length > 0 && <div className="mb-1.5 px-0.5 text-[11.5px] font-medium uppercase tracking-[0.06em] text-ink-3">Attachments</div>}
@@ -537,33 +548,20 @@ export function CardEditor({
           </Panel>
           ) : (
           <Panel title="How students answer">
-            <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="How students answer">
-              {ANSWER_FORMS.map((k) => (
+            <div className={`grid ${kind === "discussion" ? "grid-cols-3" : "grid-cols-2"} gap-1.5`} role="radiogroup" aria-label="How students answer">
+              {[...ANSWER_FORMS, ...(kind === "discussion" ? [kindMeta("discussion")] : [])].map((k) => (
                 <button key={k.id} role="radio" aria-checked={kind === k.id} onClick={() => toKind(k.id)}
                   className={`press flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-[12.5px] transition-colors ${kind === k.id ? "border-[#a0561f] bg-[#a0561f]/[0.06] font-medium text-ink shadow-[inset_0_0_0_1.5px_#a0561f]" : "border-line bg-white text-ink-2 hover:border-line-strong"}`}>
-                  <Icon name={k.icon} size={16} />{k.name}
+                  <Icon name={k.icon} size={16} />{k.name}{k.id !== "discussion" && <span className="text-[11.5px] font-normal text-ink-3">{k.id === "choice" ? "They pick" : "They make"}</span>}
                 </button>
               ))}
             </div>
             <div className="mt-3 border-t border-line pt-3">
-              {kind === "answer" && <p className="text-[12.5px] text-ink-3">Students type an answer, record audio or video, or upload files and links. Only you see it, and you give feedback.</p>}
-              {kind === "worksheet" && (
-                // Your text above is the worksheet; students fill in a copy: each their own, or one shared per group or class.
-                <div className="text-[12.5px]">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-ink-2">Who fills it in</span>
-                    <Seg value={m.writers ?? "each"} options={FILLERS.map(([v, l]) => [v, l] as [string, string])} onPick={(v) => set({ writers: v as "each" | "group" | "class" })} />
-                  </div>
-                  <p className="mt-1.5 text-[12px] leading-snug text-ink-3">
-                    {(m.writers ?? "each") === "each" ? "Your text above is where each student starts. They fill in their own copy and hand it in; it waits for your feedback in Students, where you can comment on any passage."
-                      : m.writers === "group" ? "Each group shares one copy and fills it in together, live, each with their cursor and name. Anyone in the group hands it in for the whole group."
-                      : "The whole class shares one copy and fills it in together, live: good for a class table of results. Each student presses Hand in for themselves."}
-                    {" "}History keeps a version every few minutes, with who wrote in it.
-                  </p>
-                  {(m.writers === "group" || m.writers === "class") && dealtBy.length > 0 && (
-                    <p className="mt-1.5 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12px] text-warn">An answer deals this card, but a worksheet filled in together goes to everyone in the group or class. The answer won’t deal it any more.</p>
-                  )}
-                  {m.writers === "group" && course && <div className="mt-2"><GroupingPicker course={course} value={m.grouping} onPick={(id) => set({ grouping: id })} onChanged={() => onCourseChanged?.()} /></div>}
+              {page && (
+                // What's already on the page when students open it. (Who writes it, and who gives feedback, is on Access.)
+                <div>
+                  <p className="mb-1.5 text-[12.5px] font-medium text-ink-2">The page students start from</p>
+                  <RichBodyEditor key={`${m.id}-start`} value={m.start ?? ""} onChange={(start) => set({ start: start.trim() || m.start !== undefined ? start : undefined })} placeholder="Leave it blank, or write how it starts: headings, prompts, a table to fill in…" label="The page students start from" />
                 </div>
               )}
               {kind === "choice" && (
@@ -681,7 +679,7 @@ export function CardEditor({
           <section aria-label="Who gets this card and who sees the work" className="rounded-xl border border-line bg-white p-4 sm:p-5">
             {/* Across: one row on a grid (steps shrink rather than wrap), the open settings on the row below. */}
             <div className="flex flex-col items-stretch md:grid md:items-center"
-              style={{ gridTemplateColumns: [...(comesFrom.length ? ["minmax(0,auto)", "minmax(0.75rem,1fr)"] : []), "minmax(0,auto)", "minmax(0.75rem,1fr)", "minmax(0,auto)", ...(workCard ? ["minmax(0.75rem,1fr)", "minmax(0,auto)"] : []), ...(workCard || hasNext ? ["1.75rem", hasNext ? "minmax(17rem,22rem)" : "9.5rem"] : ["1fr"])].join(" ") }}>
+              style={{ gridTemplateColumns: [...(comesFrom.length ? ["minmax(0,auto)", "minmax(0.75rem,1fr)"] : []), "minmax(0,auto)", "minmax(0.75rem,1fr)", "minmax(0,auto)", ...(workCard ? ["minmax(0.75rem,1fr)", "minmax(0,auto)"] : []), ...(workCard || hasNext ? ["1.75rem", hasNext ? "minmax(17rem,22rem)" : "11.5rem"] : ["1fr"])].join(" ") }}>
               {/* Where it comes from: the answers (or scores) on other cards that deal it. Press one to go there. */}
               {comesFrom.length > 0 && <>
                 <div style={{ order: -4 }} className="grid grid-cols-3 gap-x-1.5 gap-y-3.5 md:flex md:w-[6.5rem] md:flex-col">
@@ -693,12 +691,12 @@ export function CardEditor({
                 </div>
                 <FlowArrow order={-2} />
               </>}
-              <FlowStep order={0} label="Students" value={whoSummary} warn={whoWarn} icon={dealtBy.length ? "split" : a.kind === "student" ? "user" : "users"} open={flowOpen === "who"} onClick={() => toggleFlow("who")} />
+              <FlowStep order={0} label={page ? "Who writes" : family === "content" ? "Who gets it" : kind === "choice" ? "Who answers" : "Students"} value={page ? `${whoSummary} · ${WRITERS.find(([v]) => v === writes)![1].toLowerCase()}` : whoSummary} warn={whoWarn} icon={dealtBy.length ? "split" : a.kind === "student" ? "user" : "users"} open={flowOpen === "who"} onClick={() => toggleFlow("who")} />
               <FlowArrow order={2} />
               <FlowStep order={4} label={meeting ? "Meeting" : "Due"} value={`${m.optional ? "Optional" : "Required"} · ${m.due ? `${shortDay(m.due)}${m.dueTime ? ` · ${m.dueTime}` : ""}` : meeting ? "no date yet" : "no due date"}`} card open={flowOpen === "when"} onClick={() => toggleFlow("when")} />
               {workCard && <>
                 <FlowArrow order={6} />
-                <FlowStep order={8} label="Hand in" value="their work" icon="submit" />
+                <FlowStep order={8} label={openPage(m) ? "Post" : "Hand in"} value={writes === "group" ? "their group’s page" : page ? "their page" : "their work"} icon="submit" />
               </>}
               {/* After it, two exits: who sees what's handed in (cards students hand in), and what each answer or score
                   deals next. Across: stacked on the right of a fork; down: one after the other. */}
@@ -708,8 +706,8 @@ export function CardEditor({
                 </span>
                 <div style={{ order: 12 }} className="grid min-w-0 gap-2">
                   {workCard && (
-                    <div className="rounded-xl border border-line bg-[#fafaf9] p-2" aria-label="Who sees it" role="group">
-                      <div className="mb-1.5 px-1 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-3">Who sees it</div>
+                    <div className="rounded-xl border border-line bg-[#fafaf9] p-2" aria-label="Who gives feedback" role="group">
+                      <div className="mb-1.5 px-1 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-3">Who gives feedback</div>
                 <div style={{ order: 12 }} className="grid grid-cols-3 gap-2 md:grid-cols-1 md:gap-1.5">
                   {/* The course's teachers: just you on a course of your own (nothing to pick); with co-teachers, all of them
                       unless you pick some. */}
@@ -727,11 +725,11 @@ export function CardEditor({
                     <button onClick={() => toggleFlow("peers")} aria-expanded={flowOpen === "peers"}
                       className={`press flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left ${flowOpen === "peers" ? "border-ink shadow-[0_0_0_3px_rgba(27,27,26,0.08)]" : m.peers ? "border-line hover:border-line-strong" : "border-dashed border-line-strong bg-white/60 hover:border-ink-3"}`}>
                       <span className="text-[12.5px] font-medium md:flex-1">Classmates</span>
-                      <span className="text-[11px] text-ink-3">{m.peers === "comment" ? `comment${m.peerReplies ? ` ×${m.peerReplies}` : ""}` : m.peers === "see" ? "see" : "off"}</span>
+                      <span className="text-[11px] text-ink-3">{m.peers === "comment" ? m.peerReplies ? `to ${m.peerReplies}` : "on" : m.peers === "see" ? "see" : "off"}</span>
                     </button>
                   ) : (
                     <div className="flex flex-col items-center gap-1 rounded-xl border border-line bg-white px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left">
-                      <span className="text-[12.5px] font-medium md:flex-1">Classmates</span><span className="text-[11px] text-ink-3">{kind === "discussion" ? "reply" : "share it"}</span>
+                      <span className="text-[12.5px] font-medium md:flex-1">Classmates</span><span className="text-[11px] text-ink-3">{kind === "discussion" ? "reply" : "write it too"}</span>
                     </div>
                   )}
                   {/* AI feedback: a switch once an AI is connected; until then, a button to connect one in Settings. */}
@@ -781,9 +779,9 @@ export function CardEditor({
                 onTransitionEnd={(e) => { if (e.target === e.currentTarget && !flowOpen) setFlowShown(null); }}>
                 <div className={flowOpen && flowSettled ? "min-h-0" : "min-h-0 overflow-hidden"} onTransitionEnd={(e) => e.stopPropagation()}>
                   {flowShown && (
-                    <div className="rounded-xl border border-line bg-[#fafaf9] px-3.5 py-3 text-[13px]" role="group" aria-label={flowShown === "next" ? "Next card" : flowShown === "from" ? "Comes from" : flowShown === "who" ? "Who gets this card" : flowShown === "when" ? "When" : flowShown === "teachers" ? "Teachers" : "Classmates"}>
+                    <div className="rounded-xl border border-line bg-[#fafaf9] px-3.5 py-3 text-[13px]" role="group" aria-label={flowShown === "next" ? "Next card" : flowShown === "from" ? "Comes from" : flowShown === "who" ? (page ? "Who writes" : "Who gets this card") : flowShown === "when" ? "When" : flowShown === "teachers" ? "Teachers" : "Classmates"}>
                       <div className="mb-2 flex items-center gap-2">
-                        <span className="flex-1 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{flowShown === "next" ? "What’s next" : flowShown === "from" ? "Comes from" : flowShown === "who" ? "Who gets this card" : flowShown === "when" ? (meeting ? "Required, and the meeting’s date" : "Required, and the due date") : flowShown === "teachers" ? "Teachers who give feedback" : "Classmates and the work"}</span>
+                        <span className="flex-1 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{flowShown === "next" ? "What’s next" : flowShown === "from" ? "Comes from" : flowShown === "who" ? (page ? "Who writes" : "Who gets this card") : flowShown === "when" ? (meeting ? "Required, and the meeting’s date" : "Required, and the due date") : flowShown === "teachers" ? "Teachers who give feedback" : "Classmates’ feedback"}</span>
                         {!(flowShown === "who" && (whoWarn || a.kind === "branch")) && <button onClick={() => toggleFlow(flowShown)} aria-label="Close" className="press flex h-6 w-6 items-center justify-center rounded-md text-ink-3 hover:bg-lane hover:text-ink"><Icon name="x" size={12} /></button>}
                       </div>
                       {flowShown === "next" && (() => {
@@ -823,8 +821,8 @@ export function CardEditor({
                   <>Students get it from {dealtBy.slice(0, 2).map((w, k) => (
                     <span key={k}>{k ? " or " : ""}<button onClick={() => (onGo ? onGo(w.from) : onTree?.())} className="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink">{w.label}</button></span>
                   ))}{dealtBy.length > 2 ? ` and ${dealtBy.length - 2} more` : ""}.</>
-                ) : null}
-                {a.kind === "all" && !dealtBy.length && !sharedOnly(m, everyCard) && (
+                ) : page ? <span className="text-ink">Everyone</span> : null}
+                {a.kind === "all" && !dealtBy.length && !forAll(m, everyCard) && (
                   <button onClick={() => set({ audience: { kind: "student", studentId: "", studentIds: [] } })} className="mt-1 block underline underline-offset-2 hover:text-ink">Only some students or groups…</button>
                 )}
               </span>
@@ -835,7 +833,7 @@ export function CardEditor({
                   <>
                     <p className="mb-1 text-[11.5px] text-ink-3">Groups</p>
                     <div className="mb-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Groups that get this card">
-                      {pickableGroups.map((g) => {
+                      {(writes === "group" && pickableGroups.some((g) => g.ref.startsWith(`${m.grouping ?? DEFAULT_GROUPING}~`)) ? pickableGroups.filter((g) => g.ref.startsWith(`${m.grouping ?? DEFAULT_GROUPING}~`) || chosenGroups.includes(g.ref)) : pickableGroups).map((g) => {
                         const on = chosenGroups.includes(g.ref);
                         return (
                           <button key={g.ref} onClick={() => pickSome(chosen, on ? chosenGroups.filter((x) => x !== g.ref) : [...chosenGroups, g.ref])} aria-pressed={on} title={`${g.of}: ${g.n} student${g.n === 1 ? "" : "s"}`}
@@ -861,6 +859,23 @@ export function CardEditor({
                   {!students.length && <span className="text-[12.5px] text-ink-3">No students yet.</span>}
                 </div>
                 <button onClick={() => set({ audience: { kind: "all" } })} className="mt-2 text-[12.5px] text-ink-2 underline underline-offset-2 hover:text-ink">Give it to everyone</button>
+              </div>
+            )}
+            {page && (
+              // How they write it: one page each, one per group, or one for everyone who has the card.
+              <div className="mt-3 border-t border-line pt-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span role="radiogroup" aria-label="How they write it" className="inline-flex rounded-lg bg-lane p-0.5">
+                    {WRITERS.map(([v, label]) => (
+                      <button key={v} role="radio" aria-checked={writes === v} disabled={writes !== v && (begunHere || (v !== "each" && dealtBy.length > 0))} onClick={() => set({ writers: v === "each" ? undefined : v, ...(v === "group" ? { grouping: m.grouping ?? someGroups } : {}) })}
+                        className={`press h-7 rounded-md px-3 text-[12.5px] disabled:opacity-40 ${writes === v ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>{label}</button>
+                    ))}
+                  </span>
+                  <span className="min-w-0 flex-1 text-[11.5px] leading-snug text-ink-3">{begunHere ? "Students have started, so this stays." : dealtBy.length ? "Students get this card one by one, so each writes their own." : writes === "each" ? "A page each." : writes === "group" ? "One page per group, written live." : "One page, written live by everyone who has the card."}</span>
+                </div>
+                {writes === "group" && course && <div className="mt-2.5"><GroupingPicker course={course} value={m.grouping} onPick={(id) => set({ grouping: id })} onChanged={() => onCourseChanged?.()} /></div>}
+                {writes === "group" && groupless.length > 0 && <p className="mt-1.5 text-[11.5px] text-warn">{groupless.map((s) => s.name).slice(0, 3).join(", ")}{groupless.length > 3 ? ` and ${groupless.length - 3} more` : ""} {groupless.length === 1 ? "isn’t in a group and writes" : "aren’t in a group and write"} alone.</p>}
+                {writes === "group" && partly.length > 0 && <p className="mt-1.5 text-[11.5px] text-warn">Only part of {partly.map((g) => g.name).join(" and ")} {partly.length === 1 ? "has" : "have"} this card.</p>}
               </div>
             )}
 </div>}
@@ -918,27 +933,39 @@ export function CardEditor({
                           <p className="mt-2 text-[11.5px] text-ink-3">{reviewers.length ? `Only ${reviewers.map(mine).join(" and ")} get${reviewers.length === 1 && mine(reviewers[0]) !== "You" ? "s" : ""} the red dot and the Handed in notes for this card. Any teacher can still answer.` : "Every teacher of the course gets the red dot and the Handed in notes for this card."}</p>
                         </div>
                       )}
-                      {flowShown === "peers" && peerOn && <div>                <div>
-                  <span className="flex items-center gap-1.5 text-ink-2">Classmates <Info text="Once a student has handed in their own, they see what classmates handed in on this card, and can comment on it if you allow it. You can delete any comment." /></span>
-                  <div role="radiogroup" aria-label="Classmates" className="mt-2 grid gap-1.5 sm:grid-cols-3">
-                    {([[undefined, "Off", "Only you"], ["see", "See their work", "after handing in"], ["comment", "See and comment", "after handing in"]] as const).map(([v, label, hint]) => (
-                      <button key={label} role="radio" aria-checked={m.peers === v} onClick={() => set({ peers: v, peerReplies: v === "comment" ? m.peerReplies : undefined })}
-                        className={`press rounded-lg border px-2.5 py-2 text-left ${m.peers === v ? "border-ink bg-ink/[0.03]" : "border-line hover:border-line-strong"}`}>
-                        <span className="block text-[12.5px] font-medium text-ink">{label}</span>
-                        <span className="block text-[11.5px] text-ink-3">{hint}</span>
-                      </button>
-                    ))}
-                  </div>
-                  {m.peers === "comment" && (
-                    <label className="mt-2.5 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-2">
-                      Each student comments on
-                      <input type="number" min={0} max={10} value={m.peerReplies ?? 0} aria-label="Classmates each student comments on"
-                        onChange={(e) => set({ peerReplies: Math.max(0, Math.min(10, Number(e.target.value) || 0)) || undefined })} className="field h-7 w-14 py-0 text-center text-[12.5px]" />
-                      classmate{(m.peerReplies ?? 0) === 1 ? "" : "s"} before the card counts as done{!m.peerReplies ? " (0: no need)" : ""}.
-                    </label>
-                  )}
-                </div>
-</div>}
+                      {flowShown === "peers" && peerOn && (
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span role="radiogroup" aria-label="Who gives feedback" className="inline-flex rounded-lg bg-lane p-0.5">
+                              {([[undefined, "Teachers"], ...(m.peers === "see" ? [["see", "Classmates only look"] as const] : []), ["comment", "Teachers and classmates"]] as const).map(([v, label]) => (
+                                <button key={label} role="radio" aria-checked={m.peers === v} onClick={() => set({ peers: v, peersNow: v === "comment" && m.peers !== "comment" ? true : v ? m.peersNow : undefined, peerReplies: v === "comment" ? (m.peers === "comment" ? m.peerReplies : 1) : undefined })}
+                                  className={`press h-7 rounded-md px-3 text-[12.5px] ${m.peers === v ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>{label}</button>
+                              ))}
+                            </span>
+                          </div>
+                          {m.peers === "comment" && (
+                            <div className="mt-2.5 grid gap-2.5 text-[12.5px] text-ink-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                They see each other’s pages
+                                <Seg value={m.peersNow ? "now" : "after"} options={[["now", "Right away"], ["after", "After they hand in"]]} onPick={(v) => set({ peersNow: v === "now" || undefined })} />
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                Each gives feedback to
+                                <Seg value={String(m.peerReplies ?? 0)} options={[["0", "Anyone"], ["1", "1"], ["2", "2"], ["3", "3"], ...((m.peerReplies ?? 0) > 3 ? [[String(m.peerReplies), String(m.peerReplies)] as [string, string]] : [])]} onPick={(v) => set({ peerReplies: Number(v) || undefined })} />
+                                {!!m.peerReplies && <span className="text-[11.5px] text-ink-3">before the card counts as done</span>}
+                              </div>
+                              {writes === "each" && course && (groupingsOf(course).length > 0 || m.peersIn) && (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  Classmates
+                                  <Seg value={m.peersIn ?? "all"} options={[["all", "Everyone"], ["group", "Their group"]]} onPick={(v) => set({ peersIn: v === "group" ? "group" : undefined, ...(v === "group" ? { grouping: m.grouping ?? someGroups } : {}) })} />
+                                  {m.peersIn === "group" && <GroupingPicker course={course} value={m.grouping} onPick={(id) => set({ grouping: id })} onChanged={() => onCourseChanged?.()} />}
+                                </div>
+                              )}
+                              <label className="flex items-center gap-2"><input type="checkbox" checked={!!m.peerPrompts} onChange={(e) => set({ peerPrompts: e.target.checked || undefined })} className="accent-[#4b56a8]" /> With three prompts: what I noticed, the effect it had, one thing to try next</label>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1081,18 +1108,6 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
       {title && <h3 className="mb-2.5 text-[13px] font-medium">{title}</h3>}
       {children}
     </section>
-  );
-}
-
-/** An explanation kept out of the way: shown when the (i) is pointed at, tapped or focused. */
-function Info({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <span className="relative inline-flex">
-      <button type="button" aria-label={text} onClick={(e) => { e.preventDefault(); setOpen((v) => !v); }} onBlur={() => setOpen(false)}
-        onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)} className="press flex h-4 w-4 items-center justify-center text-ink-3 hover:text-ink"><Icon name="info" size={13} /></button>
-      {open && <span role="tooltip" className="pop absolute left-1/2 top-5 z-10 w-56 -translate-x-1/2 rounded-lg border border-line bg-white px-2.5 py-2 text-[11.5px] font-normal leading-snug text-ink-2 shadow-[0_8px_24px_-10px_rgba(20,20,18,0.3)]">{text}</span>}
-    </span>
   );
 }
 

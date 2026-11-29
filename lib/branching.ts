@@ -18,14 +18,17 @@ export const canBranch = (q: Question) => !q.kind || q.kind === "choice" || q.ki
 /** Card types that can't be dealt to some students only: they assume the whole class or group has them. */
 export const SHARED_ONLY = new Set(["studio", "wall"]);
 /**
- * A card the whole class (or every member of a group) has together, so it can't go to some students only: a
- * discussion, a worksheet written together by a group or the class, or a card group with one of those in it.
+ * A card the whole class (or every member of a group) has together, so an answer can't deal it: a wall of posts, a
+ * Page written together by a group or the class, or a card group with one of those in it.
  */
 export function sharedOnly(m: Module, cards: Module[] = []): boolean {
   if (SHARED_ONLY.has(m.type)) return true;
-  if (kindOf(m) === "worksheet" && (m.writers === "group" || m.writers === "class")) return true;
+  if (kindOf(m) === "answer" && (m.writers === "group" || m.writers === "class")) return true;
   return m.type === "group" && (m.members ?? []).some((id) => { const c = cards.find((x) => x.id === id); return !!c && c.type !== "group" && sharedOnly(c); });
 }
+
+/** A card (or a card group with one in it) that everyone has: a wall of posts. The rest can go to some students only. */
+export const forAll = (m: Module, cards: Module[] = []): boolean => SHARED_ONLY.has(m.type) || (m.type === "group" && (m.members ?? []).some((id) => { const c = cards.find((x) => x.id === id); return !!c && forAll(c, cards); }));
 
 /** progress.dealt key that holds a card group's score, in percent (of its current try; earlier tries are in progress.tries). */
 export const SCORE = "#score";

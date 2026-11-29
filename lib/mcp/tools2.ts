@@ -128,9 +128,9 @@ async function doCard(ctx: Ctx, c: Course, sid: string, shown: Module, how: { pi
     op: "setProgress", moduleId: m.id, status: "done",
     ...(m.checklist?.length ? { checks: m.checklist.map((_, i) => i) } : {}),
     ...(m.playlist?.length ? { watched: m.playlist.map((v) => v.id) } : {}),
-    ...(m.prompts?.length ? { responses: m.prompts.map(() => text) } : k === "answer" || k === "worksheet" ? { output: text } : {}),
+    ...(m.prompts?.length ? { responses: m.prompts.map(() => text) } : k === "answer" ? { output: text } : {}),
   });
-  return k === "answer" || k === "worksheet" ? "handed in" : "done";
+  return k === "answer" ? "handed in" : "done";
 }
 
 // ——— A check of the whole course ———

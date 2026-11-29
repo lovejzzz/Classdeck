@@ -153,3 +153,10 @@ export function rotateRoles<G extends { studentIds: string[]; roles?: Record<str
   g.studentIds.forEach((id, i) => { const r = g.roles![g.studentIds[(i - 1 + g.studentIds.length) % g.studentIds.length]]; if (r) roles[id] = r; });
   return { ...g, roles };
 }
+
+/** A short code of a text, to tell whether a page has changed since feedback was given on it. */
+export function version(text: string): string {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}

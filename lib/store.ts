@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import path from "path";
 import { publish } from "./bus";
 import { foldWeeks } from "./cardmodel";
-import { kindWeeks, awaitingFeedback, reviewableCard } from "./kinds";
+import { kindWeeks, waitsOn } from "./kinds";
 import { quizWeeks } from "./quizgroups";
 import { nameGroups } from "./shared";
 import { todayLessonId } from "./dates";
@@ -391,9 +391,9 @@ function glance(c: Course, prog: ProgressMap) {
   const lessons = c.weeks.flatMap((w) => w.lessons);
   const todayId = todayLessonId(c);
   const today = lessons.find((l) => l.id === todayId) ?? lessons[0];
-  const reviewable = new Set(lessons.flatMap((l) => l.modules).filter((m) => reviewableCard(m)).map((m) => m.id));
+  const byId = new Map(lessons.flatMap((l) => l.modules).map((m) => [m.id, m]));
   let toReview = 0;
-  for (const st of c.students) for (const [mid, p] of Object.entries(prog[st.id] ?? {})) if (reviewable.has(mid) && awaitingFeedback(p)) toReview++;
+  for (const st of c.students) for (const [mid, p] of Object.entries(prog[st.id] ?? {})) if (byId.has(mid) && waitsOn(byId.get(mid)!, p)) toReview++;
   return { today: today?.title ?? null, toReview, waiting: c.waiting?.length ?? 0 };
 }
 

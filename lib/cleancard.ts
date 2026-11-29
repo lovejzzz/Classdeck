@@ -62,6 +62,11 @@ export function cleanCard(raw: Module): Module {
   if (!m.reviewers?.length) m.reviewers = undefined;
   m.peers = m.peers === "see" || m.peers === "comment" ? m.peers : undefined;
   m.peerReplies = m.peers === "comment" && Number(m.peerReplies) > 0 ? Math.min(10, Math.round(Number(m.peerReplies))) : undefined;
+  m.peersNow = (m.peers === "comment" && m.peersNow === true) || undefined;
+  m.peersIn = m.peers && m.peersIn === "group" ? "group" : undefined;
+  m.peerPrompts = (m.peers === "comment" && m.peerPrompts === true) || undefined;
+  if (m.writers !== "group" && m.writers !== "class") m.writers = undefined;
+  if (m.start !== undefined) m.start = typeof m.start === "string" ? m.start.slice(0, 12000) : undefined;
   m.optional = m.optional === true || undefined;
   if (m.suit !== undefined && !["learn", "do", "share"].includes(m.suit)) m.suit = undefined;
   return m;

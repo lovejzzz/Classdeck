@@ -9,7 +9,7 @@ import { useShortcuts } from "@/lib/shortcuts";
 import { asked, dueOf, optionOrder } from "@/lib/grading";
 import { toast } from "@/lib/toast";
 import { TYPE_META, suitOfCard } from "@/lib/ui";
-import { isNote, faceMeta, familyOf, isPoll, kindOf, sharedDoc, writesOwn } from "@/lib/kinds";
+import { isNote, faceMeta, familyOf, isPoll, kindOf, openPage, sharedDoc, writesOwn } from "@/lib/kinds";
 import { docKey, groupingOf, roleOn } from "@/lib/shared";
 import { SharedDoc } from "../SharedDoc";
 import { RichBodyEditor } from "../teacher/RichBodyEditor";
@@ -28,7 +28,7 @@ import { Checklist, HighlightableText, Playlist, Prompts, promptsToText, ReviewN
 import { RichText } from "../RichText";
 import { isRich, plainText } from "@/lib/markdown";
 import { WorkComposer } from "./WorkComposer";
-import { NotesOnMine, PeerWork } from "./PeerWork";
+import { FeedThread, PageView, PeerWork } from "./PeerWork";
 
 const WORK_TYPES = new Set(["explore", "practice", "submit", "reflect", "selfcheck"]);
 
@@ -61,14 +61,18 @@ export interface DetailProps {
 export function CardDetail(p: DetailProps) {
   const { module: m } = p;
   const meta = TYPE_META[m.type];
-  // A Text card each student writes in: their own copy, starting from the teacher's text.
+  // A Page with words to start from: their own, written as formatted text.
   const personal = writesOwn(m);
-  // A Text card a group (or the class) writes in together: one shared copy, live.
+  // A Page a group (or the class) writes together, live.
   const shared = sharedDoc(m);
+  // A discussion: classmates' pages show from the start, and yours is posted among them.
+  const open = openPage(m) && !shared;
+  const start = m.start ?? "";
+  const [rewriting, setRewriting] = useState(false);
   const sharedKey = shared ? docKey(p.course, m, p.studentId) : null;
   // A group copy whose groups come from a sign-up poll: that poll (to pick a group on, before writing).
   const pollFor = m.grouping?.startsWith("gs-") ? p.course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).find((x) => `gs-${x.id}` === m.grouping && x.signup) : undefined;
-  const [output, setOutput] = useState(p.progress?.output ?? (personal ? m.body : ""));
+  const [output, setOutput] = useState(p.progress?.output ?? (personal ? start : ""));
   const prompts = m.prompts?.filter((x) => x.trim()) ?? [];
   const [responses, setResponses] = useState<string[]>(p.progress?.responses ?? []);
   const checklist = m.checklist?.filter((x) => x.trim()) ?? [];
@@ -76,7 +80,7 @@ export function CardDetail(p: DetailProps) {
   const [highlights, setHighlights] = useState(p.progress?.highlights ?? []);
   const [watched, setWatched] = useState<string[]>(p.progress?.watched ?? []);
   // The writing last sent to the server (null after a failed save), and whether "Done" is waiting on the server.
-  const [savedText, setSavedText] = useState<string | null>(p.progress?.output ?? (personal ? m.body : ""));
+  const [savedText, setSavedText] = useState<string | null>(p.progress?.output ?? (personal ? start : ""));
   // Saves of this card's writing still on their way to the server.
   const [inFlight, setInFlight] = useState(0);
   // Bumped when a save fails, so unsaved writing is tried again a little later without more typing.
@@ -89,18 +93,19 @@ export function CardDetail(p: DetailProps) {
   const kind = kindOf(m);
   // Only a Q&A card has a box to write in. A Content card is to take in (it gets a plain Done button), and a Choice
   // card is done once it's answered.
-  const hasOutput = (!!meta.outputLabel && kind === "answer") || personal;
+  const hasOutput = (!!meta.outputLabel && kind === "answer" && !shared) || personal;
   // Python in the answer (found, not marked): the box turns into a code box and gets a Run button.
   const code = hasOutput && !personal ? pythonIn(output) : "";
   const doneOnly = familyOf(kind) === "content" && !personal && !shared;
   // A vote or a multiple-choice answer is the whole response: no recording or file box under it.
-  const showWork = WORK_TYPES.has(m.type) && !m.choice && kind !== "choice";
+  const showWork = WORK_TYPES.has(m.type) && !m.choice && kind !== "choice" && !shared;
   const skills = (m.skills ?? []).map((id) => p.course.skills?.find((s) => s.id === id)?.name).filter(Boolean);
   const starred = !!p.progress?.starred;
   // When this card is one of several paths, the others, side by side.
   const paths = m.choice ? p.lesson.modules.filter((x) => x.choice?.slot === m.choice!.slot) : [];
   // Handed in: done, or waiting only on comments to classmates (the card then isn't done for the student yet).
   const handed = p.progress?.status === "done" || !!p.progress?.handedIn;
+  const posted = open && handed && !rewriting;
   useShortcuts([{ keys: "mod+enter", label: "Mark done", run: () => save("done"), enabled: hasOutput && !m.choice && !handed }]);
 
   async function star() {
@@ -126,7 +131,8 @@ export function CardDetail(p: DetailProps) {
   // Cards that ask for work can't be marked done empty. Reading cards (optional thoughts) can.
   const needsAnswer = ["explore", "practice", "submit", "reflect"].includes(m.type) && !m.questions?.length;
   const [nudge, setNudge] = useState(0);
-  const written = prompts.length ? responses.some((r) => r?.trim()) : !!output.trim();
+  const untouched = personal && output.trim() === start.trim();
+  const written = untouched ? false : prompts.length ? responses.some((r) => r?.trim()) : !!output.trim();
   const shake = (el: Element | null) =>
     el?.animate([{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(5px)" }, { transform: "translateX(-3px)" }, { transform: "translateX(0)" }], { duration: 380, easing: "ease-out" });
 
@@ -144,7 +150,7 @@ export function CardDetail(p: DetailProps) {
     if (r.ok === false) return toast(r.error ?? "Couldn’t hand it in", { icon: "x", tone: "plain" });
     p.optimistic({ status: "done" });
     await p.onChanged();
-    p.onClose(true);
+    if (!m.peers) p.onClose(true);
     toast(m.writers === "group" && (r.handedIn ?? 1) > 1 ? `Handed in “${m.title}” for your group` : m.writers === "class" ? `Done: “${m.title}”` : `Handed in “${m.title}”`);
   }
 
@@ -165,7 +171,7 @@ export function CardDetail(p: DetailProps) {
     }
     if (status === "done" && needsAnswer && !written && !(p.progress?.work?.length)) {
       setNudge((n) => n + 1);
-      toast("Write your answer or add a take before marking this done", { icon: "practice", tone: "plain" });
+      toast(personal && output.trim() ? "Write something on the page first" : "Write your answer or add a take before marking this done", { icon: "practice", tone: "plain" });
       const el = document.getElementById(prompts.length ? `prompt-${Math.max(0, responses.findIndex((r) => !r?.trim()))}` : "output");
       el?.focus();
       shake(el);
@@ -193,8 +199,9 @@ export function CardDetail(p: DetailProps) {
         if (r.error && !/signed out|reach the server|server had a problem/i.test(r.error)) toast(r.error, { icon: "x", tone: "plain" });
         return;
       }
-      p.onClose(true);
-      toast(m.type === "submit" || personal ? `Handed in “${m.title}”` : `Finished “${m.title}”`);
+      // Classmates' pages come next: the card stays open on them.
+      if (m.peers) setRewriting(false); else p.onClose(true);
+      toast(open ? `Posted “${m.title}”` : m.type === "submit" || personal ? `Handed in “${m.title}”` : `Finished “${m.title}”`);
     });
   }
 
@@ -216,7 +223,7 @@ export function CardDetail(p: DetailProps) {
     setSavedText(serverText);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverText]);
-  const dirty = hasOutput && !m.choice && draftText !== (savedText ?? p.progress?.output ?? (personal ? m.body : ""));
+  const dirty = hasOutput && !m.choice && draftText !== (savedText ?? p.progress?.output ?? (personal ? start : ""));
   useEffect(() => {
     if (!dirty) return;
     const t = setTimeout(() => save(), retry ? 12000 : 1500);
@@ -307,7 +314,7 @@ export function CardDetail(p: DetailProps) {
           <div key={a.id} className="mt-5"><MediaView a={a} /></div>
         ))}
 
-        {m.body && !m.choice && !personal && !shared && (
+        {m.body && !m.choice && (
           <>
             <div className="mt-5"><ReadAloud text={`${m.title}. ${plainMath(plainText(m.body))}`} big={p.big} /></div>
             {/* data-prompt: words selected here can be quoted in a discussion post or reply. */}
@@ -377,8 +384,8 @@ export function CardDetail(p: DetailProps) {
         {shared && sharedKey && !m.choice && !(sharedKey.includes(":g:solo-") && pollFor) && (
           <div className="mt-6">
             {m.writers === "group" && <GroupLine course={p.course} m={m} me={p.studentId} />}
-            <div className="eyebrow mb-1.5">{m.writers === "class" ? "The class’s copy · everyone writes in it" : "Your group’s copy · you write in it together"}</div>
-            <SharedDoc courseId={p.courseId} docKey={sharedKey} template={m.body} name={p.course.students.find((x) => x.id === p.studentId)?.name ?? "A student"} />
+            <div className="eyebrow mb-1.5">{m.writers === "class" ? "The class’s page · everyone writes on it" : "Your group’s page · you write on it together"}</div>
+            <SharedDoc courseId={p.courseId} docKey={sharedKey} template={start} name={p.course.students.find((x) => x.id === p.studentId)?.name ?? "A student"} />
             <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />
           </div>
         )}
@@ -391,22 +398,33 @@ export function CardDetail(p: DetailProps) {
           </details>
         ))}
 
-        {personal && !m.choice && (
+        {/* In a discussion, what you posted reads like everyone else's, until you change it. */}
+        {posted && (
+          <section className="mt-7 rounded-xl border border-ink/25 px-4 py-3" aria-label="Your post">
+            <div className="flex items-center gap-2"><span className="flex-1 text-[13.5px] font-medium">You</span>
+              <button onClick={() => setRewriting(true)} className="btn btn-quiet press h-8 px-2.5 text-[12.5px]"><Icon name="pencil" size={12} /> Edit</button></div>
+            <PageView output={output} work={p.progress?.work} rich={personal} />
+            {m.peers === "comment" && <FeedThread courseId={p.courseId} m={m} to={p.studentId} name="your" notes={p.progress?.peerNotes ?? []} me={p.studentId} canStart={false} onChanged={p.onChanged} />}
+            <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />
+          </section>
+        )}
+
+        {personal && !m.choice && !posted && (
           <div className="mt-6">
-            <div className="eyebrow mb-1.5">Your copy · it saves as you go</div>
-            <RichBodyEditor value={output} onChange={setOutput} placeholder="Write here." label={`Your copy of ${m.title}`} />
+            <div className="eyebrow mb-1.5">Your page · it saves as you go</div>
+            <RichBodyEditor value={output} onChange={setOutput} placeholder="Write here." label={`Your page: ${m.title}`} />
             <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />
           </div>
         )}
 
-        {hasOutput && !m.choice && !personal && (
+        {hasOutput && !m.choice && !personal && !posted && (
           <div className="mt-7">
             {prompts.length ? (
               <Prompts prompts={prompts} responses={responses} big={p.big} highlight={!!nudge}
                 onChange={(i, v) => setResponses((r) => { const n = [...r]; n[i] = v; return n; })} onBlur={() => save()} />
             ) : (
               <>
-                <label className="eyebrow mb-1.5 block" htmlFor="output">{meta.outputLabel}</label>
+                <label className="eyebrow mb-1.5 block" htmlFor="output">{open ? "Your page" : meta.outputLabel}</label>
                 <textarea
                   id="output"
                   value={output}
@@ -420,7 +438,7 @@ export function CardDetail(p: DetailProps) {
                     setOutput(output.slice(0, a) + "    " + output.slice(b));
                     requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = a + 4; });
                   }}
-                  rows={p.big ? 4 : code ? 8 : 5}
+                  rows={p.big ? 4 : code ? 8 : open ? 3 : 5}
                   placeholder="Write here. It saves as you go."
                   spellCheck={!code}
                   className={`field resize-y leading-relaxed ${code ? "font-mono text-[13px]" : ""} ${nudge && !output.trim() ? "border-warn/60" : ""} ${p.big ? "text-[16px]" : ""}`}
@@ -433,7 +451,7 @@ export function CardDetail(p: DetailProps) {
           </div>
         )}
 
-        {showWork && (
+        {showWork && !posted && (
           <div className="mt-5">
             <div className="eyebrow mb-2">
               {(p.progress?.work?.length ?? 0) > 0 ? "Your files" : "Add a recording, file, or link"}
@@ -444,16 +462,22 @@ export function CardDetail(p: DetailProps) {
         )}
 
         {/* Classmates and this work: their comments on yours, and (once yours is in) what they handed in. */}
-        <NotesOnMine notes={p.progress?.peerNotes ?? []} />
-        {m.peers && handed && p.peerWork && <PeerWork courseId={p.courseId} studentId={p.studentId} m={m} peers={p.peerWork} left={p.progress?.peerLeft} onChanged={p.onChanged} />}
+        {!posted && m.peers === "comment" && !!p.progress?.peerNotes?.length && (
+          <section className="mt-6" aria-label="Feedback on your page">
+            <h3 className="text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{shared ? "Feedback on your group’s page" : "Feedback on your page"}</h3>
+            <FeedThread courseId={p.courseId} m={m} to={p.studentId} name="your" notes={p.progress.peerNotes} me={p.studentId} canStart={false} onChanged={p.onChanged} />
+          </section>
+        )}
+        {m.peers && p.peerWork && <PeerWork courseId={p.courseId} studentId={p.studentId} m={m} peers={p.peerWork} left={p.progress?.peerLeft} onChanged={p.onChanged} />}
 
         {(hasOutput || doneOnly || shared) && !m.choice && !(sharedKey?.includes(":g:solo-") && pollFor) && (
           // Stays in view at the bottom of the card while you scroll through long content.
           <div className="sticky -bottom-3 z-10 -mx-6 -mb-6 mt-7 flex flex-wrap items-center gap-3 rounded-b-[inherit] border-t border-line bg-white/95 px-6 pb-6 pt-3 backdrop-blur sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-11">
             {/* Once it's in, there's nothing to press: what they change still saves as they type. */}
+            {open && handed && rewriting && <button onClick={() => { if (dirty) save(); setRewriting(false); }} className="btn btn-dark press h-9 px-4"><Icon name="check" size={14} /> Done editing</button>}
             {!(handed && !doneOnly) && (
               <button onClick={() => (shared ? void handInShared() : save("done"))} disabled={finishing} className={`btn btn-dark press ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>
-                <Icon name="check" size={14} /> {doneOnly ? (handed ? "Done" : meta.doneLabel) : review?.verdict === "revise" ? "Hand in revision" : personal || (shared && m.writers === "group") ? "Hand in" : shared ? "Done" : meta.doneLabel}
+                <Icon name="check" size={14} /> {doneOnly ? (handed ? "Done" : meta.doneLabel) : review?.verdict === "revise" ? "Hand in revision" : open ? "Post" : personal || (shared && m.writers === "group") ? "Hand in" : shared ? "Done" : meta.doneLabel}
               </button>
             )}
             {!handed && (
@@ -468,9 +492,9 @@ export function CardDetail(p: DetailProps) {
             {handed ? (
               doneOnly ? null : (
                 <span className="flex items-center gap-1.5 text-[13px] text-ink-2" aria-live="polite">
-                  <StatusIcon status="done" size={14} /> {m.type === "submit" || personal || (shared && m.writers === "group") ? "Handed in" : "Done"}
+                  <StatusIcon status="done" size={14} /> {open ? "Posted" : m.writers === "class" ? "Done" : m.type === "submit" || personal || (shared && m.writers === "group") ? "Handed in" : "Done"}
                   <span className="text-ink-3">· {dirty || inFlight > 0 ? "Saving…" : retry ? "Not saved yet. Trying again…" : shared ? "Changes save as you type" : "Saved"}</span>
-                  {!!p.progress?.peerLeft && <span className="text-[#a0561f]">· comment on {p.progress.peerLeft} more classmate{p.progress.peerLeft === 1 ? "" : "s"} to finish</span>}
+                  {!!p.progress?.peerLeft && <span className="text-[#a0561f]">· give feedback to {p.progress.peerLeft} more to finish</span>}
                 </span>
               )
             ) : doneOnly ? null : (

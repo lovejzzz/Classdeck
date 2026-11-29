@@ -36,7 +36,7 @@ export default function Legal() {
       <ul>
         <li>The name you’re listed under in your class, and the email your teacher invited you with. If your teacher asks, Questhand emails you an invitation with your own link to the class.</li>
         <li>Your work: answers, writing, recordings, files and links you add, ratings, your plan, and feedback you give and receive.</li>
-        <li>The teachers of your class can see your work in it. Classmates see only what a card is made to share: discussions, worksheets written together, and, on cards where the teacher asks classmates for feedback, the work you hand in and their comments on it. Feedback from your teacher is yours alone, unless it’s given to your whole group.</li>
+        <li>The teachers of your class can see your work in it. Classmates see only what a card is made to share: discussions, pages written together, and, on cards where the teacher asks classmates for feedback, the work you hand in and their comments on it. Feedback from your teacher is yours alone, unless it’s given to your whole group.</li>
       </ul>
 
       <h3>Messages</h3>

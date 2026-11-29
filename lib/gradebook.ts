@@ -4,7 +4,7 @@ import { isFinished, isLate } from "./grading";
 import { visibleModules } from "./profile";
 import type { CourseState, Module } from "./types";
 import { averaged, countedOf, groupScore, leavesOf, parentOf, treeView, triesFor } from "./branching";
-import { awaitingFeedback, reviewableCard } from "./kinds";
+import { waitsOn } from "./kinds";
 
 /** Per student over the whole course: cards done, late, card-group scores, reviews given, work waiting, skill levels. */
 export function gradeRows(state: CourseState, now: number) {
@@ -45,7 +45,7 @@ export function gradeRows(state: CourseState, now: number) {
     const scores = scored.filter((x) => !("inside" in x && x.inside)).map((x) => x.right / x.total);
     const quizPct = scores.length ? scores.reduce((t, x) => t + x, 0) / scores.length : undefined;
     const reviews = cards.filter(({ m }) => mine[m.id]?.review).map(({ m, week }) => ({ m, week, r: mine[m.id].review! })).sort((a, b) => b.r.at - a.r.at);
-    const toReview = cards.filter(({ m }) => reviewableCard(m) && awaitingFeedback(mine[m.id]));
+    const toReview = cards.filter(({ m }) => waitsOn(m, mine[m.id]));
     const waiting = toReview.length;
     // Latest teacher level per skill, and the student's latest self-rating.
     // Teacher levels come from reviews and from forms (the teacher's card forms), latest wins.

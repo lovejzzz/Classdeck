@@ -34,7 +34,7 @@ to them (wires, group members, sign-up groups) follows. Common fields:
 
 | field | what it is |
 | --- | --- |
-| `kind` | `content` (students read), `choice` (questions with options), `answer` (open answer: words, drawing, recording, files), `worksheet` (students write in the card's text), `discussion`, `group` (a card group) |
+| `kind` | `content` (students read), `choice` (questions with options), `answer` (a Page students make: words, drawing, recording, files), `group` (a card group). Older files may say `worksheet` (a Page that starts from the card's text) or `discussion` (a wall of posts) |
 | `title`, `body` | The card's name and its text (Markdown) |
 | `attachments` | `[{ "kind": "image" \| "video" \| "audio" \| "file" \| "link", "url": "https://…", "name": "…" }]`. Addresses must be safe (`https://`, or files already on the site) |
 | `minutes` | Suggested time |
@@ -72,7 +72,7 @@ to them (wires, group members, sign-up groups) follows. Common fields:
 
 ## Example
 
-A complete lesson: a reading, a two-question group that deals a review card to anyone under 100%, and an open answer.
+A complete lesson: a reading, a two-question group that deals a review card to anyone under 100%, and a Page.
 
 ```json
 {

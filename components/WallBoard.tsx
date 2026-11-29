@@ -14,7 +14,7 @@ import { RichText } from "./RichText";
 import { MentionPeople, RichBodyEditor } from "./teacher/RichBodyEditor";
 
 type Who = string; // a student id, or "teacher"
-type Draft = Omit<Attachment, "id"> & { id?: string };
+export type Draft = Omit<Attachment, "id"> & { id?: string };
 
 function Heart({ on }: { on: boolean }) {
   return (
@@ -61,7 +61,7 @@ const PARTS = [
   { key: "next", label: "One thing to try next", hint: "One concrete suggestion", required: true },
 ] as const;
 
-function Composer({ placeholder, onSend, compact, topics, onCancel, autoFocusLabel, structured = false }: {
+export function Composer({ placeholder, onSend, compact, topics, onCancel, autoFocusLabel, structured = false }: {
   /** Feedback on a classmate's post, in three parts (the discussion asks for structured feedback). */
   structured?: boolean;
   placeholder: string;
@@ -150,8 +150,11 @@ function Body({ text, work, edited }: { text: string; work?: Attachment[]; edite
   );
 }
 
+/** Opened to write in: the box has the keyboard. */
+export const focusBox = (el: HTMLElement | null) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; setTimeout(() => el.querySelector<HTMLElement>("[contenteditable=true], textarea")?.focus(), 60); } };
+
 /** A reply, with the replies under it (a thread), as deep as it goes. */
-function Reply({ c, all, depth, ctx }: { c: Comment; all: Comment[]; depth: number; ctx: ThreadCtx }) {
+export function Reply({ c, all, depth, ctx }: { c: Comment; all: Comment[]; depth: number; ctx: ThreadCtx }) {
   const [replying, setReplying] = useState(false);
   const under = all.filter((x) => x.replyTo === c.id).sort((a, b) => a.at - b.at);
   const who = c.from === ctx.me ? "You" : ctx.name(c.from);
@@ -167,6 +170,7 @@ function Reply({ c, all, depth, ctx }: { c: Comment; all: Comment[]; depth: numb
             <span className="font-medium text-ink-2">{who}</span>
             {c.from === "teacher" && <span className="chip h-4 text-[10px]">Teacher</span>}
             <span className="mono">{ago(c.at)}</span>
+            {c.stale && <span>· on an earlier version</span>}
             {c.helpful && <span className="chip h-5 gap-1 bg-ok/10 text-[10.5px] text-ok"><Icon name="check" size={10} />Helpful</span>}
           </div>
           <div className="mt-0.5"><Body text={c.text} work={c.work} /></div>
@@ -183,7 +187,7 @@ function Reply({ c, all, depth, ctx }: { c: Comment; all: Comment[]; depth: numb
             )}
           </div>
           {replying && (
-            <div className="mt-1.5">
+            <div className="mt-1.5" ref={focusBox}>
               <Composer compact placeholder={`Reply to ${who === "You" ? "yourself" : who}…`} autoFocusLabel="Write a reply" onCancel={() => setReplying(false)}
                 onSend={async (text, work) => { const ok = await ctx.send(text, work, c.id); if (ok) setReplying(false); return ok; }} />
             </div>
@@ -200,7 +204,7 @@ function Reply({ c, all, depth, ctx }: { c: Comment; all: Comment[]; depth: numb
   );
 }
 
-type ThreadCtx = { me: Who; teacher: boolean; canReply: boolean; name: (id: string) => string; send: (text: string, work: Draft[], replyTo?: string) => Promise<boolean>; remove: (c: Comment) => void;
+export type ThreadCtx = { me: Who; teacher: boolean; canReply: boolean; name: (id: string) => string; send: (text: string, work: Draft[], replyTo?: string) => Promise<boolean>; remove: (c: Comment) => void;
   /** Structured feedback: the post's author can mark a reply to their post helpful. */
   structured: boolean; author?: string; helpful: (c: Comment) => void };
 

@@ -14,7 +14,7 @@ import { PreviewBar } from "@/components/student/PreviewBar";
 import { CourseRoute } from "@/components/student/CourseRoute";
 import { ago } from "@/lib/time";
 import { suitOfCard } from "@/lib/ui";
-import { faceMeta, kindOf, writesOwn } from "@/lib/kinds";
+import { faceMeta, kindOf, sharedDoc, writesOwn } from "@/lib/kinds";
 import { RichText } from "@/components/RichText";
 import { recommend } from "@/lib/coach";
 import type { Module, Progress } from "@/lib/types";
@@ -65,7 +65,7 @@ export default function BoardPage() {
   const hasWork = (m: Module) => {
     const p = mine[m.id];
     return !!p && (!!p.output?.trim() || !!p.work?.length || !!p.review || (!!p.ratings && Object.keys(p.ratings).length > 0)
-      || (kindOf(m) === "worksheet" && p.status === "done") || state.posts.some((x) => x.moduleId === m.id && x.studentId === studentId));
+      || (sharedDoc(m) && p.status === "done") || state.posts.some((x) => x.moduleId === m.id && x.studentId === studentId));
   };
   const done = all.filter((x) => !x.m.optional && mine[x.m.id]?.status === "done").length;
   // Cards that count: an unchosen elective's aren't the student's, and an unpicked set of paths counts once.
@@ -231,7 +231,7 @@ export default function BoardPage() {
                         {p?.output && (
                           // Not a link itself: what they wrote may hold links of its own, which still open.
                           <div onClick={(e) => { if (!(e.target as HTMLElement).closest("a,[data-code]")) router.push(cardLink(m.id)); }} className="-mx-1 mt-1 cursor-pointer rounded-lg px-1 py-1 hover:bg-lane">
-                            {writesOwn(m) ? <RichText text={p.output} className="text-[13.5px] leading-relaxed text-[#353532]" /> : <WorkText text={p.output} className="text-[13.5px] leading-relaxed text-[#353532]" />}
+                            {writesOwn(m) || sharedDoc(m) ? <RichText text={p.output} className="text-[13.5px] leading-relaxed text-[#353532]" /> : <WorkText text={p.output} className="text-[13.5px] leading-relaxed text-[#353532]" />}
                           </div>
                         )}
                         {p?.work?.length ? <div className="mt-3 space-y-2">{p.work.map((a) => <div key={a.id}><div className="mb-1 text-[12px] text-ink-3">{a.name}</div><MediaView a={a} /></div>)}</div> : null}

@@ -1,6 +1,6 @@
 // Card kinds and faces, checked without a server: npx tsx tests/kinds.test.ts
 import { mixedOrder, wallProgress } from "../lib/grading";
-import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, asKind, faceMeta, faceOf, familyOf, isPoll, kindOf, newCard, reviewableCard, unfinished, withKind } from "../lib/kinds";
+import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, asKind, faceMeta, faceOf, familyOf, isPoll, kindOf, newCard, reviewableCard, unfinished, withKind, waitsOn } from "../lib/kinds";
 import type { Attachment, Lesson, Module } from "../lib/types";
 import { studentsOf, visibleModules } from "../lib/profile";
 import { quizzesToGroups } from "../lib/quizgroups";
@@ -53,7 +53,7 @@ check("a new poll card", isPoll(newCard("choice", undefined, true)) && newCard("
 // Two kinds of card: Content and Question. A Question card is answered with choices, an open answer or a discussion.
 check("two kinds of card: Content and Question", FAMILIES.map((f) => f.name).join() === "Content,Question");
 check("a Question card starts with choices", FAMILIES[1].start === "choice" && newCard(FAMILIES[1].start).title === "New Question card");
-check("four ways to answer a Question card", ANSWER_FORMS.map((k) => k.id).join() === "choice,answer,worksheet,discussion" && ANSWER_FORMS.every((k) => familyOf(k.id) === "question"));
+check("two ways to answer a Question card", ANSWER_FORMS.map((k) => k.id).join() === "choice,answer" && ANSWER_FORMS.every((k) => familyOf(k.id) === "question"));
 const swapped = asKind(asKind(card({ title: "Look", body: "words" }), "choice"), "content");
 check("a card swapped to Question and back keeps its words, and has no question left", swapped.title === "Look" && swapped.body === "words" && kindOf(swapped) === "content" && !swapped.questions);
 
@@ -83,14 +83,16 @@ check("no post yet: not done even with replies", !wallProgress(wall.filter((p) =
 
 // Faces follow what's in the card, past the media: who writes in it, tables, files, and what a question asks for.
 check("a PDF: File, named by its type", faceOf(card({ kind: "content", attachments: [{ id: "a", kind: "file", url: "/x/handout.pdf", name: "handout.pdf" }] })) === "file" && faceMeta(card({ kind: "content", attachments: [{ id: "a", kind: "file", url: "/x/handout.pdf", name: "handout.pdf" }] })).name === "PDF");
-check("each student writes: Worksheet", faceOf(card({ kind: "content", writers: "each" })) === "worksheet");
+check("each student writes: Page", faceMeta(card({ kind: "answer", type: "submit" })).name === "Page");
+check("classmates give feedback: Discussion", faceMeta(card({ kind: "answer", type: "submit", peers: "comment" })).name === "Discussion");
 check("a Content card students write in is a Question card: a worksheet", kindOf(card({ kind: "content", writers: "each" })) === "worksheet" && familyOf(kindOf(card({ kind: "content", writers: "group" }))) === "question");
-check("withKind stores it as a worksheet, and keeps who fills it in", (() => { const w = withKind(card({ kind: "content", writers: "group" })); return w.kind === "worksheet" && w.type === "read" && w.writers === "group" && w.suit === "question"; })());
-check("a new worksheet is filled in by each student", (() => { const w = asKind(card({ kind: "content" }), "worksheet"); return w.writers === "each" && w.type === "read" && faceOf(w) === "worksheet"; })());
+check("withKind stores it as a Page, and keeps who writes it", (() => { const w = withKind(card({ kind: "content", writers: "group", body: "Fill in" })); return w.kind === "answer" && w.type === "submit" && w.start === "Fill in" && w.body === "" && w.writers === "group" && w.suit === "question"; })());
+check("a worksheet becomes a Page once: its text is moved, not moved again", (() => { const w = withKind(card({ kind: "worksheet", writers: "each", body: "T" })); const x = withKind({ ...w, body: "Task" }); return w.writers === undefined && w.start === "T" && x === withKind(x) && x.start === "T" && x.body === "Task"; })());
+check("a Page turned into Content keeps the words it started from", asKind(card({ kind: "answer", type: "submit", body: "Task", start: "T" }), "content").body === "Task\n\nT");
+check("an old discussion stays one, wall and all", (() => { const m = card({ kind: "discussion", type: "wall", wall: { posting: "students", comments: true, reactions: "likes", anonymous: true, approval: false } }); const w = withKind(m); return w === m && faceOf(w) === "discussion"; })());
 check("switching a worksheet to Content: students only read it", asKind(card({ kind: "worksheet", writers: "class" }), "content").writers === undefined);
-check("Worksheet is a way students answer", ANSWER_FORMS.some((k) => k.id === "worksheet"));
-check("a group writes together: Group doc", faceOf(card({ kind: "content", writers: "group" })) === "doc" && faceMeta(card({ kind: "content", writers: "group" })).name === "Group doc");
-check("the class writes together: Class doc", faceMeta(card({ kind: "content", writers: "class" })).name === "Class doc");
+check("a group writes together: Group page", faceOf(card({ kind: "content", writers: "group" })) === "doc" && faceMeta(card({ kind: "content", writers: "group" })).name === "Group page");
+check("the class writes together: Class page", faceMeta(card({ kind: "content", writers: "class" })).name === "Class page");
 check("text with a table: Table", faceOf(card({ kind: "content", body: "Hi\n\n| a | b |\n| --- | --- |\n| 1 | 2 |" })) === "table");
 check("a picture beats a table", faceOf(card({ kind: "content", body: "| a |\n| --- |\n| 1 |", attachments: [att("image", "/a.png")] })) === "image");
 const ch = (qs: Module["questions"], extra: Partial<Module> = {}) => card({ kind: "choice", type: "practice", questions: qs, ...extra });
@@ -114,7 +116,8 @@ check("a poll that makes groups: Sign-up", faceOf(ch([{ id: "q", text: "Which?",
 
 // Feedback is for work handed in: an open answer or a worksheet, never a card that's only read.
 check("an open answer can be reviewed", reviewableCard(card({ kind: "answer", type: "submit" })));
-check("a worksheet each student fills in can be reviewed", reviewableCard(card({ kind: "worksheet", writers: "each" })));
+check("a Page each student fills in can be reviewed", reviewableCard(withKind(card({ kind: "worksheet", writers: "each" }))));
+check("a discussion waits for the teacher only when a revision was asked", (() => { const m = card({ kind: "answer", type: "submit", peers: "comment", peersNow: true }); const p = { status: "done", updatedAt: 5, handedAt: 5 }; return !waitsOn(m, p) && waitsOn({ ...m, peersNow: undefined }, p) && waitsOn(m, { ...p, review: { verdict: "revise", at: 4 } }); })());
 check("a Content card can't, not even an older Watch & listen one", !reviewableCard(card({ kind: "content" })) && !reviewableCard(card({ kind: "content", type: "explore" as never })));
 check("a quiz question and a discussion can't", !reviewableCard(card({ kind: "choice", type: "practice", questions: [{ id: "q", text: "A?", options: ["a", "b"], answer: 0 }] })) && !reviewableCard(card({ kind: "discussion", type: "wall" })));
 

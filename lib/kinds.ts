@@ -1,10 +1,14 @@
 // What a card is, as teachers and students see it: two kinds of card (plus card groups, made by merging cards).
 //   Content cards (something to take in): words, a picture, a video or audio link, or a recording. Its face follows its media.
-//   Question cards (something to answer), in one of three forms: choices (a right answer, or a poll with none), an open
-//   answer, or a discussion.
+//   Question cards (something to do): Choices (a right answer, or a poll with none), or a Page students make.
+// A Page is one thing with two permissions, both set on Access: who writes it (each student, each group, or everyone
+// together) and who gives feedback (teachers, or classmates too). An assignment, a discussion and a live document are
+// the same Page with different permissions, so its face follows them.
 // Each kind runs on one of the stored types underneath (read, submit, practice, wall, group), which the rest of
 // the site already knows how to show and grade. Question cards are where card trees branch: each choice of a Choice
 // card (quiz question or poll), and each score range of a card group, can deal a card.
+// Older kinds: a "worksheet" is turned into a Page when it's loaded or saved (its text becomes the page students start
+// from); a "discussion" (a wall of posts) stays as it is, but new ones are Pages.
 import type { Module, ModuleType, OldModuleType, Question } from "./types";
 import { isAsked } from "./grading";
 import { hasTable } from "./markdown";
@@ -19,27 +23,27 @@ export type Family = "content" | "question";
 export type CardKind = "content" | "answer" | "choice" | "worksheet" | "discussion" | "group";
 /** How a card looks: its picture and name. A Content card looks like its media; a Question card like how it's answered. */
 export type Face =
-  | "text" | "table" | "image" | "video" | "link" | "meeting" | "recording" | "file" | "worksheet" | "doc"
+  | "text" | "table" | "image" | "video" | "link" | "meeting" | "recording" | "file" | "doc"
   | "answer" | "choice" | "checkboxes" | "order" | "short" | "quiz" | "poll" | "signup" | "discussion" | "group";
 
 /** The two kinds of card a teacher puts down, and what each starts as. */
 export const FAMILIES: { id: Family; name: string; hint: string; start: CardKind }[] = [
   { id: "content", name: "Content", hint: "Words, a picture, a video, a link or a recording", start: "content" },
-  { id: "question", name: "Question", hint: "Students answer: with choices, in their own words, on a worksheet, or in a discussion", start: "choice" },
+  { id: "question", name: "Question", hint: "Students answer: with choices, or on a page they make", start: "choice" },
 ];
 export const familyMeta = (f: Family) => FAMILIES.find((x) => x.id === f)!;
 
 export const KINDS: { id: CardKind; family: Family; name: string; hint: string; icon: string; done: string }[] = [
   { id: "content", family: "content", name: "Content", hint: "Words, a picture, a video, a link or a recording", icon: "read", done: "Done" },
   { id: "choice", family: "question", name: "Choices", hint: "Pick an answer: a quiz question, or a poll with no right answer", icon: "quiz", done: "Submit" },
-  { id: "answer", family: "question", name: "Open answer", hint: "Students write, record or upload; you give feedback", icon: "message", done: "Hand in" },
+  { id: "answer", family: "question", name: "Page", hint: "Students make something: write, draw, record or add a file", icon: "page", done: "Hand in" },
   { id: "worksheet", family: "question", name: "Worksheet", hint: "Students fill in a copy of your text: each their own, or one per group or for the class", icon: "practice", done: "Hand in" },
   { id: "discussion", family: "question", name: "Discussion", hint: "Everyone posts and replies", icon: "discuss", done: "Done" },
   // Not a kind you pick: made by selecting cards and merging them. Listed so its name and icon are known.
   { id: "group", family: "question", name: "Card group", hint: "Cards that go together", icon: "layers", done: "Done" },
 ];
 /** The forms a card can take (a card group is made from cards, not picked). */
-export const PICKABLE = KINDS.filter((k) => k.id !== "group");
+export const PICKABLE = KINDS.filter((k) => k.id === "content" || k.id === "choice" || k.id === "answer");
 /** How a Question card can be answered. */
 export const ANSWER_FORMS = PICKABLE.filter((k) => k.family === "question");
 export const kindMeta = (k: CardKind) => KINDS.find((x) => x.id === k)!;
@@ -54,9 +58,8 @@ export const FACES: Record<Face, { name: string; icon: string }> = {
   meeting: { name: "Meeting", icon: "calendar" },
   recording: { name: "Recording", icon: "mic" },
   file: { name: "File", icon: "file" },
-  worksheet: { name: "Worksheet", icon: "practice" },
-  doc: { name: "Shared doc", icon: "users" },
-  answer: { name: "Open answer", icon: "message" },
+  doc: { name: "Group page", icon: "users" },
+  answer: { name: "Page", icon: "page" },
   choice: { name: "Multiple choice", icon: "quiz" },
   checkboxes: { name: "Checkboxes", icon: "checkbox" },
   order: { name: "Put in order", icon: "ordered" },
@@ -72,7 +75,7 @@ const firstMedia = (m: Pick<Module, "attachments">) => (m.attachments ?? [])[0];
 const isRecording = (a?: { kind: string; url: string; name?: string }) => !!a && a.kind === "audio";
 const VIDEO_LINK = /^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|vimeo\.com)/;
 
-type KindFields = Pick<Module, "kind" | "type" | "attachments" | "poll" | "questions"> & Partial<Pick<Module, "writers" | "signup" | "body">>;
+type KindFields = Pick<Module, "kind" | "type" | "attachments" | "poll" | "questions"> & Partial<Pick<Module, "writers" | "signup" | "body" | "peers" | "peersNow">>;
 export const isKind = (k: unknown): k is CardKind => KINDS.some((x) => x.id === k);
 
 /** A card's kind: the one stored, or (for a card made without one, such as a template) the one its type points to. */
@@ -105,9 +108,8 @@ export function kindOf(m: KindFields): CardKind {
 export const isPoll = (m: KindFields) => kindOf(m) === "choice" && !!(m.poll || (m.type as string) === "selfcheck");
 
 /**
- * How a card looks: it follows what's in the card. A Content card that students write in is a worksheet (each their
- * own) or a shared doc; otherwise it follows its first piece of media (a picture, a video, a recording, a link, a file),
- * or a table in its text. A Choice card follows what its question asks for: one answer, several, an order, a typed
+ * How a card looks: it follows what's in the card. A Content card follows its first piece of media (a picture, a video, a recording, a link, a file),
+ * or a table in its text. A Page follows who writes it and who gives feedback. A Choice card follows what its question asks for: one answer, several, an order, a typed
  * answer; several questions are a quiz, and a poll that makes groups is a sign-up.
  */
 export function faceOf(m: KindFields): Face {
@@ -119,7 +121,7 @@ export function faceOf(m: KindFields): Face {
     const q = qs[0] ?? m.questions?.[0];
     return q?.kind === "multi" ? "checkboxes" : q?.kind === "order" ? "order" : q?.kind === "short" ? "short" : "choice";
   }
-  if (k === "worksheet") return (m.writers ?? "each") === "each" ? "worksheet" : "doc";
+  if (k === "answer" || k === "worksheet") return m.writers === "group" || m.writers === "class" ? "doc" : m.peers === "comment" ? "discussion" : "answer";
   if (k !== "content") return k;
   const a = firstMedia(m);
   if (!a) return m.body && hasTable(m.body) ? "table" : "text";
@@ -140,7 +142,7 @@ export const faceMeta = (m: KindFields): { name: string; icon: string } => {
     const ext = (a.name || a.url).match(/\.([a-z0-9]{2,5})(?:$|\?)/i)?.[1]?.toUpperCase();
     return { ...f, name: ext ?? f.name };
   }
-  if (face === "doc") return { ...f, name: m.writers === "group" ? "Group doc" : "Class doc" };
+  if (face === "doc") return { ...f, name: m.writers === "group" ? "Group page" : "Class page" };
   return f;
 };
 
@@ -148,12 +150,11 @@ export const faceMeta = (m: KindFields): { name: string; icon: string } => {
  * The stored type a kind runs on. A Multiple choice card answers right away (practice); several questions with one
  * score (and tries) are a card group of them. A discussion runs on the wall.
  */
-export function typeOfKind(k: CardKind, current?: ModuleType): ModuleType {
+export function typeOfKind(k: CardKind, _current?: ModuleType): ModuleType {
   if (k === "group") return "group";
-  // A worksheet runs on a Content card's type: its copies, history and hand-in are kept on the card.
-  if (familyOf(k) === "content" || k === "worksheet") return "read";
+  if (familyOf(k) === "content") return "read";
   if (k === "choice") return "practice"; // a poll answers right away too
-  return k === "answer" ? "submit" : "wall";
+  return k === "answer" || k === "worksheet" ? "submit" : "wall";
 }
 
 const qid = () => `q-${Math.random().toString(36).slice(2, 9)}`;
@@ -165,6 +166,8 @@ const qid = () => `q-${Math.random().toString(36).slice(2, 9)}`;
  */
 export function asKind(m: Module, k: CardKind, poll?: boolean): Module {
   if (k === "group" || m.type === "group") return m.type === "group" ? { ...m, kind: "group", suit: "question" } : m;
+  // A worksheet becomes a Page: the text students fill in is the page they start from (moved once).
+  if (k === "worksheet") return asKind({ ...m, kind: "answer", start: m.start ?? m.body ?? "", body: m.start === undefined ? "" : m.body }, "answer");
   const wasPoll = isPoll(m);
   // An older group peer review (Collab Studio, or a hand-in shared to it) becomes a discussion in groups where each student
   // replies to two groupmates with structured feedback: what Collab Studio was.
@@ -190,7 +193,10 @@ export function asKind(m: Module, k: CardKind, poll?: boolean): Module {
   } else {
     next.questions = undefined;
   }
-  next.writers = k === "worksheet" ? m.writers ?? "each" : undefined;
+  next.writers = k === "answer" && (m.writers === "group" || m.writers === "class") ? m.writers : undefined;
+  // A Page turned into something else keeps the words students started from, in its text.
+  if (k !== "answer" && kindOf(m) === "answer" && m.start?.trim()) next.body = [m.body, m.start].filter((x) => x?.trim()).join("\n\n");
+  if (k !== "answer") for (const f of ["start", "peersNow", "peersIn", "peerPrompts"] as const) delete next[f];
   if (k === "answer" || k === "discussion" || next.submitTo === "studio") next.submitTo = undefined;
   return next;
 }
@@ -199,7 +205,7 @@ export function asKind(m: Module, k: CardKind, poll?: boolean): Module {
 export function withKind(m: Module): Module {
   // A poll keeps no right answer, and only one question.
   const cleanPoll = !m.poll || (m.type === "practice" && (m.questions?.length ?? 0) <= 1 && !m.questions?.some((q) => q.answer !== undefined));
-  if (isKind(m.kind) && m.kind === kindOf(m) && cleanPoll && m.type === typeOfKind(m.kind, m.type) && m.submitTo !== "studio") return m;
+  if (isKind(m.kind) && m.kind !== "worksheet" && m.kind === kindOf(m) && cleanPoll && m.type === typeOfKind(m.kind, m.type) && m.submitTo !== "studio") return m;
   return asKind(m, kindOf(m));
 }
 
@@ -254,19 +260,22 @@ export function addNextQuestion<L extends { modules: Module[] }>(lesson: L, card
   return { lesson: { ...lesson, modules }, card, grouped: "new" };
 }
 
-/** A worksheet each student fills in, in their own copy of it. */
-export const writesOwn = (m: KindFields & Pick<Module, "writers">) => kindOf(m) === "worksheet" && (m.writers ?? "each") === "each";
+/** A Page with words to start from, each student in their own: written (and shown) as formatted text. */
+export const writesOwn = (m: KindFields & Pick<Module, "writers" | "start">) => kindOf(m) === "answer" && m.writers !== "group" && m.writers !== "class" && m.start !== undefined;
 
-/** A worksheet a group (or the whole class) fills in together, in one shared copy. */
-export const sharedDoc = (m: KindFields & Pick<Module, "writers">) => kindOf(m) === "worksheet" && (m.writers === "group" || m.writers === "class");
+/** A Page a group (or the whole class) writes together, live. */
+export const sharedDoc = (m: KindFields & Pick<Module, "writers">) => kindOf(m) === "answer" && (m.writers === "group" || m.writers === "class");
+
+/** A Page whose classmates give feedback from the start: a discussion. */
+export const openPage = (m: KindFields & Pick<Module, "writers" | "peers" | "peersNow">) => kindOf(m) === "answer" && m.writers !== "class" && m.peers === "comment" && !!m.peersNow;
 
 /**
- * Work a student hands in for the teacher to read and give feedback on: an open answer, their own copy of a Text
- * card, or their group's shared copy.
+ * Work a student hands in for the teacher to read and give feedback on: their own Page, or their group's.
  */
 export const reviewableCard = (m: KindFields & Pick<Module, "writers" | "choice">) =>
-  // A Content card is only read (an older "Watch & listen" card included): nothing to review.
-  (kindOf(m) !== "content" && ["explore", "practice", "submit", "reflect"].includes(m.type) && !m.questions?.length && !m.choice) || writesOwn(m) || (kindOf(m) === "worksheet" && m.writers === "group");
+  // A Content card is only read (an older "Watch & listen" card included): nothing to review. Nor is a page the whole
+  // class writes: it's no one student's.
+  (kindOf(m) !== "content" && m.writers !== "class" && ["explore", "practice", "submit", "reflect"].includes(m.type) && !m.questions?.length && !m.choice) || (kindOf(m) === "answer" && m.writers === "group");
 
 type Handed = { status: string; updatedAt: number; handedAt?: number; reopened?: boolean; review?: { verdict?: string; at: number; on?: string } };
 /** Work waiting for the teacher: handed in (or in again), and nothing said about it since. */
@@ -274,9 +283,15 @@ export const awaitingFeedback = (p?: Handed) =>
   // Handed in, and nothing said about it since. (A note sent before they handed in doesn't count as feedback on it.)
   !!p && p.status === "done" && (!p.review || (p.handedAt !== undefined ? p.handedAt > p.review.at : p.review.verdict === "revise" && p.updatedAt > p.review.at));
 
+/** Does this work wait for the teacher? A discussion's doesn't (it's talked about there), unless a revision was asked. */
+export const waitsOn = (m: KindFields & Pick<Module, "writers" | "choice" | "peers" | "peersNow">, p?: Handed) =>
+  reviewableCard(m) && awaitingFeedback(p) && (!openPage(m) || p!.review?.verdict === "revise");
+
 /** Where a student's work on a card stands, for the teacher: in words, and how it looks. */
 export type WorkState = { key: "needs" | "revising" | "done" | "none" | "started"; label: string };
-export function workState(p?: Handed): WorkState {
+export function workState(p?: Handed, m?: Parameters<typeof waitsOn>[0]): WorkState {
+  // A discussion's post is just posted: nothing waits for the teacher.
+  if (m && openPage(m) && p?.status === "done" && !waitsOn(m, p)) return { key: "done", label: p.review && !awaitingFeedback(p) ? "Feedback given" : "Posted" };
   if (awaitingFeedback(p)) return { key: "needs", label: p!.review && (p!.review.verdict === "revise" || p!.review.on !== undefined) ? "Handed in again" : "Needs feedback" };
   if (p?.status === "done") return { key: "done", label: "Feedback given" };
   if (p?.review?.verdict === "revise") return { key: "revising", label: "Revising" };

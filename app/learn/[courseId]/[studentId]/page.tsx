@@ -86,7 +86,7 @@ export default function LearnPage() {
   const query = useQuery();
   const narrow = useNarrow();
   const router = useRouter();
-  const inbox = useInbox(state?.course, studentId, state?.progress[studentId], state?.nudges, state?.posts);
+  const inbox = useInbox(state?.course, studentId, state?.progress[studentId], state?.nudges, state?.posts, state?.peerWork);
   const [view, setView] = useState<"hand" | "done">("hand");
   const [lift, setLift] = useState<LiftState | null>(null);
   const [local, setLocal] = useState<Record<string, Partial<Progress>>>({});
@@ -320,7 +320,7 @@ export default function LearnPage() {
   // A discussion you've posted on, with no classmate's post left to reply to yet: you're waiting on others, so it
   // isn't your next card (it would hold up everything after it). It comes back once someone posts.
   const waitingOnClass = (m: Module) => {
-    if (m.type !== "wall" || statusOf(m.id) === "done") return false;
+    if (m.type !== "wall" || statusOf(m.id) === "done") return false; // (a Page counts as done while there is no one to answer)
     const posts = state.posts.filter((x) => x.moduleId === m.id);
     if (!posts.some((x) => x.studentId === studentId)) return false;
     return posts.filter((x) => x.studentId !== studentId).every((x) => x.comments?.some((c) => c.from === studentId));
