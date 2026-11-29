@@ -42,15 +42,12 @@ export function CardFrame({ tint, gradient, mark, top, inset = 7, radius = 10, p
   );
 }
 
-/** A little paper card with the icon printed on it, lying a touch crooked on the card's coloured top. */
+/** A little paper card with the icon printed on it, on the card's coloured top. */
 export function IconSheet({ m, tint, h }: { m: Module; tint: string; h: number }) {
-  // The same card always lies the same way.
-  let n = 0;
-  for (const ch of m.id) n = (n * 31 + ch.charCodeAt(0)) % 997;
   const w = Math.round(h * 0.76);
   return (
     <span aria-hidden="true" className="flex flex-none items-center justify-center bg-[#fffefb]"
-      style={{ width: w, height: h, borderRadius: Math.max(3, Math.round(h * 0.08)), color: tint, transform: `rotate(${(n % 11) - 5}deg)`, boxShadow: `0 ${Math.max(1, h * 0.03)}px ${Math.max(2, h * 0.09)}px rgba(20,15,5,0.3)` }}>
+      style={{ width: w, height: h, borderRadius: Math.max(3, Math.round(h * 0.08)), color: tint, boxShadow: `0 ${Math.max(1, h * 0.03)}px ${Math.max(2, h * 0.09)}px rgba(20,15,5,0.3)` }}>
       <CardIcon m={m} size={Math.round(h * 0.52)} strokeWidth={1.7} />
     </span>
   );

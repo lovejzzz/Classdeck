@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.57",
+    date: "2026-11-29",
+    changes: ["The icon on every card stands straight.", "The map’s trash shows no number."],
+  },
+  {
     version: "0.3.56",
     date: "2026-11-29",
     changes: [

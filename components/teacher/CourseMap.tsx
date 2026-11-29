@@ -2178,7 +2178,6 @@ function TrashBin({ entries, hot, dragging, onRestore, onForget }: { entries: Tr
         data-tip={dragging ? "Drop here to delete" : "Trash"}
         className={`press relative grid h-7 w-7 place-items-center rounded-lg transition-[transform,background-color,color] duration-200 ${hot ? "scale-125 bg-bad text-white" : dragging ? "bg-bad/10 text-bad" : open ? "bg-lane text-ink" : "text-ink-2 hover:bg-lane hover:text-ink"}`}>
         <Icon name="trash" size={14} />
-        {entries.length > 0 && !hot && <span className="mono absolute -right-1 -top-1 grid h-[15px] min-w-[15px] place-items-center rounded-full bg-[#6f6f6c] px-1 text-[9px] font-medium text-white">{entries.length}</span>}
       </button>
       {open && (
         <div className="pop absolute bottom-10 left-0 z-30 w-80 rounded-2xl border border-line bg-white p-2 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]">
