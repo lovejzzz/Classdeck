@@ -95,7 +95,7 @@ export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pd
     );
   }
 
-  const btn = `btn btn-ghost press ${compact ? "h-8 px-2.5" : ""}`;
+  const btn = `btn btn-ghost press ${compact ? "h-8 gap-1 whitespace-nowrap px-2" : ""}`;
   const linkBtn = <button key="link" onClick={() => setMode("link")} className={btn}><Icon name="link" size={13} /> Link</button>;
   const uploadBtn = <button key="upload" onClick={() => file.current?.click()} disabled={busy} className={btn}><Icon name="upload" size={13} /> {busy ? `Uploading…${progress > 0 && progress < 1 ? ` ${Math.round(progress * 100)}%` : ""}` : "Upload"}</button>;
   const drawBtn = <button key="draw" onClick={() => setMode("draw")} className={btn}><Icon name="practice" size={13} /> Draw</button>;
@@ -117,7 +117,7 @@ export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pd
     </div>
   );
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className={`flex items-center ${compact ? "flex-wrap gap-1 min-[370px]:flex-nowrap" : "flex-wrap gap-1.5"} ${busy ? "!flex-wrap" : ""}`}>
       {/* The same four buttons for everyone. Students hand work in, so Record comes first for them. */}
       {teacher ? [linkBtn, uploadBtn, drawBtn, recordMenu] : [recordMenu, uploadBtn, drawBtn, linkBtn]}
       {mode === "draw" && <ImageEditor title="Draw" onKeep={(f) => { setMode(null); upload(f, `Drawing · ${stamp()}`); }} onCancel={() => setMode(null)} />}

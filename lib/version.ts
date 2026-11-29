@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.46",
+    date: "2026-11-28",
+    changes: [
+      "Earlier feedback can be changed or deleted: open it and press the one to edit.",
+      "In the feedback window, Link, Upload, Draw and Record stay on one line.",
+      "Looks good after asking for a revision always finishes the card again, even when the student hadn’t handed in again (it could stay In progress).",
+      "Under the feedback box, plainer words when a student hasn’t handed the card in, or hasn’t yet handed in again.",
+    ],
+  },
+  {
     version: "0.3.45",
     date: "2026-11-28",
     changes: [

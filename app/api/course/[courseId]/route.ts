@@ -1299,7 +1299,21 @@ async function change(request: Request, courseId: string, body: Record<string, a
         // Asking for a revision puts the card back in the student's hand; approving it (or taking the request back)
         // without another hand-in finishes it again.
         if (verdict === "revise" && x.status === "done") { x.status = "doing"; x.reopened = true; }
-        else if (verdict === "good" && x.reopened) { if (x.status !== "done") x.status = "done"; x.reopened = undefined; }
+        else if (verdict === "good" && (x.reopened || was?.verdict === "revise")) { if (x.status !== "done") x.status = "done"; x.reopened = undefined; }
+      }
+      break;
+    }
+    case "editEarlier": {
+      // —— teacher —— Change or delete feedback from an earlier round (on a group's worksheet, for all who wrote it).
+      const ef = findModule(course, body.moduleId);
+      if (!ef || !course.students.some((st) => st.id === body.studentId)) return fail("No such card");
+      const at = Number(body.at), words = String(body.text ?? "").trim().slice(0, 5000);
+      if (!body.remove && !words) return fail("Write something, or delete it");
+      const had = sharers(ef.mod, body.studentId).map((sid) => mine(sid, body.moduleId)).filter((x) => x.earlier?.some((r) => r.at === at));
+      if (!had.length) return fail("That feedback is gone");
+      for (const x of had) {
+        x.earlier = body.remove ? x.earlier!.filter((r) => r.at !== at) : x.earlier!.map((r) => (r.at === at ? { ...r, text: words } : r));
+        if (!x.earlier.length) x.earlier = undefined;
       }
       break;
     }

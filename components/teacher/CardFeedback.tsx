@@ -61,7 +61,7 @@ export function CardFeedback({ course, m, progress, readOnly }: { course: Course
           {p?.output ? (kindOf(m) === "worksheet" ? <div className="mt-3 rounded-lg bg-lane px-3.5 py-3"><RichText text={p.output} className="text-[13.5px] leading-relaxed" /></div>
             : <WorkText text={p.output} className="mt-3 rounded-lg bg-lane px-3.5 py-3 text-[13.5px] leading-relaxed" />) : !p?.work?.length && <p className="mt-3 text-[13px] text-ink-3">Handed in with nothing written.</p>}
           {!!p?.work?.length && <div className="mt-3 grid gap-2">{p.work.map((a) => <MediaView key={a.id} a={a} />)}</div>}
-          <EarlierFeedback earlier={p?.earlier} teacher />
+          <EarlierFeedback earlier={p?.earlier} teacher edit={readOnly ? undefined : { courseId: course.id, studentId: sel.id, moduleId: m.id }} />
           {p?.ai && <AiNote ai={p.ai} teacher work={p.work} />}
           {!readOnly && (
             <ReviewBox key={`${sel.id}-${m.id}-${p?.review?.at ?? 0}`} fresh={!!p?.review && p.review.verdict === "revise" && (p.handedAt ?? 0) > p.review.at}

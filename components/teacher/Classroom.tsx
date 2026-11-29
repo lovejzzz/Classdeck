@@ -313,7 +313,7 @@ export function Classroom({
               </div>
               <button onClick={() => stepStudent(1)} disabled={people.length < 2} aria-label="Next student (→)" title="Next student (→)" className="btn btn-quiet press h-8 w-7 flex-none justify-center px-0 disabled:opacity-30"><Icon name="chevron" size={13} className="-rotate-90" /></button>
             </div>
-            <div key={`${sel.sid}-${sel.mid}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${hasReview ? "lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:overflow-hidden lg:grid-rows-[minmax(0,1fr)]" : ""}`}>
+            <div key={`${sel.sid}-${sel.mid}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${hasReview ? "lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:overflow-hidden lg:grid-rows-[minmax(0,1fr)]" : ""}`}>
             <div className="p-5 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain" data-work>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <Avatar name={selStudent.name} size={26} />
@@ -435,7 +435,7 @@ export function Classroom({
             {hasReview && (
               <div className="border-t border-line bg-[#fafaf9] p-5 lg:min-h-0 lg:[&_textarea]:min-h-[10rem] lg:overflow-y-auto lg:overscroll-contain lg:border-l lg:border-t-0 [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0" data-feedback>
               {selProgress?.review && selProgress.output && <ChangedSince review={selProgress.review} now={selProgress.output} />}
-              <EarlierFeedback earlier={selProgress?.earlier} teacher />
+              <EarlierFeedback earlier={selProgress?.earlier} teacher edit={{ courseId, studentId: sel.sid, moduleId: sel.mid }} />
               {selProgress?.ai && <AiNote ai={selProgress.ai} teacher work={selProgress.work} />}
               <ReviewBox key={`${sel.sid}-${sel.mid}-${selProgress?.review?.at ?? 0}`}
                 fresh={!!selProgress?.review && selProgress.review.verdict === "revise" && selProgress.review.on !== undefined && selProgress.review.on !== (selProgress.output ?? "")} group={groupOnCard(selModule, sel.sid)} courseId={courseId} studentId={sel.sid} moduleId={sel.mid} name={selStudent.name} review={selProgress?.review} done={selProgress?.status === "done"}
@@ -877,7 +877,7 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
         <span className="flex-1" />
         {review && <button onClick={() => send("clear")} disabled={busy} className="btn btn-quiet press h-8 text-[12px]">Remove</button>}
       </div>
-      <p className="mt-2 text-[12px] text-ink-3">{done ? "“Ask to revise” puts the card back in their hand." : "They haven’t finished this card yet; you can still leave a note."}</p>
+      <p className="mt-2 text-[12px] text-ink-3">{done ? "“Ask to revise” puts the card back in their hand." : review?.verdict === "revise" ? `Waiting for ${who} to hand in again.` : `${who} hasn’t handed this in yet, but can read what you send.`}</p>
     </section>
   );
 }
