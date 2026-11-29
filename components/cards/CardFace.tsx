@@ -62,6 +62,7 @@ export function CardFace({
   const kind = faceMeta(m);
   const foil = cardColor(m);
   const top = "50%";
+  const pill = status !== "done" && due && due.tone !== "later" ? due : undefined;
   return (
     <div className="@container relative flex h-full w-full flex-col overflow-hidden rounded-[14px] bg-white text-center select-none shadow-[inset_0_0_0_1px_rgba(20,20,18,0.09)]">
       {/* the picture, on the card's colour (or its metal or foil) */}
@@ -73,14 +74,14 @@ export function CardFace({
       {status === "done" && <span className="absolute z-[3] rounded-full bg-white p-[2px]" style={{ right: big ? 5 : 4, top: big ? 5 : 4 }}><StatusIcon status="done" size={big ? 18 : 15} /></span>}
       {/* the kind, then the title */}
       <div className={`relative truncate px-4 font-semibold uppercase tracking-[0.07em] ${big ? "pt-3 text-[11px]" : "pt-2.5 text-[9.5px]"}`} style={{ color: meta.tint }}>{kind.name}</div>
-      <div className={`relative px-4 pt-0.5 font-semibold leading-[1.25] ${big ? "text-[17px]" : "text-[13.5px]"} ${footer ? "line-clamp-2" : "line-clamp-3"}`}>{m.title}</div>
+      <div className={`relative px-4 pt-0.5 font-semibold leading-[1.25] ${big ? "text-[17px]" : "text-[13.5px]"} ${footer || pill ? "line-clamp-2" : "line-clamp-3"}`}>{m.title}</div>
       <div className="flex-1" />
       {footer && <div className="relative flex items-center justify-center gap-1.5 px-7 text-ink-3">{footer}</div>}
       {/* when it's due, if that's close or past: in the foot, left of the corner */}
-      <div className={`relative flex flex-none items-center justify-center ${big ? "h-[30px]" : "h-[22px]"}`}>
-        {status !== "done" && due && due.tone !== "later" && (
-          <span title={due.label} className={`whitespace-nowrap rounded-full px-1.5 py-[1px] text-[10px] font-medium ${due.tone === "late" ? "bg-bad/10 text-bad" : due.tone === "plain" ? "bg-black/[0.05] text-ink-2" : "bg-warn/10 text-warn"}`}>
-            {due.label.replace("Due ", "").replace(/ days? late/, "d late")}
+      <div className={`relative flex flex-none items-center justify-center ${pill ? (big ? "h-[40px] pb-[12px]" : "h-[34px] pb-[10px]") : big ? "h-[30px]" : "h-[22px]"}`}>
+        {pill && (
+          <span title={pill.label} className={`whitespace-nowrap rounded-full px-1.5 py-[1px] text-[10px] font-medium leading-[16px] ${pill.tone === "late" ? "bg-bad/10 text-bad" : pill.tone === "plain" ? "bg-black/[0.05] text-ink-2" : "bg-warn/10 text-warn"}`}>
+            {pill.label.replace(/^(?:Due|Meeting) /, "").replace(/ days? late/, "d late")}
           </span>
         )}
       </div>
@@ -103,7 +104,7 @@ export function CardBack({ locked = false }: { locked?: boolean }) {
         <span className="flex h-9 w-9 items-center justify-center rounded-[9px] border border-white/25 bg-ink">
           {locked ? <Icon name="lock" size={15} /> : <span className="h-3.5 w-3.5 rounded-[4px] bg-white/85" />}
         </span>
-        <span className="text-[10px] font-medium uppercase tracking-[0.2em] text-white/55">{locked ? "Locked" : "Questhand"}</span>
+        <span className="text-[10px] font-medium leading-[16px] uppercase tracking-[0.2em] text-white/55">{locked ? "Locked" : "Questhand"}</span>
       </div>
     </div>
   );

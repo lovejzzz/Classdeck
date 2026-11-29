@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.51",
+    date: "2026-11-29",
+    changes: [
+      "Card icons guess less and miss less: words that only say how to answer (“Pick all that apply”) don’t count, a word mentioned once in the text doesn’t decide, and a card whose topic isn’t clear keeps the icon of its kind.",
+      "On the map, each score range of a card group names the card it deals, so a closed group still shows where its scores lead.",
+      "The due date on a card no longer sits on the card’s frame line.",
+    ],
+  },
+  {
     version: "0.3.50",
     date: "2026-11-28",
     changes: [

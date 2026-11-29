@@ -35,6 +35,8 @@ const FAR_H = 96; // a card zoomed out: its colour and a big title
 const SEC = 28; // a question's (or the score's) title row
 const ROW = 30; // one answer or one score band
 const MEDIA = 112; // a question card's picture, video, recording or file, above its question
+const DEALS = 14; // under a score range: the card it deals
+const bandH = (b: { next?: string | null }) => ROW + (b.next ? DEALS : 0);
 const PAD = 28; // under the rows: room for the corner mark
 const FAN = 70; // room above a card group for its cards, fanned out of its sleeve
 const HGAP = 64; // gap between cards side by side (room for the wires leaving their right edge)
@@ -81,7 +83,7 @@ function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = 
   const scoreRows = (g: Module, key: (i: number) => string) => {
     y += SEC;
     const bands = bandsOf(g);
-    bands.forEach((_, i) => { ports.set(key(i), y + ROW / 2); y += ROW; });
+    bands.forEach((b, i) => { const h = bandH(b); ports.set(key(i), y + h / 2); y += h; });
     if (!bands.length && !readOnly) y += ROW;
   };
   if (m.type === "group") {
@@ -1017,6 +1019,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
                         </div>
   );
   /** A quiz's or a card group's score ranges, each with the port that deals a card for it. */
+  const cardTitle = (id: string) => lessons.flatMap((l) => l.modules).find((m) => m.id === id)?.title || "Untitled card";
   const scoreRows = (g: Module, nQ: number, label = g.type === "group" ? "Group score" : "Score (best try)") => {
     const bands = bandsOf(g);
     return (
@@ -1033,12 +1036,13 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
                             )}
                           </div>
                           {bands.map((b, bi) => (
-                            <div key={bi} className="relative flex items-center gap-2 px-[18px]" style={{ height: ROW }}>
+                            <div key={bi} className="relative flex items-center gap-2 px-[18px]" style={{ height: bandH(b), paddingBottom: b.next ? DEALS : 0 }}>
                               <span className="flex h-5 w-5 flex-none items-center justify-center rounded-md text-white transition-colors" style={{ background: bandTone(bi, bands.length), opacity: b.next ? 1 : 0.55 }}><Icon name="quiz" size={11} /></span>
+                              <span className="min-w-0 flex-1">
                               {bi === 0 || readOnly ? (
-                                <span className="min-w-0 flex-1 text-[12.5px] text-ink-2">{bandLabel(b)}</span>
+                                <span className="block text-[12.5px] leading-[18px] text-ink-2">{bandLabel(b)}</span>
                               ) : (
-                                <span className="flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap text-[12.5px] text-ink-2">
+                                <span className="flex items-center gap-1 whitespace-nowrap text-[12.5px] text-ink-2">
                                   <input
                                     type="number" min={bands[bi - 1].min + 1} max={(bands[bi + 1]?.min ?? 101) - 1} value={b.min}
                                     onChange={(e) => {
@@ -1052,6 +1056,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
                                   <span className="whitespace-nowrap">{b.max > 100 ? (b.min >= 100 ? "%" : "–100%") : `–${b.max - 1}%`}</span>
                                 </span>
                               )}
+                              {b.next && <span data-deals className="absolute bottom-[3px] left-[46px] right-[24px] truncate text-[11px] leading-[14px] text-ink-3" title={cardTitle(b.next)}>→ {cardTitle(b.next)}</span>}
+                              </span>
                               {nQ > 0 && (() => { const r = bandRight(b, nQ); return <span className={`mono mr-2 flex-none whitespace-nowrap text-[10.5px] ${r ? "" : "text-bad"}`} title={r ?? "No score falls in this range"}>{r ? r.replace(/ of \d+ right$/, " right") : "never"}</span>; })()}
                               {wentBadge(g.id, SCORE, bi)}
                               <PortDot color={bandTone(bi, bands.length)} wired={!!b.next} readOnly={readOnly} label={b.next ? `Score ${bandLabel(b)} deals a card. Change it` : `Deal a card for score ${bandLabel(b)}`} onPointerDown={(e) => startDrag(e, { from: g.id, q: SCORE, option: bi })} />
