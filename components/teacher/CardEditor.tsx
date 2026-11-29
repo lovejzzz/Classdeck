@@ -15,7 +15,7 @@ import { Clearable } from "../Clearable";
 import { clearOlder, olderSettings } from "@/lib/cardmodel";
 import { MathPreview } from "../MathText";
 import { RichBodyEditor } from "./RichBodyEditor";
-import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, kindMeta, asKind, faceMeta, familyOf, isPoll, kindOf, openPage, newCard, type CardKind } from "@/lib/kinds";
+import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, kindMeta, asKind, faceMeta, familyOf, isPoll, kindOf, newCard, type CardKind } from "@/lib/kinds";
 import type { Attachment, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
 import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
 import { RichText } from "@/components/RichText";
@@ -665,9 +665,6 @@ export function CardEditor({
                 </div>
               )}
             </div>
-            <div className="mt-3 border-t border-line pt-2.5">
-              <button onClick={() => toKind(other.start)} className="text-[12px] text-ink-3 underline underline-offset-2 hover:text-ink">Make it a {other.name} card instead</button>
-            </div>
           </Panel>
           ))}
 
@@ -679,7 +676,7 @@ export function CardEditor({
           <section aria-label="Who gets this card and who sees the work" className="rounded-xl border border-line bg-white p-4 sm:p-5">
             {/* Across: one row on a grid (steps shrink rather than wrap), the open settings on the row below. */}
             <div className="flex flex-col items-stretch md:grid md:items-center"
-              style={{ gridTemplateColumns: [...(comesFrom.length ? ["minmax(0,auto)", "minmax(0.75rem,1fr)"] : []), "minmax(0,auto)", "minmax(0.75rem,1fr)", "minmax(0,auto)", ...(workCard ? ["minmax(0.75rem,1fr)", "minmax(0,auto)"] : []), ...(workCard || hasNext ? ["1.75rem", hasNext ? "minmax(17rem,22rem)" : "11.5rem"] : ["1fr"])].join(" ") }}>
+              style={{ gridTemplateColumns: [...(comesFrom.length ? ["minmax(0,auto)", "minmax(0.75rem,1fr)"] : []), "minmax(0,auto)", "minmax(0.75rem,1fr)", "minmax(0,auto)", ...(workCard || hasNext ? ["minmax(1.75rem,0.6fr)", hasNext ? "minmax(17rem,22rem)" : "11.5rem"] : ["1fr"])].join(" ") }}>
               {/* Where it comes from: the answers (or scores) on other cards that deal it. Press one to go there. */}
               {comesFrom.length > 0 && <>
                 <div style={{ order: -4 }} className="grid grid-cols-3 gap-x-1.5 gap-y-3.5 md:flex md:w-[6.5rem] md:flex-col">
@@ -694,10 +691,6 @@ export function CardEditor({
               <FlowStep order={0} label={page ? "Who writes" : family === "content" ? "Who gets it" : kind === "choice" ? "Who answers" : "Students"} value={page ? `${whoSummary} · ${WRITERS.find(([v]) => v === writes)![1].toLowerCase()}` : whoSummary} warn={whoWarn} icon={dealtBy.length ? "split" : a.kind === "student" ? "user" : "users"} open={flowOpen === "who"} onClick={() => toggleFlow("who")} />
               <FlowArrow order={2} />
               <FlowStep order={4} label={meeting ? "Meeting" : "Due"} value={`${m.optional ? "Optional" : "Required"} · ${m.due ? `${shortDay(m.due)}${m.dueTime ? ` · ${m.dueTime}` : ""}` : meeting ? "no date yet" : "no due date"}`} card open={flowOpen === "when"} onClick={() => toggleFlow("when")} />
-              {workCard && <>
-                <FlowArrow order={6} />
-                <FlowStep order={8} label={openPage(m) ? "Post" : "Hand in"} value={writes === "group" ? "their group’s page" : page ? "their page" : "their work"} icon="submit" />
-              </>}
               {/* After it, two exits: who sees what's handed in (cards students hand in), and what each answer or score
                   deals next. Across: stacked on the right of a fork; down: one after the other. */}
               {(workCard || hasNext) && <>

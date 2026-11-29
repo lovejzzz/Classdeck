@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.60",
+    date: "2026-11-29",
+    changes: ["Access goes straight from the due date to who gives feedback: the Hand in step, which had nothing to set, is gone. So is “Make it a Content card instead” on Answers."],
+  },
+  {
     version: "0.3.59",
     date: "2026-11-29",
     changes: [
