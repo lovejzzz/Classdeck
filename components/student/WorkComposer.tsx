@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { op } from "@/lib/client";
 import { toast } from "@/lib/toast";
 import type { Attachment } from "@/lib/types";
@@ -12,12 +13,15 @@ import { AttachMenu } from "../AttachMenu";
  * Each take keeps its own label, so two comparable attempts sit side by side.
  */
 export function WorkComposer({
-  courseId, studentId, moduleId, work, onChanged, hint, aiWatches,
+  courseId, studentId, moduleId, work, onChanged, hint, aiWatches, mine = [],
 }: {
+  /** The student's recordings and files on other cards, newest first, to use again here. */
+  mine?: { from: string; work: Attachment }[];
   courseId: string; studentId: string; moduleId: string; work: Attachment[]; onChanged: () => void; hint?: string;
   /** The card's AI watches videos: a video can ask it to look closely at gestures. */
   aiWatches?: boolean;
 }) {
+  const [picking, setPicking] = useState(false);
   async function add(a: Omit<Attachment, "id">) {
     const r = await op<{ ok: boolean; error?: string }>(courseId, { op: "addWork", studentId, moduleId, attachment: a });
     if (!r.ok) toast(r.error ?? "Couldn’t add that", { icon: "x", tone: "bad" });
@@ -57,6 +61,25 @@ export function WorkComposer({
 
       <div className={work.length ? "mt-3" : ""}>
         <AttachMenu label={hint} onAdd={add} aiWatches={aiWatches} />
+        {mine.length > 0 && (
+          <div className="mt-2">
+            <button onClick={() => setPicking((v) => !v)} aria-expanded={picking} className="btn btn-quiet press h-8 px-2 text-[12.5px]"><Icon name="layers" size={12} /> Use one from another card</button>
+            {picking && (
+              <ul className="pop mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-line bg-white p-1.5" aria-label="Your recordings and files">
+                {mine.map(({ from, work: w }) => (
+                  <li key={w.id}>
+                    <button onClick={async () => { setPicking(false); await add({ kind: w.kind, url: w.url, name: w.name, size: w.size, transcript: w.transcript, duration: w.duration, fps: w.fps }); }}
+                      className="press flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-lane">
+                      <Icon name={w.kind === "audio" ? "mic" : w.kind} size={13} className="flex-none text-ink-3" />
+                      <span className="min-w-0 flex-1 truncate">{w.name ?? "A file"}</span>
+                      <span className="min-w-0 max-w-[45%] truncate text-[12px] text-ink-3">{from}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

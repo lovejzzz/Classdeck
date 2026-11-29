@@ -9,7 +9,7 @@ import { answerText, asked, dueAt, fmtSec, isLate, wallProgress } from "@/lib/gr
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { visibleModules } from "@/lib/profile";
 import { awaitingFeedback, workState, isNote, faceMeta, isPoll, kindOf, reviewableCard, sharedDoc, openPage, waitsOn, writesOwn } from "@/lib/kinds";
-import { FeedThread } from "../student/PeerWork";
+import { FeedThread, PageView } from "../student/PeerWork";
 import { docKey, groupFor, groupingOf, roleOn, repliesNeeded, joined, version } from "@/lib/shared";
 import { SharedDoc } from "../SharedDoc";
 import { DocReview } from "./DocReview";
@@ -104,8 +104,22 @@ export function Classroom({
   const fromClassmate = (p: (typeof wallPosts)[number]) => (p.comments ?? []).some((c) => c.from !== p.studentId && c.from !== "teacher");
   const wallWaiting = (sid: string) => wallPosts.find((p) => p.studentId === sid && !fromClassmate(p))?.moduleId;
   const wallOwing = (sid: string) => peerWalls.find((m) => wallPosts.some((p) => p.moduleId === m.id && p.studentId === sid) && !wallProgress(wallPosts, m.id, sid, repliesNeeded(course, m, sid, (id) => !!visible[id]?.has(m.id))).done)?.id;
-  const waiting = course.students.filter((st) => !!wallWaiting(st.id));
-  const owing = course.students.filter((st) => !!wallOwing(st.id));
+  // The same for Pages classmates give feedback on: whose has none yet, and who has given less than the card asks.
+  const peerPages = lesson.modules.filter((m) => kindOf(m) === "answer" && m.peers === "comment" && m.writers !== "class");
+  const inOn = (m: Module, sid: string) => visible[sid].has(m.id) && progress[sid]?.[m.id]?.status === "done";
+  const sameGroup = (m: Module, a: string, b: string) => { const g = groupFor(course, m, a); return !!g && g.id !== "all" && g.studentIds.includes(b); };
+  const othersOn = (m: Module, sid: string) => course.students.filter((x) => x.id !== sid && inOn(m, x.id) && !(m.writers === "group" && sameGroup(m, sid, x.id)) && (m.peersIn !== "group" || m.writers === "group" || groupFor(course, m, sid)?.studentIds.includes(x.id)));
+  const pageKey = (m: Module, sid: string) => (m.writers === "group" ? groupFor(course, m, sid)?.id : undefined) ?? sid;
+  const pageWaiting = (sid: string) => peerPages.find((m) => inOn(m, sid) && othersOn(m, sid).length > 0 && !progress[sid][m.id].peerNotes?.some((n) => n.by !== "teacher" && !n.replyTo))?.id;
+  const pageOwing = (sid: string) => peerPages.find((m) => {
+    if (!m.peerReplies || !inOn(m, sid)) return false;
+    const others = othersOn(m, sid), all = new Set(others.map((x) => pageKey(m, x.id)));
+    const given = new Set(others.filter((x) => progress[x.id][m.id].peerNotes?.some((n) => n.by === sid)).map((x) => pageKey(m, x.id)));
+    return given.size < Math.min(m.peerReplies, all.size);
+  })?.id;
+  const waitingCell = (sid: string) => wallWaiting(sid) ?? pageWaiting(sid), owingCell = (sid: string) => wallOwing(sid) ?? pageOwing(sid);
+  const waiting = course.students.filter((st) => !!waitingCell(st.id));
+  const owing = course.students.filter((st) => !!owingCell(st.id));
   const lateCard = (sid: string) => lesson.modules.find((m) => visible[sid].has(m.id) && isLate(m, progress[sid]?.[m.id], now))?.id;
   // A student who hasn't joined the class yet (invited by email, no account linked) isn't overdue: they're not in yet.
   const overdue = course.students.filter((st) => joined(st) && !!lateCard(st.id));
@@ -149,8 +163,8 @@ export function Classroom({
     { key: "start", icon: "clock", tint: "var(--color-ink-2)", title: "Haven’t started", hint: "No card opened in this lesson yet.", who: notStarted, cell: firstVisible },
     { key: "invited", icon: "user", tint: "var(--color-ink-3)", title: "Haven’t joined yet", hint: "Invited by email; they haven’t signed in to the class. Send the invitation again from Invite students.", who: notJoined, cell: () => undefined },
     { key: "stall", icon: "timer", tint: "var(--color-warn)", title: "Stalled", hint: "Started, but nothing new for 2+ days.", who: stalled, cell: (sid) => lesson.modules.find((m) => progress[sid]?.[m.id]?.status === "doing")?.id },
-    { key: "wait", icon: "message", tint: "#ae502f", title: "Waiting for feedback", hint: "Posted for peer review, no classmate has replied yet.", who: waiting, cell: wallWaiting },
-    { key: "owe", icon: "studio", tint: "#367195", title: "Owe feedback", hint: "Posted, but replied to fewer classmates than the card asks (fewer in a small group).", who: owing, cell: wallOwing },
+    { key: "wait", icon: "message", tint: "#ae502f", title: "Waiting for feedback", hint: "No classmate has given them feedback yet.", who: waiting, cell: waitingCell },
+    { key: "owe", icon: "studio", tint: "#367195", title: "Owe feedback", hint: "Gave feedback to fewer classmates than the card asks (fewer in a small group).", who: owing, cell: owingCell },
     ...(unpicked.length ? [{ key: "path", icon: "split", tint: "#4b56a8", title: "Haven’t picked a path", hint: "Working, but no Guided/Stretch choice yet.", who: unpicked, cell: firstVisible }] : []),
   ];
   const totals = real.reduce(
@@ -647,10 +661,79 @@ export function Classroom({
         <FormTable key={m.id} m={m} students={course.students} progress={progress} skills={course.skills ?? []} canSee={(sid) => visible[sid].has(m.id)} />
       ))}
 
+      {lesson.modules.filter((m) => kindOf(m) === "answer" && m.writers !== "class").map((m) => (
+        <PagePanel key={m.id} courseId={courseId} module={m} state={state} readOnly={readOnly} aiReady={!!connectors.find((c) => c.id === "ai")?.configured} has={(sid) => visible[sid].has(m.id)} />
+      ))}
+
       {lesson.modules.filter((m) => m.type === "wall").map((m) => (
         <WallPanel key={m.id} courseId={courseId} module={m} state={state} readOnly={readOnly} aiReady={!!connectors.find((c) => c.id === "ai")?.configured} />
       ))}
     </div>
+  );
+}
+
+/**
+ * Everyone's work on a Page, in one place: read it together, present it, have the AI sum it up, and (when classmates
+ * give feedback) take part. Shown once two people or groups have handed in.
+ */
+function PagePanel({ courseId, module: m, state, aiReady, readOnly = false, has }: { courseId: string; module: Module; state: CourseState; aiReady: boolean; readOnly?: boolean; has: (sid: string) => boolean }) {
+  const [summary, setSummary] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [presenting, setPresenting] = useState(false);
+  const [open, setOpen] = useState(false);
+  const { course, progress } = state;
+  const seen = new Set<string>();
+  const pages = course.students.filter((s) => has(s.id) && progress[s.id]?.[m.id]?.status === "done").flatMap((s) => {
+    const g = m.writers === "group" ? groupFor(course, m, s.id) : undefined;
+    if (g && g.id !== "all") { if (seen.has(g.id)) return []; seen.add(g.id); }
+    return [{ id: s.id, name: g && g.id !== "all" ? g.name : s.name, p: progress[s.id][m.id] }];
+  }).sort((a, b) => (a.p.handedAt ?? 0) - (b.p.handedAt ?? 0));
+  if (pages.length < 2) return null;
+  const mates = m.peers === "comment", rich = writesOwn(m) || sharedDoc(m);
+  const notes = pages.reduce((n, x) => n + (x.p.peerNotes?.length ?? 0), 0);
+  const nameOf = (id: string) => (id === "teacher" ? "Teacher" : course.students.find((s) => s.id === id)?.name ?? "A classmate");
+  const said = (x: (typeof pages)[number]) => [x.p.output?.trim(), ...(x.p.work ?? []).map((w) => (w.transcript ? `(recording) ${w.transcript}` : `(${w.kind}${w.name ? `: ${w.name}` : ""})`))].filter(Boolean).join("\n");
+  async function summarize() {
+    setBusy(true);
+    setError(null);
+    const text = `Card: ${m.title}\nTask: ${m.body}\n\nWhat students made:\n${pages.map((x, i) => `${i + 1}. ${said(x)}`).join("\n\n")}`.slice(0, 24000);
+    const reply = await invokeTool({ courseId, connector: "ai", action: "summarize", input: { text } });
+    setBusy(false);
+    if (reply.ok && reply.result.render === "text") setSummary(reply.result.text);
+    else if (!reply.ok) setError(reply.error);
+  }
+  const line = `${pages.length} ${m.writers === "group" ? "groups" : "students"} ${openPage(m) ? "posted" : "handed in"}${mates ? ` · ${notes} piece${notes === 1 ? "" : "s"} of feedback` : ""}`;
+  return (
+    <section className="card p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[#a0561f]"><Icon name={faceMeta(m).icon} size={15} /></span>
+        <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="min-w-0 flex-1 text-left">
+          <span className="block truncate text-[14px] font-medium">{m.title}</span>
+          <span className="block text-[12.5px] text-ink-3">{line}</span>
+        </button>
+        {open && <button onClick={() => setPresenting(true)} className="btn btn-dark press h-8"><Icon name="play" size={12} /> Present</button>}
+        {open && aiReady && <button onClick={summarize} disabled={busy} className="btn btn-ghost press h-8"><Icon name="sparkles" size={13} /> {busy ? "Reading…" : "Summary"}</button>}
+        {open && <button onClick={() => download(`${m.title}.csv`, toCsv([["Who", "Handed in", "What they made", "Attachments", "Feedback"], ...pages.map((x) => [x.name, x.p.handedAt ? new Date(x.p.handedAt).toISOString() : "", x.p.output ?? "", (x.p.work ?? []).map((a) => a.url).join(" "), (x.p.peerNotes ?? []).map((n) => `${nameOf(n.by)}: ${n.text}`).join(" | ")])]), "text/csv")} className="btn btn-ghost press h-8"><Icon name="download" size={13} /> CSV</button>}
+        <button onClick={() => setOpen((v) => !v)} aria-label={open ? "Fold" : `Everyone’s work on ${m.title}`} className="btn btn-quiet press h-8 w-8 justify-center px-0"><Icon name="chevron" size={13} className={open ? "rotate-180" : ""} /></button>
+      </div>
+      {error && <p className="rise mt-3 rounded-lg border border-bad/20 bg-bad/5 px-3 py-2 text-[13px] text-bad">{error}</p>}
+      {busy && <div className="skeleton mt-3 h-20" />}
+      {summary && <div className="rise mt-3 rounded-lg bg-lane px-4 py-3 text-[13.5px] leading-relaxed"><RichText text={summary} /></div>}
+      {open && (
+        <ul className="mt-4 space-y-3">
+          {pages.map((x) => (
+            <li key={x.id} className="rounded-xl border border-line px-4 py-3">
+              <div className="flex items-center gap-2"><Avatar name={x.name} size={24} /><span className="text-[13.5px] font-medium">{x.name}</span></div>
+              <PageView output={x.p.output} work={x.p.work} rich={rich} />
+              {mates && <FeedThread courseId={courseId} m={m} to={x.id} name={x.name} me="teacher" readOnly={readOnly} canStart={openPage(m)} onChanged={() => {}}
+                notes={(x.p.peerNotes ?? []).map((n) => ({ ...n, name: nameOf(n.by), stale: (m.writers !== "group" && !!n.on && n.on !== version(x.p.output ?? "")) || undefined }))} />}
+            </li>
+          ))}
+        </ul>
+      )}
+      {presenting && <Present title={m.title} subtitle={course.title} code={course.joinCode} slides={pages.map((x) => ({ id: x.id, author: x.name, text: x.p.output ?? "", work: x.p.work }))} onClose={() => setPresenting(false)} />}
+    </section>
   );
 }
 

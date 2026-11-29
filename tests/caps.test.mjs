@@ -86,7 +86,7 @@ async function main() {
     const targets = ms.flatMap((m) => (m.questions ?? []).flatMap((q) => (q.next ?? []).flat().filter(Boolean)));
     check(`${start}: every link points at a card in the course`, targets.length > 0 && targets.every((t) => ids.has(t)), targets.filter((t) => !ids.has(t)));
     check(`${start}: no leftover template ids`, ms.every((m) => !/^f[12]w/.test(m.id)), ms.map((m) => m.id).filter((x) => /^f[12]w/.test(x)));
-    check(`${start}: discussions give structured feedback`, ms.filter((m) => m.kind === "discussion").every((m) => m.wall?.structured), null);
+    check(`${start}: discussions are Pages with feedback in three parts`, ms.filter((m) => m.peers === "comment").length >= 4 && ms.filter((m) => m.peers === "comment").every((m) => m.peerPrompts && m.peersNow) && !ms.some((m) => m.type === "wall" || m.kind === "worksheet"), null);
   }
   // A student in Flow 2 picks two Week 1 focus areas in Week 0.
   const r = await A.post("/api/courses", { title: `Flow two ${run}`, start: "caps2" });

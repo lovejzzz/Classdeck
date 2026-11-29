@@ -105,15 +105,13 @@ async function build(T, start) {
   // Peer groups of three, with roles; the peer-feedback discussions use them.
   c = courseOf(await T.state(cid));
   const sid = (n) => c.students.find((s) => s.name === n).id;
-  const g = await T.op(cid, { op: "saveGrouping", grouping: { name: "Peer groups", groups: [
+  const g = await T.op(cid, { op: "saveGrouping", grouping: { id: "default", name: "Peer groups", groups: [
     { name: "Red", studentIds: NAMES.slice(0, 3).map(sid), roles: { [sid(NAMES[0])]: "Speaker", [sid(NAMES[1])]: "Timekeeper", [sid(NAMES[2])]: "Feedback giver" } },
     { name: "Blue", studentIds: NAMES.slice(3).map(sid), roles: { [sid(NAMES[3])]: "Speaker", [sid(NAMES[4])]: "Timekeeper", [sid(NAMES[5])]: "Feedback giver" } },
   ] } });
   check(`${start}: peer groups made`, !!g.id, g);
   for (const l of courseOf(await T.state(cid)).weeks.flatMap((w) => w.lessons)) {
-    if (!l.modules.some((m) => m.kind === "discussion" && /feedback|Best take/i.test(m.title))) continue;
-    const s = await T.op(cid, { op: "saveLesson", lesson: { ...l, modules: l.modules.map((m) => m.kind === "discussion" && /feedback|Best take/i.test(m.title) ? { ...m, grouping: g.id, wall: { ...m.wall, byGroup: true } } : m) } });
-    check(`${start}: discussion by groups`, s.ok !== false, s);
+    check(`${start}: its feedback cards use the class groups, with nothing to set`, l.modules.filter((m) => m.peersIn === "group").every((m) => !m.grouping), l.modules.filter((m) => m.peersIn === "group").map((m) => m.grouping));
   }
   return { cid, S };
 }
@@ -139,10 +137,11 @@ async function record(s, cid, m, transcript) {
   const r = await s.c.op(cid, { op: "addWork", studentId: s.id, moduleId: m.id, attachment: { kind: "video", url: up.url, name: "Video", transcript, duration: 58, fps: 4 } });
   check(`recording added to ${m.title}`, r.ok !== false, r);
 }
+/** A discussion is a Page: posting is handing it in, replying is feedback on a classmate's. */
 async function post(s, cid, m, text) {
-  const r = await s.c.op(cid, { op: "addPost", studentId: s.id, moduleId: m.id, text });
-  check(`post on ${m.title}`, r.ok !== false && !!r.post, r);
-  return r.post;
+  const r = await s.c.op(cid, { op: "setProgress", studentId: s.id, moduleId: m.id, status: "done", output: text });
+  check(`post on ${m.title}`, r.ok !== false, r);
+  return { id: s.id };
 }
 
 async function main() {
@@ -180,7 +179,7 @@ async function main() {
     const s = f1.S[n]; c = await view(s, f1.cid);
     const mates = NAMES.slice(NAMES.indexOf(n) < 3 ? 0 : 3, NAMES.indexOf(n) < 3 ? 3 : 6).filter((x) => x !== n);
     for (const m of mates) {
-      const r = await s.c.op(f1.cid, { op: "comment", postId: posts1[m].id, who: s.id, text: "**What I noticed:** a clear first line.\n**One thing to try next:** pause after your name." });
+      const r = await s.c.op(f1.cid, { op: "peerNote", studentId: s.id, moduleId: find(c, 1, /Pitch feedback/).id, to: posts1[m].id, text: "**What I noticed:** a clear first line.\n**One thing to try next:** pause after your name." });
       check("structured reply to a group mate", r.ok !== false, r);
     }
     // Pitch feedback is not by groups (it's Week 1's open discussion), so replying across groups works too.
@@ -200,18 +199,27 @@ async function main() {
     await doCard(s, f1.cid, find(c, 2, /What you’ll share/), { output: "My elevator pitch for a hiring manager." });
     const fb = find(c, 2, /Peer feedback/);
     const p = await post(s, f1.cid, fb, "Take 1 of my presentation intro.");
-    if (p && !p.groupId) note("Week 2 peer feedback post has no group though the discussion is by groups");
+    void p;
   }
   // In a by-groups discussion, replying outside your group is refused.
   {
     const s = f1.S[NAMES[0]]; c = await view(s, f1.cid);
     const fb = find(c, 2, /Peer feedback/);
-    const st = await T.state(f1.cid);
-    const other = (st.posts ?? []).find((p) => p.moduleId === fb.id && p.studentId === courseOf(st).students.find((x) => x.name === NAMES[4]).id);
-    const r = await s.c.op(f1.cid, { op: "comment", postId: other?.id, who: s.id, text: "**What I noticed:** hi" });
+    const outsider = courseOf(await T.state(f1.cid)).students.find((x) => x.name === NAMES[4]).id;
+    const r = await s.c.op(f1.cid, { op: "peerNote", studentId: s.id, moduleId: fb.id, to: outsider, text: "**What I noticed:** hi" });
+    const seen = (await s.c.state(`${f1.cid}?as=${s.id}`)).peerWork?.[fb.id]?.map((x) => x.name).sort();
+    check("sees only their group's posts", JSON.stringify(seen) === JSON.stringify([NAMES[1], NAMES[2]].sort()), seen);
+    const own = await s.c.op(f1.cid, { op: "peerNote", studentId: s.id, moduleId: fb.id, to: f1.S[NAMES[1]].id, text: "**What I noticed:** a calm start" });
+    check("replies inside the group", own.ok !== false, own);
+    const got = (await f1.S[NAMES[1]].c.state(`${f1.cid}?as=${f1.S[NAMES[1]].id}`)).progress[f1.S[NAMES[1]].id][fb.id].peerNotes?.[0];
+    const hp = await f1.S[NAMES[1]].c.op(f1.cid, { op: "peerNote", studentId: f1.S[NAMES[1]].id, moduleId: fb.id, to: f1.S[NAMES[1]].id, helpful: got?.id });
+    const now = (await s.c.state(`${f1.cid}?as=${s.id}`)).peerWork[fb.id].find((x) => x.name === NAMES[1]).notes[0];
+    check("the poster marks it helpful, and the writer sees that", hp.ok !== false && now.helpful === true, now);
+    const no = await s.c.op(f1.cid, { op: "peerNote", studentId: s.id, moduleId: fb.id, to: f1.S[NAMES[1]].id, helpful: got?.id });
+    check("only the poster can", no.ok === false, no);
     check("can't reply outside your group", r.ok === false, r);
     // The student sees their group and roles.
-    const g = c.groupings?.find((x) => x.name === "Peer groups");
+    const g = { groups: c.groups };
     check("students see their group's roles", g?.groups[0].roles?.[s.id] === "Speaker", g?.groups[0]);
     // Meeting cards say when.
     const sess = find(c, 2, /Collab session/);
@@ -234,7 +242,7 @@ async function main() {
         if (m.type === "group") continue;
         if (m.questions?.length && m.poll && wi >= 2 && /Pick/.test(m.title)) { await s.c.op(f1.cid, { op: "answer", studentId: s.id, moduleId: m.id, qid: m.questions[0].id, choice: 1 }); continue; }
         if (m.questions?.length) { await s.c.op(f1.cid, { op: "answer", studentId: s.id, moduleId: m.id, qid: m.questions[0].id, choice: 0, multi: [0] }); continue; }
-        if (m.kind === "discussion") { const p = await s.c.op(f1.cid, { op: "addPost", studentId: s.id, moduleId: m.id, text: "Here's mine." }); if (p.ok === false) note(`post refused on ${m.title}: ${p.error}`); continue; }
+        if (m.kind === "never") { const p = await s.c.op(f1.cid, { op: "addPost", studentId: s.id, moduleId: m.id, text: "Here's mine." }); if (p.ok === false) note(`post refused on ${m.title}: ${p.error}`); continue; }
         await s.c.op(f1.cid, { op: "setProgress", studentId: s.id, moduleId: m.id, status: "done", output: m.kind === "answer" ? "Done, here's my work." : undefined });
       }
     }
@@ -250,7 +258,7 @@ async function main() {
   for (const n of NAMES.slice(0, 3)) {
     const s = f2.S[n]; c = await view(s, f2.cid);
     const starter = find(c, 0, /Speech Starter/);
-    check("the Speech Starter is each student's own copy", starter?.kind === "worksheet" && (starter.writers ?? "each") === "each", starter && { k: starter.kind, w: starter.writers });
+    check("the Speech Starter is each student's own copy", starter?.kind === "answer" && !starter.writers && /My first speech/.test(starter.start), starter && { k: starter.kind, w: starter.writers });
     await doCard(s, f2.cid, starter, { output: "## My first speech\n\n**Title:** Why small teams win\n\n**Who is my audience:** new managers" });
     const focus = find(c, 0, /Choose your Week 1 focus/);
     const a = await s.c.op(f2.cid, { op: "answer", studentId: s.id, moduleId: focus.id, qid: focus.questions[0].id, multi: focusPicks[n] });
@@ -279,8 +287,21 @@ async function main() {
     await record(s, f2.cid, rec, "So um today I want to like talk about filler words");
     await doCard(s, f2.cid, rec);
     await doCard(s, f2.cid, find(c, 3, /Practice Journal/), { output: "Fewer ums in take 3." });
-    await post(s, f2.cid, find(c, 3, /Best take/), "Take 3 is my best. Watch my hands.");
+    const best = find(c, 3, /Best take/);
+    const take = (await s.c.state(`${f2.cid}?as=${s.id}`)).progress[s.id][rec.id].work[0];
+    const reuse = await s.c.op(f2.cid, { op: "addWork", studentId: s.id, moduleId: best.id, attachment: { kind: take.kind, url: take.url, name: take.name, transcript: take.transcript, duration: take.duration } });
+    check("the best take is used again, not uploaded again", reuse.ok !== false && reuse.work.url === take.url && reuse.work.id !== take.id, reuse);
+    check("and its words come along", reuse.work?.transcript === take.transcript, reuse.work);
+    await post(s, f2.cid, best, "**Watch for:** my hands.");
   }
+
+  // In the group (Maya, Omar, Priya): everyone gives two, and the card is done.
+  for (const n of NAMES.slice(0, 3)) {
+    const s = f2.S[n]; c = await view(s, f2.cid);
+    const best = find(c, 3, /Best take/);
+    for (const m of NAMES.slice(0, 3).filter((x) => x !== n)) check("feedback on the best take", (await s.c.op(f2.cid, { op: "peerNote", studentId: s.id, moduleId: best.id, to: f2.S[m].id, text: "**What I noticed:** calm hands.\n\n**One thing to try next:** slow down." })).ok !== false);
+  }
+  for (const n of NAMES.slice(0, 3)) { const s = f2.S[n]; c = await view(s, f2.cid); const st = (await s.c.state(`${f2.cid}?as=${s.id}`)).progress[s.id][find(c, 3, /Best take/).id]; check(`${n}: best take done, with two people's feedback`, st.status === "done" && st.peerNotes?.length === 2, { s: st.status, left: st.peerLeft, n: st.peerNotes?.length }); }
 
   // ——— The teacher ———
   const st2 = await T.state(f2.cid);

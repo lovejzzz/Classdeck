@@ -17,11 +17,15 @@ const poll = (id: string, title: string, text: string, options: string[], opts: 
   questions: [{ id: `${id}-q`, text, options, ...(opts.multi ? { kind: "multi" } : {}), ...(opts.next ? { next: opts.next } : {}) }],
 });
 const group = (id: string, title: string, body: string, members: string[]): Card => ({ id, type: "group", kind: "group", title, body, members });
-const discussion = (id: string, title: string, body: string, replies = 2): Card => ({
-  id, type: "wall", kind: "discussion", title, body, minutes: 15,
-  wall: { posting: "students", comments: true, reactions: "likes", anonymous: false, approval: false, replies, structured: true },
+/** A Page classmates in the student's group give feedback on, right away, in three parts. (Until the facilitator makes
+ *  groups, that's everyone.) */
+const discussion = (id: string, title: string, body: string, opts: { replies?: number; start?: string; everyone?: boolean } = {}): Card => ({
+  id, type: "submit", kind: "answer", title, body, minutes: 15,
+  ...(opts.start ? { start: opts.start } : {}),
+  peers: "comment", peersNow: true, peerReplies: opts.replies ?? 2, peerPrompts: true, ...(opts.everyone ? {} : { peersIn: "group" }),
 });
-const worksheet = (id: string, title: string, body: string, minutes = 20): Card => ({ id, type: "read", kind: "worksheet", writers: "each", title, body, minutes });
+/** A Page with words to start from. */
+const starter = (id: string, title: string, body: string, start: string, minutes = 20): Card => ({ id, type: "submit", kind: "answer", title, body, start, minutes });
 
 /** The Collab session's card: what happens in it, and where to join (the facilitator adds the date and link). */
 const session = (id: string, title: string, steps: string[]): Card =>
@@ -55,7 +59,7 @@ function flow1Practice(n: number): Week {
         ...TRACKS.map((t, i) => content(`${p}-t${i}`, `Track: ${t}`, `Open the **${t}** course in Virtual Speech (the link is on this card). Work through this week’s part, then practise with the avatar role-play and read its feedback: note one thing it says you do well and one to work on.`, 45)),
         answer(`${p}-share`, "What you’ll share", "Everyone shares something every week. Record or upload what you’ll bring to the session, and say what you want feedback on.", 10),
         session(`${p}-session`, `Collab session ${n}`, ["Icebreaker: build community and prime the topic", "Groups and roles: assign roles and hand out the peer-feedback scaffold", "Practice: practise and give peer feedback", "Before leaving: each person names one thing to work on"]),
-        discussion(`${p}-feedback`, "Peer feedback", "Post the take you practised in the session (or a new one). Give two people in your group feedback: what you noticed, the effect it had, and one thing to try next."),
+        discussion(`${p}-feedback`, "Peer feedback", "Post the take you practised in the session (use it from another card, or record a new one), and say what you want people to watch for. Then give two people in your group feedback.", { start: "**Watch for:** " }),
         beforeLeaving(`${p}-next`),
       ],
     }],
@@ -76,7 +80,7 @@ export function capsFlow1(): CourseFile {
         content("f1w1-course", "Personal pitch in Virtual Speech", "Open the personal pitch course in Virtual Speech (the link is on this card). Work through it, then practise your pitch with the avatar and read its feedback.", 45),
         answer("f1w1-pitch", "Record your 1-minute pitch", "Record your personal pitch on camera, about one minute: who you are, what you do best, and what you’re looking for. You’ll practise it with your group in the session.", 15),
         session("f1w1-session", "Session 1: intro to CaPS", ["Intro to CaPS: facilitator, norms, skill levels, round-robin intros", "Groups and roles (optional)", "Peer practice and feedback on pitches", "Identify one thing to work on next"]),
-        discussion("f1w1-feedback", "Pitch feedback", "Post your pitch. Give two classmates feedback: what you noticed, the effect it had, and one thing to try next."),
+        discussion("f1w1-feedback", "Pitch feedback", "Post your pitch: use the recording from your last card, or make a new one. Then give two classmates feedback.", { everyone: true }),
         beforeLeaving("f1w1-next"),
       ] }] },
       ...[2, 3, 4, 5, 6].map(flow1Practice),
@@ -131,7 +135,7 @@ function flow2Week(t: Topic, pickedEarlier: boolean): Week {
     modules.push(
       answer(`${p}-record`, t.n === 6 ? "Record your full speech with visuals" : `Record your practice: ${t.about}`, `Record yourself practising ${t.practise} on camera, using what you picked this week. Record as many times as you like, and keep your strongest take.`, 20),
       journal(`${p}-journal`, true),
-      discussion(`${p}-best`, "Best take and feedback focus", "Post your strongest take, and say what you want peers to watch for. In your group, give two people feedback: what you noticed, the effect it had, and one thing to try next."),
+      discussion(`${p}-best`, "Best take and feedback focus", "Post your strongest take (**Use one from another card** brings it here), and say what you want peers to watch for. Then give two people in your group feedback.", { start: "**Watch for:** " }),
       session(`${p}-session`, `Collab session ${t.n}: peer feedback`, ["Icebreaker: build community and prime the topic", "Peer feedback: handout with logistics and tips; groups start", "Before leaving: preview next week and name one thing to work on"]),
     );
   }
@@ -148,7 +152,7 @@ export function capsFlow2(): CourseFile {
       { title: "Week 0 · Preparation", lessons: [{ title: "Preparation", goal: "Meet CaPS, share your goals, draft a first speech, and choose what to explore in Week 1.", modules: [
         content("f2w0-video", "Welcome to CaPS", "Watch the intro video on this card: how CaPS works, with stories from past participants.", 5),
         ...introSurvey("f2w0"),
-        worksheet("f2w0-starter", "Speech Starter", "## My first speech\n\n**Title:** \n\n**Who is my audience, and what do they care about?** \n\n**My goal: what should they think or do afterwards?** \n\n**Opening that grabs attention:** \n\n**Why it matters to them:** \n\n| Main point | My evidence or story |\n| --- | --- |\n| 1 | |\n| 2 | |\n| 3 | |\n\n**Transitions between points:** \n\n**Conclusion and call to action:** ", 25),
+        starter("f2w0-starter", "Speech Starter", "Draft a short speech, one part at a time. You’ll come back to this page to improve it.", "## My first speech\n\n**Title:** \n\n**Who is my audience, and what do they care about?** \n\n**My goal: what should they think or do afterwards?** \n\n**Opening that grabs attention:** \n\n**Why it matters to them:** \n\n| Main point | My evidence or story |\n| --- | --- |\n| 1 | |\n| 2 | |\n| 3 | |\n\n**Transitions between points:** \n\n**Conclusion and call to action:** ", 25),
         // The Week 0 picks deal Week 1's videos (Week 1 has no Choose focus of its own).
         chooseFocus("f2w0-focus", w1),
       ] }] },

@@ -48,7 +48,7 @@ function open(courseId: string, key: string): Live {
 
 /**
  * Start listening to a document. The first message has its whole state, everyone's cursors, and whether this
- * listener should put the card's starting text in (only one at a time, and only while the document is empty).
+ * listener should put the text in: the card's starting text, or `md`, a text kept without a doc (only one at a time, and only while the document is empty).
  */
 export function listen(courseId: string, key: string, listener: number, send: Send): () => void {
   const l = open(courseId, key);
@@ -57,7 +57,8 @@ export function listen(courseId: string, key: string, listener: number, send: Se
   if (seed) l.seeding = Date.now();
   const now = Date.now();
   for (const [c, v] of l.cursors) if (now - v.at > 60_000) l.cursors.delete(c);
-  send("init", { state: b64(Y.encodeStateAsUpdate(l.doc)), cursors: [...l.cursors.values()].map((v) => v.update), seed });
+  const e = entryOf(courseId, key);
+  send("init", { state: b64(Y.encodeStateAsUpdate(l.doc)), md: seed && e && !e.state ? e.md : undefined, cursors: [...l.cursors.values()].map((v) => v.update), seed });
   l.listeners.set(listener, send);
   return () => {
     l.listeners.delete(listener);

@@ -99,6 +99,8 @@ export function CardDetail(p: DetailProps) {
   const doneOnly = familyOf(kind) === "content" && !personal && !shared;
   // A vote or a multiple-choice answer is the whole response: no recording or file box under it.
   const showWork = WORK_TYPES.has(m.type) && !m.choice && kind !== "choice" && !shared;
+  // Recordings and files handed in on the student's other cards, to use again here (their best take, for feedback).
+  const earlierTakes = showWork ? p.course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).flatMap((x) => (x.id === m.id ? [] : (p.mine[x.id]?.work ?? []).filter((w) => w.kind !== "link").map((w) => ({ from: x.title, work: w })))).reverse().slice(0, 20) : [];
   const skills = (m.skills ?? []).map((id) => p.course.skills?.find((s) => s.id === id)?.name).filter(Boolean);
   const starred = !!p.progress?.starred;
   // When this card is one of several paths, the others, side by side.
@@ -154,7 +156,7 @@ export function CardDetail(p: DetailProps) {
     toast(m.writers === "group" && (r.handedIn ?? 1) > 1 ? `Handed in “${m.title}” for your group` : m.writers === "class" ? `Done: “${m.title}”` : `Handed in “${m.title}”`);
   }
 
-  function save(status?: "done") {
+  function save(status?: "done", stay = false) {
     if (status === "done" && mustWatch.some((x) => !watched.includes(x.id))) {
       toast(`Watch the ${mustWatch.filter((x) => !watched.includes(x.id)).length} remaining video${mustWatch.filter((x) => !watched.includes(x.id)).length === 1 ? "" : "s"} first`, { icon: "video", tone: "plain" });
       const el = document.getElementById("playlist");
@@ -200,6 +202,7 @@ export function CardDetail(p: DetailProps) {
         return;
       }
       // Classmates' pages come next: the card stays open on them.
+      if (stay) return;
       if (m.peers) setRewriting(false); else p.onClose(true);
       toast(open ? `Posted “${m.title}”` : m.type === "submit" || personal ? `Handed in “${m.title}”` : `Finished “${m.title}”`);
     });
@@ -269,7 +272,7 @@ export function CardDetail(p: DetailProps) {
         )}
 
         {review && !m.choice && <ReviewNote review={review} note={isNote(p.progress)} big={p.big} skills={p.course.skills} levels={p.course.levels} />}
-        {p.progress?.ai ? <AiNote ai={p.progress.ai} work={p.progress.work} /> : m.aiFeedback && (
+        {p.progress?.ai ? <AiNote ai={p.progress.ai} work={p.progress.work} again={handed && m.aiFeedback && p.progress.ai.state !== "working" && p.progress.updatedAt > p.progress.ai.at + 2000 ? () => save("done", true) : undefined} /> : m.aiFeedback && (
           <p className="mt-5 flex items-center gap-1.5 text-[12px] text-ink-3"><Icon name="sparkles" size={11} /> AI feedback when you hand in</p>
         )}
         {!m.choice && <EarlierFeedback earlier={p.progress?.earlier} />}
@@ -398,6 +401,8 @@ export function CardDetail(p: DetailProps) {
           </details>
         ))}
 
+        {m.peersIn === "group" && !shared && !m.choice && <div className="mt-6 -mb-3"><GroupLine course={p.course} m={m} me={p.studentId} /></div>}
+
         {/* In a discussion, what you posted reads like everyone else's, until you change it. */}
         {posted && (
           <section className="mt-7 rounded-xl border border-ink/25 px-4 py-3" aria-label="Your post">
@@ -457,7 +462,7 @@ export function CardDetail(p: DetailProps) {
               {(p.progress?.work?.length ?? 0) > 0 ? "Your files" : "Add a recording, file, or link"}
               {m.submitTo === "personal" ? " · saved to your personal board" : ""}
             </div>
-            <WorkComposer courseId={p.courseId} studentId={p.studentId} moduleId={m.id} work={p.progress?.work ?? []} onChanged={p.onChanged} aiWatches={m.aiWatches} />
+            <WorkComposer courseId={p.courseId} studentId={p.studentId} moduleId={m.id} work={p.progress?.work ?? []} mine={earlierTakes} onChanged={p.onChanged} aiWatches={m.aiWatches} />
           </div>
         )}
 

@@ -3,6 +3,19 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.61",
+    date: "2026-11-29",
+    changes: [
+      "Questhand 101 is new: shorter, about Choices and Pages as they are today, with new screen recordings. The open demo plays it with a class part-way through. Courses you already have stay as they are.",
+      "Students can mark classmates’ feedback on their page as helpful, and see their group above a page whose feedback stays in the group.",
+      "A student can use a recording they made on another card, and ask AI again about a changed version.",
+      "Once two students have handed in a Page, teachers see everyone’s together: open, Present, Summary (AI), CSV and the feedback between classmates. The lists of who’s waiting for feedback, and who still owes some, count Pages.",
+      "The first groups made in a course become its class groups, so every card uses the same ones.",
+      "The public-speaking course templates are made of Pages.",
+      "Restoring the open demo also puts back its group and class pages.",
+    ],
+  },
+  {
     version: "0.3.60",
     date: "2026-11-29",
     changes: ["Access goes straight from the due date to who gives feedback: the Hand in step, which had nothing to set, is gone. So is “Make it a Content card instead” on Answers."],

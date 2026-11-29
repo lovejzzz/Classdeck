@@ -25,7 +25,7 @@ class Provider {
   private listener = Math.floor(Math.random() * 1e9);
   /** The doc changed here since the text was last sent. */
   dirty = false;
-  constructor(private courseId: string, private key: string, public doc: Y.Doc, onInit: (seed: boolean) => void, onPeers: () => void) {
+  constructor(private courseId: string, private key: string, public doc: Y.Doc, onInit: (seed: boolean, md?: string) => void, onPeers: () => void) {
     this.awareness = new Awareness(doc);
     doc.on("update", (u: Uint8Array, origin: unknown) => {
       if (origin === this) return;
@@ -40,11 +40,13 @@ class Provider {
     });
     this.es = new EventSource(`/api/collab/${encodeURIComponent(courseId)}?doc=${encodeURIComponent(key)}&listener=${this.listener}`);
     this.es.addEventListener("init", (e) => {
-      const d = JSON.parse((e as MessageEvent).data) as { state: string; cursors: string[]; seed: boolean };
+      const d = JSON.parse((e as MessageEvent).data) as { state: string; cursors: string[]; seed: boolean; md?: string };
       Y.applyUpdate(doc, unb64(d.state), this);
       for (const c of d.cursors) applyAwarenessUpdate(this.awareness, unb64(c), "remote");
-      onInit(d.seed);
+      onInit(d.seed, d.md);
     });
+    // The course was put back as it was: this copy would merge into it, so load again.
+    this.es.addEventListener("reset", () => location.reload());
     this.es.addEventListener("update", (e) => Y.applyUpdate(doc, unb64(JSON.parse((e as MessageEvent).data)), this));
     this.es.addEventListener("cursor", (e) => applyAwarenessUpdate(this.awareness, unb64(JSON.parse((e as MessageEvent).data)), "remote"));
     // A writer whose page closed: take their cursor and name away.
@@ -92,14 +94,16 @@ export function SharedDoc({ courseId, docKey, template, name, readOnly, onText }
   const editor = useRef<Editor | null>(null);
   const prov = useRef<Provider | null>(null);
   const seedWanted = useRef(false);
+  const keptText = useRef<string | undefined>(undefined);
   const textTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     const doc = new Y.Doc();
     let provider: Provider | null = null;
     const peersNow = () => setPeers([...(provider?.awareness.getStates() ?? new Map()).entries()].filter(([c]) => c !== doc.clientID).map(([, s]) => (s as { user?: { name?: string } }).user?.name).filter((x): x is string => !!x));
-    provider = new Provider(courseId, docKey, doc, (seed) => {
+    provider = new Provider(courseId, docKey, doc, (seed, md) => {
       seedWanted.current = seed;
+      keptText.current = md;
       setReady(true);
       seedIfEmpty();
     }, peersNow);
@@ -114,8 +118,9 @@ export function SharedDoc({ courseId, docKey, template, name, readOnly, onText }
     const e = editor.current;
     if (!e || !seedWanted.current || readOnly) return;
     seedWanted.current = false;
-    if (e.isEmpty && template.trim()) {
-      e.commands.setContent(template, { contentType: "markdown" });
+    const text = keptText.current || template;
+    if (e.isEmpty && text.trim()) {
+      e.commands.setContent(text, { contentType: "markdown" });
       sendText(e, true);
     }
   }

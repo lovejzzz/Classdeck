@@ -7,7 +7,7 @@ export const DEFAULT_GROUPING = "default";
 
 /** Every grouping of the course: its Discussion groups (if any), then the ones made from cards. */
 export function groupingsOf(course: Pick<Course, "groups" | "groupings">): Grouping[] {
-  const own = course.groups?.length ? [{ id: DEFAULT_GROUPING, name: "Discussion groups", groups: course.groups }] : [];
+  const own = course.groups?.length ? [{ id: DEFAULT_GROUPING, name: "Class groups", groups: course.groups }] : [];
   return [...own, ...(course.groupings ?? [])];
 }
 

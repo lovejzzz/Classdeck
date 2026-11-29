@@ -8,7 +8,7 @@ import { kindWeeks, waitsOn } from "./kinds";
 import { quizWeeks } from "./quizgroups";
 import { nameGroups } from "./shared";
 import { todayLessonId } from "./dates";
-import { seedChoices, seedCourse, seedEvents, seedMarks, seedNudges, seedPlans, seedPosts, seedProgress, seedStudio, seedUptake } from "./seed";
+import { seedChoices, seedCollab, seedCourse, seedEvents, seedMarks, seedNudges, seedPlans, seedPosts, seedProgress, seedStudio, seedUptake } from "./seed";
 import type { Module, ClassEvent, Course, DirectMessage, Feedback, Live, Mark, Nudge, Plan, Post, Progress, ProgressMap, StudioPost, ToolLogEntry } from "./types";
 import type { Manifest } from "./connectors/types";
 
@@ -189,7 +189,7 @@ function fresh(custom: Manifest[] = []): DB {
     plans: { [course.id]: seedPlans() },
     demo: {},
     dms: { [course.id]: [] },
-    collab: { [course.id]: {} },
+    collab: { [course.id]: seedCollab() },
     templates: {},
     coverIdeas: {},
     letters: {},
@@ -380,6 +380,9 @@ export function reset() {
   for (const k of ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "uptake", "nudges", "plans", "pins", "demo", "dms", "collab"] as const) {
     (d[k] as Record<string, unknown>).demo = (f[k] as Record<string, unknown>).demo;
   }
+  // Shared pages open in memory (lib/collab.ts) start again from the demo's; whoever has one open loads it again.
+  const live = (globalThis as unknown as { __collab?: Map<string, { listeners: Map<number, (event: string, data: unknown) => void> }> }).__collab;
+  for (const [id, l] of live ?? []) if (id.startsWith("demo/")) { for (const send of l.listeners.values()) send("reset", 1); live!.delete(id); }
   // The fresh demo course is brought up to date on the next look.
   g.__lmsfilled = false;
   save();

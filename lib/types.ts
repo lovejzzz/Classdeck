@@ -663,6 +663,8 @@ export interface PeerNote {
   replyTo?: string;
   /** Which version of the page it was about (a short code of its text). */
   on?: string;
+  /** The page's writer marked this feedback helpful. */
+  helpful?: boolean;
   /** Sent to students: the page has changed since. */
   stale?: boolean;
 }

@@ -13,7 +13,7 @@ import type { ClassEvent, Course, Feedback, Mark, Nudge, Plan, Post, ProgressMap
 
 type Seed = typeof data;
 const DAY = 86400000;
-const TIME_KEY = /^(at|createdAt|updatedAt|startedAt|joinedAt|invitedAt|exp)$/;
+const TIME_KEY = /^(at|createdAt|updatedAt|startedAt|handedAt|joinedAt|invitedAt|exp)$/;
 
 function shifted<T>(value: T): T {
   const ms = Date.now() - data.exportedAt;
@@ -39,4 +39,5 @@ export const seedStudio = (): { posts: StudioPost[]; feedback: Feedback[] } => p
 export const seedMarks = (): Mark[] => part("marks", []) as unknown as Mark[];
 export const seedUptake = (): Record<string, Record<string, number>> => part("uptake", {}) as unknown as Record<string, Record<string, number>>;
 export const seedNudges = (): Nudge[] => part("nudges", []) as unknown as Nudge[];
+export const seedCollab = (): Record<string, unknown> => part("collab", {}) as unknown as Record<string, unknown>;
 export const seedPlans = (): Record<string, Plan> => part("plans", {}) as unknown as Record<string, Plan>;

@@ -44,10 +44,11 @@ export function GroupingEditor({ course, grouping, onClose, onSaved }: { course:
     setGroups(next);
     setActive(next[0].id);
   }
+  // The course's first groups are the ones every card uses unless it picks others.
   async function save() {
     if (!groups.length) return toast("Make at least one group", { icon: "users", tone: "plain" });
     setBusy(true);
-    const r = await op<{ ok?: boolean; id?: string; error?: string }>(course.id, { op: "saveGrouping", grouping: { id: grouping?.id, name: name.trim() || "Groups", groups } });
+    const r = await op<{ ok?: boolean; id?: string; error?: string }>(course.id, { op: "saveGrouping", grouping: { id: grouping?.id ?? (groupingsOf(course).length ? undefined : DEFAULT_GROUPING), name: name.trim() || "Groups", groups } });
     setBusy(false);
     if (!r.id) return toast(r.error ?? "Couldn’t save the groups", { icon: "x", tone: "bad" });
     onSaved(r.id);
@@ -58,7 +59,7 @@ export function GroupingEditor({ course, grouping, onClose, onSaved }: { course:
       <section role="dialog" aria-label={grouping ? `Groups: ${grouping.name}` : "New groups"} className="pop flex max-h-[90dvh] w-full max-w-2xl flex-col rounded-2xl bg-white shadow-[0_30px_80px_-30px_rgba(20,20,18,0.5)]">
         <header className="flex items-center gap-3 border-b border-line px-5 py-3.5">
           {grouping?.id === DEFAULT_GROUPING
-            ? <span className="flex-1 text-[15px] font-semibold">Discussion groups</span>
+            ? <span className="flex-1 text-[15px] font-semibold">Class groups</span>
             : <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Name these groups, e.g. Lab partners, week 3" aria-label="Name of these groups" className="field h-9 flex-1 text-[14px] font-medium" />}
           <button onClick={onClose} aria-label="Close" className="btn btn-quiet press h-9 w-9 justify-center px-0"><Icon name="x" size={16} /></button>
         </header>
@@ -197,7 +198,7 @@ export function GroupingsList({ course, onChanged, readOnly }: { course: Course;
                   <>
                     <button onClick={() => setEditing(g)} className="btn btn-quiet press h-8 px-2 text-[12px]"><Icon name="users" size={12} /> Edit</button>
                     {g.id !== DEFAULT_GROUPING && (
-                      <button onClick={async () => { const only = onlyFor(course, g.id); if ((n || only) && !(await ask({ title: `Remove “${g.name}”?`, body: [only ? `${only} card${only === 1 ? " goes" : "s go"} only to these groups. The students in them now keep ${only === 1 ? "it" : "them"}; nobody else gets ${only === 1 ? "it" : "them"}.` : "", n ? `${n} card${n === 1 ? " uses" : "s use"} these groups. Pages that groups were writing start again, empty, for the other groups (students can still read what they wrote), and discussions in groups regroup.` : ""].filter(Boolean).join(" "), confirm: "Remove", danger: true }))) return; await op(course.id, { op: "deleteGrouping", id: g.id }); await onChanged(); toast(n ? `Removed “${g.name}”; its cards use the Discussion groups now` : `Removed “${g.name}”`, { icon: "users", tone: "plain" }); }}
+                      <button onClick={async () => { const only = onlyFor(course, g.id); if ((n || only) && !(await ask({ title: `Remove “${g.name}”?`, body: [only ? `${only} card${only === 1 ? " goes" : "s go"} only to these groups. The students in them now keep ${only === 1 ? "it" : "them"}; nobody else gets ${only === 1 ? "it" : "them"}.` : "", n ? `${n} card${n === 1 ? " uses" : "s use"} these groups. Pages that groups were writing start again, empty, for the other groups (students can still read what they wrote), and discussions in groups regroup.` : ""].filter(Boolean).join(" "), confirm: "Remove", danger: true }))) return; await op(course.id, { op: "deleteGrouping", id: g.id }); await onChanged(); toast(n ? `Removed “${g.name}”; its cards use the Class groups now` : `Removed “${g.name}”`, { icon: "users", tone: "plain" }); }}
                         className="btn btn-quiet press h-8 px-2 text-[12px] hover:!text-bad"><Icon name="x" size={12} /> Remove</button>
                     )}
                   </>

@@ -851,6 +851,13 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const text = String(body.text ?? "").trim().slice(0, 4000);
       const work = (Array.isArray(body.work) ? body.work : []).map(cleanAttachment).filter((a: Attachment | null): a is Attachment => !!a).slice(0, 4);
       if (!m || m.peers !== "comment" || m.writers === "class") return fail("Classmates can’t comment on this card");
+      if (typeof body.helpful === "string") {
+        // Whoever wrote the page marks feedback on it helpful (or takes that back), for everyone who wrote it.
+        if (!sharers(m, body.studentId).includes(to)) return fail("Only the person who made the page can mark feedback helpful");
+        const on = !all[to]?.[body.moduleId]?.peerNotes?.find((n) => n.id === body.helpful)?.helpful;
+        for (const row of Object.values(all)) for (const n of row[body.moduleId]?.peerNotes ?? []) if (n.id === body.helpful) n.helpful = on || undefined;
+        break;
+      }
       if (!text && !work.length) return fail("Write a comment");
       // The teacher gives feedback here too (asTeacher), on any page.
       const asTeacher = body.asTeacher === true && canTeach(session, course);

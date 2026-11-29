@@ -47,7 +47,9 @@ function Feedback({ text, video }: { text: string; video?: string }) {
 }
 
 /** AI feedback on a student's latest hand-in: still coming, the feedback itself, or why there's none. */
-export function AiNote({ ai: given, teacher = false, work }: { ai: NonNullable<Progress["ai"]>; teacher?: boolean; work?: Attachment[] }) {
+export function AiNote({ ai: given, teacher = false, work, again }: { ai: NonNullable<Progress["ai"]>; teacher?: boolean; work?: Attachment[];
+  /** The work has changed since: ask the AI to look at it as it is now. */
+  again?: () => void }) {
   // Feedback from before the video was kept with it: the last video the student uploaded on the card.
   const video = given.video ?? work?.filter((w) => w.kind === "video" && /^\/api\/upload\//.test(w.url)).pop()?.url;
   // Still "working" after 15 minutes means it stopped (the server restarted midway, say): say so rather than wait forever.
@@ -72,6 +74,7 @@ export function AiNote({ ai: given, teacher = false, work }: { ai: NonNullable<P
       ) : (
         <p className="mt-2 text-[13px] text-ink-3">{teacher ? ai.error ?? "The AI couldn’t give feedback." : "The AI couldn’t give feedback this time. Your teacher will still see your work."}</p>
       )}
+      {again && <button onClick={again} className="btn btn-ghost press mt-2.5 h-8 px-3 text-[12.5px]"><Icon name="sparkles" size={12} /> Get feedback on this version</button>}
       {!teacher && ai.state === "done" && <p className="mt-2 text-[11.5px] text-ink-3">From AI. Your teacher sees your work too.</p>}
     </section>
   );

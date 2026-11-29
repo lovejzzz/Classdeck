@@ -113,10 +113,11 @@ async function clip(name, url, act) {
 // 1. Make a card: + Card, Question, a title, two choices.
 await clip("make-card", `/teach/${practice}`, async ({ page, click, type, sleep }) => {
   await click(page.getByRole("button", { name: "Card", exact: true }).first());
-  await click(page.getByText("Question", { exact: true }).last());
-  await sleep(600);
+  await click(page.locator("button[aria-label='New Question card']"));
+  await sleep(2000);
   const title = page.getByLabel("Title", { exact: true });
   await click(title); await page.keyboard.press("Meta+a"); await type("Which is bigger?");
+  await click(page.getByRole("tab", { name: "Answers" }));
   await click(page.getByLabel("Option 1", { exact: true })); await type("1/2");
   await click(page.getByLabel("Option 2", { exact: true })); await type("1/3");
   await sleep(500);
@@ -132,12 +133,33 @@ await clip("branch", `/teach/${practice}`, async ({ page, click, drag, type, sle
   await page.evaluate(() => 0);
   const spot = page.locator("body");
   await drag(dot, { boundingBox: async () => ({ x: b.x + b.width + 120, y: b.y + b.height + 60, width: 2, height: 2 }) });
-  await click(page.getByText("Content", { exact: true }).last());
-  await sleep(600);
+  await click(page.locator("button[aria-label='New Content card']"));
+  await sleep(2000);
   await click(page.getByLabel("Title", { exact: true })); await page.keyboard.press("Meta+a"); await type("Halves and thirds, side by side");
   await page.keyboard.press("Escape");
   await sleep(1500);
   void spot;
+});
+
+// 2b. A Page: what students start from, then who gives feedback.
+await clip("page", `/teach/${practice}`, async ({ page, click, type, sleep }) => {
+  await click(page.getByRole("button", { name: "Card", exact: true }).first());
+  await click(page.locator("button[aria-label='New Question card']"));
+  await sleep(2000);
+  await click(page.getByLabel("Title", { exact: true })); await page.keyboard.press("Meta+a"); await type("Fractions at home");
+  await click(page.getByRole("tab", { name: "Answers" }));
+  await click(page.getByRole("radio", { name: /^Page/ }));
+  await sleep(500);
+  await click(page.getByLabel("The page students start from").last()); await type("Where I found a fraction: ");
+  await sleep(500);
+  await click(page.getByRole("tab", { name: "Access" }));
+  await sleep(700);
+  await click(page.getByRole("button", { name: /Classmates/ }));
+  await sleep(700);
+  await click(page.getByRole("radio", { name: "Teachers and classmates" }));
+  await sleep(1400);
+  await page.keyboard.press("Escape");
+  await sleep(1600);
 });
 
 // Three quick questions to group.
@@ -175,16 +197,16 @@ await clip("student-view", `/teach/${practice}`, async ({ page, click, sleep }) 
   await sleep(1800);
 });
 
-// 5. Feedback: a student's handed-in work, a few words back, Looks good.
+// 5. Feedback: a student's handed-in work, a few words back, Submit.
 await clip("feedback", `/teach/${courseId}?tab=students`, async ({ page, click, type, sleep }) => {
-  await click(page.getByRole("button", { name: /Maya Lin \(demo student\)/ }).first());
+  await click(page.getByRole("button", { name: /Maya Lin/ }).first());
   await sleep(1500);
   await click(page.getByText("Review", { exact: false }).first());
   await sleep(1500);
   const box = page.getByPlaceholder(/did well, and one thing to try next/);
   await click(box);
-  await type("Lovely start: the story card will hook them. Try making the branch question about the story itself.");
-  await click(page.getByRole("button", { name: "Looks good" }).first());
+  await type("Cutting a pizza shows it at a glance. Try 3/6 next, so they can’t just remember the answer.");
+  await click(page.getByRole("button", { name: "Submit", exact: true }).first());
   await sleep(1500);
 }).catch((e) => console.log("feedback:", e.message));
 

@@ -28,7 +28,7 @@ export function FeedThread({ courseId, m, to, name, notes, me, canStart, onChang
 }) {
   const [writing, setWriting] = useState(false);
   const teacher = me === "teacher";
-  const comments: Comment[] = notes.map((n) => ({ id: n.id, from: n.by, text: n.text, at: n.at, work: n.work, replyTo: n.replyTo, stale: n.stale }));
+  const comments: Comment[] = notes.map((n) => ({ id: n.id, from: n.by, text: n.text, at: n.at, work: n.work, replyTo: n.replyTo, stale: n.stale, helpful: n.helpful }));
   const names = new Map(notes.map((n) => [n.by, n.name ?? "A classmate"]));
   const top = comments.filter((c) => !c.replyTo || !comments.some((x) => x.id === c.replyTo)).sort((a, b) => a.at - b.at);
   async function send(text: string, work: Draft[], replyTo?: string) {
@@ -38,7 +38,14 @@ export function FeedThread({ courseId, m, to, name, notes, me, canStart, onChang
     return true;
   }
   const ctx: ThreadCtx = {
-    me, teacher: teacher && !readOnly, canReply: !readOnly, structured: false, helpful: () => {},
+    me, teacher: teacher && !readOnly, canReply: !readOnly, 
+    // The page's own writer marks feedback helpful.
+    structured: !canStart && !teacher, author: !canStart && !teacher ? me : undefined,
+    async helpful(c) {
+      const r = await op<{ ok?: boolean; error?: string }>(courseId, { op: "peerNote", studentId: me, moduleId: m.id, to, helpful: c.id });
+      if (r.ok === false) return void toast(r.error ?? "Couldn’t mark it", { icon: "x", tone: "bad" });
+      onChanged();
+    },
     name: (id) => (id === "teacher" ? "Teacher" : names.get(id) ?? "A classmate"),
     send,
     async remove(c) {
