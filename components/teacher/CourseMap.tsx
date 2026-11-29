@@ -283,7 +283,7 @@ function useGlide(target: Map<string, { x: number; y: number }>, spawnAt: (id: s
 
 type Port = { from: string; q: string; option: number };
 // `saved`: the menu is showing the teacher's saved cards instead of Content / Question.
-type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: string; x: number; y: number; w: number; h: number };
+type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: string };
 
 /**
  * The course map: every lesson's cards on one canvas, with the wires that deal follow-ups (by answer or score, within a
@@ -342,10 +342,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const el = scroller.current;
     if (!menu || !el) return null;
     const r = el.getBoundingClientRect();
-    const left = r.left + menu.x * zoom - el.scrollLeft, top = r.top + menu.y * zoom - el.scrollTop;
-    const w = "add" in menu ? menu.w * zoom : 0, h = "add" in menu ? menu.h * zoom : 0;
-    if (left + w < r.left - 20 || left > r.right + 20 || top + h < r.top - 20 || top > r.bottom + 20) return null;
-    return { left, top, right: left + w + ("add" in menu ? 0 : 6), bottom: top + h };
+    // + Card floats at the map's right edge: the menu belongs to the button itself.
+    const b = "add" in menu ? el.querySelector(`[data-map-add="${menu.add}"]`)?.getBoundingClientRect() : undefined;
+    if ("add" in menu && !b) return null;
+    const at = b ?? ("x" in menu ? { left: r.left + menu.x * zoom - el.scrollLeft, top: r.top + menu.y * zoom - el.scrollTop, width: 0, height: 0 } : r);
+    if (at.left + at.width < r.left - 20 || at.left > r.right + 20 || at.top + at.height < r.top - 20 || at.top > r.bottom + 20) return null;
+    return { left: at.left, top: at.top, right: at.left + at.width + (b ? 0 : 6), bottom: at.top + at.height };
   };
   // A card inside a group has its ports on the group's node.
   const groupOf = useMemo(() => new Map(all.flatMap((x) => (x.m.type === "group" ? (x.m.members ?? []).map((id) => [id, x.m.id] as const) : []))), [all]);
@@ -511,11 +513,17 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   // The map fills the rest of the screen below wherever it starts (a banner above it moves it down), so its
   // controls stay on screen and the page's footer sits just below.
   const [fill, setFill] = useState<number | null>(null);
+  const [view, setView] = useState(0);
+  /** The canvas ends a little past the rows. */
+  const canvasW = width - (level === "far" ? 0 : 20);
+  /** How wide a lesson's band is: as wide as the longest lesson, and at least the map (zoomed far out, its column). */
+  const bandW = (r: Region) => (level === "far" ? r.w + 40 : Math.max(...regions.map((x) => x.w + 40), view / zoom - 40));
   useEffect(() => {
     const measure = () => {
       const el = scroller.current;
       if (!el) return;
       const top = el.getBoundingClientRect().top + window.scrollY;
+      setView(el.clientWidth);
       setFill(Math.max(480, window.innerHeight - top - 16));
     };
     measure();
@@ -1229,7 +1237,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const g = gather ? base.nodes.get(gather) : undefined;
     if (g && id !== gather && p.x >= g.x - 20 && p.x <= g.x + 2 * W + HGAP + 20 && p.y >= g.y - 20 && p.y <= g.y + Math.max(g.h, CARD_H) + 20) return { join: true };
     // Read from the map as it is without the drag, so the cards sliding aside don't move the target.
-    const to = base.regions.find((r) => p.x >= r.x - REGION_GAP / 2 && p.x <= r.x + r.w + REGION_GAP / 2 && p.y >= r.y - REGION_GAP / 2 && p.y <= r.y + r.h + REGION_GAP / 2)?.lesson.id;
+    const to = base.regions.find((r) => p.x >= r.x - REGION_GAP / 2 && p.x <= r.x - 20 + bandW(r) + REGION_GAP / 2 && p.y >= r.y - REGION_GAP / 2 && p.y <= r.y + r.h + REGION_GAP / 2)?.lesson.id;
     if (!to) return {};
     const from = lessonWith(id);
     if (to !== from?.id && whyNot(id, to)) return { to };
@@ -1605,16 +1613,25 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       >
         {/* Room under the last row for the floating toolbar, so it never sits on the Lesson / week buttons. */}
         {/* While a card is open in the editor there's room past the ends, so even the last card can stand beside its window. */}
-        <div data-canvas="1" style={{ width: width * zoom + (roomy?.right ?? 0), height: (height + 170) * zoom + (roomy?.below ?? 0) }} className="relative">
-          <div ref={inner} data-canvas="1" className="absolute left-0 top-0 origin-top-left" style={{ width, height: height + 170, transform: `scale(${zoom})` }}>
+        <div data-canvas="1" style={{ width: canvasW * zoom + (roomy?.right ?? 0), height: (height + 170) * zoom + (roomy?.below ?? 0) }} className="relative">
+          {/* + Card stays at the map's right edge however far the cards reach: it floats over its lesson's row. Out of the
+              way while a card is open. */}
+          {!readOnly && level !== "far" && regions.map((r) => (
+            <div key={r.lesson.id} className={`pointer-events-none absolute left-0 z-10 flex h-0 w-full justify-end transition-opacity duration-200 ${slotted ? "invisible opacity-0" : ""}`} style={{ top: (r.y + 14) * zoom }}>
+              <button aria-label="Card" data-map-add={r.lesson.id} aria-expanded={!!menu && "add" in menu && menu.add === r.lesson.id}
+                onClick={(e) => { e.stopPropagation(); setMenu((now) => (now && "add" in now && now.add === r.lesson.id ? null : { add: r.lesson.id })); }}
+                className={`press sticky flex h-7 flex-none origin-top-right items-center gap-1 rounded-lg bg-white px-2 text-[12px] text-ink-2 shadow-sm hover:text-ink ${slotted ? "" : "pointer-events-auto"}`} style={{ right: 34, scale: zoom }}><Icon name="plus" size={12} /><span className="max-sm:hidden">Card</span></button>
+            </div>
+          ))}
+          <div ref={inner} data-canvas="1" className="absolute left-0 top-0 origin-top-left" style={{ width: canvasW, height: height + 170, transform: `scale(${zoom})` }}>
             {/* Lessons: a quiet band each, with its name and a way to add a card. */}
             {regions.map((r) => {
               const today = r.lesson.id === todayId;
               // The lesson as it really is (the drawn one leaves out folded-away cards).
               const full = lessons.find((l) => l.id === r.lesson.id) ?? r.lesson;
               return (
-                <div key={r.lesson.id} data-canvas="1" className={`absolute rounded-[28px] transition-[background-color,box-shadow] duration-200 ${moving && moving.to === r.lesson.id && lessonWith(moving.id)?.id !== r.lesson.id ? (whyNot(moving.id, r.lesson.id) ? "bg-bad/[0.06] ring-2 ring-bad/30" : "bg-[#4b56a8]/[0.07] ring-2 ring-[#4b56a8]/40") : today ? "tree-lesson-today" : "tree-lesson"}`} style={{ left: r.x - 20, top: r.y, width: r.w + 40, height: r.h }}>
-                  <div className="flex min-w-0 items-center gap-2 px-5 pt-3.5" style={{ fontSize: level === "far" ? 22 : 13 }}>
+                <div key={r.lesson.id} data-canvas="1" className={`absolute rounded-[28px] transition-[background-color,box-shadow] duration-200 ${moving && moving.to === r.lesson.id && lessonWith(moving.id)?.id !== r.lesson.id ? (whyNot(moving.id, r.lesson.id) ? "bg-bad/[0.06] ring-2 ring-bad/30" : "bg-[#4b56a8]/[0.07] ring-2 ring-[#4b56a8]/40") : today ? "tree-lesson-today" : "tree-lesson"}`} style={{ left: r.x - 20, top: r.y, width: bandW(r), height: r.h }}>
+                  <div className={`flex min-w-0 items-center gap-2 pl-5 pt-3.5 ${level === "far" ? "pr-5" : "min-h-[42px] pr-28"}`} style={{ fontSize: level === "far" ? 22 : 13 }}>
                     <span className={`flex flex-none items-center justify-center rounded-full font-semibold ${today ? "bg-ok text-white" : "bg-ink text-white"} ${level === "far" ? "h-9 w-9 text-[17px]" : "h-[22px] w-[22px] text-[11px]"}`}>{regions.indexOf(r) + 1}</span>
                     {readOnly || level === "far" ? <span className="min-w-0 truncate font-semibold text-ink" title={r.lesson.title}>{r.lesson.title}</span>
                       : <LessonName title={r.lesson.title} onRename={(title) => { const real = lessons.find((l) => l.id === r.lesson.id); if (real) onChange({ ...real, title }); }} />}
@@ -1622,10 +1639,6 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     {lessonBar && level !== "far" ? lessonBar(r.lesson.id)
                       : today && <span className="chip h-5 flex-none bg-ok/10 text-[11px] text-ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</span>}
                     <span className="flex-1" />
-                    {!readOnly && level !== "far" && (
-                      <button onClick={(e) => { e.stopPropagation(); const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); const p = toCanvas(b.left, b.top); setMenu((now) => (now && "add" in now && now.add === r.lesson.id ? null : { add: r.lesson.id, x: p.x, y: p.y, w: b.width / zoom, h: b.height / zoom })); }} data-map-add aria-expanded={!!menu && "add" in menu && menu.add === r.lesson.id}
-                        className="press flex h-7 flex-none items-center gap-1 rounded-lg bg-white px-2 text-[12px] text-ink-2 shadow-sm hover:text-ink"><Icon name="plus" size={12} /> Card</button>
-                    )}
                   </div>
                   {!full.modules.length && (
                     <div className="mx-5 mt-6 rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-[12.5px] text-ink-3">No cards yet</div>
@@ -1647,7 +1660,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               </div>
             )}
 
-            <svg width={width} height={height} className="pointer-events-none absolute inset-0 overflow-visible" aria-hidden="true">
+            <svg width={canvasW} height={height} className="pointer-events-none absolute inset-0 overflow-visible" aria-hidden="true">
               <defs>
                 <marker id="map-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill={INK} /></marker>
               </defs>

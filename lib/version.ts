@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.63",
+    date: "2026-11-29",
+    changes: ["+ Card is always at the right edge of the map, floating over its lesson’s row: no need to scroll to the end to add a card. Every lesson’s row is as wide as the longest one."],
+  },
+  {
     version: "0.3.62",
     date: "2026-11-29",
     changes: [
