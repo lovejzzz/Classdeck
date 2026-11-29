@@ -32,7 +32,7 @@ type Tab = (typeof TABS)[number][0];
 
 const KIND: Record<ClassEvent["kind"], { icon: string; tint: string }> = {
   done: { icon: "check", tint: "var(--color-ok)" },
-  post: { icon: "wall", tint: "#995293" },
+  post: { icon: "discuss", tint: "#995293" },
   wrong: { icon: "x", tint: "var(--color-bad)" },
   quiz: { icon: "quiz", tint: "#6a5ac0" },
   tool: { icon: "tool", tint: "var(--color-ink-2)" },

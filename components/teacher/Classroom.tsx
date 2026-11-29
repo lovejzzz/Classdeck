@@ -697,7 +697,7 @@ function WallPanel({ courseId, module: m, state, aiReady, readOnly = false }: { 
 
   if (!open) return (
     <section className="card flex flex-wrap items-center gap-3 p-4">
-      <span style={{ color: TYPE_META.wall.tint }}><Icon name="wall" size={15} /></span>
+      <span style={{ color: TYPE_META.wall.tint }}><Icon name="discuss" size={15} /></span>
       <button onClick={() => setOpen(true)} className="min-w-0 flex-1 text-left">
         <span className="block truncate text-[14px] font-medium">{m.title}</span>
         <span className="block text-[12.5px] text-ink-3">
@@ -726,7 +726,7 @@ function WallPanel({ courseId, module: m, state, aiReady, readOnly = false }: { 
           <div className="mb-4">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="flex flex-1 items-center gap-2 text-[14px] font-medium">
-                <span style={{ color: TYPE_META.wall.tint }}><Icon name="wall" size={14} /></span>
+                <span style={{ color: TYPE_META.wall.tint }}><Icon name="discuss" size={14} /></span>
                 {m.title}<span className="mono">{posts.length}</span>
                 {pending > 0 && <span className="chip h-5 bg-warn/10 text-[11px] text-warn">{pending} waiting for approval</span>}
               </h3>

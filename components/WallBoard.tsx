@@ -396,7 +396,7 @@ function Feed({ courseId, me, teacher = false, readOnly = false, module: m, post
     const r = await op<{ ok: boolean; error?: string }>(courseId, { op: "addPost", studentId: me, moduleId: m.id, text, work, section: topic });
     if (!r.ok) { toast(r.error ?? "Couldn’t post", { icon: "x", tone: "bad" }); return false; }
     onChanged();
-    toast(w.approval && !teacher ? "Posted. Your teacher will approve it." : "Posted", { icon: "wall" });
+    toast(w.approval && !teacher ? "Posted. Your teacher will approve it." : "Posted", { icon: "discuss" });
     return true;
   }
 
@@ -410,7 +410,7 @@ function Feed({ courseId, me, teacher = false, readOnly = false, module: m, post
       {/* Peer review: what's left before this card is done. */}
       {prog && (
         <div className={`mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border px-3.5 py-2.5 text-[13px] ${prog.done ? "border-ok/35 bg-ok/[0.05]" : "border-line bg-white"}`}>
-          <span className={`flex items-center gap-1.5 ${prog.posted ? "text-ok" : "text-ink-2"}`}><Icon name={prog.posted ? "check" : "wall"} size={13} />{prog.posted ? "You posted" : "Post once"}</span>
+          <span className={`flex items-center gap-1.5 ${prog.posted ? "text-ok" : "text-ink-2"}`}><Icon name={prog.posted ? "check" : "discuss"} size={13} />{prog.posted ? "You posted" : "Post once"}</span>
           <span className={`flex items-center gap-1.5 ${prog.replied >= needed ? "text-ok" : "text-ink-2"}`}><Icon name={prog.replied >= needed ? "check" : "message"} size={13} />Replied to {Math.min(prog.replied, needed)} of {needed} classmate{needed === 1 ? "" : "s"}</span>
           {prog.done ? <span className="font-medium text-ok">Done</span> : <span className="text-ink-3">Reply to a classmate’s post with words, a video or a voice note.</span>}
         </div>

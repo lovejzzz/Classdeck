@@ -7,7 +7,7 @@ import { CardFrame, CardIcon, IconSheet } from "./CardFrame";
 import { PlayArt, playableArt } from "./PlayArt";
 import { faceMeta } from "@/lib/kinds";
 
-/** The artwork window: the card's picture or video, or else a small paper card printed with what it is about. */
+/** The artwork window: the card's picture or video, or else a small paper card printed with its kind's icon. */
 function Art({ m, playable, big }: { m: Module; playable?: boolean; big?: boolean }) {
   const meta = suitOfCard(m);
   const a = heroOf(m);

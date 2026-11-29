@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.52",
+    date: "2026-11-29",
+    changes: [
+      "A card’s icon now shows only what kind of card it is, the same on the card as everywhere else. It no longer guesses a topic from the card’s words.",
+      "A quiz, a meeting and a discussion have icons of their own: a checked list, a calendar and two speech bubbles (a discussion looked like a file).",
+    ],
+  },
+  {
     version: "0.3.51",
     date: "2026-11-29",
     changes: [

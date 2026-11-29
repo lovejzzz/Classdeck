@@ -12,7 +12,7 @@ type Kind = "revise" | "late" | "meeting" | "soon" | "behind" | "electives";
 const LOOK: Record<Kind, { icon: string; cls: string }> = {
   revise: { icon: "reset", cls: "bg-warn/10 text-warn hover:bg-warn/15" },
   late: { icon: "clock", cls: "bg-bad/10 text-bad hover:bg-bad/15" },
-  meeting: { icon: "video", cls: "bg-[#eef0fb] text-[#4b56a8] hover:bg-[#e3e6f8]" },
+  meeting: { icon: "calendar", cls: "bg-[#eef0fb] text-[#4b56a8] hover:bg-[#e3e6f8]" },
   soon: { icon: "clock", cls: "bg-warn/10 text-warn hover:bg-warn/15" },
   behind: { icon: "layers", cls: "bg-lane text-ink-2 hover:bg-black/[0.06]" },
   electives: { icon: "split", cls: "bg-[#eef0fb] text-[#4b56a8] hover:bg-[#e3e6f8]" },

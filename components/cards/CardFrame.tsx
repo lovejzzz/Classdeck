@@ -1,14 +1,10 @@
-import { topicOfCard } from "@/lib/topics";
 import { faceMeta } from "@/lib/kinds";
 import type { Module } from "@/lib/types";
 import { Icon } from "../Icon";
-import { TOPIC_ART } from "./topicArt";
 
-/** What a card is about, as an icon (lib/topics.ts); a card whose words say nothing we have a drawing for shows its kind. */
+/** A card's icon: its kind (what's in it, or how it's answered), the same wherever the card is shown. */
 export function CardIcon({ m, size, strokeWidth = 2, className = "" }: { m: Module; size: number; strokeWidth?: number; className?: string }) {
-  const topic = topicOfCard(m);
-  if (!topic || !TOPIC_ART[topic]) return <Icon name={faceMeta(m).icon} size={size} strokeWidth={strokeWidth} className={className} />;
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={`flex-none ${className}`} aria-hidden="true"><path d={TOPIC_ART[topic]} /></svg>;
+  return <Icon name={faceMeta(m).icon} size={size} strokeWidth={strokeWidth} className={className} />;
 }
 
 /**

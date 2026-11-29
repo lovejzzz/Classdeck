@@ -34,7 +34,7 @@ export const KINDS: { id: CardKind; family: Family; name: string; hint: string; 
   { id: "choice", family: "question", name: "Choices", hint: "Pick an answer: a quiz question, or a poll with no right answer", icon: "quiz", done: "Submit" },
   { id: "answer", family: "question", name: "Open answer", hint: "Students write, record or upload; you give feedback", icon: "message", done: "Hand in" },
   { id: "worksheet", family: "question", name: "Worksheet", hint: "Students fill in a copy of your text: each their own, or one per group or for the class", icon: "practice", done: "Hand in" },
-  { id: "discussion", family: "question", name: "Discussion", hint: "Everyone posts and replies", icon: "wall", done: "Done" },
+  { id: "discussion", family: "question", name: "Discussion", hint: "Everyone posts and replies", icon: "discuss", done: "Done" },
   // Not a kind you pick: made by selecting cards and merging them. Listed so its name and icon are known.
   { id: "group", family: "question", name: "Card group", hint: "Cards that go together", icon: "layers", done: "Done" },
 ];
@@ -51,7 +51,7 @@ export const FACES: Record<Face, { name: string; icon: string }> = {
   image: { name: "Image", icon: "image" },
   video: { name: "Video", icon: "video" },
   link: { name: "Link", icon: "link" },
-  meeting: { name: "Meeting", icon: "video" },
+  meeting: { name: "Meeting", icon: "calendar" },
   recording: { name: "Recording", icon: "mic" },
   file: { name: "File", icon: "file" },
   worksheet: { name: "Worksheet", icon: "practice" },
@@ -61,10 +61,10 @@ export const FACES: Record<Face, { name: string; icon: string }> = {
   checkboxes: { name: "Checkboxes", icon: "checkbox" },
   order: { name: "Put in order", icon: "ordered" },
   short: { name: "Short answer", icon: "type" },
-  quiz: { name: "Quiz", icon: "quiz" },
+  quiz: { name: "Quiz", icon: "questions" },
   poll: { name: "Poll", icon: "chart" },
   signup: { name: "Sign-up", icon: "groups" },
-  discussion: { name: "Discussion", icon: "wall" },
+  discussion: { name: "Discussion", icon: "discuss" },
   group: { name: "Card group", icon: "layers" },
 };
 
