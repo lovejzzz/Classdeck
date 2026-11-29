@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups } from "@/lib/branching";
 import { MAP_ADD, bandTone, cardColor, pathColor, suitOfCard } from "@/lib/ui";
 import { FAMILIES, faceMeta, kindOf, newCard as makeCard, unfinished, blankContent, type CardKind } from "@/lib/kinds";
@@ -21,7 +21,7 @@ import { toast } from "@/lib/toast";
 import { reducedMotion } from "@/lib/spring";
 import { ask } from "../Confirm";
 import { loadLibrary, useLibrary } from "./NewCardFan";
-import { editorLeft } from "@/lib/editorslot";
+import { EDITOR_EASE, EDITOR_MS, editorLeft } from "@/lib/editorslot";
 import { KindPick, copyOfSaved } from "./KindPick";
 import type { SavedCard } from "@/lib/store";
 
@@ -550,41 +550,66 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const [landing, setLanding] = useState<string | null>(null);
   const slotted = landing ?? selected ?? null;
   const [roomy, setRoomy] = useState<{ right: number; below: number } | null>(null);
-  const zoomWas = useRef<number | null>(null);
-  const smooth = (): ScrollBehavior => (reducedMotion() ? "auto" : "smooth");
-  /** Scroll a card into the room left of the editor's window. False where there's none (a small screen). */
-  function toSlot(id: string, z = zoom): boolean {
+  const inner = useRef<HTMLDivElement>(null);
+  const gliding = useRef<Animation | null>(null);
+  // Where the map was before the card opened: it goes back there when the window closes.
+  const was = useRef<{ left: number; top: number; zoom: number } | null>(null);
+  /**
+   * Change where the map is (its scroll, its zoom, the room past its ends) and glide there. The change is made at once,
+   * and the canvas is then drawn from where it was to where it is: nothing is laid out on the way, so it can't stutter,
+   * and it ends exactly where it belongs. A move that comes during another carries on from where that one is.
+   */
+  function glideTo(apply: (el: HTMLElement) => void) {
+    const el = scroller.current, box = inner.current;
+    if (!el || !box) return;
+    const a = box.getBoundingClientRect(), from = a.width / box.offsetWidth;
+    gliding.current?.cancel();
+    apply(el);
+    const b = box.getBoundingClientRect(), to = b.width / box.offsetWidth;
+    if (reducedMotion() || (Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1 && Math.abs(from - to) < 0.005)) return;
+    gliding.current = box.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${from})` }, { transform: `scale(${to})` }], { duration: EDITOR_MS, easing: EDITOR_EASE });
+  }
+  /** Put a card in the room left of the editor's window. False where there's none (a small screen). */
+  function toSlot(id: string): boolean {
     const el = scroller.current, n = nodes.get(nodeOf(id)), edge = editorLeft(window.innerWidth);
     if (!el || !n || edge == null) return false;
-    const r = el.getBoundingClientRect(), w = W * z;
+    const r = el.getBoundingClientRect();
     const from = Math.max(0, r.left) + 6, room = edge - 12 - from;
-    // Zoomed in too far for a card to fit there: zoom out while the window is open.
-    if (w > room && room > 120) { zoomWas.current ??= z; setZoom(Math.floor((room / W) * 100) / 100); return true; }
+    // Zoomed in too far for a card to fit there: zoomed out while the window is open.
+    const z = W * zoom > room && room > 120 ? Math.floor((room / W) * 100) / 100 : zoom;
     const top = Math.max(0, r.top) - r.top, see = Math.min(r.bottom, window.innerHeight) - Math.max(0, r.top), fan = n.m.type === "group" ? FAN * z : 0;
-    el.scrollTo({
-      left: Math.max(0, n.x * z - (from - r.left) - (room - w) / 2),
-      top: Math.max(0, n.y * z - top - Math.max(20 + fan, (see - n.h * z) / 2)),
-      behavior: smooth(),
+    glideTo((x) => {
+      if (z !== zoom) flushSync(() => setZoom(z));
+      x.scrollLeft = Math.max(0, n.x * z - (from - r.left) - (room - W * z) / 2);
+      x.scrollTop = Math.max(0, n.y * z - top - Math.max(20 + fan, (see - n.h * z) / 2));
     });
     return true;
   }
   const slotNode = slotted ? nodes.get(nodeOf(slotted)) : undefined;
+  const lastSlot = useRef<string | null>(null);
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
     if (slotted) {
+      lastSlot.current = slotted;
+      was.current ??= { left: el.scrollLeft, top: el.scrollTop, zoom };
       // eslint-disable-next-line react-hooks/set-state-in-effect -- measured from the page
       setRoomy((now) => now ?? (editorLeft(window.innerWidth) == null ? null : { right: el.clientWidth, below: el.clientHeight }));
       return;
     }
-    if (zoomWas.current != null) { const z = zoomWas.current; zoomWas.current = null; zoomTo(z); }
-    // Closed: the map scrolls back within its own ends before the extra room goes, so it doesn't jump.
-    const t0 = setTimeout(() => {
-      const left = Math.max(0, width * zoomer.current.zoom - el.clientWidth), top = Math.max(0, (height + 170) * zoomer.current.zoom - el.clientHeight);
-      if (el.scrollLeft > left || el.scrollTop > top) el.scrollTo({ left: Math.min(left, el.scrollLeft), top: Math.min(top, el.scrollTop), behavior: smooth() });
-    }, 60);
-    const t = setTimeout(() => setRoomy(null), 700);
-    return () => { clearTimeout(t0); clearTimeout(t); };
+    const back = was.current, id = lastSlot.current;
+    was.current = null;
+    if (!back || editorLeft(window.innerWidth) == null) { if (roomy) requestAnimationFrame(() => setRoomy(null)); return; }
+    const raf = requestAnimationFrame(() => glideTo((x) => {
+      flushSync(() => { setRoomy(null); setZoom(back.zoom); });
+      // Back where it was, but with the card that was open in sight.
+      const n = id ? nodes.get(nodeOf(id)) : undefined, z = back.zoom, see = (at: number, size: number, view: number, now: number, lead: number) =>
+        size > view ? at - lead : Math.min(Math.max(now, at + size - view), at - lead);
+      const w = n ? W * z : 0, h = n ? Math.min(n.h * z, x.clientHeight - 60) : 0, fan = n?.m.type === "group" ? FAN * z : 0;
+      x.scrollLeft = n ? see(n.x * z, w + 24, x.clientWidth, back.left, 24) : back.left;
+      x.scrollTop = n ? see(n.y * z - fan, h + fan + 24, x.clientHeight, back.top, 24) : back.top;
+    }));
+    return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slotted]);
   useEffect(() => {
@@ -676,7 +701,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
 
   /** Scroll so a card (or a lesson's region) sits in view (the map already stops at the editor panel when it's open). */
   function bringIntoView(id: string, z = zoom) {
-    if (slotted && nodeOf(slotted) === nodeOf(id) && toSlot(id, z)) return;
+    if (slotted && nodeOf(slotted) === nodeOf(id) && toSlot(id)) return;
     const el = scroller.current;
     if (!el) return;
     const n = targets.get(id);
@@ -1602,7 +1627,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
         {/* Room under the last row for the floating toolbar, so it never sits on the Lesson / week buttons. */}
         {/* While a card is open in the editor there's room past the ends, so even the last card can stand beside its window. */}
         <div data-canvas="1" style={{ width: Math.max(width, menu && "add" in menu ? menu.x + 390 : 0) * zoom + (roomy?.right ?? 0), height: (height + 170) * zoom + (roomy?.below ?? 0) }} className="relative">
-          <div data-canvas="1" className="absolute left-0 top-0 origin-top-left" style={{ width: Math.max(width, menu && "add" in menu ? menu.x + 390 : 0), height: height + 170, transform: `scale(${zoom})` }}>
+          <div ref={inner} data-canvas="1" className="absolute left-0 top-0 origin-top-left" style={{ width: Math.max(width, menu && "add" in menu ? menu.x + 390 : 0), height: height + 170, transform: `scale(${zoom})` }}>
             {/* Lessons: a quiet band each, with its name and a way to add a card. */}
             {regions.map((r) => {
               const today = r.lesson.id === todayId;

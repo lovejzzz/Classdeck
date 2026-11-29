@@ -430,7 +430,9 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     // Only step back on close if opening added the entry (not when the card came in with the address on load).
     if (!already) pushedRef.current = !new URLSearchParams(window.location.search).has("card");
     setEditing({ lessonId, moduleId });
-    requestAnimationFrame(() => setEditorOpen(true));
+    // The window is made first and only then opened, so building it doesn’t eat the start of its animation.
+    if (already) setEditorOpen(true);
+    else requestAnimationFrame(() => requestAnimationFrame(() => openRef.current && setEditorOpen(true)));
     reveal(moduleId);
     // The open card is in the address, so the browser's Back button closes the editor.
     setCardParam(moduleId, { replace: already });

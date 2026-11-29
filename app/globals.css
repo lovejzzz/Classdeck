@@ -187,6 +187,15 @@ button:disabled { cursor: not-allowed; }
   background-color: #f4f4f2;
   background-image: radial-gradient(rgba(27, 27, 26, 0.085) 1px, transparent 1.2px);
 }
+/* The card editor's window: it grows out of the card standing left of it, and the map glides along (lib/editorslot.ts
+   has the same time and curve). It leaves faster than it comes. */
+.editor-shade { opacity: 0; transition: opacity 0.26s ease-out; }
+.editor-shade.editor-on { opacity: 1; transition: opacity 0.42s ease-out; }
+.editor-window { opacity: 0; transform: translateY(20px); transform-origin: 0 45%; transition: transform 0.24s cubic-bezier(0.4, 0, 1, 1), opacity 0.2s ease-in; }
+.editor-window.editor-on { opacity: 1; transform: none; transition: transform 0.52s cubic-bezier(0.4, 0.05, 0.1, 1), opacity 0.24s ease-out; }
+@media (min-width: 640px) { .editor-window { transform: translateX(-44px) scale(0.92); } }
+@media (min-width: 640px) { .editor-window.editor-on { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .editor-window, .editor-window.editor-on, .editor-shade { transform: none; transition: opacity 0.15s linear; } }
 .tree-zoom { transition: transform 0.22s var(--ease-out); }
 @keyframes tree-in { from { opacity: 0; transform: translateY(8px) scale(0.96); } to { opacity: 1; transform: none; } }
 .tree-node {

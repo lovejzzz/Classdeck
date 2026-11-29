@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.56",
+    date: "2026-11-29",
+    changes: [
+      "Opening a card is smoother: its window grows out of the card beside it, in step with the map.",
+      "Closing a card takes the map straight back to where it was, with no jolt at the end.",
+    ],
+  },
+  {
     version: "0.3.55",
     date: "2026-11-29",
     changes: [
