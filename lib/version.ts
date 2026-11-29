@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.53",
+    date: "2026-11-29",
+    changes: [
+      "Cards on the teacher’s map no longer repeat their icon in two corners: the top half already shows it, so the frame runs all the way round. Students’ cards keep their corners.",
+    ],
+  },
+  {
     version: "0.3.52",
     date: "2026-11-29",
     changes: [

@@ -1731,7 +1731,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, onS
                           style={{ height: top, background: own?.foil ? own.cover : blend ?? suit.tint }}>
                           <MapArt m={m} tint={suit.tint} h={level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />
                         </div>
-                        <CardFrame tint={suit.tint} gradient={own?.frame ?? blend} width={blend ? 1 : undefined} top={`${top}px`} mark={<CardIcon m={m} size={level === "far" ? 22 : 15} />} inset={8} radius={11} />
+                        <CardFrame tint={suit.tint} gradient={own?.frame ?? blend} width={blend ? 1 : undefined} top={`${top}px`} inset={8} radius={11} />
                       </>
                     );
                   })()}
@@ -2318,7 +2318,7 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
             style={{ width: 92, height: 128, marginLeft: -46, "--a": `${a}deg`, "--d": `${i * 55}ms`, zIndex: dragged ? 20 : i } as React.CSSProperties}>
             <span data-fan-face className="relative block h-full overflow-hidden rounded-[9px] bg-white">
               <span className="flex h-[46px] items-center justify-center" style={{ background: cardColor(c)?.foil ? cardColor(c)!.cover : c.type === "group" ? "#4b56a8" : suit.tint }}><IconSheet m={c} tint={c.type === "group" ? "#4b56a8" : suit.tint} h={32} /></span>
-              <CardFrame tint={c.type === "group" ? "#4b56a8" : suit.tint} gradient={cardColor(c)?.frame} top="46px" mark={<CardIcon m={c} size={9} />} inset={4} radius={6} pad={1} width={1} />
+              <CardFrame tint={c.type === "group" ? "#4b56a8" : suit.tint} gradient={cardColor(c)?.frame} top="46px" inset={4} radius={6} width={1} />
               <span className="block truncate px-2.5 pt-1 text-center text-[7px] font-semibold uppercase tracking-[0.05em]" style={{ color: c.type === "group" ? "#4b56a8" : suit.tint }}>{c.type === "group" ? `Group · ${c.members?.length ?? 0}` : faceMeta(c).name}</span>
               <span className="block truncate px-2.5 text-center text-[9.5px] font-semibold leading-tight text-ink">{c.title || "Untitled card"}</span>
             </span>

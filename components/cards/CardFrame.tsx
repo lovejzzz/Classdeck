@@ -11,12 +11,13 @@ export function CardIcon({ m, size, strokeWidth = 2, className = "" }: { m: Modu
  * What makes a card look like a playing card: a fine frame inside its edge, broken at two opposite corners by the card's
  * icon (the second upside down, as on a real card). The frame is white over the coloured top (its height is `top`) and
  * the card's colour below; a metal, holographic or group card's lower frame is a gradient. Put in a positioned card; it
- * never takes a click.
+ * never takes a click. Without a `mark` (a teacher's map, where the coloured top already says what the card is) the frame
+ * closes all the way round.
  */
 export function CardFrame({ tint, gradient, mark, top, inset = 7, radius = 10, pad = 2, width }: {
   tint: string; gradient?: string;
-  /** The corner's icon. */
-  mark: React.ReactNode;
+  /** The corners' icon, if they have one. */
+  mark?: React.ReactNode;
   /** The coloured top's height, as CSS. */
   top: string;
   inset?: number; radius?: number;
@@ -35,8 +36,8 @@ export function CardFrame({ tint, gradient, mark, top, inset = 7, radius = 10, p
       <span className="absolute inset-0" style={{ clipPath: `inset(${top} 0 0 0)` }}>
         <span className={`absolute ${gradient ? "card-frame-gradient" : ""}`} style={{ ...box, ...(gradient ? { padding: width ?? 2, background: gradient } : { border: `${width ?? 1}px solid ${tint}66` }) }} />
       </span>
-      <span className="absolute flex" style={{ ...corner, left: inset - 2, top: inset - 2 }}>{mark}</span>
-      <span className="absolute flex rotate-180" style={{ ...corner, right: inset - 2, bottom: inset - 2 }}>{mark}</span>
+      {mark && <span className="absolute flex" style={{ ...corner, left: inset - 2, top: inset - 2 }}>{mark}</span>}
+      {mark && <span className="absolute flex rotate-180" style={{ ...corner, right: inset - 2, bottom: inset - 2 }}>{mark}</span>}
     </span>
   );
 }
