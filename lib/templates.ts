@@ -60,8 +60,8 @@ export function standardWeek(theme: string, n: number): Week {
       // below 60% and a stretch card at 90%+. The questions start blank, so students don't see them until the teacher
       // writes them (the map marks them "hidden until it has a question").
       { id: "qc", ...base({ type: "group", kind: "group", title: "Quick check", body: "", members: ["qc1", "qc2"], bands: [{ min: 0, next: "qc-review" }, { min: 60, next: null }, { min: 90, next: "qc-stretch" }] }) },
-      { id: "qc1", ...base({ type: "practice", kind: "choice", title: "Quick check 1", body: "", questions: [{ id: "qc1q", text: "", options: ["", ""], answer: 0 }] }) },
-      { id: "qc2", ...base({ type: "practice", kind: "choice", title: "Quick check 2", body: "", questions: [{ id: "qc2q", text: "", options: ["", ""], answer: 0 }] }) },
+      { id: "qc1", ...base({ type: "practice", kind: "choice", title: "Quick check 1", body: "", questions: [{ id: "qc1q", text: "", options: ["", ""] }] }) },
+      { id: "qc2", ...base({ type: "practice", kind: "choice", title: "Quick check 2", body: "", questions: [{ id: "qc2q", text: "", options: ["", ""] }] }) },
       { id: "qc-review", ...base({ type: "read", kind: "content", title: "Go over it again", body: "Go back to the example, slowly. Find the part that answers the quick check, and write down what you notice.", minutes: 10 }) },
       { id: "qc-stretch", ...base({ type: "submit", kind: "answer", title: "Stretch: try it somewhere new", body: "Use this week’s idea somewhere new of your choice, and hand in what you did.", minutes: 15 }) },
       t("task"),
@@ -93,7 +93,7 @@ const week = (theme: string, n: number, goal: string | undefined, modules: Modul
   lessons: [{ id: "new", title: theme, goal: /^Lesson \d+$/.test(theme) ? undefined : goal, branches: {}, modules }],
 });
 const card = (id: string, m: Partial<Module> & Pick<Module, "type" | "title" | "body">): Module => ({ id, ...base(m) });
-const blankChoice = (id: string, title: string): Module => card(id, { type: "practice", kind: "choice", title, body: "", questions: [{ id: `${id}q`, text: "", options: ["", ""], answer: 0 }] });
+const blankChoice = (id: string, title: string): Module => card(id, { type: "practice", kind: "choice", title, body: "", questions: [{ id: `${id}q`, text: "", options: ["", ""] }] });
 
 export const WEEK_TEMPLATES: WeekTemplate[] = [
   {

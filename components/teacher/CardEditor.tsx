@@ -104,7 +104,7 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, students, open, onChange, onClose, onDeal, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged,
+  lesson, module: m, students, open, onChange, onClose, onDeal, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged,
 }: {
   /** Delete another card (one in this group's hand): asks first, and offers Undo. */
   onDeleteCard?: (id: string) => void;
@@ -155,6 +155,8 @@ export function CardEditor({
   onClose: () => void;
   /** What's held reaches students. */
   onDeal: () => void;
+  /** Deal was pressed but a right answer isn't marked: when, so Answers shows. */
+  unkeyed?: number;
   /** Something of this card is held: students don't have it as it is here. */
   heldNow: boolean;
   /** Students don't have this card yet: it's held, then dealt. One they have is only ever updated. */
@@ -224,6 +226,8 @@ export function CardEditor({
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   useDropGuard();
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Deal, pressed elsewhere, shows what it's waiting for
+  useEffect(() => { if (unkeyed) setTab("answers"); }, [unkeyed]);
   // Added to the card as it is by then: an upload takes a moment, and its words may have changed meanwhile.
   const addAttachment = (a: Omit<Attachment, "id">) => {
     const cur = lessonRef.current.modules.find((x) => x.id === m.id);
@@ -349,7 +353,7 @@ export function CardEditor({
   };
   const groupless = groupsOn.length ? students.filter((s) => haveIt.includes(s.id) && !groupsOn.some((g) => g.studentIds.includes(s.id))) : [];
   const partly = groupsOn.filter((g) => { const n = g.studentIds.filter((id) => haveIt.includes(id)).length; return n > 0 && n < g.studentIds.filter((id) => students.some((s) => s.id === id)).length; });
-  const tab = tabPicked === "feedback" && !feedbackTab ? "details" : tabPicked;
+  const tab = (tabPicked === "feedback" && !feedbackTab) || (tabPicked === "answers" && kind === "content") ? "details" : tabPicked;
   // The course's teachers who can give feedback: its owner, and teachers it's shared with who can edit.
   const teachers = [
     ...(me?.owner ? [{ email: me.owner.email.toLowerCase(), name: me.owner.name }] : []),
@@ -404,6 +408,7 @@ export function CardEditor({
           {more && (
             <div role="menu" className="pop absolute right-0 top-9 z-10 w-52 rounded-xl border border-line bg-white p-1 shadow-[0_12px_32px_-12px_rgba(20,20,18,0.3)]">
               <button role="menuitem" onClick={() => { setMore(false); onDuplicate(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="layers" size={13} /> Duplicate</button>
+              {kind === "content" && <button role="menuitem" onClick={() => { setMore(false); toKind(other.start); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="swap" size={13} /> Make it a {other.name} card</button>}
               <button role="menuitem" onClick={() => { setMore(false); onDelete(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] text-bad hover:bg-bad/[0.06]"><Icon name="trash" size={13} /> Delete</button>
             </div>
           )}
@@ -414,7 +419,7 @@ export function CardEditor({
           gives feedback (cards where students hand in something), who gets it and when, and how its front looks. */}
       <div className="flex-none border-b border-line px-4 py-2 sm:px-6">
         <div role="tablist" aria-label="Parts of the card" className="flex rounded-lg bg-lane p-0.5">
-          {([["details", "Details"], ["answers", kind === "group" ? "Cards" : "Answers"], ...(feedbackTab ? [["feedback", "Feedback"] as const] : []), ["access", "Access"]] as const).map(([id, label]) => (
+          {([["details", "Details"], ...(kind === "content" ? [] : [["answers", kind === "group" ? "Cards" : "Answers"] as const]), ...(feedbackTab ? [["feedback", "Feedback"] as const] : []), ["access", "Access"]] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} aria-label={id === "feedback" && waiting ? `Feedback, ${waiting} waiting` : undefined}
               className={`press relative h-7 flex-1 rounded-md text-[12.5px] ${tab === id ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>
               {label}
@@ -504,12 +509,7 @@ export function CardEditor({
           </div>}
 
           {tab === "answers" && kind !== "group" && <div className="hidden"><AttachMenu teacher zone={zone} onAdd={addAttachment} /></div>}
-          {tab === "answers" && (kind === "content" ? (
-          <Panel title="Answers">
-            <p className="text-[12.5px] text-ink-2">Students read or watch this card. There’s nothing to answer.</p>
-            <button onClick={() => toKind(other.start)} className="btn btn-ghost press mt-2.5 h-8 px-3 text-[12.5px]"><Icon name="swap" size={12} /> Make it a {other.name} card</button>
-          </Panel>
-          ) : kind === "group" ? (
+          {tab === "answers" && (kind === "group" ? (
           <Panel title="Cards in this group">
             {(() => {
               // The group's cards as a fanned hand; the picked one is edited right here.
@@ -573,7 +573,7 @@ export function CardEditor({
                 </div>
                 <p className="mt-1.5 text-[12px] leading-snug text-ink-3">
                   {triesFor(m) > 1
-                    ? `Students answer each question once a try. After a try they can start the group again, up to ${triesFor(m)} tries; ${m.scoring === "average" ? "the average of the tries they take counts" : "their best try counts"}, and each try’s score deals cards (cards an earlier try dealt stay). The answers to questions they missed show after their last try.`
+                    ? `Students answer each question once a try. After a try they can start the group again, up to ${triesFor(m)} tries; ${m.scoring === "average" ? "the average of the tries they take counts" : "their best try counts"}, and the score that counts deals cards (a card an earlier try dealt stays if they’ve begun it). The answers to questions they missed show after their last try.`
                     : "Students answer each question until they get it right; their first answers make the score."}
                 </p>
               </div>
@@ -1168,7 +1168,7 @@ function shortDay(day: string): string {
 function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module; onChange: (patch: Partial<Module>) => void; cards?: Module[]; onTree?: () => void; onGo?: (id: string) => void }) {
   const titleOf = (id: string) => cards.find((c) => c.id === id)?.title || "Untitled card";
   // A card that's only one vote is a poll (kept on the card); here each question says what it is.
-  const questions: Question[] = (m.questions?.length ? m.questions : [{ id: `${m.id}-q`, text: "", options: ["", ""], answer: m.poll ? undefined : 0 }]).map((q) => (m.poll ? { ...q, poll: true } : q));
+  const questions: Question[] = (m.questions?.length ? m.questions : [{ id: `${m.id}-q`, text: "", options: ["", ""] }]).map((q) => (m.poll ? { ...q, poll: true } : q));
   const put = (list: Question[]) => onChange(list.length === 1 && list[0].poll
     ? { poll: true, questions: [{ ...list[0], poll: undefined }], bands: undefined, attempts: undefined, scoring: undefined }
     : { poll: undefined, signup: undefined, questions: list });
@@ -1182,7 +1182,7 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
   }
   const add = (e: React.MouseEvent<HTMLButtonElement>) => {
     const box = e.currentTarget.parentElement;
-    put([...questions, { id: uid("q-"), text: "", options: ["", ""], answer: 0 }]);
+    put([...questions, { id: uid("q-"), text: "", options: ["", ""] }]);
     requestAnimationFrame(() => [...(box?.querySelectorAll<HTMLInputElement>("input[data-question]") ?? [])].at(-1)?.focus());
   };
   return (
@@ -1205,8 +1205,8 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
                 onPick={(v) => v !== (vote ? "vote" : q.kind ?? "choice") && set(q.id, {
                   accept: undefined, options: q.options.length ? q.options : ["", ""],
                   ...(v === "vote" ? { poll: true, kind: undefined, answer: undefined, answerSet: undefined, explain: undefined }
-                    : v === "multi" ? { poll: undefined, kind: "multi", answerSet: q.answerSet ?? (q.answer !== undefined ? [q.answer] : [0]) }
-                    : { poll: undefined, kind: undefined, answer: q.answer ?? q.answerSet?.[0] ?? 0 }),
+                    : v === "multi" ? { poll: undefined, kind: "multi", answerSet: q.answerSet ?? (q.answer !== undefined ? [q.answer] : []) }
+                    : { poll: undefined, kind: undefined, answer: q.answer ?? q.answerSet?.[0] }),
                 })} />
             </div>
             <div className="pl-7"><MathPreview text={[q.text, ...(short ? [] : q.options)].filter((x) => x.trim()).join("  ·  ")} /></div>
@@ -1228,11 +1228,11 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
                           : multi ? <input type="checkbox" checked={!!correct} onChange={() => set(q.id, { answerSet: correct ? (q.answerSet ?? []).filter((x) => x !== oi) : [...(q.answerSet ?? []), oi] })} aria-label={`Option ${oi + 1} is correct`} className="accent-[#247b46]" />
                           : <input type="radio" name={`ans-${q.id}`} checked={q.answer === oi} onChange={() => set(q.id, { answer: oi })} aria-label={`Option ${oi + 1} is correct`} className="accent-[#247b46]" />}
                         <input value={opt} onChange={(e) => set(q.id, { options: q.options.map((o, k) => (k === oi ? e.target.value : o)) })} placeholder={ordered ? `Step ${oi + 1}` : `Option ${oi + 1}`} aria-label={`Option ${oi + 1}`} className={`field h-8 py-0 ${correct ? "border-ok/50" : ""}`} />
-                        {/* The right answer says so in words, not only with a filled circle, so a default isn't missed. */}
+                        {/* The right answer says so in words, not only with a filled circle. */}
                         {correct && <span className="chip h-6 flex-none gap-1 bg-ok/10 px-2 text-[11px] font-medium text-ok"><Icon name="check" size={11} />Right</span>}
                         {!ordered && <Dealt ids={targetsOf(q, oi)} titleOf={titleOf} onGo={onGo} onTree={onTree} />}
                         {q.options.length > 2 && (
-                          <button onClick={() => set(q.id, { options: q.options.filter((_, k) => k !== oi), answer: q.answer !== undefined && q.answer > oi ? q.answer - 1 : q.answer === oi ? 0 : q.answer, answerSet: q.answerSet?.filter((x) => x !== oi).map((x) => (x > oi ? x - 1 : x)), next: q.next?.filter((_, k) => k !== oi) })} aria-label={`Remove option ${oi + 1}`} className="text-ink-3 hover:text-bad"><Icon name="x" size={12} /></button>
+                          <button onClick={() => set(q.id, { options: q.options.filter((_, k) => k !== oi), answer: q.answer !== undefined && q.answer > oi ? q.answer - 1 : q.answer === oi ? undefined : q.answer, answerSet: q.answerSet?.filter((x) => x !== oi).map((x) => (x > oi ? x - 1 : x)), next: q.next?.filter((_, k) => k !== oi) })} aria-label={`Remove option ${oi + 1}`} className="text-ink-3 hover:text-bad"><Icon name="x" size={12} /></button>
                         )}
                       </label>
                     );

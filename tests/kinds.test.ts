@@ -35,7 +35,7 @@ check("an unknown kind falls back to its type", withKind(card({ kind: "text" as 
 
 // The right-answer switch.
 const quizQ = asKind(oldPoll, "choice", false);
-check("switching a poll to one-is-right gives it an answer and keeps its wiring", !quizQ.poll && quizQ.questions?.[0].answer === 0 && quizQ.questions?.[0].next?.[0] === "x" && faceOf(quizQ) === "choice");
+check("switching a poll to one-is-right marks no answer by itself and keeps its wiring", !quizQ.poll && quizQ.questions?.[0].answer === undefined && quizQ.questions?.[0].next?.[0] === "x" && faceOf(quizQ) === "choice");
 const back = asKind(quizQ, "choice", true);
 check("and back to a poll drops the answer", back.poll === true && back.questions?.[0].answer === undefined);
 check("turning a poll into Content drops poll and questions", (() => { const c = asKind(oldPoll, "content"); return !c.poll && !c.questions && c.type === "read"; })());
@@ -47,7 +47,7 @@ const l = { modules: [card({ id: "x" }), g, card({ id: "a" }), card({ id: "b" })
 const { lesson: l2, card: added } = addToGroup(l, "g");
 check("the new question goes right after the group's last card", l2.modules.map((m) => m.id).join() === `x,g,a,b,${added.id},y`);
 check("and joins the group", l2.modules.find((m) => m.id === "g")?.members?.join() === `a,b,${added.id}`);
-check("it is a Choice card with a right answer, named in order", added.kind === "choice" && !added.poll && added.title === "Question 3" && added.questions?.[0].answer === 0);
+check("it is a Choice card with no answer marked yet, named in order", added.kind === "choice" && !added.poll && added.title === "Question 3" && added.questions?.[0].answer === undefined);
 check("a new poll card", isPoll(newCard("choice", undefined, true)) && newCard("choice", undefined, true).title === "New Poll card");
 
 // Two kinds of card: Content and Question. A Question card is answered with choices, an open answer or a discussion.
@@ -156,7 +156,7 @@ check("a quiz question and a discussion can't", !reviewableCard(card({ kind: "ch
   check("…its cards are the same (score and answer)", [...dealtTo(out, progress.done)].sort().join() === "help1,high");
   check("a quiz half-way is a group half-way, answers kept", !sc("mid").done && progress.mid["qz-q1"]?.answers?.z1 === 1 && progress.mid.qz.status === "doing");
   check("a quiz taken twice keeps the earlier try", JSON.stringify(progress.again.qz.tries) === "[25]" && progress.again.qz.attempt === 2 && bestOf(progress.again.qz) === 100);
-  check("…and both tries' cards", [...dealtTo(out, progress.again)].sort().join() === "high,low");
+  check("…and the card its best score deals", [...dealtTo(out, progress.again)].sort().join() === "high");
   check("turning it again changes nothing", quizzesToGroups(out, progress) === out);
   // A one-question quiz is a Choice card; an old quiz inside a card group stays one card too.
   const one = quizzesToGroups([card({ id: "one", type: "quiz" as never, questions: [qs[0]] })]);

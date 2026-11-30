@@ -53,6 +53,12 @@ export const isVote = (m: Pick<Module, "poll">, q: Pick<Question, "poll">) => !!
 /** The questions that count towards a score: the ones with a right answer. */
 export const gradedOf = (m: Pick<Module, "questions" | "poll">): Question[] => asked(m).filter((q) => !isVote(m, q));
 
+/** Whether a question with a right answer doesn't say yet which it is. (A card with one can't be dealt: nothing is right by default.) */
+export const needsKey = (m: Pick<Module, "questions" | "poll">): boolean => gradedOf(m).some((q) => {
+  const there = (i: number | undefined) => i !== undefined && !!q.options[i]?.trim();
+  return q.kind === "short" ? !q.accept?.some((a) => a.trim()) : q.kind === "order" ? false : q.kind === "multi" ? !q.answerSet?.some(there) : !there(q.answer);
+});
+
 /** The options that are really there: one left blank isn't an option (unless they all are, on a card just started). */
 export const filledOptions = (q: Pick<Question, "options">): number[] => {
   const all = q.options.map((_, i) => i), filled = all.filter((i) => q.options[i].trim());
@@ -70,7 +76,7 @@ export function withoutBlanks(m: Module): Module {
     const at = (i: number) => keep.indexOf(i);
     return {
       ...q, options: keep.map((i) => q.options[i]),
-      ...(q.answer !== undefined ? { answer: Math.max(0, at(q.answer)) } : {}),
+      ...(q.answer !== undefined ? { answer: at(q.answer) >= 0 ? at(q.answer) : undefined } : {}),
       ...(q.answerSet ? { answerSet: q.answerSet.map(at).filter((i) => i >= 0) } : {}),
       ...(q.next ? { next: keep.map((i) => q.next![i] ?? null) } : {}),
     };

@@ -189,7 +189,7 @@ export function asKind(m: Module, k: CardKind, poll?: boolean): Module {
     next.questions = [one];
   } else if (k === "choice") {
     const qs = (m.questions ?? []).filter((q) => q.text?.trim() || q.options.some((o) => o.trim()));
-    next.questions = qs.length ? qs.map((q) => (!q.poll && q.answer === undefined && !q.answerSet && !q.accept && (!q.kind || q.kind === "choice") ? { ...q, answer: 0 } : q)) : [{ id: qid(), text: "", options: ["", ""], answer: 0 }];
+    next.questions = qs.length ? qs : [{ id: qid(), text: "", options: ["", ""] }];
   } else {
     next.questions = undefined;
   }

@@ -157,7 +157,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       <Tool label="Bold" title="Bold (⌘B)" on={st.b} onClick={() => c().toggleBold().run()}><span className="font-bold">B</span></Tool>
       <Tool label="Italic" title="Italic (⌘I)" on={st.i} onClick={() => c().toggleItalic().run()}><span className="font-serif italic">I</span></Tool>
       <Tool label="Strikethrough" on={st.s} onClick={() => c().toggleStrike().run()}><s>S</s></Tool>
-      <Tool label={st.link ? "Remove link" : "Link"} on={st.link} onClick={link}><Icon name="link" size={13} /></Tool>
+      <Tool label={st.link ? "Remove link" : "Link these words"} on={st.link} onClick={link}><Icon name="link" size={13} /></Tool>
       <span className="mx-1 h-4 w-px bg-line" />
       <Tool label="Bulleted list" on={st.ul} onClick={() => c().toggleBulletList().run()}><span className="text-[15px] leading-none">•</span></Tool>
       <Tool label="Numbered list" on={st.ol} onClick={() => c().toggleOrderedList().run()}><span className="font-mono text-[11px]">1.</span></Tool>

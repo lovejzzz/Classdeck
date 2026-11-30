@@ -12,6 +12,7 @@ import { randomCode, safeUrl } from "@/lib/uploads";
 import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
 import { isCorrect, asked, gradedOf, isVote, mixedOrder, wallProgress } from "@/lib/grading";
+import { lessonDates } from "@/lib/dates";
 import { foldWeeks } from "@/lib/cardmodel";
 import { familyOf, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
 import { quizWeeks, quizzesToGroups } from "@/lib/quizgroups";
@@ -92,6 +93,7 @@ function forStudent(course: Course, studentId: string, chosen: Record<string, st
   const prog = db().progress[course.id]?.[studentId] ?? {};
   const owner = course.ownerId ? db().users[course.ownerId] : undefined;
   const paths = pathsFor(course.weeks, prog, tree, visible);
+  const dates = lessonDates(course);
   return {
     ...course,
     // Students never receive the class passcode, the tools key, classmates' emails, or the co-teachers.
@@ -114,6 +116,8 @@ function forStudent(course: Course, studentId: string, chosen: Record<string, st
       ...w,
       lessons: w.lessons.map((l) => ({
         ...l,
+        // Its date as the teacher sees it, worked out over the whole course when it hasn't one of its own.
+        date: dates.get(l.id)?.date,
         // An elective a student hasn't chosen arrives as a catalog entry: its cards stay hidden until they pick it.
         ...(l.elective ? { chosen: !!chosen[`elective:${l.id}`], takenBy: taken(l.id), catalog: { cards: l.modules.filter((m) => m.audience?.kind === "all").length, skills: [...new Set(l.modules.flatMap((m) => m.skills ?? []))] } } : {}),
         branches: {},
@@ -1182,7 +1186,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
     }
     case "retakeGroup": {
       // Another try at a card group with tries: its questions are answered again, and the best try's score counts.
-      // The cards earlier tries dealt stay; written work, votes and discussions in the group are kept as they are.
+      // A card an earlier try dealt stays if it's been begun (else the score that counts decides); written work, votes and discussions in the group are kept as they are.
       const found = findModule(course, body.moduleId);
       const g = found?.mod;
       if (!found || !g || !scored(g) || parentOf(found.lesson.modules).has(g.id) || triesFor(g) < 2) return fail("This can’t be tried again");

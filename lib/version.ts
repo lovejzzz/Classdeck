@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.74",
+    date: "2026-11-30",
+    changes: ["A new question has no right answer until you mark one: Deal and Update wait for it. (Before, option A was right unless you changed it.)", "Students see each lesson’s date. A first lesson whose day hasn’t come says its date, not Today.", "What you change on the Map itself on a card students have (what its answers and scores deal, its words) waits for Update, like a change in its window: Discard and Update are at the bottom.", "With several attempts, the score that counts deals its card. A card an earlier try opened goes if the student hasn’t begun it; one they’ve begun stays.", "Deleting a card students have worked on asks first, and says how many.", "Student View is one list: the demo student and your class. A Content card has no Answers; ··· makes it a Question."],
+  },
+  {
     version: "0.3.73",
     date: "2026-11-30",
     changes: ["A page written together is handed in exactly as it looks: the words typed just before Hand in are no longer left out, and it’s no longer refused as empty.", "Making groups on a card: choosing another group no longer closes the window. The name you give the first groups is kept.", "A card that no one gets can’t be dealt: Deal opens Access to pick who does. A group page dealt before there are groups says it’s the class’s page, and a student left out of the groups sees it’s their own.", "A student who was taken off a class has a way back to their courses. On a phone, a lesson’s ··· menu is no longer under +."],

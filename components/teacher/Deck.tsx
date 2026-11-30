@@ -12,7 +12,7 @@ import type { ConnectorInfo } from "@/lib/connectors/types";
 import { uid } from "@/lib/profile";
 import { toast } from "@/lib/toast";
 import { ask, choose } from "../Confirm";
-import { withoutBlanks } from "@/lib/grading";
+import { needsKey, withoutBlanks } from "@/lib/grading";
 import { overlay, split, unitOf, without, type Held } from "@/lib/held";
 import type { Course, CourseState, Lesson, Module, ProgressMap, TrashEntry } from "@/lib/types";
 import { Icon } from "../Icon";
@@ -23,7 +23,7 @@ import { AddWeek } from "./WeekTemplates";
 import { CardEditor, type EditorView } from "./CardEditor";
 import { CourseMap } from "./CourseMap";
 import { newCard, type CardKind } from "@/lib/kinds";
-import { branchBelow, deleteCardIn, leavesOf, SCORE, slotOf, targetsOf, wiresOf } from "@/lib/branching";
+import { branchBelow, deleteCardIn, hasBegun, leavesOf, SCORE, slotOf, targetsOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
 
 /** The time, for grouping quick edits into one undo step (only ever called from event handlers). */
@@ -31,6 +31,8 @@ const clock = () => Date.now();
 
 const NONE: Held[] = [];
 const mark = (h: Held) => JSON.stringify([h.kept ?? false, h.cards]);
+/** Changes made on the map itself to cards students have, waiting for Update. */
+const isMapUnit = (h: Held) => h.id.startsWith("w-");
 /** An undo step: lessons as they were, which of their cards were held then, and the window it was made in. */
 type Step = { lessons: Lesson[]; at: number; label: string; when: number; held: Record<string, string>; unit?: string };
 
@@ -57,6 +59,8 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   // The unit a card's open window adds to (or one being added on the map): every change made meanwhile is held in it.
   // The unit of a card just added, until it's held, dealt or gone.
   const [adding, setAdding] = useState<string | null>(null);
+  // A card that couldn't be dealt for want of its right answer: its Answers show.
+  const [unkeyed, setUnkeyed] = useState<{ id: string; at: number } | null>(null);
   const undecidedNow = useRef<() => boolean>(() => false);
   const win = useRef<{ unit: string } | null>(null);
   // What the open window's unit held when it opened.
@@ -256,7 +260,15 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   const takeHand = () => { if (readOnly) return; win.current ??= { unit: uid("h-") }; setAdding(win.current.unit); };
   const windowUnit = () => (curModule ? unitOf(unitsNow.current, curModule.id) : undefined);
   /** Deal: what this card's unit holds goes to students. */
-  function deal(u = windowUnit(), title = curModule?.title || "the card", stay = false) {
+  function deal(u = windowUnit(), title = curModule?.title || "the card", stay = false): boolean {
+    // A question whose right answer isn't marked would grade everyone wrong: it's marked first.
+    const bare = u && Object.values(u.cards).find((c) => c.now && needsKey(c.now));
+    if (bare?.now) {
+      toast(`Mark the right answer${curModule?.id === bare.now.id ? "" : ` on “${bare.now.title || "the card"}”`} first`, { icon: "quiz", tone: "plain" });
+      setUnkeyed({ id: bare.now.id, at: clock() });
+      if (!openRef.current || curModule?.id !== bare.now.id) edit(bare.lesson, bare.now.id);
+      return false;
+    }
     if (u) {
       const word = isNew() ? "Dealt" : "Updated";
       const live = liveNow(), full = overlay(live, unitsNow.current);
@@ -277,6 +289,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
       toast(`${word} “${title}”`, { icon: "layers" });
     }
     if (!stay) closeEditor();
+    return true;
   }
   const less = (held: Record<string, string>, u: Held) => Object.fromEntries(Object.entries(held).filter(([id]) => !u.cards[id]));
   /** What was done in this window goes: the unit as it was when the window opened, or nothing held. */
@@ -321,7 +334,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     if (!undecided()) { hold(); return then?.(); }
     const what = await updateOrDiscard();
     if (!what) return;
-    if (what === "update") deal(); else discard();
+    if (what === "update") { if (!deal()) return; } else discard();
     then?.();
   }
   /** Going to another card in the open window. */
@@ -329,7 +342,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     if (!undecided()) { keep(); return go(); }
     const what = await updateOrDiscard();
     if (!what) return;
-    if (what === "update") deal(windowUnit(), undefined, true); else letDrop(windowUnit());
+    if (what === "update") { if (!deal(windowUnit(), undefined, true)) return; } else letDrop(windowUnit());
     requestAnimationFrame(() => go());
   }
 
@@ -348,10 +361,10 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   const [historyOpen, setHistoryOpen] = useState<"bar" | "editor" | null>(null);
   const syncCounts = () => { setCounts({ undo: undoStack.current.length, redo: redoStack.current.length }); setSteps(undoStack.current.map(({ label, when }) => ({ label, when }))); };
   /** Remember a lesson as it was, for Undo. Quick edits to the same lesson count as one step. */
-  function remember(next: Lesson) {
+  function remember(next: Lesson, unit = win.current?.unit) {
     const prev = lessonOf(next.id);
     const last = undoStack.current[undoStack.current.length - 1];
-    if (!(last && last.unit === win.current?.unit && last.lessons.length === 1 && last.lessons[0].id === next.id && clock() - last.at < 1000)) undoStack.current = [...undoStack.current, { lessons: [prev], at: clock(), label: describeChange([prev], [next]), when: Date.now(), held: heldCards(), unit: win.current?.unit }].slice(-100);
+    if (!(last && last.unit === unit && last.lessons.length === 1 && last.lessons[0].id === next.id && clock() - last.at < 1000)) undoStack.current = [...undoStack.current, { lessons: [prev], at: clock(), label: describeChange([prev], [next]), when: Date.now(), held: heldCards(), unit }].slice(-100);
     else { last.at = clock(); last.when = Date.now(); last.label = describeChange(last.lessons, [next]); }
     redoStack.current = [];
     syncCounts();
@@ -364,10 +377,19 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   }
   /** Put lessons back to a saved state without recording it (Undo and Redo). */
   const restore = (list: Lesson[], held: Record<string, string>) => (list.length === 1 ? change(list[0], false, held) : void changeMany(list, false, held));
-  function change(shownNext: Lesson, record = true, keep: Record<string, string> = {}) {
+  /**
+   * A change made on the map to a card students have (what it deals, its score ranges, its words): it waits for Update,
+   * like one made in the card's window. A card that's held already stays in what holds it.
+   */
+  function changeOnMap(next: Lesson, id: string, to?: string | null) {
+    const live = new Set(liveNow().flatMap((l) => l.modules.map((m) => m.id))), u = unitOf(unitsNow.current, id);
+    if (win.current || !live.has(id) || (u && !isMapUnit(u)) || (to && !live.has(to))) return change(next);
+    change(next, true, {}, u?.id ?? unitsNow.current.find(isMapUnit)?.id ?? uid("w-"));
+  }
+  function change(shownNext: Lesson, record = true, keep: Record<string, string> = {}, into = win.current?.unit ?? null) {
     startFrom(shownNext.id);
-    if (record) remember(shownNext);
-    const [next] = takeIn([shownNext], win.current?.unit ?? null, keep);
+    if (record) remember(shownNext, into ?? undefined);
+    const [next] = takeIn([shownNext], into, keep);
     if (!next) return;
     latest.current[next.id] = next;
     setDrafts((d) => ({ ...d, [next.id]: next }));
@@ -607,6 +629,8 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   useEffect(() => { dup.current = duplicateCard; });
   const del = useRef(deleteCard);
   useEffect(() => { del.current = deleteCard; });
+  /** How many students have work on a card, or on the cards that go with it. */
+  const workOn = (id: string) => { const ids = [...deleteCardIn(allLessons(), id).gone]; return course.students.filter((s) => ids.some((x) => hasBegun(progress[s.id]?.[x]))).length; };
   async function removeCard(_l: Lesson, m: Module) {
     const extra = branchBelow(allLessons().flatMap((l) => l.modules), m.id).length;
     if (!(await ask({ title: `Delete “${m.title}”?`, body: extra ? `The ${extra} follow-up card${extra === 1 ? "" : "s"} it deals go with it. Students’ work stays saved, and you can undo this.` : "Students’ work on it stays saved, and you can undo this.", confirm: "Delete", danger: true }))) return;
@@ -634,7 +658,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   function edit(lessonId: string, moduleId: string) {
     win.current = { unit: unitOf(unitsNow.current, moduleId)?.id ?? (openRef.current ? undefined : win.current?.unit) ?? uid("h-") };
     { const u = unitOf(unitsNow.current, moduleId); // (Changes left from a window that never closed, a crash say, count as made in this one.)
-      openedWith.current = u && Object.keys(u.cards).some((id) => !liveNow().some((l) => l.modules.some((m) => m.id === id))) ? JSON.stringify(u.cards) : null; }
+      openedWith.current = u && (isMapUnit(u) || Object.keys(u.cards).some((id) => !liveNow().some((l) => l.modules.some((m) => m.id === id)))) ? JSON.stringify(u.cards) : null; }
     const already = openRef.current;
     openRef.current = true;
     // Only step back on close if opening added the entry (not when the card came in with the address on load).
@@ -648,6 +672,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     setCardParam(moduleId, { replace: already });
   }
   function closeEditor(fromHistory = false) {
+    setUnkeyed(null);
     openRef.current = false;
     win.current = null;
     setNavBack([]); setNavFwd([]); views.current.clear();
@@ -822,7 +847,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     ];
     return (
       <span className="flex flex-none items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
-        <LessonDateChip value={dates.get(l.id)} today={isToday} disabled={readOnly} onChange={(date) => change({ ...l, date })} />
+        <LessonDateChip value={dates.get(l.id)} today={isToday && !((dates.get(l.id)?.date ?? "") > localDay())} disabled={readOnly} onChange={(date) => change({ ...l, date })} />
         {l.elective && (
           <span className="chip h-5 bg-[#eef0fb] text-[11px] text-[#4b56a8]" title="Students choose whether to take this lesson">
             Elective · {Object.values(choices).filter((c) => c[`elective:${l.id}`]).length} chose it
@@ -838,6 +863,9 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   const openUnit = editing ? unitOf(units, editing.moduleId)?.id : undefined;
   const heldLook = new Map(units.flatMap((h) => Object.keys(h.cards).filter((id) => !liveIds.has(id) || !Object.keys(h.cards).some((x) => !liveIds.has(x))).map((id) => [id, liveIds.has(id)] as const)));
   // No label yet on a card being added, or whose window hasn't been left (a press on Hold, or leaving, decides it).
+  const pending = units.filter((h) => Object.keys(h.cards).every((id) => liveIds.has(id)) && !(editorOpen && h.id === openUnit) && h.id !== adding);
+  const pendingIds = pending.flatMap((h) => Object.keys(h.cards));
+  const pendingTitle = pendingIds.length === 1 ? shown.flatMap((l) => l.modules).find((m) => m.id === pendingIds[0])?.title || "Untitled card" : `${pendingIds.length} cards`;
   const undecidedCards = new Set(units.filter((h) => !h.kept && (h.id === adding || (editorOpen && h.id === openUnit))).flatMap((h) => Object.keys(h.cards)));
   const today = course.weeks.flatMap((w) => w.lessons).find((l) => l.id === course.currentLessonId);
   const dates = lessonDates({ weeks: course.weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => lessonOf(l.id)) })) });
@@ -926,6 +954,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             held={heldLook}
             undecided={undecidedCards}
             onChange={change}
+            onChangeCard={changeOnMap}
             onChangeMany={changeMany}
             onEdit={(lid, id) => { if (!readOnly) edit(lid, id); }}
             onAddLesson={course.weeks.length ? () => addLesson(course.weeks[course.weeks.length - 1].id) : undefined}
@@ -958,6 +987,14 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           />
         </div>
       ) : null}
+      {/* Changes made on the map to cards students have: they wait here, to update or discard together. */}
+      {view === "map" && !readOnly && !editorOpen && pending.length > 0 && (
+        <div role="status" className="pop fixed bottom-5 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-2xl border border-line bg-white py-2 pl-4 pr-2 text-[13px] shadow-[0_20px_50px_-18px_rgba(20,20,18,0.35)]">
+          <span className="min-w-0 truncate">{pendingTitle} <span className="text-ink-3">· edited</span></span>
+          <button onClick={() => { openedWith.current = null; pending.forEach((u) => letDrop(u)); }} className="btn btn-quiet press h-8 flex-none px-3 hover:!text-bad">Discard</button>
+          <button onClick={() => { for (const u of pending) if (!deal(u, pendingTitle, true)) break; }} className="btn btn-dark press h-8 flex-none px-4">Update</button>
+        </div>
+      )}
       {/* Scheduling lessons, and renaming a week: small panels over the map. */}
       {scheduleFrom && (() => {
         const all = allLessons(), i = all.findIndex((x) => x.id === scheduleFrom);
@@ -990,7 +1027,8 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           open={editorOpen}
           onChange={change}
           onClose={() => void leave()}
-          onDeal={() => deal()}
+          onDeal={() => void deal()}
+          unkeyed={unkeyed?.id === curModule.id ? unkeyed.at : undefined}
           onKeep={() => hold()}
           heldNow={!!unitOf(units, curModule.id)}
           fresh={!liveIds.has(curModule.id)}
@@ -1029,6 +1067,10 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           onDelete={async () => {
             const removed = curModule;
             if (removed.type === "group" && !(await ask({ title: `Delete “${removed.title}” and its ${leavesOf(removed, allLessons().flatMap((l) => l.modules)).length} cards?`, body: "To keep the cards, use Ungroup instead. You can undo this.", confirm: "Delete all", danger: true }))) return;
+            if (removed.type !== "group" && !isNew()) {
+              const n = workOn(removed.id);
+              if (n && !(await ask({ title: `Delete “${removed.title || "this card"}”?`, body: `${n} student${n === 1 ? " has" : "s have"} work on it. Their work stays saved, and you can undo this.`, confirm: "Delete", danger: true }))) return;
+            }
             // What's held of it goes; a card students have is then deleted (either can be put back).
             const gone = () => requestAnimationFrame(() => requestAnimationFrame(() => deletedToast(removed.title, del.current(removed.id))));
             if (isNew()) { closeEditor(); setTimeout(gone, 320); }

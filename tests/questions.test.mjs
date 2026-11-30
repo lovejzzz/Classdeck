@@ -59,7 +59,7 @@ ok("another try: answers cleared, the vote kept, not done", r.attempt === 2 && r
 ok("…what it dealt stays", cy.ids.includes("tlow"));
 await ans("Cy", "t", "t1", 0); await ans("Cy", "t", "t2", 0);
 cy = await see("Cy");
-ok("second try 100%: deals its card too, best counts", cy.m("t").scoreView.score === 100 && cy.m("t").scoreView.counted === 100 && cy.ids.includes("ttop") && cy.ids.includes("tlow") && cy.p.t.status === "done", cy.m("t").scoreView);
+ok("second try 100%: best counts, deals its card; the other, not begun, goes", cy.m("t").scoreView.score === 100 && cy.m("t").scoreView.counted === 100 && cy.ids.includes("ttop") && !cy.ids.includes("tlow") && cy.p.t.status === "done", cy.m("t").scoreView);
 ok("no third", (await api(C, { op: "retakeGroup", studentId: S.Cy, moduleId: "t" })).s >= 400);
 ok("a card with one try can't be tried again", (await api(C, { op: "retakeGroup", studentId: S.Ana, moduleId: "m" })).s >= 400);
 // In a group

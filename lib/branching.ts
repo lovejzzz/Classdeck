@@ -6,8 +6,8 @@
 //    below the next band's min, gets `next`.
 // A card that some wire deals is a follow-up: it stays off every board until a student is dealt it. Targets can be in
 // the same lesson or any later lesson of the course. An answer is fixed the first time (their first answer to a question).
-// A card group with tries keeps the scores of earlier tries (progress.tries): a better try deals the card for its band
-// too, and nothing dealt earlier is taken away.
+// A card group with tries keeps the scores of earlier tries (progress.tries): the score that counts (the best, or the
+// average) deals its card. A card another try dealt stays once the student has begun it, and goes if they haven't.
 import type { AnswerValue, Lesson, Module, Progress, Question, ScoreBand, Week } from "./types";
 import { asked, gradedOf } from "./grading";
 import { kindOf } from "./kinds";
@@ -96,8 +96,8 @@ export const decidingAnswer = (p: Progress | undefined, qid: string, _from?: Mod
 /**
  * What decides a wire for this student. A card group's score is worked out from their answers as things are now, so
  * when the teacher fixes the right answer or adds a question (once it's answered), the cards the score deals follow.
- * Until a group is complete again, the score it was finished with stands. A group with tries also keeps the scores of
- * its earlier tries: the cards they dealt stay, and a better try deals the card for its score too.
+ * Until a group is complete again, the score it was finished with stands. With tries, the score that counts decides;
+ * a card another try dealt stays only if the student has begun it.
  */
 export function decides(prog: Record<string, Progress>, w: Wire, from: Module | undefined, cards: Module[]): AnswerValue | undefined {
   if (w.q === SCORE && from && scored(from)) {
@@ -105,7 +105,11 @@ export function decides(prog: Record<string, Progress>, w: Wire, from: Module | 
     const cur = now.done && now.pct !== undefined ? now.pct : prog[w.from]?.dealt?.[SCORE];
     const earlier = prog[w.from]?.tries ?? [];
     const all = [...earlier, ...scoresIn(cur)];
-    return all.length > 1 ? all : all[0];
+    if (all.length < 2) return all[0];
+    const counts = averaged(from) ? Math.round(all.reduce((a, b) => a + b, 0) / all.length) : Math.max(...all);
+    const to = cards.find((c) => c.id === w.to);
+    const begun = [w.to, ...(to?.type === "group" ? leavesOf(to, cards).map((c) => c.id) : [])].some((id) => hasBegun(prog[id]));
+    return begun ? [...all, counts] : counts;
   }
   return decidingAnswer(prog[w.from], w.q, from);
 }
@@ -115,6 +119,9 @@ export function bestOf(p: Progress | undefined): number | undefined {
   const all = [...(p?.tries ?? []), ...scoresIn(p?.dealt?.[SCORE])];
   return all.length ? Math.max(...all) : undefined;
 }
+
+/** Whether a student has done anything on a card. */
+export const hasBegun = (p: Progress | undefined) => !!p && (p.status !== "todo" || !!p.output || !!p.work?.length);
 
 /** Whether a card group counts the average of its tries (not the best). */
 export const averaged = (g: Module | undefined) => g?.scoring === "average" && triesFor(g) > 1;

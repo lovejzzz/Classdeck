@@ -1,5 +1,6 @@
 "use client";
 
+import { shortDate } from "@/lib/dates";
 import { useState } from "react";
 import { skillPicture } from "@/lib/coach";
 import { op } from "@/lib/client";
@@ -40,6 +41,7 @@ export function ElectiveRow({ state, studentId, lesson: l, size, onChanged }: {
     <div id={`elective-${l.id}`} className="scroll-mt-24">
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
         <span className="font-medium">{l.title}</span>
+        {l.date && <span className="text-[12px] text-ink-3">{shortDate(l.date)}</span>}
         <span className="chip h-5 bg-[#eef0fb] text-[11px] text-[#4b56a8]"><Icon name="split" size={10} />Elective</span>
         {fits && <span className="chip h-5 bg-ok/10 text-[11px] text-ok">For you</span>}
         <span className="text-[12px] text-ink-3">{chosen < min ? `Choose at least ${min}` : `${chosen} chosen`}</span>

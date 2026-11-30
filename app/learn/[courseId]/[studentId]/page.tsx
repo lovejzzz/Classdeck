@@ -25,6 +25,7 @@ import { SignInNeeded } from "@/components/SignInNeeded";
 import { NeedsYou } from "@/components/student/NeedsYou";
 import { ElectiveRow, chooseElective } from "@/components/student/Electives";
 import { dueOf } from "@/lib/grading";
+import { localDay, shortDate } from "@/lib/dates";
 import { CARD_SIZE } from "@/lib/cards";
 import { op, setPreview, useConnectors, useCourse, useQuery } from "@/lib/client";
 import { PreviewBar } from "@/components/student/PreviewBar";
@@ -411,6 +412,7 @@ export default function LearnPage() {
       </HScroll>
     );
     const isToday = l.id === current.id;
+    const ahead = !!l.date && l.date > localDay();
     const rowWidth = Math.max(l.modules.length, 1) * (size.w + 14) - 14;
     return (
       <HScroll key={l.id}>
@@ -418,7 +420,9 @@ export default function LearnPage() {
       <div className="scroll-ml-6">
         <div className="flex flex-wrap items-center gap-2 text-[13px]" style={{ maxWidth: Math.max(rowWidth, 280) }}>
           <span className="font-medium">{l.title}</span>
-          {isToday && <span className="chip h-5 bg-ok/10 text-[11px] text-ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</span>}
+          {/* Where the class is, unless its day hasn’t come yet (a course that starts next week): then it says when. */}
+          {isToday && !ahead && <span className="chip h-5 bg-ok/10 text-[11px] text-ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</span>}
+          {l.date && (!isToday || ahead) && <span className="text-[12px] text-ink-3">{shortDate(l.date)}</span>}
           {l.elective && <span className="chip h-5 bg-[#eef0fb] text-[11px] text-[#4b56a8]"><Icon name="split" size={10} />Elective</span>}
           <span className="mono">{doneCount(l)}/{countable(l).length}</span>
           {l.elective && l.modules.every((m) => statusOf(m.id) === "todo") && <button onClick={() => chooseElective(courseId, studentId, l, false, synced)} className="btn btn-quiet press h-6 px-2 text-[11.5px]">Drop</button>}

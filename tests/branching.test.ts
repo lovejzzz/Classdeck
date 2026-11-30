@@ -86,7 +86,13 @@ const course = () => [
   const withTries = prog({ qz: { [SCORE]: 95 } });
   withTries.qz.tries = [40];
   const tries = [...dealtTo(pool, withTries)].sort().join();
-  check("a group with tries: every try's score deals its band (a better try adds, never removes)", tries === "hi,lo");
+  check("a group with tries: the score that counts deals its card; one not begun from another try goes", tries === "hi");
+  const begun = prog({ qz: { [SCORE]: 95 } }); begun.qz.tries = [40]; begun.lo = { ...begun.qz, status: "doing" };
+  check("…and one the student has begun stays", [...dealtTo(pool, begun)].sort().join() === "hi,lo");
+  const worse = prog({ qz: { [SCORE]: 40 } }); worse.qz.tries = [95];
+  check("a worse try changes nothing: the best counts", [...dealtTo(pool, worse)].join() === "hi");
+  const avg = pool.map((m) => (m.id === "qz" ? { ...m, attempts: 2, scoring: "average" as const } : m));
+  check("where the average counts, the average deals", [...dealtTo(avg, withTries)].join() === "mid");
   const onTry2 = prog({ qz: {} });
   onTry2.qz.tries = [40];
   check("while the next try is under way, the earlier try's card stays", [...dealtTo(pool, onTry2)].join() === "lo");

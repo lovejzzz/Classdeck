@@ -304,7 +304,7 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
  * lesson or into a later one). Zoomed out, cards shrink to their titles; zoomed in, they show what to do. Drag from a
  * port onto a card to deal it, or into empty space for a new card. Click a card to edit it in the panel.
  */
-export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undecided, onChange, onChangeMany, onEdit, onAddLesson, addLessonLabel, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany }: {
+export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undecided, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, addLessonLabel, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany }: {
   /** Cards held back, and whether students have an earlier version of each. */
   held?: Map<string, boolean>;
   /** Of those, the ones being made right now: no label yet. */
@@ -343,6 +343,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   /** A card or lesson to bring into view (changes when it should move there). */
   focus?: { id: string; at: number } | null;
   onChange: (l: Lesson) => void;
+  /** A change to one card (what it deals, its words): on a card students have, it waits for Update. */
+  onChangeCard: (l: Lesson, id: string, to?: string | null) => void;
   onChangeMany: (ls: Lesson[]) => Promise<void>;
   onEdit: (lessonId: string, moduleId: string) => void;
   onAddLesson?: () => void;
@@ -873,13 +875,13 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     }
     // The card it now deals shows (a folded card would hide it).
     fold(nodeOf(port.from), false);
-    onChange(withWire(lessonWith(port.from), port, to));
+    onChangeCard(withWire(lessonWith(port.from), port, to), port.from, to);
   };
   /** Take one card (null: every card) off what a port deals; it goes back to everyone unless another answer deals it. */
-  const unwire = (port: Port, to: string | null) => onChange(withWire(lessonWith(port.from), port, to, true));
+  const unwire = (port: Port, to: string | null) => onChangeCard(withWire(lessonWith(port.from), port, to, true), port.from, null);
   const setBands = (m: Module, bands: { min: number; next: string | null }[] | undefined) => {
     const l = lessonWith(m.id);
-    onChange({ ...l, modules: l.modules.map((x) => (x.id === m.id ? { ...x, bands } : x)) });
+    onChangeCard({ ...l, modules: l.modules.map((x) => (x.id === m.id ? { ...x, bands } : x)) }, m.id);
   };
 
   const blank = (k: CardKind, title: string): Module => makeCard(k, title);
@@ -1174,7 +1176,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
         return { ...q, options: q.options.map((o, k) => (k === Number(oi) ? value.slice(0, 200) : o)) };
       }) };
     }
-    if (JSON.stringify(next) !== JSON.stringify(m)) onChange({ ...l, modules: l.modules.map((x) => (x.id === id ? next : x)) });
+    if (JSON.stringify(next) !== JSON.stringify(m)) onChangeCard({ ...l, modules: l.modules.map((x) => (x.id === id ? next : x)) }, id);
   }
   const typeBox = (cls: string) => typing && (
     <input

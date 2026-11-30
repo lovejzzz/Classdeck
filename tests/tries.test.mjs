@@ -176,7 +176,7 @@ async function main() {
   await ans("Ann", "q1", 0); await ans("Ann", "q2", 0);
   {
     const { c } = await look("Ann");
-    check("a 100% try deals its card and keeps the earlier one", ["r-low", "r-top"].every((x) => modulesOf(c).some((m) => m.id === x)));
+    check("a 100% try deals its card; the earlier one, not begun, goes", modulesOf(c).some((m) => m.id === "r-top") && !modulesOf(c).some((m) => m.id === "r-low"));
     check("best is 100", deck(c, "g1")?.counted === 100, deck(c, "g1"));
   }
   // Lowered below the try she's on: shown as her last try.

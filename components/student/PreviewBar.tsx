@@ -36,16 +36,10 @@ export function PreviewBar({ courseId, studentId, students, onReset, board = fal
           <span className="sr-only sm:not-sr-only">Testing as</span>
           <select value={studentId} onChange={(e) => go(e.target.value)} aria-label="Test as which student"
             className="h-7 max-w-[14rem] rounded-lg border border-[#e3d39c] bg-white px-2 text-[12.5px] text-ink">
-            {/* Demo students on the class list first (their work is real), then the quick ones, then the class. */}
-            {students.some((s) => isDemoStudent(s.id)) && (
-              <optgroup label="Demo students">
-                {students.filter((s) => isDemoStudent(s.id)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </optgroup>
-            )}
-            <optgroup label="Just to look">
-              <option value={DEMO_STUDENT_ID}>Quick demo student (progress kept)</option>
-              <option value={TEST_STUDENT_ID}>New student (no work yet)</option>
-            </optgroup>
+            {/* Demo students on the class list (or the one every course has), then the class. */}
+            {students.filter((s) => isDemoStudent(s.id)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {(demo || !students.some((s) => isDemoStudent(s.id))) && <option value={DEMO_STUDENT_ID}>Demo student</option>}
+            {studentId === TEST_STUDENT_ID && <option value={TEST_STUDENT_ID}>New student</option>}
             {students.some((s) => !isDemoStudent(s.id) && s.id !== TEST_STUDENT_ID && s.id !== DEMO_STUDENT_ID) && (
               <optgroup label="Your class">
                 {students.filter((s) => !isDemoStudent(s.id) && s.id !== TEST_STUDENT_ID && s.id !== DEMO_STUDENT_ID).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
