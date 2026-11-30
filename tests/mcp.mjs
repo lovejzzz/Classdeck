@@ -157,7 +157,7 @@ const rich = await tool(link, "add_lesson", { course_id: courseId, week_id: week
   { kind: "content", title: "Just a part", link: "https://www.youtube.com/watch?v=kqtD5dpn9C8", clip: { start: 30, end: 90 } },
   { kind: "content", title: "A picture", attach: [{ url: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/Python-logo-notext.svg/120px-Python-logo-notext.svg.png", name: "Python logo" }] },
   { kind: "answer", title: "Three questions", prompts: ["What did you make?", "What was hard?", "What next?"], tools: [{ tool: "ai", action: "ask" }] },
-  { kind: "quiz", title: "Mixed quiz", questions: [{ text: "Type the keyword for a loop", type: "short", accept: ["for", "while"] }, { text: "Put in order", type: "order", options: ["Write", "Run", "Fix"] }] },
+  { kind: "quiz", title: "Mixed quiz", questions: [{ text: "Which are loops?", type: "multi", options: ["for", "while", "if"], answer: [0, 1] }, { text: "Which runs first?", options: ["Write", "Run"], answer: 0 }] },
   { kind: "poll", title: "Pick a slot", questions: [{ text: "When can you present?", options: ["Mon", "Tue"] }], signup: { max_per_option: 3 } },
   { kind: "content", title: "Rate yourself", form: { title: "How did it go?", questions: [{ text: "One thing you learned" }, { text: "Confidence", options: ["Low", "OK", "High"] }], finish: true } },
   { kind: "worksheet", title: "Class list of ideas", writers: "class", body: "## Ideas" },
@@ -170,7 +170,7 @@ const rich = await tool(link, "add_lesson", { course_id: courseId, week_id: week
 check("every kind of card in one lesson", !rich.error, rich.text);
 const richId = rich.text.match(/lesson id ([\w-]+)/)?.[1];
 const full2 = await tool(link, "get_lesson", { course_id: courseId, lesson_id: richId });
-check("videos, checklist, clip, picture, prompts, tools, short and order questions, sign-up, form, shared worksheet, a group dealing by score", /Intro: https/.test(full2.text) && /Steps:\\n1\. Watch the intro/.test(full2.text) && /from 30s to 90s/.test(full2.text) && /"ai: ask"/.test(full2.text) && /"attached"/.test(full2.text) && /What was hard/.test(full2.text) && /"type": "short"/.test(full2.text) && /"type": "order"/.test(full2.text) && /max_per_option/.test(full2.text) && /How did it go/.test(full2.text) && /"writers": "class"/.test(full2.text) && /"group_of"/.test(full2.text) && /0\+ → Extra practice/.test(full2.text), full2.text.slice(0, 3000));
+check("videos, checklist, clip, picture, prompts, tools, several and one answers, sign-up, form, shared worksheet, a group dealing by score", /Intro: https/.test(full2.text) && /Steps:\\n1\. Watch the intro/.test(full2.text) && /from 30s to 90s/.test(full2.text) && /"ai: ask"/.test(full2.text) && /"attached"/.test(full2.text) && /What was hard/.test(full2.text) && /"type": "multi"/.test(full2.text) && !/"type": "(short|order)"/.test(full2.text) && /max_per_option/.test(full2.text) && /How did it go/.test(full2.text) && /"writers": "class"/.test(full2.text) && /"group_of"/.test(full2.text) && /0\+ → Extra practice/.test(full2.text), full2.text.slice(0, 3000));
 check("…the clip kept", /Just a part/.test(full2.text));
 const tools0 = await tool(link, "list_tools");
 check("list_tools", /tool ai/.test(tools0.text) && /ask/.test(tools0.text), tools0.text.slice(0, 300));

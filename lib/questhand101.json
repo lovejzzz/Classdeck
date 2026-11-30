@@ -326,8 +326,8 @@
       {
        "id": "m-e6q9aav",
        "type": "read",
-       "title": "Five ways to ask",
-       "body": "A Choices card can ask in five ways. With **Has a right answer: Yes**, pick **One answer**, **Several**, **Order** or **Short answer**. With **No (a poll)**, it's a vote.\n\nTry three of them on the next cards. Each student sees the options in their own order, so the right one isn't always first.",
+       "title": "Three ways to ask",
+       "body": "A Choices card can ask in three ways. With **Has a right answer: Yes**, pick **One answer** or **Several**. With **No (a poll)**, it’s a vote.\n\nEach student sees the options in their own order, so the right one isn’t always first.\n\nWith **Several**, every answer a student picks deals its own card: pick two, get two.",
        "audience": {
         "kind": "all"
        },
@@ -364,58 +364,6 @@
           2
          ],
          "explain": "Grades come from Question cards. Content cards hold things to read, watch or listen to."
-        }
-       ]
-      },
-      {
-       "id": "m-fw1a5r8",
-       "type": "practice",
-       "title": "Put them in order",
-       "body": "",
-       "audience": {
-        "kind": "all"
-       },
-       "tools": [],
-       "attachments": [],
-       "kind": "choice",
-       "questions": [
-        {
-         "id": "q-7",
-         "kind": "order",
-         "text": "Put the steps of making a branch in order.",
-         "options": [
-          "Make a Question card",
-          "Give it some answers",
-          "Drag an answer's dot to a card",
-          "Try it in Student View"
-         ],
-         "explain": "Question, answers, then drag each answer to the card it deals, and check it as a student."
-        }
-       ]
-      },
-      {
-       "id": "m-iokfr1s",
-       "type": "practice",
-       "title": "Type the answer",
-       "body": "",
-       "audience": {
-        "kind": "all"
-       },
-       "tools": [],
-       "attachments": [],
-       "kind": "choice",
-       "questions": [
-        {
-         "id": "q-8",
-         "kind": "short",
-         "text": "Which tab shows every card of the course at once? (one word)",
-         "options": [],
-         "accept": [
-          "map",
-          "the map",
-          "course map"
-         ],
-         "explain": "The Map. Short answers ignore capitals, spaces and punctuation."
         }
        ]
       },

@@ -80,10 +80,9 @@ const QUESTION_SCHEMA = {
   type: "object",
   properties: {
     text: { type: "string" },
-    type: { type: "string", enum: ["choice", "multi", "short", "order"], description: "choice (default): pick one. multi: pick all that apply. short (quiz): type an answer, checked against accept. order (quiz): put the options in order; give them in the right order." },
-    options: { type: "array", items: { type: "string" }, description: "2–8 choices (none for a short answer)" },
+    type: { type: "string", enum: ["choice", "multi"], description: "choice (default): pick one. multi: pick all that apply (each option picked deals its card). For words students write, make a page card." },
+    options: { type: "array", items: { type: "string" }, description: "2–8 choices" },
     answer: { description: "Quiz: index of the right option (0-based), or a list of indexes for pick-all-that-apply", anyOf: [{ type: "integer" }, { type: "array", items: { type: "integer" } }] },
-    accept: { type: "array", items: { type: "string" }, description: "Quiz short answer: the answers that count as right (case and punctuation ignored)" },
     explain: { type: "string", description: "Quiz: why the answer is right (shown after answering)" },
     multi: { type: "boolean", description: "Same as type: multi" },
     deals: { type: "array", items: { type: ["string", "null"] }, description: "A card tree: one entry per option, the card that answer deals (a card's ref from this same call, or an existing card id), or null. Dealt cards reach only students who pick that option." },
@@ -154,18 +153,12 @@ function questionsOf(x: CardIn, kind: string, where: string): Question[] {
     const options = lines(q.options, 8);
     if (!q.text) throw new ToolError(`${here}: needs text`);
     const out: Question = { id: uid("q-"), text: String(q.text).slice(0, 1000), options };
-    if (type === "short") {
-      if (kind !== "quiz") throw new ToolError(`${here}: a short answer is for quizzes`);
-      out.kind = "short"; out.options = [];
-      out.accept = lines(q.accept, 20, 200);
-      if (!out.accept.length) throw new ToolError(`${here}: a short answer needs accept (the answers that count as right)`);
-    } else if (options.length < 2) throw new ToolError(`${here}: needs at least two options`);
-    else if (type === "order") {
-      if (kind !== "quiz") throw new ToolError(`${here}: putting in order is for quizzes`);
-      out.kind = "order";
-    } else if (type === "multi") out.kind = "multi";
+    const gone = type as string;
+    if (gone === "short" || gone === "order") throw new ToolError(`${here}: Questhand no longer has ${gone === "short" ? "short answers; make a page card for words students write, or give options to pick from" : "put-in-order questions; use choice or multi"}`);
+    if (options.length < 2) throw new ToolError(`${here}: needs at least two options`);
+    if (type === "multi") out.kind = "multi";
     if (Array.isArray(q.deals) && q.deals.some(Boolean)) (out as Question & { deals?: (string | null)[] }).deals = options.map((_, j) => (typeof q.deals![j] === "string" ? q.deals![j] : null));
-    if (kind === "quiz" && type !== "short" && type !== "order") {
+    if (kind === "quiz") {
       if (Array.isArray(q.answer)) { out.kind = "multi"; out.answerSet = q.answer.filter((n) => Number.isInteger(n) && n >= 0 && n < options.length); }
       else if (Number.isInteger(q.answer) && (q.answer as number) >= 0 && (q.answer as number) < options.length) out.answer = q.answer as number;
       else throw new ToolError(`${here}: a quiz question needs its right answer (the option's index, from 0)`);
@@ -735,8 +728,8 @@ export const TOOLS: Tool[] = [
 export const INSTRUCTIONS = `Questhand is where this teacher runs their courses. A course has weeks; a week has lessons (each can have a date and a one-line goal); a lesson is a row of cards. Card kinds: content (read or watch), page (students make something: they write, draw, record or add files; who writes it and who gives feedback make it homework, a discussion, or a document written together), quiz (questions with right answers), poll (choices, no right answer). Courses are self-paced and online: there are no live-class tools, though a card can hold a meeting link.
 Keep what students see short and clear: plain words, one task per card, a short title. A lesson usually has 3–7 cards.
 Make it teach, not just cover:
-- Every card's title says what it's about or asks (“Spot the misleading axis”, not “Quiz” or “Short answer”), and no two cards in a lesson share a title.
-- Quizzes check understanding: most questions have students apply the idea (judge an example, spot the problem, pick what to do next); at most one asks for a term. A short answer accepts only answers that are really right, never common words.
+- Every card's title says what it's about or asks (“Spot the misleading axis”, not “Quiz”), and no two cards in a lesson share a title.
+- Quizzes check understanding: most questions have students apply the idea (judge an example, spot the problem, pick what to do next); at most one asks for a term.
 - Don't ask the same thing twice; when you add a question, read the others first. After building or changing quizzes, read list_questions and make sure no two weeks ask the same idea in other words (unless it's planned review, and then say so in the card).
 - A video longer than about 10 minutes gets a clip of the part that matters, or the card says which minutes to watch. Prefer short, reliable sources a beginner can read.
 - The course builds: each lesson uses what came before, and a final project, wrap-up or celebration comes last. After moving or adding weeks or lessons, read the outline again and keep it that way.

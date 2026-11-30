@@ -1158,7 +1158,7 @@ function QuestionsEditor({ questions, onChange, cards = [], onTree, onGo, single
   const set = (id: string, patch: Partial<Question>) => onChange(questions.map((q) => (q.id === id ? { ...q, ...patch } : q)));
   return (
     <div className="space-y-2.5">
-      <p className="text-[12px] text-ink-3">Tick the right answer (it starts as the first option). Each student sees the options in a different order. For a short answer, list every answer you’ll accept.</p>
+      <p className="text-[12px] text-ink-3">Tick the right answer (it starts as the first option). Each student sees the options in a different order.</p>
       {questions.map((q, qi) => {
         const short = q.kind === "short";
         const multi = q.kind === "multi";
@@ -1170,13 +1170,12 @@ function QuestionsEditor({ questions, onChange, cards = [], onTree, onGo, single
               <input value={q.text} onChange={(e) => set(q.id, { text: e.target.value })} placeholder={questions.length > 1 ? "Question" : "Question (leave empty to use the title)"} aria-label={`Question ${qi + 1}`} className="field" />
               <button onClick={() => onChange(questions.filter((x) => x.id !== q.id))} aria-label="Delete question" className="btn btn-quiet press h-8 w-8 justify-center px-0"><Icon name="x" size={14} /></button>
             </div>
+            {/* Two ways to pick. (Put in order and Short answer aren't offered any more; a card that has one keeps it.) */}
             <div className="mt-2 pl-7">
-              <Seg value={q.kind ?? "choice"} options={[["choice", "One answer"], ["multi", "Several"], ["order", "Order"], ["short", "Short answer"]]}
-                onPick={(v) => set(q.id,
-                  v === "short" ? { kind: "short", accept: q.accept?.length ? q.accept : [""], next: undefined }
-                  : v === "multi" ? { kind: "multi", options: q.options.length ? q.options : ["", ""], answerSet: q.answerSet ?? (q.answer !== undefined ? [q.answer] : []) }
-                  : v === "order" ? { kind: "order", options: q.options.length >= 3 ? q.options : [...q.options, "", "", ""].slice(0, 3), next: undefined }
-                  : { kind: undefined, options: q.options.length ? q.options : ["", ""], answer: q.answer ?? 0 })} />
+              <Seg value={q.kind ?? "choice"} options={[["choice", "One answer"], ["multi", "Several"], ...(ordered ? [["order", "Order"] as [string, string]] : []), ...(short ? [["short", "Short answer"] as [string, string]] : [])]}
+                onPick={(v) => v !== (q.kind ?? "choice") && set(q.id,
+                  v === "multi" ? { kind: "multi", options: q.options.length ? q.options : ["", ""], answerSet: q.answerSet ?? (q.answer !== undefined ? [q.answer] : []), accept: undefined }
+                  : { kind: undefined, options: q.options.length ? q.options : ["", ""], answer: q.answer ?? q.answerSet?.[0] ?? 0, accept: undefined })} />
             </div>
             <div className="pl-7"><MathPreview text={[q.text, ...(short ? [] : q.options)].filter((x) => x.trim()).join("  ·  ")} /></div>
             {short ? (

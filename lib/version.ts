@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.66",
+    date: "2026-11-29",
+    changes: ["Choices has two ways to pick: One answer and Several. Put in order and Short answer are no longer offered (for words students write, use a Page); cards that have one keep working."],
+  },
+  {
     version: "0.3.65",
     date: "2026-11-29",
     changes: ["Classmates on Access asks who gives feedback: no one, everyone, their group, or some students you pick. Then one sentence says when they see pages and how many each gives feedback to; press a word to change it.", "Some students: only they see the others’ pages and give feedback on them. Everyone still reads and answers the feedback on their own."],
