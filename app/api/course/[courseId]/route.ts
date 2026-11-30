@@ -1,4 +1,5 @@
 import { certificates } from "@/lib/certificate";
+import { verified } from "@/lib/verify";
 import { startAiFeedback } from "@/lib/aifeedback";
 import { mergeLesson, moveAnswers, type LessonBase } from "@/lib/merge";
 import { publicOrigin } from "@/lib/origin";
@@ -503,6 +504,15 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!course.waiting.length) course.waiting = undefined;
       if (body.allow) {
         for (const st of picked) {
+          // Already on the list by this email and not joined: that place becomes theirs, rather than a second one.
+          const acct = st.userId ? d.users[st.userId] : undefined;
+          const seat = st.email && acct && verified(acct) ? course.students.find((x) => !x.userId && x.email?.toLowerCase() === st.email!.toLowerCase()) : undefined;
+          if (seat) {
+            if (!course.students.some((x) => x !== seat && x.name.trim().toLowerCase() === st.name.trim().toLowerCase())) seat.name = st.name;
+            seat.userId = st.userId;
+            seat.joinedAt = st.joinedAt ?? Date.now();
+            continue;
+          }
           // Names are unique in a class; should one have been taken meanwhile, a number tells them apart.
           const taken = (n: string) => course.students.some((x) => x.name.trim().toLowerCase() === n.trim().toLowerCase());
           if (taken(st.name)) { let k = 2; while (taken(`${st.name} ${k}`)) k++; st.name = `${st.name} ${k}`; }

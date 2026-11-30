@@ -489,7 +489,7 @@ export function Classroom({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           ["Cards done", `${totals.cards ? Math.round((totals.done / totals.cards) * 100) : 0}%`, `${totals.done} of ${totals.cards}`],
-          ["Started", `${real.length - notStarted.filter((st) => real.includes(st)).length}/${real.length}`, "students"],
+          ["Started", `${real.filter((st) => joined(st) && !notStarted.includes(st)).length}/${real.length}`, "students"],
         ].map(([k, v, sub], i) => (
           <div key={k} className="rise card px-4 py-3" style={{ "--i": i } as React.CSSProperties}>
             <div className="text-[12px] text-ink-3">{k}</div>
@@ -618,7 +618,7 @@ export function Classroom({
         <section key={m.id} className="card p-5">
           <h3 className="flex items-center gap-2 text-[14px] font-medium">
             <span style={{ color: suitOfCard(m).tint }}><Icon name={faceMeta(m).icon} size={14} /></span>
-            {m.title}<span className="font-normal text-ink-3">· {gradedOf(m).length ? "correct by question" : "votes"}</span>
+            {m.title}<span className="font-normal text-ink-3">· {gradedOf(m).length ? "correct by question" : m.signup ? "who joined" : "votes"}</span>
           </h3>
           <div className="mt-4 space-y-2.5">
             {m.questions!.map((q, i) => {
@@ -637,7 +637,7 @@ export function Classroom({
                         <div className="h-1.5 overflow-hidden rounded-full bg-lane">
                           <div className="h-full rounded-full bg-[#4b56a8]/70 transition-[width] duration-700" style={{ width: `${votes.length ? (n / votes.length) * 100 : 0}%` }} />
                         </div>
-                        <span className="mono text-right">{n} {n === 1 ? "vote" : "votes"}</span>
+                        <span className="mono text-right">{n} {m.signup ? (n === 1 ? "student" : "students") : n === 1 ? "vote" : "votes"}</span>
                       </div>
                     );
                   })}

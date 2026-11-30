@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.72",
+    date: "2026-11-30",
+    changes: ["A student invited by email who joins with the class code or link takes the place already on your class list, and goes straight in; before, the list had them twice. People waiting to be let in show their email.", "A wrong answer to a Several question is marked red, like any other. Try again goes once every answer is right. Options not voted for no longer get a dark outline.", "Work handed in more than once is one note in your Inbox: Handed in again.", "Started counts only students who have joined. A sign-up’s results say students, not votes.", "A card with no question of its own shows its title once on the Map. A new course shows one hint, not two.", "Writing together: a classmate’s name on the first line is no longer cut off. Edit puts you in the box. An address that isn’t a page says so, with a way back."],
+  },
+  {
     version: "0.3.71",
     date: "2026-11-29",
     changes: ["Classmates’ feedback is allowed, not asked for: “they can give feedback”. To ask for it, pick “must give feedback to 1 classmate” (or 2, or 3) on Access.", "A post changed after it was posted says (edited), to classmates and to you.", "Posts, feedback and replies show their date and time."],

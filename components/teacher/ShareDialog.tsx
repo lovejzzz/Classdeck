@@ -179,7 +179,7 @@ export function InviteStudents({ course, me, onClose, onChanged }: { course: Cou
           <button onClick={() => letIn(waiting.map((s) => s.id), true, `all ${waiting.length} students`)} className="btn btn-dark press h-7 px-2.5 text-[12px]">Let all {waiting.length} in</button>
         ) : undefined}
         rows={[
-          ...waiting.map((s) => ({ key: s.id, name: s.name, email: "Waiting to be let in", right: (
+          ...waiting.map((s) => ({ key: s.id, name: s.name, email: s.email ? `${s.email} · waiting to be let in` : "Waiting to be let in", right: (
             <span className="flex gap-1">
               <button onClick={() => letIn([s.id], true, s.name)} className="btn btn-dark press h-7 px-2.5 text-[12px]">Let in</button>
               <button onClick={() => letIn([s.id], false, s.name)} className="btn btn-quiet press h-7 px-2 text-[12px] hover:!text-bad">Turn away</button>

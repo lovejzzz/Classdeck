@@ -437,6 +437,7 @@ export function CardDetail(p: DetailProps) {
                 <label className="eyebrow mb-1.5 block" htmlFor="output">{open ? "Your page" : meta.outputLabel}</label>
                 <textarea
                   id="output"
+                  autoFocus={rewriting}
                   value={output}
                   onChange={(e) => setOutput(e.target.value)}
                   onBlur={() => save()}
@@ -654,7 +655,7 @@ function Questions(p: DetailProps) {
                   <div className="grid gap-2 sm:grid-cols-2">
                     {order.map((oi) => {
                       const on = cur.includes(oi);
-                      const tone = keyIn && key.length ? (key.includes(oi) ? (on ? "border-ok/50 bg-ok/[0.06]" : "border-dashed border-ok/60 bg-white") : on ? "border-bad/45 bg-bad/[0.05]" : "") : "";
+                      const tone = keyIn && key.length ? (key.includes(oi) ? (on ? "border-ok/50 bg-ok/[0.06]" : "border-dashed border-ok/60 bg-white") : on ? "border-bad/45 bg-bad/[0.05]" : "") : on && locked && showResult ? (right ? "border-ok/50 bg-ok/[0.06]" : "border-bad/45 bg-bad/[0.05]") : "";
                       return (
                         <button key={oi} onClick={() => !locked && toggle(oi)} disabled={locked} aria-pressed={on} className={optBtn(on, tone)}>
                           <span className={`flex h-4 w-4 flex-none items-center justify-center rounded border ${on ? "border-ink bg-ink text-white" : "border-line-strong"}`}>{on && <Icon name="check" size={10} strokeWidth={3} />}</span>
@@ -737,7 +738,7 @@ function Questions(p: DetailProps) {
                   const isPicked = vote ? (voted ? progress!.answers![q.id] === oi : drafts[q.id] === oi) : picked === oi;
                   const isKey = keyIn && rv?.answer === oi && !isPicked;
                   let tone = "";
-                  if (vote) tone = isPicked ? "border-[#4b56a8]/50 bg-[#eef0fb]" : voted ? "opacity-60" : "";
+                  if (vote) tone = isPicked ? "border-[#4b56a8]/50 bg-[#eef0fb]" : voted ? "border-line bg-white opacity-60" : "";
                   else if (isPicked && showResult) tone = right ? "border-ok/50 bg-ok/[0.06]" : "border-bad/45 bg-bad/[0.05] shake";
                   else if (isKey) tone = "border-dashed border-ok/60 bg-white";
                   return (
@@ -835,7 +836,8 @@ function Questions(p: DetailProps) {
           {scoreOpened.length > 0 && (
             <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-ink-2"><Icon name="split" size={12} className="mt-[3px] flex-none text-[#4b56a8]" /><span>Your score opened <CardLinks cards={scoreOpened} /> on your board.</span></p>
           )}
-          {own && own.score !== undefined && own.attempt < own.attempts && (
+          {/* Nothing to try again for once every answer is right. */}
+          {own && own.score !== undefined && own.attempt < own.attempts && own.score < 100 && (
             <span className="mt-2.5 flex flex-wrap items-center gap-2">
               <button disabled={restarting} onClick={async () => {
                 setRestarting(true);

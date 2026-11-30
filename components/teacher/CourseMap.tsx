@@ -1665,7 +1665,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       : today && <span className="chip h-5 flex-none bg-ok/10 text-[11px] text-ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</span>}
                     <span className="flex-1" />
                   </div>
-                  {!full.modules.length && (
+                  {!full.modules.length && !nothing && (
                     <div className="mx-5 mt-6 rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-[12.5px] text-ink-3">No cards yet</div>
                   )}
                 </div>
@@ -1859,7 +1859,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                         <div key={q.id}>
                           {typing?.id === m.id && typing.field === `q:${q.id}`
                             ? <div className="flex items-center px-3" style={{ height: SEC }}>{typeBox("h-6 text-[11.5px]")}</div>
-                            : <div data-rename onDoubleClick={startTyping(m.id, `q:${q.id}`, q.text)} className="truncate px-[18px] text-[11.5px] leading-[28px] text-ink-3" style={{ height: SEC }} title={readOnly ? undefined : "Double-click to edit"}><MathText text={q.text.trim() || m.title || "Question"} /></div>}
+                            : <div data-rename onDoubleClick={startTyping(m.id, `q:${q.id}`, q.text)} className="truncate px-[18px] text-[11.5px] leading-[28px] text-ink-3" style={{ height: SEC }} title={readOnly ? undefined : "Double-click to edit"}><MathText text={q.text.trim() || ((m.questions?.length ?? 0) > 1 ? "Question" : "")} /></div>}
                           {shownOptions(q).map((oi) => {
                             const o = q.options[oi];
                             const to = targetsOf(q, oi).length > 0;
@@ -1878,7 +1878,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       ))}
                       {otherQs(m).map((q) => (
                         <div key={q.id}>
-                          <div className="truncate px-[18px] text-[11.5px] leading-[28px] text-ink-3" style={{ height: SEC }}><MathText text={q.text.trim() || m.title || "Question"} /></div>
+                          <div className="truncate px-[18px] text-[11.5px] leading-[28px] text-ink-3" style={{ height: SEC }}><MathText text={q.text.trim() || ((m.questions?.length ?? 0) > 1 ? "Question" : "")} /></div>
                           {m.signup ? q.options.filter((o) => o.trim()).map((o, oi) => (
                             // A sign-up poll: each option is a group students join.
                             <div key={oi} className="flex items-center gap-2 px-[18px]" style={{ height: ROW }} title="A group students join by picking it">
@@ -2097,7 +2097,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
         {nothing && !menu && (
           <div className="fade pointer-events-none absolute inset-0 flex items-center justify-center p-6">
             <div className="max-w-sm rounded-2xl border border-line bg-white px-5 py-4 text-center text-[13px] text-ink-2 shadow-sm">
-              This course has no cards yet. Use <b>+ Card</b> on a lesson to put one down. Give a Question card some choices, then drag each answer to the card it deals.
+              Press <b>+ Card</b> on a lesson to add the first one.
             </div>
           </div>
         )}

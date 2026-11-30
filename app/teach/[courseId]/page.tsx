@@ -126,7 +126,13 @@ export default function TeachPage() {
     const m = e.kind === "done" ? moduleOf(e.moduleId)?.m : undefined;
     return !!m && reviewableCard(m);
   };
+  // Handed in more than once: one note, the latest (it reads what's there now).
+  const cardKey = (e: ClassEvent) => `${e.studentId}|${e.moduleId}`;
+  const lastIn = new Map<string, ClassEvent>();
+  for (const e of fresh) if (handIn(e)) lastIn.set(cardKey(e), e);
+  const again = (e: ClassEvent) => state.events.some((x) => x !== e && x.at < e.at && cardKey(x) === cardKey(e) && handIn(x));
   for (const e of fresh) {
+    if (handIn(e) && lastIn.get(cardKey(e)) !== e) continue;
     if ((e.kind !== "done" && e.kind !== "wrong") || handIn(e)) { runs.push([e]); continue; }
     // One run per student and lesson: catching up on several lessons stays several notes.
     const key = `${e.studentId}|${moduleOf(e.moduleId)?.l.id ?? ""}`;
@@ -159,7 +165,7 @@ export default function TeachPage() {
           const pr = state.progress[e.studentId]?.[e.moduleId];
           const said = pr?.output?.trim();
           const files = pr?.work?.length ?? 0;
-          return `Handed in${said ? `: “${said.length > 140 ? `${said.slice(0, 140)}…` : said}”` : ""}${files ? `${said ? " ·" : ""} ${files} file${files === 1 ? "" : "s"}` : said ? "" : " their work"}`;
+          return `${again(e) ? "Handed in again" : "Handed in"}${said ? `: “${said.length > 140 ? `${said.slice(0, 140)}…` : said}”` : ""}${files ? `${said ? " ·" : ""} ${files} file${files === 1 ? "" : "s"}` : said ? "" : " their work"}`;
         })()
         : r.length === 1 ? e.text
         : one ? wrong.map((x) => x.text).concat(r.some((x) => x.kind === "done") ? ["Finished"] : []).join(" · ")

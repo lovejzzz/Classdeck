@@ -103,6 +103,18 @@ if (ref) {
   await act("Ana", { op: "answer", moduleId: "xs", qid: "q", choice: 1 });
   ok("sign-up changed: keeps and reads what they began", (await see("Ana")).ms.find((m) => m.id === "xk")?.earlier?.[0] === "East page");
 }
+// Invited by email, then in with the class code: one place on the list, not two
+const list = async () => (await full()).course.students;
+const inv = async (t) => api(T, C, { op: "addStudentEmails", emails: [`${t}-live-${run}@example.test`] });
+await inv("dee"); const seat = (await list()).find((x) => x.email?.startsWith("dee-")), dee = await up("dee", "Dee", "student");
+await api(T, C, { op: "setAccess", access: { joinOpen: true, selfJoin: "approve" } });
+const dj = await api(dee, "/api/auth", { action: "joinCode", code });
+ok("invited, joins with the code: their own place, straight in", dj.studentId === seat?.id && !dj.waiting, dj);
+const eli = await up("eli", "Eli", "student"), ej = await api(eli, "/api/auth", { action: "joinCode", code });
+ok("not invited: waits", ej.waiting === true, ej);
+await inv("eli"); await api(T, C, { op: "letIn", studentIds: [ej.studentId], allow: true });
+const elis = (await list()).filter((x) => x.email?.startsWith("eli-"));
+ok("invited while waiting, then let in: once on the list, joined", elis.length === 1 && !!elis[0].userId, elis);
 for (const f of failed) console.log("  ✗", f);
 console.log(`${passed} passed, ${failed.length} failed`);
 process.exit(failed.length ? 1 : 0);

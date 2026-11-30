@@ -151,6 +151,17 @@ export async function POST(request: Request) {
       if (roleOf(session, course)) return fail("You teach this course. To see it as a student, use Student View.", 409);
       const mine = course.students.find((x) => x.userId === u.id);
       if (mine) return Response.json({ ok: true, courseId: course.id, studentId: mine.id });
+      // Invited by email, and this account has that (confirmed) address: the place on the list is theirs, whichever
+      // way they came in. Otherwise they would be on the list twice, and the first one would never have joined.
+      const invited = verified(u) ? course.students.find((x) => !x.userId && x.email?.toLowerCase() === u.email) : undefined;
+      if (invited) {
+        if (u.name && !nameTaken({ students: course.students, waiting: course.waiting?.filter((x) => x.userId !== u.id) }, u.name, invited.id)) invited.name = u.name;
+        invited.userId = u.id;
+        invited.joinedAt = Date.now();
+        if (course.waiting) { course.waiting = course.waiting.filter((x) => x.userId !== u.id); if (!course.waiting.length) course.waiting = undefined; }
+        save();
+        return Response.json({ ok: true, courseId: course.id, studentId: invited.id });
+      }
       const waitingAs = course.waiting?.find((x) => x.userId === u.id);
       if (waitingAs) return Response.json({ ok: true, courseId: course.id, studentId: waitingAs.id, waiting: true });
       if (course.access?.joinOpen === false) return fail("This class isn’t accepting new students right now", 403);

@@ -277,6 +277,8 @@ button:disabled { cursor: not-allowed; }
 /* Writing together: each writer's cursor, with their name. */
 .collaboration-carets__caret { position: relative; margin-left: -1px; margin-right: -1px; border-left: 1px solid #0d0d0d; border-right: 1px solid #0d0d0d; word-break: normal; pointer-events: none; }
 .collaboration-carets__label { position: absolute; top: -1.4em; left: -1px; padding: 0.1rem 0.35rem; border-radius: 4px 4px 4px 0; color: #fff; font-size: 11px; font-weight: 600; line-height: normal; white-space: nowrap; user-select: none; }
+/* On the first line there is no room above: the name goes under it, rather than cut off. */
+.rich-editor-content > :first-child .collaboration-carets__label { top: 1.5em; border-radius: 0 4px 4px 4px; }
 .collaboration-carets__selection { background: rgba(75, 86, 168, 0.12); }
 
 /* @mentions, in the editor and in rendered text */
