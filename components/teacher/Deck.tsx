@@ -31,6 +31,7 @@ const clock = () => Date.now();
 
 const NONE: Held[] = [];
 const mark = (h: Held) => JSON.stringify([h.kept ?? false, h.cards]);
+
 /** Changes made on the map itself to cards students have, waiting for Update. */
 const isMapUnit = (h: Held) => h.id.startsWith("w-");
 /** An undo step: lessons as they were, which of their cards were held then, and the window it was made in. */
@@ -384,7 +385,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   function changeOnMap(next: Lesson, id: string, to?: string | null) {
     const live = new Set(liveNow().flatMap((l) => l.modules.map((m) => m.id))), u = unitOf(unitsNow.current, id);
     if (win.current || !live.has(id) || (u && !isMapUnit(u)) || (to && !live.has(to))) return change(next);
-    change(next, true, {}, u?.id ?? unitsNow.current.find(isMapUnit)?.id ?? uid("w-"));
+    change(next, true, {}, u?.id ?? unitsNow.current.find((h) => isMapUnit(h) && (!h.by || h.by === me?.email))?.id ?? uid("w-"));
   }
   function change(shownNext: Lesson, record = true, keep: Record<string, string> = {}, into = win.current?.unit ?? null) {
     startFrom(shownNext.id);
@@ -738,7 +739,8 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     // One card or group: it remembers it's in My cards, so changing it later asks whether to update that copy too.
     if (m && !lesson && l && r.card?.id) {
       const now = lessonOf(l.id);
-      change({ ...now, modules: now.modules.map((x) => (x.id === m.id ? { ...x, collected: r.card.id } : x)) }, false);
+      // Only where its copy is, not a change for students: it doesn't wait for Update.
+      change({ ...now, modules: now.modules.map((x) => (x.id === m.id ? { ...x, collected: r.card.id } : x)) }, false, {}, unitOf(unitsNow.current, m.id)?.id ?? null);
       if (openedAs.current?.id === m.id) openedAs.current = { id: m.id, was: contentOf(m) };
     }
     toast(`Saved${lesson ? ` “${lesson.title}” and its ${lesson.modules.length} cards` : ""}. To use it in any of your courses, press + Card on a lesson, then Saved cards.`, { icon: "star" });
@@ -827,6 +829,10 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
         else { await op(course.id, { op: "setCurrentLesson", lessonId: l.id }); await onRefresh(); }
         toast(`“${l.title}” is today’s lesson`, { icon: "clock" });
       }] as [string, () => void]] : []),
+      ...(() => {
+        const ids = new Set(l.modules.map((m) => m.id)), mine = units.filter((h) => Object.keys(h.cards).some((id) => ids.has(id) && !liveIds.has(id)));
+        return mine.length ? [[`Deal what’s on hold (${mine.reduce((n, h) => n + Object.keys(h.cards).filter((id) => ids.has(id) && !liveIds.has(id)).length, 0)})`, () => { for (const h of mine) { const c = Object.values(h.cards).find((x) => x.now); if (!deal(h, c?.now?.title || "the card", true)) break; } }] as [string, () => void]] : [];
+      })(),
       ["Schedule lessons from here…", () => setScheduleFrom(l.id)],
       ...(lessonWires.length ? [[l.openPaths ? "Hide paths from students (card backs)" : "Show students every path", () => {
         change({ ...l, openPaths: !l.openPaths || undefined });
@@ -863,7 +869,8 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   const openUnit = editing ? unitOf(units, editing.moduleId)?.id : undefined;
   const heldLook = new Map(units.flatMap((h) => Object.keys(h.cards).filter((id) => !liveIds.has(id) || !Object.keys(h.cards).some((x) => !liveIds.has(x))).map((id) => [id, liveIds.has(id)] as const)));
   // No label yet on a card being added, or whose window hasn't been left (a press on Hold, or leaving, decides it).
-  const pending = units.filter((h) => Object.keys(h.cards).every((id) => liveIds.has(id)) && !(editorOpen && h.id === openUnit) && h.id !== adding);
+  // (A co-teacher's are theirs to update, or anyone's from the card's own window.)
+  const pending = units.filter((h) => (!h.by || !me?.email || h.by === me.email) && Object.keys(h.cards).every((id) => liveIds.has(id)) && !(editorOpen && h.id === openUnit) && h.id !== adding);
   const pendingIds = pending.flatMap((h) => Object.keys(h.cards));
   const pendingTitle = pendingIds.length === 1 ? shown.flatMap((l) => l.modules).find((m) => m.id === pendingIds[0])?.title || "Untitled card" : `${pendingIds.length} cards`;
   const undecidedCards = new Set(units.filter((h) => !h.kept && (h.id === adding || (editorOpen && h.id === openUnit))).flatMap((h) => Object.keys(h.cards)));

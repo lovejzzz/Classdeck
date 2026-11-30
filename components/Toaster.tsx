@@ -34,7 +34,7 @@ export function Toaster() {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex justify-center px-4"
+      className="pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4 max-sm:top-3 sm:bottom-5"
       aria-live="polite"
     >
       <div
@@ -59,7 +59,7 @@ export function Toaster() {
                 <span className={t.tone === "ok" ? "text-ok" : t.tone === "bad" ? "text-bad" : "text-ink-2"}>
                   <Icon name={t.icon} size={15} strokeWidth={2} />
                 </span>
-                <span className={`flex-1 truncate transition-opacity duration-300 ${depth === 0 || hover ? "opacity-100" : "opacity-0"}`}>{t.text}</span>
+                <span className={`line-clamp-2 flex-1 leading-tight transition-opacity duration-300 ${depth === 0 || hover ? "opacity-100" : "opacity-0"}`}>{t.text}</span>
                 {t.action && (depth === 0 || hover) && (
                   <button onClick={() => { t.action!.run(); dismiss(t.id); }} className="press rounded-md px-2 py-1 text-[12.5px] font-medium text-ink hover:bg-lane">{t.action.label}</button>
                 )}

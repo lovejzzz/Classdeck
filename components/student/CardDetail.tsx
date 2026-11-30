@@ -16,7 +16,8 @@ import { docKey, groupingOf, roleOn } from "@/lib/shared";
 import { SharedDoc } from "../SharedDoc";
 import { RichBodyEditor } from "../teacher/RichBodyEditor";
 import { DocNotes } from "./DocNotes";
-import type { AnswerValue, Course, Lesson, Module, PeerWork as PeerWorkT, Post, Progress, Student } from "@/lib/types";
+import { videoEmbed } from "@/lib/media";
+import type { AnswerValue, Attachment, Course, Lesson, Module, PeerWork as PeerWorkT, Post, Progress, Student } from "@/lib/types";
 import { MediaView } from "../cards/Media";
 import { Icon, StatusIcon } from "../Icon";
 import { ReadAloud } from "../ReadAloud";
@@ -58,6 +59,9 @@ export interface DetailProps {
     /** A group with tries: which try this is, how many, the best score so far, and how to start the next. */
     tries?: { attempt: number; attempts: number; counted?: number; average?: boolean; retake?: () => void } };
 }
+
+/** What's looked at comes first, in the teacher's order: pictures, videos, and links that play here. */
+const shown = (a: Attachment) => a.kind === "image" || a.kind === "video" || (a.kind === "link" && !!videoEmbed(a.url));
 
 /** What's on the card once it's lifted out of the hand. */
 export function CardDetail(p: DetailProps) {
@@ -321,7 +325,7 @@ export function CardDetail(p: DetailProps) {
           </section>
         )}
 
-        {!m.choice && (m.attachments ?? []).filter((a) => a.kind === "image" || a.kind === "video").map((a) => (
+        {!m.choice && (m.attachments ?? []).filter(shown).map((a) => (
           <div key={a.id} className="mt-5"><MediaView a={a} /></div>
         ))}
 
@@ -341,9 +345,9 @@ export function CardDetail(p: DetailProps) {
           </>
         )}
 
-        {!m.choice && (m.attachments ?? []).some((a) => a.kind === "audio" || a.kind === "file" || a.kind === "link") && (
+        {!m.choice && (m.attachments ?? []).some((a) => !shown(a)) && (
           <div className="mt-5 space-y-2">
-            {(m.attachments ?? []).filter((a) => a.kind === "audio" || a.kind === "file" || a.kind === "link").map((a) => (
+            {(m.attachments ?? []).filter((a) => !shown(a)).map((a) => (
               <MediaView key={a.id} a={a} />
             ))}
           </div>
@@ -486,7 +490,7 @@ export function CardDetail(p: DetailProps) {
 
         {(hasOutput || doneOnly || shared) && !m.choice && !(sharedKey?.includes(":g:solo-") && pollFor) && (
           // Stays in view at the bottom of the card while you scroll through long content.
-          <div className="sticky -bottom-3 z-10 -mx-6 -mb-6 mt-7 flex flex-wrap items-center gap-3 rounded-b-[inherit] border-t border-line bg-white/95 px-6 pb-6 pt-3 backdrop-blur sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-11">
+          <div className="sticky -bottom-3 z-10 -mx-6 -mb-6 mt-7 flex flex-wrap items-center gap-3 rounded-b-[inherit] border-t border-line bg-white px-6 pb-6 pt-3 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-11">
             {/* Once it's in, there's nothing to press: what they change still saves as they type. */}
             {open && handed && rewriting && <button onClick={() => { if (dirty) save(); setRewriting(false); }} className="btn btn-dark press h-9 px-4"><Icon name="check" size={14} /> Done editing</button>}
             {!(handed && !doneOnly) && (
@@ -535,7 +539,7 @@ export function CardDetail(p: DetailProps) {
                 {(() => { const all = [...new Set([...(p.group.part?.opened ?? []), ...(p.group.opened ?? [])])]; return all.length ? <>It opened {all.map((t, i) => <span key={t}>{i ? ", " : ""}“{t}”</span>)} on your board.</> : "Nothing extra to do: on to the next card."; })()}
               </span>
             )}
-            {!p.group.next && p.group.score !== undefined && p.group.tries?.retake && p.group.tries.attempt < p.group.tries.attempts && (
+            {!p.group.next && p.group.score !== undefined && p.group.tries?.retake && p.group.tries.attempt < p.group.tries.attempts && p.group.tries.counted !== 100 && (
               <span className="flex basis-full flex-wrap items-center gap-2 sm:order-first">
                 <button onClick={p.group.tries.retake} className="btn btn-ghost press h-8"><Icon name="reset" size={13} /> Try again ({p.group.tries.attempts - p.group.tries.attempt} left)</button>
                 <span className="text-[12.5px] text-ink-3">{p.group.tries.average ? "The average of your tries counts, so another try can raise it or lower it." : "Your best try counts."} The answers to the ones you missed show after your last try.</span>
@@ -544,7 +548,7 @@ export function CardDetail(p: DetailProps) {
             {p.group.next ? (
               <button onClick={p.group.next.go} className="btn btn-dark press h-9 px-4">Next: {p.group.next.title} <Icon name="arrow" size={13} /></button>
             ) : (
-              <button onClick={() => p.onClose(p.progress?.status === "done")} className="btn btn-ghost press h-9 px-4">Finish the group</button>
+              <button onClick={() => p.onClose(p.progress?.status === "done")} className="btn btn-ghost press h-9 px-4">Done</button>
             )}
           </div>
         )}

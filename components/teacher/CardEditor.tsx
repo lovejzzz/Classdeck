@@ -445,7 +445,7 @@ export function CardEditor({
           {tab === "details" && <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_15rem]">
           <Panel title="">
             <Clearable><input value={m.title} onChange={(e) => set({ title: e.target.value })} placeholder="Title" aria-label="Title" className="field text-[14px] font-medium" /></Clearable>
-            <div className="mt-2"><RichBodyEditor key={m.id} tall value={m.body} onChange={(body) => set({ body })} placeholder="What students should read, watch or do" /></div>
+            <div className="mt-2"><RichBodyEditor key={m.id} tall={attachments.length ? "short" : true} value={m.body} onChange={(body) => set({ body })} placeholder="What students should read, watch or do" /></div>
             <MathPreview text={m.body} />
             <div className="mt-3">
           {attachments.length > 0 && <div className="mb-1.5 px-0.5 text-[11.5px] font-medium uppercase tracking-[0.06em] text-ink-3">Attachments</div>}
@@ -463,6 +463,8 @@ export function CardEditor({
                         // eslint-disable-next-line @next/next/no-img-element
                         ? <img src={x.url} alt="" className="h-full w-full object-cover" />
                         : x.kind === "video" ? <video src={`${x.url}#t=1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                        // eslint-disable-next-line @next/next/no-img-element
+                        : still(x) ? <img src={still(x)} alt="" className="h-full w-full object-cover" />
                         : <Icon name={x.kind === "audio" && playing === x.id ? "pause" : x.kind} size={14} />}
                       {(x.kind === "video" || x.kind === "audio" || (x.kind === "link" && !!videoEmbed(x.url))) && playing !== x.id && (
                         <span className="absolute inset-0 flex items-center justify-center bg-black/10 opacity-90 group-hover:bg-black/20">
@@ -554,9 +556,6 @@ export function CardEditor({
                 </>
               );
             })()}
-            <p className="mt-2.5 text-[12px] text-ink-3">
-              Students see these cards together. The group’s score counts its questions with a right answer (first answers); once they’re all answered, it can deal a card by score: set the ranges on the map. A group of fewer than two cards comes apart.
-            </p>
             {scoreCount(m, lesson.modules) > 0 && (parentOf(lesson.modules).has(m.id) ? (
               <p className="mt-2 text-[12px] text-ink-3">Attempts are set on the group this one is in.</p>
             ) : (
@@ -571,11 +570,6 @@ export function CardEditor({
                     </>
                   )}
                 </div>
-                <p className="mt-1.5 text-[12px] leading-snug text-ink-3">
-                  {triesFor(m) > 1
-                    ? `Students answer each question once a try. After a try they can start the group again, up to ${triesFor(m)} tries; ${m.scoring === "average" ? "the average of the tries they take counts" : "their best try counts"}, and the score that counts deals cards (a card an earlier try dealt stays if they’ve begun it). The answers to questions they missed show after their last try.`
-                    : "Students answer each question until they get it right; their first answers make the score."}
-                </p>
               </div>
             ))}
             <div className="mt-3 flex flex-wrap gap-2">
@@ -1028,6 +1022,9 @@ export function CardEditor({
     document.body,
   );
 }
+
+/** A YouTube link's still. */
+const still = (x: Attachment) => { const id = x.kind === "link" ? /\/embed\/([\w-]{6,})/.exec(videoEmbed(x.url)?.src ?? "")?.[1] : undefined; return id && /youtu/.test(x.url) ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : undefined; };
 
 /** A step on Access's road: a label and its current value; one that has settings opens them when pressed. */
 function FlowStep({ order, label, value, icon, warn, card, open, onClick }: { order: number; label: string; value: string; icon?: string; warn?: boolean; card?: boolean; open?: boolean; onClick?: () => void }) {

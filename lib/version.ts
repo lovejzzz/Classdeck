@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.75",
+    date: "2026-11-30",
+    changes: ["Drag a card onto the middle of another, wait a moment and let go: the two make a card group.", "A lesson’s ··· menu deals everything on hold in it at once.", "Two teachers on one map: Update sends your own changes, not the ones your co-teacher is still making.", "A class’s link takes a student straight into the class, without pressing Join again.", "Students don’t see lessons that have nothing in them yet.", "Weeks imported into a new course take the empty week’s place; into one with weeks, they go on from its numbers.", "A card’s pictures and videos show in your order, a YouTube link among them. With files on a card, its text box is shorter, so they’re in view.", "A group’s score shows the one that counts. Try again goes once that’s 100%.", "A big class: lists of who needs you show six names, then the rest; hand-ins stay in your Inbox however many answers come in.", "Saving a card to Saved cards no longer asks you to Update it. On a phone, messages show at the top, not over the buttons."],
+  },
+  {
     version: "0.3.74",
     date: "2026-11-30",
     changes: ["A new question has no right answer until you mark one: Deal and Update wait for it. (Before, option A was right unless you changed it.)", "Students see each lesson’s date. A first lesson whose day hasn’t come says its date, not Today.", "What you change on the Map itself on a card students have (what its answers and scores deal, its words) waits for Update, like a change in its window: Discard and Update are at the bottom.", "With several attempts, the score that counts deals its card. A card an earlier try opened goes if the student hasn’t begun it; one they’ve begun stays.", "Deleting a card students have worked on asks first, and says how many.", "Student View is one list: the demo student and your class. A Content card has no Answers; ··· makes it a Question."],

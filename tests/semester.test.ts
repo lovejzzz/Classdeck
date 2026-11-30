@@ -346,11 +346,11 @@ async function main() {
   // Messages.
   check("a student messages the teacher", (await S.Ben.c.post("/api/inbox", { action: "send", course: cid, me: S.Ben.id, with: "teacher", text: "Can I bring a microscope?" })).ok);
   const ti = await T.get("/api/inbox");
-  check("the teacher's inbox has it, unread", ti.threads?.some((t: J) => t.with === S.Ben.id && t.unread === 1), ti.threads);
+  check("the teacher's inbox has it, unread", ti.threads?.some((t: J) => t.last?.text === "Can I bring a microscope?" && t.unread === 1), ti.threads);
   check("the teacher answers", (await T.post("/api/inbox", { action: "send", course: cid, me: "teacher", with: S.Ben.id, text: "Yes!" })).ok);
   check("two students message each other", (await S.Ana.c.post("/api/inbox", { action: "send", course: cid, me: S.Ana.id, with: S.Chloe.id, text: "Pond on Tuesday?" })).ok);
   const ci = await S.Chloe.c.get("/api/inbox");
-  check("Chloe has Ana's message", ci.threads?.some((t: J) => t.with === S.Ana.id && t.unread === 1), ci.threads);
+  check("Chloe has Ana's message", ci.threads?.some((t: J) => t.last?.text === "Pond on Tuesday?" && t.unread === 1), ci.threads);
   check("the teacher can't read it", !(await T.get("/api/inbox")).threads?.some((t: J) => t.with === S.Chloe.id && t.last?.text === "Pond on Tuesday?"));
   check("nor fetch it", (await T.get(`/api/inbox?course=${cid}&me=${S.Ana.id}&with=${S.Chloe.id}`)).status === 403);
   await op(T, { op: "setPeerMessages", on: false });

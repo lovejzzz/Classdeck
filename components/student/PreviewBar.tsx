@@ -31,7 +31,7 @@ export function PreviewBar({ courseId, studentId, students, onReset, board = fal
   return (
     <div className="sticky top-0 z-40 border-b border-[#d9c27a] bg-[#fff7dc]/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 text-[13px]">
-        <span className="flex items-center gap-1.5 font-medium text-[#7a5a00]"><Icon name="eye" size={14} /> Student View</span>
+        <span className="flex items-center gap-1.5 font-medium text-[#7a5a00]"><Icon name="eye" size={14} /><span className="max-sm:sr-only">Student View</span></span>
         <label className="flex items-center gap-1.5 text-ink-2">
           <span className="sr-only sm:not-sr-only">Testing as</span>
           <select value={studentId} onChange={(e) => go(e.target.value)} aria-label="Test as which student"
@@ -59,7 +59,7 @@ export function PreviewBar({ courseId, studentId, students, onReset, board = fal
           className="btn btn-quiet press h-7 px-2 text-[12.5px]"
           title={demo ? "Clear the demo student's work, so they start the course again" : "Undo everything you tried, back to this student's real progress"}
         >Start over</button>
-        <Link href={`/teach/${courseId}`} className="btn btn-dark press h-7 px-2.5 text-[12.5px]"><Icon name="back" size={12} /> Back to teaching</Link>
+        <Link href={`/teach/${courseId}`} className="btn btn-dark press h-7 px-2.5 text-[12.5px]"><Icon name="back" size={12} /> Back<span className="max-sm:hidden">&nbsp;to teaching</span></Link>
       </div>
     </div>
   );

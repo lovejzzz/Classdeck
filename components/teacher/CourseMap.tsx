@@ -412,7 +412,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const shownLessons = useMemo(() => (hidden.size ? lessons.map((l) => ({ ...l, modules: l.modules.filter((m) => !hidden.has(m.id) && !hidden.has(topOf(m.id, groupOf))) })) : lessons), [lessons, hidden]);
   // A card being dragged: where the pointer is, the lesson under it and the card it would go before (null: the end),
   // or the trash bin.
-  const [moving, setMoving] = useState<{ id: string; x: number; y: number; to?: string; before?: string | null; trash?: boolean; join?: boolean; into?: string } | null>(null);
+  const [moving, setMoving] = useState<{ id: string; x: number; y: number; to?: string; before?: string | null; trash?: boolean; join?: boolean; into?: string; onto?: string } | null>(null);
   // Grouping by hand: the card (or card group) with an empty place beside it, where other cards are dragged in.
   const [gather, setGather] = useState<string | null>(null);
   // The lesson → week names, kept the same object while they don't change (the caller builds a new one each time).
@@ -1060,8 +1060,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     setTimeout(() => setFlying((f) => f.filter((x) => !items.includes(x))), 700);
   }
   /** Put the picked cards in a new card group, where the first of them was. */
-  function makeGroup() {
-    const ids = [...picks];
+  function makeGroup(ids = [...picks]) {
     const why = whyNoGroup(ids);
     if (why) { toast(why, { icon: "layers", tone: "plain" }); return; }
     const l = lessonWith(ids[0])!;
@@ -1253,7 +1252,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     toast(`Moved “${m.title}” to ${lessons.find((l) => l.id === to)?.title}`, { icon: "layers" });
   }
   /** Where a dragged card would land: the trash bin, or a lesson and the card in its row it would go before. */
-  function dropAt(id: string, p: { x: number; y: number }, ev: PointerEvent): { to?: string; before?: string | null; trash?: boolean; join?: boolean; into?: string } {
+  function dropAt(id: string, p: { x: number; y: number }, ev: PointerEvent): { to?: string; before?: string | null; trash?: boolean; join?: boolean; into?: string; onto?: string } {
     if ((document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest("[data-trash]")) return { trash: true };
     // A card held over a card group's sleeve (or its fan): into that group, at its end.
     if (!gather && all.find((x) => x.m.id === id)?.m.type !== "group") {
@@ -1295,12 +1294,28 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const start = { x: e.clientX, y: e.clientY };
     let on = false;
     let last: ReturnType<typeof dropAt> = {};
+    // Dragged over the middle of another card and kept there a moment: let go, and the two make a group.
+    let over: string | null = null, dwell = 0, ready = false;
+    const onto = (p: { x: number; y: number }) => {
+      const l = lessonWith(id), m = l?.modules.find((x) => x.id === id);
+      if (gather || !l || !m || m.type === "group" || whyNotInGroup(m)) return null;
+      const n = [...base.nodes.values()].find((n) => n.m.id !== id && n.lessonId === l.id && n.m.type !== "group" && p.x > n.x + W * 0.25 && p.x < n.x + W * 0.75 && p.y > n.y + 20 && p.y < n.y + n.h - 20);
+      return n && !whyNotInGroup(n.m) ? n.m.id : null;
+    };
     // Held still for a moment: show the delete buttons (and don't open the card on release).
     let held = false;
     const hold = onDelete && !gather ? window.setTimeout(() => { held = true; setJiggle(true); navigator.vibrate?.(10); }, 520) : 0;
     const show = (ev: PointerEvent) => {
       const p = toCanvas(ev.clientX, ev.clientY);
       last = dropAt(id, p, ev);
+      const now = last.trash || last.into ? null : onto(p);
+      if (now !== over) {
+        clearTimeout(dwell);
+        over = now;
+        if (now) dwell = window.setTimeout(() => { if (over !== now) return; last = { onto: now }; setMoving({ id, x: p.x, y: p.y, onto: now }); navigator.vibrate?.(10); ready = true; }, 550);
+        ready = false;
+      }
+      if (over && ready) last = { onto: over };
       setMoving({ id, x: p.x, y: p.y, ...last });
     };
     const move = (ev: PointerEvent) => {
@@ -1317,6 +1332,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       clearTimeout(hold);
+      clearTimeout(dwell);
       if (held && !on) { setMoving(null); setDragged(true); setTimeout(() => setDragged(false), 0); return; }
       if (!on) return setMoving(null);
       setDragged(true);
@@ -1325,6 +1341,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       if (last.join) {
         setMoving(null);
         joinGather(id, toCanvas(ev.clientX, ev.clientY));
+        return;
+      }
+      if (last.onto) {
+        setMoving(null);
+        const l = lessonWith(id);
+        if (l) makeGroup([last.onto, id]);
         return;
       }
       if (last.into) {
@@ -1538,7 +1560,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
         <div className="pop absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-line bg-white px-3 py-2 text-[13px] shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]">
           <Icon name="layers" size={14} className="text-[#4b56a8]" />
           <span>{picks.size ? `${picks.size} card${picks.size === 1 ? "" : "s"} picked` : "Tap cards, or drag a box around them, to put them in a group"}</span>
-          <button onClick={makeGroup} disabled={!!whyNoGroup([...picks])} title={whyNoGroup([...picks]) ?? "Put these cards in a card group"} className="btn btn-dark press h-8 px-3 text-[12.5px] disabled:opacity-40">Make a card group</button>
+          <button onClick={() => makeGroup()} disabled={!!whyNoGroup([...picks])} title={whyNoGroup([...picks]) ?? "Put these cards in a card group"} className="btn btn-dark press h-8 px-3 text-[12.5px] disabled:opacity-40">Make a card group</button>
           {picks.size > 0 && onDeleteMany && (
             <button onClick={() => { const ms = [...picks].map((id) => all.find((x) => x.m.id === id)?.m).filter((m): m is Module => !!m); setPicks(new Set()); setPicking(false); onDeleteMany(ms); }}
               className="btn btn-ghost press h-8 px-3 text-[12.5px] hover:!text-bad"><Icon name="trash" size={13} /> Delete</button>
@@ -1784,7 +1806,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     onEdit(nd.lessonId, m.id);
                   }}
                   className={`tree-node absolute flex cursor-pointer flex-col rounded-[18px] border bg-white ${moving?.id === m.id ? "border-dashed !border-[#4b56a8] opacity-35" : ""} ${m.type === "group" ? `isolate ${level !== "far" ? "tree-sleeve" : ""}` : ""} ${fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "border-bad" : "tree-target border-[#4b56a8]") : isSel || picks.has(m.id) ? "tree-picked border-[#4b56a8]" : drag?.over === m.id && targetable ? "tree-target border-[#4b56a8]" : drag && !targetable && m.id !== drag.port.from ? "border-line opacity-45" : hot === m.id ? "border-line-strong" : "border-line"}`}
-                  style={{ left: p.x, top: p.y, width: W, height: nd.h, animationDelay: `${Math.min(i, 14) * 25}ms`, opacity: held?.get(m.id) === false && moving?.id !== m.id ? 0.5 : undefined }}
+                  style={{ left: p.x, top: p.y, width: W, height: nd.h, animationDelay: `${Math.min(i, 14) * 25}ms`, opacity: held?.get(m.id) === false && moving?.id !== m.id ? 0.5 : undefined, ...(moving?.onto === m.id ? { outline: "3px solid #4b56a8", outlineOffset: 6, borderRadius: 20 } : {}) }}
                 >
                   {jiggle && onDelete && (
                     <button onClick={(e) => { e.stopPropagation(); onDelete(m); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Delete ${m.title || "this card"}`}
@@ -2006,6 +2028,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   <span className="block truncate py-[9px] pl-9 pr-3.5 text-[14px] font-semibold text-ink">{m.title || "Untitled card"}</span>
                   {moving.join ? (
                     <span className={`block border-t border-line px-3.5 py-1.5 text-[11.5px] ${whyNoJoin(moving.id) ? "text-bad" : "text-[#4b56a8]"}`}>{whyNoJoin(moving.id) ? "Can’t go in this group" : "Add to the group"}</span>
+                  ) : moving.onto ? (
+                    <span className="block border-t border-line px-3.5 py-1.5 text-[11.5px] text-[#4b56a8]">Make a group</span>
                   ) : moving.trash ? (
                     <span className="block border-t border-line px-3.5 py-1.5 text-[11.5px] text-bad">Drop to delete</span>
                   ) : moving.to && moving.to !== lessonWith(moving.id)?.id && (

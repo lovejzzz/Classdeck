@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SiteFooter } from "@/components/SiteFooter";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccountMenu } from "@/components/AccountMenu";
 import { CourseCover } from "@/components/CourseCover";
 import type { Course } from "@/lib/types";
@@ -186,8 +186,16 @@ function JoinTile({ code: start, onJoined }: { code: string; onJoined: (r: { cou
   const [name, setName] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  async function join(e: React.FormEvent) {
-    e.preventDefault();
+  // From a class's link, signed in: that press was the asking. (A passcode, or a name a classmate has, is asked here.)
+  const tried = useRef(false);
+  useEffect(() => {
+    if (!start || tried.current) return;
+    tried.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- joining as the page opens
+    void join();
+  });
+  async function join(e?: React.FormEvent) {
+    e?.preventDefault();
     if (!code.trim()) return;
     setBusy(true);
     setError("");

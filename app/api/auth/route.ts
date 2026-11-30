@@ -36,7 +36,7 @@ export async function GET(request: Request) {
   // An account (it can teach some courses and be a student in others). "teacher" is its kind for older pages.
   // Templates sent to this address before it had a confirmed account arrive in the inbox now.
   if (t) deliverPending(t);
-  if (t) return Response.json({ kind: "teacher", name: t.name, firstName: t.firstName ?? null, lastName: t.lastName ?? null, needsName: needsName(t), email: t.email, verified: verified(t), verifyNeeded: !!t.mustVerify && !verified(t), picture: t.picture ?? null, firstRole: t.firstRole ?? null, google, signIn: { password: !!t.hash, google: !!t.google }, since: t.createdAt });
+  if (t) return Response.json({ kind: "teacher", name: t.name, firstName: t.firstName ?? null, lastName: t.lastName ?? null, needsName: needsName(t), email: t.email, verified: verified(t), verifyNeeded: !!t.mustVerify && !t.google && !t.emailVerified, picture: t.picture ?? null, firstRole: t.firstRole ?? null, google, signIn: { password: !!t.hash, google: !!t.google }, since: t.createdAt });
   if (s?.kind === "student" && s.courseId) {
     const c = db().courses[s.courseId];
     const st = c?.students.find((x) => x.id === s.studentId) ?? c?.waiting?.find((x) => x.id === s.studentId);
@@ -109,7 +109,8 @@ export async function POST(request: Request) {
     case "sendCode": {
       const t = teacherOf(getSession(request));
       if (!t) return fail("Sign in first", 401);
-      if (verified(t)) return Response.json({ ok: true, verified: true });
+      // (Not verified(): off the real site that lets every account through, and a shared course still asks.)
+      if (t.google || t.emailVerified) return Response.json({ ok: true, verified: true });
       // From Settings: an older account asks to confirm its address now (the code screen then opens).
       const sent = await issueCode(t);
       if (sent.ok && body.start) t.mustVerify = true;

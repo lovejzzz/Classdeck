@@ -82,7 +82,17 @@ const scoreView = (m: Module, modules: Module[], p?: Progress) => {
 const needed = (course: Course, m: Module, sid: string) => repliesNeeded(course, m, sid, (id) => onBoard(course, id, m.id));
 
 /** What a student receives: only their cards, no answer keys, no version labels, their own work. */
-function forStudent(course: Course, studentId: string, chosen: Record<string, string>): Course {
+function forStudent(full: Course, studentId: string, chosen: Record<string, string>): Course {
+  const out = boardOf(full, studentId, chosen);
+  // A lesson with nothing in it for them yet isn't shown. When that's today's, the next one that has cards is (or the
+  // one before). A course with nothing at all stays as it is, and says so.
+  const all = out.weeks.flatMap((w) => w.lessons), kept = (l: Lesson) => l.modules.length > 0 || (!!l.elective && !l.chosen && !!l.catalog?.cards);
+  if (!all.some(kept)) return out;
+  const i = all.findIndex((l) => l.id === out.currentLessonId);
+  const today = all.slice(Math.max(0, i)).find(kept) ?? all.slice(0, Math.max(0, i)).reverse().find(kept)!;
+  return { ...out, currentLessonId: today.id, weeks: out.weeks.map((w) => ({ ...w, lessons: w.lessons.filter(kept) })).filter((w) => w.lessons.length) };
+}
+function boardOf(course: Course, studentId: string, chosen: Record<string, string>): Course {
   const all = db().choices[course.id] ?? {};
   const taken = (lessonId: string) => Object.entries(all).filter(([sid, c]) => sid !== studentId && c[`elective:${lessonId}`]).length;
   const tree = treeOf(course, studentId);
@@ -733,7 +743,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
           if (!key(id) || !c || !key(c.lesson) || (c.now !== null && (typeof c.now !== "object" || c.now.id !== id))) return fail("Nothing to hold");
           cards[id] = { lesson: c.lesson, after: key(c.after) ? c.after : null, now: c.now ? cleanCard(c.now) : null };
         }
-        if (Object.keys(cards).length) clean.push({ id: h.id, at: Date.now(), ...(h.kept === true ? { kept: true } : {}), cards });
+        // Whose they are: who started them (a co-teacher adding to them doesn't make them theirs).
+        const by = d.held[courseId]?.find((x) => x.id === h.id)?.by ?? teacherOf(session)?.email;
+        if (Object.keys(cards).length) clean.push({ id: h.id, at: Date.now(), ...(h.kept === true ? { kept: true } : {}), ...(by ? { by } : {}), cards });
       }
       const ids = new Set(clean.map((h) => h.id)), list = [...(d.held[courseId] ?? []).filter((h) => !drop.has(h.id) && !ids.has(h.id)), ...clean.filter((h) => !drop.has(h.id))];
       if (list.length) d.held[courseId] = list; else delete d.held[courseId];
@@ -1667,8 +1679,16 @@ async function change(request: Request, courseId: string, body: Record<string, a
       quizWeeks([copy]);
       kindWeeks([copy]);
       copy.lessons.forEach((l) => { l.modules = l.modules.map(cleanCard); });
-      const at = typeof body.index === "number" ? body.index : course.weeks.length;
-      course.weeks.splice(at, 0, copy);
+      // Into a course that's still one empty lesson: it takes that place. Else it goes on from the weeks there are ("Week 1" again would be Week 4).
+      const bare = course.weeks.length === 1 && course.weeks[0].lessons.length <= 1 && !course.weeks[0].lessons.some((l) => l.modules.length) && !d.held[courseId]?.length;
+      if (bare && body.index === undefined) {
+        course.weeks = [copy];
+        course.currentLessonId = copy.lessons[0].id;
+      } else {
+        const nums = course.weeks.map((w) => Number(/^Week (\d+)/.exec(w.title)?.[1] ?? NaN)).filter((n) => !Number.isNaN(n)), n = /^Week (\d+)\b/.exec(copy.title)?.[1];
+        if (n && body.index === undefined && nums.includes(Number(n))) copy.title = copy.title.replace(/^Week \d+/, `Week ${Math.max(...nums) + 1}`);
+        course.weeks.splice(typeof body.index === "number" ? body.index : course.weeks.length, 0, copy);
+      }
       extra = { weekId: copy.id };
       break;
     }

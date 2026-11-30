@@ -10,6 +10,8 @@ export interface Held {
   at: number;
   /** The teacher chose Hold (or left the window, which is the same). Unset while its window is still open. */
   kept?: boolean;
+  /** The teacher who started it (their email): on the map, their co-teachers aren't asked to update it. */
+  by?: string;
   /** Each card: where it goes (its lesson, and the card before it) and how it will be; null: it will be deleted. */
   cards: Record<string, { lesson: string; after: string | null; now: Module | null }>;
 }

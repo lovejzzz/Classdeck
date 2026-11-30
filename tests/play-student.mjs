@@ -127,7 +127,7 @@ for (let guard = 0; guard < 160; guard++) {
       seen.add(nextTitle);
       did += ` → ${nextTitle}: ${nm ? await handle(nm) : "unknown card"}`;
     }
-    const fin = dialog().getByRole("button", { name: "Finish the group" });
+    const fin = dialog().getByRole("button", { name: "Done", exact: true });
     if (await fin.count()) { await fin.first().click(); await wait(1000); did += " → finished the group"; }
     log.push(`${title}: ${did}`);
   } catch (e) {

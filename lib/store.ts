@@ -426,7 +426,12 @@ export function listCourses(keep?: (c: Course) => boolean) {
 export function logEvent(courseId: string, e: Omit<ClassEvent, "id" | "at">) {
   const list = (db().events[courseId] ??= []);
   list.push({ ...e, id: Math.random().toString(36).slice(2, 10), at: Date.now() });
-  if (list.length > 300) list.splice(0, list.length - 300);
+  // Wrong answers come by the hundred in a big class: they don't push out what was handed in.
+  if (list.length > 300) {
+    const small = list.filter((x) => x.kind === "wrong"), rest = list.filter((x) => x.kind !== "wrong");
+    const keep = new Set([...small.slice(-300), ...rest.slice(-900)]);
+    if (keep.size < list.length) list.splice(0, list.length, ...list.filter((x) => keep.has(x)));
+  }
 }
 
 /**
