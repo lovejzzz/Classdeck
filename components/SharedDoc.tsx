@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import * as Y from "yjs";
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
 import type { Editor } from "@tiptap/react";
@@ -60,7 +60,8 @@ class Provider {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.flush(), 120);
   }
-  private async flush() {
+  async flush() {
+    clearTimeout(this.timer);
     if (!this.queue.length) return;
     const merged = Y.mergeUpdates(this.queue.splice(0));
     // Kept until it's in: a change that didn't reach the server is sent again with the next one.
@@ -81,10 +82,12 @@ type Version = { at: number; md: string; by: string[] };
  * each other's cursors with names. History lists the versions kept as they wrote (every few minutes), with who wrote
  * in each, to look at or go back to.
  */
-export function SharedDoc({ courseId, docKey, template, name, readOnly, onText }: {
+export function SharedDoc({ courseId, docKey, template, name, readOnly, onText, sendNow }: {
   courseId: string; docKey: string; template: string; name: string; readOnly?: boolean;
   /** The text as Markdown, whenever it changes here. */
   onText?: (md: string) => void;
+  /** Set to a function that sends what was just typed at once, and waits until it is in (before handing in). */
+  sendNow?: RefObject<(() => Promise<unknown>) | null>;
 }) {
   const [setup, setSetup] = useState<{ doc: Y.Doc; provider: Provider } | null>(null);
   const [ready, setReady] = useState(false);
@@ -109,7 +112,13 @@ export function SharedDoc({ courseId, docKey, template, name, readOnly, onText }
     }, peersNow);
     prov.current = provider;
     setSetup({ doc, provider });
-    return () => { provider?.destroy(); doc.destroy(); };
+    if (sendNow) sendNow.current = async () => {
+      clearTimeout(textTimer.current);
+      const e = editor.current;
+      await provider?.flush();
+      if (e && !e.isDestroyed && !readOnly) await provider.post({ md: e.getMarkdown() });
+    };
+    return () => { if (sendNow) sendNow.current = null; provider?.destroy(); doc.destroy(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId, docKey]);
 

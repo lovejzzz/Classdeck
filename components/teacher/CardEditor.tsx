@@ -430,6 +430,8 @@ export function CardEditor({
         onMouseDown={(e) => {
           if (tab !== "access" || !flowPicked) return;
           const t = e.target as HTMLElement;
+          // A window opened from here (making groups, say) is drawn elsewhere on the page: presses in it are its own.
+          if (!e.currentTarget.contains(t)) return;
           if (t.closest("button, a, input, textarea, select, label, [role=group], [role=radiogroup], [role=switch], [role=dialog] [role=dialog], [data-flow-panel]")) return;
           toggleFlow(flowPicked);
         }}>
@@ -1011,7 +1013,13 @@ export function CardEditor({
       <div className="flex flex-none items-center justify-end gap-2 border-t border-line bg-white px-4 py-2.5 sm:px-6">
         {fresh && <button onClick={onKeep} disabled={!heldNow} aria-pressed={holding} title={holding ? "Students don’t have this. It’s kept until you deal it." : undefined}
           className={`btn press h-9 min-w-[5.5rem] justify-center px-4 disabled:opacity-40 ${holding ? "bg-[#a0561f]/10 font-medium text-[#8a4818]" : "btn-ghost"}`}>{holding ? "Holding" : "Hold"}</button>}
-        <button onClick={onDeal} disabled={!heldNow} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5 disabled:opacity-40">{fresh ? "Deal" : heldNow ? "Update" : "Dealt"}</button>
+        <button onClick={() => {
+            // Dealt to no one, it would only look dealt: pick who gets it first.
+            if (!whoWarn) return onDeal();
+            setTab("access");
+            if (flowPicked !== "who") toggleFlow("who");
+            toast("Pick who gets this card first", { icon: "users", tone: "plain" });
+          }} disabled={!heldNow} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5 disabled:opacity-40">{fresh ? "Deal" : heldNow ? "Update" : "Dealt"}</button>
       </div>
       {editing && <ImageEditor source={editing.url} title={`Edit ${editing.name || "picture"}`} onKeep={(f) => saveEdited(editing, f)} onCancel={() => setEditing(null)} />}
       {viewing && <MediaLift a={viewing.a} title={viewing.a.name || m.title} from={viewing.from} open={viewing.open} onClose={() => setViewing((v) => v && { ...v, open: false })} onGone={() => setViewing(null)} />}

@@ -2,7 +2,7 @@
 
 import { Stamp } from "../Stamp";
 import { MathText, hasMath, plainMath } from "../MathText";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EarlierFeedback } from "../FeedbackHistory";
 import { useDropGuard } from "@/lib/filedrop";
 import { op } from "@/lib/client";
@@ -70,6 +70,7 @@ export function CardDetail(p: DetailProps) {
   // A discussion: classmates' pages show from the start, and yours is posted among them.
   const open = openPage(m) && !shared;
   const start = m.start ?? "";
+  const sendNow = useRef<(() => Promise<unknown>) | null>(null);
   const [rewriting, setRewriting] = useState(false);
   const sharedKey = shared ? docKey(p.course, m, p.studentId) : null;
   // A group copy whose groups come from a sign-up poll: that poll (to pick a group on, before writing).
@@ -149,6 +150,8 @@ export function CardDetail(p: DetailProps) {
 
   async function handInShared() {
     setFinishing(true);
+    // The words just typed first: what is handed in is what is on the screen.
+    await sendNow.current?.();
     const r = await op<{ ok?: boolean; error?: string; handedIn?: number }>(p.courseId, { op: "handInShared", studentId: p.studentId, moduleId: m.id });
     setFinishing(false);
     if (r.ok === false) return toast(r.error ?? "Couldn’t hand it in", { icon: "x", tone: "plain" });
@@ -392,8 +395,8 @@ export function CardDetail(p: DetailProps) {
         {shared && sharedKey && !m.choice && !(sharedKey.includes(":g:solo-") && pollFor) && (
           <div className="mt-6">
             {m.writers === "group" && <GroupLine course={p.course} m={m} me={p.studentId} />}
-            <div className="eyebrow mb-1.5">{m.writers === "class" ? "The class’s page · everyone writes on it" : "Your group’s page · you write on it together"}</div>
-            <SharedDoc courseId={p.courseId} docKey={sharedKey} template={start} name={p.course.students.find((x) => x.id === p.studentId)?.name ?? "A student"} />
+            <div className="eyebrow mb-1.5">{m.writers === "class" || sharedKey.endsWith(":g:all") ? "The class’s page · everyone writes on it" : sharedKey.includes(":g:solo-") ? "Your page · you’re not in a group yet" : "Your group’s page · you write on it together"}</div>
+            <SharedDoc sendNow={sendNow} courseId={p.courseId} docKey={sharedKey} template={start} name={p.course.students.find((x) => x.id === p.studentId)?.name ?? "A student"} />
             <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />
           </div>
         )}

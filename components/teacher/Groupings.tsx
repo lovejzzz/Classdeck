@@ -44,11 +44,11 @@ export function GroupingEditor({ course, grouping, onClose, onSaved }: { course:
     setGroups(next);
     setActive(next[0].id);
   }
-  // The course's first groups are the ones every card uses unless it picks others.
+  // The course's first groups, left unnamed, are the ones every card uses unless it picks others.
   async function save() {
     if (!groups.length) return toast("Make at least one group", { icon: "users", tone: "plain" });
     setBusy(true);
-    const r = await op<{ ok?: boolean; id?: string; error?: string }>(course.id, { op: "saveGrouping", grouping: { id: grouping?.id ?? (groupingsOf(course).length ? undefined : DEFAULT_GROUPING), name: name.trim() || "Groups", groups } });
+    const r = await op<{ ok?: boolean; id?: string; error?: string }>(course.id, { op: "saveGrouping", grouping: { id: grouping?.id ?? (groupingsOf(course).length || name.trim() ? undefined : DEFAULT_GROUPING), name: name.trim() || "Groups", groups } });
     setBusy(false);
     if (!r.id) return toast(r.error ?? "Couldn’t save the groups", { icon: "x", tone: "bad" });
     onSaved(r.id);

@@ -208,7 +208,7 @@ export default function LearnPage() {
 
 
   if (needAuth && !state) return <SignInNeeded who="student" courseId={courseId} next={`/learn/${courseId}/${studentId}`} />;
-  if (error && !state) return <Centered>{error}</Centered>;
+  if (error && !state) return <Centered><span className="flex flex-col items-start gap-5">{error}<Link href="/" className="btn btn-ghost press h-9 px-4">Your courses</Link></span></Centered>;
   if (!course || !profile) {
     return (
       <div className="mx-auto w-full max-w-6xl px-4 py-10" aria-busy="true" aria-label="Loading">

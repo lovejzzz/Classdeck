@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.73",
+    date: "2026-11-30",
+    changes: ["A page written together is handed in exactly as it looks: the words typed just before Hand in are no longer left out, and it’s no longer refused as empty.", "Making groups on a card: choosing another group no longer closes the window. The name you give the first groups is kept.", "A card that no one gets can’t be dealt: Deal opens Access to pick who does. A group page dealt before there are groups says it’s the class’s page, and a student left out of the groups sees it’s their own.", "A student who was taken off a class has a way back to their courses. On a phone, a lesson’s ··· menu is no longer under +."],
+  },
+  {
     version: "0.3.72",
     date: "2026-11-30",
     changes: ["A student invited by email who joins with the class code or link takes the place already on your class list, and goes straight in; before, the list had them twice. People waiting to be let in show their email.", "A wrong answer to a Several question is marked red, like any other. Try again goes once every answer is right. Options not voted for no longer get a dark outline.", "Work handed in more than once is one note in your Inbox: Handed in again.", "Started counts only students who have joined. A sign-up’s results say students, not votes.", "A card with no question of its own shows its title once on the Map. A new course shows one hint, not two.", "Writing together: a classmate’s name on the first line is no longer cut off. Edit puts you in the box. An address that isn’t a page says so, with a way back."],
