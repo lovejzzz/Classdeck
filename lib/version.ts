@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.77",
+    date: "2026-11-30",
+    changes: ["A lesson or week just made for an answer comes into view on the map."],
+  },
+  {
     version: "0.3.76",
     date: "2026-11-30",
     changes: ["An answer or a score can deal a whole lesson or a whole week: drag its dot onto the node beside a week’s name or on top of a lesson, or press it and choose New lesson, New week, or one already made. Students who take different answers can have different weeks, and the same ones again after.", "Two weeks, or two lessons, can have the same number. The later one carries a circled number (Week 3 ②), falls on the same dates, and its lessons are numbered alike. Click a lesson’s number, or a week’s name, to change it. A student who has only one of them sees plain Week 3.", "Weeks have their own row on the map, with their actions. A lesson or week only some students get says which answer deals it; if that card is deleted, nobody is given it until an answer deals it again (or you give it to everyone).", "Students get one message when a lesson or week opens for them, not one for each card. Course files, templates and your own AI (MCP) carry the paths."],

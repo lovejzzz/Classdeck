@@ -920,7 +920,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const id = await onAddUnit(kind, port);
     if (!id) return;
     onChangeCard(withWire(lessonWith(port.from), port, id), port.from, null);
-    setTimeout(() => goTo(id), 500);
+    // Once it's drawn (as the map then is, not as it was when this began).
+    setTimeout(() => { if (zoom < 0.55) setZoom(0.7); setGoing(id); }, 500);
   };
   const setBands = (m: Module, bands: { min: number; next: string | null }[] | undefined) => {
     const l = lessonWith(m.id);
