@@ -389,9 +389,9 @@ export default function LearnPage() {
     const i = ids.indexOf(openModule.id);
     const nm = openLesson.modules.find((m) => m.id === ids[i + 1]);
     // Once the group's done: its score and the cards that score opened, said on its last card.
-    const opened = (d.paths ?? []).filter((x) => x.to).map((x) => lessons.flatMap((l) => l.modules).find((m) => m.id === x.to)?.title).filter((t): t is string => !!t);
+    const opened = (d.paths ?? []).filter((x) => x.to).map((x) => [...lessons.flatMap((l) => l.modules), ...course.weeks, ...lessons].find((m) => m.id === x.to)?.title).filter((t): t is string => !!t);
     // A group inside it: its name on each of its cards, and its own score on its last card once it's done.
-    const titleOf = (id?: string) => lessons.flatMap((l) => l.modules).find((m) => m.id === id)?.title;
+    const titleOf = (id?: string) => [...lessons.flatMap((l) => l.modules), ...course.weeks, ...lessons].find((m) => m.id === id)?.title;
     const openedBy = (ps?: { to?: string }[]) => (ps ?? []).filter((x) => x.to).map((x) => titleOf(x.to)).filter((t): t is string => !!t);
     const pt = d.parts?.find((x) => x.members.includes(openModule.id));
     const ptIds = pt ? pt.members.filter((id) => ids.includes(id)) : [];

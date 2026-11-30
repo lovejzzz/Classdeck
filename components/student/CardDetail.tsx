@@ -588,10 +588,10 @@ function Questions(p: DetailProps) {
   const reveal = progress?.reveal ?? {};
 
   /** Card tree: an answer dealt new cards onto this student's board. */
-  function announceDealt(dealt?: { id: string; title: string; lesson?: string }[]) {
+  function announceDealt(dealt?: { id: string; title: string; lesson?: string; unit?: string }[]) {
     if (!dealt?.length) return;
     const first = dealt[0];
-    const text = dealt.length === 1 ? `New card${first.lesson ? ` in ${first.lesson}` : ""}: “${first.title}”`
+    const text = dealt.some((d) => d.unit) ? `Opened ${dealt.map((d) => (d.unit ? d.title : `“${d.title}”`)).join(" and ")}` : dealt.length === 1 ? `New card${first.lesson ? ` in ${first.lesson}` : ""}: “${first.title}”`
       : dealt.length <= 3 ? `New cards: ${dealt.map((d) => `“${d.title}”`).join(dealt.length === 2 ? " and " : ", ")}` : `${dealt.length} new cards on your board`;
     const show = () => window.dispatchEvent(new CustomEvent("questhand:show-card", { detail: first.id }));
     // The board deals them into place (flying in once this card closes) and marks them New.

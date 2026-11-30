@@ -1,5 +1,6 @@
 "use client";
 
+import { marked } from "@/lib/numbers";
 import Link from "next/link";
 import { stamp } from "@/lib/time";
 import { previewOf } from "@/lib/code";
@@ -149,7 +150,7 @@ function LessonPicker({ state, lesson, onPick }: { state: CourseState; lesson: L
       <span className="text-[13px] text-ink-3">Lesson</span>
       <div className="relative">
         <select value={lesson.id} onChange={(e) => onPick(e.target.value)} aria-label="Choose a lesson" className="field h-8 appearance-none py-0 pr-8">
-          {course.weeks.map((w) => (
+          {marked(course.weeks).map((w) => (
             <optgroup key={w.id} label={w.title}>
               {w.lessons.map((l) => <option key={l.id} value={l.id}>{l.title}{l.id === course.currentLessonId ? " (today)" : ""}</option>)}
             </optgroup>
@@ -263,7 +264,7 @@ function StudentCourse({ state, row: r, courseId, onOpen, onMessage, now, readOn
           <section>
             <h3 className={sec}>Week by week</h3>
             <div className="space-y-3">
-              {course.weeks.map((w) => {
+              {marked(course.weeks).map((w) => {
                 const lessons = w.lessons.filter((l) => !l.elective || state.choices[sid]?.[`elective:${l.id}`]);
                 if (!lessons.length) return null;
                 return (

@@ -1,3 +1,7 @@
+import { visibleModules } from "../lib/profile";
+import { keepBack, portsInto } from "../lib/branching";
+import { lessonDates } from "../lib/dates";
+import { lessonNumbers, marked } from "../lib/numbers";
 // Card-tree rules, checked without a server: npx tsx tests/branching.test.ts
 import { bandRight, bandsOf, cleanGroups, groupScore, leavesOf, snapBands, scoreCount, cleanCourseWiring, dealtTo, deleteCardIn, orphansOf, treeView, unwire, wiresOf, SCORE } from "../lib/branching";
 import { cloneWeek } from "../lib/clone";
@@ -234,5 +238,37 @@ const course = () => [
 
 const failed = rows.filter(([, ok]) => !ok);
 for (const [n] of failed) console.log("  ✗", n);
+// —— Whole lessons and weeks, dealt by an answer ——
+{
+  const m = (id: string, x: Partial<Module> = {}) => ({ id, type: "read", kind: "content", title: id, body: "b", audience: { kind: "all" }, tools: [], ...x }) as Module;
+  const l = (id: string, modules: Module[], x: object = {}) => ({ id, title: "Lesson 0", modules, branches: {}, ...x });
+  const make = () => [
+    { id: "w1", title: "Week 1", lessons: [l("l1", [m("p", { type: "practice", kind: "choice", poll: true, questions: [{ id: "q", text: "?", options: ["a", "b", "c"], next: ["wA", "wB", "l4"] }] as Module["questions"] })], { date: "2026-12-01" })] },
+    { id: "wA", title: "Week 2 · A", lessons: [l("la", [m("a1"), m("a2", { type: "practice", kind: "choice", poll: true, questions: [{ id: "q2", text: "?", options: ["x", "y"], next: ["a3", null] }] as Module["questions"] }), m("a3")]), l("la2", [m("a4")])] },
+    { id: "wB", title: "Week 2 · B", lessons: [l("lb", [m("b1", { type: "wall", kind: "discussion" })])] },
+    { id: "w3", title: "Week 3", lessons: [l("l3", [m("c1")]), l("l4", [m("c2")], { n: 4 })] },
+  ] as Week[];
+  const see = (w: Week[], pr: Record<string, Partial<Progress>>) => w.flatMap((x) => x.lessons.flatMap((y) => visibleModules(y, "s", {}, treeView(w, pr as Record<string, Progress>)).map((z) => z.id))).join();
+  const w = make();
+  cleanCourseWiring(w);
+  check("a week or lesson an answer deals is nobody's until then", see(w, {}) === "p,c1");
+  check("one answer opens its week, the other week stays closed", see(w, { p: { status: "done", dealt: { q: 0 } } }) === "p,a1,a2,a4,c1" && see(w, { p: { status: "done", dealt: { q: 1 } } }) === "p,b1,c1");
+  check("a lesson can be dealt by itself", see(w, { p: { status: "done", dealt: { q: 2 } } }) === "p,c1,c2");
+  check("a follow-up in a dealt week needs both", see(w, { p: { status: "done", dealt: { q: 0 } }, a2: { status: "done", dealt: { q2: 0 } } }) === "p,a1,a2,a3,a4,c1" && see(w, { p: { status: "done", dealt: { q: 1 } }, a2: { status: "todo", dealt: { q2: 0 } } }) === "p,b1,c1");
+  check("a card already begun stays", see(w, { p: { status: "done", dealt: { q: 1 } }, a1: { status: "doing" } }) === "p,a1,b1,c1");
+  check("a score or answer can't deal its own lesson or week, or an earlier one", (() => { const x = make(); x[0].lessons[0].modules[0].questions![0].next = ["l1", "w1", null]; x.unshift(x.pop()!); cleanCourseWiring(x); return !x[1].lessons[0].modules[0].questions![0].next; })());
+  check("the second week with a number is circled", marked(w).map((x) => x.title).join() === "Week 1,Week 2 · A,Week 2 ② · B,Week 3");
+  check("its lessons start from the first one's numbers, and the next week goes on", [...lessonNumbers(w).values()].map((x) => `${x.n}.${x.k}`).join() === "1.1,2.1,3.1,2.2,4.1,4.2");
+  check("versions of a week share its dates", (() => { const d = lessonDates({ weeks: w }); return d.get("la")!.date === "2026-12-08" && d.get("lb")!.date === "2026-12-08" && d.get("l3")!.date === "2026-12-15"; })());
+  const gone = make(), was = portsInto(gone);
+  gone[0].lessons[0].modules = [m("z")]; cleanCourseWiring(gone); keepBack(gone, was);
+  check("what dealt it deleted: kept back, not given to everyone", see(gone, {}) === "z,c1" && gone[1].off === true);
+  const cut = make(), were = portsInto(cut);
+  cut[0].lessons[0].modules[0].questions![0].next = [null, "wB", "l4"]; cleanCourseWiring(cut); keepBack(cut, were);
+  check("disconnected by the teacher: everyone's", see(cut, {}) === "p,a1,a2,a4,c1");
+  const back = make(); back[1].off = true; back[3].lessons[1].off = true; cleanCourseWiring(back);
+  check("dealt again: no longer kept back", !back[1].off && !back[3].lessons[1].off);
+}
+
 console.log(`${rows.length - failed.length} passed, ${failed.length} failed`);
 process.exit(failed.length ? 1 : 0);

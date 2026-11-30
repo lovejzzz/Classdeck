@@ -3,6 +3,8 @@
 // the website (the same checks: owner or editor), acting as the teacher whose link it is. Nothing here deletes, and
 // nothing reads students' private messages.
 import { actAs, roleOf } from "../auth";
+import { unitsIn } from "../branching";
+import { marked } from "../numbers";
 import { gradeRows } from "../gradebook";
 import { kindOf, reviewableCard } from "../kinds";
 import { pageText, sharers } from "../pages";
@@ -85,7 +87,7 @@ const QUESTION_SCHEMA = {
     answer: { description: "Quiz: index of the right option (0-based), or a list of indexes for pick-all-that-apply", anyOf: [{ type: "integer" }, { type: "array", items: { type: "integer" } }] },
     explain: { type: "string", description: "Quiz: why the answer is right (shown after answering)" },
     multi: { type: "boolean", description: "Same as type: multi" },
-    deals: { type: "array", items: { type: ["string", "null"] }, description: "A card tree: one entry per option, the card that answer deals (a card's ref from this same call, or an existing card id), or null. Dealt cards reach only students who pick that option." },
+    deals: { type: "array", items: { type: ["string", "null"] }, description: "A card tree: one entry per option, the card that answer deals (a card's ref from this same call, or an existing card id), or null. It can also be the id of a later lesson or week: then only those students get all of it (give two weeks the same name, \"Week 2\", for two versions of that week). Dealt cards reach only students who pick that option." },
   },
   required: ["text"],
 };
@@ -252,7 +254,7 @@ export function applyExtras(m: Record<string, unknown>, x: CardIn, kind: string,
  * point at a `ref` given in this call, or at a card already in the lesson (`known`). A deal pointing nowhere is an
  * error the AI can fix.
  */
-export const cardsIn = (v: unknown, where: string, known: Module[] = []): Module[] => {
+export const cardsIn = (v: unknown, where: string, known: Module[] = [], units: Iterable<string> = []): Module[] => {
   if (!Array.isArray(v)) return [];
   if (v.length > 60) throw new ToolError(`${where}: at most 60 cards at a time; add the rest with add_cards`);
   const refs = new Map<string, string>();
@@ -265,13 +267,13 @@ export const cardsIn = (v: unknown, where: string, known: Module[] = []): Module
     if ((c as CardIn)?.kind === "group") ((c as CardIn).cards ?? []).forEach((ic, j) => collect(ic, [mods[1 + j]].filter(Boolean)));
     made.push(...mods);
   });
-  wireDeals(made, refs, new Set(known.map((m) => m.id)), where);
+  wireDeals(made, refs, new Set([...units, ...known.map((m) => m.id)]), where);
   return made;
 };
 export function wireDeals(cards: Module[], refs: Map<string, string>, known: Set<string>, where: string) {
   const resolve = (m: Module, x: string) => {
     const id = refs.get(x) ?? (known.has(x) || cards.some((c) => c.id === x) ? x : null);
-    if (!id) throw new ToolError(`${where}: “${m.title}” deals “${x}”, which isn’t a ref in this call or a card in this lesson`);
+    if (!id) throw new ToolError(`${where}: “${m.title}” deals “${x}”, which isn’t a ref in this call, a card in this lesson, or the id of a later lesson or week`);
     return id;
   };
   for (const m of cards) {
@@ -310,6 +312,8 @@ export function wiringOf(c: Course) {
     for (const b of m.bands ?? []) if (b.next) deal(b.next, `scoring ${b.min}+ on “${m.title}”`);
     if (m.kind === "group" || m.type === "group") for (const id of m.members ?? []) inGroup.set(id, m.title);
   }
+  // A whole lesson or week can be dealt too.
+  for (const u of unitsIn(c.weeks).values()) title.set(u.id, u.title);
   return { title, dealtBy, inGroup };
 }
 
@@ -417,10 +421,12 @@ export const TOOLS: Tool[] = [
         c.currentLessonId ? `Today’s lesson: ${lessonsOf(c).find((x) => x.l.id === c.currentLessonId)?.l.title ?? "—"}` : "",
         "Legend: ↳ a card inside a card group; ⤷ a card only dealt to some students (by an answer or score); [kind] content, page, choice/quiz/poll, discussion (an older wall of posts), group.",
       ].filter(Boolean);
+      const names = new Map(marked(c.weeks).map((x) => [x.id, x.title]));
       for (const wk of c.weeks) {
-        out.push(`\n## ${wk.title} (week id ${wk.id})`);
+        const only = (u: { id: string; off?: boolean }) => (w.dealtBy.has(u.id) ? ` · only for students dealt it by ${w.dealtBy.get(u.id)!.join(" / ")}` : u.off ? " · kept back: nobody gets it until an answer deals it" : "");
+        out.push(`\n## ${names.get(wk.id)} (week id ${wk.id})${only(wk)}`);
         for (const l of wk.lessons) {
-          out.push(`### ${l.title} (lesson id ${l.id})${l.date ? ` · ${l.date}` : ""}${l.elective ? " · elective" : ""}${l.goal ? ` · goal: ${l.goal}` : ""}`);
+          out.push(`### ${l.title} (lesson id ${l.id})${only(l)}${l.date ? ` · ${l.date}` : ""}${l.elective ? " · elective" : ""}${l.goal ? ` · goal: ${l.goal}` : ""}`);
           for (const m of l.modules) {
             const k = cardOut(m, w);
             const mark = `${w.inGroup.has(m.id) ? "  ↳ " : "- "}${w.dealtBy.has(m.id) ? "⤷ " : ""}`;
@@ -570,7 +576,7 @@ export const TOOLS: Tool[] = [
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const title = str(a.title, "title", 80);
-      const modules = cardsIn(a.cards, "Lesson");
+      const modules = cardsIn(a.cards, "Lesson", [], unitsIn(c.weeks).keys());
       await withFiles(modules, ctx);
       const fields = { title, ...(a.goal ? { goal: String(a.goal).slice(0, 200) } : {}), ...(day(a.date) ? { date: day(a.date) } : {}) };
       let lessonId: string;
@@ -611,7 +617,7 @@ export const TOOLS: Tool[] = [
       const c = courseFor(ctx, a.course_id, true);
       const found = lessonsOf(c).find((x) => x.l.id === a.lesson_id);
       if (!found) throw new ToolError("No lesson with that id. Use get_course.");
-      const modules = cardsIn(a.cards, "Cards", found.l.modules);
+      const modules = cardsIn(a.cards, "Cards", found.l.modules, unitsIn(c.weeks).keys());
       await withFiles(modules, ctx);
       if (!modules.length) throw new ToolError("Give at least one card");
       const group = a.into_group_id ? found.l.modules.find((m) => m.id === a.into_group_id && (m.kind === "group" || m.type === "group")) : undefined;
@@ -665,14 +671,15 @@ export const TOOLS: Tool[] = [
       if (Number.isInteger(ch.attempts)) next.attempts = ch.attempts! > 1 ? Math.min(10, ch.attempts!) : undefined;
       if (extra[PENDING]) { (next as Module & { [PENDING]?: unknown })[PENDING] = extra[PENDING]; await withFiles([next], ctx); }
       if (Array.isArray(ch.questions)) {
+        const units = [...unitsIn(c.weeks).keys()];
         const made = toModules({ kind: cardOut(m).kind, title: next.title, questions: ch.questions } as CardIn, "Card")[0];
-        wireDeals([made], new Map(), new Set(l.modules.map((x) => x.id)), "Card");
+        wireDeals([made], new Map(), new Set([...units, ...l.modules.map((x) => x.id)]), "Card");
         // Keep the ids of questions whose text stays, so students' answers stay with them.
         next.questions = made.questions?.map((q) => ({ ...q, id: m.questions?.find((o) => o.text === q.text)?.id ?? q.id }));
       }
       if (Array.isArray(ch.score_deals)) {
         (next as Module & { __bands?: unknown }).__bands = ch.score_deals.map((b) => ({ min: Math.max(0, Math.min(100, Number(b.min) || 0)), next: typeof b.deals === "string" ? b.deals : null }));
-        wireDeals([next], new Map(), new Set(l.modules.map((x) => x.id)), "changes");
+        wireDeals([next], new Map(), new Set([...unitsIn(c.weeks).keys(), ...l.modules.map((x) => x.id)]), "changes");
       }
       if (ch.cards !== undefined) throw new ToolError("Add cards to a group with add_cards (into_group_id), not here");
       await saveLesson(ctx, c, { ...l, modules: l.modules.map((x) => (x.id === m.id ? next : x)) }, l);
@@ -682,7 +689,7 @@ export const TOOLS: Tool[] = [
   {
     name: "update_lesson", title: "Change a lesson", annotations: { ...change, title: "Change a lesson" },
     description: "Change a lesson's title, goal or date (YYYY-MM-DD), or put its cards in a new order (card_order: every card id in the order wanted).",
-    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, title: { type: "string" }, goal: { type: "string" }, date: { type: "string" }, card_order: { type: "array", items: { type: "string" } } }, ["course_id", "lesson_id"]),
+    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, title: { type: "string" }, goal: { type: "string" }, date: { type: "string" }, number: { type: "integer", description: "The lesson's number; two lessons may share one (versions for different paths). Unset: it follows the lesson before" }, card_order: { type: "array", items: { type: "string" } } }, ["course_id", "lesson_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const found = lessonsOf(c).find((x) => x.l.id === a.lesson_id);
@@ -691,6 +698,7 @@ export const TOOLS: Tool[] = [
       if (typeof a.title === "string" && a.title.trim()) next.title = a.title.trim().slice(0, 80);
       if (typeof a.goal === "string") next.goal = a.goal.trim().slice(0, 200) || undefined;
       if (a.date !== undefined) next.date = day(a.date);
+      if (Number.isInteger(a.number)) next.n = a.number as number;
       if (Array.isArray(a.card_order)) {
         const ids = a.card_order.map(String);
         if (ids.length !== found.l.modules.length || !found.l.modules.every((m) => ids.includes(m.id))) throw new ToolError("card_order must list every card id in the lesson exactly once");

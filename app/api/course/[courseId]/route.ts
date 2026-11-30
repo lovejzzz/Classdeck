@@ -12,11 +12,12 @@ import { randomCode, safeUrl } from "@/lib/uploads";
 import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
 import { isCorrect, asked, gradedOf, isVote, mixedOrder, wallProgress } from "@/lib/grading";
+import { lessonNumbers, marked } from "@/lib/numbers";
 import { lessonDates } from "@/lib/dates";
 import { foldWeeks } from "@/lib/cardmodel";
 import { familyOf, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
 import { quizWeeks, quizzesToGroups } from "@/lib/quizgroups";
-import { canBranch, countedOf, averaged, cardsOf, cleanCourseWiring, deals, wiresOf, dealsByScore, groupScore, groupsAbove, leavesOf, orphansOf, parentOf, pathsFor, SCORE, scoreCount, scored, scoresIn, triedGroup, triesFor } from "@/lib/branching";
+import { keepBack, portsInto, unitsIn, canBranch, countedOf, averaged, cardsOf, cleanCourseWiring, deals, wiresOf, dealsByScore, groupScore, groupsAbove, leavesOf, orphansOf, parentOf, pathsFor, SCORE, scoreCount, scored, scoresIn, triedGroup, triesFor } from "@/lib/branching";
 import { mailReady, sendInvite, takeAllowance } from "@/lib/mail";
 import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
 import { docKey, entryOf, setText } from "@/lib/collab";
@@ -44,20 +45,27 @@ const STUDENT_OPS = new Set([
 const AUTO_LESSON = /^Lesson \d+$/;
 /** A week called only by its number ("Week 3"). */
 const AUTO_WEEK = /^Week \d+$/;
-const STRUCTURAL = new Set(["addLesson", "addWeek", "duplicateLesson", "duplicateWeek", "insertWeek", "insertLesson", "deleteLesson", "deleteWeek", "moveLesson", "moveWeek"]);
+const STRUCTURAL = new Set(["addLesson", "addWeek", "duplicateLesson", "duplicateWeek", "insertWeek", "insertLesson", "deleteLesson", "deleteWeek", "moveLesson", "moveWeek", "renameWeek"]);
 
 /** Lessons still named "Lesson N" take their place in the course as their number; named lessons keep their names. */
 function renumberLessons(course: Course) {
-  let i = 0;
-  for (const w of course.weeks) for (const l of w.lessons) {
-    i++;
-    if (AUTO_LESSON.test(l.title)) l.title = `Lesson ${i}`;
-  }
+  const numbers = lessonNumbers(course.weeks);
+  for (const w of course.weeks) for (const l of w.lessons) if (AUTO_LESSON.test(l.title)) l.title = `Lesson ${numbers.get(l.id)!.n}`;
 }
 
 
 /** The cards just dealt to a student, for the "new card" message, with the lesson each is in. */
-const titles = (course: Course, ids: string[]) => ids.map((id) => findModule(course, id)).filter((x): x is { lesson: Lesson; mod: Module } => !!x).map((x) => ({ id: x.mod.id, title: x.mod.title, lessonId: x.lesson.id, lesson: x.lesson.title }));
+const titles = (course: Course, ids: string[], studentId: string) => {
+  // A whole lesson or week is said once, by its name, rather than card by card.
+  const units = unitsIn(course.weeks), open = ids.map((id) => units.get(id)).filter((u) => !!u), weeks = new Set(open.map((u) => u.id));
+  const said = open.filter((u) => u.kind === "week" || !weeks.has(u.week)), inside = new Set(said.flatMap((u) => u.cards));
+  const shown = said.length ? boardTitles(course, studentId) : new Map<string, string>();
+  return [
+    ...said.map((u) => ({ u, first: u.cards.find((id) => onBoard(course, studentId, id) && findModule(course, id)?.mod.type !== "group") })).filter((x) => x.first).map(({ u, first }) => ({ id: first!, title: shown.get(u.id) ?? u.title, unit: u.kind, lessonId: findModule(course, first!)!.lesson.id, lesson: "" })),
+    ...cardTitles(course, ids.filter((id) => !inside.has(id))),
+  ];
+};
+const cardTitles = (course: Course, ids: string[]) => ids.map((id) => findModule(course, id)).filter((x): x is { lesson: Lesson; mod: Module } => !!x).map((x) => ({ id: x.mod.id, title: x.mod.title, lessonId: x.lesson.id, lesson: x.lesson.title }));
 /** A poll's votes: how many students picked each choice of its question (their first vote, as it stands). */
 const talliesOf = (course: Course, m: Module): Record<string, number[]> | undefined => {
   const votes = asked(m).filter((q) => isVote(m, q));
@@ -88,10 +96,20 @@ function forStudent(full: Course, studentId: string, chosen: Record<string, stri
   // one before). A course with nothing at all stays as it is, and says so.
   const all = out.weeks.flatMap((w) => w.lessons), kept = (l: Lesson) => l.modules.length > 0 || (!!l.elective && !l.chosen && !!l.catalog?.cards);
   if (!all.some(kept)) return out;
+  const numbers = lessonNumbers(full.weeks);
   const i = all.findIndex((l) => l.id === out.currentLessonId);
-  const today = all.slice(Math.max(0, i)).find(kept) ?? all.slice(0, Math.max(0, i)).reverse().find(kept)!;
-  return { ...out, currentLessonId: today.id, weeks: out.weeks.map((w) => ({ ...w, lessons: w.lessons.filter(kept) })).filter((w) => w.lessons.length) };
+  // (Today's is another version of a lesson this student has: theirs.)
+  const twin = i >= 0 && !kept(all[i]) ? all.find((l) => kept(l) && numbers.get(l.id)?.n === numbers.get(all[i].id)?.n) : undefined;
+  const today = twin ?? all.slice(Math.max(0, i)).find(kept) ?? all.slice(0, Math.max(0, i)).reverse().find(kept)!;
+  // A student who has one version of a week sees its plain number; the circled ones tell apart those they have both of.
+  const own = out.weeks.map((w) => ({ ...w, off: undefined, lessons: w.lessons.filter(kept).map((l) => ({ ...l, off: undefined, n: numbers.get(l.id)!.n })) })).filter((w) => w.lessons.length);
+  const weeks = marked(own);
+  const names = new Map(weeks.flatMap((w) => [[w.id, w.title] as const, ...w.lessons.map((l) => [l.id, l.title] as const)]));
+  for (const w of weeks) w.lessons = w.lessons.map((l) => (l.opened ? { ...l, opened: { id: l.opened.id, title: names.get(l.opened.id) ?? l.title } } : l));
+  return { ...out, currentLessonId: today.id, weeks };
 }
+/** The names of a student's weeks and lessons as they see them. */
+const boardTitles = (course: Course, studentId: string) => new Map(forStudent(course, studentId, db().choices[course.id]?.[studentId] ?? {}).weeks.flatMap((w) => [[w.id, w.title] as const, ...w.lessons.map((l) => [l.id, l.title] as const)]));
 function boardOf(course: Course, studentId: string, chosen: Record<string, string>): Course {
   const all = db().choices[course.id] ?? {};
   const taken = (lessonId: string) => Object.entries(all).filter(([sid, c]) => sid !== studentId && c[`elective:${lessonId}`]).length;
@@ -104,6 +122,8 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
   const owner = course.ownerId ? db().users[course.ownerId] : undefined;
   const paths = pathsFor(course.weeks, prog, tree, visible);
   const dates = lessonDates(course);
+  // A lesson (or a whole week) only some students get: closed until it's dealt.
+  const closed = (u: { id: string; off?: boolean }) => (!!u.off || !!tree.own?.has(u.id)) && !tree.dealt.has(u.id);
   return {
     ...course,
     // Students never receive the class passcode, the tools key, classmates' emails, or the co-teachers.
@@ -129,8 +149,9 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
         // Its date as the teacher sees it, worked out over the whole course when it hasn't one of its own.
         date: dates.get(l.id)?.date,
         // An elective a student hasn't chosen arrives as a catalog entry: its cards stay hidden until they pick it.
-        ...(l.elective ? { chosen: !!chosen[`elective:${l.id}`], takenBy: taken(l.id), catalog: { cards: l.modules.filter((m) => m.audience?.kind === "all").length, skills: [...new Set(l.modules.flatMap((m) => m.skills ?? []))] } } : {}),
+        ...(l.elective ? { chosen: !!chosen[`elective:${l.id}`], takenBy: taken(l.id), catalog: { cards: closed(l) || closed(w) ? 0 : l.modules.filter((m) => m.audience?.kind === "all").length, skills: [...new Set(l.modules.flatMap((m) => m.skills ?? []))] } } : {}),
         branches: {},
+        opened: tree.own?.has(w.id) ? { id: w.id, title: "" } : tree.own?.has(l.id) ? { id: l.id, title: "" } : undefined,
         // Students see each outermost group as one frame of its cards (a group inside it adds its cards in its place).
         decks: l.modules.filter((g) => g.type === "group" && visible.has(g.id) && !parentOf(l.modules).has(g.id)).map((g) => ({
           id: g.id, title: g.title, members: leavesOf(g, l.modules).map((c) => c.id).filter((id) => visible.has(id)),
@@ -151,7 +172,7 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
         modules: (l.elective && !chosen[`elective:${l.id}`] ? [] : visibleModules(l, studentId, chosen, tree, course)).map((m) => ({
           ...m,
           bands: undefined,
-          dealtFor: tree.dealt.has(m.id) || undefined,
+          dealtFor: (tree.dealt.has(m.id) && tree.own?.has(m.id)) || undefined,
           // AI feedback is on only while the teacher has AI connected; students learn whether it watches video.
           aiFeedback: (m.aiFeedback && !!owner?.ai) || undefined,
           aiWatches: (m.aiFeedback && owner?.ai?.provider === "gemini") || undefined,
@@ -228,7 +249,7 @@ function view(request: Request, courseId: string): Response {
       course: {
         ...course, students: [], groups: [], groupings: undefined, joinCode: "", access: undefined, waiting: undefined, people: undefined, ownerId: undefined, trash: undefined,
         // Cards made for one student stay private; shared and path cards are shown without who they're for.
-        weeks: course.weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => ({ ...l, branches: {}, modules: l.modules.filter((m) => m.audience?.kind !== "student" && !unfinished(m)).map((m) => ({ ...m, bands: undefined, peersBy: undefined, audience: m.audience?.kind === "branch" ? m.audience : { kind: "all" as const }, questions: asked(m).length ? asked(m).map(publicQuestion) : undefined })) })) })),
+        weeks: marked(course.weeks).filter((w) => !w.off).map((w) => ({ ...w, lessons: w.lessons.filter((l) => !l.off).map((l) => ({ ...l, branches: {}, modules: l.modules.filter((m) => m.audience?.kind !== "student" && !unfinished(m)).map((m) => ({ ...m, bands: undefined, peersBy: undefined, audience: m.audience?.kind === "branch" ? m.audience : { kind: "all" as const }, questions: asked(m).length ? asked(m).map(publicQuestion) : undefined })) })) })),
       },
       progress: {}, posts: [], toolUse: {}, events: [], choices: {}, marks: [], uptake: {}, nudges: [],
     };
@@ -429,6 +450,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
     if (post?.groupId && post.studentId !== actor && groupFor(course, findModule(course, post.moduleId)?.mod, actor)?.id !== post.groupId) return fail("That’s in another group");
   }
   const groupsWere = groupsBefore(course);
+  // What answers and scores deal whole lessons and weeks now, to see what loses its way in.
+  const portsWere = STUDENT_OPS.has(body.op) ? new Map() : portsInto(course.weeks);
   const prog = (d.progress[courseId] ??= {});
   const mine = (sid: string, mid: string): Progress => {
     if (!isStudent(sid) || !findModule(course, mid)) throw new Error("Unknown student or card");
@@ -873,6 +896,10 @@ async function change(request: Request, courseId: string, body: Record<string, a
           const i = w.lessons.findIndex((l) => l.id === next.id);
           if (i < 0) continue;
           // "Lesson N" names belong to the server (they follow position); a stale copy can't put an old number back.
+          if (!(Number.isInteger(next.n) && next.n! >= 0 && next.n! <= 999)) delete next.n;
+          // Kept back or not is the server's to say.
+          if (w.lessons[i].off) next.off = true; else delete next.off;
+          delete next.opened;
           if (AUTO_LESSON.test(next.title ?? "") && AUTO_LESSON.test(w.lessons[i].title)) next.title = w.lessons[i].title;
           w.lessons[i] = next;
         }
@@ -883,6 +910,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (orphans.size) for (const w of course.weeks) for (const l of w.lessons) l.modules = l.modules.filter((m) => !orphans.has(m.id));
       // Card trees can reach into later lessons, so the wiring is checked across the whole course.
       cleanCourseWiring(course.weeks);
+      keepBack(course.weeks, portsWere);
+      renumberLessons(course);
       for (const l of list) for (const m of l.modules) syncSignup(course, m);
       if (orphans.size) extra = { removedFollowUps: [...orphans] };
       break;
@@ -890,14 +919,30 @@ async function change(request: Request, courseId: string, body: Record<string, a
     case "addLesson": {
       const week = course.weeks.find((w) => w.id === body.weekId);
       const lesson: Lesson = { id: uid("l-"), title: typeof body.title === "string" && body.title.trim() && !AUTO_LESSON.test(body.title) ? body.title.trim().slice(0, 80) : "Lesson 0", modules: [], branches: {} };
-      week?.lessons.push(lesson);
+      if (Number.isInteger(body.n)) lesson.n = body.n;
+      // Made from an answer's menu: nobody gets it until that answer deals it.
+      if (body.off === true) lesson.off = true;
+      const after = week?.lessons.findIndex((l) => l.id === body.after) ?? -1;
+      week?.lessons.splice(after < 0 ? week.lessons.length : after + 1, 0, lesson);
       extra = { lessonId: lesson.id };
       break;
     }
-    case "addWeek":
+    case "addWeek": {
       // A new week comes with its first lesson (named by its place after renumbering), ready for cards.
-      course.weeks.push({ id: uid("w-"), title: body.title || `Week ${course.weeks.length}`, lessons: [{ id: uid("l-"), title: "Lesson 0", modules: [], branches: {} }] });
+      const w: Week = { id: uid("w-"), title: String(body.title || `Week ${course.weeks.length}`).slice(0, 80), lessons: [{ id: uid("l-"), title: "Lesson 0", modules: [], branches: {} }] };
+      if (body.off === true) w.off = true;
+      const after = course.weeks.findIndex((x) => x.id === body.after);
+      course.weeks.splice(after < 0 ? course.weeks.length : after + 1, 0, w);
+      extra = { weekId: w.id, lessonId: w.lessons[0].id };
       break;
+    }
+    case "giveToEveryone": {
+      // —— teacher —— A lesson or week no answer deals any more, kept back until now.
+      const u = course.weeks.flatMap((w) => [w, ...w.lessons] as (Week | Lesson)[]).find((x) => x.id === body.id);
+      if (!u) return fail("No such lesson or week");
+      delete u.off;
+      break;
+    }
 
     // —— student ——
     case "peerNote": {
@@ -1168,7 +1213,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         // New cards, said as the group's when a group's score dealt them (the score is worked out as things are, so it
         // can deal as soon as the last answer is in), else as this answer's.
         const all = cardsOf(course.weeks).map((c) => c.m);
-        const byScore = new Set(wiresOf(all).filter((w) => w.q === SCORE).flatMap((w) => { const t = all.find((m) => m.id === w.to); return [w.to, ...(t?.type === "group" ? leavesOf(t, all).map((c) => c.id) : [])]; }));
+        const byScore = new Set(wiresOf(all).filter((w) => w.q === SCORE).flatMap((w) => { const t = all.find((m) => m.id === w.to); return [w.to, ...(unitsIn(course.weeks).get(w.to)?.cards ?? []), ...(unitsIn(course.weeks).get(w.to)?.lessons ?? []), ...(t?.type === "group" ? leavesOf(t, all).map((c) => c.id) : [])]; }));
         const fresh = [...treeOf(course, body.studentId).dealt].filter((id) => !before.has(id));
         groupDealt = fresh.filter((id) => byScore.has(id));
         dealtNow = fresh.filter((id) => !byScore.has(id));
@@ -1193,7 +1238,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       p.score = set.filter((x) => (found.mod.poll || !x.poll) && p.results![x.id]).length;
       if (answered === total) p.status = "done";
       if (answered === total && gradedOf(found.mod).length) startAiFeedback(course, found.mod, body.studentId, p);
-      extra = { correct: right, explain: right ? q.explain : undefined, dealt: titles(course, dealtNow), groupDealt: titles(course, groupDealt) };
+      extra = { correct: right, explain: right ? q.explain : undefined, dealt: titles(course, dealtNow, body.studentId), groupDealt: titles(course, groupDealt, body.studentId) };
       break;
     }
     case "retakeGroup": {
@@ -1634,6 +1679,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // weeks keep their names: a teacher's "Week 36" or "Orientation" is theirs.
       const top = Math.max(0, ...course.weeks.map((w) => Number(w.title.match(/^Week (\d+)\b/)?.[1] ?? 0)));
       const copy = cloneWeek(course.weeks[i], AUTO_WEEK.test(course.weeks[i].title) ? `Week ${top + 1}` : undefined);
+      // A copy of a week only some students get isn't for everyone.
+      if (portsWere.has(course.weeks[i].id) || course.weeks[i].off) copy.off = true;
+      copy.lessons.forEach((l, k) => { delete l.n; if (portsWere.has(course.weeks[i].lessons[k].id) || course.weeks[i].lessons[k].off) l.off = true; });
       course.weeks.splice(i + 1, 0, copy);
       extra = { weekId: copy.id };
       break;
@@ -1665,6 +1713,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
         const i = w.lessons.findIndex((l) => l.id === body.lessonId);
         if (i < 0) continue;
         const copy = cloneLesson(w.lessons[i], `${w.lessons[i].title} (copy)`);
+        delete copy.n;
+        if (portsWere.has(w.lessons[i].id) || w.lessons[i].off) copy.off = true;
         w.lessons.splice(i + 1, 0, copy);
         extra = { lessonId: copy.id };
       }
@@ -1685,6 +1735,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         course.weeks = [copy];
         course.currentLessonId = copy.lessons[0].id;
       } else {
+        copy.lessons.forEach((l) => delete l.n);
         const nums = course.weeks.map((w) => Number(/^Week (\d+)/.exec(w.title)?.[1] ?? NaN)).filter((n) => !Number.isNaN(n)), n = /^Week (\d+)\b/.exec(copy.title)?.[1];
         if (n && body.index === undefined && nums.includes(Number(n))) copy.title = copy.title.replace(/^Week \d+/, `Week ${Math.max(...nums) + 1}`);
         course.weeks.splice(typeof body.index === "number" ? body.index : course.weeks.length, 0, copy);
@@ -1700,6 +1751,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       quizWeeks([{ lessons: [copy] }]);
       kindWeeks([{ lessons: [copy] }]);
       copy.modules = copy.modules.map(cleanCard);
+      delete copy.n;
+      delete copy.off;
       w.lessons.push(copy);
       extra = { lessonId: copy.id };
       break;
@@ -1716,6 +1769,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       renumberLessons(course);
       // Card trees span lessons: after lessons are added or copied, check every wire still points forward.
       cleanCourseWiring(course.weeks);
+      keepBack(course.weeks, portsWere, body.op === "moveLesson" || body.op === "moveWeek");
       // A copied sign-up poll gets its own groups now, so cards that use them (or go to one of them) find them.
       for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) syncSignup(course, m);
     }

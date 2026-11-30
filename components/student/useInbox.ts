@@ -39,12 +39,16 @@ export function useInbox(course: Course | undefined, studentId: string, progress
       next = { known: all.map((x) => x.m.id), lesson: course.currentLessonId, notes: [], seenAt: now - 7 * 86400000 };
     } else {
       const known = new Set(prev.known);
+      // A whole lesson or week that just opened is one note, not one for each of its cards.
+      const whole = (l: (typeof lessons)[number]) => !!l.opened && !all.some((x) => x.l.opened?.id === l.opened!.id && known.has(x.m.id));
       const fresh: Note[] = all
-        .filter((x) => !known.has(x.m.id))
+        .filter((x) => !known.has(x.m.id) && !whole(x.l))
         .map((x) => ({
           id: `m:${x.m.id}`, at: now, group: x.l.id, groupLabel: x.l.title, source: x.l.title,
           icon: x.m.type, title: x.m.dealtFor ? "Your answer opened a new card" : "Your teacher added a card", text: x.m.title,
         }));
+      for (const l of lessons) if (whole(l) && l.modules.length && !fresh.some((f) => f.group === l.opened!.id))
+        fresh.push({ id: `m:${l.modules[0].id}`, at: now, group: l.opened!.id, groupLabel: l.opened!.title, source: l.opened!.title, icon: "layers", title: `Your answer opened ${l.opened!.title.split(" · ")[0]}`, text: l.opened!.title.split(" · ").slice(1).join(" · ") || (() => { const n = lessons.filter((x) => x.opened?.id === l.opened!.id).reduce((k, x) => k + x.modules.length, 0); return `${n} card${n === 1 ? "" : "s"}`; })() });
       if (prev.lesson !== course.currentLessonId) {
         const l = lessons.find((x) => x.id === course.currentLessonId);
         fresh.push({ id: `l:${course.currentLessonId}:${now}`, at: now, group: "lesson", groupLabel: "Course", source: "Course", icon: "layers", title: "Today’s lesson changed", text: l?.title ?? "" });

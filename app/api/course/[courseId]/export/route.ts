@@ -1,3 +1,4 @@
+import { marked } from "@/lib/numbers";
 import { publicOrigin } from "@/lib/origin";
 import { getSession, unauthorized, canSeeTeacher } from "@/lib/auth";
 import { db } from "@/lib/store";
@@ -52,7 +53,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ cour
   const files: { name: string; data: string }[] = [];
   const items: string[] = [];
   const resources: string[] = [];
-  course.weeks.forEach((w, wi) => {
+  marked(course.weeks).forEach((w, wi) => {
     const children: string[] = [];
     w.lessons.forEach((l, li) => {
       const id = `res_${wi}_${li}`;

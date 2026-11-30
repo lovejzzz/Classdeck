@@ -12,7 +12,7 @@ export function cloneLesson(src: Lesson, title?: string, ids?: Map<string, strin
   const l: Lesson = structuredClone(src);
   const slotMap = new Map<string, string>();
   const slot = (s: string) => slotMap.get(s) ?? (slotMap.set(s, uid("slot-")), slotMap.get(s)!);
-  l.id = uid("l-");
+  l.id = ids?.get(src.id) ?? uid("l-");
   if (title) l.title = title;
   const map = ids ?? new Map<string, string>();
   for (const m of l.modules) if (!map.has(m.id)) map.set(m.id, uid("m-"));
@@ -45,6 +45,7 @@ export function cloneLesson(src: Lesson, title?: string, ids?: Map<string, strin
 export function cloneWeek(src: Week, title?: string): Week {
   // One id map for the whole week, so wires from one lesson to a later one land on the copies.
   const ids = new Map<string, string>();
-  for (const l of src.lessons) for (const m of l.modules) ids.set(m.id, uid("m-"));
+  // (Placeholder ids a template's lessons share aren't ids: each copy gets its own.)
+  for (const l of src.lessons) { if (l.id && src.lessons.filter((x) => x.id === l.id).length === 1) ids.set(l.id, uid("l-")); for (const m of l.modules) ids.set(m.id, uid("m-")); }
   return { id: uid("w-"), title: title ?? `${src.title} (copy)`, lessons: src.lessons.map((l) => cloneLesson(l, undefined, ids)) };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { marked } from "@/lib/numbers";
 import Link from "next/link";
 import { Stamp } from "../Stamp";
 import { stamp } from "@/lib/time";
@@ -181,7 +182,7 @@ export function Classroom({
   );
 
   function exportAll() {
-    const all = course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => ({ w, l, m }))));
+    const all = marked(course.weeks).flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => ({ w, l, m }))));
     const head = ["Student", "Group", ...all.map((x) => `${x.w.title.split(" · ")[0]} · ${x.m.title}`)];
     const rows = course.students.map((st) => [
       st.name, groupName(st.id),

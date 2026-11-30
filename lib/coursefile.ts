@@ -3,6 +3,7 @@
 // are kept as the site keeps them, so nothing is lost on the way out and back in; ids in a file only have to be
 // unique within it (they're replaced on import, and every wire, group and sign-up poll follows them).
 // The format is written down in docs/course-file.md.
+import { wiresOf } from "./branching";
 import { cloneLesson } from "./clone";
 import { quizzesToGroups } from "./quizgroups";
 import { cleanCard } from "./cleancard";
@@ -16,18 +17,20 @@ export const COURSE_FILE_VERSION = 1;
 /** Limits on what one file can make (a big course is still well within them). */
 const MAX = { weeks: 52, lessons: 40, cards: 200, total: 3000 };
 
-export type CourseFileLesson = { title: string; goal?: string; elective?: boolean; modules: Module[] };
+export type CourseFileLesson = { id?: string; off?: boolean; number?: number; title: string; goal?: string; elective?: boolean; modules: Module[] };
 export type CourseFile = {
   format: typeof COURSE_FILE;
   version: number;
   title: string;
   subtitle?: string;
   electiveMin?: number;
-  weeks: { title: string; lessons: CourseFileLesson[] }[];
+  weeks: { id?: string; off?: boolean; title: string; lessons: CourseFileLesson[] }[];
 };
 
 /** A course as a file: its weeks, lessons and cards, without anything about its students. */
 export function toCourseFile(course: Course): CourseFile {
+  // Only the lessons and weeks some answer deals need an id in the file.
+  const used = new Set(wiresOf(course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules))).map((w) => w.to));
   return {
     format: COURSE_FILE,
     version: COURSE_FILE_VERSION,
@@ -35,8 +38,13 @@ export function toCourseFile(course: Course): CourseFile {
     ...(course.subtitle ? { subtitle: course.subtitle } : {}),
     ...(course.electiveMin ? { electiveMin: course.electiveMin } : {}),
     weeks: course.weeks.map((w) => ({
+      ...(used.has(w.id) ? { id: w.id } : {}),
+      ...(w.off ? { off: true } : {}),
       title: w.title,
       lessons: w.lessons.map((l) => ({
+        ...(used.has(l.id) ? { id: l.id } : {}),
+        ...(l.off ? { off: true } : {}),
+        ...(l.n !== undefined ? { number: l.n } : {}),
         title: l.title,
         ...(l.goal ? { goal: l.goal } : {}),
         ...(l.elective ? { elective: true } : {}),
@@ -68,13 +76,19 @@ export function readCourseFile(raw: unknown): Read {
   const notes: string[] = [];
   const ids = new Map<string, string>();
   let total = 0, forAll = 0, dropped = 0;
-  const lessonsOf: { title: string; lessons: Lesson[] }[] = [];
+  const lessonsOf: { id: string; off: boolean; title: string; lessons: Lesson[] }[] = [];
   for (const [wi, w] of weeksIn.entries()) {
     if (!isObj(w) || !Array.isArray(w.lessons) || !w.lessons.length) return { ok: false, error: `Week ${wi + 1} has no lessons in it.` };
     if (w.lessons.length > MAX.lessons) return { ok: false, error: `Week ${wi + 1} has more than ${MAX.lessons} lessons.` };
     const lessons: Lesson[] = [];
+    // A lesson's or week's own id (for an answer that deals it) is new here too, and not one a card has.
+    const unit = (x: Record<string, unknown>, prefix: string) => { const id = typeof x.id === "string" ? x.id.slice(0, 80) : ""; if (id && !ids.has(id)) ids.set(id, uid(prefix)); else if (id) return null; return id; };
+    const weekId = unit(w, "w-");
+    if (weekId === null) return { ok: false, error: `Two things in the file share the id “${String(w.id)}”.` };
     for (const [li, l] of w.lessons.entries()) {
       if (!isObj(l)) return { ok: false, error: `Lesson ${li + 1} in week ${wi + 1} isn’t readable.` };
+      const lessonId = unit(l, "l-");
+      if (lessonId === null) return { ok: false, error: `Two things in the file share the id “${String(l.id)}”.` };
       const mods = Array.isArray(l.modules) ? l.modules : Array.isArray(l.cards) ? l.cards : [];
       if (mods.length > MAX.cards) return { ok: false, error: `“${str(l.title, 60) || `Lesson ${li + 1}`}” has more than ${MAX.cards} cards.` };
       total += mods.length;
@@ -116,13 +130,15 @@ export function readCourseFile(raw: unknown): Read {
           peersBy: undefined,
         });
       }
-      lessons.push({ id: "", title: str(l.title, 80) || "Lesson 0", modules, branches: {}, ...(typeof l.goal === "string" && l.goal ? { goal: l.goal.slice(0, 300) } : {}), ...(l.elective === true ? { elective: true } : {}) });
+      const n = Number(l.number);
+      lessons.push({ id: lessonId, ...(l.off === true ? { off: true } : {}), ...(l.number !== undefined && Number.isInteger(n) && n >= 0 && n <= 999 ? { n } : {}), title: str(l.title, 80) || "Lesson 0", modules, branches: {}, ...(typeof l.goal === "string" && l.goal ? { goal: l.goal.slice(0, 300) } : {}), ...(l.elective === true ? { elective: true } : {}) });
     }
-    lessonsOf.push({ title: str(w.title, 80) || `Week ${wi + 1}`, lessons });
+    lessonsOf.push({ id: weekId, off: w.off === true, title: str(w.title, 80) || `Week ${wi + 1}`, lessons });
   }
   // Grouping by a sign-up poll's groups names the poll's card: one that isn't in the file can't be kept.
   const weeks: Week[] = lessonsOf.map((w) => ({
-    id: uid("w-"),
+    id: ids.get(w.id) ?? uid("w-"),
+    ...(w.off ? { off: true } : {}),
     title: w.title,
     lessons: w.lessons.map((l) => {
       const copy = cloneLesson(l, undefined, ids);

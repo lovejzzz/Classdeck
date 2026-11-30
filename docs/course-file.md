@@ -24,6 +24,9 @@ nothing lost. Hand-written files can leave most fields out: the reader fills in 
 - `format` and `version` may be left out (a file with `weeks` is read as a course file). A newer `version` is turned away.
 - `title` names the course unless the teacher types a name in the New course dialog. `subtitle` is optional.
 - Each week needs at least one lesson. Limits: 52 weeks, 40 lessons a week, 200 cards a lesson, 3,000 cards in all.
+- A week or lesson may have an `id` (any text, unique in the file), so an answer's `next` can deal all of it. Two weeks
+  may have the same number (`Week 2` twice): versions of that week for students on different paths. A lesson's `number`
+  sets its number the same way; left out, it follows the lesson before it. `off: true` keeps one from everyone.
 - A lesson may have `goal` and `elective: true` (students choose it).
   `cards` is accepted as another name for `modules`.
 
@@ -55,7 +58,8 @@ to them (wires, group members, sign-up groups) follows. Common fields:
 - `answer` is the index of the right option. `kind: "multi"` uses `answerSet`; `"short"` uses `accept` (accepted answers);
   `"order"` lists the options in the right order. Leave `answer` out and set `"poll": true` for a poll.
 - `next[i]` deals a card to a student who picks option `i`: a card id, a list of ids, or `null`. The dealt card is
-  hidden until then. It must be in the same lesson or a later one.
+  hidden until then. It must be in the same lesson or a later one. It can also be the id of a
+  whole lesson or week that comes after the card's own.
 
 ### Card groups (`kind: "group"`)
 

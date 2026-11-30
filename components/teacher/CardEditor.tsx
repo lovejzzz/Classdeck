@@ -21,7 +21,7 @@ import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
 import { RichText } from "@/components/RichText";
 import { WordMenu } from "./WordMenu";
 import { GroupingPicker, SignupGroups } from "./Groupings";
-import { bandLabel, bandsOf, canBranch, deals, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, wiresOf } from "@/lib/branching";
+import { bandLabel, bandsOf, canBranch, deals, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, unitsIn, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
 import { AudioPlayer } from "../cards/Media";
 import { MediaLift } from "../cards/MediaLift";
@@ -272,7 +272,12 @@ export function CardEditor({
   // The card's road through the card tree (Access): the answers or scores that deal it (where it comes from), and what
   // each of its own answers or score ranges deals (what's next), with the ones that deal nothing said too.
   const roadWires = wiresOf(everyCard);
-  const cardOf = (id: string) => everyCard.find((c) => c.id === id);
+  // A whole lesson or week an answer deals: shown by its name, like a card.
+  const units = unitsIn(course?.weeks ?? []);
+  const unitCards = [...units.values()].map((u): Module => ({ id: u.id, type: "read", kind: "content", title: u.title, body: "", audience: { kind: "all" }, tools: [] }));
+  const cardOf = (id: string) => everyCard.find((c) => c.id === id) ?? unitCards.find((c) => c.id === id);
+  // The lesson or week this card is in, when only some students get it.
+  const gate = [...units.values()].find((u) => u.lessons.includes(lesson.id) && (u.off || roadWires.some((w) => w.to === u.id)));
   const comesFrom = roadWires.filter((w) => w.to === m.id || (!!inGroup && w.to === inGroup)).map((w) => {
     const src = cardOf(w.from);
     const q = src?.questions?.find((x) => x.id === w.q);
@@ -322,7 +327,7 @@ export function CardEditor({
   const whoSummary = a.kind === "branch" ? `The “${a.variant}” path`
     : a.kind === "student" ? (whoWarn ? "No one yet" : someLabel)
     : dealtBy.length ? (comesFrom.length === 1 ? (comesFrom[0].why.startsWith("score") ? `Who scored ${comesFrom[0].why.slice(6)}` : `Who answered ${comesFrom[0].why.slice(7, 8)}`) : `Dealt by ${comesFrom.length} answers`)
-    : "Everyone";
+    : gate ? `Who gets ${gate.title.split(" · ")[0]}` : "Everyone";
   // Cards where students hand in something of their own (words, a recording, a worksheet, posts): AI feedback can read it.
   const workCard = kind === "answer" || kind === "discussion";
   const page = kind === "answer";
@@ -542,7 +547,7 @@ export function CardEditor({
                       <input value={cur.title} onChange={(e) => putMember(cur.id, { title: e.target.value })} placeholder="Title" aria-label={`Title of card ${i + 1}`} className="field font-semibold" />
                       {kindOf(cur) === "choice" && !cur.signup ? (
                         <div className="mt-2.5">
-                          <QuestionsEditor m={cur} cards={allCards ?? lesson.modules} onTree={onTree} onGo={onGo} onChange={(patch) => putMember(cur.id, patch)} />
+                          <QuestionsEditor m={cur} cards={[...everyCard, ...unitCards]} onTree={onTree} onGo={onGo} onChange={(patch) => putMember(cur.id, patch)} />
                         </div>
                       ) : (
                         <p className="mt-2 text-[12.5px] text-ink-3">A {faceMeta(cur).name.toLowerCase()} card: open it to change what’s on it.</p>
@@ -597,7 +602,7 @@ export function CardEditor({
                   <RichBodyEditor key={`${m.id}-start`} value={m.start ?? ""} onChange={(start) => set({ start: start.trim() || m.start !== undefined ? start : undefined })} placeholder="Leave it blank, or write how it starts: headings, prompts, a table to fill in…" label="The page students start from" />
                 </div>
               )}
-              {kind === "choice" && <QuestionsEditor m={m} cards={allCards ?? lesson.modules} onTree={onTree} onGo={onGo} onChange={set} />}
+              {kind === "choice" && <QuestionsEditor m={m} cards={[...everyCard, ...unitCards]} onTree={onTree} onGo={onGo} onChange={set} />}
               {/* A card with several right answers has a score: it can deal cards, and be tried again. */}
               {kind === "choice" && scored(m) && (inGroup ? (
                 <p className="mt-3 text-[12px] text-ink-3">Attempts are set on the group it’s in.</p>
@@ -772,7 +777,7 @@ export function CardEditor({
                           const on = flowOpen === "next" && nextSel === key;
                           const tab = <span className="absolute -top-2 right-2 z-[1] h-4 rounded-full px-1.5 font-mono text-[9.5px] font-semibold leading-4 text-white" style={{ background: tone(t.ri) }}>{t.r.cond}</span>;
                           return c ? (
-                            <MiniCard key={key} card={c} tab={t.r.cond} tone={tone(t.ri)} said={t.r.said} on={on}
+                            <MiniCard key={key} card={c} unit={units.get(t.id)?.kind} tab={t.r.cond} tone={tone(t.ri)} said={t.r.said} on={on}
                               onClick={() => { if (flowOpen === "next" && nextSel !== key) { setNextSel(key); return; } setNextSel(key); toggleFlow("next"); }} />
                           ) : (
                             <div key={key} className="relative flex aspect-[5/7] min-w-0 items-center justify-center rounded-[9px] border border-dashed border-line-strong px-1.5 text-center text-[10.5px] leading-snug text-ink-3" title={t.r.said ? `${t.r.cond}: ${t.r.said}` : t.r.cond}>
@@ -1045,12 +1050,12 @@ function FlowStep({ order, label, value, icon, warn, card, open, onClick }: { or
 }
 
 /** A card drawn small (its suit, a strip of art, its title) with a tab on top: the answer or score that links it. */
-function MiniCard({ card, tab, tone, said, label, on, onClick }: { card?: Module; tab: string; tone: string; said?: string; label?: string; on: boolean; onClick: () => void }) {
+function MiniCard({ card, unit, tab, tone, said, label, on, onClick }: { card?: Module; unit?: "lesson" | "week"; tab: string; tone: string; said?: string; label?: string; on: boolean; onClick: () => void }) {
   return (
     <button onClick={onClick} aria-expanded={on} aria-label={`${label ? `${label}: ` : ""}${card?.title || "Untitled card"}, ${/^\d/.test(tab) ? `score ${tab}` : `answer ${tab}`}`} title={said ? `${tab}: ${said}` : tab}
       className={`press group relative block min-w-0 rounded-[9px] text-left transition-[box-shadow,transform] duration-200 ${on ? "shadow-[0_0_0_2px_#1b1b1a,0_10px_20px_-12px_rgba(20,20,18,0.5)]" : "hover:-translate-y-0.5 hover:shadow-[0_10px_20px_-12px_rgba(20,20,18,0.45)]"}`}>
       <span className="absolute -top-2 right-2 z-[2] h-4 rounded-full px-1.5 font-mono text-[9.5px] font-semibold leading-4 text-white shadow-[0_1px_2px_rgba(0,0,0,0.2)]" style={{ background: tone }}>{tab}</span>
-      {card ? <ScaledFace m={card} /> : <span className="block aspect-[5/7] w-full rounded-[9px] border border-dashed border-line-strong" />}
+      {card && unit ? <span className="flex aspect-[5/7] w-full flex-col items-center justify-center gap-1.5 rounded-[9px] border border-line bg-white px-1.5 text-center"><Icon name={unit === "week" ? "calendar" : "layers"} size={18} className="text-[#4b56a8]" /><span className="line-clamp-4 text-[10.5px] font-medium leading-snug text-ink">{card.title}</span></span> : card ? <ScaledFace m={card} /> : <span className="block aspect-[5/7] w-full rounded-[9px] border border-dashed border-line-strong" />}
     </button>
   );
 }

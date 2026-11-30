@@ -11,9 +11,11 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
  * Date a lesson and every lesson after it from a timetable: the first class, the weekdays class meets, and days with
  * no class. Electives aren't dated (students take them at their own pace). Shows the dates before setting them.
  */
-export function ScheduleDialog({ lessons, start: startAt, onApply, onClose }: {
+export function ScheduleDialog({ lessons, numbers, start: startAt, onApply, onClose }: {
   /** This lesson and every later one, in order. */
   lessons: Lesson[];
+  /** Each lesson's number. */
+  numbers: Map<string, { n: number }>;
   start?: string;
   onApply: (dated: Lesson[]) => void;
   onClose: () => void;
@@ -27,7 +29,10 @@ export function ScheduleDialog({ lessons, start: startAt, onApply, onClose }: {
   const [skip, setSkip] = useState<string[]>([]);
   const [off, setOff] = useState("");
   const dated = lessons.filter((l) => !l.elective);
-  const dates = scheduleDates(dated.length, start, days, skip);
+  // Versions of one lesson (the same number, for different students) meet on the same day.
+  const slots = [...new Set(dated.map((l) => numbers.get(l.id)?.n ?? l.id))];
+  const class_ = scheduleDates(slots.length, start, days, skip);
+  const dates = class_.length === slots.length ? dated.map((l) => class_[slots.indexOf(numbers.get(l.id)?.n ?? l.id)]) : [];
   const ok = dates.length === dated.length && dated.length > 0;
   return (
     <div className="pop mt-2 max-h-[calc(100dvh-8rem)] w-[30rem] max-w-[92vw] overflow-y-auto rounded-xl border border-line bg-white p-4 shadow-[0_16px_40px_-20px_rgba(20,20,18,0.35)]" role="dialog" aria-label="Schedule lessons">

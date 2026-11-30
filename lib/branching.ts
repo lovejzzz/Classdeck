@@ -5,12 +5,15 @@
 //  - a score band (card groups): module.bands[i] = { min, next }: a student whose score is at least `min` percent, and
 //    below the next band's min, gets `next`.
 // A card that some wire deals is a follow-up: it stays off every board until a student is dealt it. Targets can be in
-// the same lesson or any later lesson of the course. An answer is fixed the first time (their first answer to a question).
+// the same lesson or any later lesson of the course. A target can also be a whole lesson or week, later than the card's:
+// then everything in it waits for the wire, so students on different answers can have different weeks. A card in it needs
+// all of them: its week, its lesson and (if something deals it too) its own wire. An answer is fixed the first time (their first answer to a question).
 // A card group with tries keeps the scores of earlier tries (progress.tries): the score that counts (the best, or the
 // average) deals its card. A card another try dealt stays once the student has begun it, and goes if they haven't.
 import type { AnswerValue, Lesson, Module, Progress, Question, ScoreBand, Week } from "./types";
 import { asked, gradedOf } from "./grading";
 import { kindOf } from "./kinds";
+import { lessonNumbers, marked, weekVersions, withMark } from "./numbers";
 
 /** Question kinds that can deal cards: the ones with options a student picks. */
 export const canBranch = (q: Question) => !q.kind || q.kind === "choice" || q.kind === "multi";
@@ -57,6 +60,21 @@ export function cardsOf(weeks: { lessons: Lesson[] }[]): { m: Module; lesson: Le
   return out;
 }
 
+/** A lesson or a week an answer can deal: its name (with its circled number), its cards, and where it starts. */
+export interface Unit { id: string; kind: "lesson" | "week"; title: string; off?: boolean; lessons: string[]; cards: string[]; at: number; week: string }
+/** Every week and lesson, by id. Needs the weeks themselves (a list of lessons without ids has none). */
+export function unitsIn(weeks: { id?: string; title?: string; off?: boolean; lessons: Lesson[] }[]): Map<string, Unit> {
+  const out = new Map<string, Unit>();
+  if (weeks.some((w) => !w.id)) return out;
+  const list = weeks as Week[], names = marked(list), numbers = lessonNumbers(list), v = weekVersions(list);
+  let at = 0;
+  list.forEach((w, wi) => {
+    out.set(w.id, { id: w.id, kind: "week", title: withMark(w.title, v[wi]), off: w.off, lessons: w.lessons.map((l) => l.id), cards: w.lessons.flatMap((l) => l.modules.map((m) => m.id)), at, week: w.id });
+    w.lessons.forEach((l, li) => { const t = names[wi].lessons[li].title; out.set(l.id, { id: l.id, kind: "lesson", title: t || `Lesson ${numbers.get(l.id)?.n}`, off: l.off, lessons: [l.id], cards: l.modules.map((m) => m.id), at, week: w.id }); at++; });
+  });
+  return out;
+}
+
 /** The bands of a card group, lowest first, each with the score range it covers. */
 export function bandsOf(m: Module): (ScoreBand & { max: number })[] {
   const b = [...(m.bands ?? [])].sort((x, y) => x.min - y.min);
@@ -99,7 +117,7 @@ export const decidingAnswer = (p: Progress | undefined, qid: string, _from?: Mod
  * Until a group is complete again, the score it was finished with stands. With tries, the score that counts decides;
  * a card another try dealt stays only if the student has begun it.
  */
-export function decides(prog: Record<string, Progress>, w: Wire, from: Module | undefined, cards: Module[]): AnswerValue | undefined {
+export function decides(prog: Record<string, Progress>, w: Wire, from: Module | undefined, cards: Module[], units?: Map<string, Unit>): AnswerValue | undefined {
   if (w.q === SCORE && from && scored(from)) {
     const now = groupScore(from, cards, prog);
     const cur = now.done && now.pct !== undefined ? now.pct : prog[w.from]?.dealt?.[SCORE];
@@ -108,7 +126,7 @@ export function decides(prog: Record<string, Progress>, w: Wire, from: Module | 
     if (all.length < 2) return all[0];
     const counts = averaged(from) ? Math.round(all.reduce((a, b) => a + b, 0) / all.length) : Math.max(...all);
     const to = cards.find((c) => c.id === w.to);
-    const begun = [w.to, ...(to?.type === "group" ? leavesOf(to, cards).map((c) => c.id) : [])].some((id) => hasBegun(prog[id]));
+    const begun = [w.to, ...(units?.get(w.to)?.cards ?? []), ...(to?.type === "group" ? leavesOf(to, cards).map((c) => c.id) : [])].some((id) => hasBegun(prog[id]));
     return begun ? [...all, counts] : counts;
   }
   return decidingAnswer(prog[w.from], w.q, from);
@@ -189,43 +207,58 @@ export const holdsGroups = (g: Module, modules: Module[]) => (g.members ?? []).s
  * The follow-up cards this student has been dealt. A card counts only once the card that deals it is on their board,
  * so a chain deals one step at a time. Pass every card in the course so wires between lessons count.
  */
-export function dealtTo(scope: HasModules | Module[], prog: Record<string, Progress> = {}): Set<string> {
+export function dealtTo(scope: HasModules | Module[], prog: Record<string, Progress> = {}, units: Map<string, Unit> = new Map()): Set<string> {
   const modules = Array.isArray(scope) ? scope : scope.modules;
   const wires = wiresOf(modules);
   const hidden = new Set(wires.map((w) => w.to));
   // A card in a group is on the board when its group is.
   const parents = parentOf(modules);
-  const onAtStart = (m: Module) => !hidden.has(m.id) && !groupsAbove(m.id, parents).some((g) => hidden.has(g));
-  const on = new Set(modules.filter(onAtStart).map((m) => m.id));
+  // …and when its lesson and its week are (either may wait for a wire).
+  const gates = gatesOf(units, hidden);
   const dealt = new Set<string>();
+  const shut = (id: string) => hidden.has(id) && !dealt.has(id);
+  const isOn = (id: string) => !shut(id) && !groupsAbove(id, parents).some(shut) && !(gates.get(id) ?? []).some((u) => !dealt.has(u));
   const byId = new Map(modules.map((m) => [m.id, m]));
   for (let grew = true; grew; ) {
     grew = false;
     for (const w of wires) {
-      if (dealt.has(w.to) || !on.has(w.from)) continue;
-      if (picked(decides(prog, w, byId.get(w.from), modules), w)) {
-        dealt.add(w.to);
-        on.add(w.to);
-        const t = byId.get(w.to);
-        if (t?.type === "group") { for (const id of t.members ?? []) on.add(id); for (const c of leavesOf(t, modules)) on.add(c.id); }
-        grew = true;
-      }
+      if (dealt.has(w.to) || !isOn(w.from)) continue;
+      if (picked(decides(prog, w, byId.get(w.from), modules, units), w)) { dealt.add(w.to); grew = true; }
     }
   }
   return dealt;
 }
 
-/** What a student's board needs to know about the course's card trees: what's hidden, and what they've been dealt. */
-export interface TreeView { hidden: Set<string>; dealt: Set<string> }
+/** Each card in a lesson or week that waits for a wire → those it waits for. */
+function gatesOf(units: Map<string, Unit>, hidden: Set<string>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const u of units.values()) if (hidden.has(u.id) || u.off) for (const id of u.cards) (out.get(id) ?? out.set(id, []).get(id)!).push(u.id);
+  return out;
+}
+
+/**
+ * What a student's board needs to know about the course's card trees: what's hidden, and what they've been dealt. With
+ * lessons or weeks some answer deals, both hold their cards too (a card there is dealt when its whole way is open).
+ * `own`: the cards, lessons and weeks that are dealt themselves.
+ */
+export interface TreeView { hidden: Set<string>; dealt: Set<string>; own?: Set<string> }
 export function treeView(weeks: { lessons: Lesson[] }[], prog: Record<string, Progress> = {}): TreeView {
   const all = cardsOf(weeks).map((x) => x.m);
-  const hidden = followUps(all);
-  if (!hidden.size) return { hidden, dealt: new Set() };
-  const dealt = dealtTo(all, prog);
+  const own = followUps(all), units = unitsIn(weeks), gates = gatesOf(units, own);
+  if (!own.size && !gates.size) return { hidden: own, dealt: new Set(), own };
+  const dealt = dealtTo(all, prog, units);
+  const hidden = new Set(own);
+  for (const [id, by] of gates) {
+    hidden.add(id);
+    if (by.some((u) => !dealt.has(u))) dealt.delete(id);
+    else if (!own.has(id)) dealt.add(id);
+  }
+  // A lesson in a week that isn't open isn't either, whatever deals it.
+  for (const u of units.values()) if (u.kind === "lesson" && dealt.has(u.id) && (own.has(u.week) || units.get(u.week)?.off) && !dealt.has(u.week)) dealt.delete(u.id);
   // A card a student already started or finished stays on their board, even if the teacher later wires an answer to
   // it (it was for everyone when they opened it). Taking it away would lose their work from view.
   for (const id of hidden) if (prog[id] && prog[id].status !== "todo") dealt.add(id);
-  return { hidden, dealt };
+  return { hidden, dealt, own };
 }
 
 /** Whether this question deals any card (so its first answer should be kept). */
@@ -243,7 +276,11 @@ export function cleanCourseWiring(weeks: Week[]): void {
   const inGroup = new Set(cards.flatMap((c) => (c.m.type === "group" ? c.m.members ?? [] : [])));
   const where = new Map(cards.map((c) => [c.m.id, c]));
   const allCards = cards.map((c) => c.m);
-  const ok = (from: { m: Module; at: number }, to: unknown) => {
+  const units = unitsIn(weeks), weekAt = new Map(weeks.flatMap((w) => w.lessons.map((l) => [l.id, w.id] as const)));
+  const ok = (from: { m: Module; lesson: Lesson; at: number }, to: unknown) => {
+    // A whole lesson or week: one that comes after the card's own.
+    const u = typeof to === "string" ? units.get(to) : undefined;
+    if (u) return u.at > from.at && u.id !== weekAt.get(from.lesson.id) ? u.id : null;
     const t = typeof to === "string" ? where.get(to) : undefined;
     // Not a card inside a group (deal the group instead), not a class-wide activity, never backwards.
     return t && t.m.id !== from.m.id && !sharedOnly(t.m, allCards) && !inGroup.has(t.m.id) && t.at >= from.at ? t.m.id : null;
@@ -287,6 +324,29 @@ export function cleanCourseWiring(weeks: Week[]): void {
   };
   for (const m of all) if (!state.has(m.id)) visit(m.id);
   for (const m of all) for (const q of m.questions ?? []) if (q.next && !q.next.some(Boolean)) delete q.next;
+  // Dealt again: it's on a path, so nothing needs to keep it back.
+  const to = followUps(all);
+  for (const w of weeks) { if (w.off && to.has(w.id)) delete w.off; for (const l of w.lessons) if (l.off && to.has(l.id)) delete l.off; }
+}
+
+/** The lessons and weeks an answer or a score deals, each with the ports that do. */
+export const portsInto = (weeks: Week[]) => {
+  const units = unitsIn(weeks), out = new Map<string, Wire[]>();
+  for (const w of wiresOf(cardsOf(weeks).map((c) => c.m))) if (units.has(w.to)) out.set(w.to, [...(out.get(w.to) ?? []), w]);
+  return out;
+};
+/**
+ * After a change: a lesson or week that some answer dealt, and none does now because what dealt it is gone (its card, its
+ * question, that answer), is kept back rather than given to everyone. One the teacher disconnected goes to everyone.
+ */
+export function keepBack(weeks: Week[], before: Map<string, Wire[]>, moved = false) {
+  if (!before.size) return;
+  const now = portsInto(weeks), cards = new Map(cardsOf(weeks).map((c) => [c.m.id, c.m]));
+  const there = (w: Wire) => { const m = cards.get(w.from); return !!m && (w.q === SCORE ? (m.bands?.length ?? 0) > w.option : (m.questions?.find((q) => q.id === w.q)?.options.length ?? 0) > w.option); };
+  for (const x of weeks.flatMap((w) => [w, ...w.lessons] as (Week | Lesson)[])) {
+    const was = before.get(x.id);
+    if (was && !now.has(x.id) && (moved || !was.some(there))) x.off = true;
+  }
 }
 
 /** Remove a card from the wiring of a lesson (it was deleted). */
@@ -307,13 +367,14 @@ export function unwire(lesson: Lesson, ids: Set<string> | string): Lesson {
 
 /** The follow-ups a card deals, and theirs, that nothing else deals: what goes with it if it's deleted. */
 export function branchBelow(scope: HasModules | Module[], id: string): string[] {
-  const wires = wiresOf(scope);
+  const wires = wiresOf(scope), cards = new Set((Array.isArray(scope) ? scope : scope.modules).map((m) => m.id));
   const out = new Set<string>();
   const going = (x: string) => x === id || out.has(x);
   for (let grew = true; grew; ) {
     grew = false;
     for (const w of wires) {
-      if (out.has(w.to) || w.to === id || !going(w.from)) continue;
+      // (A lesson or week it deals isn't a follow-up card: it stays.)
+      if (out.has(w.to) || w.to === id || !cards.has(w.to) || !going(w.from)) continue;
       if (wires.filter((x) => x.to === w.to).every((x) => going(x.from))) { out.add(w.to); grew = true; }
     }
   }
@@ -412,19 +473,19 @@ export function orphansOf(before: Module[], after: Module[]): Set<string> {
  */
 export function pathsFor(weeks: { lessons: Lesson[] }[], prog: Record<string, Progress>, view: TreeView, visible: Set<string>):
   Map<string, { to?: string; title?: string; type?: Module["type"]; why?: string }[]> {
-  const cards = cardsOf(weeks);
+  const cards = cardsOf(weeks), units = unitsIn(weeks);
   const byId = new Map(cards.map((c) => [c.m.id, c]));
   const out = new Map<string, { to?: string; title?: string; type?: Module["type"]; why?: string }[]>();
   for (const w of wiresOf(cards.map((c) => c.m))) {
     if (!visible.has(w.from)) continue;
-    const src = byId.get(w.from)!, dst = byId.get(w.to);
+    const src = byId.get(w.from)!, unit = units.get(w.to), dst = byId.get(w.to)?.m ?? unit;
     if (!dst) continue;
     const cond = w.score ? `Score ${bandLabel(w.score)}` : `“${src.m.questions?.find((q) => q.id === w.q)?.options[w.option]?.trim() || String.fromCharCode(65 + w.option)}”`;
     const list = out.get(w.from) ?? out.set(w.from, []).get(w.from)!;
-    const mine = picked(decides(prog, w, src.m, cards.map((c) => c.m)), w) && view.dealt.has(w.to) && visible.has(w.to);
-    if (mine) { if (!list.some((x) => x.to === w.to)) list.push({ to: w.to, why: w.score ? cond : `You chose ${cond}` }); continue; }
+    const mine = picked(decides(prog, w, src.m, cards.map((c) => c.m), units), w) && view.dealt.has(w.to) && (unit ? unit.cards.some((id) => visible.has(id)) : visible.has(w.to));
+    if (mine) { if (!list.some((x) => x.to === w.to)) list.push({ to: w.to, ...(unit ? { title: unit.title } : {}), why: w.score ? cond : `You chose ${cond}` }); continue; }
     if (list.some((x) => x.to === w.to)) continue;
-    list.push(src.lesson.openPaths ? { title: dst.m.title, type: dst.m.type, why: w.score ? cond : `If you choose ${cond}` } : {});
+    list.push(src.lesson.openPaths ? { title: dst.title, type: byId.get(w.to)?.m.type, why: w.score ? cond : `If you choose ${cond}` } : {});
   }
   // Paths kept secret show as one question-mark card per card, however many answers it has (a student only ever
   // gets some of them), and none once their answer has opened a card.

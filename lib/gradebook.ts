@@ -1,4 +1,5 @@
 // The grades: per student over the whole course (used by the Students tab's student view, and its CSV export).
+import { marked } from "./numbers";
 import { download, toCsv } from "./download";
 import { isFinished, isLate } from "./grading";
 import { visibleModules } from "./profile";
@@ -9,7 +10,7 @@ import { waitsOn } from "./kinds";
 /** Per student over the whole course: cards done, late, card-group scores, reviews given, work waiting, skill levels. */
 export function gradeRows(state: CourseState, now: number) {
   const { course, progress } = state;
-  const all = course.weeks.flatMap((w) => w.lessons.map((l) => ({ w, l })));
+  const all = marked(course.weeks).flatMap((w) => w.lessons.map((l) => ({ w, l })));
   return course.students.map((st) => {
     const mine = progress[st.id] ?? {};
     const tree = treeView(course.weeks, mine);

@@ -369,6 +369,12 @@ export interface Lesson {
   goal?: string;
   /** The day this lesson meets, YYYY-MM-DD. Unset: a week after the lesson in the same place the week before. */
   date?: string;
+  /** Its number, when the teacher set one (unset: it follows the lesson before it). Two lessons may share a number. */
+  n?: number;
+  /** What sent students here was deleted: nobody gets it until an answer deals it again, or the teacher gives it to everyone. */
+  off?: boolean;
+  /** Sent to students only: the lesson or week an answer opened for them, when this is (in) one. */
+  opened?: { id: string; title: string };
   modules: Module[];
   /** Version slots where students pick their own path. lesson.branches then holds the teacher's recommendation. */
   choiceSlots?: string[];
@@ -391,6 +397,8 @@ export interface Week {
   id: string;
   title: string;
   lessons: Lesson[];
+  /** See Lesson.off. */
+  off?: boolean;
 }
 
 export interface Student {

@@ -23,7 +23,8 @@ import { AddWeek } from "./WeekTemplates";
 import { CardEditor, type EditorView } from "./CardEditor";
 import { CourseMap } from "./CourseMap";
 import { newCard, type CardKind } from "@/lib/kinds";
-import { branchBelow, deleteCardIn, hasBegun, leavesOf, SCORE, slotOf, targetsOf, wiresOf } from "@/lib/branching";
+import { lessonNumbers, marked, numberIn } from "@/lib/numbers";
+import { unitsIn, branchBelow, deleteCardIn, hasBegun, leavesOf, SCORE, slotOf, targetsOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
 
 /** The time, for grouping quick edits into one undo step (only ever called from event handlers). */
@@ -517,6 +518,36 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     };
   }, [trashWeek]);
   /** Every lesson in the course, in order, with unsaved edits. */
+  const mapWeeks = course.weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => lessonOf(l.id)) }));
+  const mapUnits = unitsIn(mapWeeks), mapNumbers = lessonNumbers(mapWeeks), weekShown = new Map(marked(mapWeeks).map((w) => [w.id, w.title]));
+  /**
+   * A new lesson or week for one answer (or score range) to deal. It takes the number of what the other answers deal, so
+   * they're versions of the same week; else the number after the card's own, beside whatever has it.
+   */
+  async function addUnit(kind: "lesson" | "week", port: { from: string; q: string; option: number }): Promise<string | null> {
+    const weeks = mapWeeks, wi = weeks.findIndex((w) => w.lessons.some((l) => l.modules.some((m) => m.id === port.from)));
+    if (wi < 0) return null;
+    const here = weeks[wi], src = here.lessons.find((l) => l.modules.some((m) => m.id === port.from))!;
+    const twin = wiresOf(src).filter((w) => w.from === port.from && w.q === port.q && w.option !== port.option).map((w) => mapUnits.get(w.to)).find((u) => u?.kind === kind);
+    let r: { ok?: boolean; error?: string; weekId?: string; lessonId?: string };
+    if (kind === "week") {
+      const own = numberIn(here.title), like = twin ? weeks.find((w) => w.id === twin.id)! : undefined;
+      const name = (like && numberIn(like.title)) ?? (own ? own.replace(/\d+$/, (d) => String(Number(d) + 1)) : `Week ${nextWeek}`);
+      const last = weeks.filter((w) => numberIn(w.title)?.toLowerCase() === name.toLowerCase()).pop() ?? like ?? here;
+      r = await op(course.id, { op: "addWeek", title: name, after: (weeks.indexOf(last) < wi ? here : last).id, off: true });
+    } else {
+      const w = (twin && weeks.find((x) => x.lessons.some((l) => l.id === twin.id))) || here;
+      const n = twin ? mapNumbers.get(twin.id)!.n : mapNumbers.get(src.id)!.n + 1;
+      const last = w.lessons.filter((l) => mapNumbers.get(l.id)!.n === n && (w !== here || w.lessons.indexOf(l) > w.lessons.indexOf(src))).pop();
+      r = await op(course.id, { op: "addLesson", weekId: w.id, after: (last ?? src).id, off: true, ...(last ? { n } : {}) });
+    }
+    if (r.ok === false) { toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" }); return null; }
+    await onRefresh();
+    return (kind === "week" ? r.weekId : r.lessonId) ?? null;
+  }
+  /** Lessons and weeks that would be left on no path without these cards. */
+  const losesPath = (ids: string[]) => { const gone = new Set(ids), ws = wiresOf(allLessons().flatMap((l) => l.modules)); return [...mapUnits.values()].filter((u) => ws.some((w) => w.to === u.id) && ws.every((w) => w.to !== u.id || gone.has(w.from))).map((u) => u.title); };
+  const pathNote = (ids: string[]) => { const t = losesPath(ids); return t.length ? ` ${t.map((x) => `“${x}”`).join(" and ")} will be on no path: nobody gets ${t.length === 1 ? "it" : "them"} until an answer deals ${t.length === 1 ? "it" : "them"} again.` : ""; };
   const allLessons = () => course.weeks.flatMap((w) => w.lessons.map((l) => lessonOf(l.id)));
   /**
    * Delete a card and the follow-ups only it deals (they'd otherwise go to everyone), in whichever lessons they are,
@@ -634,7 +665,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   const workOn = (id: string) => { const ids = [...deleteCardIn(allLessons(), id).gone]; return course.students.filter((s) => ids.some((x) => hasBegun(progress[s.id]?.[x]))).length; };
   async function removeCard(_l: Lesson, m: Module) {
     const extra = branchBelow(allLessons().flatMap((l) => l.modules), m.id).length;
-    if (!(await ask({ title: `Delete “${m.title}”?`, body: extra ? `The ${extra} follow-up card${extra === 1 ? "" : "s"} it deals go with it. Students’ work stays saved, and you can undo this.` : "Students’ work on it stays saved, and you can undo this.", confirm: "Delete", danger: true }))) return;
+    if (!(await ask({ title: `Delete “${m.title}”?`, body: extra ? `The ${extra} follow-up card${extra === 1 ? "" : "s"} it deals go with it. Students’ work stays saved, and you can undo this.${pathNote([m.id])}` : `Students’ work on it stays saved, and you can undo this.${pathNote([m.id])}`, confirm: "Delete", danger: true }))) return;
     deletedToast(m.title, deleteCard(m.id));
   }
 
@@ -793,7 +824,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     const one = items.length === 1 && /^1 /.test(items[0]);
     const ok = await ask({
       title: `Delete “${title}”?`,
-      body: `${items.length ? `Its ${items.join(" and ")} ${one ? "goes" : "go"} with it. ` : ""}This can’t be undone. Students’ work on its cards stays saved.`,
+      body: `${pathNote((what === "week" ? course.weeks.find((x) => x.id === id)?.lessons ?? [] : [lessonOf(id)]).flatMap((l) => lessonOf(l.id).modules.map((m) => m.id))).trimStart()}${items.length ? `Its ${items.join(" and ")} ${one ? "goes" : "go"} with it. ` : ""}This can’t be undone. Students’ work on its cards stays saved.`,
       confirm: "Delete", danger: true,
     });
     if (!ok) return;
@@ -845,11 +876,6 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
       ["Duplicate lesson", () => duplicate("duplicateLesson", l.id, `“${l.title}”`)],
       ...(course.weeks.reduce((n, x) => n + x.lessons.length, 0) > 1 ? [["Delete lesson…", () => void remove("lesson", l.id, l.title, l.modules.filter((m) => m.type !== "group").length)] as [string, () => void]] : []),
       ...(l.modules.length ? [["Save lesson to Saved cards", () => saveToLibrary(null, l)] as [string, () => void]] : []),
-      ["—", () => {}],
-      [`Add a lesson to ${w.title.split(" · ")[0]}`, () => addLesson(w.id)],
-      [`Rename ${w.title.split(" · ")[0]}`, () => setRenamingWeek(w.id)],
-      [`Duplicate ${w.title.split(" · ")[0]}`, () => duplicate("duplicateWeek", w.id, `“${w.title}”`)],
-      ...(course.weeks.length > 1 ? [[`Delete ${w.title.split(" · ")[0]}…`, () => void remove("week", w.id, w.title, w.lessons.reduce((n, x) => n + x.modules.filter((m) => m.type !== "group").length, 0))] as [string, () => void]] : []),
     ];
     return (
       <span className="flex flex-none items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
@@ -860,6 +886,23 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           </span>
         )}
         {!readOnly && <More label={`${l.title} actions`} items={items} />}
+      </span>
+    );
+  };
+
+  /** Beside a week's name on the map: its actions. */
+  const weekBar = (wid: string) => {
+    const w = course.weeks.find((x) => x.id === wid);
+    if (!w || readOnly) return null;
+    const name = (weekShown.get(wid) ?? w.title).split(" · ")[0];
+    return (
+      <span className="flex flex-none items-center" onPointerDown={(e) => e.stopPropagation()}>
+        <More label={`${name} actions`} items={[
+          [`Add a lesson to ${name}`, () => addLesson(wid)],
+          [`Rename ${name}`, () => setRenamingWeek(wid)],
+          [`Duplicate ${name}`, () => duplicate("duplicateWeek", wid, `“${w.title}”`)],
+          ...(course.weeks.length > 1 ? [[`Delete ${name}…`, () => void remove("week", wid, weekShown.get(wid) ?? w.title, w.lessons.reduce((n, x) => n + x.modules.filter((m) => m.type !== "group").length, 0))] as [string, () => void]] : []),
+        ]} />
       </span>
     );
   };
@@ -946,8 +989,21 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
         <div>
           <CourseMap
             lessons={allLessons()}
-            weekOf={Object.fromEntries(course.weeks.flatMap((w) => w.lessons.map((l) => [l.id, w.title.split(" · ")[0]])))}
-            weekNames={Object.fromEntries(course.weeks.flatMap((w) => w.lessons.map((l) => [l.id, w.title])))}
+            weekOf={Object.fromEntries(course.weeks.flatMap((w) => w.lessons.map((l) => [l.id, weekShown.get(w.id)!.split(" · ")[0]])))}
+            weekNames={Object.fromEntries(course.weeks.flatMap((w) => w.lessons.map((l) => [l.id, weekShown.get(w.id)!])))}
+            weekIds={Object.fromEntries(course.weeks.flatMap((w) => w.lessons.map((l) => [l.id, w.id])))}
+            weekTitles={Object.fromEntries(course.weeks.map((w) => [w.id, w.title]))}
+            units={mapUnits}
+            numbers={mapNumbers}
+            weekBar={weekBar}
+            onRenameWeek={async (weekId, title) => { await op(course.id, { op: "renameWeek", weekId, title }); onRefresh(); }}
+            onAddUnit={addUnit}
+            onGive={async (id) => {
+              const u = mapUnits.get(id);
+              if (!u || !(await ask({ title: `Give “${u.title}” to everyone?`, body: "Every student gets its cards.", confirm: "Give to everyone" }))) return;
+              await op(course.id, { op: "giveToEveryone", id });
+              onRefresh();
+            }}
             todayId={course.currentLessonId}
             students={course.students}
             live={course.mapLive !== false}
@@ -966,7 +1022,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             onEdit={(lid, id) => { if (!readOnly) edit(lid, id); }}
             onAddLesson={course.weeks.length ? () => addLesson(course.weeks[course.weeks.length - 1].id) : undefined}
             lessonBar={(lid) => lessonBar(lid)}
-            addLessonLabel={course.weeks.length ? `Lesson in ${course.weeks[course.weeks.length - 1].title.split(" · ")[0]}` : undefined}
+            addLessonLabel={course.weeks.length ? `Lesson in ${(weekShown.get(course.weeks[course.weeks.length - 1].id) ?? "").split(" · ")[0]}` : undefined}
             footer={readOnly ? undefined : <AddWeek n={nextWeek} onBlank={async () => {
               await op(course.id, { op: "addWeek", title: `Week ${nextWeek}` });
               onRefresh();
@@ -982,7 +1038,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             onDeleteMany={readOnly ? undefined : async (ms) => {
               if (!ms.length) return;
               if (ms.length === 1) { const m = ms[0]; removeCard(allLessons().find((l) => l.modules.some((x) => x.id === m.id))!, m); return; }
-              if (!(await ask({ title: `Delete these ${ms.length} cards?`, body: "Cards their answers deal (and a group's cards) go with them. You can undo this, or put them back from the Trash.", confirm: "Delete", danger: true }))) return;
+              if (!(await ask({ title: `Delete these ${ms.length} cards?`, body: "Cards their answers deal (and a group's cards) go with them. You can undo this, or put them back from the Trash." + pathNote(ms.map((m) => m.id)), confirm: "Delete", danger: true }))) return;
               deletedToast(`${ms.length} cards`, deleteCards(ms.map((m) => m.id)));
             }}
             onDelete={readOnly ? undefined : async (m) => {
@@ -1008,7 +1064,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
         if (i < 0) return null;
         return (
           <div className="fixed left-1/2 top-28 z-[55] -translate-x-1/2">
-            <ScheduleDialog lessons={all.slice(i)} start={dates.get(scheduleFrom)?.date} onClose={() => setScheduleFrom(null)}
+            <ScheduleDialog lessons={all.slice(i)} numbers={mapNumbers} start={dates.get(scheduleFrom)?.date} onClose={() => setScheduleFrom(null)}
               onApply={(dated) => { setScheduleFrom(null); void changeMany(dated); toast(`Dated ${dated.length} lesson${dated.length === 1 ? "" : "s"}, ${shortDate(dated[0].date!)} to ${shortDate(dated[dated.length - 1].date!)}`, { icon: "clock" }); }} />
           </div>
         );
@@ -1049,6 +1105,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           onTree={readOnly ? undefined : () => { const id = curModule.id; void leave(() => showOnMap(id)); }}
           onOpen={readOnly ? undefined : (id) => setEditing({ lessonId: cur.id, moduleId: id })}
           onGo={(id) => {
+            if (mapUnits.has(id)) return void leave(() => showOnMap(id));
             const lid = allLessons().find((l) => l.modules.some((x) => x.id === id))?.id;
             if (!lid || id === curModule.id) return;
             void leaveFor(() => {
