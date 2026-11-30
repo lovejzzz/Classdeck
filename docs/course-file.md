@@ -26,7 +26,8 @@ nothing lost. Hand-written files can leave most fields out: the reader fills in 
 - Each week needs at least one lesson. Limits: 52 weeks, 40 lessons a week, 200 cards a lesson, 3,000 cards in all.
 - A week or lesson may have an `id` (any text, unique in the file), so an answer's `next` can deal all of it. Two weeks
   may have the same number (`Week 2` twice): versions of that week for students on different paths. A lesson's `number`
-  sets its number the same way; left out, it follows the lesson before it. `off: true` keeps one from everyone.
+  sets its number the same way; left out, it follows the lesson before it. `off: true` keeps one from everyone. A week's
+  `next` (a list of ids) names later weeks that open once a student has finished it; a lesson's names later lessons.
 - A lesson may have `goal` and `elective: true` (students choose it).
   `cards` is accepted as another name for `modules`.
 

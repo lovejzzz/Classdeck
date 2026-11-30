@@ -34,7 +34,7 @@ export function Toaster() {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4 max-sm:top-3 sm:bottom-5"
+      className="pointer-events-none toaster fixed inset-x-0 z-50 flex justify-center px-4 max-sm:top-3 sm:bottom-5"
       aria-live="polite"
     >
       <div

@@ -127,6 +127,20 @@ check("get_lesson: every card in full, with what each answer deals", /"type": "m
 check("a deal pointing nowhere is an error to fix", (await tool(link, "add_cards", { course_id: courseId, lesson_id: pathLesson, cards: [{ kind: "poll", title: "x", questions: [{ text: "?", options: ["a", "b"], deals: ["nope", null] }] }] })).error === true);
 const wk2b = after.text.match(/Week 2b · Pick a path \(week id ([\w-]+)\)/)?.[1];
 check("update_week renames a week", !(await tool(link, "update_week", { course_id: courseId, week_id: wk2b, title: "Week 2 · Pick a path" })).error);
+{
+  const file = { title: "Paths over MCP", weeks: [{ title: "Week 1", lessons: [{ title: "A", modules: [{ id: "a", kind: "content", title: "a", body: "b" }] }, { title: "B", modules: [{ id: "b", kind: "content", title: "b", body: "b" }] }] }, { title: "Week 2", lessons: [{ title: "C", modules: [{ id: "c", kind: "content", title: "c", body: "b" }] }] }] };
+  const made = await T.post("/api/courses", { file }), c2 = made.id;
+  const wk = async () => (await T.get(`/api/course/${c2}`)).course.weeks;
+  const [w1, w2] = await wk();
+  const a = await tool(link, "update_week", { course_id: c2, week_id: w1.id, leads_to: [w2.id] });
+  check("update_week: finishing a week opens another", !a.error && (await wk())[0].next?.[0] === w2.id, a.text);
+  const b = await tool(link, "update_lesson", { course_id: c2, lesson_id: w1.lessons[0].id, leads_to: [w1.lessons[1].id] });
+  check("update_lesson: finishing a lesson opens another", !b.error && (await wk())[0].lessons[0].next?.[0] === w1.lessons[1].id, b.text);
+  check("get_course says so", /finishing “Week 1”/.test((await tool(link, "get_course", { course_id: c2 })).text));
+  check("a week can't lead backwards", (await tool(link, "update_week", { course_id: c2, week_id: w2.id, leads_to: [w1.id] })).error === true);
+  await tool(link, "update_week", { course_id: c2, week_id: w1.id, leads_to: [] });
+  check("and leads nowhere again", !(await wk())[0].next);
+}
 
 // ——— A student hands in (with a sentence trying to instruct the AI) ———
 await T.post(`/api/course/${courseId}`, { op: "addStudents", names: "Sam Lee" });

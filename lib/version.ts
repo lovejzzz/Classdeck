@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.78",
+    date: "2026-11-30",
+    changes: ["A lesson can lead to a later lesson, and a week to a later week: drag the dot under a lesson, or After Week 2 under a week, onto the one that follows (or press it for a list, or a new one). It opens for a student who has done every required card they have there, so students on different weeks go on to different weeks. Once open it stays open, even if you add cards to what came before. While a lesson or week has new cards on Hold, nobody has finished it yet.", "Double-click a line to delete it, or press the node at either end and delete it there.", "A student is told what finishing opened. Course files, copies and your own AI (MCP) carry these lines too."],
+  },
+  {
     version: "0.3.77",
     date: "2026-11-30",
     changes: ["A lesson or week just made for an answer comes into view on the map."],

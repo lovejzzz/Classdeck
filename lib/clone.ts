@@ -14,6 +14,7 @@ export function cloneLesson(src: Lesson, title?: string, ids?: Map<string, strin
   const slot = (s: string) => slotMap.get(s) ?? (slotMap.set(s, uid("slot-")), slotMap.get(s)!);
   l.id = ids?.get(src.id) ?? uid("l-");
   if (title) l.title = title;
+  if (l.next) l.next = l.next.map((x) => ids?.get(x) ?? x);
   const map = ids ?? new Map<string, string>();
   for (const m of l.modules) if (!map.has(m.id)) map.set(m.id, uid("m-"));
   const to = (x: string | null) => (x ? (map.get(x) ?? x) : null);
@@ -47,5 +48,5 @@ export function cloneWeek(src: Week, title?: string): Week {
   const ids = new Map<string, string>();
   // (Placeholder ids a template's lessons share aren't ids: each copy gets its own.)
   for (const l of src.lessons) { if (l.id && src.lessons.filter((x) => x.id === l.id).length === 1) ids.set(l.id, uid("l-")); for (const m of l.modules) ids.set(m.id, uid("m-")); }
-  return { id: uid("w-"), title: title ?? `${src.title} (copy)`, lessons: src.lessons.map((l) => cloneLesson(l, undefined, ids)) };
+  return { id: uid("w-"), ...(src.next?.length ? { next: src.next } : {}), title: title ?? `${src.title} (copy)`, lessons: src.lessons.map((l) => cloneLesson(l, undefined, ids)) };
 }

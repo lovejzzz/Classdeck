@@ -236,6 +236,19 @@ const course = () => [
   check("score cards: once it's answered, the new score decides (2 of 3)", got(answered, more) === "");
 }
 
+// —— Lessons and weeks that lead to others ——
+{
+  const m = (id: string) => ({ id, type: "read", kind: "content", title: id, body: "b", audience: { kind: "all" }, tools: [] }) as unknown as Module;
+  const wk = (id: string, title: string, next?: string[], x: object = {}) => ({ id, title, next, ...x, lessons: [{ id: `l-${id}`, title: "Lesson 0", modules: [m(`c-${id}`)], branches: {} }] }) as Week;
+  const make = () => [wk("1", "Week 1", ["2", "0", "l-2"]), wk("2", "Week 2", ["3"]), wk("3", "Week 3"), wk("4", "Week 4")];
+  const see = (w: Week[], pr: Record<string, Partial<Progress>>) => w.flatMap((x) => x.lessons.flatMap((y) => visibleModules(y, "s", {}, treeView(w, pr as Record<string, Progress>)).map((z) => z.id))).join();
+  const w = make(); cleanCourseWiring(w);
+  check("a week leads only to later weeks", w[0].next!.join() === "2");
+  check("what a week leads to waits until it's finished", see(w, {}) === "c-1,c-4" && see(w, { "1": { status: "done" } }) === "c-1,c-2,c-4" && see(w, { "1": { status: "done" }, "2": { status: "done" } }) === "c-1,c-2,c-3,c-4");
+  const gone = make(); cleanCourseWiring(gone); const was = portsInto(gone); gone.splice(1, 1); cleanCourseWiring(gone); keepBack(gone, was);
+  check("the week before it deleted: kept back", gone[1].off === true && see(gone, {}) === "c-1,c-4");
+}
+
 const failed = rows.filter(([, ok]) => !ok);
 for (const [n] of failed) console.log("  ✗", n);
 // —— Whole lessons and weeks, dealt by an answer ——

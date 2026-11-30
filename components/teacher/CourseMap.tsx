@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups, scored, deals, type Unit } from "@/lib/branching";
+import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups, scored, deals, DONE, leadsTo, type Unit } from "@/lib/branching";
 import { markOf } from "@/lib/numbers";
 import { MAP_ADD, bandTone, cardColor, pathColor, suitOfCard } from "@/lib/ui";
 import { FAMILIES, faceMeta, kindOf, newCard as makeCard, unfinished, blankContent, type CardKind } from "@/lib/kinds";
@@ -50,6 +50,7 @@ const WEEK_H = 58; // a week's name, above its first lesson
 // The two kinds of card you put down: Content, or a Question (it starts with choices; its form is set in the editor).
 const familyName = (k: CardKind) => FAMILIES.find((f) => f.start === k)!.name;
 const INK = "#4b56a8";
+const FLOW = "#59616f"; // lines between lessons and between weeks
 
 export type Level = "far" | "mid" | "near";
 const levelOf = (z: number): Level => (z < 0.55 ? "far" : z >= 1.2 ? "near" : "mid");
@@ -149,14 +150,15 @@ interface Region { lesson: Lesson; li: number; x: number; y: number; w: number; 
  * its first line), and what their answers deal hanging below the card that deals them, wired into its top. A card dealt
  * from an earlier lesson starts its own lesson's row, with the wire coming down from above.
  */
-function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolean, weekOfLesson: Record<string, string> = {}, room?: string | null, opened: Set<string> = new Set()) {
+function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolean, weekOfLesson: Record<string, string> = {}, room?: string | null, opened: Set<string> = new Set(), gutter = 0) {
   const nodes = new Map<string, Node>();
   const regions: Region[] = [];
   const heads: { id: string; x: number; y: number }[] = [];
   // Zoomed far out, each week is a column (its lessons stacked in it), so a long course fits on one screen. Closer
   // in, every lesson is a row, one under another.
   const columns = level === "far";
-  let x0 = 40;
+  // (With a gutter on the left for the lines between lessons and between weeks.)
+  let x0 = 40 + gutter;
   // (Far out, with room above the columns for wires into them.)
   const start = columns ? 44 : 16;
   let y0 = start, width = 0, height = 0;
@@ -165,7 +167,7 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
     if (!col.length) return;
     const cw = Math.max(...col.map((r) => r.w));
     for (const r of col) r.w = cw;
-    x0 += cw + REGION_GAP;
+    x0 += cw + REGION_GAP + gutter;
     col = [];
   };
   lessons.forEach((lesson, li) => {
@@ -304,14 +306,16 @@ function useGlide(target: Map<string, { x: number; y: number }>, spawnAt: (id: s
 
 type Port = { from: string; q: string; option: number };
 // `saved`: the menu is showing the teacher's saved cards instead of Content / Question.
-type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: string };
+type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: string } | { into: string; x: number; y: number };
 
 /**
  * The course map: every lesson's cards on one canvas, with the wires that deal follow-ups (by answer or score, within a
  * lesson or into a later one). Zoomed out, cards shrink to their titles; zoomed in, they show what to do. Drag from a
  * port onto a card to deal it, or into empty space for a new card. Click a card to edit it in the panel.
  */
-export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undecided, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, addLessonLabel, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany, weekIds, units, numbers, weekBar, onRenameWeek, onAddUnit, onGive, weekTitles = {} }: {
+export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undecided, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, addLessonLabel, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany, weekIds, units, numbers, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {} }: {
+  /** Finishing a lesson or week opens another (or no longer does). */
+  onLink: (from: string, to: string, on: boolean) => void | Promise<void>;
   /** Each week's name as written (without its circled number), for editing. */
   weekTitles?: Record<string, string>;
   /** Lesson id → its week's id. */
@@ -379,6 +383,10 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const wires = useMemo(() => wiresOf(all.map((x) => x.m)), [all]);
   // What answers deal card by card; the rest deal whole lessons and weeks, which are always on the map.
   const cardWires = useMemo(() => wires.filter((w) => !units.has(w.to)), [wires, units]);
+  // Out of lessons and weeks: what finishing one opens.
+  const flows = useMemo(() => [...units.values()].flatMap((u) => (u.next ?? []).filter((to) => leadsTo(u, units.get(to))).map((to): Wire => ({ from: u.id, q: DONE, option: 0, to }))), [units]);
+  const into = (id: string) => [...wires, ...flows].filter((w) => w.to === id);
+  const gutter = flows.length ? 14 + Math.min(flows.length, 6) * 7 : 0;
   const scroller = useRef<HTMLDivElement>(null);
   // Playing-card sized cards are tall: start a little zoomed out so a lesson shows several at once.
   const [zoom, setZoom] = useState(1);
@@ -445,7 +453,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const weeksOf = useMemo(() => weekIds, [weekKey]);
   // Card groups opened to show all their cards (a group is as tall as a card until then).
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
-  const base = useMemo(() => layout(shownLessons, wires, level, !!readOnly, weeksOf, gather, opened), [shownLessons, wires, level, readOnly, weeksOf, gather, opened]);
+  const base = useMemo(() => layout(shownLessons, wires, level, !!readOnly, weeksOf, gather, opened, gutter), [shownLessons, wires, level, readOnly, weeksOf, gather, opened, gutter]);
   // While a card is dragged, the map shows it where it would land: the other cards slide aside to make room.
   const preview = useMemo(() => {
     if (!moving?.to || moving.trash || moving.before === undefined) return null;
@@ -454,7 +462,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const by = new Map(changed.map((l) => [l.id, l]));
     const next = shownLessons.map((l) => by.get(l.id) ?? l);
     // Cards from one answer sit in their lesson order, so a reorder among them shows in the wires' order too.
-    return layout(next, wiresOf(next.flatMap((l) => l.modules)), level, !!readOnly, weeksOf, gather, opened);
+    return layout(next, wiresOf(next.flatMap((l) => l.modules)), level, !!readOnly, weeksOf, gather, opened, gutter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moving?.id, moving?.to, moving?.before, moving?.trash, shownLessons, wires, level, readOnly]);
   const { nodes, regions, heads, width, height } = preview ?? base;
@@ -822,7 +830,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     if (!el) return;
     const byWidth = Math.max(0.15, Math.min(1, (el.clientWidth - 24) / width));
     // The whole course is seen zoomed far out, where weeks are columns: size it from that layout.
-    const far = layout(shownLessons, wires, "far", !!readOnly, weeksOf);
+    const far = layout(shownLessons, wires, "far", !!readOnly, weeksOf, null, new Set(), gutter);
     let whole = Math.max(0.15, Math.min(1, (el.clientWidth - 24) / far.width, (el.clientHeight - 24) / far.height));
     if (whole >= 0.55) whole = Math.max(0.15, Math.min(1, (el.clientWidth - 24) / width, (el.clientHeight - 24) / height));
     setZoom(Math.abs(zoom - byWidth) < 0.01 ? whole : byWidth);
@@ -835,6 +843,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   };
   // A card inside a group has its ports on the group's node.
   const portPos = (port: Port) => {
+    if (port.q === DONE) return outPos(port.from) ?? { x: 0, y: 0 };
     const nid = nodeOf(port.from), n = nodes.get(nid)!, p = at(nid);
     const key = nid !== port.from ? `${port.from}|${port.q}:${port.option}` : `${port.q}:${port.option}`;
     return { x: p.x + W, y: p.y + (n.ports.get(key) ?? n.h / 2) };
@@ -846,9 +855,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const b = u?.kind === "week" ? heads.find((h) => h.id === id) : regions.find((r) => r.lesson.id === id);
     return b ? { x: b.x + (u!.kind === "week" ? (far ? 2 : 8) : far ? 18 : 11), y: b.y + (u!.kind === "week" ? 28 : 0) } : undefined;
   };
+  /** Where the line out of a lesson (the bottom of its band) or a week (below its last lesson) starts. */
+  const outPos = (id: string) => {
+    const u = units.get(id), b = u && regions.find((r) => r.lesson.id === u.lessons[u.lessons.length - 1]);
+    return b ? { x: b.x + (u.kind === "week" ? 2 : level === "far" ? 18 : 11), y: b.y + b.h + (u.kind === "week" ? 26 : 0) } : undefined;
+  };
   const inPos = (id: string) => { if (units.has(id)) { const p = unitPos(id)!; return { x: p.x, y: p.y - 9 }; } const p = at(id); return { x: p.x + W / 2, y: p.y }; };
   /** Lessons and weeks a port may deal: the ones that come after its own. */
-  const unitsFor = (port: Port) => { const x = all.find((c) => c.m.id === port.from); return x ? [...units.values()].filter((u) => u.at > x.at && u.id !== weekIds[x.lessonId]) : []; };
+  const unitsFor = (port: Port) => { if (port.q === DONE) { const u = units.get(port.from); return u ? [...units.values()].filter((x) => leadsTo(u, x)) : []; } const x = all.find((c) => c.m.id === port.from); return x ? [...units.values()].filter((u) => u.at > x.at && u.id !== weekIds[x.lessonId]) : []; };
   const nameOf = (id: string) => units.get(id)?.title ?? (all.find((x) => x.m.id === id)?.m.title || "Untitled card");
 
   /** Cards a port may deal: in its lesson or a later one, not the card itself, not class-wide, and no loops. */
@@ -862,7 +876,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const cards = all.map((x) => x.m);
     return all.filter((x) => from && x.at >= from.at && !above.has(x.m.id) && !sharedOnly(x.m, cards));
   }
-  const canTarget = (port: Port, id: string) => unitsFor(port).some((u) => u.id === id) || targetsFor(port).some((x) => x.m.id === id);
+  const canTarget = (port: Port, id: string) => unitsFor(port).some((u) => u.id === id) || (port.q !== DONE && targetsFor(port).some((x) => x.m.id === id));
   const lessonWith = (id: string) => lessons.find((l) => l.modules.some((m) => m.id === id))!;
 
   /**
@@ -894,8 +908,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
    * already started it keep it).
    */
   const wire = async (port: Port, to: string | null) => {
+    if (port.q === DONE) { if (to) await link(port.from, to); return; }
     if (to && wires.some((w) => w.from === port.from && w.q === port.q && w.option === port.option && w.to === to)) return;
-    if (to && !wires.some((w) => w.to === to)) {
+    if (to && !into(to).length) {
       const u = units.get(to), m = u ? undefined : all.find((x) => x.m.id === to)?.m;
       const started = students.filter((st) => (u ? u.cards : [to]).some((id) => { const p = progress[st.id]?.[id]; return !!p && p.status !== "todo"; })).length;
       // A score range deals by score, not by an answer picked: say it that way.
@@ -914,14 +929,43 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   };
   /** Take one card (null: every card) off what a port deals; it goes back to everyone unless another answer deals it. */
   const unwire = (port: Port, to: string | null) => onChangeCard(withWire(lessonWith(port.from), port, to, true), port.from, null);
+  /** Finishing one lesson (or week) opens another. Anyone who gets it now and hasn't finished that one loses it, so say so first. */
+  const link = async (from: string, to: string) => {
+    const a = units.get(from), b = units.get(to);
+    if (!a || !b || a.next?.includes(to)) return;
+    if (!into(to).length && !b.off && b.cards.length) {
+      const started = students.filter((st) => b.cards.some((id) => { const p = progress[st.id]?.[id]; return !!p && p.status !== "todo"; })).length;
+      const ok = await ask({
+        title: `Only students who finish “${a.title}” get “${b.title}”`,
+        body: `Right now everyone gets it. Once they’re joined, it opens for a student when every required card they have in “${a.title}” is done.${started ? ` ${started} student${started === 1 ? " has" : "s have"} already started cards in it and will keep those.` : ""}`,
+        confirm: "Join them",
+      });
+      if (!ok) return;
+    }
+    await onLink(from, to, true);
+  };
   /** A new lesson or week that only this answer (or score range) deals. */
   const newUnit = async (port: Port, kind: "lesson" | "week") => {
     setMenu(null);
     const id = await onAddUnit(kind, port);
     if (!id) return;
-    onChangeCard(withWire(lessonWith(port.from), port, id), port.from, null);
+    if (port.q === DONE) await onLink(port.from, id, true);
+    else onChangeCard(withWire(lessonWith(port.from), port, id), port.from, null);
     // Once it's drawn (as the map then is, not as it was when this began).
     setTimeout(() => { if (zoom < 0.55) setZoom(0.7); setGoing(id); }, 500);
+  };
+  /**
+   * Delete one line (double-clicked, or from a node's menu). An answer's waits for Update, like anything else changed on
+   * a card; one between lessons or weeks happens now. What then goes to everyone is said first.
+   */
+  const cut = async (w: Wire) => {
+    const u = units.get(w.to), last = into(w.to).length === 1;
+    if (w.q === DONE) {
+      if (last && u?.cards.length && !(await ask({ title: `Give “${u.title}” to everyone?`, body: `Nothing else opens it, so without “${whyOf(w)}” every student gets it. You can undo this.`, confirm: "Delete the line" }))) return;
+      await onLink(w.from, w.to, false);
+      return;
+    }
+    unwire(w, w.to);
   };
   const setBands = (m: Module, bands: { min: number; next: string | null }[] | undefined) => {
     const l = lessonWith(m.id);
@@ -1437,7 +1481,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       setDrag(null);
-      setMenuLesson(lessonWith(port.from).id);
+      setMenuLesson(lessonWith(port.from)?.id ?? null);
       if (!moved) return setMenu({ port, ...portPos(port), mode: "port" });
       const over = overId(ev);
       if (over) { if (canTarget(port, over)) wire(port, over); return; }
@@ -1483,12 +1527,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   };
   /** A wire's colour: its answer's (A, B, C…), or its score range's (low rose to high green). */
   const colorOf = (w: { from: string; q: string; option: number }) => {
+    if (w.q === DONE) return FLOW;
     if (w.q !== SCORE) return pathColor(w.option);
     const src = all.find((x) => x.m.id === w.from)?.m;
     return bandTone(w.option, src ? bandsOf(src).length : 3);
   };
   /** What a wire is for, in a few words: the answer's text, or the score range. */
   const whyOf = (w: Wire) => {
+    if (w.q === DONE) return `After ${(units.get(w.from)?.title ?? "").split(" · ")[0]}`;
     const src = all.find((x) => x.m.id === w.from)?.m;
     if (!src) return "";
     if (w.q === SCORE) { const b = bandsOf(src)[w.option]; return b ? `Score ${bandLabel(b)}` : "Score"; }
@@ -1533,19 +1579,19 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     return { d: elbow(pts), mid: { x: (vx + b.x) / 2, y: above } };
   };
   /** "who gets Week 2 ②", on the cards of a lesson or week only some students get. */
-  const gateOf = (lessonId: string) => { const u = [units.get(lessonId), units.get(weekIds[lessonId])].find((x) => x && (x.off || wires.some((w) => w.to === x.id))); return u && `who gets ${u.title.split(" · ")[0]}`; };
+  const gateOf = (lessonId: string) => { const u = [units.get(lessonId), units.get(weekIds[lessonId])].find((x) => x && (x.off || into(x.id).length > 0)); return u && `who gets ${u.title.split(" · ")[0]}`; };
   /** On a lesson or week only some students get: what deals it. A click shows the card it comes from. */
   const pathChip = (id: string) => {
     const u = units.get(id);
     if (!u) return null;
-    const into = wires.filter((w) => w.to === id);
-    if (into.length) {
-      const c = colorOf(into[0]), from = all.find((x) => x.m.id === into[0].from)?.m;
+    const ways = into(id);
+    if (ways.length) {
+      const first = ways[0], c = colorOf(first), from = all.find((x) => x.m.id === first.from)?.m;
       return (
-        <button data-path={id} onPointerDown={(e) => e.stopPropagation()} onClick={() => { if (hidden.has(nodeOf(into[0].from))) reveal(into[0].from); else bringIntoView(nodeOf(into[0].from)); setHot(into[0].from); }}
-          title={`Only students with ${into.map((w) => `“${whyOf(w)}”`).join(" or ")}${from ? ` on “${from.title}”` : ""} get this ${u.kind}. Click to see the card.`}
+        <button data-path={id} onPointerDown={(e) => e.stopPropagation()} onClick={() => { if (first.q === DONE) bringIntoView(first.from); else if (hidden.has(nodeOf(first.from))) reveal(first.from); else bringIntoView(nodeOf(first.from)); setHot(first.from); }}
+          title={ways.every((w) => w.q === DONE) ? `Opens for a student who has finished ${ways.map((w) => `“${units.get(w.from)?.title}”`).join(" or ")} (every required card, and nothing there on Hold). Click to go there.` : `Only students with ${ways.map((w) => `“${whyOf(w)}”`).join(" or ")}${from ? ` on “${from.title}”` : ""} get this ${u.kind}. Click to see the card.`}
           className="press flex min-w-0 max-w-[240px] flex-none items-center gap-1 rounded-full border bg-white px-2 py-[2px] text-[11.5px] font-medium" style={{ color: c, borderColor: `${c}55`, ...(level === "far" ? { fontSize: 18, padding: "4px 12px" } : {}) }}>
-          <Icon name="split" size={level === "far" ? 16 : 11} /><span className="truncate">{whyOf(into[0])}{into.length > 1 ? ` +${into.length - 1}` : ""}</span>
+          <Icon name="split" size={level === "far" ? 16 : 11} /><span className="truncate">{whyOf(first)}{ways.length > 1 ? ` +${ways.length - 1}` : ""}</span>
         </button>
       );
     }
@@ -1557,6 +1603,24 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       </span>
     );
   };
+  // A line between two lessons (or weeks): down the gutter on the left, or (far out, weeks side by side) over the columns.
+  const flowPath = (w: Wire, k: number) => {
+    const a = outPos(w.from), u = units.get(w.to)!, b = unitPos(w.to);
+    if (!a || !b) return null;
+    const week = u.kind === "week", edge = outPos(w.from)!.x - (week ? 2 : level === "far" ? 18 : 11) - 20, lx = edge - 9 - (k % 6) * 7;
+    const end = week ? [{ x: lx, y: b.y }, { x: b.x - 8, y: b.y }] : [{ x: lx, y: b.y - 13 }, { x: b.x, y: b.y - 13 }, { x: b.x, y: b.y - 8 }];
+    const down = week ? a.y : a.y + 11;
+    if (Math.abs(b.x - a.x) > 60) { const top = 33 + (k % 4) * 6; return elbow([a, ...(week ? [] : [{ x: a.x, y: down }]), { x: lx, y: down }, { x: lx, y: top }, { x: b.x, y: top }, { x: b.x, y: b.y - 8 }]); }
+    // The very next lesson: straight down.
+    if (!week && b.y - a.y < REGION_GAP + 8) return elbow([a, b]);
+    return elbow([a, ...(week ? [] : [{ x: a.x, y: down }]), { x: lx, y: down }, ...end]);
+  };
+  /** A line's own width is thin: a wider, unseen one over it takes the pointer. */
+  const hit = (w: Wire, d: string, k: number) => (
+    <path d={d} data-line={`${w.from}>${w.to}`} fill="none" stroke="#000" strokeOpacity={0} strokeWidth={14 * k} style={{ pointerEvents: "stroke", cursor: "pointer" }}
+      onPointerDown={(e) => e.stopPropagation()} onPointerEnter={() => setHot(w.from)} onPointerLeave={() => setHot((x) => (x === w.from ? null : x))}
+      onDoubleClick={(e) => { e.stopPropagation(); setHot(null); void cut(w); }}><title>Double-click to delete this line</title></path>
+  );
   const snap = drag?.over && canTarget(drag.port, drag.over) ? inPos(drag.over) : null;
   const nothing = !all.length;
 
@@ -1754,7 +1818,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const full = lessons.find((l) => l.id === r.lesson.id) ?? r.lesson;
               return (
                 <div key={r.lesson.id} data-canvas="1" className={`absolute rounded-[28px] transition-[background-color,box-shadow] duration-200 ${moving && moving.to === r.lesson.id && lessonWith(moving.id)?.id !== r.lesson.id ? (whyNot(moving.id, r.lesson.id) ? "bg-bad/[0.06] ring-2 ring-bad/30" : "bg-[#4b56a8]/[0.07] ring-2 ring-[#4b56a8]/40") : today ? "tree-lesson-today" : "tree-lesson"}`} style={{ left: r.x - 20, top: r.y, width: bandW(r), height: r.h }}>
-                  <div data-unit={r.lesson.id} data-canvas="1" onPointerEnter={() => { if (wires.some((w) => w.to === r.lesson.id)) setHot(r.lesson.id); }} onPointerLeave={() => setHot((h) => (h === r.lesson.id ? null : h))} className={`flex min-w-0 items-center gap-2 rounded-t-[28px] pl-5 pt-3.5 transition-colors ${drag?.over === r.lesson.id && canTarget(drag.port, r.lesson.id) ? "bg-[#4b56a8]/[0.1]" : ""} ${level === "far" ? "pr-5" : "min-h-[42px] pr-28"}`} style={{ fontSize: level === "far" ? 22 : 13 }}>
+                  <div data-unit={r.lesson.id} data-canvas="1" onPointerEnter={() => { if (into(r.lesson.id).length) setHot(r.lesson.id); }} onPointerLeave={() => setHot((h) => (h === r.lesson.id ? null : h))} className={`flex min-w-0 items-center gap-2 rounded-t-[28px] pl-5 pt-3.5 transition-colors ${drag?.over === r.lesson.id && canTarget(drag.port, r.lesson.id) ? "bg-[#4b56a8]/[0.1]" : ""} ${level === "far" ? "pr-5" : "min-h-[42px] pr-28"}`} style={{ fontSize: level === "far" ? 22 : 13 }}>
                     <LessonNumber value={numbers.get(r.lesson.id)} far={level === "far"} today={today} fixed={readOnly || level === "far"} onSet={(n) => { const real = lessons.find((l) => l.id === r.lesson.id); if (real) onChange({ ...real, n }); }} />
                     {readOnly || level === "far" ? <span className="min-w-0 truncate font-semibold text-ink" title={r.lesson.title}>{r.lesson.title}</span>
                       : <LessonName title={r.lesson.title} onRename={(title) => { const real = lessons.find((l) => l.id === r.lesson.id); if (real) onChange({ ...real, title, ...(/^Lesson \d+$/.test(title) && /^Lesson \d+$/.test(real.title) ? { n: Number(title.slice(7)) } : {}) }); }} />}
@@ -1776,7 +1840,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const far = level === "far", raw = u.title;
               const first = lessons.find((l) => weekIds[l.id] === h.id);
               return (
-                <div key={h.id} data-unit={h.id} data-canvas="1" onPointerEnter={() => { if (wires.some((w) => w.to === h.id)) setHot(h.id); }} onPointerLeave={() => setHot((x) => (x === h.id ? null : x))}
+                <div key={h.id} data-unit={h.id} data-canvas="1" onPointerEnter={() => { if (into(h.id).length) setHot(h.id); }} onPointerLeave={() => setHot((x) => (x === h.id ? null : x))}
                   className={`absolute flex items-center gap-2 rounded-2xl transition-colors ${drag?.over === h.id && canTarget(drag.port, h.id) ? "bg-[#4b56a8]/[0.1]" : ""}`}
                   style={{ left: h.x - 20, top: h.y, height: WEEK_H, paddingLeft: u.at > 0 ? 46 : 20, paddingRight: 20, ...(far ? { width: (regions.find((r) => r.lesson.id === first?.id)?.w ?? 400) + 40 } : {}), fontSize: far ? 26 : 16 }}>
                   {readOnly || far ? <span className="min-w-0 truncate font-semibold text-ink" title={raw}>{raw}</span>
@@ -1788,17 +1852,40 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
             })}
             {/* Their nodes, where an answer's wire comes in. */}
             {[...units.values()].filter((u) => u.at > 0).map((u) => {
-              const p = unitPos(u.id), into = wires.filter((w) => w.to === u.id);
-              if (!p || (readOnly && !into.length)) return null;
-              const can = !!drag && canTarget(drag.port, u.id), over = can && drag?.over === u.id, c = into[0] ? colorOf(into[0]) : drag ? colorOf(drag.port) : "#c4c6d0";
-              const s = (can ? 22 : into.length ? 18 : 14) * (level === "far" ? 1.5 : 1);
+              const p = unitPos(u.id), ways = into(u.id);
+              if (!p || (readOnly && !ways.length)) return null;
+              const can = !!drag && canTarget(drag.port, u.id), over = can && drag?.over === u.id, c = ways[0] ? colorOf(ways[0]) : drag ? colorOf(drag.port) : "#c4c6d0";
+              const s = (can ? 22 : ways.length ? 18 : 14) * (level === "far" ? 1.5 : 1);
               return (
-                <span key={`in-${u.id}`} data-unit={u.id} data-in={u.id} onPointerEnter={() => { if (wires.some((w) => w.to === u.id)) setHot(u.id); }} onPointerLeave={() => setHot((x) => (x === u.id ? null : x))}
-                  title={into.length ? undefined : `Drag an answer’s dot here: only students who pick it get this ${u.kind}`}
-                  className="absolute z-10 grid place-items-center rounded-full border-2 transition-[width,height,background-color,box-shadow] duration-150"
-                  style={{ left: p.x, top: p.y, width: s, height: s, translate: "-50% -50%", borderColor: into.length || can ? c : "#c4c6d0", background: into.length || over ? c : "#fff", boxShadow: over ? `0 0 0 7px ${c}33` : into.length || can ? `0 0 0 4px ${c}1f` : undefined }}>
-                  {into.length > 0 && <span className="block h-1.5 w-1.5 rounded-full bg-white" />}
+                <span key={`in-${u.id}`} data-unit={u.id} data-in={u.id} onPointerEnter={() => { if (into(u.id).length) setHot(u.id); }} onPointerLeave={() => setHot((x) => (x === u.id ? null : x))}
+                  role={ways.length && !readOnly ? "button" : undefined} tabIndex={ways.length && !readOnly ? 0 : undefined} aria-label={ways.length ? `What opens ${u.title}` : undefined}
+                  onPointerDown={(e) => { if (ways.length) e.stopPropagation(); }}
+                  onClick={() => { if (ways.length && !readOnly) setMenu({ into: u.id, x: p.x, y: p.y }); }}
+                  onKeyDown={(e) => { if (e.key === "Enter" && ways.length && !readOnly) { e.stopPropagation(); setMenu({ into: u.id, x: p.x, y: p.y }); } }}
+                  title={ways.length ? (readOnly ? undefined : "What opens it, and deleting that") : `Drag an answer’s dot here, or an earlier ${u.kind}’s: only those students get this ${u.kind}`}
+                  className={`absolute z-10 grid place-items-center rounded-full border-2 transition-[width,height,background-color,box-shadow,opacity] duration-150 ${ways.length && !readOnly ? "cursor-pointer" : ""} ${ways.length || can ? "" : "opacity-50 hover:opacity-100"}`}
+                  style={{ left: p.x, top: p.y, width: s, height: s, translate: "-50% -50%", borderColor: ways.length || can ? c : "#c4c6d0", background: ways.length || over ? c : "#fff", boxShadow: over ? `0 0 0 7px ${c}33` : ways.length || can ? `0 0 0 4px ${c}1f` : undefined }}>
+                  {ways.length > 0 && <span className="block h-1.5 w-1.5 rounded-full bg-white" />}
                 </span>
+              );
+            })}
+            {/* The nodes out of them: what finishing a lesson or a week opens. */}
+            {[...units.values()].filter((u) => (level !== "far" || u.next?.length) && [...units.values()].some((x) => leadsTo(u, x)) && (!readOnly || u.next?.length)).map((u) => {
+              const p = outPos(u.id);
+              if (!p) return null;
+              const on = flows.some((f) => f.from === u.id), n = on && live ? students.filter((st) => progress[st.id]?.[u.id]?.status === "done").length : 0;
+              // Nobody has finished it while cards there are on Hold: said here, or it would be a puzzle.
+              const onHold = on && level !== "far" ? lessons.filter((l) => u.lessons.includes(l.id)).reduce((k, l) => k + l.modules.filter((m) => m.type !== "group" && held?.get(m.id) === false).length, 0) : 0;
+              const short = u.title.split(" · ")[0], say = on ? `Finishing ${u.title} opens ${(u.next ?? []).map((id) => units.get(id)?.title).join(" and ")}. Add or change` : `Choose what finishing ${u.title} opens`;
+              return (
+                <button key={`out-${u.id}`} data-out={u.id} disabled={readOnly} aria-label={say} title={say} onPointerDown={(e) => startDrag(e, { from: u.id, q: DONE, option: 0 })}
+                  onPointerEnter={() => { if (on) setHot(u.id); }} onPointerLeave={() => setHot((x) => (x === u.id ? null : x))}
+                  className={`absolute z-10 flex touch-none items-center gap-1.5 text-[11.5px] ${readOnly ? "cursor-default" : "cursor-crosshair"} ${on ? "font-medium text-ink-2" : "text-ink-3 opacity-60 transition-opacity hover:text-ink hover:opacity-100"}`} style={{ left: p.x - 7, top: p.y, translate: "0 -50%", height: 22 }}>
+                  <span className="grid h-[14px] w-[14px] flex-none place-items-center rounded-full border-2" style={{ borderColor: on ? FLOW : "#c4c6d0", background: on ? FLOW : "#fff" }}>{on && <span className="block h-1 w-1 rounded-full bg-white" />}</span>
+                  {u.kind === "week" && level !== "far" && <span>After {short}</span>}
+                  {onHold > 0 && <span className="text-[#a0561f]" title="No one can finish it until these are dealt or deleted">waits for {onHold} on Hold</span>}
+                  {n > 0 && <span className="chip h-5 flex-none bg-[#59616f] px-1.5 text-[10.5px] text-white" title={`${n} student${n === 1 ? " has" : "s have"} finished it`}><Icon name="users" size={10} />{n}</span>}
+                </button>
               );
             })}
             {/* Under the lessons: "+ Lesson" belongs to the last week, so it sits with it; adding a week is a course
@@ -1835,6 +1922,19 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     <path d={d} fill="none" stroke={c} strokeWidth={(on ? 2.6 : 1.9) * k} strokeLinecap="round" strokeDasharray={cross ? "7 6" : undefined} pathLength={cross ? undefined : 1} className={cross ? "" : "tree-wire"} />
                     <circle cx={a.x} cy={a.y} r={2.2 * k} fill="#fff" />
                     {n > 0 && live && <path d={d} fill="none" stroke={c} strokeWidth={2.6 * k} strokeLinecap="round" className="tree-flow" />}
+                    {!readOnly && hit(w, d, k)}
+                  </g>
+                );
+              })}
+              {flows.map((w, k) => {
+                const d = flowPath(w, k);
+                if (!d) return null;
+                const on = hot === w.from || hot === w.to, dim = !!(hot || selected) && !on, m = level === "far" ? 2 : 1;
+                return (
+                  <g key={`flow-${w.from}-${w.to}`} data-flow={`${w.from}>${w.to}`} style={{ opacity: dim ? 0.3 : 1, transition: "opacity 0.25s" }}>
+                    <path d={d} fill="none" stroke={FLOW} strokeOpacity={on ? 0.2 : 0.08} strokeWidth={(on ? 11 : 8) * m} strokeLinecap="round" />
+                    <path d={d} fill="none" stroke={FLOW} strokeWidth={(on ? 2.6 : 1.9) * m} strokeLinecap="round" />
+                    {!readOnly && hit(w, d, m)}
                   </g>
                 );
               })}
@@ -2144,8 +2244,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 </div>
               );
             })()}
-            <MapPop id={menu ? ("add" in menu ? `add-${menu.add}` : `port-${menu.port.from}-${menu.port.q}-${menu.port.option}`) : null} anchor={menuAnchor} lift={menu && "port" in menu ? 24 : 0} onClose={() => setMenu(null)}
-              className={menu ? ("add" in menu ? "w-[364px]" : "w-[348px]") : ""}>
+            <MapPop id={menu ? ("add" in menu ? `add-${menu.add}` : "into" in menu ? `into-${menu.into}` : `port-${menu.port.from}-${menu.port.q}-${menu.port.option}`) : null} anchor={menuAnchor} lift={menu && "port" in menu ? 24 : 0} onClose={() => setMenu(null)}
+              className={menu ? ("add" in menu ? "w-[364px]" : "into" in menu || menu.port.q === DONE ? "w-[280px]" : "w-[348px]") : ""}>
             {menu && "add" in menu && (
               <div className="p-4">
                 <div className="px-1 pb-4">
@@ -2155,7 +2255,41 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 {kindPicker((t) => addCard(menu.add, t), (sc) => addCard(menu.add, "content", sc))}
               </div>
             )}
-            {menu && "port" in menu && (() => {
+            {menu && "into" in menu && units.get(menu.into) && (
+              <div className="p-2">
+                <div className="px-2 pb-1 pt-0.5 text-[13px] font-medium text-ink">What opens {units.get(menu.into)!.title}</div>
+                {into(menu.into).map((w) => (
+                  <div key={`${w.from}-${w.q}-${w.option}`} className="flex items-center gap-2 rounded-lg px-2 py-1 text-[12.5px]">
+                    <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: colorOf(w) }} />
+                    <span className="min-w-0 flex-1 truncate">{whyOf(w)}{w.q === DONE ? "" : <span className="text-ink-3"> · {nameOf(w.from)}</span>}</span>
+                    <button onClick={() => { setMenu(null); void cut(w); }} title="Delete this line" aria-label={`Delete the line from “${whyOf(w)}”`} className="press flex h-6 w-6 flex-none items-center justify-center rounded-md text-ink-3 hover:bg-lane hover:text-bad"><Icon name="trash" size={12} /></button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {menu && "port" in menu && menu.port.q === DONE && units.get(menu.port.from) && (() => {
+              const u = units.get(menu.port.from)!, on = (u.next ?? []).map((id) => units.get(id)).filter((x): x is Unit => !!x);
+              const rest = unitsFor(menu.port).filter((x) => !on.includes(x)), icon = u.kind === "week" ? "calendar" : "layers";
+              return (
+                <div className="p-2">
+                  <div className="px-2 pb-0.5 pt-0.5 text-[13px] font-medium text-ink">After {u.title}</div>
+                  <div className="px-2 pb-1.5 text-[11.5px] text-ink-3">Opens once a student has done every required card they have in it.</div>
+                  {on.map((x) => (
+                    <div key={x.id} className="flex items-center gap-2 rounded-lg px-2 py-1 text-[12.5px]">
+                      <Icon name={icon} size={12} className="flex-none text-[#59616f]" /><span className="min-w-0 flex-1 truncate">{x.title}</span>
+                      <button onClick={() => { setMenu(null); void cut({ from: u.id, q: DONE, option: 0, to: x.id }); }} title={`Disconnect: everyone gets this ${u.kind}, unless something else opens it`} aria-label={`Disconnect “${x.title}”`} className="press flex h-6 w-6 flex-none items-center justify-center rounded-md text-ink-3 hover:bg-lane hover:text-bad"><Icon name="x" size={12} /></button>
+                    </div>
+                  ))}
+                  <button onClick={() => void newUnit(menu.port, u.kind)} className="press mx-1 my-1 flex h-8 w-[calc(100%-8px)] items-center justify-center gap-1.5 rounded-lg border border-line bg-white text-[12.5px] text-ink-2 hover:border-line-strong hover:text-ink"><Icon name={icon} size={12} /> New {u.kind}</button>
+                  <div className="max-h-60 overflow-auto">
+                    {rest.map((x) => (
+                      <button key={x.id} onClick={() => { void link(u.id, x.id); setMenu(null); }} className="press flex w-full items-center gap-2 truncate rounded-lg px-2 py-1.5 text-left text-[12.5px] hover:bg-lane"><Icon name={icon} size={12} className="flex-none text-ink-3" /><span className="truncate">{x.title}</span></button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+            {menu && "port" in menu && menu.port.q !== DONE && (() => {
               const src = all.find((x) => x.m.id === menu.port.from)?.m;
               const isScore = menu.port.q === SCORE;
               const band = isScore && src ? bandsOf(src)[menu.port.option] : undefined;

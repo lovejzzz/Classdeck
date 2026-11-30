@@ -17,7 +17,8 @@ import { lessonDates } from "@/lib/dates";
 import { foldWeeks } from "@/lib/cardmodel";
 import { familyOf, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
 import { quizWeeks, quizzesToGroups } from "@/lib/quizgroups";
-import { keepBack, portsInto, unitsIn, canBranch, countedOf, averaged, cardsOf, cleanCourseWiring, deals, wiresOf, dealsByScore, groupScore, groupsAbove, leavesOf, orphansOf, parentOf, pathsFor, SCORE, scoreCount, scored, scoresIn, triedGroup, triesFor } from "@/lib/branching";
+import { markFinished } from "@/lib/flow";
+import { leadsTo, keepBack, portsInto, unitsIn, canBranch, countedOf, averaged, cardsOf, cleanCourseWiring, deals, wiresOf, dealsByScore, groupScore, groupsAbove, leavesOf, orphansOf, parentOf, pathsFor, SCORE, scoreCount, scored, scoresIn, triedGroup, triesFor } from "@/lib/branching";
 import { mailReady, sendInvite, takeAllowance } from "@/lib/mail";
 import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
 import { docKey, entryOf, setText } from "@/lib/collab";
@@ -100,9 +101,12 @@ function forStudent(full: Course, studentId: string, chosen: Record<string, stri
   const i = all.findIndex((l) => l.id === out.currentLessonId);
   // (Today's is another version of a lesson this student has: theirs.)
   const twin = i >= 0 && !kept(all[i]) ? all.find((l) => kept(l) && numbers.get(l.id)?.n === numbers.get(all[i].id)?.n) : undefined;
-  const today = twin ?? all.slice(Math.max(0, i)).find(kept) ?? all.slice(0, Math.max(0, i)).reverse().find(kept)!;
+  // (Today's isn't theirs yet, because of a path: the one they have before it, to finish or choose in.)
+  const units = unitsIn(full.weeks), tree = treeOf(full, studentId), at = i >= 0 ? units.get(all[i].id) : undefined;
+  const shut = !!at && !kept(all[i]) && [at.id, at.week].some((id) => (tree.own?.has(id) || units.get(id)?.off) && !tree.dealt.has(id));
+  const today = twin ?? (shut ? all.slice(0, i).reverse().find(kept) : undefined) ?? all.slice(Math.max(0, i)).find(kept) ?? all.slice(0, Math.max(0, i)).reverse().find(kept)!;
   // A student who has one version of a week sees its plain number; the circled ones tell apart those they have both of.
-  const own = out.weeks.map((w) => ({ ...w, off: undefined, lessons: w.lessons.filter(kept).map((l) => ({ ...l, off: undefined, n: numbers.get(l.id)!.n })) })).filter((w) => w.lessons.length);
+  const own = out.weeks.map((w) => ({ ...w, off: undefined, next: undefined, lessons: w.lessons.filter(kept).map((l) => ({ ...l, off: undefined, next: undefined, n: numbers.get(l.id)!.n })) })).filter((w) => w.lessons.length);
   const weeks = marked(own);
   const names = new Map(weeks.flatMap((w) => [[w.id, w.title] as const, ...w.lessons.map((l) => [l.id, l.title] as const)]));
   for (const w of weeks) w.lessons = w.lessons.map((l) => (l.opened ? { ...l, opened: { id: l.opened.id, title: names.get(l.opened.id) ?? l.title } } : l));
@@ -267,6 +271,8 @@ function view(request: Request, courseId: string): Response {
   }
   if (as ? !canBeStudent(session, course, as) : !canSeeTeacher(session, course)) return as ? unauthorized("student") : unauthorized("teacher", undefined, teacherAccessHint(session, course));
   if (as && !course.students.some((s) => s.id === as)) return Response.json({ error: "You’re not on this class list. Ask your teacher to add you." }, { status: 404 });
+  // Finished some other way (a file, a page written together): what that opens is here the next time they look.
+  if (as && markFinished(course, as).length) save(courseId);
   const all = d.progress[courseId] ?? {};
   const choices = d.choices[courseId] ?? {};
   const toolUse: CourseState["toolUse"] = {};
@@ -278,8 +284,10 @@ function view(request: Request, courseId: string): Response {
   let progress: ProgressMap = all;
   if (as) {
     const own: Record<string, Progress> = {};
+    const unitIds = new Set(course.weeks.flatMap((w) => [w.id, ...w.lessons.map((l) => l.id)]));
     for (const [mid, p] of Object.entries(all[as] ?? {})) {
       const found = findModule(course, mid);
+      if (!found && unitIds.has(mid)) continue;
       const mod = found?.mod;
       const view: Progress = { ...p };
       // Explanations once they've been earned: for a question answered right. In a card group with tries, a missed
@@ -899,6 +907,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
           if (!(Number.isInteger(next.n) && next.n! >= 0 && next.n! <= 999)) delete next.n;
           // Kept back or not is the server's to say.
           if (w.lessons[i].off) next.off = true; else delete next.off;
+          if (w.lessons[i].next) next.next = w.lessons[i].next; else delete next.next;
           delete next.opened;
           if (AUTO_LESSON.test(next.title ?? "") && AUTO_LESSON.test(w.lessons[i].title)) next.title = w.lessons[i].title;
           w.lessons[i] = next;
@@ -934,6 +943,20 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const after = course.weeks.findIndex((x) => x.id === body.after);
       course.weeks.splice(after < 0 ? course.weeks.length : after + 1, 0, w);
       extra = { weekId: w.id, lessonId: w.lessons[0].id };
+      break;
+    }
+    case "linkUnits": {
+      // —— teacher —— Finishing a lesson (or week) opens a later one; or not any more (it goes to everyone, unless
+      // something else opens it).
+      const units = unitsIn(course.weeks), from = units.get(String(body.from)), to = units.get(String(body.to));
+      if (!from || !to) return fail("No such lesson or week");
+      if (body.on !== false && !leadsTo(from, to)) return fail(`A ${from.kind} leads to a ${from.kind} after it`);
+      const x = course.weeks.flatMap((w) => [w, ...w.lessons] as (Week | Lesson)[]).find((u) => u.id === from.id)!;
+      const rest = (x.next ?? []).filter((id) => id !== to.id);
+      x.next = body.on === false ? rest : [...rest, to.id];
+      cleanCourseWiring(course.weeks);
+      // Undone: one that was kept back before is again.
+      if (body.on === false && body.keep === true && !portsInto(course.weeks).has(to.id)) course.weeks.flatMap((w) => [w, ...w.lessons] as (Week | Lesson)[]).find((u) => u.id === to.id)!.off = true;
       break;
     }
     case "giveToEveryone": {
@@ -1753,6 +1776,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       copy.modules = copy.modules.map(cleanCard);
       delete copy.n;
       delete copy.off;
+      delete copy.next;
       w.lessons.push(copy);
       extra = { lessonId: copy.id };
       break;
@@ -1778,6 +1802,16 @@ async function change(request: Request, courseId: string, body: Record<string, a
     console.error("op failed", body.op, e instanceof Error ? e.message : e);
     return fail("Something in that request wasn’t right");
   }
+  // What students finished with this opens what comes after it. (A teacher's change can be what finishes it.)
+  // The change itself is done: a problem here must not keep it from being saved.
+  try {
+    if (actor && actor !== "teacher") {
+      const opened = markFinished(course, actor), said = opened.length ? titles(course, opened, actor) : [];
+      // An answer says what it opened and what finishing with it opened together.
+      if (said.length && Array.isArray(extra.dealt)) extra.dealt = [...extra.dealt, ...said];
+      else if (said.length) extra.opened = said;
+    } else if (body.op !== "hold" || body.drop?.length) for (const st of course.students) markFinished(course, st.id);
+  } catch (e) { console.error("markFinished failed", e instanceof Error ? e.message : e); }
   save(courseId);
   return Response.json({ ok: true, ...extra });
 }

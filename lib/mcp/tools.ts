@@ -3,7 +3,7 @@
 // the website (the same checks: owner or editor), acting as the teacher whose link it is. Nothing here deletes, and
 // nothing reads students' private messages.
 import { actAs, roleOf } from "../auth";
-import { unitsIn } from "../branching";
+import { flowsOf, unitsIn } from "../branching";
 import { marked } from "../numbers";
 import { gradeRows } from "../gradebook";
 import { kindOf, reviewableCard } from "../kinds";
@@ -254,6 +254,12 @@ export function applyExtras(m: Record<string, unknown>, x: CardIn, kind: string,
  * point at a `ref` given in this call, or at a card already in the lesson (`known`). A deal pointing nowhere is an
  * error the AI can fix.
  */
+const LEADS_TO = { type: "array", items: { type: "string" }, description: "Ids of the later lessons (for a lesson) or weeks (for a week) that open for a student once they finish this one; students who don't have it don't get them this way. [] for none (they go to everyone, unless something else opens them)" };
+async function leadTo(ctx: Ctx, courseId: string, from: string, to: string[]) {
+  const now = db().courses[courseId]!.weeks.flatMap((w) => [w as { id: string; next?: string[] }, ...w.lessons]).find((x) => x.id === from)?.next ?? [];
+  for (const id of to.filter((x) => !now.includes(x))) await op(ctx, courseId, { op: "linkUnits", from, to: id });
+  for (const id of now.filter((x) => !to.includes(x))) await op(ctx, courseId, { op: "linkUnits", from, to: id, on: false });
+}
 export const cardsIn = (v: unknown, where: string, known: Module[] = [], units: Iterable<string> = []): Module[] => {
   if (!Array.isArray(v)) return [];
   if (v.length > 60) throw new ToolError(`${where}: at most 60 cards at a time; add the rest with add_cards`);
@@ -312,7 +318,8 @@ export function wiringOf(c: Course) {
     for (const b of m.bands ?? []) if (b.next) deal(b.next, `scoring ${b.min}+ on “${m.title}”`);
     if (m.kind === "group" || m.type === "group") for (const id of m.members ?? []) inGroup.set(id, m.title);
   }
-  // A whole lesson or week can be dealt too.
+  // A whole lesson or week can be dealt too, by an answer or by finishing one before it.
+  { const u = unitsIn(c.weeks); for (const f of flowsOf(c.weeks)) deal(f.to, `finishing “${u.get(f.from)!.title}”`); }
   for (const u of unitsIn(c.weeks).values()) title.set(u.id, u.title);
   return { title, dealtBy, inGroup };
 }
@@ -599,14 +606,20 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "update_week", title: "Rename a week", annotations: { ...change, title: "Rename a week" },
-    description: "Rename a week (keep the course's naming, e.g. “Week 3 · Delivery”).",
-    inputSchema: obj({ ...COURSE_ID, week_id: { type: "string" }, title: { type: "string" } }, ["course_id", "week_id", "title"]),
+    description: "Rename a week (keep the course's naming, e.g. “Week 3 · Delivery”), or say which later weeks open for a student who finishes it.",
+    inputSchema: obj({ ...COURSE_ID, week_id: { type: "string" }, title: { type: "string" }, leads_to: LEADS_TO }, ["course_id", "week_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       if (!c.weeks.some((w) => w.id === a.week_id)) throw new ToolError("No week with that id. Use get_course.");
-      const title = str(a.title, "title", 80);
-      await op(ctx, c.id, { op: "renameWeek", weekId: a.week_id, title });
-      return `Renamed the week to “${title}”.`;
+      const said: string[] = [];
+      if (a.title !== undefined) {
+        const title = str(a.title, "title", 80);
+        await op(ctx, c.id, { op: "renameWeek", weekId: a.week_id, title });
+        said.push(`Renamed the week to “${title}”.`);
+      }
+      if (Array.isArray(a.leads_to)) { await leadTo(ctx, c.id, String(a.week_id), a.leads_to.map(String)); said.push(a.leads_to.length ? "Finishing it opens what you named." : "Finishing it opens nothing now."); }
+      if (!said.length) throw new ToolError("Give a title or leads_to");
+      return said.join(" ");
     },
   },
   {
@@ -689,7 +702,7 @@ export const TOOLS: Tool[] = [
   {
     name: "update_lesson", title: "Change a lesson", annotations: { ...change, title: "Change a lesson" },
     description: "Change a lesson's title, goal or date (YYYY-MM-DD), or put its cards in a new order (card_order: every card id in the order wanted).",
-    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, title: { type: "string" }, goal: { type: "string" }, date: { type: "string" }, number: { type: "integer", description: "The lesson's number; two lessons may share one (versions for different paths). Unset: it follows the lesson before" }, card_order: { type: "array", items: { type: "string" } } }, ["course_id", "lesson_id"]),
+    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, title: { type: "string" }, goal: { type: "string" }, date: { type: "string" }, leads_to: LEADS_TO, number: { type: "integer", description: "The lesson's number; two lessons may share one (versions for different paths). Unset: it follows the lesson before" }, card_order: { type: "array", items: { type: "string" } } }, ["course_id", "lesson_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const found = lessonsOf(c).find((x) => x.l.id === a.lesson_id);
@@ -705,6 +718,7 @@ export const TOOLS: Tool[] = [
         next.modules = ids.map((id) => found.l.modules.find((m) => m.id === id)!);
       }
       await saveLesson(ctx, c, next, found.l);
+      if (Array.isArray(a.leads_to)) await leadTo(ctx, c.id, found.l.id, a.leads_to.map(String));
       return `Changed “${next.title}”. ${link(ctx, c, next.id)}`;
     },
   },

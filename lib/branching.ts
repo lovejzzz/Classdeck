@@ -61,7 +61,7 @@ export function cardsOf(weeks: { lessons: Lesson[] }[]): { m: Module; lesson: Le
 }
 
 /** A lesson or a week an answer can deal: its name (with its circled number), its cards, and where it starts. */
-export interface Unit { id: string; kind: "lesson" | "week"; title: string; off?: boolean; lessons: string[]; cards: string[]; at: number; week: string }
+export interface Unit { id: string; kind: "lesson" | "week"; title: string; off?: boolean; next?: string[]; lessons: string[]; cards: string[]; at: number; week: string }
 /** Every week and lesson, by id. Needs the weeks themselves (a list of lessons without ids has none). */
 export function unitsIn(weeks: { id?: string; title?: string; off?: boolean; lessons: Lesson[] }[]): Map<string, Unit> {
   const out = new Map<string, Unit>();
@@ -69,8 +69,8 @@ export function unitsIn(weeks: { id?: string; title?: string; off?: boolean; les
   const list = weeks as Week[], names = marked(list), numbers = lessonNumbers(list), v = weekVersions(list);
   let at = 0;
   list.forEach((w, wi) => {
-    out.set(w.id, { id: w.id, kind: "week", title: withMark(w.title, v[wi]), off: w.off, lessons: w.lessons.map((l) => l.id), cards: w.lessons.flatMap((l) => l.modules.map((m) => m.id)), at, week: w.id });
-    w.lessons.forEach((l, li) => { const t = names[wi].lessons[li].title; out.set(l.id, { id: l.id, kind: "lesson", title: t || `Lesson ${numbers.get(l.id)?.n}`, off: l.off, lessons: [l.id], cards: l.modules.map((m) => m.id), at, week: w.id }); at++; });
+    out.set(w.id, { id: w.id, kind: "week", title: withMark(w.title, v[wi]), off: w.off, next: w.next, lessons: w.lessons.map((l) => l.id), cards: w.lessons.flatMap((l) => l.modules.map((m) => m.id)), at, week: w.id });
+    w.lessons.forEach((l, li) => { const t = names[wi].lessons[li].title; out.set(l.id, { id: l.id, kind: "lesson", title: t || `Lesson ${numbers.get(l.id)?.n}`, off: l.off, next: l.next, lessons: [l.id], cards: l.modules.map((m) => m.id), at, week: w.id }); at++; });
   });
   return out;
 }
@@ -210,7 +210,8 @@ export const holdsGroups = (g: Module, modules: Module[]) => (g.members ?? []).s
 export function dealtTo(scope: HasModules | Module[], prog: Record<string, Progress> = {}, units: Map<string, Unit> = new Map()): Set<string> {
   const modules = Array.isArray(scope) ? scope : scope.modules;
   const wires = wiresOf(modules);
-  const hidden = new Set(wires.map((w) => w.to));
+  const flows = flowsIn(units);
+  const hidden = new Set([...wires, ...flows].map((w) => w.to));
   // A card in a group is on the board when its group is.
   const parents = parentOf(modules);
   // …and when its lesson and its week are (either may wait for a wire).
@@ -221,6 +222,8 @@ export function dealtTo(scope: HasModules | Module[], prog: Record<string, Progr
   const byId = new Map(modules.map((m) => [m.id, m]));
   for (let grew = true; grew; ) {
     grew = false;
+    // (What a student has finished is kept under the lesson's or week's id: lib/flow.ts.)
+    for (const w of flows) if (!dealt.has(w.to) && prog[w.from]?.status === "done") { dealt.add(w.to); grew = true; }
     for (const w of wires) {
       if (dealt.has(w.to) || !isOn(w.from)) continue;
       if (picked(decides(prog, w, byId.get(w.from), modules, units), w)) { dealt.add(w.to); grew = true; }
@@ -228,6 +231,14 @@ export function dealtTo(scope: HasModules | Module[], prog: Record<string, Progr
   }
   return dealt;
 }
+
+/** A wire out of a lesson or week: what finishing it opens. Its `q` (an answer's question, for the rest). */
+export const DONE = "#done";
+/** What finishing lessons and weeks opens. */
+export const flowsOf = (weeks: Week[]): Wire[] => flowsIn(unitsIn(weeks));
+const flowsIn = (units: Map<string, Unit>): Wire[] => [...units.values()].flatMap((u) => (u.next ?? []).filter((to) => leadsTo(u, units.get(to))).map((to) => ({ from: u.id, q: DONE, option: 0, to })));
+/** A lesson leads to a later lesson, a week to a later week. */
+export const leadsTo = (u: Unit, to: Unit | undefined): to is Unit => !!to && to.kind === u.kind && to.at > u.at && to.id !== u.id;
 
 /** Each card in a lesson or week that waits for a wire → those it waits for. */
 function gatesOf(units: Map<string, Unit>, hidden: Set<string>): Map<string, string[]> {
@@ -244,7 +255,7 @@ function gatesOf(units: Map<string, Unit>, hidden: Set<string>): Map<string, str
 export interface TreeView { hidden: Set<string>; dealt: Set<string>; own?: Set<string> }
 export function treeView(weeks: { lessons: Lesson[] }[], prog: Record<string, Progress> = {}): TreeView {
   const all = cardsOf(weeks).map((x) => x.m);
-  const own = followUps(all), units = unitsIn(weeks), gates = gatesOf(units, own);
+  const units = unitsIn(weeks), own = new Set([...followUps(all), ...flowsIn(units).map((w) => w.to)]), gates = gatesOf(units, own);
   if (!own.size && !gates.size) return { hidden: own, dealt: new Set(), own };
   const dealt = dealtTo(all, prog, units);
   const hidden = new Set(own);
@@ -324,15 +335,20 @@ export function cleanCourseWiring(weeks: Week[]): void {
   };
   for (const m of all) if (!state.has(m.id)) visit(m.id);
   for (const m of all) for (const q of m.questions ?? []) if (q.next && !q.next.some(Boolean)) delete q.next;
+  for (const x of weeks.flatMap((w) => [w, ...w.lessons] as (Week | Lesson)[])) {
+    const u = units.get(x.id);
+    const next = Array.isArray(x.next) && u ? [...new Set(x.next)].filter((id) => leadsTo(u, units.get(id))) : [];
+    if (next.length) x.next = next; else delete x.next;
+  }
   // Dealt again: it's on a path, so nothing needs to keep it back.
-  const to = followUps(all);
+  const to = new Set([...followUps(all), ...(units.size ? flowsOf(weeks).map((w) => w.to) : [])]);
   for (const w of weeks) { if (w.off && to.has(w.id)) delete w.off; for (const l of w.lessons) if (l.off && to.has(l.id)) delete l.off; }
 }
 
 /** The lessons and weeks an answer or a score deals, each with the ports that do. */
 export const portsInto = (weeks: Week[]) => {
   const units = unitsIn(weeks), out = new Map<string, Wire[]>();
-  for (const w of wiresOf(cardsOf(weeks).map((c) => c.m))) if (units.has(w.to)) out.set(w.to, [...(out.get(w.to) ?? []), w]);
+  for (const w of [...wiresOf(cardsOf(weeks).map((c) => c.m)), ...flowsIn(units)]) if (units.has(w.to)) out.set(w.to, [...(out.get(w.to) ?? []), w]);
   return out;
 };
 /**
@@ -342,7 +358,8 @@ export const portsInto = (weeks: Week[]) => {
 export function keepBack(weeks: Week[], before: Map<string, Wire[]>, moved = false) {
   if (!before.size) return;
   const now = portsInto(weeks), cards = new Map(cardsOf(weeks).map((c) => [c.m.id, c.m]));
-  const there = (w: Wire) => { const m = cards.get(w.from); return !!m && (w.q === SCORE ? (m.bands?.length ?? 0) > w.option : (m.questions?.find((q) => q.id === w.q)?.options.length ?? 0) > w.option); };
+  const ids = new Set(weeks.flatMap((w) => [w.id, ...w.lessons.map((l) => l.id)]));
+  const there = (w: Wire) => { if (w.q === DONE) return ids.has(w.from); const m = cards.get(w.from); return !!m && (w.q === SCORE ? (m.bands?.length ?? 0) > w.option : (m.questions?.find((q) => q.id === w.q)?.options.length ?? 0) > w.option); };
   for (const x of weeks.flatMap((w) => [w, ...w.lessons] as (Week | Lesson)[])) {
     const was = before.get(x.id);
     if (was && !now.has(x.id) && (moved || !was.some(there))) x.off = true;

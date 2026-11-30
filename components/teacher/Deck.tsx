@@ -24,7 +24,7 @@ import { CardEditor, type EditorView } from "./CardEditor";
 import { CourseMap } from "./CourseMap";
 import { newCard, type CardKind } from "@/lib/kinds";
 import { lessonNumbers, marked, numberIn } from "@/lib/numbers";
-import { unitsIn, branchBelow, deleteCardIn, hasBegun, leavesOf, SCORE, slotOf, targetsOf, wiresOf } from "@/lib/branching";
+import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, leavesOf, SCORE, slotOf, targetsOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
 
 /** The time, for grouping quick edits into one undo step (only ever called from event handlers). */
@@ -525,10 +525,11 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
    * they're versions of the same week; else the number after the card's own, beside whatever has it.
    */
   async function addUnit(kind: "lesson" | "week", port: { from: string; q: string; option: number }): Promise<string | null> {
-    const weeks = mapWeeks, wi = weeks.findIndex((w) => w.lessons.some((l) => l.modules.some((m) => m.id === port.from)));
+    const unit = port.q === DONE ? mapUnits.get(port.from) : undefined;
+    const weeks = mapWeeks, wi = weeks.findIndex((w) => (unit ? w.id === unit.week : w.lessons.some((l) => l.modules.some((m) => m.id === port.from))));
     if (wi < 0) return null;
-    const here = weeks[wi], src = here.lessons.find((l) => l.modules.some((m) => m.id === port.from))!;
-    const twin = wiresOf(src).filter((w) => w.from === port.from && w.q === port.q && w.option !== port.option).map((w) => mapUnits.get(w.to)).find((u) => u?.kind === kind);
+    const here = weeks[wi], src = here.lessons.find((l) => (unit ? unit.lessons.includes(l.id) : l.modules.some((m) => m.id === port.from)))!;
+    const twin = unit ? undefined : wiresOf(src).filter((w) => w.from === port.from && w.q === port.q && w.option !== port.option).map((w) => mapUnits.get(w.to)).find((u) => u?.kind === kind);
     let r: { ok?: boolean; error?: string; weekId?: string; lessonId?: string };
     if (kind === "week") {
       const own = numberIn(here.title), like = twin ? weeks.find((w) => w.id === twin.id)! : undefined;
@@ -546,7 +547,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     return (kind === "week" ? r.weekId : r.lessonId) ?? null;
   }
   /** Lessons and weeks that would be left on no path without these cards. */
-  const losesPath = (ids: string[]) => { const gone = new Set(ids), ws = wiresOf(allLessons().flatMap((l) => l.modules)); return [...mapUnits.values()].filter((u) => ws.some((w) => w.to === u.id) && ws.every((w) => w.to !== u.id || gone.has(w.from))).map((u) => u.title); };
+  const losesPath = (ids: string[]) => { const gone = new Set(ids), ws = [...wiresOf(allLessons().flatMap((l) => l.modules)), ...flowsOf(mapWeeks)]; return [...mapUnits.values()].filter((u) => !gone.has(u.id) && ws.some((w) => w.to === u.id) && ws.every((w) => w.to !== u.id || gone.has(w.from))).map((u) => u.title); };
   const pathNote = (ids: string[]) => { const t = losesPath(ids); return t.length ? ` ${t.map((x) => `“${x}”`).join(" and ")} will be on no path: nobody gets ${t.length === 1 ? "it" : "them"} until an answer deals ${t.length === 1 ? "it" : "them"} again.` : ""; };
   const allLessons = () => course.weeks.flatMap((w) => w.lessons.map((l) => lessonOf(l.id)));
   /**
@@ -824,7 +825,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     const one = items.length === 1 && /^1 /.test(items[0]);
     const ok = await ask({
       title: `Delete “${title}”?`,
-      body: `${pathNote((what === "week" ? course.weeks.find((x) => x.id === id)?.lessons ?? [] : [lessonOf(id)]).flatMap((l) => lessonOf(l.id).modules.map((m) => m.id))).trimStart()}${items.length ? `Its ${items.join(" and ")} ${one ? "goes" : "go"} with it. ` : ""}This can’t be undone. Students’ work on its cards stays saved.`,
+      body: `${pathNote((what === "week" ? course.weeks.find((x) => x.id === id)?.lessons ?? [] : [lessonOf(id)]).flatMap((l) => [l.id, id, ...lessonOf(l.id).modules.map((m) => m.id)])).trimStart()}${items.length ? `Its ${items.join(" and ")} ${one ? "goes" : "go"} with it. ` : ""}This can’t be undone. Students’ work on its cards stays saved.`,
       confirm: "Delete", danger: true,
     });
     if (!ok) return;
@@ -998,6 +999,14 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             weekBar={weekBar}
             onRenameWeek={async (weekId, title) => { await op(course.id, { op: "renameWeek", weekId, title }); onRefresh(); }}
             onAddUnit={addUnit}
+            onLink={async (from, to, on) => {
+              const a = mapUnits.get(from), b = mapUnits.get(to);
+              const r = await op<{ ok?: boolean; error?: string }>(course.id, { op: "linkUnits", from, to, on });
+              if (r.ok === false) return void toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
+              await onRefresh();
+              // A new one isn't in this list yet: it needs no Undo.
+              if (a && b) toast(on ? `“${b.title}” opens after “${a.title}”` : `“${b.title}” no longer waits for “${a.title}”`, { icon: "split", tone: "plain", action: { label: "Undo", run: () => void op(course.id, { op: "linkUnits", from, to, on: !on, keep: !!b.off }).then(onRefresh) } });
+            }}
             onGive={async (id) => {
               const u = mapUnits.get(id);
               if (!u || !(await ask({ title: `Give “${u.title}” to everyone?`, body: "Every student gets its cards.", confirm: "Give to everyone" }))) return;
@@ -1052,7 +1061,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
       ) : null}
       {/* Changes made on the map to cards students have: they wait here, to update or discard together. */}
       {view === "map" && !readOnly && !editorOpen && pending.length > 0 && (
-        <div role="status" className="pop fixed bottom-5 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-2xl border border-line bg-white py-2 pl-4 pr-2 text-[13px] shadow-[0_20px_50px_-18px_rgba(20,20,18,0.35)]">
+        <div role="status" data-update-bar className="pop fixed bottom-5 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-2xl border border-line bg-white py-2 pl-4 pr-2 text-[13px] shadow-[0_20px_50px_-18px_rgba(20,20,18,0.35)]">
           <span className="min-w-0 truncate">{pendingTitle} <span className="text-ink-3">· edited</span></span>
           <button onClick={() => { openedWith.current = null; pending.forEach((u) => letDrop(u)); }} className="btn btn-quiet press h-8 flex-none px-3 hover:!text-bad">Discard</button>
           <button onClick={() => { for (const u of pending) if (!deal(u, pendingTitle, true)) break; }} className="btn btn-dark press h-8 flex-none px-4">Update</button>

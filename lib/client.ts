@@ -50,6 +50,12 @@ export async function op<T = Record<string, unknown>>(courseId: string, body: Re
       toast(String(data.error ?? "That didn’t save. Try again."), { icon: "x", tone: "bad" });
     }
   }
+  // What they just finished opened a lesson or a week.
+  const opened = data.opened as { id: string; title: string }[] | undefined;
+  if (opened?.length) {
+    window.dispatchEvent(new CustomEvent("questhand:dealt", { detail: opened.map((x) => x.id) }));
+    setTimeout(() => toast(`Opened ${opened.map((x) => x.title).join(" and ")}`, { icon: "split", action: { label: "Show", run: () => window.dispatchEvent(new CustomEvent("questhand:show-card", { detail: opened[0].id })) } }), 900);
+  }
   return data as T;
 }
 

@@ -373,6 +373,8 @@ export interface Lesson {
   n?: number;
   /** What sent students here was deleted: nobody gets it until an answer deals it again, or the teacher gives it to everyone. */
   off?: boolean;
+  /** The later lessons that open for a student once they've finished this one. */
+  next?: string[];
   /** Sent to students only: the lesson or week an answer opened for them, when this is (in) one. */
   opened?: { id: string; title: string };
   modules: Module[];
@@ -399,6 +401,8 @@ export interface Week {
   lessons: Lesson[];
   /** See Lesson.off. */
   off?: boolean;
+  /** The later weeks that open for a student once they've finished this one. */
+  next?: string[];
 }
 
 export interface Student {

@@ -21,7 +21,7 @@ import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
 import { RichText } from "@/components/RichText";
 import { WordMenu } from "./WordMenu";
 import { GroupingPicker, SignupGroups } from "./Groupings";
-import { bandLabel, bandsOf, canBranch, deals, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, unitsIn, wiresOf } from "@/lib/branching";
+import { bandLabel, bandsOf, canBranch, deals, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, flowsOf, unitsIn, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
 import { AudioPlayer } from "../cards/Media";
 import { MediaLift } from "../cards/MediaLift";
@@ -277,7 +277,7 @@ export function CardEditor({
   const unitCards = [...units.values()].map((u): Module => ({ id: u.id, type: "read", kind: "content", title: u.title, body: "", audience: { kind: "all" }, tools: [] }));
   const cardOf = (id: string) => everyCard.find((c) => c.id === id) ?? unitCards.find((c) => c.id === id);
   // The lesson or week this card is in, when only some students get it.
-  const gate = [...units.values()].find((u) => u.lessons.includes(lesson.id) && (u.off || roadWires.some((w) => w.to === u.id)));
+  const gate = [...units.values()].find((u) => u.lessons.includes(lesson.id) && (u.off || [...roadWires, ...flowsOf(course?.weeks ?? [])].some((w) => w.to === u.id)));
   const comesFrom = roadWires.filter((w) => w.to === m.id || (!!inGroup && w.to === inGroup)).map((w) => {
     const src = cardOf(w.from);
     const q = src?.questions?.find((x) => x.id === w.q);
