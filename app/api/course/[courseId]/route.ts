@@ -953,6 +953,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // A Page handed in as it was given says nothing (unless something is added to it).
       if (body.status === "done" && p.status !== "done" && mod && writesOwn(mod) && !p.work?.length && String(body.output ?? p.output ?? mod.start ?? "").trim() === (mod.start ?? "").trim()) return fail("Write something first");
       // When it was handed in (each time, revisions too), so work handed in after its due date shows as late.
+      // Changed after it was posted or handed in (what's sent as it was isn't a change).
+      if (typeof body.output === "string" && p.handedAt && (p.status === "done" || body.status === "done") && body.output.slice(0, 8000).trim() !== (p.output ?? "").trim()) p.editedAt = Date.now();
       if (body.status) { if (body.status === "done" && p.status !== "done") p.handedAt = Date.now(); p.status = body.status; if (body.status === "done") p.reopened = undefined; }
       if (typeof body.output === "string") p.output = body.output.slice(0, 8000);
       // A run of the code in their answer (in their browser): kept so AI feedback knows what the code did.
@@ -1039,6 +1041,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!a) return fail("That file or link can’t be added");
       const p = mine(body.studentId, body.moduleId);
       p.work = [...(p.work ?? []), a].slice(-12);
+      if (p.handedAt) p.editedAt = Date.now();
       if (p.status === "todo") p.status = "doing";
       p.updatedAt = Date.now();
       extra = { work: a };
@@ -1052,6 +1055,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
     case "removeWork": {
       const p = mine(body.studentId, body.moduleId);
       p.work = (p.work ?? []).filter((w) => w.id !== body.workId);
+      if (p.handedAt) p.editedAt = Date.now();
       break;
     }
     case "rate": {
@@ -1420,6 +1424,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const who = found.mod.writers === "group" ? [...new Set([body.studentId as string, ...writersHaving(course, key)])] : [body.studentId];
       for (const sid of who) {
         const p = mine(sid, body.moduleId);
+        if (p.handedAt && (p.output ?? "").trim() !== md.trim()) p.editedAt = Date.now();
         p.output = md;
         if (p.status !== "done") p.handedAt = Date.now();
         p.status = "done"; p.reopened = undefined;

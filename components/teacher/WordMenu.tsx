@@ -45,7 +45,7 @@ export function WordMenu({ value, options, onPick, label, ticks }: {
         {options.find(([v]) => v === value)?.[1]}<Icon name="chevron" size={10} className={`text-ink-3 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <span ref={fit} role="menu" aria-label={label} className="pop absolute left-0 top-full z-20 mt-1.5 block w-max min-w-40 max-w-[16rem] rounded-xl border border-line bg-white p-1 shadow-[0_12px_32px_-12px_rgba(20,20,18,0.3)]">
+        <span ref={fit} role="menu" aria-label={label} className="pop absolute left-0 top-full z-20 mt-1.5 block w-max min-w-40 max-w-[18rem] rounded-xl border border-line bg-white p-1 shadow-[0_12px_32px_-12px_rgba(20,20,18,0.3)]">
           {options.map(([v, word]) => (
             <button key={v} type="button" data-item role="menuitemradio" aria-checked={v === value} onClick={() => { onPick(v); setOpen(false); }} className={item}>
               <span className="min-w-0 flex-1">{word}</span><Icon name="check" size={12} className={v === value ? "" : "invisible"} />

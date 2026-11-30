@@ -1,5 +1,6 @@
 "use client";
 
+import { Stamp } from "../Stamp";
 import { MathText, hasMath, plainMath } from "../MathText";
 import { useEffect, useState } from "react";
 import { EarlierFeedback } from "../FeedbackHistory";
@@ -410,9 +411,9 @@ export function CardDetail(p: DetailProps) {
         {/* In a discussion, what you posted reads like everyone else's, until you change it. */}
         {posted && (
           <section className="mt-7 rounded-xl border border-ink/25 px-4 py-3" aria-label="Your post">
-            <div className="flex items-center gap-2"><span className="flex-1 text-[13.5px] font-medium">You</span>
+            <div className="flex items-center gap-2"><span className="flex-1 text-[13.5px] font-medium">You <Stamp at={p.progress?.handedAt} className="ml-1" /></span>
               <button onClick={() => setRewriting(true)} className="btn btn-quiet press h-8 px-2.5 text-[12.5px]"><Icon name="pencil" size={12} /> Edit</button></div>
-            <PageView output={output} work={p.progress?.work} rich={personal} />
+            <PageView output={output} work={p.progress?.work} rich={personal} edited={p.progress?.editedAt} />
             {m.peers === "comment" && <FeedThread courseId={p.courseId} m={m} to={p.studentId} name="your" notes={p.progress?.peerNotes ?? []} me={p.studentId} canStart={false} onChanged={p.onChanged} />}
             <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />
           </section>

@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { Stamp } from "../Stamp";
+import { stamp } from "@/lib/time";
 import { useEffect, useRef, useState } from "react";
 import { ChangedSince, EarlierFeedback } from "../FeedbackHistory";
 import { createPortal } from "react-dom";
@@ -726,8 +728,8 @@ function PagePanel({ courseId, module: m, state, aiReady, readOnly = false, has 
         <ul className="mt-4 space-y-3">
           {pages.map((x) => (
             <li key={x.id} className="rounded-xl border border-line px-4 py-3">
-              <div className="flex items-center gap-2"><Avatar name={x.name} size={24} /><span className="text-[13.5px] font-medium">{x.name}</span></div>
-              <PageView output={x.p.output} work={x.p.work} rich={rich} />
+              <div className="flex items-center gap-2"><Avatar name={x.name} size={24} /><span className="text-[13.5px] font-medium">{x.name}</span><Stamp at={x.p.handedAt} /></div>
+              <PageView output={x.p.output} work={x.p.work} rich={rich} edited={x.p.editedAt} />
               {mates && <FeedThread courseId={courseId} m={m} to={x.id} name={x.name} me="teacher" readOnly={readOnly} canStart={openPage(m)} onChanged={() => {}}
                 notes={(x.p.peerNotes ?? []).map((n) => ({ ...n, name: nameOf(n.by), stale: (m.writers !== "group" && !!n.on && n.on !== version(x.p.output ?? "")) || undefined }))} />}
             </li>
@@ -942,7 +944,7 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
         <div className="mt-2 rounded-xl border border-line bg-white px-3.5 py-2.5" data-sent>
           <div className="flex items-center gap-1 text-[12.5px]">
             <span className={`flex items-center gap-1.5 font-medium ${asked ? "text-warn" : note ? "text-ink-2" : "text-ok"}`}><Icon name={asked ? "reset" : note ? "message" : "check"} size={12} />{asked ? "Asked for a revision" : note ? "Note sent" : "Feedback given"}</span>
-            <span className="text-ink-3">· {new Date(review.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+            <span className="text-ink-3">· {stamp(review.at)}</span>
             <span className="flex-1" />
             <button onClick={edit} disabled={busy} className="btn btn-quiet press h-7 px-2 text-[12px]">Edit</button>
             <button onClick={remove} disabled={busy} className="btn btn-quiet press h-7 px-2 text-[12px] hover:!text-bad">Delete</button>
@@ -1067,5 +1069,5 @@ function LiveCopy({ startOpen, label, children }: { startOpen: boolean; label: s
 /** On a card with a due date: when it was handed in, and how late if it was. */
 function HandedIn({ at, due }: { at: number; due: number }) {
   const late = at > due ? Math.max(1, Math.ceil((at - due) / 86400000)) : 0;
-  return <span className={late ? "text-bad" : "text-ink-3"}> · handed in {new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}{late ? `, ${late} day${late === 1 ? "" : "s"} late` : ", on time"}</span>;
+  return <span className={late ? "text-bad" : "text-ink-3"}> · handed in {stamp(at)}{late ? `, ${late} day${late === 1 ? "" : "s"} late` : ", on time"}</span>;
 }

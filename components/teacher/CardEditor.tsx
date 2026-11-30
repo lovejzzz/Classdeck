@@ -343,7 +343,7 @@ export function CardEditor({
       peers: who === "none" ? undefined : m.peers ?? "comment",
       peersIn: who === "group" || who === "some" ? who : undefined,
       peersBy: who === "some" ? m.peersBy ?? [] : undefined,
-      ...(who === "none" ? { peersNow: undefined, peerReplies: undefined } : m.peers ? {} : { peersNow: true, peerReplies: 1 }),
+      ...(who === "none" ? { peersNow: undefined, peerReplies: undefined } : m.peers ? {} : { peersNow: true }),
       ...(who === "group" ? { grouping: m.grouping ?? someGroups } : {}),
     });
   };
@@ -980,9 +980,9 @@ export function CardEditor({
                             <p className="mt-3 border-t border-line pt-3 leading-[2]">
                               They see {peersWho === "some" ? "everyone’s" : "each other’s"} {writes === "group" ? "groups’ pages" : "pages"}{" "}
                               {m.peers === "see" ? "after they hand in" : <WordMenu label="When they see pages" value={m.peersNow ? "now" : "after"} options={[["now", "right away"], ["after", "after they hand in"]]} onPick={(v) => set({ peersNow: v === "now" || undefined })} />}
-                              {" "}and {m.peers === "see" ? "" : "each gives feedback to "}
+                              {" "}and{" "}
                               <WordMenu label="How much feedback" value={m.peers === "see" ? "see" : String(m.peerReplies ?? 0)}
-                                options={[...(m.peers === "see" ? [["see", "only look"] as [string, string]] : []), ["0", "anyone they like"], ["1", "1 classmate"], ["2", "2 classmates"], ["3", "3 classmates"], ...((m.peerReplies ?? 0) > 3 ? [[String(m.peerReplies), `${m.peerReplies} classmates`] as [string, string]] : [])]}
+                                options={[...(m.peers === "see" ? [["see", "only look"] as [string, string]] : []), ["0", "can give feedback"], ["1", "must give feedback to 1 classmate"], ["2", "must give feedback to 2 classmates"], ["3", "must give feedback to 3 classmates"], ...((m.peerReplies ?? 0) > 3 ? [[String(m.peerReplies), `must give feedback to ${m.peerReplies} classmates`] as [string, string]] : [])]}
                                 onPick={(v) => v !== "see" && set({ peers: "comment", peerReplies: Number(v) || undefined })}
                                 ticks={m.peers === "see" ? undefined : [{ label: "With three prompts: noticed, effect, try next", on: !!m.peerPrompts, onChange: (on) => set({ peerPrompts: on || undefined }) }]} />
                               {m.peerPrompts && m.peers === "comment" ? ", with three prompts" : ""}.

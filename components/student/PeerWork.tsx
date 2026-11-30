@@ -4,6 +4,7 @@ import { useState } from "react";
 import { op } from "@/lib/client";
 import { toast } from "@/lib/toast";
 import type { Attachment, Comment, Module, PeerNote, PeerWork as PeerWorkT } from "@/lib/types";
+import { Edited, Stamp } from "../Stamp";
 import { Avatar, Icon } from "../Icon";
 import { MediaView } from "../cards/Media";
 import { RichText } from "../RichText";
@@ -69,12 +70,13 @@ export function FeedThread({ courseId, m, to, name, notes, me, canStart, onChang
 }
 
 /** What a student made, as it's shown to others: their words, and anything they added. */
-export function PageView({ output, work, rich }: { output?: string; work?: Attachment[]; rich?: boolean }) {
+export function PageView({ output, work, rich, edited }: { output?: string; work?: Attachment[]; rich?: boolean; /** Changed since it was posted: when. */ edited?: number }) {
   return (
     <>
       {output?.trim() && (rich ? <RichText text={output} className="mt-2 text-[14px] leading-relaxed" /> : <WorkText text={output} className="mt-2 text-[14px] leading-relaxed" />)}
       {!!work?.length && <div className="mt-2 grid gap-2">{work.map((a) => <MediaView key={a.id} a={a} />)}</div>}
       {!output?.trim() && !work?.length && <p className="mt-2 text-[12.5px] text-ink-3">Nothing written.</p>}
+      <Edited at={edited} />
     </>
   );
 }
@@ -96,8 +98,8 @@ export function PeerWork({ courseId, studentId, m, peers, left, onChanged }: { c
       <ul className="mt-3 space-y-3">
         {peers.map((w) => (
           <li key={w.studentId} className="rounded-xl border border-line px-4 py-3">
-            <div className="flex items-center gap-2"><Avatar name={w.name} size={24} /><span className="text-[13.5px] font-medium">{w.name}</span></div>
-            <PageView output={w.output} work={w.work} rich={w.rich} />
+            <div className="flex items-center gap-2"><Avatar name={w.name} size={24} /><span className="text-[13.5px] font-medium">{w.name}</span><Stamp at={w.at} /></div>
+            <PageView output={w.output} work={w.work} rich={w.rich} edited={w.edited} />
             {comment && <FeedThread courseId={courseId} m={m} to={w.studentId} name={w.name} notes={w.notes} me={studentId} canStart onChanged={onChanged} />}
           </li>
         ))}

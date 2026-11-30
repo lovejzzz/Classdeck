@@ -551,6 +551,8 @@ export interface Progress {
   run?: { key: string; output: string; error?: string; at: number };
   /** When the work was last handed in (a revision too). */
   handedAt?: number;
+  /** What was handed in (or posted) was changed since: when. */
+  editedAt?: number;
   /** Classmates' comments on this work (cards whose classmates can comment), oldest first. To a student they come with
    *  names (`name`), and `mine` on their own. */
   peerNotes?: PeerNote[];
@@ -679,7 +681,7 @@ export interface PeerNote {
 }
 
 /** Sent to a student who has handed in a card whose classmates see each other's work: what each classmate handed in. */
-export interface PeerWork { studentId: string; name: string; /** Written as formatted text. */ rich?: boolean; output?: string; work?: Attachment[]; at?: number; notes: PeerNote[] }
+export interface PeerWork { studentId: string; name: string; /** Written as formatted text. */ rich?: boolean; output?: string; work?: Attachment[]; at?: number; /** Changed since it was posted: when. */ edited?: number; notes: PeerNote[] }
 
 export interface CourseState {
   course: Course;

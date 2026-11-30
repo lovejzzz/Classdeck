@@ -59,13 +59,20 @@ export function notesFor(course: Course, notes: PeerNote[] | undefined, text: st
   return (notes ?? []).map(({ on, ...n }) => ({ ...n, name: nameOf(course, n.by), mine: n.by === me, stale: !!on && on !== now ? true : undefined }));
 }
 
+/** When a page was last changed after it was handed in (or posted), if it was. A group's page: its live text has. */
+export function editedAt(course: Course, m: Module, sid: string, p?: Progress): number | undefined {
+  const key = sharedDoc(m) ? docKey(course, m, sid) : null, e = key ? entryOf(course.id, key) : undefined;
+  if (e && p?.output !== undefined && e.md.trim() !== p.output.trim()) return Math.max(p.handedAt ?? 0, e.history.at(-1)?.at ?? 0) || undefined;
+  return p?.editedAt;
+}
+
 /** Everything classmates made on a card that this student may see. */
 export function peerWorkFor(course: Course, m: Module, me: string): PeerWork[] {
   const all = db().progress[course.id] ?? {};
   return othersPages(course, m, me).map(({ sid, ids }) => {
     const p = all[sid][m.id], text = pageText(course, m, sid, p);
     const group = m.writers === "group" && ids.length > 1 ? groupFor(course, m, sid)?.name : undefined;
-    return { studentId: sid, name: group ?? nameOf(course, sid), rich: writesOwn(m) || sharedDoc(m) || undefined, output: text, work: p.work, at: p.handedAt, notes: m.peers === "comment" ? notesFor(course, p.peerNotes, text, me) : [] };
+    return { studentId: sid, name: group ?? nameOf(course, sid), rich: writesOwn(m) || sharedDoc(m) || undefined, output: text, work: p.work, at: p.handedAt, edited: editedAt(course, m, sid, p), notes: m.peers === "comment" ? notesFor(course, p.peerNotes, text, me) : [] };
   });
 }
 

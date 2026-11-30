@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.71",
+    date: "2026-11-29",
+    changes: ["Classmates’ feedback is allowed, not asked for: “they can give feedback”. To ask for it, pick “must give feedback to 1 classmate” (or 2, or 3) on Access.", "A post changed after it was posted says (edited), to classmates and to you.", "Posts, feedback and replies show their date and time."],
+  },
+  {
     version: "0.3.70",
     date: "2026-11-29",
     changes: ["An option left blank isn’t one: it isn’t on the Map or on students’ cards, and goes when the card is dealt.", "Every card on the Map is the same height, however many questions it has: the tab on its bottom edge shows the rest.", "Attempts allowed (was Tries), and clearer words on Access, where the text no longer moves when you pick the first student."],

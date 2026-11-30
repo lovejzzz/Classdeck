@@ -1,5 +1,6 @@
 "use client";
 
+import { stamp } from "@/lib/time";
 import { useState } from "react";
 import { op } from "@/lib/client";
 import { toast } from "@/lib/toast";
@@ -9,7 +10,7 @@ import { MediaView } from "./cards/Media";
 import { wordDiff } from "@/lib/diff";
 import type { Review } from "@/lib/types";
 
-const day = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const day = (at: number) => stamp(at);
 
 /**
  * Unchanged writing between changes, cut down to a few words on each side of a change (the rest is “…”), so a small

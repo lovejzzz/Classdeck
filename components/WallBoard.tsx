@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import { op } from "@/lib/client";
 import { wallOf } from "@/lib/profile";
 import { wallProgress } from "@/lib/grading";
-import { ago } from "@/lib/time";
 import { toast } from "@/lib/toast";
 import type { Attachment, Comment, Module, Post, Student } from "@/lib/types";
 import { AttachMenu } from "./AttachMenu";
 import { MediaView } from "./cards/Media";
+import { Stamp } from "./Stamp";
 import { Avatar, Icon } from "./Icon";
 import { RichText } from "./RichText";
 import { MentionPeople, RichBodyEditor } from "./teacher/RichBodyEditor";
@@ -170,7 +170,7 @@ export function Reply({ c, all, depth, ctx }: { c: Comment; all: Comment[]; dept
           <div className="flex items-center gap-2 text-[12px] text-ink-3">
             <span className="font-medium text-ink-2">{who}</span>
             {c.from === "teacher" && <span className="chip h-4 text-[10px]">Teacher</span>}
-            <span className="mono">{ago(c.at)}</span>
+            <Stamp at={c.at} />
             {c.stale && <span>· on an earlier version</span>}
             {c.helpful && <span className="chip h-5 gap-1 bg-ok/10 text-[10.5px] text-ok"><Icon name="check" size={10} />Helpful</span>}
           </div>
@@ -281,7 +281,7 @@ function PostCard({ post, me, teacher, readOnly = false, module: m, students, co
             {post.studentId && post.studentId !== "teacher" && !(post.anonymous && !teacher) && roleOf?.(post.studentId) && <span className="chip h-5 bg-[#eef0fb] text-[10.5px] text-[#4b56a8]">{roleOf(post.studentId)}</span>}
             {teacher && post.anonymous && <span className="chip h-5 text-[10.5px]">anonymous to class</span>}
             {teacher && post.groupId && groupName && <span className="chip h-5 bg-[#eef0fb] text-[10.5px] text-[#4b56a8]">{groupName(post.groupId)}</span>}
-            <span className="mono">{ago(post.createdAt)}</span>
+            <Stamp at={post.createdAt} />
             {sections.length > 1 && post.section && <span className="text-[#4b56a8]">#{post.section}</span>}
             <span className="flex-1" />
             {post.pinned && <span className="chip h-5 bg-[#fbf3dd] text-[10.5px] text-[#8f630b]">Pinned</span>}

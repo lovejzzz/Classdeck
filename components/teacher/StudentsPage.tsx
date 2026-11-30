@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { stamp } from "@/lib/time";
 import { previewOf } from "@/lib/code";
 import { useMemo, useRef, useState } from "react";
 import { exportGrades, gradeRows, type GradeRow } from "@/lib/gradebook";
@@ -242,7 +243,7 @@ function StudentCourse({ state, row: r, courseId, onOpen, onMessage, now, readOn
                   <li key={m.id} className="flex gap-3 text-[13px]">
                     <span className={`mt-0.5 flex-none ${rv.verdict === "revise" ? "text-warn" : "text-ok"}`}><Icon name={rv.verdict === "revise" ? "reset" : "check"} size={14} /></span>
                     <span className="min-w-0 flex-1">
-                      <span className="font-medium">{m.title}</span> <span className="text-ink-3">· {week.split(" · ")[0]} · {new Date(rv.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+                      <span className="font-medium">{m.title}</span> <span className="text-ink-3">· {week.split(" · ")[0]} · {stamp(rv.at)}</span>
                       {rv.text && <span className="block text-ink-2">{rv.text}</span>}
                       {rv.levels && <span className="mt-1 flex flex-wrap gap-1">{Object.entries(rv.levels).map(([k, v]) => <span key={k} className="chip h-5 bg-lane text-[11px]">{skills.find((s) => s.id === k)?.name} · {cell(v)}</span>)}</span>}
                     </span>

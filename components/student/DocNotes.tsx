@@ -1,12 +1,13 @@
 "use client";
 
+import { stamp } from "@/lib/time";
 import { useState } from "react";
 import { op } from "@/lib/client";
 import { toast } from "@/lib/toast";
 import type { DocNote } from "@/lib/types";
 import { Icon } from "../Icon";
 
-const when = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const when = stamp;
 
 /**
  * The teacher's comments on a student's writing (each on a passage, quoted), with the replies under each. Both sides

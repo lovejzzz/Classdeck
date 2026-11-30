@@ -161,6 +161,30 @@ ok("…and nothing given is lost when it's opened again", (await change("disc", 
   const f = JSON.stringify(await (await fetch(`${B}${C}/file`, { headers: { cookie: `cd_s=${T}` } })).json().catch(() => ({})));
   ok("handing in late still waits: after they hand in", (await change0("by", { peersIn: "some", peersBy: [Dan.id], peersNow: undefined })) && !(await see("Dan")).peers("by") && f.length > 0);
 }
+{ // Posts say when, and that they were changed; feedback is asked for only when the card says so.
+  const l = await lessonNow();
+  await api(T, C, { op: "saveLesson", lesson: { ...l, modules: [...l.modules, pg("free", { peers: "comment", peersNow: true }), pg("gfree", { writers: "group", grouping: lab.id, peers: "comment", peersNow: true })] } });
+  await hand("Ana", "free", "Hello"); await hand("Ben", "free", "Hi");
+  let a = await see("Ana");
+  ok("feedback allowed, not asked for: done once it's posted", a.p.free.status === "done" && a.p.free.peerLeft === undefined && a.peers("free").length === 1);
+  ok("…and they can give it", (await note("Ana", "free", "Ben", "Nice")).ok);
+  ok("a post says when it was posted, and isn't edited", Math.abs(a.peers("free")[0].at - Date.now()) < 60000 && a.peers("free")[0].edited === undefined && a.p.free.editedAt === undefined);
+  await act("Ben", { op: "setProgress", moduleId: "free", status: "done", output: "Hi" });
+  ok("saved as it was: not edited", !(await see("Ana")).peers("free")[0].edited);
+  await act("Ben", { op: "setProgress", moduleId: "free", output: "Hi there" });
+  a = await see("Ana");
+  ok("changed: edited, for classmates and the writer, and the date it was posted stays", a.peers("free")[0].edited > 0 && a.peers("free")[0].at <= a.peers("free")[0].edited && (await see("Ben")).p.free.editedAt > 0);
+  ok("…and the teacher", (await full()).progress[Ben.id].free.editedAt > 0);
+  ok("feedback has its time", (await see("Ben")).p.free.peerNotes[0].at > 0);
+  await act("Ana", { op: "addWork", moduleId: "free", attachment: { kind: "link", url: "https://example.com", name: "x" } });
+  ok("a file added later is a change too", (await see("Ben")).peers("free")[0].edited > 0);
+  await write("Ana", key("gfree", red), "One"); await act("Ana", { op: "handInShared", moduleId: "gfree" });
+  ok("a group's page handed in isn't edited", (await see("Chloe")).peers("gfree")[0].edited === undefined);
+  await write("Ben", key("gfree", red), "One, two");
+  ok("changed by anyone in the group: edited", (await see("Chloe")).peers("gfree")[0].edited > 0);
+  await act("Ben", { op: "handInShared", moduleId: "gfree" });
+  ok("handed in again: still edited", (await see("Chloe")).peers("gfree")[0].edited > 0);
+}
 { // Cards held back: only for teachers who can edit, and never in what anyone else gets.
   const l = await lessonNow(), put = [{ id: "h-1", cards: { "m-secret": { lesson: l.id, after: null, now: pg("m-secret", { title: "TOPSECRET" }) } } }];
   ok("a student can't hold cards", (await api(S.Ana.c, C, { op: "hold", put, drop: [] })).s >= 400 && (await api(S.Ana.c, C, { op: "hold", put, drop: [], studentId: Ana.id })).s >= 400);

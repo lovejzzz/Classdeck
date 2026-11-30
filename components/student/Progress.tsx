@@ -1,5 +1,6 @@
 "use client";
 
+import { stamp } from "@/lib/time";
 import { useEffect, useState } from "react";
 import { feedbackFor } from "@/lib/coach";
 import { op } from "@/lib/client";
@@ -154,7 +155,7 @@ export function FeedbackInbox({ state, studentId, readOnly = false, onChanged }:
           <li key={f.key} className={`card flex gap-3 p-3.5 transition-opacity ${isTried(f.key) ? "opacity-60" : ""}`}>
             <span className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-lg bg-lane text-ink-2"><Icon name={f.kind === "teacher" ? "user" : f.kind === "peer" ? "studio" : f.kind === "note" ? "audio" : "message"} size={13} /></span>
             <div className="min-w-0 flex-1 text-[13px] leading-relaxed">
-              <div className="text-[12px] text-ink-3"><span className="font-medium text-ink-2">{f.from}</span> · {f.where} · {new Date(f.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</div>
+              <div className="text-[12px] text-ink-3"><span className="font-medium text-ink-2">{f.from}</span> · {f.where} · {stamp(f.at)}</div>
               <p>{f.text}</p>
               {f.next && <p className="mt-0.5"><span className="font-medium">Try next:</span> {f.next}</p>}
             </div>

@@ -180,7 +180,7 @@ function pageFields(x: CardIn, kind: string) {
     ...(kind === "worksheet" && x.start === undefined ? { body: "" } : {}),
     ...(start?.trim() ? { start } : {}),
     ...(x.writers === "group" || x.writers === "class" ? { writers: x.writers } : {}),
-    ...(mates && x.writers !== "class" ? { peers: "comment", peersNow: when === "right_away" || undefined, peerReplies: Number.isInteger(x.replies) ? Math.max(0, Math.min(5, x.replies!)) || undefined : kind === "discussion" ? 2 : 1, ...(x.feedback_prompts ?? kind === "discussion" ? { peerPrompts: true } : {}) } : {}),
+    ...(mates && x.writers !== "class" ? { peers: "comment", peersNow: when === "right_away" || undefined, peerReplies: Number.isInteger(x.replies) ? Math.max(0, Math.min(5, x.replies!)) || undefined : undefined, ...(x.feedback_prompts ?? kind === "discussion" ? { peerPrompts: true } : {}) } : {}),
     ...(x.ai_feedback ? { aiFeedback: true } : {}),
   };
 }

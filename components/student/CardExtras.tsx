@@ -1,5 +1,6 @@
 "use client";
 
+import { stamp } from "@/lib/time";
 import { useEffect, useRef, useState } from "react";
 import { op } from "@/lib/client";
 import { fmtSec } from "@/lib/grading";
@@ -18,7 +19,7 @@ export function ReviewNote({ review, big, skills = [], levels = [], note }: { /*
         <Icon name={revise ? "reset" : note ? "message" : "check"} size={14} strokeWidth={2} />
         {revise ? "Your teacher asked for a revision" : note ? "A note from your teacher" : "Your teacher’s feedback"}
         <span className="flex-1" />
-        <span className="font-normal text-ink-3">{new Date(review.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+        <span className="font-normal text-ink-3">{stamp(review.at)}</span>
       </div>
       {review.text && <p className={`mt-1.5 whitespace-pre-wrap leading-relaxed text-ink ${big ? "text-[16px]" : "text-[14px]"}`}>{review.text}</p>}
       {review.attachments?.map((a) => <div key={a.id} className="mt-2"><MediaView a={a} /></div>)}
@@ -362,7 +363,7 @@ export function UpdatesNote({ updates, skills = [], levels = [], big }: { update
         <div key={u.id} className={`rounded-xl border border-line bg-[#f7f9fb] px-4 py-3 ${big ? "text-[14.5px]" : "text-[13.5px]"}`}>
           <div className="flex items-start gap-2 text-[12px] text-ink-3">
             <Icon name="message" size={12} className="mt-0.5 flex-none" />
-            <span className="min-w-0 flex-1"><span className="font-medium text-ink-2">{u.source}</span> <span className="whitespace-nowrap">· {new Date(u.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span></span>
+            <span className="min-w-0 flex-1"><span className="font-medium text-ink-2">{u.source}</span> <span className="whitespace-nowrap">· {stamp(u.at)}</span></span>
             {u.score && <span className="flex-none whitespace-nowrap rounded-full bg-white px-2 py-[1px] font-mono text-[12px] text-ink ring-1 ring-line">{u.score.value}{u.score.max ? ` / ${u.score.max}` : ""}</span>}
           </div>
           {u.text && <p className="mt-1 whitespace-pre-wrap leading-relaxed">{u.text}</p>}

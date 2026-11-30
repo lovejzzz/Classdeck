@@ -13,7 +13,7 @@ import type { ClassEvent, Course, Feedback, Mark, Nudge, Plan, Post, ProgressMap
 
 type Seed = typeof data;
 const DAY = 86400000;
-const TIME_KEY = /^(at|createdAt|updatedAt|startedAt|handedAt|joinedAt|invitedAt|exp)$/;
+const TIME_KEY = /^(at|createdAt|updatedAt|startedAt|handedAt|editedAt|joinedAt|invitedAt|exp)$/;
 
 function shifted<T>(value: T): T {
   const ms = Date.now() - data.exportedAt;
