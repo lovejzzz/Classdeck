@@ -97,7 +97,11 @@ export function split(next: Lesson[], live: Lesson[], held: Held[], into: string
         h.cards[id] = { lesson: l, after: before, now: m };
         if (into && changed && h.id !== into) merge(h.id, into);
       }
-    } else if (differs && (into ?? keep[id])) unit(into ?? keep[id]).cards[id] = { lesson: l, after: before, now: m };
+    } else if (differs && (into ?? keep[id])) {
+      const u = unit(into ?? keep[id]);
+      if (!into) u.kept = true;
+      u.cards[id] = { lesson: l, after: before, now: m };
+    }
   }
   // Gone from the lessons they were in.
   for (const [id, was] of at) {

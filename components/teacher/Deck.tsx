@@ -54,6 +54,8 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   const [units, setUnitState] = useState<Held[]>(serverHeld);
   const unitsNow = useRef(units);
   // The unit a card's open window adds to (or one being added on the map): every change made meanwhile is held in it.
+  // The unit of a card just added, until it's held, dealt or gone.
+  const [adding, setAdding] = useState<string | null>(null);
   const undecidedNow = useRef<() => boolean>(() => false);
   const win = useRef<{ unit: string } | null>(null);
   // What the open window's unit held when it opened.
@@ -250,7 +252,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     return r.lessons.filter((l) => JSON.stringify(l) !== JSON.stringify(live.find((x) => x.id === l.id)));
   }
   /** A card is about to be added, or a window to open: what changes from here on is held. */
-  const takeHand = () => { if (!readOnly) win.current ??= { unit: uid("h-") }; };
+  const takeHand = () => { if (readOnly) return; win.current ??= { unit: uid("h-") }; setAdding(win.current.unit); };
   const windowUnit = () => (curModule ? unitOf(unitsNow.current, curModule.id) : undefined);
   /** Deal: what this card's unit holds goes to students. */
   function deal(u = windowUnit(), title = curModule?.title || "the card", stay = false) {
@@ -260,6 +262,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
       const ids = new Set([...full, ...live].filter((l) => l.modules.some((m) => u.cards[m.id]) || Object.values(u.cards).some((c) => c.lesson === l.id)).map((l) => l.id));
       const list = full.filter((l) => ids.has(l.id));
       dealt.current.add(u.id);
+      setAdding(null);
       win.current = null;
       setUnits(unitsNow.current.filter((h) => h.id !== u.id));
       // Undo takes a deal back in one step; steps made in this window are part of it.
@@ -293,6 +296,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   const isNew = () => !!curModule && !liveNow().some((l) => l.modules.some((m) => m.id === curModule.id));
   /** Hold: this card waits, for whenever it's opened again. */
   function keep() {
+    setAdding(null);
     const u = windowUnit();
     if (u && !u.kept) setUnits(unitsNow.current.map((h) => (h === u ? { ...h, kept: true } : h)));
     return u;
@@ -592,6 +596,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     next.splice(next.indexOf(m) + 1, 0, copy);
     win.current = { unit: uid("h-") };
     openedWith.current = null;
+    setAdding(win.current.unit);
     change({ ...l, modules: next });
     setEditing({ lessonId: l.id, moduleId: copy.id });
     toast("Duplicated. You’re now editing the copy.", { icon: "layers" });
@@ -827,10 +832,10 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
 
   // For the map: which cards are held, and whether students have an earlier version of them.
   const liveIds = new Set(course.weeks.flatMap((w) => w.lessons.flatMap((l) => (drafts[l.id] ?? l).modules.map((m) => m.id))));
-  // (The one whose window is open shows it once Hold is pressed.)
-  const openUnit = editorOpen && editing ? unitOf(units, editing.moduleId)?.id : undefined;
-  // A dealt card shows as edited only if a window was cut short (a crash): nothing else leaves changes undecided.
-  const heldLook = new Map(units.filter((h) => h.kept || h.id !== openUnit).flatMap((h) => Object.keys(h.cards).filter((id) => !liveIds.has(id) || !Object.keys(h.cards).some((x) => !liveIds.has(x))).map((id) => [id, liveIds.has(id)] as const)));
+  const openUnit = editing ? unitOf(units, editing.moduleId)?.id : undefined;
+  const heldLook = new Map(units.flatMap((h) => Object.keys(h.cards).filter((id) => !liveIds.has(id) || !Object.keys(h.cards).some((x) => !liveIds.has(x))).map((id) => [id, liveIds.has(id)] as const)));
+  // No label yet on a card being added, or whose window hasn't been left (a press on Hold, or leaving, decides it).
+  const undecidedCards = new Set(units.filter((h) => !h.kept && (h.id === adding || (editorOpen && h.id === openUnit))).flatMap((h) => Object.keys(h.cards)));
   const today = course.weeks.flatMap((w) => w.lessons).find((l) => l.id === course.currentLessonId);
   const dates = lessonDates({ weeks: course.weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => lessonOf(l.id)) })) });
   useShortcuts([
@@ -916,6 +921,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             focus={mapFocus ?? (course.currentLessonId ? { id: course.currentLessonId, at: 0 } : null)}
             onAdding={takeHand}
             held={heldLook}
+            undecided={undecidedCards}
             onChange={change}
             onChangeMany={changeMany}
             onEdit={(lid, id) => { if (!readOnly) edit(lid, id); }}
@@ -982,7 +988,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           onChange={change}
           onClose={() => void leave()}
           onDeal={() => deal()}
-          onKeep={keep}
+          onKeep={() => hold()}
           heldNow={!!unitOf(units, curModule.id)}
           fresh={!liveIds.has(curModule.id)}
           holding={!!unitOf(units, curModule.id)?.kept}

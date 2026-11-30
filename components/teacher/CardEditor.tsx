@@ -161,7 +161,7 @@ export function CardEditor({
   fresh: boolean;
   /** Hold was chosen for it. */
   holding: boolean;
-  /** Hold it, and go on in the window. */
+  /** Hold it: back to the map. */
   onKeep: () => unknown;
   onDelete: () => void;
 }) {
@@ -1174,7 +1174,6 @@ function QuestionsEditor({ questions, onChange, cards = [], onTree, onGo, single
   const set = (id: string, patch: Partial<Question>) => onChange(questions.map((q) => (q.id === id ? { ...q, ...patch } : q)));
   return (
     <div className="space-y-2.5">
-      <p className="text-[12px] text-ink-3">Tick the right answer (it starts as the first option). Each student sees the options in a different order.</p>
       {questions.map((q, qi) => {
         const short = q.kind === "short";
         const multi = q.kind === "multi";

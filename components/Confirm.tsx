@@ -62,7 +62,7 @@ export function ConfirmHost() {
   }, [q]);
   if (!q) return null;
   return createPortal(
-    <div data-confirm className="fixed inset-0 z-[80] flex items-start justify-center bg-ink/25 p-4 pt-[18vh]" onMouseDown={(e) => e.target === e.currentTarget && settle(false)}>
+    <div data-confirm className="fixed inset-0 z-[80] flex items-center justify-center bg-ink/25 p-4" onMouseDown={(e) => e.target === e.currentTarget && settle(false)}>
       <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" className="pop w-full max-w-sm rounded-2xl bg-white p-5 shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)]">
         <h2 id="confirm-title" className="text-[16px] font-medium leading-snug">{q.title}</h2>
         {q.body && <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">{q.body}</p>}

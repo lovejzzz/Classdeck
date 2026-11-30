@@ -290,9 +290,11 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
  * lesson or into a later one). Zoomed out, cards shrink to their titles; zoomed in, they show what to do. Drag from a
  * port onto a card to deal it, or into empty space for a new card. Click a card to edit it in the panel.
  */
-export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, onChange, onChangeMany, onEdit, onAddLesson, addLessonLabel, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany }: {
+export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undecided, onChange, onChangeMany, onEdit, onAddLesson, addLessonLabel, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany }: {
   /** Cards held back, and whether students have an earlier version of each. */
   held?: Map<string, boolean>;
+  /** Of those, the ones being made right now: no label yet. */
+  undecided?: Set<string>;
   /** A card is about to be added (its window opens next): changes from here on wait for Deal. */
   onAdding?: () => void;
   /** Delete several picked cards at once (it asks first, and offers Undo). */
@@ -630,11 +632,11 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     if (el && r && scroller.current) {
       const p = toCanvas(r.left + r.width / 2, r.top + r.height / 2), k = Math.min(1, Math.min(r.width, 170) / zoom / W);
       el.style.zIndex = "40";
-      const h = el.offsetHeight;
+      const h = el.offsetHeight, opacity = held?.get(landing) === false ? 0.5 : 1;
       el.animate([
-        { translate: `${p.x - n.x - W / 2}px ${p.y - n.y - h / 2}px`, scale: String(k), rotate: "-4deg", opacity: 1, transform: "none" },
-        { translate: `${(p.x - n.x - W / 2) * 0.3}px ${(p.y - n.y - h / 2) * 0.3 - 34}px`, scale: "1.04", rotate: "2deg", opacity: 1, transform: "none", offset: 0.6 },
-        { translate: "0 0", scale: "1", rotate: "0deg", opacity: 1, transform: "none" },
+        { translate: `${p.x - n.x - W / 2}px ${p.y - n.y - h / 2}px`, scale: String(k), rotate: "-4deg", opacity, transform: "none" },
+        { translate: `${(p.x - n.x - W / 2) * 0.3}px ${(p.y - n.y - h / 2) * 0.3 - 34}px`, scale: "1.04", rotate: "2deg", opacity, transform: "none", offset: 0.6 },
+        { translate: "0 0", scale: "1", rotate: "0deg", opacity, transform: "none" },
       ], { duration: 620, easing: "cubic-bezier(0.3, 0.7, 0.3, 1)" }).finished.then(() => { el.style.zIndex = ""; }, () => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1620,7 +1622,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       >
         {/* Room under the last row for the floating toolbar, so it never sits on the Lesson / week buttons. */}
         {/* While a card is open in the editor there's room past the ends, so even the last card can stand beside its window. */}
-        <div data-canvas="1" style={{ width: canvasW * zoom + (roomy?.right ?? 0), height: (height + 170) * zoom + (roomy?.below ?? 0) }} className="relative">
+        <div data-canvas="1" style={{ minWidth: "100%", width: canvasW * zoom + (roomy?.right ?? 0), height: (height + 170) * zoom + (roomy?.below ?? 0) }} className="relative">
           {/* + Card stays at the map's right edge however far the cards reach: it floats over its lesson's row. Out of the
               way while a card is open. */}
           {!readOnly && level !== "far" && regions.map((r) => (
@@ -1946,7 +1948,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 yet, is solid: it's in their hands. */}
             {held && !jiggle && [...nodes.values()].map((nd) => {
               const ids = [nd.m.id, ...(nd.members ?? []).map((c) => c.id)].filter((x) => held.has(x));
-              if (!ids.length || moving?.id === nd.m.id) return null;
+              if (!ids.length || ids.every((x) => undecided?.has(x)) || moving?.id === nd.m.id) return null;
               const p = at(nd.m.id), far = level === "far", hold = ids[0] === nd.m.id ? !held.get(nd.m.id) : false;
               return (
                 <span key={`hold-${nd.m.id}`} data-hold={nd.m.id}
