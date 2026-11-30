@@ -8,10 +8,10 @@ import { FAMILIES, faceMeta, kindOf, newCard as makeCard, unfinished, blankConte
 import { CardFrame, CardIcon, IconSheet } from "../cards/CardFrame";
 import { MathText, plainMath } from "../MathText";
 import { plainText } from "@/lib/markdown";
-import { isAsked, isVote } from "@/lib/grading";
+import { isAsked, filledOptions, isVote } from "@/lib/grading";
 import { groupsOf, studentsOf } from "@/lib/profile";
 import { heroOf } from "@/lib/cards";
-import type { Attachment, Lesson, Module, ProgressMap, TrashEntry } from "@/lib/types";
+import type { Attachment, Lesson, Module, ProgressMap, Question, TrashEntry } from "@/lib/types";
 import { videoEmbed } from "@/lib/media";
 import { MediaLift } from "../cards/MediaLift";
 import { PlayDot, Recording } from "../cards/PlayArt";
@@ -62,9 +62,8 @@ const otherRows = (q: { kind?: string; options: string[] }, m?: Module) => (q.ki
 const isRight = (q: { kind?: string; answer?: number; answerSet?: number[] }, i: number) => (q.kind === "multi" ? !!q.answerSet?.includes(i) : q.answer === i);
 /** A card with a score that can deal cards: one with several questions, or a card group with question cards in it (`cards`: its lesson's). */
 const isQuiz = (m: Module, cards?: Module[]) => scored(m) && (m.type !== "group" || !cards || scoreCount(m, cards) > 0);
-/** A card with many questions shows the first few; the rest fold away, except one whose answers deal cards. */
-const SHOWN = 3;
-const foldedQs = (m: Module, open: boolean) => { const qs = branchQs(m); return open || qs.length <= SHOWN + 1 ? [] : qs.slice(SHOWN).filter((q) => !deals(q)); };
+/** The options a question shows: a blank one isn't there yet (nor for students), unless it deals a card. */
+const shownOptions = (q: Question) => { const f = new Set(filledOptions(q)); return q.options.map((_, i) => i).filter((i) => f.has(i) || targetsOf(q, i).length > 0); };
 const wantsQuestion = (m: Module) => kindOf(m) === "choice" && !branchQs(m).length && !otherQs(m).length;
 /** Whether a card's node has anything under its head: answers, score ranges, its group's cards, or that invitation. */
 const hasBody = (m: Module) => branchQs(m).length > 0 || otherQs(m).length > 0 || isQuiz(m) || wantsQuestion(m);
@@ -75,7 +74,7 @@ const mediaStrip = (m: Module) => m.type !== "group" && !!m.attachments?.length 
 const letter = (i: number) => String.fromCharCode(65 + i);
 
 /** The rows on a card at a zoom level: its head, (zoomed in) a preview, then each question's answers and the score bands. */
-function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = [], cards: Module[] = members, open = false): { h: number; ports: Map<string, number>; clip?: number; more?: boolean } {
+function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = [], cards: Module[] = members, open = false): { h: number; ports: Map<string, number>; clip?: number; more?: boolean; pin?: boolean; trim?: number } {
   const ports = new Map<string, number>();
   if (level === "far") return { h: Math.max(CARD_H, m.type === "group" ? TOP_ART + FAR_H + members.length * 26 + PAD : 0), ports };
   const head = artH(m, level) + HEAD;
@@ -89,7 +88,7 @@ function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = 
   // A card group: a row per card, with that card's answers (their ports keyed by the card), then the group's score.
   const cardRows = (c: Module): void => {
     y += SEC;
-    for (const q of branchQs(c)) q.options.forEach((_, i) => { ports.set(`${c.id}|${q.id}:${i}`, y + ROW / 2); y += ROW; });
+    for (const q of branchQs(c)) shownOptions(q).forEach((i) => { ports.set(`${c.id}|${q.id}:${i}`, y + ROW / 2); y += ROW; });
     // A card in a group with score ranges of its own.
     if (c.bands?.length && isQuiz(c)) scoreRows(c, (i) => `${c.id}|${SCORE}:${i}`);
   };
@@ -119,21 +118,28 @@ function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = 
     for (const [k, v] of ports) ports.set(k, v >= memEnd ? v - (memEnd - cut) : Math.min(v, cut - 6));
     return { h: cut + scoreH + PAD, ports, clip, more: true };
   }
-  const hidden = foldedQs(m, open);
+  // Where a row ends: a card is cut between rows, not through one.
+  const ends: number[] = [];
   for (const q of branchQs(m)) {
-    if (hidden.includes(q)) continue;
     y += SEC;
-    q.options.forEach((_, i) => { ports.set(`${q.id}:${i}`, y + ROW / 2); y += ROW; });
+    shownOptions(q).forEach((i) => { ports.set(`${q.id}:${i}`, y + ROW / 2); y += ROW; ends.push(y); });
   }
-  if (hidden.length) y += ROW;
   for (const q of otherQs(m)) y += SEC + otherRows(q, m) * ROW;
+  const qEnd = y;
   if (isQuiz(m)) scoreRows(m, (i) => `${SCORE}:${i}`);
   // Only a Multiple choice or Poll card without its question yet gets a line inviting one; other kinds don't branch.
   if (wantsQuestion(m)) y += 34;
-  return { h: Math.max(CARD_H, y + PAD), ports, more: branchQs(m).length > SHOWN + 1 || undefined };
+  if (y + PAD <= CARD_H) return { h: CARD_H, ports };
+  if (open) return { h: y + PAD, ports, more: true };
+  // Every card is a card's height: what doesn't fit is cut (the tab on its bottom edge shows it all), the score kept at
+  // the bottom while there's room for it and a row above. Wires from rows cut off leave from where the cut is.
+  const scoreH = y - qEnd, pin = scoreH > 0 && CARD_H - PAD - head - scoreH >= SEC + ROW;
+  const clip = CARD_H - PAD - head - (pin ? scoreH : 0), bottom = head + clip, cut = Math.max(0, ...ends.filter((e) => e <= bottom)) || bottom;
+  for (const [k, v] of ports) ports.set(k, pin && v >= qEnd ? v - (qEnd - bottom) : Math.min(v, cut - 6));
+  return { h: CARD_H, ports, clip, more: true, pin, trim: bottom - cut };
 }
 
-interface Node { m: Module; lessonId: string; li: number; x: number; y: number; h: number; ports: Map<string, number>; parent?: string; members?: Module[]; clip?: number; more?: boolean }
+interface Node { m: Module; lessonId: string; li: number; x: number; y: number; h: number; ports: Map<string, number>; parent?: string; members?: Module[]; clip?: number; more?: boolean; pin?: boolean; trim?: number }
 interface Region { lesson: Lesson; li: number; x: number; y: number; w: number; h: number }
 
 /**
@@ -208,11 +214,11 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
     const top = y0 + TOP;
     const rowTop = (d: number) => top + rowH.slice(0, d).reduce((n, h) => n + h, 0) + d * VGAP;
     const place = (id: string, left: number) => {
-      const { h, ports, clip, more } = size(id);
+      const { h, ports, clip, more, pin, trim } = size(id);
       const s = span.get(id)!;
       const k = kids.get(id) ?? [];
       const below = k.reduce((n, c) => n + span.get(c)!, 0) + Math.max(0, k.length - 1) * HGAP;
-      nodes.set(id, { m: byId.get(id)!, lessonId: lesson.id, li, x: left + (s - W) / 2, y: rowTop(depthOf.get(id)!) + (fanned(id) ? FAN : 0), h, ports, clip, more, parent: parent.get(id), members: byId.get(id)!.type === "group" ? membersOf(id) : undefined });
+      nodes.set(id, { m: byId.get(id)!, lessonId: lesson.id, li, x: left + (s - W) / 2, y: rowTop(depthOf.get(id)!) + (fanned(id) ? FAN : 0), h, ports, clip, more, pin, trim, parent: parent.get(id), members: byId.get(id)!.type === "group" ? membersOf(id) : undefined });
       let x = left + (s - below) / 2;
       for (const c of k) { place(c, x); x += span.get(c)! + HGAP; }
     };
@@ -1080,7 +1086,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                             <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-ink">{c.title || "Untitled card"}</span>
                             <span className={`text-[10.5px] ${unfinished(c) ? "text-[#a0561f]" : "text-ink-3"}`}>{unfinished(c) ? (blankContent(c) ? "Empty card" : "No question yet") : faceMeta(c).name}</span>
                           </button>
-                          {branchQs(c).map((q) => q.options.map((o, oi) => {
+                          {branchQs(c).map((q) => shownOptions(q).map((oi) => {
+                            const o = q.options[oi];
                             const to = targetsOf(q, oi).length > 0;
                             return (
                               <div key={`${q.id}-${oi}`} className="relative flex items-center gap-2 pl-9 pr-3.5" style={{ height: ROW }}>
@@ -1738,8 +1745,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const { m } = nd;
               const p = at(m.id);
               const suit = suitOfCard(m);
-              const folds = foldedQs(m, opened.has(m.id));
-              const qs = branchQs(m).filter((q) => !folds.includes(q));
+              const qs = branchQs(m);
+              const scoreHere = (pinned: boolean) => scoring && (m.type === "group" || nd.clip === undefined || !!nd.pin) === pinned && scoreRows(m, nQ);
               const inbound = wires.filter((w) => w.to === m.id);
               const fromLesson = inbound.length ? lessons.find((l) => l.modules.some((x) => x.id === inbound[0].from)) : undefined;
               const fromElsewhere = !!fromLesson && fromLesson.id !== nd.lessonId;
@@ -1831,7 +1838,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   {level !== "far" && (hasBody(m) || nd.members) && (
                     <div className="flex-none pb-[28px]">
                       {nd.members && (
-                      <div className={nd.clip !== undefined ? "relative overflow-hidden" : undefined} style={nd.clip !== undefined ? { maxHeight: nd.clip } : undefined}>
+                      <div className="relative" style={nd.clip !== undefined ? { height: nd.clip, clipPath: "inset(0 -16px)" } : undefined}>
                       {nd.members.map((c) => c.type === "group" ? (
                         // A group inside this one: its name, its cards, and its own score.
                         <div key={c.id} className="bg-[#f6f6f9] shadow-[inset_3px_0_0_#c9cdee]">
@@ -1847,12 +1854,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       {nd.clip !== undefined && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white to-white/0" />}
                       </div>
                       )}
+                      <div className="relative" style={!nd.members && nd.clip !== undefined ? { height: nd.clip, clipPath: `inset(0 -16px ${nd.trim ?? 0}px)` } : undefined}>
                       {qs.map((q) => (
                         <div key={q.id}>
                           {typing?.id === m.id && typing.field === `q:${q.id}`
                             ? <div className="flex items-center px-3" style={{ height: SEC }}>{typeBox("h-6 text-[11.5px]")}</div>
                             : <div data-rename onDoubleClick={startTyping(m.id, `q:${q.id}`, q.text)} className="truncate px-[18px] text-[11.5px] leading-[28px] text-ink-3" style={{ height: SEC }} title={readOnly ? undefined : "Double-click to edit"}><MathText text={q.text.trim() || m.title || "Question"} /></div>}
-                          {q.options.map((o, oi) => {
+                          {shownOptions(q).map((oi) => {
+                            const o = q.options[oi];
                             const to = targetsOf(q, oi).length > 0;
                             return (
                               <div key={oi} className="relative flex items-center gap-2 px-[18px]" style={{ height: ROW }}>
@@ -1867,10 +1876,6 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                           })}
                         </div>
                       ))}
-                      {folds.length > 0 && (
-                        <button onClick={(e) => { e.stopPropagation(); setOpened((o) => new Set([...o, m.id])); }} onPointerDown={(e) => e.stopPropagation()}
-                          className="block w-full px-[18px] text-left text-[12px] text-[#4b56a8] hover:underline" style={{ height: ROW }}>+ {folds.length} question{folds.length === 1 ? "" : "s"}</button>
-                      )}
                       {otherQs(m).map((q) => (
                         <div key={q.id}>
                           <div className="truncate px-[18px] text-[11.5px] leading-[28px] text-ink-3" style={{ height: SEC }}><MathText text={q.text.trim() || m.title || "Question"} /></div>
@@ -1897,7 +1902,10 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                           )}
                         </div>
                       ))}
-                      {scoring && scoreRows(m, nQ)}
+                      {scoreHere(false)}
+                      {!nd.members && nd.clip !== undefined && <span aria-hidden="true" style={{ bottom: nd.trim ?? 0 }} className="pointer-events-none absolute inset-x-0 h-5 bg-gradient-to-t from-white to-white/0" />}
+                      </div>
+                      {scoreHere(true)}
                       {wantsQuestion(m) && (
                         <div className="truncate px-[18px] text-[11.5px] leading-[34px] text-ink-3">
                           {readOnly ? "No question yet" : <button onClick={() => onEdit(nd.lessonId, m.id)} className="hover:text-ink">Add its question</button>}
@@ -1922,9 +1930,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   })()}
                   {nd.more && (() => {
                     // A paper tab in the middle of the bottom edge: show all the group's cards, or cut it back to a card's height.
-                    const shut = m.type === "group" ? nd.clip !== undefined : folds.length > 0;
-                    if (m.type !== "group" && !shut && !opened.has(m.id)) return null;
-                    const say = m.type === "group" ? (shut ? "Expand group" : "Collapse group") : shut ? "Show every question" : "Show fewer questions";
+                    const shut = nd.clip !== undefined;
+                    const say = m.type === "group" ? (shut ? "Expand group" : "Collapse group") : shut ? "Show the whole card" : "Fold the card";
                     return (
                       <button onClick={(e) => { e.stopPropagation(); setTip(null); setOpened((o) => { const k = new Set(o); if (k.has(m.id)) k.delete(m.id); else k.add(m.id); return k; }); }}
                         onPointerDown={(e) => e.stopPropagation()} aria-expanded={!shut} aria-label={say} {...tipOn(say, "below")}

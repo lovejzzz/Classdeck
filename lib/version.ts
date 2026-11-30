@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.70",
+    date: "2026-11-29",
+    changes: ["An option left blank isn’t one: it isn’t on the Map or on students’ cards, and goes when the card is dealt.", "Every card on the Map is the same height, however many questions it has: the tab on its bottom edge shows the rest.", "Attempts allowed (was Tries), and clearer words on Access, where the text no longer moves when you pick the first student."],
+  },
+  {
     version: "0.3.69",
     date: "2026-11-29",
     changes: ["Several questions on one card: + Question adds one below. Each question has one right answer, several, or is a vote, and each answer can still deal its own card.", "A card with two or more right answers has a score: it can deal cards by score, and students can have more than one try. Votes don’t count.", "On the Map, a card with many questions shows the first three and the ones that deal cards; + questions opens the rest.", "Card groups stay: any cards can be grouped. Groups made before are as they were."],

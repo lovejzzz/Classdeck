@@ -12,6 +12,7 @@ import type { ConnectorInfo } from "@/lib/connectors/types";
 import { uid } from "@/lib/profile";
 import { toast } from "@/lib/toast";
 import { ask, choose } from "../Confirm";
+import { withoutBlanks } from "@/lib/grading";
 import { overlay, split, unitOf, without, type Held } from "@/lib/held";
 import type { Course, CourseState, Lesson, Module, ProgressMap, TrashEntry } from "@/lib/types";
 import { Icon } from "../Icon";
@@ -260,7 +261,8 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
       const word = isNew() ? "Dealt" : "Updated";
       const live = liveNow(), full = overlay(live, unitsNow.current);
       const ids = new Set([...full, ...live].filter((l) => l.modules.some((m) => u.cards[m.id]) || Object.values(u.cards).some((c) => c.lesson === l.id)).map((l) => l.id));
-      const list = full.filter((l) => ids.has(l.id));
+      // Options left blank go now (while they're being written, they stay in the window).
+      const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.map((m) => (u.cards[m.id] ? withoutBlanks(m) : m)) }));
       dealt.current.add(u.id);
       setAdding(null);
       win.current = null;

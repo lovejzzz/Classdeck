@@ -53,9 +53,33 @@ export const isVote = (m: Pick<Module, "poll">, q: Pick<Question, "poll">) => !!
 /** The questions that count towards a score: the ones with a right answer. */
 export const gradedOf = (m: Pick<Module, "questions" | "poll">): Question[] => asked(m).filter((q) => !isVote(m, q));
 
+/** The options that are really there: one left blank isn't an option (unless they all are, on a card just started). */
+export const filledOptions = (q: Pick<Question, "options">): number[] => {
+  const all = q.options.map((_, i) => i), filled = all.filter((i) => q.options[i].trim());
+  return filled.length ? filled : all;
+};
+/** A card without the options left blank: what's right, and what each answer deals, move with their options. */
+export function withoutBlanks(m: Module): Module {
+  if (!m.questions?.some((q) => q.kind !== "short" && q.options.length > 2 && q.options.some((o) => !o.trim()))) return m;
+  return { ...m, questions: m.questions.map((q) => {
+    if (q.kind === "short") return q;
+    let keep = filledOptions(q);
+    // Two at least, so there's something to choose between.
+    if (keep.length < 2) keep = [...keep, ...q.options.map((_, i) => i).filter((i) => !keep.includes(i))].slice(0, 2).sort((a, b) => a - b);
+    if (keep.length === q.options.length) return q;
+    const at = (i: number) => keep.indexOf(i);
+    return {
+      ...q, options: keep.map((i) => q.options[i]),
+      ...(q.answer !== undefined ? { answer: Math.max(0, at(q.answer)) } : {}),
+      ...(q.answerSet ? { answerSet: q.answerSet.map(at).filter((i) => i >= 0) } : {}),
+      ...(q.next ? { next: keep.map((i) => q.next![i] ?? null) } : {}),
+    };
+  }) };
+}
+
 /** Display order of a question's options for one student. Indexes still refer to the original order. */
 export function optionOrder(q: Question, studentId: string, shuffle: boolean): number[] {
-  const idx = q.options.map((_, i) => i);
+  const idx = q.kind === "order" ? q.options.map((_, i) => i) : filledOptions(q);
   // "order" questions are always shown mixed up; that's the task.
   if (q.kind === "order") {
     // Sent to a student already mixed by the server, which alone knows the right order: show it as it came.

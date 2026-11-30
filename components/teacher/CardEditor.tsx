@@ -556,12 +556,12 @@ export function CardEditor({
               Students see these cards together. The group’s score counts its questions with a right answer (first answers); once they’re all answered, it can deal a card by score: set the ranges on the map. A group of fewer than two cards comes apart.
             </p>
             {scoreCount(m, lesson.modules) > 0 && (parentOf(lesson.modules).has(m.id) ? (
-              <p className="mt-2 text-[12px] text-ink-3">Tries are set on the group this one is in.</p>
+              <p className="mt-2 text-[12px] text-ink-3">Attempts are set on the group this one is in.</p>
             ) : (
               <div className="mt-3 text-[12.5px]">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-ink-2">Tries</span>
-                  <Seg value={String(triesFor(m))} options={[["1", "One"], ["2", "2"], ["3", "3"]]} onPick={(v) => set({ attempts: v === "1" ? undefined : Number(v) })} />
+                  <span className="text-ink-2">Attempts allowed</span>
+                  <Seg value={String(triesFor(m))} options={[["1", "1"], ["2", "2"], ["3", "3"]]} onPick={(v) => set({ attempts: v === "1" ? undefined : Number(v) })} />
                   {triesFor(m) > 1 && (
                     <>
                       <span className="ml-2 text-ink-2">Counts</span>
@@ -604,11 +604,11 @@ export function CardEditor({
               {kind === "choice" && <QuestionsEditor m={m} cards={allCards ?? lesson.modules} onTree={onTree} onGo={onGo} onChange={set} />}
               {/* A card with several right answers has a score: it can deal cards, and be tried again. */}
               {kind === "choice" && scored(m) && (inGroup ? (
-                <p className="mt-3 text-[12px] text-ink-3">Its tries are set on the group it’s in.</p>
+                <p className="mt-3 text-[12px] text-ink-3">Attempts are set on the group it’s in.</p>
               ) : (
                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-[12.5px]">
-                  <span className="text-ink-2">Tries</span>
-                  <Seg value={String(triesFor(m))} options={[["1", "One"], ["2", "2"], ["3", "3"]]} onPick={(v) => set({ attempts: v === "1" ? undefined : Number(v), ...(v === "1" ? { scoring: undefined } : {}) })} />
+                  <span className="text-ink-2">Attempts allowed</span>
+                  <Seg value={String(triesFor(m))} options={[["1", "1"], ["2", "2"], ["3", "3"]]} onPick={(v) => set({ attempts: v === "1" ? undefined : Number(v), ...(v === "1" ? { scoring: undefined } : {}) })} />
                   {triesFor(m) > 1 && <Seg value={m.scoring === "average" ? "average" : "best"} options={[["best", "Best counts"], ["average", "Average counts"]]} onPick={(v) => set({ scoring: v === "average" ? "average" : undefined })} />}
                 </div>
               ))}
@@ -797,7 +797,8 @@ export function CardEditor({
                 <div className={flowOpen && flowSettled ? "min-h-0" : "min-h-0 overflow-hidden"} onTransitionEnd={(e) => e.stopPropagation()}>
                   {flowShown && (
                     <div className="rounded-xl border border-line bg-[#fafaf9] px-3.5 py-3 text-[13px]" role="group" aria-label={flowShown === "next" ? "Next card" : flowShown === "from" ? "Comes from" : flowShown === "who" ? (page ? "Who writes" : "Who gets this card") : flowShown === "when" ? "When" : flowShown === "teachers" ? "Teachers" : "Classmates"}>
-                      <div className="mb-2 flex items-center gap-2">
+                      {/* As tall with its ✕ as without, so nothing under it moves when the ✕ comes. */}
+                      <div className="mb-2 flex min-h-6 items-center gap-2">
                         <span className="flex-1 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{flowShown === "next" ? "What’s next" : flowShown === "from" ? "Comes from" : flowShown === "who" ? (page ? "Who writes" : "Who gets this card") : flowShown === "when" ? (meeting ? "Required, and the meeting’s date" : "Required, and the due date") : flowShown === "teachers" ? "Teachers who give feedback" : "Classmates who give feedback"}</span>
                         {!(flowShown === "who" && (whoWarn || a.kind === "branch")) && <button onClick={() => toggleFlow(flowShown)} aria-label="Close" className="press flex h-6 w-6 items-center justify-center rounded-md text-ink-3 hover:bg-lane hover:text-ink"><Icon name="x" size={12} /></button>}
                       </div>
@@ -840,7 +841,7 @@ export function CardEditor({
                   ))}{dealtBy.length > 2 ? ` and ${dealtBy.length - 2} more` : ""}.</>
                 ) : page ? <span className="text-ink">Everyone</span> : null}
                 {a.kind === "all" && !dealtBy.length && !forAll(m, everyCard) && (
-                  <button onClick={() => set({ audience: { kind: "student", studentId: "", studentIds: [] } })} className="mt-1 block underline underline-offset-2 hover:text-ink">Only some students or groups…</button>
+                  <button onClick={() => set({ audience: { kind: "student", studentId: "", studentIds: [] } })} className="mt-1 block underline underline-offset-2 hover:text-ink">Choose only some students or groups…</button>
                 )}
               </span>
             </div>

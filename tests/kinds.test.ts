@@ -1,5 +1,5 @@
 // Card kinds and faces, checked without a server: npx tsx tests/kinds.test.ts
-import { mixedOrder, wallProgress } from "../lib/grading";
+import { filledOptions, mixedOrder, optionOrder, wallProgress, withoutBlanks } from "../lib/grading";
 import { ANSWER_FORMS, FAMILIES, addToGroup, asKind, faceMeta, faceOf, familyOf, isPoll, kindOf, newCard, reviewableCard, unfinished, withKind, waitsOn } from "../lib/kinds";
 import type { Attachment, Lesson, Module } from "../lib/types";
 import { studentsOf, visibleModules } from "../lib/profile";
@@ -59,6 +59,14 @@ check("a card swapped to Question and back keeps its words, and has no question 
 
 // "Add the next question": a card on its own becomes a card group with the new card; a grouped card's group grows.
 const solo = { modules: [card({ id: "x", kind: "content" }), card({ id: "q1", kind: "choice", type: "practice", title: "Chords" })] };
+{ // Options left blank
+  const b = (x: object) => withoutBlanks(card({ kind: "choice", type: "practice", questions: [{ id: "q", text: "?", options: ["A", "", "C", " "], answer: 2, next: ["a", null, "c", null], ...x }] as Module["questions"] })).questions![0];
+  check("blank options go; the right one and what each deals move with theirs", b({}).options.join() === "A,C" && b({}).answer === 1 && b({}).next!.join() === "a,c");
+  check("several right answers too", b({ kind: "multi", answer: undefined, answerSet: [0, 1, 2] }).answerSet!.join() === "0,1");
+  check("two stay, filled or not", b({ options: ["A", "", ""], answer: 0, next: undefined }).options.join() === "A,");
+  check("a card just started keeps its blanks", withoutBlanks(card({ questions: [{ id: "q", text: "", options: ["", ""], answer: 0 }] })).questions![0].options.length === 2);
+  check("students never see one", optionOrder({ id: "q", text: "?", options: ["A", "", "C"] }, "s", true).sort().join() === "0,2" && filledOptions({ options: ["", ""] }).length === 2);
+}
 { // Several questions on a card, each right or a vote
   const two = card({ kind: "choice", type: "practice", questions: [{ id: "a", text: "A", options: ["x", "y"], answer: 0 }, { id: "b", text: "B", options: ["x", "y"], poll: true }] });
   check("a card with several questions keeps them, and stays a Choices card", withKind(two) === two && faceMeta(two).name === "Quiz");
