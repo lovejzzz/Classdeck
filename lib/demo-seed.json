@@ -1,9 +1,9 @@
 {
- "exportedAt": 1795997758665,
+ "exportedAt": 1796008000511,
  "courses": {
   "id": "demo",
   "title": "Questhand 101",
-  "createdAt": 1795997749834,
+  "createdAt": 1796007988872,
   "joinCode": "CN9M22",
   "access": {
    "joinOpen": true,
@@ -70,7 +70,7 @@
    }
   ],
   "groups": [],
-  "currentLessonId": "l-coo3dyw",
+  "currentLessonId": "l-9a6n2xu",
   "enabledConnectors": [
    "wikipedia",
    "dictionary",
@@ -78,11 +78,11 @@
   ],
   "weeks": [
    {
-    "id": "w-dii2o71",
+    "id": "w-m9sp4s8",
     "title": "Week 1 · Cards",
     "lessons": [
      {
-      "id": "l-coo3dyw",
+      "id": "l-9a6n2xu",
       "title": "Welcome to Questhand",
       "goal": "Know what a card, a lesson and the Map are",
       "modules": [
@@ -197,7 +197,7 @@
       "date": "2026-11-21"
      },
      {
-      "id": "l-ojikvbu",
+      "id": "l-0oht2xt",
       "title": "Make a card",
       "goal": "Make a Content card and a Question card",
       "modules": [
@@ -225,7 +225,7 @@
         "tools": [],
         "attachments": [
          {
-          "id": "a-w9m2vks",
+          "id": "a-csxf9xg",
           "kind": "video",
           "url": "/samples/q101/make-card.mp4",
           "name": "Making a card"
@@ -319,7 +319,7 @@
           "id": "q-4",
           "text": "Students should vote, and no answer is right. Which card?",
           "options": [
-           "Choices, with Has a right answer: No",
+           "Choices, with Vote",
            "A Page",
            "A Content card"
           ],
@@ -370,7 +370,7 @@
         "id": "m-2fen2fw",
         "type": "read",
         "title": "Ahead of the class: card groups",
-        "body": "Full marks. The quiz you just took was a **card group**: several cards answered together, with one score.\n\nTo make one, drag a box around cards on the Map (start on an empty spot) and press **Make a card group**. Under the group, its score ranges can each deal a card, just like an answer. That's how this card reached you.",
+        "body": "Full marks. The quiz you just took was a **card group**: several cards answered together, with one score. Any cards can be in one: a video and its questions, or two quizzes.\n\nTo make one, drag a box around cards on the Map (start on an empty spot) and press **Make a card group**. Under the group, its score ranges can each deal a card, just like an answer. That’s how this card reached you.",
         "audience": {
          "kind": "all"
         },
@@ -398,7 +398,7 @@
       "date": "2026-11-23"
      },
      {
-      "id": "l-4ox1a46",
+      "id": "l-78ikdiw",
       "title": "Choices: students pick",
       "goal": "Pick the right kind of question",
       "modules": [
@@ -406,7 +406,7 @@
         "id": "m-e6q9aav",
         "type": "read",
         "title": "Three ways to ask",
-        "body": "A Choices card can ask in three ways. With **Has a right answer: Yes**, pick **One answer** or **Several**. With **No (a poll)**, it’s a vote.\n\nEach student sees the options in their own order, so the right one isn’t always first.\n\nWith **Several**, every answer a student picks deals its own card: pick two, get two.",
+        "body": "Each question on a Choices card can ask in three ways: **One answer**, **Several**, or **Vote** (no right answer).\n\nEach student sees the options in their own order, so the right one isn’t always first.\n\nWith **Several**, every answer a student picks deals its own card: pick two, get two.",
         "audience": {
          "kind": "all"
         },
@@ -491,8 +491,8 @@
        {
         "id": "m-4xzpupy",
         "type": "read",
-        "title": "Several questions, one card group",
-        "body": "Writing a quiz? On a Choices card, press **+ Add the next question**. Each question goes on its own card, and the cards become a card group: answered together, with one score.\n\nOne question per card keeps the tree simple: each answer can deal its own card.\n\nMath works everywhere: write it between dollar signs, like $\\frac{3}{4} + \\frac{1}{8}$.",
+        "title": "Several questions on a card",
+        "body": "Writing a quiz? Press **+ Question**: it goes on the same card. Each question can be its own kind, and each answer can still deal its own card.\n\nWith two or more right answers the card has a score. It can deal cards by score, and students can have more than one try.\n\nMath works everywhere: write it between dollar signs, like $\\frac{3}{4} + \\frac{1}{8}$.",
         "audience": {
          "kind": "all"
         },
@@ -506,7 +506,7 @@
       "date": "2026-11-25"
      },
      {
-      "id": "l-l6mqub9",
+      "id": "l-vzuzx1s",
       "title": "Pages: students make",
       "goal": "Make homework, a discussion and a live document from one kind of card",
       "modules": [
@@ -522,7 +522,7 @@
         "tools": [],
         "attachments": [
          {
-          "id": "a-qajkn6y",
+          "id": "a-i3icvfg",
           "kind": "video",
           "url": "/samples/q101/page.mp4",
           "name": "Making a Page"
@@ -739,11 +739,11 @@
     ]
    },
    {
-    "id": "w-92iaqgm",
+    "id": "w-m658hee",
     "title": "Week 2 · Card trees and your course",
     "lessons": [
      {
-      "id": "l-18fq7ub",
+      "id": "l-x9hxf7t",
       "title": "Card trees",
       "goal": "Deal a card from an answer and from a score",
       "modules": [
@@ -771,7 +771,7 @@
         "tools": [],
         "attachments": [
          {
-          "id": "a-zzwp0d1",
+          "id": "a-f1699al",
           "kind": "video",
           "url": "/samples/q101/branch.mp4",
           "name": "Drawing a branch"
@@ -853,14 +853,14 @@
         "id": "m-4b9dd01",
         "type": "read",
         "title": "Branch by score",
-        "body": "A card group can deal cards by score. Its score ranges sit under it on the Map, such as 0–59%, 60–99% and 100%. Drag a range's dot to the card it deals, just like an answer.\n\nScores count the student's best try, so a better retake deals the better card.\n\nEach range says which card it deals, so you can read the tree without opening anything.",
+        "body": "A card group can deal cards by score, and so can one card with several questions. The ranges sit under it on the Map, such as 0–59%, 60–99% and 100%. Drag a range’s dot to the card it deals, just like an answer.\n\nScores count the student’s best try, so a better retake deals the better card.",
         "audience": {
          "kind": "all"
         },
         "tools": [],
         "attachments": [
          {
-          "id": "a-49mrjdf",
+          "id": "a-slhyvsq",
           "kind": "video",
           "url": "/samples/q101/card-group.mp4",
           "name": "Branching by score"
@@ -925,7 +925,7 @@
       "date": "2026-11-29"
      },
      {
-      "id": "l-reu0wlt",
+      "id": "l-pxgwx8f",
       "title": "Your course on the Map",
       "goal": "Arrange, date and dress your course",
       "modules": [
@@ -979,7 +979,7 @@
         "tools": [],
         "attachments": [
          {
-          "id": "a-fjmjcuz",
+          "id": "a-ggsj09s",
           "kind": "video",
           "url": "/samples/q101/cover.mp4",
           "name": "Choosing a cover"
@@ -1033,11 +1033,11 @@
     ]
    },
    {
-    "id": "w-kupuh85",
+    "id": "w-sg19vts",
     "title": "Week 3 · Your class",
     "lessons": [
      {
-      "id": "l-v5nsbmk",
+      "id": "l-6mrf4qi",
       "title": "Bring students in",
       "goal": "Invite a class and try it as a student",
       "modules": [
@@ -1052,7 +1052,7 @@
         "tools": [],
         "attachments": [
          {
-          "id": "a-vb8jybc",
+          "id": "a-nx0tu39",
           "kind": "video",
           "url": "/samples/q101/invite.mp4",
           "name": "Inviting a class"
@@ -1085,7 +1085,7 @@
         "tools": [],
         "attachments": [
          {
-          "id": "a-2du76lh",
+          "id": "a-0i7aftk",
           "kind": "video",
           "url": "/samples/q101/student-view.mp4",
           "name": "Trying it as a student"
@@ -1124,7 +1124,7 @@
       "date": "2026-12-03"
      },
      {
-      "id": "l-ljmnmti",
+      "id": "l-ed8ky9o",
       "title": "Run your class",
       "goal": "See who needs you and give feedback",
       "modules": [
@@ -1152,7 +1152,7 @@
         "tools": [],
         "attachments": [
          {
-          "id": "a-e8mhhxy",
+          "id": "a-6jjjyri",
           "kind": "video",
           "url": "/samples/q101/feedback.mp4",
           "name": "Giving feedback"
@@ -1220,7 +1220,7 @@
       "date": "2026-12-05"
      },
      {
-      "id": "l-3pv48ia",
+      "id": "l-mt1tbyz",
       "title": "Elective: two short readings",
       "goal": "See how an elective works",
       "modules": [
@@ -1284,7 +1284,7 @@
       "elective": true
      },
      {
-      "id": "l-e8cx6wy",
+      "id": "l-eas8n4a",
       "title": "Wrap-up",
       "goal": "Check what you know, then build",
       "modules": [
@@ -1741,7 +1741,7 @@
     "output": "Omar here, maths in Year 5 and 6. Fractions every spring: my wrong answer will deal a card of pizza slices.",
     "peerNotes": [
      {
-      "id": "pn-0to48e7",
+      "id": "pn-f4pubra",
       "by": "s-lena",
       "text": "A card that deals pizza slices when they get it wrong? I'd take that class!",
       "at": 1795808791000,
@@ -1749,11 +1749,11 @@
       "helpful": true
      },
      {
-      "id": "pn-tp5bnm2",
+      "id": "pn-5f3273q",
       "by": "s-omar",
       "text": "It's going in. The slices get smaller every time.",
       "at": 1795811191000,
-      "replyTo": "pn-0to48e7",
+      "replyTo": "pn-f4pubra",
       "on": "16s5qvk"
      }
     ]
@@ -1899,32 +1899,32 @@
    },
    "m-e6i7b47": {
     "status": "done",
-    "updatedAt": 1795995588665,
-    "handedAt": 1795995588665
+    "updatedAt": 1796005830511,
+    "handedAt": 1796005830511
    },
    "m-om0fkk3": {
     "status": "done",
-    "updatedAt": 1795994979415,
-    "handedAt": 1795994979415
+    "updatedAt": 1796005221261,
+    "handedAt": 1796005221261
    },
    "m-tigz0eu": {
     "status": "done",
-    "updatedAt": 1795996170165,
-    "handedAt": 1795996170165
+    "updatedAt": 1796006412011,
+    "handedAt": 1796006412011
    },
    "m-owzvczp": {
     "status": "done",
-    "updatedAt": 1795995560915,
-    "handedAt": 1795995560915
+    "updatedAt": 1796005802761,
+    "handedAt": 1796005802761
    },
    "m-3cvye2y": {
     "status": "done",
-    "updatedAt": 1795994951665,
-    "handedAt": 1795994951665
+    "updatedAt": 1796005193511,
+    "handedAt": 1796005193511
    },
    "m-5e7mmwu": {
     "status": "done",
-    "updatedAt": 1795996142415,
+    "updatedAt": 1796006384261,
     "answers": {
      "q-11": 1
     },
@@ -1941,22 +1941,22 @@
    },
    "m-mibclyr": {
     "status": "done",
-    "updatedAt": 1795995533165,
-    "handedAt": 1795995533165
+    "updatedAt": 1796005775011,
+    "handedAt": 1796005775011
    },
    "m-19f3ot7": {
     "status": "done",
-    "updatedAt": 1795994923915,
-    "handedAt": 1795994923915
+    "updatedAt": 1796005165761,
+    "handedAt": 1796005165761
    },
    "m-hj7wdr0": {
     "status": "done",
-    "updatedAt": 1795996114665,
-    "handedAt": 1795996114665
+    "updatedAt": 1796006356511,
+    "handedAt": 1796006356511
    },
    "m-j75wi8k": {
     "status": "done",
-    "updatedAt": 1795995505415,
+    "updatedAt": 1796005747261,
     "answers": {
      "q-14": 1
     },
@@ -2191,7 +2191,7 @@
     "output": "Hi all, Maya. Data analyst turned part-time teacher: I run an evening course on spreadsheets for adults.",
     "peerNotes": [
      {
-      "id": "pn-hbbqtcm",
+      "id": "pn-kpn1g9y",
       "by": "s-omar",
       "text": "Spreadsheets would make a great branch: “it says #REF!” deals the rescue card.",
       "at": 1795812343000,
@@ -2552,14 +2552,14 @@
     "output": "Hola! I'm Lena, I teach Spanish to Year 9 in Hamburg. I want my listening lessons to branch: an easy clip for some, a fast one for others.",
     "peerNotes": [
      {
-      "id": "pn-56fooq0",
+      "id": "pn-55etbtt",
       "by": "s-maya",
       "text": "Listening that branches is exactly what my evening class needs. How long are your clips?",
       "at": 1795810355000,
       "on": "i7zy24"
      },
      {
-      "id": "pn-sy0etwa",
+      "id": "pn-r4yhpfj",
       "by": "teacher",
       "text": "Keep them under thirty seconds and they'll listen twice.",
       "at": 1795812755000,
@@ -2703,32 +2703,32 @@
    },
    "m-e6i7b47": {
     "status": "done",
-    "updatedAt": 1795996002415,
-    "handedAt": 1795996002415
+    "updatedAt": 1796006244261,
+    "handedAt": 1796006244261
    },
    "m-om0fkk3": {
     "status": "done",
-    "updatedAt": 1795995393165,
-    "handedAt": 1795995393165
+    "updatedAt": 1796005635011,
+    "handedAt": 1796005635011
    },
    "m-tigz0eu": {
     "status": "done",
-    "updatedAt": 1795994783915,
-    "handedAt": 1795994783915
+    "updatedAt": 1796005025761,
+    "handedAt": 1796005025761
    },
    "m-owzvczp": {
     "status": "done",
-    "updatedAt": 1795995974665,
-    "handedAt": 1795995974665
+    "updatedAt": 1796006216511,
+    "handedAt": 1796006216511
    },
    "m-3cvye2y": {
     "status": "done",
-    "updatedAt": 1795995365415,
-    "handedAt": 1795995365415
+    "updatedAt": 1796005607261,
+    "handedAt": 1796005607261
    },
    "m-5e7mmwu": {
     "status": "done",
-    "updatedAt": 1795996556165,
+    "updatedAt": 1796006798011,
     "answers": {
      "q-11": 1
     },
@@ -2745,22 +2745,22 @@
    },
    "m-mibclyr": {
     "status": "done",
-    "updatedAt": 1795995946915,
-    "handedAt": 1795995946915
+    "updatedAt": 1796006188761,
+    "handedAt": 1796006188761
    },
    "m-19f3ot7": {
     "status": "done",
-    "updatedAt": 1795995337665,
-    "handedAt": 1795995337665
+    "updatedAt": 1796005579511,
+    "handedAt": 1796005579511
    },
    "m-hj7wdr0": {
     "status": "done",
-    "updatedAt": 1795996528415,
-    "handedAt": 1795996528415
+    "updatedAt": 1796006770261,
+    "handedAt": 1796006770261
    },
    "m-j75wi8k": {
     "status": "done",
-    "updatedAt": 1795995919165,
+    "updatedAt": 1796006161011,
     "answers": {
      "q-14": 1
     },
@@ -2777,38 +2777,38 @@
    },
    "m-43p896z": {
     "status": "done",
-    "updatedAt": 1795995309915,
-    "handedAt": 1795995309915
+    "updatedAt": 1796005551761,
+    "handedAt": 1796005551761
    },
    "m-bfxddzc": {
     "status": "done",
-    "updatedAt": 1795996500665,
-    "handedAt": 1795996500665
+    "updatedAt": 1796006742511,
+    "handedAt": 1796006742511
    },
    "m-together": {
     "status": "done",
-    "updatedAt": 1795995891415,
-    "handedAt": 1795995891415
+    "updatedAt": 1796006133261,
+    "handedAt": 1796006133261
    },
    "m-q6bt9zi": {
     "status": "done",
-    "updatedAt": 1795995282165,
-    "handedAt": 1795995282165,
+    "updatedAt": 1796005524011,
+    "handedAt": 1796005524011,
     "output": "A café lesson: a 30-second voice note, one question, and a slower clip for anyone who missed the order."
    },
    "m-yedk9j6": {
     "status": "done",
-    "updatedAt": 1795996472915,
-    "handedAt": 1795996472915
+    "updatedAt": 1796006714761,
+    "handedAt": 1796006714761
    },
    "m-mp0ao67": {
     "status": "done",
-    "updatedAt": 1795995863665,
-    "handedAt": 1795995863665
+    "updatedAt": 1796006105511,
+    "handedAt": 1796006105511
    },
    "m-0hsuet3": {
     "status": "done",
-    "updatedAt": 1795995254415,
+    "updatedAt": 1796005496261,
     "answers": {
      "q-15": 1
     },
@@ -2825,7 +2825,7 @@
    },
    "m-nj20jq1": {
     "status": "done",
-    "updatedAt": 1795996445165,
+    "updatedAt": 1796006687011,
     "dealt": {
      "#score": 100
     },
@@ -2833,7 +2833,7 @@
    },
    "m-fcpage": {
     "status": "done",
-    "updatedAt": 1795995835915,
+    "updatedAt": 1796006077761,
     "answers": {
      "m-fcpage-q": 1
     },
@@ -2850,7 +2850,7 @@
    },
    "m-eqb814m": {
     "status": "done",
-    "updatedAt": 1795995226665,
+    "updatedAt": 1796005468511,
     "answers": {
      "q-17": 2
     },
@@ -2867,7 +2867,7 @@
    },
    "m-6f0zm77": {
     "status": "done",
-    "updatedAt": 1795996417415,
+    "updatedAt": 1796006659261,
     "answers": {
      "q-18": 0
     },
@@ -2884,7 +2884,7 @@
    },
    "m-n7089zm": {
     "status": "done",
-    "updatedAt": 1795995808165,
+    "updatedAt": 1796006050011,
     "answers": {
      "q-19": 2
     },
@@ -2901,17 +2901,17 @@
    },
    "m-rxmn65t": {
     "status": "done",
-    "updatedAt": 1795995198915,
-    "handedAt": 1795995198915
+    "updatedAt": 1796005440761,
+    "handedAt": 1796005440761
    },
    "m-vsr9sxx": {
     "status": "done",
-    "updatedAt": 1795996389665,
-    "handedAt": 1795996389665,
+    "updatedAt": 1796006631511,
+    "handedAt": 1796006631511,
     "output": "A listening lesson: a café voice note, one question, and a branch for students who miss the order.",
     "ai": {
      "state": "done",
-     "at": 1795996449665,
+     "at": 1796006691511,
      "model": "claude-sonnet-5-5",
      "text": "Works well: You've named both parts the card asks for: a listening lesson built around a café voice note, and a branch for students who miss the order. The café setting is a good pick because ordering food is a real situation with a clear right answer, so it's easy to tell when someone has missed something.\n\nTry next: Say what happens on the branch. For example, do students hear the voice note again more slowly, or see the order written out first? One short phrase would make your plan much easier to start building. You could also think about what the single question will be, since the branch depends on it. A question like \"What did the customer order?\" would make it obvious who goes down the branch.\n\nYour next step: Write out the question and the two paths in one line each: \"If the student answers correctly, they go to…\" and \"If they miss the order, they go to…\". Since you're just starting out, keeping it that small is a good place to begin.",
      "watched": false,
@@ -3454,7 +3454,7 @@
    "studentId": "s-omar",
    "moduleId": "m-m2g2zh9",
    "text": "Finished “A course is a deck of cards”",
-   "id": "yip17e8f",
+   "id": "nfrxz3ko",
    "at": 1795286689000
   },
   {
@@ -3462,7 +3462,7 @@
    "studentId": "s-omar",
    "moduleId": "m-21h70bo",
    "text": "Finished “Where are you starting from?”",
-   "id": "yu28f8ix",
+   "id": "5mcx2aa1",
    "at": 1795291563000
   },
   {
@@ -3470,7 +3470,7 @@
    "studentId": "s-omar",
    "moduleId": "m-8om0p6s",
    "text": "Finished “Coming from another tool?”",
-   "id": "dj64ksnf",
+   "id": "xud67hlk",
    "at": 1795296437000
   },
   {
@@ -3478,7 +3478,7 @@
    "studentId": "s-omar",
    "moduleId": "m-jtj0mn6",
    "text": "Finished “What your students see”",
-   "id": "dufm4ntf",
+   "id": "31dwnon0",
    "at": 1795286911000
   },
   {
@@ -3486,7 +3486,7 @@
    "studentId": "s-omar",
    "moduleId": "m-0cj6cr9",
    "text": "Finished “Quick check”",
-   "id": "de6foqfr",
+   "id": "mwym5xue",
    "at": 1795291785000
   },
   {
@@ -3494,7 +3494,7 @@
    "studentId": "s-omar",
    "moduleId": "m-cjg6wv1",
    "text": "Finished “Two kinds of card”",
-   "id": "4xtyet8m",
+   "id": "zvebqhj0",
    "at": 1795469459000
   },
   {
@@ -3502,7 +3502,7 @@
    "studentId": "s-omar",
    "moduleId": "m-wrpgx4f",
    "text": "Finished “Make a card”",
-   "id": "6c5qcd9u",
+   "id": "nrc4lsi8",
    "at": 1795459933000
   },
   {
@@ -3510,7 +3510,7 @@
    "studentId": "s-omar",
    "moduleId": "m-tabs",
    "text": "Finished “What’s in a card’s window”",
-   "id": "8yp85tut",
+   "id": "aa596fad",
    "at": 1795464807000
   },
   {
@@ -3518,7 +3518,7 @@
    "studentId": "s-omar",
    "moduleId": "m-xhz32yb",
    "text": "Finished “Card quiz 1”",
-   "id": "qy4ff3sm",
+   "id": "pr52uewk",
    "at": 1795469681000
   },
   {
@@ -3526,7 +3526,7 @@
    "studentId": "s-omar",
    "moduleId": "m-6uu5g7p",
    "text": "Finished “Card quiz 2”",
-   "id": "we6qvapq",
+   "id": "qmqnzauc",
    "at": 1795460155000
   },
   {
@@ -3534,7 +3534,7 @@
    "studentId": "s-omar",
    "moduleId": "m-lwyavnq",
    "text": "Finished “Card quiz 3”",
-   "id": "yd9y3rjj",
+   "id": "k9ya3lbc",
    "at": 1795465029000
   },
   {
@@ -3542,7 +3542,7 @@
    "studentId": "s-omar",
    "moduleId": "m-2fen2fw",
    "text": "Finished “Ahead of the class: card groups”",
-   "id": "9oowxs2i",
+   "id": "sjom845a",
    "at": 1795469903000
   },
   {
@@ -3550,7 +3550,7 @@
    "studentId": "s-omar",
    "moduleId": "m-1r438mo",
    "text": "Finished “Your turn: plan a card”",
-   "id": "fmh7kd24",
+   "id": "2k0wh07i",
    "at": 1795460377000
   },
   {
@@ -3558,7 +3558,7 @@
    "studentId": "s-omar",
    "moduleId": "m-e6q9aav",
    "text": "Finished “Three ways to ask”",
-   "id": "w2myujxp",
+   "id": "foq59ad2",
    "at": 1795638051000
   },
   {
@@ -3566,7 +3566,7 @@
    "studentId": "s-omar",
    "moduleId": "m-u7y8sea",
    "text": "Finished “Pick all that apply”",
-   "id": "s3z5wx3v",
+   "id": "wnd2ktfw",
    "at": 1795642925000
   },
   {
@@ -3574,15 +3574,15 @@
    "studentId": "s-omar",
    "moduleId": "m-lh0ndx7",
    "text": "Finished “How is it going?”",
-   "id": "znqsnhpb",
+   "id": "ndgo4o0c",
    "at": 1795633399000
   },
   {
    "kind": "done",
    "studentId": "s-omar",
    "moduleId": "m-4xzpupy",
-   "text": "Finished “Several questions, one card group”",
-   "id": "tnyzkadh",
+   "text": "Finished “Several questions on a card”",
+   "id": "pfh769qt",
    "at": 1795638273000
   },
   {
@@ -3590,7 +3590,7 @@
    "studentId": "s-omar",
    "moduleId": "m-page",
    "text": "Finished “A Page is what students make”",
-   "id": "hul17v5u",
+   "id": "xtogq3ip",
    "at": 1795815947000
   },
   {
@@ -3598,7 +3598,7 @@
    "studentId": "s-omar",
    "moduleId": "m-lnmh1zt",
    "text": "Finished “Try it: plan a lesson”",
-   "id": "ozjooseb",
+   "id": "ur1ooc0z",
    "at": 1795806421000
   },
   {
@@ -3606,7 +3606,7 @@
    "studentId": "s-omar",
    "moduleId": "m-two",
    "text": "Finished “Two questions make it anything”",
-   "id": "vh2l12u8",
+   "id": "dtoc68f3",
    "at": 1795811295000
   },
   {
@@ -3614,7 +3614,7 @@
    "studentId": "s-omar",
    "moduleId": "m-9zo401p",
    "text": "Finished “Introduce yourself”",
-   "id": "8i4dwlw0",
+   "id": "g0o53oo7",
    "at": 1795816169000
   },
   {
@@ -3622,7 +3622,7 @@
    "studentId": "s-omar",
    "moduleId": "m-0bi7gr8",
    "text": "Finished “Pick your study group”",
-   "id": "2hpfgs4t",
+   "id": "tobxnosy",
    "at": 1795806643000
   },
   {
@@ -3630,7 +3630,7 @@
    "studentId": "s-omar",
    "moduleId": "m-open",
    "text": "Finished “Change your mind later”",
-   "id": "6haujjq1",
+   "id": "dufqtd0w",
    "at": 1795811517000
   },
   {
@@ -3638,7 +3638,7 @@
    "studentId": "s-omar",
    "moduleId": "m-pq1",
    "text": "Finished “Which settings? 1”",
-   "id": "j3ncvec0",
+   "id": "j3bb9zw7",
    "at": 1795816391000
   },
   {
@@ -3646,7 +3646,7 @@
    "studentId": "s-omar",
    "moduleId": "m-pq2",
    "text": "Q1: chose “Together, with feedback from teachers”; answer is “In groups, with feedback from teachers”",
-   "id": "y3n7aump",
+   "id": "nlziy4hf",
    "at": 1795806865000
   },
   {
@@ -3654,7 +3654,7 @@
    "studentId": "s-omar",
    "moduleId": "m-pq2",
    "text": "Finished “Which settings? 2”",
-   "id": "wrl3bzs5",
+   "id": "7ihrrrj6",
    "at": 1795811739000
   },
   {
@@ -3662,7 +3662,7 @@
    "studentId": "s-omar",
    "moduleId": "m-pagehelp",
    "text": "Finished “One more look at the two questions”",
-   "id": "3vmov0qd",
+   "id": "ub7eenlq",
    "at": 1795816613000
   },
   {
@@ -3670,7 +3670,7 @@
    "studentId": "s-omar",
    "moduleId": "m-ykerz37",
    "text": "Finished “Why branch?”",
-   "id": "mzl10lgv",
+   "id": "2vyhtmvt",
    "at": 1795979887000
   },
   {
@@ -3678,7 +3678,7 @@
    "studentId": "s-omar",
    "moduleId": "m-90jjayn",
    "text": "Finished “Draw a branch”",
-   "id": "7240tq90",
+   "id": "zwmmiyw4",
    "at": 1795984761000
   },
   {
@@ -3686,7 +3686,7 @@
    "studentId": "s-omar",
    "moduleId": "m-cjs4yxf",
    "text": "Finished “Try a branch”",
-   "id": "tkzvv1md",
+   "id": "j7xeabpu",
    "at": 1795975235000
   },
   {
@@ -3694,7 +3694,7 @@
    "studentId": "s-omar",
    "moduleId": "m-xybdv47",
    "text": "Finished “Yes: a short extra example”",
-   "id": "96ow3t26",
+   "id": "ey5u9tkz",
    "at": 1795980109000
   },
   {
@@ -3702,7 +3702,7 @@
    "studentId": "s-omar",
    "moduleId": "m-4b9dd01",
    "text": "Finished “Branch by score”",
-   "id": "k639mf85",
+   "id": "9u4o4bvx",
    "at": 1795984983000
   },
   {
@@ -3710,7 +3710,7 @@
    "studentId": "s-omar",
    "moduleId": "m-81q44sf",
    "text": "Finished “Deal a card in a later lesson”",
-   "id": "t4g6g5zv",
+   "id": "jsopf2e8",
    "at": 1795975457000
   },
   {
@@ -3718,7 +3718,7 @@
    "studentId": "s-omar",
    "moduleId": "m-cp9185j",
    "text": "Finished “Who it’s for”",
-   "id": "kthe6ij2",
+   "id": "yhvoj0up",
    "at": 1795980331000
   },
   {
@@ -3726,7 +3726,7 @@
    "studentId": "s-omar",
    "moduleId": "m-3io6r4m",
    "text": "Finished “Sketch your own tree”",
-   "id": "se0obdpx",
+   "id": "rfz09n9u",
    "at": 1795985205000
   },
   {
@@ -3734,7 +3734,7 @@
    "studentId": "s-omar",
    "moduleId": "m-agv10hw",
    "text": "Finished “This card waited for you”",
-   "id": "jwbbbqpd",
+   "id": "2eh65qqo",
    "at": 1795975679000
   },
   {
@@ -3742,87 +3742,87 @@
    "studentId": "s-omar",
    "moduleId": "m-e6i7b47",
    "text": "Finished “Getting around the Map”",
-   "id": "ij9leug2",
-   "at": 1795995584915
+   "id": "3tbtaokd",
+   "at": 1796005826761
   },
   {
    "kind": "done",
    "studentId": "s-omar",
    "moduleId": "m-om0fkk3",
    "text": "Finished “Move, pick, undo”",
-   "id": "pu26jtcj",
-   "at": 1795994975665
+   "id": "rzz5j660",
+   "at": 1796005217511
   },
   {
    "kind": "done",
    "studentId": "s-omar",
    "moduleId": "m-tigz0eu",
    "text": "Finished “Weeks, lessons and dates”",
-   "id": "dctoq5il",
-   "at": 1795996166415
+   "id": "x9n49xdw",
+   "at": 1796006408261
   },
   {
    "kind": "done",
    "studentId": "s-omar",
    "moduleId": "m-owzvczp",
    "text": "Finished “A cover for your course”",
-   "id": "a06wfe2u",
-   "at": 1795995557165
+   "id": "flb6q7w6",
+   "at": 1796005799011
   },
   {
    "kind": "done",
    "studentId": "s-omar",
    "moduleId": "m-3cvye2y",
    "text": "Finished “Start another course”",
-   "id": "zpriwprj",
-   "at": 1795994947915
+   "id": "cwh1hks6",
+   "at": 1796005189761
   },
   {
    "kind": "done",
    "studentId": "s-omar",
    "moduleId": "m-5e7mmwu",
    "text": "Finished “Quick check”",
-   "id": "czzxykjy",
-   "at": 1795996138665
+   "id": "b7ttikp2",
+   "at": 1796006380511
   },
   {
    "kind": "done",
    "studentId": "s-omar",
    "moduleId": "m-mibclyr",
    "text": "Finished “Invite your class”",
-   "id": "wuzbozww",
-   "at": 1795995529415
+   "id": "a6llj1ms",
+   "at": 1796005771261
   },
   {
    "kind": "done",
    "studentId": "s-omar",
    "moduleId": "m-19f3ot7",
    "text": "Finished “Demo students”",
-   "id": "co9u4327",
-   "at": 1795994920165
+   "id": "ftwv79ck",
+   "at": 1796005162011
   },
   {
    "kind": "done",
    "studentId": "s-omar",
    "moduleId": "m-hj7wdr0",
    "text": "Finished “Try it as a student”",
-   "id": "hxhnbi83",
-   "at": 1795996110915
+   "id": "5u1hnb84",
+   "at": 1796006352761
   },
   {
    "kind": "done",
    "studentId": "s-omar",
    "moduleId": "m-j75wi8k",
    "text": "Finished “Quick check”",
-   "id": "yp8uam9e",
-   "at": 1795995501665
+   "id": "0khdm0ce",
+   "at": 1796005743511
   },
   {
    "kind": "done",
    "studentId": "s-maya",
    "moduleId": "m-m2g2zh9",
    "text": "Finished “A course is a deck of cards”",
-   "id": "4u30zsa4",
+   "id": "7gf5vr3j",
    "at": 1795294893000
   },
   {
@@ -3830,7 +3830,7 @@
    "studentId": "s-maya",
    "moduleId": "m-21h70bo",
    "text": "Finished “Where are you starting from?”",
-   "id": "sv451yr6",
+   "id": "1w96j1q0",
    "at": 1795285367000
   },
   {
@@ -3838,7 +3838,7 @@
    "studentId": "s-maya",
    "moduleId": "m-jtj0mn6",
    "text": "Finished “What your students see”",
-   "id": "lgruqxwr",
+   "id": "ef1fv2da",
    "at": 1795290241000
   },
   {
@@ -3846,7 +3846,7 @@
    "studentId": "s-maya",
    "moduleId": "m-0cj6cr9",
    "text": "Finished “Quick check”",
-   "id": "z6t1jel4",
+   "id": "cgpsavvz",
    "at": 1795295115000
   },
   {
@@ -3854,7 +3854,7 @@
    "studentId": "s-maya",
    "moduleId": "m-cjg6wv1",
    "text": "Finished “Two kinds of card”",
-   "id": "d4hwnqwx",
+   "id": "467ckn6a",
    "at": 1795458389000
   },
   {
@@ -3862,7 +3862,7 @@
    "studentId": "s-maya",
    "moduleId": "m-wrpgx4f",
    "text": "Finished “Make a card”",
-   "id": "oz2da05p",
+   "id": "my3r7oql",
    "at": 1795463263000
   },
   {
@@ -3870,7 +3870,7 @@
    "studentId": "s-maya",
    "moduleId": "m-tabs",
    "text": "Finished “What’s in a card’s window”",
-   "id": "5wxq7tao",
+   "id": "rnniq4iy",
    "at": 1795468137000
   },
   {
@@ -3878,7 +3878,7 @@
    "studentId": "s-maya",
    "moduleId": "m-xhz32yb",
    "text": "Finished “Card quiz 1”",
-   "id": "6i273ett",
+   "id": "pjhcqbcm",
    "at": 1795458611000
   },
   {
@@ -3886,7 +3886,7 @@
    "studentId": "s-maya",
    "moduleId": "m-6uu5g7p",
    "text": "Finished “Card quiz 2”",
-   "id": "fd82chem",
+   "id": "egw1w4m5",
    "at": 1795463485000
   },
   {
@@ -3894,7 +3894,7 @@
    "studentId": "s-maya",
    "moduleId": "m-lwyavnq",
    "text": "Finished “Card quiz 3”",
-   "id": "bggtay7e",
+   "id": "kj8nxsq4",
    "at": 1795468359000
   },
   {
@@ -3902,7 +3902,7 @@
    "studentId": "s-maya",
    "moduleId": "m-2fen2fw",
    "text": "Finished “Ahead of the class: card groups”",
-   "id": "syk75the",
+   "id": "gvesj0ww",
    "at": 1795458833000
   },
   {
@@ -3910,7 +3910,7 @@
    "studentId": "s-maya",
    "moduleId": "m-1r438mo",
    "text": "Finished “Your turn: plan a card”",
-   "id": "yfg5v9v1",
+   "id": "ehqx5i40",
    "at": 1795463707000
   },
   {
@@ -3918,7 +3918,7 @@
    "studentId": "s-maya",
    "moduleId": "m-e6q9aav",
    "text": "Finished “Three ways to ask”",
-   "id": "qticfj3h",
+   "id": "0e7xsw08",
    "at": 1795641381000
   },
   {
@@ -3926,7 +3926,7 @@
    "studentId": "s-maya",
    "moduleId": "m-u7y8sea",
    "text": "Finished “Pick all that apply”",
-   "id": "53heu4qz",
+   "id": "ns967bmv",
    "at": 1795631855000
   },
   {
@@ -3934,15 +3934,15 @@
    "studentId": "s-maya",
    "moduleId": "m-lh0ndx7",
    "text": "Finished “How is it going?”",
-   "id": "g5sj7hku",
+   "id": "zuhv839f",
    "at": 1795636729000
   },
   {
    "kind": "done",
    "studentId": "s-maya",
    "moduleId": "m-4xzpupy",
-   "text": "Finished “Several questions, one card group”",
-   "id": "6i65gvp7",
+   "text": "Finished “Several questions on a card”",
+   "id": "ucytq0w9",
    "at": 1795641603000
   },
   {
@@ -3950,7 +3950,7 @@
    "studentId": "s-maya",
    "moduleId": "m-page",
    "text": "Finished “A Page is what students make”",
-   "id": "smztg1k5",
+   "id": "e6x84czv",
    "at": 1795804877000
   },
   {
@@ -3958,7 +3958,7 @@
    "studentId": "s-maya",
    "moduleId": "m-lnmh1zt",
    "text": "Finished “Try it: plan a lesson”",
-   "id": "ezyp1dry",
+   "id": "oqth5ui6",
    "at": 1795809751000
   },
   {
@@ -3966,7 +3966,7 @@
    "studentId": "s-maya",
    "moduleId": "m-two",
    "text": "Finished “Two questions make it anything”",
-   "id": "xn9wpto6",
+   "id": "449gkwjy",
    "at": 1795814625000
   },
   {
@@ -3974,7 +3974,7 @@
    "studentId": "s-maya",
    "moduleId": "m-9zo401p",
    "text": "Finished “Introduce yourself”",
-   "id": "jof6c5zl",
+   "id": "sktmkvxf",
    "at": 1795805099000
   },
   {
@@ -3982,7 +3982,7 @@
    "studentId": "s-maya",
    "moduleId": "m-0bi7gr8",
    "text": "Finished “Pick your study group”",
-   "id": "uwi4bsrp",
+   "id": "wdl6qqq9",
    "at": 1795809973000
   },
   {
@@ -3990,7 +3990,7 @@
    "studentId": "s-maya",
    "moduleId": "m-open",
    "text": "Finished “Change your mind later”",
-   "id": "v6u8rxni",
+   "id": "t8dutda9",
    "at": 1795814847000
   },
   {
@@ -3998,7 +3998,7 @@
    "studentId": "s-maya",
    "moduleId": "m-pq1",
    "text": "Finished “Which settings? 1”",
-   "id": "hmiyeppx",
+   "id": "xcgmqvna",
    "at": 1795805321000
   },
   {
@@ -4006,7 +4006,7 @@
    "studentId": "s-maya",
    "moduleId": "m-pq2",
    "text": "Finished “Which settings? 2”",
-   "id": "88lh7wft",
+   "id": "70myathi",
    "at": 1795810195000
   },
   {
@@ -4014,7 +4014,7 @@
    "studentId": "s-maya",
    "moduleId": "m-ykerz37",
    "text": "Finished “Why branch?”",
-   "id": "ede2jijs",
+   "id": "sb0f7q9t",
    "at": 1795987869000
   },
   {
@@ -4022,7 +4022,7 @@
    "studentId": "s-maya",
    "moduleId": "m-90jjayn",
    "text": "Finished “Draw a branch”",
-   "id": "yrd4wq9x",
+   "id": "srvy8t0m",
    "at": 1795978343000
   },
   {
@@ -4030,7 +4030,7 @@
    "studentId": "s-maya",
    "moduleId": "m-cjs4yxf",
    "text": "Finished “Try a branch”",
-   "id": "hq6euhqv",
+   "id": "vihpxsqg",
    "at": 1795983217000
   },
   {
@@ -4038,7 +4038,7 @@
    "studentId": "s-maya",
    "moduleId": "m-xybdv47",
    "text": "Finished “Yes: a short extra example”",
-   "id": "s7sfxp3j",
+   "id": "pyqk94s7",
    "at": 1795988091000
   },
   {
@@ -4046,7 +4046,7 @@
    "studentId": "s-maya",
    "moduleId": "m-4b9dd01",
    "text": "Finished “Branch by score”",
-   "id": "i1vyzrcx",
+   "id": "iyno821b",
    "at": 1795978565000
   },
   {
@@ -4054,7 +4054,7 @@
    "studentId": "s-maya",
    "moduleId": "m-81q44sf",
    "text": "Finished “Deal a card in a later lesson”",
-   "id": "iefvr39h",
+   "id": "3z382ph6",
    "at": 1795983439000
   },
   {
@@ -4062,7 +4062,7 @@
    "studentId": "s-maya",
    "moduleId": "m-cp9185j",
    "text": "Finished “Who it’s for”",
-   "id": "0kbfhsr0",
+   "id": "3gpbdwnl",
    "at": 1795988313000
   },
   {
@@ -4070,7 +4070,7 @@
    "studentId": "s-maya",
    "moduleId": "m-3io6r4m",
    "text": "Finished “Sketch your own tree”",
-   "id": "dhnfb4n4",
+   "id": "n5odjh05",
    "at": 1795978787000
   },
   {
@@ -4078,7 +4078,7 @@
    "studentId": "s-maya",
    "moduleId": "m-agv10hw",
    "text": "Finished “This card waited for you”",
-   "id": "mmcplxdd",
+   "id": "eqgxdj0x",
    "at": 1795983661000
   },
   {
@@ -4086,7 +4086,7 @@
    "studentId": "s-lena",
    "moduleId": "m-m2g2zh9",
    "text": "Finished “A course is a deck of cards”",
-   "id": "mme3slny",
+   "id": "xdh3d1cm",
    "at": 1795297335000
   },
   {
@@ -4094,7 +4094,7 @@
    "studentId": "s-lena",
    "moduleId": "m-21h70bo",
    "text": "Finished “Where are you starting from?”",
-   "id": "o11t6po3",
+   "id": "1socghok",
    "at": 1795287809000
   },
   {
@@ -4102,7 +4102,7 @@
    "studentId": "s-lena",
    "moduleId": "m-yuwdl6f",
    "text": "Finished “New here? Two words are enough”",
-   "id": "iwj6nol9",
+   "id": "vp7nlyu6",
    "at": 1795292683000
   },
   {
@@ -4110,7 +4110,7 @@
    "studentId": "s-lena",
    "moduleId": "m-jtj0mn6",
    "text": "Finished “What your students see”",
-   "id": "uyqw9a4x",
+   "id": "b4g78tg6",
    "at": 1795297557000
   },
   {
@@ -4118,7 +4118,7 @@
    "studentId": "s-lena",
    "moduleId": "m-0cj6cr9",
    "text": "Finished “Quick check”",
-   "id": "6vxznoco",
+   "id": "nec9xi00",
    "at": 1795288031000
   },
   {
@@ -4126,7 +4126,7 @@
    "studentId": "s-lena",
    "moduleId": "m-cjg6wv1",
    "text": "Finished “Two kinds of card”",
-   "id": "634nv7ff",
+   "id": "6cjiuh0y",
    "at": 1795465705000
   },
   {
@@ -4134,7 +4134,7 @@
    "studentId": "s-lena",
    "moduleId": "m-wrpgx4f",
    "text": "Finished “Make a card”",
-   "id": "a247jwfx",
+   "id": "prp4xha1",
    "at": 1795470579000
   },
   {
@@ -4142,7 +4142,7 @@
    "studentId": "s-lena",
    "moduleId": "m-tabs",
    "text": "Finished “What’s in a card’s window”",
-   "id": "i8yim7gb",
+   "id": "qo1vee0l",
    "at": 1795461053000
   },
   {
@@ -4150,7 +4150,7 @@
    "studentId": "s-lena",
    "moduleId": "m-xhz32yb",
    "text": "Finished “Card quiz 1”",
-   "id": "gxcsns0i",
+   "id": "3nuqbo50",
    "at": 1795465927000
   },
   {
@@ -4158,7 +4158,7 @@
    "studentId": "s-lena",
    "moduleId": "m-6uu5g7p",
    "text": "Finished “Card quiz 2”",
-   "id": "8knqbyvt",
+   "id": "bpn5pwg9",
    "at": 1795470801000
   },
   {
@@ -4166,7 +4166,7 @@
    "studentId": "s-lena",
    "moduleId": "m-lwyavnq",
    "text": "Finished “Card quiz 3”",
-   "id": "ylrou7fo",
+   "id": "yw8e0mby",
    "at": 1795461275000
   },
   {
@@ -4174,7 +4174,7 @@
    "studentId": "s-lena",
    "moduleId": "m-2fen2fw",
    "text": "Finished “Ahead of the class: card groups”",
-   "id": "qdmchlfd",
+   "id": "eyzc38oo",
    "at": 1795466149000
   },
   {
@@ -4182,7 +4182,7 @@
    "studentId": "s-lena",
    "moduleId": "m-1r438mo",
    "text": "Finished “Your turn: plan a card”",
-   "id": "vn68u8h8",
+   "id": "nmxrs5g1",
    "at": 1795471023000
   },
   {
@@ -4190,7 +4190,7 @@
    "studentId": "s-lena",
    "moduleId": "m-e6q9aav",
    "text": "Finished “Three ways to ask”",
-   "id": "xb9tuutu",
+   "id": "wfl38220",
    "at": 1795634297000
   },
   {
@@ -4198,7 +4198,7 @@
    "studentId": "s-lena",
    "moduleId": "m-u7y8sea",
    "text": "Finished “Pick all that apply”",
-   "id": "7us52l61",
+   "id": "o4rnzbhi",
    "at": 1795639171000
   },
   {
@@ -4206,15 +4206,15 @@
    "studentId": "s-lena",
    "moduleId": "m-lh0ndx7",
    "text": "Finished “How is it going?”",
-   "id": "5unub279",
+   "id": "ksv5ll10",
    "at": 1795629645000
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-4xzpupy",
-   "text": "Finished “Several questions, one card group”",
-   "id": "zdw1377c",
+   "text": "Finished “Several questions on a card”",
+   "id": "wr5ce6uy",
    "at": 1795634519000
   },
   {
@@ -4222,7 +4222,7 @@
    "studentId": "s-lena",
    "moduleId": "m-page",
    "text": "Finished “A Page is what students make”",
-   "id": "73k1vv09",
+   "id": "6oi342a2",
    "at": 1795812193000
   },
   {
@@ -4230,7 +4230,7 @@
    "studentId": "s-lena",
    "moduleId": "m-lnmh1zt",
    "text": "Finished “Try it: plan a lesson”",
-   "id": "p8gpeue3",
+   "id": "ttmv92bx",
    "at": 1795802667000
   },
   {
@@ -4238,7 +4238,7 @@
    "studentId": "s-lena",
    "moduleId": "m-two",
    "text": "Finished “Two questions make it anything”",
-   "id": "9axuxult",
+   "id": "d7ahz6qk",
    "at": 1795807541000
   },
   {
@@ -4246,7 +4246,7 @@
    "studentId": "s-lena",
    "moduleId": "m-9zo401p",
    "text": "Finished “Introduce yourself”",
-   "id": "wiiopff1",
+   "id": "mas8yyuy",
    "at": 1795812415000
   },
   {
@@ -4254,7 +4254,7 @@
    "studentId": "s-lena",
    "moduleId": "m-0bi7gr8",
    "text": "Finished “Pick your study group”",
-   "id": "4ejrn9y9",
+   "id": "tmgast0w",
    "at": 1795802889000
   },
   {
@@ -4262,7 +4262,7 @@
    "studentId": "s-lena",
    "moduleId": "m-open",
    "text": "Finished “Change your mind later”",
-   "id": "h3i8y9s0",
+   "id": "aju6d2wr",
    "at": 1795807763000
   },
   {
@@ -4270,7 +4270,7 @@
    "studentId": "s-lena",
    "moduleId": "m-pq1",
    "text": "Finished “Which settings? 1”",
-   "id": "yo78sznf",
+   "id": "oqa43swp",
    "at": 1795812637000
   },
   {
@@ -4278,7 +4278,7 @@
    "studentId": "s-lena",
    "moduleId": "m-pq2",
    "text": "Finished “Which settings? 2”",
-   "id": "hu4umie9",
+   "id": "l8qphbfv",
    "at": 1795803111000
   },
   {
@@ -4286,7 +4286,7 @@
    "studentId": "s-lena",
    "moduleId": "m-ykerz37",
    "text": "Finished “Why branch?”",
-   "id": "0vp5u4jw",
+   "id": "zwkowdr5",
    "at": 1795980785000
   },
   {
@@ -4294,7 +4294,7 @@
    "studentId": "s-lena",
    "moduleId": "m-90jjayn",
    "text": "Finished “Draw a branch”",
-   "id": "zf3ey3yv",
+   "id": "4w1u6n5x",
    "at": 1795985659000
   },
   {
@@ -4302,7 +4302,7 @@
    "studentId": "s-lena",
    "moduleId": "m-cjs4yxf",
    "text": "Finished “Try a branch”",
-   "id": "52r94ggn",
+   "id": "69837mkc",
    "at": 1795976133000
   },
   {
@@ -4310,7 +4310,7 @@
    "studentId": "s-lena",
    "moduleId": "m-xybdv47",
    "text": "Finished “Yes: a short extra example”",
-   "id": "ye2qrzxu",
+   "id": "3ihjaba6",
    "at": 1795981007000
   },
   {
@@ -4318,7 +4318,7 @@
    "studentId": "s-lena",
    "moduleId": "m-4b9dd01",
    "text": "Finished “Branch by score”",
-   "id": "dr1jxpn7",
+   "id": "0o9eflhm",
    "at": 1795985881000
   },
   {
@@ -4326,7 +4326,7 @@
    "studentId": "s-lena",
    "moduleId": "m-81q44sf",
    "text": "Finished “Deal a card in a later lesson”",
-   "id": "eoa4m1kq",
+   "id": "51ddvevx",
    "at": 1795976355000
   },
   {
@@ -4334,7 +4334,7 @@
    "studentId": "s-lena",
    "moduleId": "m-cp9185j",
    "text": "Finished “Who it’s for”",
-   "id": "zrd37xfi",
+   "id": "bbcquosk",
    "at": 1795981229000
   },
   {
@@ -4342,7 +4342,7 @@
    "studentId": "s-lena",
    "moduleId": "m-3io6r4m",
    "text": "Finished “Sketch your own tree”",
-   "id": "ej7n5js0",
+   "id": "g4e7qc9w",
    "at": 1795986103000
   },
   {
@@ -4350,7 +4350,7 @@
    "studentId": "s-lena",
    "moduleId": "m-agv10hw",
    "text": "Finished “This card waited for you”",
-   "id": "v9bxkqcv",
+   "id": "c0i1bq1l",
    "at": 1795976577000
   },
   {
@@ -4358,191 +4358,191 @@
    "studentId": "s-lena",
    "moduleId": "m-e6i7b47",
    "text": "Finished “Getting around the Map”",
-   "id": "qzzg4ebj",
-   "at": 1795995472665
+   "id": "vv7lb6iv",
+   "at": 1796005714511
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-om0fkk3",
    "text": "Finished “Move, pick, undo”",
-   "id": "xfqxccoy",
-   "at": 1795994863415
+   "id": "klri972f",
+   "at": 1796005105261
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-tigz0eu",
    "text": "Finished “Weeks, lessons and dates”",
-   "id": "abr4mha8",
-   "at": 1795996054165
+   "id": "feoa1dml",
+   "at": 1796006296011
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-owzvczp",
    "text": "Finished “A cover for your course”",
-   "id": "fppd39o2",
-   "at": 1795995444915
+   "id": "spz5a4m2",
+   "at": 1796005686761
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-3cvye2y",
    "text": "Finished “Start another course”",
-   "id": "bcl6m1ef",
-   "at": 1795994835665
+   "id": "k6kzcrsb",
+   "at": 1796005077511
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-5e7mmwu",
    "text": "Finished “Quick check”",
-   "id": "uxzkr0v9",
-   "at": 1795996026415
+   "id": "x4xexiv1",
+   "at": 1796006268261
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-mibclyr",
    "text": "Finished “Invite your class”",
-   "id": "62bsnsl1",
-   "at": 1795995417165
+   "id": "jh2g096a",
+   "at": 1796005659011
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-19f3ot7",
    "text": "Finished “Demo students”",
-   "id": "dteyp4l6",
-   "at": 1795994807915
+   "id": "6a3ble4y",
+   "at": 1796005049761
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-hj7wdr0",
    "text": "Finished “Try it as a student”",
-   "id": "b4n1ghq1",
-   "at": 1795995998665
+   "id": "u9ale4c5",
+   "at": 1796006240511
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-j75wi8k",
    "text": "Finished “Quick check”",
-   "id": "quo8z7xy",
-   "at": 1795995389415
+   "id": "2dr6e4qv",
+   "at": 1796005631261
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-43p896z",
    "text": "Finished “Who needs you”",
-   "id": "yrybbjgw",
-   "at": 1795994780165
+   "id": "5wombnmh",
+   "at": 1796005022011
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-bfxddzc",
    "text": "Finished “Give feedback”",
-   "id": "m7ydanj8",
-   "at": 1795995970915
+   "id": "5g77znwo",
+   "at": 1796006212761
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-together",
    "text": "Finished “Everyone’s work, together”",
-   "id": "7q4x9tfk",
-   "at": 1795995361665
+   "id": "1nopu2op",
+   "at": 1796005603511
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-q6bt9zi",
    "text": "Finished “Peer review: your lesson plan”",
-   "id": "n29mmpta",
-   "at": 1795996552415
+   "id": "4lr189jm",
+   "at": 1796006794261
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-yedk9j6",
    "text": "Finished “AI feedback on handed-in work”",
-   "id": "cu1gub9i",
-   "at": 1795995943165
+   "id": "iv76wys9",
+   "at": 1796006185011
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-mp0ao67",
    "text": "Finished “Messages”",
-   "id": "gozi12iw",
-   "at": 1795995333915
+   "id": "937anffr",
+   "at": 1796005575761
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-0hsuet3",
    "text": "Finished “Dealt cards”",
-   "id": "dqnxf9t1",
-   "at": 1795996524665
+   "id": "l4bh7gip",
+   "at": 1796006766511
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-fcpage",
    "text": "Finished “A discussion”",
-   "id": "jda45soy",
-   "at": 1795995915415
+   "id": "dzrq545p",
+   "at": 1796006157261
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-eqb814m",
    "text": "Finished “Student View”",
-   "id": "93p6z8vt",
-   "at": 1795995306165
+   "id": "kj0pwe6z",
+   "at": 1796005548011
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-6f0zm77",
    "text": "Finished “Work handed in”",
-   "id": "qnoczi5c",
-   "at": 1795996496915
+   "id": "fk0581vc",
+   "at": 1796006738761
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-n7089zm",
    "text": "Finished “Good feedback”",
-   "id": "0p52ucmr",
-   "at": 1795995887665
+   "id": "l1gx9b2p",
+   "at": 1796006129511
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-rxmn65t",
    "text": "Finished “You're ready”",
-   "id": "andwzcyu",
-   "at": 1795995278415
+   "id": "n2ocxibe",
+   "at": 1796005520261
   },
   {
    "kind": "done",
    "studentId": "s-lena",
    "moduleId": "m-vsr9sxx",
    "text": "Finished “What will you build first?”",
-   "id": "rdf7il8z",
-   "at": 1795996469165
+   "id": "usfb42h5",
+   "at": 1796006711011
   },
   {
    "kind": "done",
    "studentId": "s-sam",
    "moduleId": "m-m2g2zh9",
    "text": "Finished “A course is a deck of cards”",
-   "id": "a78xzfm8",
+   "id": "t7d75n9v",
    "at": 1795287153000
   },
   {
@@ -4550,7 +4550,7 @@
    "studentId": "s-sam",
    "moduleId": "m-21h70bo",
    "text": "Finished “Where are you starting from?”",
-   "id": "c0btpirs",
+   "id": "jv7hyyjf",
    "at": 1795292027000
   },
   {
@@ -4558,7 +4558,7 @@
    "studentId": "s-sam",
    "moduleId": "m-jtj0mn6",
    "text": "Finished “What your students see”",
-   "id": "j5j6tard",
+   "id": "kb5km66b",
    "at": 1795296901000
   },
   {
@@ -4566,7 +4566,7 @@
    "studentId": "s-sam",
    "moduleId": "m-0cj6cr9",
    "text": "Finished “Quick check”",
-   "id": "q7o1oy1s",
+   "id": "2a1mjlah",
    "at": 1795287375000
   },
   {
@@ -4574,7 +4574,7 @@
    "studentId": "s-sam",
    "moduleId": "m-cjg6wv1",
    "text": "Finished “Two kinds of card”",
-   "id": "advmj0i9",
+   "id": "6oupwdm9",
    "at": 1795465049000
   },
   {
@@ -4582,7 +4582,7 @@
    "studentId": "s-sam",
    "moduleId": "m-wrpgx4f",
    "text": "Finished “Make a card”",
-   "id": "14vph4nt",
+   "id": "xlcl94us",
    "at": 1795469923000
   },
   {
@@ -4590,7 +4590,7 @@
    "studentId": "s-sam",
    "moduleId": "m-tabs",
    "text": "Finished “What’s in a card’s window”",
-   "id": "aorujaxt",
+   "id": "c0gufjcl",
    "at": 1795460397000
   },
   {
@@ -4598,7 +4598,7 @@
    "studentId": "s-sam",
    "moduleId": "m-xhz32yb",
    "text": "Finished “Card quiz 1”",
-   "id": "ova2nxbj",
+   "id": "y2uq8a12",
    "at": 1795465271000
   },
   {
@@ -4606,7 +4606,7 @@
    "studentId": "s-sam",
    "moduleId": "m-6uu5g7p",
    "text": "Finished “Card quiz 2”",
-   "id": "uz2p7tjn",
+   "id": "nrrv4a0j",
    "at": 1795470145000
   },
   {
@@ -4614,7 +4614,7 @@
    "studentId": "s-sam",
    "moduleId": "m-lwyavnq",
    "text": "Q1: chose “Choices”; answer is “A Page”",
-   "id": "afj3y6ru",
+   "id": "41hptorw",
    "at": 1795460619000
   },
   {
@@ -4622,7 +4622,7 @@
    "studentId": "s-sam",
    "moduleId": "m-lwyavnq",
    "text": "Finished “Card quiz 3”",
-   "id": "3q2yq8fr",
+   "id": "7y4satr1",
    "at": 1795465493000
   },
   {
@@ -4630,7 +4630,7 @@
    "studentId": "s-sam",
    "moduleId": "m-1r438mo",
    "text": "Finished “Your turn: plan a card”",
-   "id": "6q5sr1ug",
+   "id": "o9l2tyra",
    "at": 1795470367000
   },
   {
@@ -4638,7 +4638,7 @@
    "studentId": "s-sam",
    "moduleId": "m-e6q9aav",
    "text": "Finished “Three ways to ask”",
-   "id": "zl59hcag",
+   "id": "grhs5bt1",
    "at": 1795633641000
   },
   {
@@ -4646,7 +4646,7 @@
    "studentId": "s-sam",
    "moduleId": "m-u7y8sea",
    "text": "Finished “Pick all that apply”",
-   "id": "r6u77k4z",
+   "id": "h2or621m",
    "at": 1795638515000
   },
   {
@@ -4654,15 +4654,15 @@
    "studentId": "s-sam",
    "moduleId": "m-lh0ndx7",
    "text": "Finished “How is it going?”",
-   "id": "d7w13ojy",
+   "id": "qaby4xkm",
    "at": 1795643389000
   },
   {
    "kind": "done",
    "studentId": "s-sam",
    "moduleId": "m-4xzpupy",
-   "text": "Finished “Several questions, one card group”",
-   "id": "9x6825yj",
+   "text": "Finished “Several questions on a card”",
+   "id": "b7l4iu8d",
    "at": 1795633863000
   },
   {
@@ -4670,7 +4670,7 @@
    "studentId": "s-sam",
    "moduleId": "m-page",
    "text": "Finished “A Page is what students make”",
-   "id": "lfvp0m1e",
+   "id": "fo4sjazo",
    "at": 1795811537000
   },
   {
@@ -4678,7 +4678,7 @@
    "studentId": "s-sam",
    "moduleId": "m-lnmh1zt",
    "text": "Finished “Try it: plan a lesson”",
-   "id": "8usqm0ax",
+   "id": "de5z1lnf",
    "at": 1795816411000
   },
   {
@@ -4686,7 +4686,7 @@
    "studentId": "s-sam",
    "moduleId": "m-two",
    "text": "Finished “Two questions make it anything”",
-   "id": "m9d2zcpa",
+   "id": "mxyc1168",
    "at": 1795806885000
   },
   {
@@ -4694,7 +4694,7 @@
    "studentId": "s-sam",
    "moduleId": "m-9zo401p",
    "text": "Finished “Introduce yourself”",
-   "id": "nx28vn6w",
+   "id": "rfi05m9q",
    "at": 1795811759000
   },
   {
@@ -4702,7 +4702,7 @@
    "studentId": "s-sam",
    "moduleId": "m-0bi7gr8",
    "text": "Finished “Pick your study group”",
-   "id": "8vgf76fn",
+   "id": "ja17ie8z",
    "at": 1795816633000
   },
   {
@@ -4710,7 +4710,7 @@
    "studentId": "s-sam",
    "moduleId": "m-open",
    "text": "Finished “Change your mind later”",
-   "id": "38d5e547",
+   "id": "763ue48j",
    "at": 1795807107000
   },
   {
@@ -4718,7 +4718,7 @@
    "studentId": "s-sam",
    "moduleId": "m-pq1",
    "text": "Finished “Which settings? 1”",
-   "id": "vwirtu5z",
+   "id": "4shztuhx",
    "at": 1795811981000
   },
   {
@@ -4726,7 +4726,7 @@
    "studentId": "s-sam",
    "moduleId": "m-pq2",
    "text": "Finished “Which settings? 2”",
-   "id": "zhpqj6el",
+   "id": "aguyzuwu",
    "at": 1795802455000
   },
   {
@@ -4734,7 +4734,7 @@
    "studentId": "s-ana",
    "moduleId": "m-m2g2zh9",
    "text": "Finished “A course is a deck of cards”",
-   "id": "vq85vq2n",
+   "id": "61ppfpb9",
    "at": 1795288929000
   },
   {
@@ -4742,7 +4742,7 @@
    "studentId": "s-ana",
    "moduleId": "m-21h70bo",
    "text": "Finished “Where are you starting from?”",
-   "id": "1oqbzpyf",
+   "id": "hr7dgpvh",
    "at": 1795293803000
   },
   {
@@ -4750,7 +4750,7 @@
    "studentId": "s-ana",
    "moduleId": "m-yuwdl6f",
    "text": "Finished “New here? Two words are enough”",
-   "id": "6agx1ida",
+   "id": "nw3xkun1",
    "at": 1795284277000
   },
   {
@@ -4758,7 +4758,7 @@
    "studentId": "s-ana",
    "moduleId": "m-jtj0mn6",
    "text": "Finished “What your students see”",
-   "id": "ma5hmu6y",
+   "id": "dczp7p5v",
    "at": 1795289151000
   },
   {
@@ -4766,7 +4766,7 @@
    "studentId": "s-ana",
    "moduleId": "m-0cj6cr9",
    "text": "Finished “Quick check”",
-   "id": "hflfkefd",
+   "id": "9o0iznxi",
    "at": 1795294025000
   },
   {
@@ -4774,7 +4774,7 @@
    "studentId": "s-ana",
    "moduleId": "m-cjg6wv1",
    "text": "Finished “Two kinds of card”",
-   "id": "j0th3c1w",
+   "id": "tdlf8g1b",
    "at": 1795457299000
   },
   {
@@ -4782,7 +4782,7 @@
    "studentId": "s-ana",
    "moduleId": "m-wrpgx4f",
    "text": "Finished “Make a card”",
-   "id": "0jm29gjo",
+   "id": "nr6pffmp",
    "at": 1795462173000
   },
   {
@@ -4790,7 +4790,7 @@
    "studentId": "s-ana",
    "moduleId": "m-tabs",
    "text": "Finished “What’s in a card’s window”",
-   "id": "rnyjkcrg",
+   "id": "r5lacs59",
    "at": 1795467047000
   },
   {
@@ -4798,7 +4798,7 @@
    "studentId": "s-ana",
    "moduleId": "m-xhz32yb",
    "text": "Q1: chose “A Page”; answer is “A Content card”",
-   "id": "nqn265do",
+   "id": "eh6xa50o",
    "at": 1795457521000
   },
   {
@@ -4806,15 +4806,15 @@
    "studentId": "s-ana",
    "moduleId": "m-xhz32yb",
    "text": "Finished “Card quiz 1”",
-   "id": "o55e3btt",
+   "id": "u3pk3o1x",
    "at": 1795462395000
   },
   {
    "kind": "wrong",
    "studentId": "s-ana",
    "moduleId": "m-6uu5g7p",
-   "text": "Q1: chose “A Page”; answer is “Choices, with Has a right answer: No”",
-   "id": "ikx29ysj",
+   "text": "Q1: chose “A Page”; answer is “Choices, with Vote”",
+   "id": "rh8riqdb",
    "at": 1795467269000
   },
   {
@@ -4822,7 +4822,7 @@
    "studentId": "s-ana",
    "moduleId": "m-6uu5g7p",
    "text": "Finished “Card quiz 2”",
-   "id": "bdux8un8",
+   "id": "gorr9nxp",
    "at": 1795457743000
   },
   {
@@ -4830,7 +4830,7 @@
    "studentId": "s-ana",
    "moduleId": "m-lwyavnq",
    "text": "Q1: chose “Choices”; answer is “A Page”",
-   "id": "vv5x80w0",
+   "id": "fsm70i2s",
    "at": 1795462617000
   },
   {
@@ -4838,7 +4838,7 @@
    "studentId": "s-ana",
    "moduleId": "m-lwyavnq",
    "text": "Finished “Card quiz 3”",
-   "id": "nrgsov1t",
+   "id": "2og3k06d",
    "at": 1795467491000
   },
   {
@@ -4846,7 +4846,7 @@
    "studentId": "s-ana",
    "moduleId": "m-6sidjy5",
    "text": "Finished “The card kinds, side by side”",
-   "id": "qmm0z17s",
+   "id": "xfepwyje",
    "at": 1795457965000
   },
   {
@@ -4854,7 +4854,7 @@
    "studentId": "s-ana",
    "moduleId": "m-1r438mo",
    "text": "Finished “Your turn: plan a card”",
-   "id": "nzatb9up",
+   "id": "07dt7nuh",
    "at": 1795462839000
   },
   {
@@ -4862,7 +4862,7 @@
    "studentId": "s-ana",
    "moduleId": "m-e6q9aav",
    "text": "Finished “Three ways to ask”",
-   "id": "hdd8gciv",
+   "id": "2hum7se5",
    "at": 1795640513000
   },
   {
@@ -4870,7 +4870,7 @@
    "studentId": "s-ana",
    "moduleId": "m-u7y8sea",
    "text": "Finished “Pick all that apply”",
-   "id": "5rwqfrxc",
+   "id": "6bm3ihb7",
    "at": 1795630987000
   },
   {
@@ -4878,7 +4878,7 @@
    "studentId": "s-ana",
    "moduleId": "m-lh0ndx7",
    "text": "Finished “How is it going?”",
-   "id": "5iuqyo8a",
+   "id": "wbbqy2pk",
    "at": 1795635861000
   },
   {
@@ -4886,15 +4886,15 @@
    "studentId": "s-ana",
    "moduleId": "m-ulmtnql",
    "text": "Finished “More help, just for you”",
-   "id": "o607f80q",
+   "id": "jtm13iq4",
    "at": 1795640735000
   },
   {
    "kind": "done",
    "studentId": "s-ana",
    "moduleId": "m-4xzpupy",
-   "text": "Finished “Several questions, one card group”",
-   "id": "z606f444",
+   "text": "Finished “Several questions on a card”",
+   "id": "c1032hin",
    "at": 1795631209000
   },
   {
@@ -4902,7 +4902,7 @@
    "studentId": "s-kai",
    "moduleId": "m-m2g2zh9",
    "text": "Finished “A course is a deck of cards”",
-   "id": "iyob8893",
+   "id": "gkv176sk",
    "at": 1795290483000
   },
   {
@@ -4910,7 +4910,7 @@
    "studentId": "s-kai",
    "moduleId": "m-21h70bo",
    "text": "Finished “Where are you starting from?”",
-   "id": "wckbexcp",
+   "id": "05uvznbg",
    "at": 1795295357000
   },
   {
@@ -4918,7 +4918,7 @@
    "studentId": "s-kai",
    "moduleId": "m-yuwdl6f",
    "text": "Finished “New here? Two words are enough”",
-   "id": "7yx6qssk",
+   "id": "c8l6nt3v",
    "at": 1795285831000
   },
   {
@@ -4926,13 +4926,13 @@
    "studentId": "s-kai",
    "moduleId": "m-jtj0mn6",
    "text": "Finished “What your students see”",
-   "id": "xs6o24fh",
+   "id": "8u8u60y2",
    "at": 1795290705000
   }
  ],
  "choices": {
   "s-lena": {
-   "elective:l-3pv48ia": "yes"
+   "elective:l-mt1tbyz": "yes"
   }
  },
  "studio": {

@@ -1,6 +1,6 @@
 // Card kinds and faces, checked without a server: npx tsx tests/kinds.test.ts
 import { mixedOrder, wallProgress } from "../lib/grading";
-import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, asKind, faceMeta, faceOf, familyOf, isPoll, kindOf, newCard, reviewableCard, unfinished, withKind, waitsOn } from "../lib/kinds";
+import { ANSWER_FORMS, FAMILIES, addToGroup, asKind, faceMeta, faceOf, familyOf, isPoll, kindOf, newCard, reviewableCard, unfinished, withKind, waitsOn } from "../lib/kinds";
 import type { Attachment, Lesson, Module } from "../lib/types";
 import { studentsOf, visibleModules } from "../lib/profile";
 import { quizzesToGroups } from "../lib/quizgroups";
@@ -59,13 +59,14 @@ check("a card swapped to Question and back keeps its words, and has no question 
 
 // "Add the next question": a card on its own becomes a card group with the new card; a grouped card's group grows.
 const solo = { modules: [card({ id: "x", kind: "content" }), card({ id: "q1", kind: "choice", type: "practice", title: "Chords" })] };
-const n1 = addNextQuestion(solo, "q1", false);
-const grp = n1.lesson.modules.find((m) => m.type === "group");
-check("a lone Question card becomes a card group with the next question", n1.grouped === "new" && grp?.members?.join() === `q1,${n1.card.id}` && grp?.title === "Chords" && n1.lesson.modules.map((m) => m.id).join() === `x,${grp?.id},q1,${n1.card.id}`);
-const n2 = addNextQuestion(n1.lesson, n1.card.id, false);
-check("the next one joins that group", n2.grouped === "joined" && n2.lesson.modules.find((m) => m.type === "group")?.members?.length === 3);
-const n3 = addNextQuestion(solo, "q1", true);
-check("a card an answer deals gets the next question on its own", n3.grouped === false && !n3.lesson.modules.some((m) => m.type === "group") && n3.lesson.modules[2].id === n3.card.id);
+{ // Several questions on a card, each right or a vote
+  const two = card({ kind: "choice", type: "practice", questions: [{ id: "a", text: "A", options: ["x", "y"], answer: 0 }, { id: "b", text: "B", options: ["x", "y"], poll: true }] });
+  check("a card with several questions keeps them, and stays a Choices card", withKind(two) === two && faceMeta(two).name === "Quiz");
+  const all = withKind(card({ kind: "choice", type: "practice", poll: true, questions: [{ id: "a", text: "A", options: ["x", "y"] }, { id: "b", text: "B", options: ["x", "y"] }] }));
+  check("a poll given a second question keeps both, each a vote", !all.poll && all.questions!.length === 2 && all.questions!.every((q) => q.poll) && faceMeta(all).name === "Poll");
+  const one = withKind(card({ kind: "choice", type: "practice", questions: [{ id: "a", text: "A", options: ["x", "y"], poll: true }] }));
+  check("left with only a vote, it's a poll", !!one.poll && !one.questions![0].poll && isPoll(one));
+}
 // Put-in-order questions reach students mixed up, never already solved.
 const steps = ["Dm7", "G7", "Cmaj7"];
 check("order options are never sent in the right order", Array.from({ length: 50 }, (_, i) => mixedOrder(steps, `q${i}`)).every((o) => o.join() !== steps.join() && [...o].sort().join() === [...steps].sort().join()));

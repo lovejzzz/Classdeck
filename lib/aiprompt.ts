@@ -83,7 +83,7 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
     const a = p.answers![q.id];
     const pick = (n: unknown) => (typeof n === "number" ? q.options[n] ?? "" : String(n));
     const given = Array.isArray(a) ? a.map(pick).join(", ") : pick(a);
-    const mark = m.poll ? "" : p.results?.[q.id] === undefined ? "" : p.results[q.id] ? " (right)" : " (not right)";
+    const mark = m.poll || q.poll ? "" : p.results?.[q.id] === undefined ? "" : p.results[q.id] ? " (right)" : " (not right)";
     return `Q${i + 1}: ${q.text}\nTheir answer: ${given}${mark}`;
   });
   const words = [plain(p.output ?? ""), ...(p.responses ?? []).map(plain).filter(Boolean), ...answered, ...x.posts.map((post) => `Their post: ${plain(post.text)}`)].filter(Boolean).join("\n\n");

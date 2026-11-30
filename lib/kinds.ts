@@ -117,7 +117,7 @@ export function faceOf(m: KindFields): Face {
   if (k === "choice") {
     if (isPoll(m)) return m.signup ? "signup" : "poll";
     const qs = (m.questions ?? []).filter(isAsked);
-    if (qs.length > 1) return "quiz";
+    if (qs.length > 1) return qs.every((q) => q.poll) ? "poll" : "quiz";
     const q = qs[0] ?? m.questions?.[0];
     return q?.kind === "multi" ? "checkboxes" : q?.kind === "order" ? "order" : q?.kind === "short" ? "short" : "choice";
   }
@@ -174,8 +174,8 @@ export function asKind(m: Module, k: CardKind, poll?: boolean): Module {
   const studio = (m.type as string) === "studio" || m.submitTo === "studio";
   const asPoll = k === "choice" && (poll ?? wasPoll);
   const next: Module = { ...m, kind: k, type: typeOfKind(k, asPoll ? undefined : m.type), suit: familyOf(k) as Module["suit"] };
-  // Tries and score ranges belong to card groups.
-  next.attempts = undefined; next.scoring = undefined; next.bands = undefined;
+  // Tries and score ranges belong to card groups and to cards with several questions.
+  if (k !== "choice" || asPoll) { next.attempts = undefined; next.scoring = undefined; next.bands = undefined; }
   for (const k of ["timeLimit", "shuffle", "pick"]) delete (next as unknown as Record<string, unknown>)[k];
   next.poll = asPoll ? true : undefined;
   if (k !== "discussion") next.wall = undefined;
@@ -189,7 +189,7 @@ export function asKind(m: Module, k: CardKind, poll?: boolean): Module {
     next.questions = [one];
   } else if (k === "choice") {
     const qs = (m.questions ?? []).filter((q) => q.text?.trim() || q.options.some((o) => o.trim()));
-    next.questions = qs.length ? qs.map((q) => (q.answer === undefined && !q.answerSet && !q.accept && (!q.kind || q.kind === "choice") ? { ...q, answer: 0 } : q)) : [{ id: qid(), text: "", options: ["", ""], answer: 0 }];
+    next.questions = qs.length ? qs.map((q) => (!q.poll && q.answer === undefined && !q.answerSet && !q.accept && (!q.kind || q.kind === "choice") ? { ...q, answer: 0 } : q)) : [{ id: qid(), text: "", options: ["", ""], answer: 0 }];
   } else {
     next.questions = undefined;
   }
@@ -201,8 +201,17 @@ export function asKind(m: Module, k: CardKind, poll?: boolean): Module {
   return next;
 }
 
+/** A card's only question, a vote: the card is a poll. One of several: that question is the vote. (Both said one way only.) */
+export function settleVotes(m: Module): Module {
+  const qs = m.questions ?? [];
+  if (m.poll && qs.length > 1) return { ...m, poll: undefined, signup: undefined, questions: qs.map((q) => ({ ...q, poll: true, answer: undefined, answerSet: undefined })) };
+  if (!m.poll && kindOf(m) === "choice" && qs.length === 1 && qs[0].poll) return { ...m, poll: true, bands: undefined, attempts: undefined, scoring: undefined, questions: [{ ...qs[0], poll: undefined, kind: undefined }] };
+  return m;
+}
+
 /** A card made without a kind (or with one its type doesn't fit), given one. Idempotent. */
-export function withKind(m: Module): Module {
+export function withKind(raw: Module): Module {
+  const m = settleVotes(raw);
   // A poll keeps no right answer, and only one question.
   const cleanPoll = !m.poll || (m.type === "practice" && (m.questions?.length ?? 0) <= 1 && !m.questions?.some((q) => q.answer !== undefined));
   if (isKind(m.kind) && m.kind !== "worksheet" && m.kind === kindOf(m) && cleanPoll && m.type === typeOfKind(m.kind, m.type) && m.submitTo !== "studio") return m;
@@ -235,29 +244,6 @@ export function addToGroup<L extends { modules: Module[] }>(lesson: L, groupId: 
   const modules = lesson.modules.map((x) => (x.id === groupId ? { ...x, members: [...members, card.id] } : x));
   modules.splice(at, 0, card);
   return { lesson: { ...lesson, modules }, card };
-}
-
-/**
- * "Add the next question" on a Question card: a quiz grows one card at a time. A card already in a card group gets a
- * new card at the end of its group. A card on its own becomes a card group with the new card, named after it, so the
- * questions are answered together and their total score can deal cards. A card an answer deals can't join a group,
- * so the new card goes right after it on its own.
- */
-export function addNextQuestion<L extends { modules: Module[] }>(lesson: L, cardId: string, dealt: boolean): { lesson: L; card: Module; grouped: "new" | "joined" | false } {
-  const group = lesson.modules.find((x) => x.type === "group" && x.members?.includes(cardId));
-  if (group) return { ...addToGroup(lesson, group.id), grouped: "joined" };
-  const m = lesson.modules.find((x) => x.id === cardId);
-  const at = lesson.modules.findIndex((x) => x.id === cardId);
-  if (!m || at < 0) { const card = newCard("choice", "Question 2"); return { lesson: { ...lesson, modules: [...lesson.modules, card] }, card, grouped: false }; }
-  const card = newCard("choice", "Question 2");
-  const modules = [...lesson.modules];
-  if (dealt) {
-    modules.splice(at + 1, 0, card);
-    return { lesson: { ...lesson, modules }, card, grouped: false };
-  }
-  const g: Module = { ...newCard("content", m.title || "Quiz"), type: "group", kind: "group", suit: "question", members: [m.id, card.id] } as Module;
-  modules.splice(at, 1, g, m, card);
-  return { lesson: { ...lesson, modules }, card, grouped: "new" };
 }
 
 /** A Page with words to start from, each student in their own: written (and shown) as formatted text. */

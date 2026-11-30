@@ -111,7 +111,7 @@ async function doCard(ctx: Ctx, c: Course, sid: string, shown: Module, how: { pi
   if (k === "choice") {
     for (const q of m.questions ?? []) {
       const body: Record<string, unknown> = { op: "answer", moduleId: m.id, qid: q.id };
-      if (m.poll) { const i = Math.min(q.options.length - 1, how.pick ?? 0); if (q.kind === "multi") body.multi = [i]; else body.choice = i; }
+      if (m.poll || q.poll) { const i = Math.min(q.options.length - 1, how.pick ?? 0); if (q.kind === "multi") body.multi = [i]; else body.choice = i; }
       // Right answers, or (to try a low score's path) wrong ones.
       else if (q.kind === "short") body.text = how.wrong ? "not the answer" : q.accept?.[0] ?? "answer";
       else if (q.kind === "multi") body.multi = how.wrong ? q.options.map((_, i) => i).filter((i) => !(q.answerSet ?? []).includes(i)).slice(0, 1) : q.answerSet ?? [];
@@ -462,7 +462,7 @@ export const MORE_TOOLS: Tool[] = [
           const hasVideo = (m.attachments ?? []).some((x) => x.kind === "video" || (x.kind === "link" && /youtu|vimeo|loom|\.mp4/.test(x.url))) || !!m.playlist?.length;
           if (/^video\b/i.test(m.title) && !hasVideo) found.push(`${where}: a video card with no video on it`);
           for (const q of m.questions ?? []) {
-            if (k === "choice" && !m.poll && q.kind !== "order" && (q.kind === "short" ? !q.accept?.length : q.kind === "multi" ? !q.answerSet?.length : q.answer === undefined)) found.push(`${where}: the question “${clip(q.text, 60)}” has no right answer`);
+            if (k === "choice" && !m.poll && !q.poll && q.kind !== "order" && (q.kind === "short" ? !q.accept?.length : q.kind === "multi" ? !q.answerSet?.length : q.answer === undefined)) found.push(`${where}: the question “${clip(q.text, 60)}” has no right answer`);
             for (const n of (q.next ?? []).flat()) if (n && !ids.has(n)) found.push(`${where}: an option deals a card that no longer exists`);
           }
           for (const b of m.bands ?? []) if (b.next && !ids.has(b.next)) found.push(`${where}: a score band deals a card that no longer exists`);
@@ -508,7 +508,7 @@ export const MORE_TOOLS: Tool[] = [
         }
         for (const [t, n] of seenHere) if (n > 1) found.push(`${at(w, l)}: ${n} cards are called “${t}” in this one lesson`);
         // The same question asked twice in a lesson (often after adding one later).
-        const qs = l.modules.flatMap((m) => (m.poll ? [] : (m.questions ?? []).map((q) => ({ m, q }))));
+        const qs = l.modules.flatMap((m) => (m.poll ? [] : (m.questions ?? []).filter((q) => !q.poll).map((q) => ({ m, q }))));
         for (let i = 0; i < qs.length; i++) for (let j = i + 1; j < qs.length; j++) if (sameQuestion(qs[i].q.text, qs[j].q.text)) found.push(`${at(w, l)}: “${clip(qs[i].q.text, 60)}” (in “${qs[i].m.title}”) and “${clip(qs[j].q.text, 60)}” (in “${qs[j].m.title}”) ask the same thing`);
         for (const { m, q } of qs) if (q.kind === "short") {
           const loose = (q.accept ?? []).filter((x) => LOOSE.has(x.trim().toLowerCase()) || (x.trim().length <= 2 && !/^\d+$/.test(x.trim())));
@@ -517,12 +517,12 @@ export const MORE_TOOLS: Tool[] = [
         // A quiz (or card group of quiz cards) whose questions all ask for a term: it checks words, not understanding.
         for (const g of l.modules.filter((m) => m.type === "group" || (m.type === "practice" && !m.poll && (m.questions?.length ?? 0) > 1))) {
           const inner = g.type === "group" ? l.modules.filter((x) => g.members?.includes(x.id)) : [g];
-          const asked = inner.flatMap((x) => (x.poll ? [] : x.questions ?? []));
+          const asked = inner.flatMap((x) => (x.poll ? [] : (x.questions ?? []).filter((q) => !q.poll)));
           if (asked.length >= 2 && asked.filter((q) => TERM_ONLY.test(q.text) || q.kind === "short").length === asked.length) found.push(`${at(w, l, g)}: every question asks for a term or a fact; add one that has students apply the idea (judge an example, spot the problem, choose what to do)`);
         }
       }
       // Near-identical questions in different lessons (meaning-level repeats: list_questions, for the AI to compare).
-      const everyQ = all.flatMap(({ w, l }) => l.modules.flatMap((m) => (m.poll ? [] : (m.questions ?? []).map((q) => ({ w, l, m, q })))));
+      const everyQ = all.flatMap(({ w, l }) => l.modules.flatMap((m) => (m.poll ? [] : (m.questions ?? []).filter((q) => !q.poll).map((q) => ({ w, l, m, q })))));
       for (let i = 0; i < everyQ.length; i++) for (let j = i + 1; j < everyQ.length; j++) {
         const x = everyQ[i], y = everyQ[j];
         if (x.l !== y.l && sameQuestion(x.q.text, y.q.text)) found.push(`“${clip(x.q.text, 60)}” (${x.w.title}) and “${clip(y.q.text, 60)}” (${y.w.title}) ask nearly the same thing: fine as planned review, otherwise change one`);

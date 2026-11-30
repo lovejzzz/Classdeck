@@ -7,7 +7,7 @@ import { useDropGuard } from "@/lib/filedrop";
 import { op } from "@/lib/client";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { useShortcuts } from "@/lib/shortcuts";
-import { asked, dueOf, optionOrder } from "@/lib/grading";
+import { asked, dueOf, optionOrder, gradedOf, isVote } from "@/lib/grading";
 import { toast } from "@/lib/toast";
 import { TYPE_META, suitOfCard } from "@/lib/ui";
 import { isNote, faceMeta, familyOf, isPoll, kindOf, openPage, sharedDoc, writesOwn } from "@/lib/kinds";
@@ -564,7 +564,12 @@ function Questions(p: DetailProps) {
   const set = asked(m);
   const total = set.length;
   // In a card group with tries, each question is answered once a try; the answers to missed ones show after the last.
-  const tried = (p.group?.tries?.attempts ?? 1) > 1;
+  // (A card on its own with several questions has its own tries.)
+  const own = m.scoreView;
+  const tried = (p.group?.tries?.attempts ?? own?.attempts ?? 1) > 1;
+  const graded = gradedOf(m).length;
+  const [scoreOpened, setScoreOpened] = useState<{ id: string; title: string }[]>([]);
+  const [restarting, setRestarting] = useState(false);
   const [pending, setPending] = useState<Record<string, AnswerValue>>({});
   const [drafts, setDrafts] = useState<Record<string, AnswerValue>>({});
   // The cards each question's answer just opened (said on the card, so they're easy to find, even after a wrong answer).
@@ -593,6 +598,7 @@ function Questions(p: DetailProps) {
     if (!r.ok) toast(r.error ?? "Couldn’t save that answer", { icon: "quiz", tone: "plain" });
     // Cards this answer dealt are said under it; cards the group's score dealt are said with the group's score.
     announceDealt([...(r.dealt ?? []), ...(r.groupDealt ?? [])]);
+    if (r.groupDealt?.length && own) setScoreOpened(r.groupDealt);
     if (r.dealt?.length) setOpened((x) => ({ ...x, [qid]: r.dealt! }));
     await p.onChanged();
     setPending((x) => Object.fromEntries(Object.entries(x).filter(([k]) => k !== qid)));
@@ -612,7 +618,8 @@ function Questions(p: DetailProps) {
         const keyIn = !!rv && (rv.answer !== undefined || !!rv.answerSet || !!rv.order || !!rv.accept);
         const locked = right === true || (tried && right !== undefined && !(q.id in pending));
         // Questions with a right answer are always mixed per student, so the answer isn’t always the first option. Polls keep the teacher’s order.
-        const order = optionOrder(q, p.studentId, !isPoll(m));
+        const vote = isVote(m, q), tally = m.tallies?.[q.id];
+        const order = optionOrder(q, p.studentId, !vote);
         return (
           <fieldset key={q.id}>
             <legend className={`font-medium ${p.big ? "text-[18px]" : "text-[15px]"}`}>
@@ -661,7 +668,7 @@ function Questions(p: DetailProps) {
                       {showResult && <span className={`pop flex items-center gap-1 text-[13px] ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={14} strokeWidth={2.2} />{right ? "Right" : ""}</span>}
                     </div>
                   )}
-                  {locked && showResult && <p className={`pop mt-1.5 flex items-center gap-1 text-[13px] ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={14} strokeWidth={2.2} /> {right ? "Right" : "Not right"}</p>}
+                  {locked && showResult && (right || keyIn) && <p className={`pop mt-1.5 flex items-center gap-1 text-[13px] ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={14} strokeWidth={2.2} /> {right ? "Right" : "Not right"}</p>}
                 </div>
               );
             })() : q.kind === "order" ? (() => {
@@ -725,22 +732,22 @@ function Questions(p: DetailProps) {
                 {order.map((oi) => {
                   const opt = q.options[oi];
                   // A poll: pick (pick it again to clear it), then submit. Once in, the vote can't change.
-                  const voted = m.poll && progress?.answers?.[q.id] !== undefined;
-                  const isPicked = m.poll ? (voted ? progress!.answers![q.id] === oi : drafts[q.id] === oi) : picked === oi;
+                  const voted = vote && progress?.answers?.[q.id] !== undefined;
+                  const isPicked = vote ? (voted ? progress!.answers![q.id] === oi : drafts[q.id] === oi) : picked === oi;
                   const isKey = keyIn && rv?.answer === oi && !isPicked;
                   let tone = "";
-                  if (m.poll) tone = isPicked ? "border-[#4b56a8]/50 bg-[#eef0fb]" : voted ? "opacity-60" : "";
+                  if (vote) tone = isPicked ? "border-[#4b56a8]/50 bg-[#eef0fb]" : voted ? "opacity-60" : "";
                   else if (isPicked && showResult) tone = right ? "border-ok/50 bg-ok/[0.06]" : "border-bad/45 bg-bad/[0.05] shake";
                   else if (isKey) tone = "border-dashed border-ok/60 bg-white";
                   return (
-                    <button key={`${oi}-${isPicked && showResult && !m.poll ? (right ? "y" : "n") : ""}`}
-                      onClick={() => (m.poll ? !voted && setDrafts((d) => { const n = { ...d }; if (n[q.id] === oi) delete n[q.id]; else n[q.id] = oi; return n; }) : answer(q.id, oi))}
-                      disabled={m.poll ? voted : locked} aria-pressed={isPicked} className={optBtn(isPicked, tone)}>
+                    <button key={`${oi}-${isPicked && showResult && !vote ? (right ? "y" : "n") : ""}`}
+                      onClick={() => (vote ? !voted && setDrafts((d) => { const n = { ...d }; if (n[q.id] === oi) delete n[q.id]; else n[q.id] = oi; return n; }) : answer(q.id, oi))}
+                      disabled={vote ? voted : locked} aria-pressed={isPicked} className={optBtn(isPicked, tone)}>
                       <span className={`flex h-4 w-4 flex-none items-center justify-center rounded-full border ${isPicked ? "border-ink bg-ink" : "border-line-strong"}`}>
                         {isPicked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
                       </span>
                       <span className="min-w-0 flex-1"><MathText text={opt} /></span>
-                      {isPicked && showResult && !m.poll && <span className={`pop ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={15} strokeWidth={2.2} /></span>}
+                      {isPicked && showResult && !vote && <span className={`pop ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={15} strokeWidth={2.2} /></span>}
                       {isPicked && voted && <span className="text-[11.5px] font-medium text-[#4b56a8]">Your vote</span>}
                       {isKey && <span className="text-[11.5px] text-ok">Answer</span>}
                     </button>
@@ -748,7 +755,7 @@ function Questions(p: DetailProps) {
                 })}
               </div>
             )}
-            {m.poll && !m.signupView && (!q.kind || q.kind === "choice") && progress?.answers?.[q.id] === undefined && (
+            {vote && !m.signupView && (!q.kind || q.kind === "choice") && progress?.answers?.[q.id] === undefined && (
               <div className="mt-2.5 flex items-center gap-3">
                 <button onClick={() => { const v = drafts[q.id]; if (typeof v === "number") answer(q.id, v); }} disabled={typeof drafts[q.id] !== "number" || q.id in pending}
                   className="btn btn-dark press h-9 px-4">{q.id in pending ? "Sending…" : "Submit vote"}</button>
@@ -760,9 +767,9 @@ function Questions(p: DetailProps) {
                 {m.signupView.locked ? "The groups are set." : m.signupView.mine === undefined ? "Pick the group you want to join." : "You can switch until your teacher locks the groups."}
               </p>
             )}
-            {m.poll && !m.signupView && progress?.answers?.[q.id] !== undefined && m.tally && (() => {
+            {vote && !m.signupView && progress?.answers?.[q.id] !== undefined && tally && (() => {
               // How the class voted, once you have.
-              const tally = m.tally!, all = Math.max(1, tally.reduce((a, b) => a + b, 0));
+              const all = Math.max(1, tally.reduce((a, b) => a + b, 0));
               return (
                 <div className="rise mt-3 space-y-1.5 rounded-xl bg-lane p-3">
                   <div className="text-[12px] text-ink-3">How the class voted · {tally.reduce((a, b) => a + b, 0)} vote{tally.reduce((a, b) => a + b, 0) === 1 ? "" : "s"}</div>
@@ -777,20 +784,20 @@ function Questions(p: DetailProps) {
               );
             })()}
 
-            {showResult && !right && tried && !m.poll && !keyIn && (
+            {showResult && !right && tried && !vote && !keyIn && (
               <p className="rise mt-1.5 text-[12.5px] text-bad">Not quite. <span className="text-ink-3">The right answers show after your last try.</span>{opened[q.id] ? <> Your answer opened <CardLinks cards={opened[q.id]} />.</> : null}</p>
             )}
-            {showResult && !right && !tried && !m.poll && (!q.kind || q.kind === "choice" || q.kind === "short") && (
+            {showResult && !right && !tried && !vote && (!q.kind || q.kind === "choice" || q.kind === "short") && (
               opened[q.id] ? (
                 <p className="rise mt-1.5 text-[12.5px] text-ink-2">
                   <span className="text-bad">Not quite.</span> Your answer opened <CardLinks cards={opened[q.id]} /> to help. You can also have another go here.
                 </p>
               ) : (
-                <p className="rise mt-1.5 text-[12.5px] text-bad">{p.group ? "Not quite. Try again if you like: the group’s score counts your first answer." : "Not quite. Have another go."}</p>
+                <p className="rise mt-1.5 text-[12.5px] text-bad">{p.group ? "Not quite. Try again if you like: the group’s score counts your first answer." : own ? "Not quite. Try again if you like: the score counts your first answer." : "Not quite. Have another go."}</p>
               )
             )}
             {/* A vote, or a right answer, that dealt cards: say which, so they're easy to find. */}
-            {opened[q.id] && (m.poll || (showResult && right)) && (
+            {opened[q.id] && (vote || (showResult && right)) && (
               <p className="rise mt-1.5 flex items-start gap-1.5 text-[12.5px] text-ink-2">
                 <Icon name="split" size={12} className="mt-[3px] flex-none text-[#4b56a8]" />
                 <span>Your answer opened <CardLinks cards={opened[q.id]} /> on your board.</span>
@@ -814,12 +821,32 @@ function Questions(p: DetailProps) {
           <span className="flex items-center gap-1.5 text-[12.5px] text-ink-3"><StatusIcon status="done" size={13} /> {m.signupView ? `You’re in ${m.questions?.[0]?.options[m.signupView.mine!] ?? "a group"}` : "Your vote is in"}</span>
         </div>
       )}
-      {!m.poll && progress?.status === "done" && (
-        <div className="pop flex flex-wrap items-center gap-3 text-[14px]">
+      {!graded && !m.poll && progress?.status === "done" && (
+        <span className="flex items-center gap-1.5 text-[12.5px] text-ink-3"><StatusIcon status="done" size={13} /> Your votes are in</span>
+      )}
+      {graded > 0 && progress?.status === "done" && (
+        <div className="pop text-[14px]">
           <span className="flex items-center gap-2">
-            {(progress?.score ?? 0) >= total ? <StatusIcon status="done" size={15} /> : <Icon name="quiz" size={15} className="text-ink-3" />}
-            Score <span className="font-mono">{progress?.score ?? 0} / {total}</span>
+            {(progress?.score ?? 0) >= graded ? <StatusIcon status="done" size={15} /> : <Icon name="quiz" size={15} className="text-ink-3" />}
+            Score {own?.score !== undefined ? <span className="font-mono">{own.score}%</span> : <span className="font-mono">{progress?.score ?? 0} / {graded}</span>}
+            {own && own.attempts > 1 && <span className="text-[12.5px] text-ink-3">· try {own.attempt} of {own.attempts}{own.counted !== undefined && own.attempt > 1 ? `, ${own.average ? "average" : "best"} ${own.counted}%` : ""}</span>}
           </span>
+          {scoreOpened.length > 0 && (
+            <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-ink-2"><Icon name="split" size={12} className="mt-[3px] flex-none text-[#4b56a8]" /><span>Your score opened <CardLinks cards={scoreOpened} /> on your board.</span></p>
+          )}
+          {own && own.score !== undefined && own.attempt < own.attempts && (
+            <span className="mt-2.5 flex flex-wrap items-center gap-2">
+              <button disabled={restarting} onClick={async () => {
+                setRestarting(true);
+                const r = await op<{ ok?: boolean; error?: string }>(p.courseId, { op: "retakeGroup", studentId: p.studentId, moduleId: m.id });
+                if (r.ok === false) toast(r.error ?? "Couldn’t start again", { icon: "reset", tone: "plain" });
+                setDrafts({}); setOpened({}); setScoreOpened([]);
+                await p.onChanged();
+                setRestarting(false);
+              }} className="btn btn-ghost press h-8"><Icon name="reset" size={13} /> Try again ({own.attempts - own.attempt} left)</button>
+              <span className="text-[12.5px] text-ink-3">{own.average ? "The average of your tries counts." : "Your best try counts."}</span>
+            </span>
+          )}
         </div>
       )}
     </div>

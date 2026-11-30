@@ -9,7 +9,7 @@
 // A card group with tries keeps the scores of earlier tries (progress.tries): a better try deals the card for its band
 // too, and nothing dealt earlier is taken away.
 import type { AnswerValue, Lesson, Module, Progress, Question, ScoreBand, Week } from "./types";
-import { isAsked } from "./grading";
+import { asked, gradedOf } from "./grading";
 import { kindOf } from "./kinds";
 
 /** Question kinds that can deal cards: the ones with options a student picks. */
@@ -63,8 +63,8 @@ export function bandsOf(m: Module): (ScoreBand & { max: number })[] {
   return b.map((x, i) => ({ ...x, max: i + 1 < b.length ? b[i + 1].min : 101 }));
 }
 
-/** Cards that can branch by score: a card group (its Multiple choice cards' score). */
-export const scored = (m: Pick<Module, "type">) => m.type === "group";
+/** Cards that can branch by score: a card group (its questions' score), and a card with several questions that have a right answer. */
+export const scored = (m: Module) => m.type === "group" || (m.type === "practice" && !m.signup && gradedOf(m).length > 1);
 
 export function wiresOf(scope: HasModules | Module[]): Wire[] {
   const modules = Array.isArray(scope) ? scope : scope.modules;
@@ -100,7 +100,7 @@ export const decidingAnswer = (p: Progress | undefined, qid: string, _from?: Mod
  * its earlier tries: the cards they dealt stay, and a better try deals the card for its score too.
  */
 export function decides(prog: Record<string, Progress>, w: Wire, from: Module | undefined, cards: Module[]): AnswerValue | undefined {
-  if (w.q === SCORE && from?.type === "group") {
+  if (w.q === SCORE && from && scored(from)) {
     const now = groupScore(from, cards, prog);
     const cur = now.done && now.pct !== undefined ? now.pct : prog[w.from]?.dealt?.[SCORE];
     const earlier = prog[w.from]?.tries ?? [];
@@ -321,9 +321,7 @@ export const bandLabel = (b: { min: number; max: number }) => (b.max > 100 ? (b.
 
 /** How many questions count towards a score: a group's Choice cards with a right answer and words. */
 export function scoreCount(m: Module, cards: Module[]): number {
-  const asked = (c: Module) => (c.questions ?? []).filter(isAsked).length;
-  if (m.type !== "group") return 0;
-  return leavesOf(m, cards).filter((c) => !c.poll && c.type === "practice").reduce((n, c) => n + asked(c), 0);
+  return (m.type === "group" ? leavesOf(m, cards) : [m]).filter((c) => c.type === "practice").reduce((n, c) => n + gradedOf(c).length, 0);
 }
 
 /** The scores a student can get with n questions, as a percent rounded the way scores are (2 of 3 is 67%). */
@@ -484,22 +482,23 @@ export function cleanGroups(weeks: { lessons: Lesson[] }[]): void {
 /** A card group's score so far, from the first answers to its Multiple choice cards: done once all are answered. */
 export function groupScore(group: Module, cards: Module[], prog: Record<string, Progress>): { done: boolean; right: number; total: number; pct?: number } {
   let right = 0, total = 0, done = true;
-  for (const m of leavesOf(group, cards)) {
-    if (m.poll || m.type !== "practice") continue;
-    for (const q of (m.questions ?? []).filter(isAsked)) {
+  for (const m of group.type === "group" ? leavesOf(group, cards) : [group]) {
+    if (m.type !== "practice") continue;
+    for (const q of gradedOf(m)) {
       total++;
       const f = prog[m.id]?.first?.[q.id];
       if (f === undefined) done = false;
       else if (f) right++;
     }
+    // A card's own score waits for its votes too: it's finished when everything on it is answered.
+    if (m === group && asked(m).some((q) => prog[m.id]?.answers?.[q.id] === undefined)) done = false;
   }
   return { done: done && total > 0, right, total, pct: done && total ? Math.round((right * 100) / total) : undefined };
 }
 
-/** The card group with tries that a card is answered in (its outermost group, when that gives more than one try). */
+/** Where a card's tries are counted: its outermost group, if that gives more than one, or (in no group) the card itself. */
 export function triedGroup(cardId: string, modules: Module[]): Module | undefined {
   const parents = parentOf(modules);
-  if (!parents.has(cardId)) return undefined;
-  const g = modules.find((x) => x.id === topOf(cardId, parents));
-  return g && triesFor(g) > 1 ? g : undefined;
+  const g = modules.find((x) => x.id === (parents.has(cardId) ? topOf(cardId, parents) : cardId));
+  return g && triesFor(g) > 1 && scored(g) ? g : undefined;
 }

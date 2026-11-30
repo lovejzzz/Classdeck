@@ -1,5 +1,5 @@
 import type { AnswerValue, Lesson, Module, Progress } from "./types";
-import { groupScore, groupsAbove, parentOf, SCORE } from "./branching";
+import { groupScore, groupsAbove, parentOf, SCORE, scored } from "./branching";
 import { isCorrect } from "./grading";
 
 /**
@@ -116,7 +116,7 @@ export function moveAnswers(before: Module[], after: Module[], progress: Record<
   const keyOf = (q: NonNullable<Module["questions"]>[number]) => JSON.stringify([q.options, q.answer, q.answerSet, q.kind]);
   const marked = after.filter((m) => {
     const old = was.get(m.id);
-    return !m.poll && !!m.questions?.some((q) => { const oq = old?.questions?.find((x) => x.id === q.id); return !!oq && keyOf(oq) !== keyOf(q); });
+    return !m.poll && !!m.questions?.some((q) => { if (q.poll) return false; const oq = old?.questions?.find((x) => x.id === q.id); return !!oq && keyOf(oq) !== keyOf(q); });
   });
   if (!marked.length) return;
   const parents = parentOf(after);
@@ -127,13 +127,13 @@ export function moveAnswers(before: Module[], after: Module[], progress: Record<
       const p = byCard[m.id];
       for (const q of m.questions ?? []) {
         const given = p?.dealt?.[q.id] as AnswerValue | undefined;
-        if (!p?.first || p.first[q.id] === undefined || given === undefined) continue;
+        if (q.poll || !p?.first || p.first[q.id] === undefined || given === undefined) continue;
         const right = isCorrect(q, given);
         if (p.first[q.id] !== right) { p.first[q.id] = right; touched = true; }
       }
     }
     if (!touched) continue;
-    for (const gid of new Set(marked.flatMap((m) => groupsAbove(m.id, parents)))) {
+    for (const gid of new Set(marked.flatMap((m) => [...(scored(m) ? [m.id] : []), ...groupsAbove(m.id, parents)]))) {
       const group = after.find((g) => g.id === gid);
       const gp = byCard[gid];
       if (!group || !gp?.dealt || typeof gp.dealt[SCORE] !== "number") continue;

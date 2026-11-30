@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups } from "@/lib/branching";
+import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups, scored, deals } from "@/lib/branching";
 import { MAP_ADD, bandTone, cardColor, pathColor, suitOfCard } from "@/lib/ui";
 import { FAMILIES, faceMeta, kindOf, newCard as makeCard, unfinished, blankContent, type CardKind } from "@/lib/kinds";
 import { CardFrame, CardIcon, IconSheet } from "../cards/CardFrame";
 import { MathText, plainMath } from "../MathText";
 import { plainText } from "@/lib/markdown";
-import { isAsked } from "@/lib/grading";
+import { isAsked, isVote } from "@/lib/grading";
 import { groupsOf, studentsOf } from "@/lib/profile";
 import { heroOf } from "@/lib/cards";
 import type { Attachment, Lesson, Module, ProgressMap, TrashEntry } from "@/lib/types";
@@ -60,8 +60,11 @@ const otherQs = (m: Module) => (m.questions ?? []).filter((q) => (!!m.signup || 
 /** Rows an unbranching question takes under its title: one per option to order, or the accepted answers. */
 const otherRows = (q: { kind?: string; options: string[] }, m?: Module) => (q.kind === "order" || m?.signup ? Math.max(1, q.options.filter((o) => o.trim()).length) : 1);
 const isRight = (q: { kind?: string; answer?: number; answerSet?: number[] }, i: number) => (q.kind === "multi" ? !!q.answerSet?.includes(i) : q.answer === i);
-/** A card with a score that can deal cards: a card group with question cards in it (`cards`: its lesson's). */
-const isQuiz = (m: Module, cards?: Module[]) => m.type === "group" && (!cards || scoreCount(m, cards) > 0);
+/** A card with a score that can deal cards: one with several questions, or a card group with question cards in it (`cards`: its lesson's). */
+const isQuiz = (m: Module, cards?: Module[]) => scored(m) && (m.type !== "group" || !cards || scoreCount(m, cards) > 0);
+/** A card with many questions shows the first few; the rest fold away, except one whose answers deal cards. */
+const SHOWN = 3;
+const foldedQs = (m: Module, open: boolean) => { const qs = branchQs(m); return open || qs.length <= SHOWN + 1 ? [] : qs.slice(SHOWN).filter((q) => !deals(q)); };
 const wantsQuestion = (m: Module) => kindOf(m) === "choice" && !branchQs(m).length && !otherQs(m).length;
 /** Whether a card's node has anything under its head: answers, score ranges, its group's cards, or that invitation. */
 const hasBody = (m: Module) => branchQs(m).length > 0 || otherQs(m).length > 0 || isQuiz(m) || wantsQuestion(m);
@@ -77,16 +80,18 @@ function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = 
   if (level === "far") return { h: Math.max(CARD_H, m.type === "group" ? TOP_ART + FAR_H + members.length * 26 + PAD : 0), ports };
   const head = artH(m, level) + HEAD;
   let y = head;
-  // A card group: a row per card, with that card's answers (their ports keyed by the card), then the group's score.
-  const cardRows = (c: Module) => {
-    y += SEC;
-    for (const q of branchQs(c)) q.options.forEach((_, i) => { ports.set(`${c.id}|${q.id}:${i}`, y + ROW / 2); y += ROW; });
-  };
   const scoreRows = (g: Module, key: (i: number) => string) => {
     y += SEC;
     const bands = bandsOf(g);
     bands.forEach((b, i) => { const h = bandH(b); ports.set(key(i), y + h / 2); y += h; });
     if (!bands.length && !readOnly) y += ROW;
+  };
+  // A card group: a row per card, with that card's answers (their ports keyed by the card), then the group's score.
+  const cardRows = (c: Module): void => {
+    y += SEC;
+    for (const q of branchQs(c)) q.options.forEach((_, i) => { ports.set(`${c.id}|${q.id}:${i}`, y + ROW / 2); y += ROW; });
+    // A card in a group with score ranges of its own.
+    if (c.bands?.length && isQuiz(c)) scoreRows(c, (i) => `${c.id}|${SCORE}:${i}`);
   };
   if (m.type === "group") {
     for (const c of members) {
@@ -114,15 +119,18 @@ function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = 
     for (const [k, v] of ports) ports.set(k, v >= memEnd ? v - (memEnd - cut) : Math.min(v, cut - 6));
     return { h: cut + scoreH + PAD, ports, clip, more: true };
   }
+  const hidden = foldedQs(m, open);
   for (const q of branchQs(m)) {
+    if (hidden.includes(q)) continue;
     y += SEC;
     q.options.forEach((_, i) => { ports.set(`${q.id}:${i}`, y + ROW / 2); y += ROW; });
   }
+  if (hidden.length) y += ROW;
   for (const q of otherQs(m)) y += SEC + otherRows(q, m) * ROW;
   if (isQuiz(m)) scoreRows(m, (i) => `${SCORE}:${i}`);
   // Only a Multiple choice or Poll card without its question yet gets a line inviting one; other kinds don't branch.
   if (wantsQuestion(m)) y += 34;
-  return { h: Math.max(CARD_H, y + PAD), ports };
+  return { h: Math.max(CARD_H, y + PAD), ports, more: branchQs(m).length > SHOWN + 1 || undefined };
 }
 
 interface Node { m: Module; lessonId: string; li: number; x: number; y: number; h: number; ports: Map<string, number>; parent?: string; members?: Module[]; clip?: number; more?: boolean }
@@ -1083,11 +1091,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                               </div>
                             );
                           }))}
+                          {!!c.bands?.length && isQuiz(c) && scoreRows(c, scoreCount(c, [c]))}
                         </div>
   );
   /** A quiz's or a card group's score ranges, each with the port that deals a card for it. */
   const cardTitle = (id: string) => lessons.flatMap((l) => l.modules).find((m) => m.id === id)?.title || "Untitled card";
-  const scoreRows = (g: Module, nQ: number, label = g.type === "group" ? "Group score" : "Score (best try)") => {
+  const scoreRows = (g: Module, nQ: number, label = g.type === "group" ? "Group score" : "Score") => {
     const bands = bandsOf(g);
     return (
                         <div>
@@ -1729,7 +1738,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const { m } = nd;
               const p = at(m.id);
               const suit = suitOfCard(m);
-              const qs = branchQs(m);
+              const folds = foldedQs(m, opened.has(m.id));
+              const qs = branchQs(m).filter((q) => !folds.includes(q));
               const inbound = wires.filter((w) => w.to === m.id);
               const fromLesson = inbound.length ? lessons.find((l) => l.modules.some((x) => x.id === inbound[0].from)) : undefined;
               const fromElsewhere = !!fromLesson && fromLesson.id !== nd.lessonId;
@@ -1846,7 +1856,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                             const to = targetsOf(q, oi).length > 0;
                             return (
                               <div key={oi} className="relative flex items-center gap-2 px-[18px]" style={{ height: ROW }}>
-                                <span className={`flex h-5 w-5 flex-none items-center justify-center rounded-md text-[10.5px] font-semibold transition-colors ${to ? "text-white" : isRight(q, oi) ? "bg-ok/15 text-ok" : "bg-lane text-ink-3"} ${q.kind === "multi" ? "!rounded-[4px]" : ""}`} style={to ? { background: pathColor(oi) } : undefined} title={isRight(q, oi) && !m.poll ? "A right answer" : undefined}>{letter(oi)}</span>
+                                <span className={`flex h-5 w-5 flex-none items-center justify-center rounded-md text-[10.5px] font-semibold transition-colors ${to ? "text-white" : isRight(q, oi) && !q.poll ? "bg-ok/15 text-ok" : "bg-lane text-ink-3"} ${q.kind === "multi" ? "!rounded-[4px]" : ""}`} style={to ? { background: pathColor(oi) } : undefined} title={isRight(q, oi) && !isVote(m, q) ? "A right answer" : undefined}>{letter(oi)}</span>
                                 {typing?.id === m.id && typing.field === `o:${q.id}:${oi}`
                                   ? <span className="min-w-0 flex-1 pr-3">{typeBox("h-6 text-[12.5px]")}</span>
                                   : <span data-rename onDoubleClick={startTyping(m.id, `o:${q.id}:${oi}`, o)} className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2" title={readOnly ? undefined : "Double-click to edit"}>{o.trim() ? <MathText text={o.trim()} /> : `Option ${oi + 1}`}</span>}
@@ -1857,6 +1867,10 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                           })}
                         </div>
                       ))}
+                      {folds.length > 0 && (
+                        <button onClick={(e) => { e.stopPropagation(); setOpened((o) => new Set([...o, m.id])); }} onPointerDown={(e) => e.stopPropagation()}
+                          className="block w-full px-[18px] text-left text-[12px] text-[#4b56a8] hover:underline" style={{ height: ROW }}>+ {folds.length} question{folds.length === 1 ? "" : "s"}</button>
+                      )}
                       {otherQs(m).map((q) => (
                         <div key={q.id}>
                           <div className="truncate px-[18px] text-[11.5px] leading-[28px] text-ink-3" style={{ height: SEC }}><MathText text={q.text.trim() || m.title || "Question"} /></div>
@@ -1908,8 +1922,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   })()}
                   {nd.more && (() => {
                     // A paper tab in the middle of the bottom edge: show all the group's cards, or cut it back to a card's height.
-                    const shut = nd.clip !== undefined;
-                    const say = shut ? "Expand group" : "Collapse group";
+                    const shut = m.type === "group" ? nd.clip !== undefined : folds.length > 0;
+                    if (m.type !== "group" && !shut && !opened.has(m.id)) return null;
+                    const say = m.type === "group" ? (shut ? "Expand group" : "Collapse group") : shut ? "Show every question" : "Show fewer questions";
                     return (
                       <button onClick={(e) => { e.stopPropagation(); setTip(null); setOpened((o) => { const k = new Set(o); if (k.has(m.id)) k.delete(m.id); else k.add(m.id); return k; }); }}
                         onPointerDown={(e) => e.stopPropagation()} aria-expanded={!shut} aria-label={say} {...tipOn(say, "below")}

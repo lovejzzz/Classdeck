@@ -10,11 +10,11 @@ import { mentionsIn, plainText } from "@/lib/markdown";
 import { randomCode, safeUrl } from "@/lib/uploads";
 import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
-import { isCorrect, asked, mixedOrder, wallProgress } from "@/lib/grading";
+import { isCorrect, asked, gradedOf, isVote, mixedOrder, wallProgress } from "@/lib/grading";
 import { foldWeeks } from "@/lib/cardmodel";
 import { familyOf, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
 import { quizWeeks, quizzesToGroups } from "@/lib/quizgroups";
-import { canBranch, countedOf, averaged, cardsOf, cleanCourseWiring, deals, wiresOf, dealsByScore, groupScore, groupsAbove, leavesOf, orphansOf, parentOf, pathsFor, SCORE, scoreCount, scoresIn, triedGroup, triesFor } from "@/lib/branching";
+import { canBranch, countedOf, averaged, cardsOf, cleanCourseWiring, deals, wiresOf, dealsByScore, groupScore, groupsAbove, leavesOf, orphansOf, parentOf, pathsFor, SCORE, scoreCount, scored, scoresIn, triedGroup, triesFor } from "@/lib/branching";
 import { mailReady, sendInvite, takeAllowance } from "@/lib/mail";
 import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
 import { docKey, entryOf, setText } from "@/lib/collab";
@@ -28,7 +28,7 @@ import type { AnswerValue, Attachment, Course, ExternalUpdate, FormPart, CourseS
 
 /** A question as students receive it: no answer key, no accepted answers, no explanation. */
 // "order" questions go out alphabetised, so the correct order never reaches the browser.
-const publicQuestion = (q: Question): Question => ({ id: q.id, kind: q.kind, text: q.text, options: q.kind === "short" ? [] : q.kind === "order" ? mixedOrder(q.options, q.id) : q.options, mixed: q.kind === "order" || undefined });
+const publicQuestion = (q: Question): Question => ({ id: q.id, kind: q.kind, poll: q.poll, text: q.text, options: q.kind === "short" ? [] : q.kind === "order" ? mixedOrder(q.options, q.id) : q.options, mixed: q.kind === "order" || undefined });
 
 type Ctx = { params: Promise<{ courseId: string }> };
 
@@ -57,15 +57,23 @@ function renumberLessons(course: Course) {
 /** The cards just dealt to a student, for the "new card" message, with the lesson each is in. */
 const titles = (course: Course, ids: string[]) => ids.map((id) => findModule(course, id)).filter((x): x is { lesson: Lesson; mod: Module } => !!x).map((x) => ({ id: x.mod.id, title: x.mod.title, lessonId: x.lesson.id, lesson: x.lesson.title }));
 /** A poll's votes: how many students picked each choice of its question (their first vote, as it stands). */
-const tallyOf = (course: Course, m: Module): number[] | undefined => {
-  const q = m.questions?.[0];
-  if (!q) return undefined;
-  const counts = q.options.map(() => 0);
-  for (const st of course.students) {
-    const v = db().progress[course.id]?.[st.id]?.[m.id]?.answers?.[q.id];
-    for (const i of Array.isArray(v) ? (v as number[]) : typeof v === "number" ? [v] : []) if (i >= 0 && i < counts.length) counts[i]++;
-  }
-  return counts;
+const talliesOf = (course: Course, m: Module): Record<string, number[]> | undefined => {
+  const votes = asked(m).filter((q) => isVote(m, q));
+  if (!votes.length) return undefined;
+  return Object.fromEntries(votes.map((q) => {
+    const counts = q.options.map(() => 0);
+    for (const st of course.students) {
+      const v = db().progress[course.id]?.[st.id]?.[m.id]?.answers?.[q.id];
+      for (const i of Array.isArray(v) ? (v as number[]) : typeof v === "number" ? [v] : []) if (i >= 0 && i < counts.length) counts[i]++;
+    }
+    return [q.id, counts];
+  }));
+};
+/** A card's own score and tries, as the student sees them. (In a group with tries, they're the group's.) */
+const scoreView = (m: Module, modules: Module[], p?: Progress) => {
+  if (m.type === "group" || !scored(m)) return undefined;
+  const alone = !parentOf(modules).has(m.id), n = alone ? triesFor(m) : 1, s = p?.dealt?.[SCORE];
+  return { score: typeof s === "number" ? s : undefined, attempts: n, attempt: Math.min(p?.attempt ?? 1, n), ...(n > 1 ? { counted: countedOf(p, m) } : {}), ...(averaged(m) ? { average: true } : {}) };
 };
 /** The course's tree as one student sees it. */
 /** Replies a student owes on a discussion, counting only classmates who have the card. */
@@ -132,7 +140,9 @@ function forStudent(course: Course, studentId: string, chosen: Record<string, st
           // AI feedback is on only while the teacher has AI connected; students learn whether it watches video.
           aiFeedback: (m.aiFeedback && !!owner?.ai) || undefined,
           aiWatches: (m.aiFeedback && owner?.ai?.provider === "gemini") || undefined,
-          tally: m.poll ? tallyOf(course, m) : undefined,
+          tallies: talliesOf(course, m),
+          scoreView: scoreView(m, l.modules, prog[m.id]),
+          attempts: undefined, scoring: undefined,
           // A discussion that asks for replies: how many this student needs (fewer in a small group).
           repliesNeeded: m.type === "wall" && m.wall?.replies ? needed(course, m, studentId) : undefined,
           // What they wrote with a group they're no longer in: to read.
@@ -1075,7 +1085,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!set.some((x) => x.id === q.id)) return fail("That question isn’t in your set");
       // In a card group with tries, each question is answered once a try.
       const tried = triedGroup(found.mod.id, found.lesson.modules);
-      if (tried && !found.mod.poll && p.first?.[q.id] !== undefined) return fail("You’ve answered this one for this try");
+      const vote = isVote(found.mod, q);
+      if (tried && !vote && p.first?.[q.id] !== undefined) return fail("You’ve answered this one for this try");
       const given: AnswerValue =
         q.kind === "short" ? String(body.text ?? "").slice(0, 200)
         : q.kind === "multi" ? [...new Set((Array.isArray(body.multi) ? body.multi : []).map(Number).filter((i: number) => Number.isInteger(i) && i >= 0 && i < q.options.length))] as number[]
@@ -1084,7 +1095,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // A poll has no right answer: every vote counts.
       // A vote is final once it's in; on a sign-up poll, it can change until the teacher locks the groups.
       const signup = found.mod.poll && found.mod.signup ? found.mod.signup : null;
-      if (found.mod.poll && !signup && p.answers?.[q.id] !== undefined) return fail("Your vote is already in");
+      if (vote && !signup && p.answers?.[q.id] !== undefined) return fail("Your vote is already in");
       if (signup) {
         if (signup.locked) return fail("The groups are set. Ask your teacher to move you.");
         const choice = Number(body.choice);
@@ -1096,7 +1107,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         for (const g of gs.groups) g.studentIds = g.studentIds.filter((x) => x !== body.studentId);
         target.studentIds.push(body.studentId);
       }
-      const right = found.mod.poll ? true : isCorrect(q, given);
+      const right = vote ? true : isCorrect(q, given);
       // What this student had before this answer (taken before it's kept: a kept answer can deal cards by itself).
       const dealtBefore = treeOf(course, body.studentId).dealt;
       (p.answers ??= {})[q.id] = given;
@@ -1112,7 +1123,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         // Kept even if nothing is wired to it yet: cards the teacher adds to this answer later reach this student too.
         if ((deals(q) || canBranch(q)) && (p.dealt ??= {})[q.id] === undefined) p.dealt[q.id] = given;
         // A card group scores once every Multiple choice card in it has a first answer; so does a group it's in.
-        for (const gid of groupsAbove(found.mod.id, parentOf(found.lesson.modules))) {
+        for (const gid of [...(scored(found.mod) ? [found.mod.id] : []), ...groupsAbove(found.mod.id, parentOf(found.lesson.modules))]) {
           const group = found.lesson.modules.find((g) => g.id === gid);
           if (!group) continue;
           const gp = mine(body.studentId, group.id);
@@ -1120,8 +1131,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
           if (sc.done && gp.dealt?.[SCORE] === undefined) {
             (gp.dealt ??= {})[SCORE] = sc.pct!;
             if (gp.attempt && gp.attempt > 1) logEvent(courseId, { kind: "done", studentId: body.studentId, moduleId: group.id, text: `Try ${gp.attempt} of “${group.title}”: ${sc.pct}%` });
-            gp.score = sc.right;
-            gp.status = "done";
+            if (group !== found.mod) { gp.score = sc.right; gp.status = "done"; }
             gp.updatedAt = Date.now();
           }
         }
@@ -1138,7 +1148,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       p.updatedAt = Date.now();
       const total = set.length;
       const answered = set.filter((x) => p.answers![x.id] !== undefined).length;
-      if (!right && !found.mod.poll) {
+      if (!right && !vote) {
         logEvent(courseId, {
           kind: "wrong", studentId: body.studentId, moduleId: body.moduleId,
           text: q.kind === "short"
@@ -1150,9 +1160,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (answered === total && p.status !== "done") {
         logEvent(courseId, { kind: "done", studentId: body.studentId, moduleId: body.moduleId, text: `Finished “${found.mod.title}”` });
       }
-      p.score = set.filter((x) => p.results![x.id]).length;
+      p.score = set.filter((x) => (found.mod.poll || !x.poll) && p.results![x.id]).length;
       if (answered === total) p.status = "done";
-      if (answered === total && !found.mod.poll) startAiFeedback(course, found.mod, body.studentId, p);
+      if (answered === total && gradedOf(found.mod).length) startAiFeedback(course, found.mod, body.studentId, p);
       extra = { correct: right, explain: right ? q.explain : undefined, dealt: titles(course, dealtNow), groupDealt: titles(course, groupDealt) };
       break;
     }
@@ -1161,10 +1171,10 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // The cards earlier tries dealt stay; written work, votes and discussions in the group are kept as they are.
       const found = findModule(course, body.moduleId);
       const g = found?.mod;
-      if (!found || g?.type !== "group" || parentOf(found.lesson.modules).has(g.id) || triesFor(g) < 2) return fail("This group can’t be tried again");
+      if (!found || !g || !scored(g) || parentOf(found.lesson.modules).has(g.id) || triesFor(g) < 2) return fail("This can’t be tried again");
       const gp = mine(body.studentId, g.id);
-      if (gp.status !== "done" || typeof gp.dealt?.[SCORE] !== "number") return fail("Finish the group first");
-      if ((gp.attempt ?? 1) >= triesFor(g)) return fail("You’ve used all your tries on this group");
+      if (gp.status !== "done" || typeof gp.dealt?.[SCORE] !== "number") return fail("Answer everything first");
+      if ((gp.attempt ?? 1) >= triesFor(g)) return fail("You’ve used all your tries");
       const attempt = (gp.attempt ?? 1) + 1;
       const groups = [g, ...found.lesson.modules.filter((x) => x.type === "group" && groupsAbove(x.id, parentOf(found.lesson.modules)).includes(g.id))];
       for (const x of groups) {
@@ -1176,15 +1186,18 @@ async function change(request: Request, courseId: string, body: Record<string, a
         xp.score = undefined;
         xp.updatedAt = Date.now();
       }
-      for (const c of leavesOf(g, found.lesson.modules)) {
+      for (const c of g.type === "group" ? leavesOf(g, found.lesson.modules) : [g]) {
         if (c.poll || c.type !== "practice" || !asked(c).length) continue;
         const cp = d.progress[courseId]?.[body.studentId]?.[c.id];
         if (!cp) continue;
         // Answers go; the answers that dealt cards (cp.dealt) stay, so those cards stay too.
-        cp.answers = {}; cp.results = {}; cp.first = {}; cp.score = undefined; cp.status = "todo"; cp.updatedAt = Date.now();
+        // Votes stay as they were cast.
+        const voted = new Set(asked(c).filter((q) => isVote(c, q)).map((q) => q.id));
+        const keep = <T,>(o: Record<string, T> | undefined) => Object.fromEntries(Object.entries(o ?? {}).filter(([id]) => voted.has(id)));
+        cp.answers = keep(cp.answers); cp.results = keep(cp.results); cp.first = keep(cp.first); cp.score = undefined; cp.status = voted.size || c === g ? "doing" : "todo"; cp.updatedAt = Date.now();
       }
       logEvent(courseId, { kind: "done", studentId: body.studentId, moduleId: g.id, text: `Started try ${attempt} of “${g.title}”` });
-      extra = { attempt, first: leavesOf(g, found.lesson.modules)[0]?.id };
+      extra = { attempt, first: g.type === "group" ? leavesOf(g, found.lesson.modules)[0]?.id : g.id };
       break;
     }
     case "rehearse": {

@@ -659,6 +659,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   useEffect(() => {
     if (cardParam !== null || !openRef.current) return;
     // It asks first: the window stays, and so does its address.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address changed under the window
     if (undecided() && editing) { setCardParam(editing.moduleId); pushedRef.current = true; void leave(); }
     else hold(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChangedSince, EarlierFeedback } from "../FeedbackHistory";
 import { createPortal } from "react-dom";
 import { invokeTool, op } from "@/lib/client";
-import { answerText, asked, dueAt, fmtSec, isLate, wallProgress } from "@/lib/grading";
+import { answerText, asked, dueAt, fmtSec, isLate, wallProgress, gradedOf, isVote } from "@/lib/grading";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { visibleModules } from "@/lib/profile";
 import { awaitingFeedback, workState, isNote, faceMeta, isPoll, kindOf, reviewableCard, sharedDoc, openPage, waitsOn, writesOwn } from "@/lib/kinds";
@@ -29,7 +29,7 @@ import { WallBoard } from "../WallBoard";
 import { RichText } from "../RichText";
 import { Avatar, Icon, StatusIcon } from "../Icon";
 import { FormAnswers, FormFill, FormTable } from "./ActivityForm";
-import { averaged, countedOf, groupScore, leavesOf, parentOf, treeView, triedGroup, triesFor } from "@/lib/branching";
+import { averaged, countedOf, groupScore, leavesOf, parentOf, treeView, triedGroup, triesFor, scored } from "@/lib/branching";
 
 /** The longest feedback note (the server keeps the same). */
 const FEEDBACK_MAX = 5000;
@@ -148,7 +148,7 @@ export function Classroom({
   const lowCell = (sid: string) => lesson.modules.find((m) => {
     const pr = progress[sid]?.[m.id];
     // A group inside a group is judged by the outer group's score, which holds the same answers.
-    if (m.type === "group" && !inner.has(m.id) && leavesOf(m, lesson.modules).some((c) => visible[sid].has(c.id))) {
+    if (scored(m) && !inner.has(m.id) && (m.type === "group" ? leavesOf(m, lesson.modules) : [m]).some((c) => visible[sid].has(c.id))) {
       const g = groupScore(m, lesson.modules, progress[sid] ?? {});
       const c = countedOf(pr, m);
       const best = averaged(m) ? c ?? (g.done ? g.pct ?? 0 : -1) : Math.max(g.done ? g.pct ?? 0 : -1, c ?? -1);
@@ -202,7 +202,7 @@ export function Classroom({
         const pr = progress[st.id]?.[m.id];
         const status = pr?.status ?? "todo";
         const best = pr?.score;
-        return `${status === "done" ? "Done" : status === "doing" ? "In progress" : "Not started"}${m.questions && !isPoll(m) && best !== undefined ? ` (${best}/${asked(m).length})` : ""}`;
+        return `${status === "done" ? "Done" : status === "doing" ? "In progress" : "Not started"}${gradedOf(m).length && best !== undefined ? ` (${best}/${gradedOf(m).length})` : ""}`;
       }),
     ]);
     download(`${course.title} - ${lesson.title}.csv`, toCsv([head, ...rows]), "text/csv");
@@ -428,7 +428,7 @@ export function Classroom({
                     <li key={q.id} className="flex items-center gap-2">
                       <span className="mono w-5">{String(i + 1).padStart(2, "0")}</span>
                       <span className="flex-1"><MathText text={q.text.trim() || selModule.title} /></span>
-                      {a === undefined ? <span className="text-ink-3">No answer</span> : isPoll(selModule) ? <span className="text-ink-2">{answerText(q, a)}</span> : (
+                      {a === undefined ? <span className="text-ink-3">No answer</span> : isVote(selModule, q) ? <span className="text-ink-2">{answerText(q, a)}</span> : (
                         <span className={`flex items-center gap-1 ${ok ? "text-ok" : "text-bad"}`}><Icon name={ok ? "check" : "x"} size={13} strokeWidth={2.2} />{answerText(q, a)}</span>
                       )}
                     </li>
@@ -582,7 +582,7 @@ export function Classroom({
                   const active = sel?.sid === s.id && sel.mid === m.id;
                   const shown = p?.score;
                   // A poll has no right answer: no score.
-                  const scored = m.questions && !isPoll(m) && shown !== undefined && status === "done";
+                  const hasScore = gradedOf(m).length > 0 && shown !== undefined && status === "done";
                   const late = isLate(m, p, now);
                   const rv = p?.review;
                   return (
@@ -593,7 +593,7 @@ export function Classroom({
                         className={`press flex h-8 w-full items-center gap-1.5 rounded-lg px-2 transition-colors duration-500 ${active ? "bg-ink text-white" : late ? "bg-bad/[0.06] hover:bg-bad/[0.1]" : status === "done" ? "bg-ok/[0.07] hover:bg-ok/[0.12]" : status === "doing" ? "bg-warn/[0.07] hover:bg-warn/[0.12]" : "hover:bg-lane"}`}
                       >
                         <StatusIcon status={status} size={13} />
-                        {scored && <span className={`font-mono text-[11.5px] ${active ? "text-white" : "text-ink-2"}`}>{shown}/{asked(m).length}</span>}
+                        {hasScore && <span className={`font-mono text-[11.5px] ${active ? "text-white" : "text-ink-2"}`}>{shown}/{gradedOf(m).length}</span>}
                         <span className="flex-1" />
                         {late && <span className={`font-mono text-[10.5px] font-medium ${active ? "text-white" : "text-bad"}`}>late</span>}
                         {m.form && (m.form.by === "student" ? p?.form : p?.updates?.some((u) => u.id === `form:${m.id}`)) && <span title={m.form.by === "student" ? "They sent the form" : "You filled in the form"} className={active ? "text-white/80" : "text-[#3d6f91]"}><Icon name="text" size={11} /></span>}
@@ -616,10 +616,11 @@ export function Classroom({
         <section key={m.id} className="card p-5">
           <h3 className="flex items-center gap-2 text-[14px] font-medium">
             <span style={{ color: suitOfCard(m).tint }}><Icon name={faceMeta(m).icon} size={14} /></span>
-            {m.title}<span className="font-normal text-ink-3">· {isPoll(m) ? "votes" : "correct by question"}</span>
+            {m.title}<span className="font-normal text-ink-3">· {gradedOf(m).length ? "correct by question" : "votes"}</span>
           </h3>
           <div className="mt-4 space-y-2.5">
-            {isPoll(m) ? m.questions!.map((q, i) => {
+            {m.questions!.map((q, i) => {
+              if (isVote(m, q)) {
               // A poll: how many chose each option (nothing is right or wrong).
               const votes = course.students.map((s) => progress[s.id]?.[m.id]?.answers?.[q.id]).filter((a): a is number => typeof a === "number");
               return (
@@ -640,7 +641,7 @@ export function Classroom({
                   })}
                 </div>
               );
-            }) : m.questions!.map((q, i) => {
+              }
               const all = course.students.map((s) => progress[s.id]?.[m.id]?.results?.[q.id]).filter((x) => x !== undefined);
               const rate = all.length ? all.filter(Boolean).length / all.length : 0;
               return (

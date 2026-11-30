@@ -80,7 +80,7 @@ const QUESTION_SCHEMA = {
   type: "object",
   properties: {
     text: { type: "string" },
-    type: { type: "string", enum: ["choice", "multi"], description: "choice (default): pick one. multi: pick all that apply (each option picked deals its card). For words students write, make a page card." },
+    type: { type: "string", enum: ["choice", "multi", "vote"], description: "choice (default): pick one. vote: no right answer (among a quiz card's other questions; for a card that's only a vote, make a poll). multi: pick all that apply (each option picked deals its card). For words students write, make a page card." },
     options: { type: "array", items: { type: "string" }, description: "2–8 choices" },
     answer: { description: "Quiz: index of the right option (0-based), or a list of indexes for pick-all-that-apply", anyOf: [{ type: "integer" }, { type: "array", items: { type: "integer" } }] },
     explain: { type: "string", description: "Quiz: why the answer is right (shown after answering)" },
@@ -157,13 +157,14 @@ function questionsOf(x: CardIn, kind: string, where: string): Question[] {
     if (gone === "short" || gone === "order") throw new ToolError(`${here}: Questhand no longer has ${gone === "short" ? "short answers; make a page card for words students write, or give options to pick from" : "put-in-order questions; use choice or multi"}`);
     if (options.length < 2) throw new ToolError(`${here}: needs at least two options`);
     if (type === "multi") out.kind = "multi";
+    if ((type as string) === "vote" && kind === "quiz") out.poll = true;
     if (Array.isArray(q.deals) && q.deals.some(Boolean)) (out as Question & { deals?: (string | null)[] }).deals = options.map((_, j) => (typeof q.deals![j] === "string" ? q.deals![j] : null));
-    if (kind === "quiz") {
+    if (kind === "quiz" && !out.poll) {
       if (Array.isArray(q.answer)) { out.kind = "multi"; out.answerSet = q.answer.filter((n) => Number.isInteger(n) && n >= 0 && n < options.length); }
       else if (Number.isInteger(q.answer) && (q.answer as number) >= 0 && (q.answer as number) < options.length) out.answer = q.answer as number;
       else throw new ToolError(`${here}: a quiz question needs its right answer (the option's index, from 0)`);
     }
-    if (kind === "quiz" && q.explain) out.explain = String(q.explain).slice(0, 1000);
+    if (kind === "quiz" && !out.poll && q.explain) out.explain = String(q.explain).slice(0, 1000);
     return out;
   });
 }
@@ -324,8 +325,8 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>) {
     tools: m.tools?.length ? m.tools.map((t) => `${t.connector}: ${t.action}`) : undefined,
     attached: m.attachments?.filter((a) => a.kind !== "link").map((a) => `${a.kind}${a.name ? `: ${a.name}` : ""}`),
     questions: m.questions?.map((q) => ({
-      text: q.text, options: q.options, ...(q.kind && q.kind !== "choice" ? { type: q.kind } : {}),
-      ...(m.poll ? {} : { answer: q.answerSet ?? q.answer, accept: q.accept, explain: q.explain }),
+      text: q.text, options: q.options, ...(q.poll ? { type: "vote" } : q.kind && q.kind !== "choice" ? { type: q.kind } : {}),
+      ...(m.poll || q.poll ? {} : { answer: q.answerSet ?? q.answer, accept: q.accept, explain: q.explain }),
       ...(q.next?.some(Boolean) && w ? { deals: q.next.map((n, i) => (n ? `${q.options[i]} → ${[n].flat().map((id) => w.title.get(id) ?? id).join(", ")}` : null)).filter(Boolean) } : {}),
     })),
     checklist: m.checklist?.length ? m.checklist : undefined,
@@ -357,7 +358,7 @@ function workOf(c: Course, m: Module, sid: string, p: Progress | undefined): str
   const answered = (m.questions ?? []).filter((q) => p?.answers?.[q.id] !== undefined).map((q) => {
     const a = p!.answers![q.id];
     const pick = (n: unknown) => (typeof n === "number" ? q.options[n] ?? "" : String(n));
-    const mark = m.poll || p!.results?.[q.id] === undefined ? "" : p!.results[q.id] ? " (right)" : " (not right)";
+    const mark = m.poll || q.poll || p!.results?.[q.id] === undefined ? "" : p!.results[q.id] ? " (right)" : " (not right)";
     return `Q: ${q.text}\nA: ${Array.isArray(a) ? a.map(pick).join(", ") : pick(a)}${mark}`;
   });
   if (p?.output) lines.push(clip(p.output, 4000));

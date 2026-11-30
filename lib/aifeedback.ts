@@ -310,10 +310,10 @@ export function feedbackInput(course: Course, m: Module, studentId: string, p: P
     if (lesson) { if (upcoming.length < 4) upcoming.push(`${w.title.split(" · ")[0]} · ${l.title}${l.goal ? ` (${l.goal})` : ""}`); continue; }
     if (l.modules.some((x) => x.id === m.id)) { lesson = { title: l.title, goal: l.goal, week: w.title.split(" · ")[0] }; continue; }
     for (const x of l.modules) {
-      if (!x.poll) continue;
       const answers = prog[x.id]?.answers;
       if (!answers) continue;
       for (const q of x.questions ?? []) {
+        if (!x.poll && !q.poll) continue;
         const a = answers[q.id];
         if (a === undefined) continue;
         const picked = (Array.isArray(a) ? a : [a]).map((n) => (typeof n === "number" ? q.options[n] : String(n))).filter(Boolean).join(", ");

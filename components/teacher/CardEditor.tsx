@@ -15,13 +15,13 @@ import { Clearable } from "../Clearable";
 import { clearOlder, olderSettings } from "@/lib/cardmodel";
 import { MathPreview } from "../MathText";
 import { RichBodyEditor } from "./RichBodyEditor";
-import { ANSWER_FORMS, FAMILIES, addNextQuestion, addToGroup, kindMeta, asKind, faceMeta, familyOf, isPoll, kindOf, newCard, type CardKind } from "@/lib/kinds";
+import { ANSWER_FORMS, FAMILIES, addToGroup, kindMeta, asKind, faceMeta, familyOf, isPoll, kindOf, newCard, type CardKind } from "@/lib/kinds";
 import type { Attachment, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
 import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
 import { RichText } from "@/components/RichText";
 import { WordMenu } from "./WordMenu";
 import { GroupingPicker, SignupGroups } from "./Groupings";
-import { bandLabel, bandsOf, canBranch, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, wiresOf } from "@/lib/branching";
+import { bandLabel, bandsOf, canBranch, deals, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
 import { AudioPlayer } from "../cards/Media";
 import { MediaLift } from "../cards/MediaLift";
@@ -536,10 +536,9 @@ export function CardEditor({
                   ) : cur && (
                     <div key={cur.id} className="hand-edit mt-1 rounded-xl border border-line bg-[#fbfbfa] p-3">
                       <input value={cur.title} onChange={(e) => putMember(cur.id, { title: e.target.value })} placeholder="Title" aria-label={`Title of card ${i + 1}`} className="field font-semibold" />
-                      {kindOf(cur) === "choice" && !isPoll(cur) ? (
+                      {kindOf(cur) === "choice" && !cur.signup ? (
                         <div className="mt-2.5">
-                          <QuestionsEditor single questions={cur.questions ?? []} cards={allCards ?? lesson.modules} onTree={onTree} onGo={onGo}
-                            onChange={(questions) => putMember(cur.id, { questions: questions.length ? questions : undefined })} />
+                          <QuestionsEditor m={cur} cards={allCards ?? lesson.modules} onTree={onTree} onGo={onGo} onChange={(patch) => putMember(cur.id, patch)} />
                         </div>
                       ) : (
                         <p className="mt-2 text-[12.5px] text-ink-3">A {faceMeta(cur).name.toLowerCase()} card: open it to change what’s on it.</p>
@@ -602,30 +601,17 @@ export function CardEditor({
                   <RichBodyEditor key={`${m.id}-start`} value={m.start ?? ""} onChange={(start) => set({ start: start.trim() || m.start !== undefined ? start : undefined })} placeholder="Leave it blank, or write how it starts: headings, prompts, a table to fill in…" label="The page students start from" />
                 </div>
               )}
-              {kind === "choice" && (
-                <div className="mb-3 flex flex-wrap items-center gap-2 text-[12.5px]">
-                  <span className="text-ink-2">Has a right answer</span>
-                  <Seg value={isPoll(m) ? "poll" : "right"} options={[["right", "Yes"], ["poll", "No (a poll)"]]}
-                    onPick={(v) => { if ((v === "poll") !== isPoll(m)) set(asKind(m, "choice", v === "poll")); }} />
+              {kind === "choice" && <QuestionsEditor m={m} cards={allCards ?? lesson.modules} onTree={onTree} onGo={onGo} onChange={set} />}
+              {/* A card with several right answers has a score: it can deal cards, and be tried again. */}
+              {kind === "choice" && scored(m) && (inGroup ? (
+                <p className="mt-3 text-[12px] text-ink-3">Its tries are set on the group it’s in.</p>
+              ) : (
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-[12.5px]">
+                  <span className="text-ink-2">Tries</span>
+                  <Seg value={String(triesFor(m))} options={[["1", "One"], ["2", "2"], ["3", "3"]]} onPick={(v) => set({ attempts: v === "1" ? undefined : Number(v), ...(v === "1" ? { scoring: undefined } : {}) })} />
+                  {triesFor(m) > 1 && <Seg value={m.scoring === "average" ? "average" : "best"} options={[["best", "Best counts"], ["average", "Average counts"]]} onPick={(v) => set({ scoring: v === "average" ? "average" : undefined })} />}
                 </div>
-              )}
-              {kind === "choice" && !isPoll(m) && (
-                <>
-                  <QuestionsEditor single questions={m.questions ?? []} cards={allCards ?? lesson.modules} onTree={onTree} onGo={onGo} onChange={(questions) => set({ questions: questions.length ? questions : undefined })} />
-                  {onOpen && (
-                    <button onClick={() => {
-                      const cur = lessonRef.current;
-                      const dealt = (allCards ?? cur.modules).some((x) => (x.questions ?? []).some((q) => q.next?.includes(m.id)) || (x.bands ?? []).some((b) => b.next === m.id));
-                      const { lesson: next, card, grouped } = addNextQuestion(cur, m.id, dealt);
-                      onChange(next);
-                      onOpen(card.id);
-                      toast(grouped === "new" ? "Added the next question. The two cards are now a card group, answered together." : grouped ? `Added “${card.title}” to the card group` : "Added the next question as its own card, since an answer deals this one.", { icon: "plus" });
-                    }} className="btn btn-ghost press mt-2"><Icon name="plus" size={13} /> Add the next question</button>
-                  )}
-                  <p className="mt-2 text-[12px] text-ink-3">One question per card. The next question goes on a new card, and the cards become a card group: students answer them together, and the total score can deal cards.</p>
-                </>
-              )}
-              {isPoll(m) && <PollEditor question={m.questions?.[0]} cards={allCards ?? lesson.modules} onTree={onTree} onGo={onGo} onChange={(q) => set({ questions: [q] })} />}
+              ))}
               {isPoll(m) && (
                 // A sign-up: each option is a group, and a student's vote puts them in it.
                 <div className="mt-3 space-y-2 rounded-xl border border-line px-3 py-2.5 text-[12.5px]">
@@ -1169,28 +1155,50 @@ function shortDay(day: string): string {
   return Number.isNaN(d.getTime()) ? day : d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 }
 
-function QuestionsEditor({ questions, onChange, cards = [], onTree, onGo, single }: { questions: Question[]; onChange: (q: Question[]) => void; cards?: Module[]; onTree?: () => void; onGo?: (id: string) => void; single?: boolean }) {
+/** A Choices card's questions: each has one right answer, several, or is a vote (none). */
+function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module; onChange: (patch: Partial<Module>) => void; cards?: Module[]; onTree?: () => void; onGo?: (id: string) => void }) {
   const titleOf = (id: string) => cards.find((c) => c.id === id)?.title || "Untitled card";
-  const set = (id: string, patch: Partial<Question>) => onChange(questions.map((q) => (q.id === id ? { ...q, ...patch } : q)));
+  // A card that's only one vote is a poll (kept on the card); here each question says what it is.
+  const questions: Question[] = (m.questions?.length ? m.questions : [{ id: `${m.id}-q`, text: "", options: ["", ""], answer: m.poll ? undefined : 0 }]).map((q) => (m.poll ? { ...q, poll: true } : q));
+  const put = (list: Question[]) => onChange(list.length === 1 && list[0].poll
+    ? { poll: true, questions: [{ ...list[0], poll: undefined }], bands: undefined, attempts: undefined, scoring: undefined }
+    : { poll: undefined, signup: undefined, questions: list });
+  const set = (id: string, patch: Partial<Question>) => put(questions.map((q) => (q.id === id ? { ...q, ...patch } : q)));
+  async function drop(q: Question) {
+    const left = questions.filter((x) => x.id !== q.id);
+    // What it dealt (or the score, if there's no score any more) would have nothing dealing it.
+    const loose = deals(q) || (m.bands?.some((b) => b.next) && left.filter((x) => !x.poll).length < 2);
+    if (loose && !(await ask({ title: "Delete this question?", body: "Cards it deals will go to everyone, unless something else deals them.", confirm: "Delete", danger: true }))) return;
+    put(left);
+  }
+  const add = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const box = e.currentTarget.parentElement;
+    put([...questions, { id: uid("q-"), text: "", options: ["", ""], answer: 0 }]);
+    requestAnimationFrame(() => [...(box?.querySelectorAll<HTMLInputElement>("input[data-question]") ?? [])].at(-1)?.focus());
+  };
   return (
     <div className="space-y-2.5">
       {questions.map((q, qi) => {
         const short = q.kind === "short";
         const multi = q.kind === "multi";
         const ordered = q.kind === "order";
+        const vote = !!q.poll;
         return (
           <div key={q.id} data-options className="rise rounded-xl border border-line p-3">
             <div className="flex items-center gap-2">
               {questions.length > 1 && <span className="mono w-5">{String(qi + 1).padStart(2, "0")}</span>}
-              <input value={q.text} onChange={(e) => set(q.id, { text: e.target.value })} placeholder={questions.length > 1 ? "Question" : "Question (leave empty to use the title)"} aria-label={`Question ${qi + 1}`} className="field" />
-              <button onClick={() => onChange(questions.filter((x) => x.id !== q.id))} aria-label="Delete question" className="btn btn-quiet press h-8 w-8 justify-center px-0"><Icon name="x" size={14} /></button>
+              <input value={q.text} onChange={(e) => set(q.id, { text: e.target.value })} placeholder={questions.length > 1 ? "Question" : "Question (leave empty to use the title)"} aria-label={`Question ${qi + 1}`} data-question className="field" />
+              {questions.length > 1 && <button onClick={() => void drop(q)} aria-label={`Delete question ${qi + 1}`} className="btn btn-quiet press h-8 w-8 justify-center px-0"><Icon name="x" size={14} /></button>}
             </div>
-            {/* Two ways to pick. (Put in order and Short answer aren't offered any more; a card that has one keeps it.) */}
+            {/* One right answer, several, or a vote. (Put in order and Short answer aren't offered any more; a card that has one keeps it.) */}
             <div className="mt-2 pl-7">
-              <Seg value={q.kind ?? "choice"} options={[["choice", "One answer"], ["multi", "Several"], ...(ordered ? [["order", "Order"] as [string, string]] : []), ...(short ? [["short", "Short answer"] as [string, string]] : [])]}
-                onPick={(v) => v !== (q.kind ?? "choice") && set(q.id,
-                  v === "multi" ? { kind: "multi", options: q.options.length ? q.options : ["", ""], answerSet: q.answerSet ?? (q.answer !== undefined ? [q.answer] : []), accept: undefined }
-                  : { kind: undefined, options: q.options.length ? q.options : ["", ""], answer: q.answer ?? q.answerSet?.[0] ?? 0, accept: undefined })} />
+              <Seg value={vote ? "vote" : q.kind ?? "choice"} options={[["choice", "One answer"], ["multi", "Several"], ["vote", "Vote"], ...(ordered ? [["order", "Order"] as [string, string]] : []), ...(short ? [["short", "Short answer"] as [string, string]] : [])]}
+                onPick={(v) => v !== (vote ? "vote" : q.kind ?? "choice") && set(q.id, {
+                  accept: undefined, options: q.options.length ? q.options : ["", ""],
+                  ...(v === "vote" ? { poll: true, kind: undefined, answer: undefined, answerSet: undefined, explain: undefined }
+                    : v === "multi" ? { poll: undefined, kind: "multi", answerSet: q.answerSet ?? (q.answer !== undefined ? [q.answer] : [0]) }
+                    : { poll: undefined, kind: undefined, answer: q.answer ?? q.answerSet?.[0] ?? 0 }),
+                })} />
             </div>
             <div className="pl-7"><MathPreview text={[q.text, ...(short ? [] : q.options)].filter((x) => x.trim()).join("  ·  ")} /></div>
             {short ? (
@@ -1204,10 +1212,10 @@ function QuestionsEditor({ questions, onChange, cards = [], onTree, onGo, single
                 {ordered && <p className="mt-2 pl-7 text-[11.5px] text-ink-3">Write the items in the correct order. Students see them mixed up.</p>}
                 <div className="mt-2 space-y-1.5 pl-7">
                   {q.options.map((opt, oi) => {
-                    const correct = multi ? q.answerSet?.includes(oi) : !ordered && q.answer === oi;
+                    const correct = vote ? false : multi ? q.answerSet?.includes(oi) : !ordered && q.answer === oi;
                     return (
                       <label key={oi} className="flex items-center gap-2">
-                        {ordered ? <span className="mono w-4 text-center">{oi + 1}</span>
+                        {vote ? <span className="mono w-4 text-center text-ink-3">{String.fromCharCode(65 + oi)}</span> : ordered ? <span className="mono w-4 text-center">{oi + 1}</span>
                           : multi ? <input type="checkbox" checked={!!correct} onChange={() => set(q.id, { answerSet: correct ? (q.answerSet ?? []).filter((x) => x !== oi) : [...(q.answerSet ?? []), oi] })} aria-label={`Option ${oi + 1} is correct`} className="accent-[#247b46]" />
                           : <input type="radio" name={`ans-${q.id}`} checked={q.answer === oi} onChange={() => set(q.id, { answer: oi })} aria-label={`Option ${oi + 1} is correct`} className="accent-[#247b46]" />}
                         <input value={opt} onChange={(e) => set(q.id, { options: q.options.map((o, k) => (k === oi ? e.target.value : o)) })} placeholder={ordered ? `Step ${oi + 1}` : `Option ${oi + 1}`} aria-label={`Option ${oi + 1}`} className={`field h-8 py-0 ${correct ? "border-ok/50" : ""}`} />
@@ -1228,14 +1236,14 @@ function QuestionsEditor({ questions, onChange, cards = [], onTree, onGo, single
                 </div>
               </>
             )}
-            <div className="mt-2 pl-7">
+            {!vote && <div className="mt-2 pl-7">
               <input value={q.explain ?? ""} onChange={(e) => set(q.id, { explain: e.target.value || undefined })}
                 placeholder="Why this is the answer (shown after answering, optional)" aria-label={`Explanation for question ${qi + 1}`} className="field h-8 py-0 text-[12.5px]" />
-            </div>
+            </div>}
           </div>
         );
       })}
-      {!(single && questions.length >= 1) && <button onClick={() => onChange([...questions, { id: uid("q-"), text: "", options: ["", ""], answer: 0 }])} className="btn btn-ghost press"><Icon name="plus" size={13} /> Add a question</button>}
+      {!m.signup && questions.length < 30 && <button onClick={add} className="btn btn-ghost press"><Icon name="plus" size={13} /> Question</button>}
     </div>
   );
 }
@@ -1251,30 +1259,3 @@ function focusNewOption(button: HTMLElement) {
 }
 
 const wallDefaults = { posting: "students" as const, comments: true, reactions: "likes" as const, anonymous: false, approval: false };
-
-/** A poll: one question and its choices, none of them right. Each choice can deal a card on the map. */
-function PollEditor({ question, onChange, cards = [], onTree, onGo }: { question?: Question; onChange: (q: Question) => void; cards?: Module[]; onTree?: () => void; onGo?: (id: string) => void }) {
-  const q: Question = question ?? { id: uid("q-"), text: "", options: ["", ""] };
-  const titleOf = (id: string) => cards.find((c) => c.id === id)?.title || "Untitled card";
-  return (
-    <div data-options className="space-y-2">
-      <input value={q.text} onChange={(e) => onChange({ ...q, text: e.target.value })} placeholder="What are you asking? (leave empty to use the title)" aria-label="Poll question" className="field" />
-      <div className="space-y-1.5">
-        {q.options.map((o, oi) => (
-          <div key={oi} className="flex items-center gap-2">
-            <span className="flex h-5 w-5 flex-none items-center justify-center rounded-md bg-lane text-[10.5px] font-semibold text-ink-3">{String.fromCharCode(65 + oi)}</span>
-            <input value={o} onChange={(e) => onChange({ ...q, options: q.options.map((x, k) => (k === oi ? e.target.value : x)) })} placeholder={`Option ${oi + 1}`} aria-label={`Option ${oi + 1}`} className="field h-8 py-0" />
-            <Dealt ids={targetsOf(q, oi)} titleOf={titleOf} onGo={onGo} onTree={onTree} />
-            {q.options.length > 2 && (
-              <button onClick={() => onChange({ ...q, options: q.options.filter((_, k) => k !== oi), next: q.next?.filter((_, k) => k !== oi) })} aria-label={`Remove choice ${oi + 1}`} className="text-ink-3 hover:text-bad"><Icon name="x" size={12} /></button>
-            )}
-          </div>
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-1">
-        {q.options.length < 6 && <button onClick={(e) => { focusNewOption(e.currentTarget); onChange({ ...q, options: [...q.options, ""] }); }} className="btn btn-quiet press h-7 px-2 text-[12px]"><Icon name="plus" size={12} /> Option</button>}
-      </div>
-      <p className="text-[12px] text-ink-3">No right answer. After voting, students see how the class voted.</p>
-    </div>
-  );
-}

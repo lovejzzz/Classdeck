@@ -198,7 +198,7 @@ async function main() {
   check("“A lot” deals the stretch", (await sees("Chloe")).has("m-stretch") && !(await sees("Chloe")).has("m-basics"));
   check("“A little” deals nothing", !(await sees("Ben")).has("m-basics") && !(await sees("Ben")).has("m-stretch"));
   check("a vote can't change", (await op(S.Ana, { op: "answer", studentId: S.Ana.id, moduleId: "m-know", qid: "q-know", choice: 2 })).ok === false);
-  const tally = modulesOf((await board("Ben")).course).find((m) => m.id === "m-know")?.tally;
+  const tally = modulesOf((await board("Ben")).course).find((m) => m.id === "m-know")?.tallies?.["q-know"];
   check("students see the class's votes", tally?.join() === "3,3,2", tally);
   // A checked question.
   const wrong = await op(S.Dev, { op: "answer", studentId: S.Dev.id, moduleId: "m-check", qid: "q-check", choice: 0 });

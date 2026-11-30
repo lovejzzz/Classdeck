@@ -3,7 +3,7 @@ import { download, toCsv } from "./download";
 import { isFinished, isLate } from "./grading";
 import { visibleModules } from "./profile";
 import type { CourseState, Module } from "./types";
-import { averaged, countedOf, groupScore, leavesOf, parentOf, treeView, triesFor } from "./branching";
+import { averaged, countedOf, groupScore, leavesOf, parentOf, scored as isScored, treeView, triesFor } from "./branching";
 import { waitsOn } from "./kinds";
 
 /** Per student over the whole course: cards done, late, card-group scores, reviews given, work waiting, skill levels. */
@@ -34,7 +34,7 @@ export function gradeRows(state: CourseState, now: number) {
     // A group inside a group is listed under it, but only the outer group counts in the average: its score already holds those answers.
     const groups = all.flatMap(({ w, l }) => {
       const up = parentOf(l.modules);
-      return l.modules.filter((g) => g.type === "group" && leavesOf(g, l.modules).some((c) => shown.has(c.id))).map((g) => ({ g, week: w.title, s: groupScore(g, l.modules, mine), inside: l.modules.find((x) => x.id === up.get(g.id))?.title }));
+      return l.modules.filter((g) => (g.type === "group" ? leavesOf(g, l.modules).some((c) => shown.has(c.id)) : isScored(g) && shown.has(g.id))).map((g) => ({ g, week: w.title, s: groupScore(g, l.modules, mine), inside: l.modules.find((x) => x.id === up.get(g.id))?.title }));
     }).filter((x) => x.s.done || !!mine[x.g.id]?.tries?.length);
     // Each score, to list under the student: the card group, its week, right of total (its best try), and tries used.
     const scored = groups.map(({ g, week, s: x, inside }) => {

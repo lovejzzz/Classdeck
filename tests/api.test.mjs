@@ -636,9 +636,9 @@ async function main() {
     check("a vote counts (no wrong answers in a poll), and deals that choice's card", v1.correct === true && v1.dealt?.[0]?.id === "m-ear", v1);
     await i.c.op(tid, { op: "answer", studentId: i.id, moduleId: "m-poll", qid: "p", choice: 1 });
     const seen = modulesOf(courseOf(await i.c.state(`${tid}?as=${i.id}`))).find((m) => m.id === "m-poll");
-    check("students see the class tally", JSON.stringify(seen.tally) === "[1,1]", seen.tally);
+    check("students see the class tally", JSON.stringify(Object.values(seen.tallies ?? {})[0]) === "[1,1]", Object.values(seen.tallies ?? {})[0]);
     const again = await i.c.op(tid, { op: "answer", studentId: i.id, moduleId: "m-poll", qid: "p", choice: 0 });
-    check("a vote can't be changed once it's in", again.ok === false && JSON.stringify(modulesOf(courseOf(await i.c.state(`${tid}?as=${i.id}`))).find((m) => m.id === "m-poll").tally) === "[1,1]", again);
+    check("a vote can't be changed once it's in", again.ok === false && JSON.stringify(modulesOf(courseOf(await i.c.state(`${tid}?as=${i.id}`))).find((m) => m.id === "m-poll").tallies) .includes("[1,1]"), again);
     check("a Choice card with no question yet is hidden from students", !modulesOf(courseOf(await i.c.state(`${tid}?as=${i.id}`))).some((m) => m.id === "m-blank"));
     check("but the teacher still has it", modulesOf(courseOf(await A.state(tid))).some((m) => m.id === "m-blank"));
     check("the other choice deals nothing", !modulesOf(courseOf(await i.c.state(`${tid}?as=${i.id}`))).some((m) => m.id === "m-ear"));

@@ -48,6 +48,11 @@ export function asked(m: Pick<Module, "questions">): Question[] {
 }
 
 
+/** Whether a question is a vote (no right answer): the card's only question, or one of several. */
+export const isVote = (m: Pick<Module, "poll">, q: Pick<Question, "poll">) => !!(m.poll || q.poll);
+/** The questions that count towards a score: the ones with a right answer. */
+export const gradedOf = (m: Pick<Module, "questions" | "poll">): Question[] => asked(m).filter((q) => !isVote(m, q));
+
 /** Display order of a question's options for one student. Indexes still refer to the original order. */
 export function optionOrder(q: Question, studentId: string, shuffle: boolean): number[] {
   const idx = q.options.map((_, i) => i);

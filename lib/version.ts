@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.69",
+    date: "2026-11-29",
+    changes: ["Several questions on one card: + Question adds one below. Each question has one right answer, several, or is a vote, and each answer can still deal its own card.", "A card with two or more right answers has a score: it can deal cards by score, and students can have more than one try. Votes don’t count.", "On the Map, a card with many questions shows the first three and the ones that deal cards; + questions opens the rest.", "Card groups stay: any cards can be grouped. Groups made before are as they were."],
+  },
+  {
     version: "0.3.68",
     date: "2026-11-29",
     changes: ["Hold closes the card’s window. A card being added is half see-through from the start, and its Hold label comes once it’s held.", "+ Card is at the far right of every lesson’s row, however few cards it has.", "Questions that ask to confirm are in the middle of the page."],

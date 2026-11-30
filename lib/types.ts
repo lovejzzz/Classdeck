@@ -104,6 +104,8 @@ export interface Question {
   answerSet?: number[];
   /** Short answers: accepted answers (case and punctuation ignored). Stripped before sending to students. */
   accept?: string[];
+  /** A vote: no right answer (in a card with other questions; a card that's only one vote has `poll` instead). */
+  poll?: boolean;
   /** Why the answer is right. Shown once the student has answered correctly, or after a quiz is submitted. */
   explain?: string;
   /** Card tree: next[i] is the id of the card (in the same lesson) dealt to a student who picks option i. Teacher only. */
@@ -262,7 +264,9 @@ export interface Module {
   /** A card group: the cards in it (same lesson, in order). Its score counts the Multiple choice cards in it. */
   members?: string[];
   /** Set only for students, on a Poll: how many classmates picked each choice (shown once they've voted). */
-  tally?: number[];
+  tallies?: Record<string, number[]>;
+  /** For the student: the score of a card with several questions (once they're all answered), and its tries. */
+  scoreView?: { score?: number; attempts: number; attempt: number; counted?: number; average?: boolean };
   /** On a student's board, a discussion that asks for replies: how many classmates they reply to (fewer in a small group). */
   repliesNeeded?: number;
   /** Suggested time in minutes, shown on the card like a cost. */

@@ -243,7 +243,7 @@
          "id": "q-4",
          "text": "Students should vote, and no answer is right. Which card?",
          "options": [
-          "Choices, with Has a right answer: No",
+          "Choices, with Vote",
           "A Page",
           "A Content card"
          ],
@@ -294,7 +294,7 @@
        "id": "m-2fen2fw",
        "type": "read",
        "title": "Ahead of the class: card groups",
-       "body": "Full marks. The quiz you just took was a **card group**: several cards answered together, with one score.\n\nTo make one, drag a box around cards on the Map (start on an empty spot) and press **Make a card group**. Under the group, its score ranges can each deal a card, just like an answer. That's how this card reached you.",
+       "body": "Full marks. The quiz you just took was a **card group**: several cards answered together, with one score. Any cards can be in one: a video and its questions, or two quizzes.\n\nTo make one, drag a box around cards on the Map (start on an empty spot) and press **Make a card group**. Under the group, its score ranges can each deal a card, just like an answer. That’s how this card reached you.",
        "audience": {
         "kind": "all"
        },
@@ -327,7 +327,7 @@
        "id": "m-e6q9aav",
        "type": "read",
        "title": "Three ways to ask",
-       "body": "A Choices card can ask in three ways. With **Has a right answer: Yes**, pick **One answer** or **Several**. With **No (a poll)**, it’s a vote.\n\nEach student sees the options in their own order, so the right one isn’t always first.\n\nWith **Several**, every answer a student picks deals its own card: pick two, get two.",
+       "body": "Each question on a Choices card can ask in three ways: **One answer**, **Several**, or **Vote** (no right answer).\n\nEach student sees the options in their own order, so the right one isn’t always first.\n\nWith **Several**, every answer a student picks deals its own card: pick two, get two.",
        "audience": {
         "kind": "all"
        },
@@ -412,8 +412,8 @@
       {
        "id": "m-4xzpupy",
        "type": "read",
-       "title": "Several questions, one card group",
-       "body": "Writing a quiz? On a Choices card, press **+ Add the next question**. Each question goes on its own card, and the cards become a card group: answered together, with one score.\n\nOne question per card keeps the tree simple: each answer can deal its own card.\n\nMath works everywhere: write it between dollar signs, like $\\frac{3}{4} + \\frac{1}{8}$.",
+       "title": "Several questions on a card",
+       "body": "Writing a quiz? Press **+ Question**: it goes on the same card. Each question can be its own kind, and each answer can still deal its own card.\n\nWith two or more right answers the card has a score. It can deal cards by score, and students can have more than one try.\n\nMath works everywhere: write it between dollar signs, like $\\frac{3}{4} + \\frac{1}{8}$.",
        "audience": {
         "kind": "all"
        },
@@ -774,7 +774,7 @@
        "id": "m-4b9dd01",
        "type": "read",
        "title": "Branch by score",
-       "body": "A card group can deal cards by score. Its score ranges sit under it on the Map, such as 0–59%, 60–99% and 100%. Drag a range's dot to the card it deals, just like an answer.\n\nScores count the student's best try, so a better retake deals the better card.\n\nEach range says which card it deals, so you can read the tree without opening anything.",
+       "body": "A card group can deal cards by score, and so can one card with several questions. The ranges sit under it on the Map, such as 0–59%, 60–99% and 100%. Drag a range’s dot to the card it deals, just like an answer.\n\nScores count the student’s best try, so a better retake deals the better card.",
        "audience": {
         "kind": "all"
        },
