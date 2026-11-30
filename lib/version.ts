@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.67",
+    date: "2026-11-29",
+    changes: ["A card waits for Deal: students get a new card when you press it, not before. Hold keeps it for later, and so does closing the window. Held cards are half see-through on the Map, with a Hold label, and are there after a reload or on another computer.", "A card students have has one button: Update. They keep the old one until you press it. Leaving with changes asks: Discard changes or Update.", "A new card and the answer that deals it are held and dealt together. Undo takes a deal or an update back in one step."],
+  },
+  {
     version: "0.3.66",
     date: "2026-11-29",
     changes: ["Choices has two ways to pick: One answer and Several. Put in order and Short answer are no longer offered (for words students write, use a Page); cards that have one keep working."],

@@ -1,4 +1,6 @@
 "use client";
+/* eslint-disable react-hooks/immutability, react-hooks/refs, react-hooks/purity -- the latest copies live in refs, read and
+   written only by event handlers and timers; the handlers call each other, whichever is written first */
 
 import { createPortal } from "react-dom";
 import { lessonDates, localDay, shortDate, type LessonDate } from "@/lib/dates";
@@ -9,7 +11,8 @@ import { op } from "@/lib/client";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { uid } from "@/lib/profile";
 import { toast } from "@/lib/toast";
-import { ask } from "../Confirm";
+import { ask, choose } from "../Confirm";
+import { overlay, split, unitOf, without, type Held } from "@/lib/held";
 import type { Course, CourseState, Lesson, Module, ProgressMap, TrashEntry } from "@/lib/types";
 import { Icon } from "../Icon";
 import { useShortcuts } from "@/lib/shortcuts";
@@ -25,11 +28,18 @@ import { loadLibrary } from "./NewCardFan";
 /** The time, for grouping quick edits into one undo step (only ever called from event handlers). */
 const clock = () => Date.now();
 
+const NONE: Held[] = [];
+const mark = (h: Held) => JSON.stringify([h.kept ?? false, h.cards]);
+/** An undo step: lessons as they were, which of their cards were held then, and the window it was made in. */
+type Step = { lessons: Lesson[]; at: number; label: string; when: number; held: Record<string, string>; unit?: string };
+
 /** The teacher's whole course, on the course map: its cards, branches, lessons and weeks, and the card editor. */
 /** What a saved card keeps (not where it is, who it's for, its due date or its tie to My cards), to tell if it changed. */
 const lookOfContent = (m: Module) => JSON.stringify({ ...m, id: "", audience: undefined, due: undefined, collected: undefined });
 
-export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly = false, view = "map", onView, me }: {
+export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly = false, view = "map", onView, me, held: serverHeld = NONE }: {
+  /** Cards held back (lib/held.ts): the map shows them over the course; students don't have them. */
+  held?: Held[];
   /** Who's looking (their email) and the course's owner: who gives feedback on a card. */
   me?: CourseState["me"];
   course: Course; connectors?: ConnectorInfo[]; readOnly?: boolean; onRefresh: () => unknown; progress?: ProgressMap; choices?: Record<string, Record<string, string>>;
@@ -37,7 +47,17 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   view?: "map";
   onView?: (v: "map") => void;
 }) {
-  const [drafts, setDrafts] = useState<Record<string, Lesson>>({});
+  const [drafts, setDraftState] = useState<Record<string, Lesson>>({});
+  // Lessons as students will have them once saved (what's held is apart, in `units`). The ref is for callbacks.
+  const draftsNow = useRef(drafts);
+  const setDrafts = (f: (d: Record<string, Lesson>) => Record<string, Lesson>) => { draftsNow.current = f(draftsNow.current); setDraftState(draftsNow.current); };
+  const [units, setUnitState] = useState<Held[]>(serverHeld);
+  const unitsNow = useRef(units);
+  // The unit a card's open window adds to (or one being added on the map): every change made meanwhile is held in it.
+  const undecidedNow = useRef<() => boolean>(() => false);
+  const win = useRef<{ unit: string } | null>(null);
+  // What the open window's unit held when it opened.
+  const openedWith = useRef<string | null>(null);
   const [editing, setEditing] = useState<{ lessonId: string; moduleId: string } | null>(null);
   // Opened from an answer on another card (the card it deals): where to go back to.
   // The cards opened from the editor (Edit this card, an answer's card), to go back and forward between, like a browser.
@@ -84,6 +104,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     setRetries(0);
     setSaveError(null);
     await onRefresh();
+    await letGo();
   }
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const latest = useRef<Record<string, Lesson>>({});
@@ -124,11 +145,12 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
         clearTimeout(t);
         void sendNow(id, true);
       }
+      if (heldTimer.current && JSON.stringify(unitsNow.current).length < 60_000) void sendHeld(true);
     };
     const hidden = () => { if (document.visibilityState === "hidden") flush(); };
     const leaving = (e: BeforeUnloadEvent) => {
       flush();
-      if (timers.current.size) { e.preventDefault(); e.returnValue = ""; }
+      if (timers.current.size || heldTimer.current || undecidedNow.current()) { e.preventDefault(); e.returnValue = ""; }
     };
     document.addEventListener("visibilitychange", hidden);
     window.addEventListener("pagehide", flush);
@@ -154,16 +176,166 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   }, [course.id]);
 
   const nextWeek = nextNumber(course.weeks.map((w) => w.title), "Week");
-  const lessonOf = (id: string) => drafts[id] ?? course.weeks.flatMap((w) => w.lessons).find((l) => l.id === id)!;
+  const liveNow = () => courseNow.current.weeks.flatMap((w) => w.lessons.map((l) => draftsNow.current[l.id] ?? l));
+  const shown = overlay(course.weeks.flatMap((w) => w.lessons.map((l) => drafts[l.id] ?? l)), units);
+  const lessonOf = (id: string) => shown.find((l) => l.id === id)!;
+
+  // —— Held cards: kept on the server as they change, apart from the course ——
+  const sentHeld = useRef(new Map(serverHeld.map((h) => [h.id, mark(h)])));
+  const heldTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const heldBusy = useRef(0);
+  // Units dealt here: the server lets go of them once the cards themselves are saved.
+  const dealt = useRef(new Set<string>());
+  const setUnits = (next: Held[]) => {
+    unitsNow.current = next;
+    setUnitState(next);
+    clearTimeout(heldTimer.current);
+    heldTimer.current = setTimeout(() => void sendHeld(), 400);
+  };
+  async function sendHeld(keepalive = false) {
+    clearTimeout(heldTimer.current);
+    heldTimer.current = undefined;
+    const put = unitsNow.current.filter((h) => sentHeld.current.get(h.id) !== mark(h));
+    const drop = [...sentHeld.current.keys()].filter((id) => !unitsNow.current.some((h) => h.id === id) && !dealt.current.has(id));
+    if (!put.length && !drop.length) return;
+    const was = new Map(sentHeld.current);
+    for (const h of put) sentHeld.current.set(h.id, mark(h));
+    for (const id of drop) sentHeld.current.delete(id);
+    setSaving((n) => n + 1);
+    heldBusy.current++;
+    const r = await op<{ ok?: boolean; error?: string }>(course.id, { op: "hold", put, drop }, { keepalive });
+    heldBusy.current--;
+    setSaving((n) => n - 1);
+    if (r.ok === false) {
+      sentHeld.current = was;
+      setSaveError(r.error ?? "Couldn’t save");
+      heldTimer.current ??= setTimeout(() => void sendHeld(), 4000);
+      return;
+    }
+    if (!failed.current.size) setSaveError(null);
+    if (!heldTimer.current) await onRefresh();
+  }
+  /** The server lets go of units whose cards are saved now. */
+  async function letGo() {
+    const ids = [...dealt.current];
+    if (!ids.length || failed.current.size) return;
+    const r = await op<{ ok?: boolean }>(course.id, { op: "hold", put: [], drop: ids });
+    if (r.ok === false) return;
+    ids.forEach((id) => sentHeld.current.delete(id));
+    await onRefresh();
+    ids.forEach((id) => dealt.current.delete(id));
+  }
+  // What another tab (or a co-teacher) holds, when nothing here is on its way.
+  useEffect(() => {
+    if (heldTimer.current || heldBusy.current) return;
+    const next = serverHeld.filter((h) => !dealt.current.has(h.id));
+    if (JSON.stringify(next) === JSON.stringify(unitsNow.current)) return;
+    sentHeld.current = new Map(serverHeld.map((h) => [h.id, mark(h)]));
+    unitsNow.current = next;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- taking the server's copy
+    setUnitState(next);
+  }, [serverHeld]);
+  useEffect(() => () => { if (heldTimer.current) void sendHeld(); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []);
+  /** Which cards are held now, for a version kept for later (undo): putting it back can't deal them. */
+  const heldCards = () => Object.fromEntries(unitsNow.current.flatMap((h) => Object.keys(h.cards).map((id) => [id, h.id])));
+  /** Take in changed lessons: what's held goes to its unit, and what comes back is for students. */
+  function takeIn(list: Lesson[], into: string | null, keep: Record<string, string> = {}): Lesson[] {
+    const live = liveNow();
+    const r = split(list, live, unitsNow.current, into, keep);
+    if (Object.keys(r.merged).length) for (const u of undoStack.current) if (u.unit && r.merged[u.unit]) u.unit = r.merged[u.unit];
+    if (win.current && r.merged[win.current.unit]) win.current.unit = r.merged[win.current.unit];
+    if (JSON.stringify(r.held) !== JSON.stringify(unitsNow.current)) setUnits(r.held);
+    return r.lessons.filter((l) => JSON.stringify(l) !== JSON.stringify(live.find((x) => x.id === l.id)));
+  }
+  /** A card is about to be added, or a window to open: what changes from here on is held. */
+  const takeHand = () => { if (!readOnly) win.current ??= { unit: uid("h-") }; };
+  const windowUnit = () => (curModule ? unitOf(unitsNow.current, curModule.id) : undefined);
+  /** Deal: what this card's unit holds goes to students. */
+  function deal(u = windowUnit(), title = curModule?.title || "the card", stay = false) {
+    if (u) {
+      const word = isNew() ? "Dealt" : "Updated";
+      const live = liveNow(), full = overlay(live, unitsNow.current);
+      const ids = new Set([...full, ...live].filter((l) => l.modules.some((m) => u.cards[m.id]) || Object.values(u.cards).some((c) => c.lesson === l.id)).map((l) => l.id));
+      const list = full.filter((l) => ids.has(l.id));
+      dealt.current.add(u.id);
+      win.current = null;
+      setUnits(unitsNow.current.filter((h) => h.id !== u.id));
+      // Undo takes a deal back in one step; steps made in this window are part of it.
+      const others = overlay(live, unitsNow.current).filter((l) => ids.has(l.id));
+      undoStack.current = undoStack.current.filter((x) => x.unit !== u.id).map((x) => ({ ...x, lessons: overlay(x.lessons, [u]), held: less(x.held, u) }));
+      undoStack.current.push({ lessons: others, at: 0, label: `${word} “${title}”`, when: Date.now(), held: heldCards() });
+      redoStack.current = [];
+      syncCounts();
+      void changeMany(list, false).then(letGo);
+      toast(`${word} “${title}”`, { icon: "layers" });
+    }
+    if (!stay) closeEditor();
+  }
+  const less = (held: Record<string, string>, u: Held) => Object.fromEntries(Object.entries(held).filter(([id]) => !u.cards[id]));
+  /** What was done in this window goes: the unit as it was when the window opened, or nothing held. */
+  function letDrop(u: Held | undefined) {
+    const now = u && unitsNow.current.find((h) => h.id === u.id);
+    if (!now) return;
+    const was = openedWith.current ? { ...now, cards: JSON.parse(openedWith.current) as Held["cards"] } : null;
+    const live = liveNow();
+    undoStack.current = undoStack.current.filter((x) => x.unit !== now.id || was).map((x) => (was ? x : { ...x, lessons: x.lessons.map((l) => without(l, now, live)), held: less(x.held, now) }));
+    redoStack.current = [];
+    syncCounts();
+    setUnits(unitsNow.current.flatMap((h) => (h.id !== now.id ? [h] : was ? [was] : [])));
+  }
+  function discard(then?: () => void, u = windowUnit()) {
+    closeEditor();
+    // The window closes with its card as it is, then the card goes back.
+    setTimeout(() => { letDrop(u); then?.(); }, 320);
+  }
+  const isNew = () => !!curModule && !liveNow().some((l) => l.modules.some((m) => m.id === curModule.id));
+  /** Hold: this card waits, for whenever it's opened again. */
+  function keep() {
+    const u = windowUnit();
+    if (u && !u.kept) setUnits(unitsNow.current.map((h) => (h === u ? { ...h, kept: true } : h)));
+    return u;
+  }
+  /** Back to the map with the card held: students don't get it, and it's here to go on with. */
+  function hold(fromHistory = false) {
+    const was = windowUnit()?.kept, u = keep(), title = curModule?.title || "the card";
+    closeEditor(fromHistory);
+    if (u && !was && isNew()) toast(`Holding “${title}”. Students don’t have it yet.`, { icon: "layers", tone: "plain" });
+  }
+  /** The window has changes to a card students have, not updated: they're updated or discarded, never left half done. */
+  const undecided = () => { const u = windowUnit(); return !!u && !isNew() && openedWith.current !== JSON.stringify(u.cards); };
+  const updateOrDiscard = () => choose({ title: `Update “${curModule?.title || "this card"}”?`, options: [
+    { id: "discard", label: "Discard changes", danger: true },
+    { id: "update", label: "Update", main: true },
+  ] });
+  useEffect(() => { undecidedNow.current = () => openRef.current && undecided(); });
+  /** Leaving the window (the ✕, a press outside, Esc, Back). A card students don't have yet is held. */
+  async function leave(then?: () => void) {
+    if (!undecided()) { hold(); return then?.(); }
+    const what = await updateOrDiscard();
+    if (!what) return;
+    if (what === "update") deal(); else discard();
+    then?.();
+  }
+  /** Going to another card in the open window. */
+  async function leaveFor(go: () => void) {
+    if (!undecided()) { keep(); return go(); }
+    const what = await updateOrDiscard();
+    if (!what) return;
+    if (what === "update") deal(windowUnit(), undefined, true); else letDrop(windowUnit());
+    requestAnimationFrame(() => go());
+  }
+
   // Card trees reach across lessons, so labels and the editor look at every card in the course.
-  const courseCards = course.weeks.flatMap((w) => w.lessons.flatMap((l) => lessonOf(l.id).modules));
+  const courseCards = shown.flatMap((l) => l.modules);
 
   // Undo and redo cover changes to lessons and their cards (not adding weeks or lessons). Quick edits to the same
   // lesson, like typing, count as one step.
   // Each step holds every lesson it changed: an edit that spans lessons (a card and its follow-ups) undoes as one.
   // Each step also says what it was and when, for the history list beside Undo.
-  const undoStack = useRef<{ lessons: Lesson[]; at: number; label: string; when: number }[]>([]);
-  const redoStack = useRef<Lesson[][]>([]);
+  const undoStack = useRef<Step[]>([]);
+  const redoStack = useRef<{ lessons: Lesson[]; held: Record<string, string>; unit?: string }[]>([]);
   const [counts, setCounts] = useState({ undo: 0, redo: 0 });
   // The steps as state (for the history list), mirrored from the stack whenever it changes.
   const [steps, setSteps] = useState<{ label: string; when: number }[]>([]);
@@ -173,22 +345,24 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   function remember(next: Lesson) {
     const prev = lessonOf(next.id);
     const last = undoStack.current[undoStack.current.length - 1];
-    if (!(last && last.lessons.length === 1 && last.lessons[0].id === next.id && clock() - last.at < 1000)) undoStack.current = [...undoStack.current, { lessons: [prev], at: clock(), label: describeChange([prev], [next]), when: Date.now() }].slice(-100);
+    if (!(last && last.unit === win.current?.unit && last.lessons.length === 1 && last.lessons[0].id === next.id && clock() - last.at < 1000)) undoStack.current = [...undoStack.current, { lessons: [prev], at: clock(), label: describeChange([prev], [next]), when: Date.now(), held: heldCards(), unit: win.current?.unit }].slice(-100);
     else { last.at = clock(); last.when = Date.now(); last.label = describeChange(last.lessons, [next]); }
     redoStack.current = [];
     syncCounts();
   }
   function rememberAll(list: Lesson[]) {
     const before = list.map((l) => lessonOf(l.id));
-    undoStack.current = [...undoStack.current, { lessons: before, at: 0, label: describeChange(before, list), when: Date.now() }].slice(-100);
+    undoStack.current = [...undoStack.current, { lessons: before, at: 0, label: describeChange(before, list), when: Date.now(), held: heldCards(), unit: win.current?.unit }].slice(-100);
     redoStack.current = [];
     syncCounts();
   }
   /** Put lessons back to a saved state without recording it (Undo and Redo). */
-  const restore = (list: Lesson[]) => (list.length === 1 ? change(list[0], false) : changeMany(list, false));
-  function change(next: Lesson, record = true) {
-    startFrom(next.id);
-    if (record) remember(next);
+  const restore = (list: Lesson[], held: Record<string, string>) => (list.length === 1 ? change(list[0], false, held) : void changeMany(list, false, held));
+  function change(shownNext: Lesson, record = true, keep: Record<string, string> = {}) {
+    startFrom(shownNext.id);
+    if (record) remember(shownNext);
+    const [next] = takeIn([shownNext], win.current?.unit ?? null, keep);
+    if (!next) return;
     latest.current[next.id] = next;
     setDrafts((d) => ({ ...d, [next.id]: next }));
     const t = timers.current.get(next.id);
@@ -201,10 +375,12 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
    * undoing that, or a new card in one lesson wired from another). Saved separately, the server could see a wire to
    * a card that isn't there yet and drop it.
    */
-  async function changeMany(list: Lesson[], record = true) {
+  async function changeMany(all: Lesson[], record = true, keep: Record<string, string> = {}) {
+    if (!all.length) return;
+    all.forEach((l) => startFrom(l.id));
+    if (record) rememberAll(all);
+    const list = takeIn(all, win.current?.unit ?? null, keep);
     if (!list.length) return;
-    list.forEach((l) => startFrom(l.id));
-    if (record) rememberAll(list);
     for (const l of list) latest.current[l.id] = l;
     setDrafts((d) => ({ ...d, ...Object.fromEntries(list.map((l) => [l.id, l])) }));
     let waiting = 0;
@@ -264,15 +440,15 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   function undo() {
     const u = undoStack.current.pop();
     if (!u) return;
-    redoStack.current.push(u.lessons.map((l) => lessonOf(l.id)));
-    restore(u.lessons);
+    redoStack.current.push({ lessons: u.lessons.map((l) => lessonOf(l.id)), held: heldCards(), unit: u.unit });
+    restore(u.lessons, u.held);
     syncCounts();
   }
   function redo() {
     const r = redoStack.current.pop();
     if (!r) return;
-    undoStack.current.push({ lessons: r.map((l) => lessonOf(l.id)), at: 0, label: describeChange(r.map((l) => lessonOf(l.id)), r), when: Date.now() });
-    restore(r);
+    undoStack.current.push({ lessons: r.lessons.map((l) => lessonOf(l.id)), at: 0, label: describeChange(r.lessons.map((l) => lessonOf(l.id)), r.lessons), when: Date.now(), held: heldCards(), unit: r.unit });
+    restore(r.lessons, r.held);
     syncCounts();
   }
   useEffect(() => {
@@ -319,6 +495,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
    */
   // The last deletion's trash entry, so Undo can take it back out of the trash.
   const lastTrash = useRef<string | null>(null);
+  const lastHeld = useRef<Record<string, string>>({});
   function deleteCard(id: string): Lesson[] {
     const lessons = allLessons();
     const { before, after, gone } = deleteCardIn(lessons, id);
@@ -330,6 +507,8 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
       inbound: wiresOf(all).filter((w) => gone.has(w.to) && !gone.has(w.from)).map((w) => ({ from: w.from, q: w.q, option: w.option, to: w.to })),
     };
     lastTrash.current = entry.id;
+    lastHeld.current = heldCards();
+    if (entry.lessons.some((x) => x.cards.some((c) => lastHeld.current[c.m.id]))) entry.held = true;
     void op(course.id, { op: "trashPut", entry });
     if (after.length === 1) change(after[0]);
     else changeMany(after);
@@ -356,13 +535,15 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
       inbound: wiresOf(all).filter((w) => gone.has(w.to) && !gone.has(w.from)).map((w) => ({ from: w.from, q: w.q, option: w.option, to: w.to })),
     };
     lastTrash.current = entry.id;
+    lastHeld.current = heldCards();
+    if (entry.lessons.some((x) => x.cards.some((c) => lastHeld.current[c.m.id]))) entry.held = true;
     void op(course.id, { op: "trashPut", entry });
     if (changed.length === 1) change(changed[0]); else if (changed.length) changeMany(changed);
     return before;
   }
   const deletedToast = (title: string, before: Lesson[]) => {
-    const tid = lastTrash.current;
-    toast(`Deleted “${title}”`, { icon: "trash", tone: "plain", action: { label: "Undo", run: () => { if (before.length === 1) change(before[0]); else changeMany(before); if (tid) void op(course.id, { op: "trashDrop", id: tid }); toast(`Restored “${title}”`); } } });
+    const tid = lastTrash.current, held = lastHeld.current;
+    toast(`Deleted “${title}”`, { icon: "trash", tone: "plain", action: { label: "Undo", run: () => { if (before.length === 1) change(before[0], true, held); else void changeMany(before, true, held); if (tid) void op(course.id, { op: "trashDrop", id: tid }); toast(`Restored “${title}”`); } } });
   };
   /** Put cards from the trash back where they were (or at the end of the first lesson, if theirs is gone). */
   async function restoreTrash(e: TrashEntry) {
@@ -395,11 +576,30 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
       }) });
     }
     if (!changed.size) return;
-    await changeMany([...changed.values()]);
+    // Deleted while held: it comes back held.
+    const unit = uid("h-");
+    await changeMany([...changed.values()], true, e.held ? Object.fromEntries(e.lessons.flatMap((x) => x.cards.map((c) => [c.m.id, unit]))) : {});
     await op(course.id, { op: "trashDrop", id: e.id });
     onRefresh();
     toast(`Restored “${e.title}”`, { icon: "reset" });
   }
+  /** A copy of a card, held, opened in its place. */
+  function duplicateCard(id: string) {
+    const l = allLessons().find((x) => x.modules.some((m) => m.id === id)), m = l?.modules.find((x) => x.id === id);
+    if (!l || !m) return;
+    const copy: Module = { ...structuredClone(m), id: uid("m-"), title: `${m.title} (copy)` };
+    const next = [...l.modules];
+    next.splice(next.indexOf(m) + 1, 0, copy);
+    win.current = { unit: uid("h-") };
+    openedWith.current = null;
+    change({ ...l, modules: next });
+    setEditing({ lessonId: l.id, moduleId: copy.id });
+    toast("Duplicated. You’re now editing the copy.", { icon: "layers" });
+  }
+  const dup = useRef(duplicateCard);
+  useEffect(() => { dup.current = duplicateCard; });
+  const del = useRef(deleteCard);
+  useEffect(() => { del.current = deleteCard; });
   async function removeCard(_l: Lesson, m: Module) {
     const extra = branchBelow(allLessons().flatMap((l) => l.modules), m.id).length;
     if (!(await ask({ title: `Delete “${m.title}”?`, body: extra ? `The ${extra} follow-up card${extra === 1 ? "" : "s"} it deals go with it. Students’ work stays saved, and you can undo this.` : "Students’ work on it stays saved, and you can undo this.", confirm: "Delete", danger: true }))) return;
@@ -425,6 +625,9 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   }
 
   function edit(lessonId: string, moduleId: string) {
+    win.current = { unit: unitOf(unitsNow.current, moduleId)?.id ?? (openRef.current ? undefined : win.current?.unit) ?? uid("h-") };
+    { const u = unitOf(unitsNow.current, moduleId); // (Changes left from a window that never closed, a crash say, count as made in this one.)
+      openedWith.current = u && Object.keys(u.cards).some((id) => !liveNow().some((l) => l.modules.some((m) => m.id === id))) ? JSON.stringify(u.cards) : null; }
     const already = openRef.current;
     openRef.current = true;
     // Only step back on close if opening added the entry (not when the card came in with the address on load).
@@ -439,6 +642,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   }
   function closeEditor(fromHistory = false) {
     openRef.current = false;
+    win.current = null;
     setNavBack([]); setNavFwd([]); views.current.clear();
     setEditorOpen(false);
     setTimeout(() => !openRef.current && setEditing(null), 500);
@@ -448,7 +652,10 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   const [cardParam, setCardParam] = useUrlState("card");
   // Back pressed while the editor is open: the card leaves the address, so close the editor to match.
   useEffect(() => {
-    if (cardParam === null && openRef.current) closeEditor(true);
+    if (cardParam !== null || !openRef.current) return;
+    // It asks first: the window stays, and so does its address.
+    if (undecided() && editing) { setCardParam(editing.moduleId); pushedRef.current = true; void leave(); }
+    else hold(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardParam]);
   // A card in the address when the course opens (a reload with the editor open, or a link to the card): open it again.
@@ -465,6 +672,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
 
   function addCard(l: Lesson, kind: CardKind) {
     const m = newCard(kind);
+    takeHand();
     change({ ...l, modules: [...l.modules, m] });
     // It lands on the map first, then opens.
     setMapFocus({ id: m.id, at: clock() });
@@ -525,7 +733,8 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     const find = (x: string) => allLessons().flatMap((l) => l.modules).find((m) => m.id === x);
     if (prev && prev.id !== id) {
       const m = find(prev.id);
-      if (m?.collected && contentOf(m) !== prev.was && !readOnly) {
+      // (Not for changes that are only held.)
+      if (m?.collected && contentOf(m) !== prev.was && !readOnly && !unitOf(unitsNow.current, m.id)) {
         ask({ title: `Update the saved copy?`, body: `“${m.title || "This card"}” is in Saved cards. Save these changes there too, so the next copy you put down has them? Copies already in your courses stay as they are.`, confirm: "Save to Saved cards", cancel: "Not now" })
           .then((yes) => { if (yes) updateCollected(m); });
       }
@@ -558,7 +767,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     // Undo can't bring a deleted lesson back: steps that would change one are dropped.
     const gone = new Set(what === "week" ? course.weeks.find((x) => x.id === id)?.lessons.map((l) => l.id) : [id]);
     undoStack.current = undoStack.current.filter((u) => !u.lessons.some((l) => gone.has(l.id)));
-    redoStack.current = redoStack.current.filter((r) => !r.some((l) => gone.has(l.id)));
+    redoStack.current = redoStack.current.filter((r) => !r.lessons.some((l) => gone.has(l.id)));
     syncCounts();
     await onRefresh();
     toast(`Deleted “${title}”`, { icon: "trash", tone: "plain" });
@@ -616,6 +825,12 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     );
   };
 
+  // For the map: which cards are held, and whether students have an earlier version of them.
+  const liveIds = new Set(course.weeks.flatMap((w) => w.lessons.flatMap((l) => (drafts[l.id] ?? l).modules.map((m) => m.id))));
+  // (The one whose window is open shows it once Hold is pressed.)
+  const openUnit = editorOpen && editing ? unitOf(units, editing.moduleId)?.id : undefined;
+  // A dealt card shows as edited only if a window was cut short (a crash): nothing else leaves changes undecided.
+  const heldLook = new Map(units.filter((h) => h.kept || h.id !== openUnit).flatMap((h) => Object.keys(h.cards).filter((id) => !liveIds.has(id) || !Object.keys(h.cards).some((x) => !liveIds.has(x))).map((id) => [id, liveIds.has(id)] as const)));
   const today = course.weeks.flatMap((w) => w.lessons).find((l) => l.id === course.currentLessonId);
   const dates = lessonDates({ weeks: course.weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => lessonOf(l.id)) })) });
   useShortcuts([
@@ -636,7 +851,13 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   // The card being edited is gone (a card group came apart when its second-to-last card was deleted): close the panel.
   const gone = editorOpen && !!editing && !curModule;
   useEffect(() => {
-    if (gone) queueMicrotask(() => closeEditor());
+    if (!gone) return;
+    const u = editing && unitOf(unitsNow.current, editing.moduleId);
+    queueMicrotask(async () => {
+      closeEditor();
+      // A group students have came apart: there's no card left to hold, so it's one or the other.
+      if (u) (await choose({ title: "Ungroup for students too?", options: [{ id: "discard", label: "Discard changes", danger: true }, { id: "update", label: "Update", main: true }] })) === "update" ? deal(u, "the cards") : discard(undefined, u);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gone]);
 
@@ -691,8 +912,10 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             readOnly={readOnly}
             busy={editorOpen}
             selected={editorOpen ? editing?.moduleId : null}
-            onDeselect={editorOpen ? () => closeEditor() : undefined}
+            onDeselect={editorOpen ? () => void leave() : undefined}
             focus={mapFocus ?? (course.currentLessonId ? { id: course.currentLessonId, at: 0 } : null)}
+            onAdding={takeHand}
+            held={heldLook}
             onChange={change}
             onChangeMany={changeMany}
             onEdit={(lid, id) => { if (!readOnly) edit(lid, id); }}
@@ -757,22 +980,29 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           started={course.students.filter((st) => { const p = progress[st.id]?.[curModule.id]; return !!p && (p.status !== "todo" || !!p.output || !!p.work?.length); }).length}
           open={editorOpen}
           onChange={change}
-          onClose={() => closeEditor()}
+          onClose={() => void leave()}
+          onDeal={() => deal()}
+          onKeep={keep}
+          heldNow={!!unitOf(units, curModule.id)}
+          fresh={!liveIds.has(curModule.id)}
+          holding={!!unitOf(units, curModule.id)?.kept}
           undoBar={readOnly ? undefined : undoBar("editor")}
           position={{ index: cur.modules.findIndex((x) => x.id === curModule.id), total: cur.modules.length, lesson: cur.title }}
-          onPrev={at > 0 ? () => step(-1) : undefined}
-          onNext={at >= 0 && at < order.length - 1 ? () => step(1) : undefined}
+          onPrev={at > 0 ? () => void leaveFor(() => step(-1)) : undefined}
+          onNext={at >= 0 && at < order.length - 1 ? () => void leaveFor(() => step(1)) : undefined}
           onSaveToLibrary={() => saveToLibrary(curModule)}
           onDeleteCard={readOnly ? undefined : (id) => { const l = allLessons().find((x) => x.modules.some((y) => y.id === id)); const c = l?.modules.find((y) => y.id === id); if (l && c) void removeCard(l, c); }}
-          onTree={readOnly ? undefined : () => { showOnMap(curModule.id); closeEditor(); }}
+          onTree={readOnly ? undefined : () => { const id = curModule.id; void leave(() => showOnMap(id)); }}
           onOpen={readOnly ? undefined : (id) => setEditing({ lessonId: cur.id, moduleId: id })}
           onGo={(id) => {
             const lid = allLessons().find((l) => l.modules.some((x) => x.id === id))?.id;
             if (!lid || id === curModule.id) return;
-            setNavBack((b) => [...b, curModule.id]);
-            setNavFwd([]);
-            edit(lid, id);
-            if (view === "map") setMapFocus({ id, at: clock() });
+            void leaveFor(() => {
+              setNavBack((b) => [...b, curModule.id]);
+              setNavFwd([]);
+              edit(lid, id);
+              if (view === "map") setMapFocus({ id, at: clock() });
+            });
           }}
           {...(() => {
             const all = allLessons();
@@ -780,27 +1010,20 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             const titleOf = (id?: string) => (id ? all.flatMap((l) => l.modules).find((x) => x.id === id)?.title || "Untitled card" : undefined);
             const prev = navBack[navBack.length - 1], next = navFwd[navFwd.length - 1];
             return {
-              onBackCard: prev ? () => { restoring.current = prev; setNavBack((b) => b.slice(0, -1)); setNavFwd((f) => [...f, curModule.id]); go(prev); } : undefined,
-              onForwardCard: next ? () => { restoring.current = next; setNavFwd((f) => f.slice(0, -1)); setNavBack((b) => [...b, curModule.id]); go(next); } : undefined,
+              onBackCard: prev ? () => void leaveFor(() => { restoring.current = prev; setNavBack((b) => b.slice(0, -1)); setNavFwd((f) => [...f, curModule.id]); go(prev); }) : undefined,
+              onForwardCard: next ? () => void leaveFor(() => { restoring.current = next; setNavFwd((f) => f.slice(0, -1)); setNavBack((b) => [...b, curModule.id]); go(next); }) : undefined,
               backTitle: titleOf(prev), forwardTitle: titleOf(next),
             };
           })()}
           allCards={courseCards}
-          onDuplicate={() => {
-            const copy: Module = { ...structuredClone(curModule), id: uid("m-"), title: `${curModule.title} (copy)` };
-            const i = cur.modules.findIndex((x) => x.id === curModule.id);
-            const next = [...cur.modules];
-            next.splice(i + 1, 0, copy);
-            change({ ...cur, modules: next });
-            setEditing({ lessonId: cur.id, moduleId: copy.id });
-            toast("Duplicated. You’re now editing the copy.", { icon: "layers" });
-          }}
+          onDuplicate={() => void leaveFor(() => dup.current(curModule.id))}
           onDelete={async () => {
             const removed = curModule;
             if (removed.type === "group" && !(await ask({ title: `Delete “${removed.title}” and its ${leavesOf(removed, allLessons().flatMap((l) => l.modules)).length} cards?`, body: "To keep the cards, use Ungroup instead. You can undo this.", confirm: "Delete all", danger: true }))) return;
-            const before = deleteCard(removed.id);
-            closeEditor();
-            deletedToast(removed.title, before);
+            // What's held of it goes; a card students have is then deleted (either can be put back).
+            const gone = () => requestAnimationFrame(() => requestAnimationFrame(() => deletedToast(removed.title, del.current(removed.id))));
+            if (isNew()) { closeEditor(); setTimeout(gone, 320); }
+            else discard(gone);
           }}
         />
       )}

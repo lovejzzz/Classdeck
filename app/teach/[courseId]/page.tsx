@@ -311,7 +311,7 @@ export default function TeachPage() {
               <Icon name="arrow" size={13} />
             </button>
           )}
-          {tab === "map" && <Deck course={course} readOnly={viewer} onRefresh={refresh} progress={state.progress} choices={state.choices} view="map" me={state.me} />}
+          {tab === "map" && <Deck course={course} readOnly={viewer} onRefresh={refresh} progress={state.progress} choices={state.choices} view="map" me={state.me} held={state.held} />}
           {tab === "students" && lesson && (
             <StudentsPage courseId={courseId} state={state} connectors={connectors} lesson={lesson} setLesson={setPicked} who={who} setWho={setWho} sel={sel} setSel={setSel}
               readOnly={viewer} onMessage={viewer ? undefined : setTalkingTo} onInvite={() => setInviting(true)} onChanged={refresh} />

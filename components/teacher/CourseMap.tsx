@@ -290,7 +290,11 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
  * lesson or into a later one). Zoomed out, cards shrink to their titles; zoomed in, they show what to do. Drag from a
  * port onto a card to deal it, or into empty space for a new card. Click a card to edit it in the panel.
  */
-export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onChange, onChangeMany, onEdit, onAddLesson, addLessonLabel, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany }: {
+export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, onChange, onChangeMany, onEdit, onAddLesson, addLessonLabel, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany }: {
+  /** Cards held back, and whether students have an earlier version of each. */
+  held?: Map<string, boolean>;
+  /** A card is about to be added (its window opens next): changes from here on wait for Deal. */
+  onAdding?: () => void;
   /** Delete several picked cards at once (it asks first, and offers Undo). */
   onDeleteMany?: (ms: Module[]) => void;
   /** Lesson id → its week's full title, for the contents panel. */
@@ -888,6 +892,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const what = port.q === SCORE ? `Score ${bandLabel(bandsOf(src)[port.option])}` : plainMath(src.questions?.find((x) => x.id === port.q)?.options[port.option]?.trim() ?? "");
     const card = from ? copyOf(from) : blank(type, what ? `If “${what.slice(0, 40)}”` : `New ${familyName(type)} card`);
     setMenu(null);
+    onAdding?.();
     fold(nodeOf(port.from), false);
     if (into === lesson.id) {
       // After the card that deals it and that card's other follow-ups, so the list reads in order.
@@ -909,6 +914,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const cards = from ? copiesOf(from) : [blank(type, `New ${familyName(type)} card`)];
     const card = cards[0];
     setMenu(null);
+    onAdding?.();
     onChange({ ...l, modules: [...l.modules, ...cards] });
     land(card.id, () => onEdit(lessonId, card.id));
   }
@@ -1045,6 +1051,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     // The group goes where its first card was, its cards right after it in their order; they fly into it.
     const first = at(ordered[0]);
     fly(ordered.slice(1).map((id) => ({ m: l.modules.find((m) => m.id === id)!, from: at(id), to: first })));
+    onAdding?.();
     const g = newGroup(l, ordered);
     born.set(g.id, { x: first.x, y: first.y + FAN });
     setPicks(new Set());
@@ -1707,7 +1714,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const p = at(nd.m.id);
               // A card held over this sleeve: it shows in the fan, at the end, as it would be once let go.
               const adding = moving?.into === nd.m.id ? all.find((x) => x.m.id === moving.id)?.m : undefined;
-              return <Fan key={`fan-${nd.m.id}`} members={nd.members ?? []} x={p.x} y={p.y} open={hot === nd.m.id || !!adding} faded={moving?.id === nd.m.id} adding={adding} bad={!!adding && !!whyInto(adding.id, nd.m.id)}
+              return <Fan key={`fan-${nd.m.id}`} members={nd.members ?? []} x={p.x} y={p.y} open={hot === nd.m.id || !!adding} faded={moving?.id === nd.m.id || held?.get(nd.m.id) === false} adding={adding} bad={!!adding && !!whyInto(adding.id, nd.m.id)}
                 act={readOnly || moving || gather ? undefined : {
                   toCanvas,
                   onOpen: (id) => onEdit(nd.lessonId, id),
@@ -1756,7 +1763,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     onEdit(nd.lessonId, m.id);
                   }}
                   className={`tree-node absolute flex cursor-pointer flex-col rounded-[18px] border bg-white ${moving?.id === m.id ? "border-dashed !border-[#4b56a8] opacity-35" : ""} ${m.type === "group" ? `isolate ${level !== "far" ? "tree-sleeve" : ""}` : ""} ${fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "border-bad" : "tree-target border-[#4b56a8]") : isSel || picks.has(m.id) ? "tree-picked border-[#4b56a8]" : drag?.over === m.id && targetable ? "tree-target border-[#4b56a8]" : drag && !targetable && m.id !== drag.port.from ? "border-line opacity-45" : hot === m.id ? "border-line-strong" : "border-line"}`}
-                  style={{ left: p.x, top: p.y, width: W, height: nd.h, animationDelay: `${Math.min(i, 14) * 25}ms` }}
+                  style={{ left: p.x, top: p.y, width: W, height: nd.h, animationDelay: `${Math.min(i, 14) * 25}ms`, opacity: held?.get(m.id) === false && moving?.id !== m.id ? 0.5 : undefined }}
                 >
                   {jiggle && onDelete && (
                     <button onClick={(e) => { e.stopPropagation(); onDelete(m); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Delete ${m.title || "this card"}`}
@@ -1935,6 +1942,17 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 </>
               );
             })()}
+            {/* A held card is half see-through, with a Hold label (which isn't). One students have, with changes not updated
+                yet, is solid: it's in their hands. */}
+            {held && !jiggle && [...nodes.values()].map((nd) => {
+              const ids = [nd.m.id, ...(nd.members ?? []).map((c) => c.id)].filter((x) => held.has(x));
+              if (!ids.length || moving?.id === nd.m.id) return null;
+              const p = at(nd.m.id), far = level === "far", hold = ids[0] === nd.m.id ? !held.get(nd.m.id) : false;
+              return (
+                <span key={`hold-${nd.m.id}`} data-hold={nd.m.id}
+                  className={`pop pointer-events-none absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)] ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} style={{ left: p.x - 8, top: p.y - (far ? 18 : 10), fontSize: far ? 20 : 11.5, lineHeight: far ? "34px" : "20px", padding: far ? "0 16px" : "0 10px" }}>{hold ? "Hold" : "Edited"}</span>
+              );
+            })}
             {flying.map((f) => (
               <div key={f.key} aria-hidden="true" className="tree-fly pointer-events-none absolute z-30 overflow-hidden rounded-[18px] border border-[#4b56a8]/50 bg-white shadow-[0_24px_50px_-18px_rgba(20,20,18,0.55)]"
                 style={{ left: f.from.x - W / 2, top: f.from.y - 20, width: W, "--fx": `${f.to.x - f.from.x + W / 2}px`, "--fy": `${f.to.y - f.from.y + 20}px` } as React.CSSProperties}>

@@ -1,4 +1,5 @@
 import fs from "fs";
+import type { Held } from "./held";
 import { r2Ready, remove as removeBlob } from "./blob";
 import { DatabaseSync } from "node:sqlite";
 import path from "path";
@@ -145,6 +146,8 @@ export interface DB {
   shares: Record<string, Share>;
   /** Templates waiting for someone to join, by their email address. */
   pending: Record<string, Pending[]>;
+  /** Cards held back (lib/held.ts), by course. Only teachers who can edit the course get them. */
+  held: Record<string, Held[]>;
   /** Shared Text cards' documents (lib/collab.ts), by course, then by document. */
   collab: Record<string, Record<string, unknown>>;
   /** Student PIN hashes: course → student → "salt:hash". Never sent to a browser. */
@@ -166,7 +169,7 @@ const OLD_FILE = path.join(DIR, "classdeck.db");
 const LEGACY = path.join(DIR, "db.json");
 // One row per id. Mostly per course; "templates" is per teacher (by user id), "letters" per pair of accounts, "shares"
 // per shared template, "pending" per email address (none of those ids can match a course id).
-const PER_COURSE = ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "pins", "uptake", "nudges", "plans", "demo", "dms", "collab", "templates", "letters", "shares", "pending", "coverIdeas"] as const;
+const PER_COURSE = ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "pins", "uptake", "nudges", "plans", "demo", "dms", "collab", "held", "templates", "letters", "shares", "pending", "coverIdeas"] as const;
 const GLOBAL = ["users", "sessions", "customConnectors", "uploads"] as const;
 
 const g = globalThis as unknown as { __lmsdb?: DB; __lmsfilled?: boolean; __lmssql?: DatabaseSync; __lmswritten?: Map<string, string>; __preview?: DB; __previews?: Map<string, { at: number; data: Record<string, unknown> }> };
@@ -190,6 +193,7 @@ function fresh(custom: Manifest[] = []): DB {
     demo: {},
     dms: { [course.id]: [] },
     collab: { [course.id]: seedCollab() },
+    held: {},
     templates: {},
     coverIdeas: {},
     letters: {},
@@ -377,7 +381,7 @@ export function reset() {
   for (const k of gone) delete d.uploads[k];
   // Remove the files themselves in the background; a leftover file only takes up space.
   for (const k of gone) (r2Ready() ? removeBlob(k) : fs.promises.unlink(path.join(DIR, "uploads", k))).catch(() => {});
-  for (const k of ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "uptake", "nudges", "plans", "pins", "demo", "dms", "collab"] as const) {
+  for (const k of ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "uptake", "nudges", "plans", "pins", "demo", "dms", "collab", "held"] as const) {
     (d[k] as Record<string, unknown>).demo = (f[k] as Record<string, unknown>).demo;
   }
   // Shared pages open in memory (lib/collab.ts) start again from the demo's; whoever has one open loads it again.

@@ -8,7 +8,9 @@ import { createPortal } from "react-dom";
  *   if (await ask({ title: "Delete this card?", body: "…", confirm: "Delete", danger: true })) { … }
  */
 type Ask = { title: string; body?: string; confirm?: string; cancel?: string; danger?: boolean };
-type Pending = Ask & { resolve: (ok: boolean) => void };
+/** A question with several answers; null: none of them (closed, Esc). */
+type Choose = { title: string; body?: string; options: { id: string; label: string; main?: boolean; danger?: boolean }[] };
+type Pending = Ask & { resolve: (ok: boolean) => void; options?: Choose["options"]; pick?: (id: string) => void };
 
 let current: Pending | null = null;
 const subs = new Set<() => void>();
@@ -22,11 +24,26 @@ export function ask(q: Ask): Promise<boolean> {
   });
 }
 
+export function choose(q: Choose): Promise<string | null> {
+  current?.resolve(false);
+  return new Promise((resolve) => {
+    current = { ...q, resolve: () => resolve(null), pick: (id) => resolve(id) };
+    emit();
+  });
+}
+
 function settle(ok: boolean) {
   const c = current;
   current = null;
   emit();
   c?.resolve(ok);
+}
+
+function pick(id: string) {
+  const c = current;
+  current = null;
+  emit();
+  c?.pick?.(id);
 }
 
 /** Mounted once, in the root layout. */
@@ -49,10 +66,16 @@ export function ConfirmHost() {
       <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" className="pop w-full max-w-sm rounded-2xl bg-white p-5 shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)]">
         <h2 id="confirm-title" className="text-[16px] font-medium leading-snug">{q.title}</h2>
         {q.body && <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">{q.body}</p>}
-        <div className="mt-5 flex justify-end gap-2">
+        {q.options ? (
+          <div className="mt-5 flex justify-end gap-2">
+            {q.options.map((o) => (
+              <button key={o.id} ref={o.main ? yes : undefined} onClick={() => pick(o.id)} className={`btn press h-9 px-4 ${o.main ? "btn-dark" : "btn-ghost"} ${o.danger ? "!text-bad" : ""}`}>{o.label}</button>
+            ))}
+          </div>
+        ) : <div className="mt-5 flex justify-end gap-2">
           <button onClick={() => settle(false)} className="btn btn-quiet press h-9">{q.cancel ?? "Cancel"}</button>
           <button ref={yes} onClick={() => settle(true)} className={`btn press h-9 px-4 text-white ${q.danger ? "bg-bad hover:bg-bad/90" : "btn-dark"}`}>{q.confirm ?? "OK"}</button>
-        </div>
+        </div>}
       </div>
     </div>,
     document.body,

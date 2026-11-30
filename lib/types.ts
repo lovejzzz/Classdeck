@@ -454,6 +454,8 @@ export interface TrashEntry {
   lessons: { lessonId: string; lessonTitle: string; cards: { m: Module; index: number }[] }[];
   /** Answers (or score ranges) on cards that stayed, which dealt these cards. */
   inbound: { from: string; q: string; option: number; to: string }[];
+  /** It was deleted while held (students never had it): put back, it's held. */
+  held?: boolean;
 }
 
 export interface Course {
@@ -692,6 +694,8 @@ export interface CourseState {
   /** Reminders from the teacher (students get their own). */
   nudges: Nudge[];
   /** For students, votes are counts only (plus their own) and hands are their own. */
+  /** For teachers who can edit: cards held back (lib/held.ts). */
+  held?: import("./held").Held[];
   /** Teacher views only: this teacher's role, and who owns the course. */
   me?: { role: "owner" | "editor" | "viewer"; owner?: { name: string; email: string; picture?: string }; mail?: boolean; /** The viewer's own email. */ email?: string; /** Pages students have begun (lib/pages.ts): how those are written stays. */ begun?: string[] };
 }

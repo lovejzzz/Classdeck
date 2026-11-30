@@ -19,6 +19,7 @@ import { mailReady, sendInvite, takeAllowance } from "@/lib/mail";
 import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
 import { docKey, entryOf, setText } from "@/lib/collab";
 import { earlierPages, findModule, groupsBefore, groupsChanged, onBoard, treeOf, writersHaving } from "@/lib/board";
+import type { Held } from "@/lib/held";
 import { begun, feedbackLeft, keepWriters, notesFor, othersPages, pageText, peerWorkFor, seesPages, sharers as sharersOf } from "@/lib/pages";
 import { cleanAttachment, cleanCard } from "@/lib/cleancard";
 import { DEFAULT_GROUPING, DEMO_PREFIX, DEMO_STUDENTS, demoStudent, givesFeedback, groupFor, isDemoStudent, nameGroups, nextDemoName, repliesNeeded, signupGroupId, signupGroupingId, syncSignup, version } from "@/lib/shared";
@@ -306,6 +307,7 @@ function view(request: Request, courseId: string): Response {
   };
   if (!as) {
     const owner = course.ownerId ? d.users[course.ownerId] : undefined;
+    if (canTeach(session, course)) state.held = d.held[courseId] ?? [];
     state.me = { role: roleOf(session, course) ?? (course.id === DEMO ? "owner" : "viewer"), owner: owner ? { name: owner.name, email: owner.email, picture: owner.picture } : undefined, mail: mailReady(), email: teacherOf(session)?.email,
       begun: course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).filter((m) => m.kind === "answer" && begun(course, m)).map((m) => m.id) };
   }
@@ -690,8 +692,27 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const e = body.entry;
       if (!e || typeof e.id !== "string" || !Array.isArray(e.lessons) || !Array.isArray(e.inbound)) return fail("Nothing to keep");
       if (JSON.stringify(e).length > 300_000) return fail("Too much to keep in the trash");
-      const entry = { id: e.id.slice(0, 40), at: Date.now(), title: String(e.title ?? "").slice(0, 120), lessons: e.lessons, inbound: e.inbound };
+      const entry = { id: e.id.slice(0, 40), at: Date.now(), title: String(e.title ?? "").slice(0, 120), lessons: e.lessons, inbound: e.inbound, ...(e.held === true ? { held: true } : {}) };
       course.trash = [...(course.trash ?? []).filter((x) => x.id !== entry.id), entry].slice(-30);
+      break;
+    }
+    case "hold": {
+      // What's held back (lib/held.ts): kept apart from the course until it's dealt.
+      const put = (Array.isArray(body.put) ? body.put : []) as Held[], drop = new Set((Array.isArray(body.drop) ? body.drop : []).map(String));
+      const key = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 80;
+      if (put.length > 200 || JSON.stringify(put).length > 4_000_000) return fail("That’s too much to hold");
+      const clean: Held[] = [];
+      for (const h of put) {
+        if (!h || !key(h.id) || !h.cards || typeof h.cards !== "object") return fail("Nothing to hold");
+        const cards: Held["cards"] = {};
+        for (const [id, c] of Object.entries(h.cards)) {
+          if (!key(id) || !c || !key(c.lesson) || (c.now !== null && (typeof c.now !== "object" || c.now.id !== id))) return fail("Nothing to hold");
+          cards[id] = { lesson: c.lesson, after: key(c.after) ? c.after : null, now: c.now ? cleanCard(c.now) : null };
+        }
+        if (Object.keys(cards).length) clean.push({ id: h.id, at: Date.now(), ...(h.kept === true ? { kept: true } : {}), cards });
+      }
+      const ids = new Set(clean.map((h) => h.id)), list = [...(d.held[courseId] ?? []).filter((h) => !drop.has(h.id) && !ids.has(h.id)), ...clean.filter((h) => !drop.has(h.id))];
+      if (list.length) d.held[courseId] = list; else delete d.held[courseId];
       break;
     }
     case "trashDrop": {

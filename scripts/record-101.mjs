@@ -121,7 +121,7 @@ await clip("make-card", `/teach/${practice}`, async ({ page, click, type, sleep 
   await click(page.getByLabel("Option 1", { exact: true })); await type("1/2");
   await click(page.getByLabel("Option 2", { exact: true })); await type("1/3");
   await sleep(500);
-  await page.keyboard.press("Escape");
+  await click(page.locator("[data-editor-window]").getByRole("button", { name: "Deal", exact: true }));
   await sleep(1200);
 });
 
@@ -136,7 +136,7 @@ await clip("branch", `/teach/${practice}`, async ({ page, click, drag, type, sle
   await click(page.locator("button[aria-label='New Content card']"));
   await sleep(2000);
   await click(page.getByLabel("Title", { exact: true })); await page.keyboard.press("Meta+a"); await type("Halves and thirds, side by side");
-  await page.keyboard.press("Escape");
+  await click(page.locator("[data-editor-window]").getByRole("button", { name: "Deal", exact: true }));
   await sleep(1500);
   void spot;
 });
@@ -158,7 +158,7 @@ await clip("page", `/teach/${practice}`, async ({ page, click, type, sleep }) =>
   await sleep(700);
   await click(page.getByRole("radio", { name: "Everyone", exact: true }));
   await sleep(1400);
-  await page.keyboard.press("Escape");
+  await click(page.locator("[data-editor-window]").getByRole("button", { name: "Deal", exact: true }));
   await sleep(1600);
 });
 
@@ -177,7 +177,7 @@ await clip("card-group", `/teach/${practice}`, async ({ page, click, drag, sleep
   await drag({ boundingBox: async () => ({ x: first.x - 24, y: first.y - 18, width: 1, height: 1 }) }, { boundingBox: async () => ({ x: last.x + last.width + 10, y: last.y + last.height + 10, width: 1, height: 1 }) });
   await click(page.getByRole("button", { name: "Make a card group" }));
   await sleep(1200);
-  await page.keyboard.press("Escape");
+  await click(page.locator("[data-editor-window]").getByRole("button", { name: "Deal", exact: true }));
   await sleep(800);
   await click(page.getByRole("button", { name: "Branch by score" }).first());
   await sleep(1500);

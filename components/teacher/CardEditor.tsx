@@ -104,7 +104,7 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, students, open, onChange, onClose, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged,
+  lesson, module: m, students, open, onChange, onClose, onDeal, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged,
 }: {
   /** Delete another card (one in this group's hand): asks first, and offers Undo. */
   onDeleteCard?: (id: string) => void;
@@ -151,7 +151,18 @@ export function CardEditor({
   students: Student[];
   open: boolean;
   onChange: (lesson: Lesson) => void;
+  /** Leaving (the ✕, a press outside, Esc): a card students don't have is held; changes to one they have are updated or discarded. */
   onClose: () => void;
+  /** What's held reaches students. */
+  onDeal: () => void;
+  /** Something of this card is held: students don't have it as it is here. */
+  heldNow: boolean;
+  /** Students don't have this card yet: it's held, then dealt. One they have is only ever updated. */
+  fresh: boolean;
+  /** Hold was chosen for it. */
+  holding: boolean;
+  /** Hold it, and go on in the window. */
+  onKeep: () => unknown;
   onDelete: () => void;
 }) {
 
@@ -1010,6 +1021,11 @@ export function CardEditor({
           )}
         </div>
       </div>
+      <div className="flex flex-none items-center justify-end gap-2 border-t border-line bg-white px-4 py-2.5 sm:px-6">
+        {fresh && <button onClick={onKeep} disabled={!heldNow} aria-pressed={holding} title={holding ? "Students don’t have this. It’s kept until you deal it." : undefined}
+          className={`btn press h-9 min-w-[5.5rem] justify-center px-4 disabled:opacity-40 ${holding ? "bg-[#a0561f]/10 font-medium text-[#8a4818]" : "btn-ghost"}`}>{holding ? "Holding" : "Hold"}</button>}
+        <button onClick={onDeal} disabled={!heldNow} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5 disabled:opacity-40">{fresh ? "Deal" : heldNow ? "Update" : "Dealt"}</button>
+      </div>
       {editing && <ImageEditor source={editing.url} title={`Edit ${editing.name || "picture"}`} onKeep={(f) => saveEdited(editing, f)} onCancel={() => setEditing(null)} />}
       {viewing && <MediaLift a={viewing.a} title={viewing.a.name || m.title} from={viewing.from} open={viewing.open} onClose={() => setViewing((v) => v && { ...v, open: false })} onGone={() => setViewing(null)} />}
     </div>
@@ -1090,7 +1106,7 @@ function PeekDetails({ cond, said, on, question, body, onEdit }: { cond: string;
       const top = el.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop;
       // Room left for the button and the paddings under it.
       // A phone's window scrolls anyway: there, up to most of a screen.
-      const room = Math.max(240, Math.floor(scroll.clientWidth < 640 ? scroll.clientHeight - 200 : scroll.clientHeight - top - 120));
+      const room = Math.max(140, Math.floor(scroll.clientWidth < 640 ? scroll.clientHeight - 200 : scroll.clientHeight - top - 120));
       setMax(room);
       setCut(inner.offsetHeight > room + 1);
     };

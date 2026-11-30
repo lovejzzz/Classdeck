@@ -141,7 +141,7 @@
        "id": "m-wrpgx4f",
        "type": "read",
        "title": "Make a card",
-       "body": "On the Map, press **+ Card** on a lesson’s row and pick **Content** or **Question**. The card flies into its place, and its window opens beside it.\n\nEverything saves as you type. Close the window (or press Esc) and you’re back on the Map.",
+       "body": "On the Map, press **+ Card** on a lesson’s row and pick **Content** or **Question**. The card flies into its place, and its window opens beside it.\n\nStudents get nothing until you press **Deal**. Until then the card is on hold: close the window whenever you like, and it waits on the Map, half see-through, with a **Hold** label.\n\nA card students already have is updated instead: they keep the old one until you press **Update**.",
        "audience": {
         "kind": "all"
        },

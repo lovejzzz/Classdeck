@@ -161,6 +161,21 @@ ok("…and nothing given is lost when it's opened again", (await change("disc", 
   const f = JSON.stringify(await (await fetch(`${B}${C}/file`, { headers: { cookie: `cd_s=${T}` } })).json().catch(() => ({})));
   ok("handing in late still waits: after they hand in", (await change0("by", { peersIn: "some", peersBy: [Dan.id], peersNow: undefined })) && !(await see("Dan")).peers("by") && f.length > 0);
 }
+{ // Cards held back: only for teachers who can edit, and never in what anyone else gets.
+  const l = await lessonNow(), put = [{ id: "h-1", cards: { "m-secret": { lesson: l.id, after: null, now: pg("m-secret", { title: "TOPSECRET" }) } } }];
+  ok("a student can't hold cards", (await api(S.Ana.c, C, { op: "hold", put, drop: [] })).s >= 400 && (await api(S.Ana.c, C, { op: "hold", put, drop: [], studentId: Ana.id })).s >= 400);
+  const other = await up("th", "Thea", "teacher");
+  ok("nor another teacher", (await api(other, C, { op: "hold", put, drop: [] })).s >= 400);
+  ok("the teacher can", (await api(T, C, { op: "hold", put, drop: [] })).ok && (await full()).held.length === 1);
+  const a = await see("Ana");
+  ok("students get none of it", a.held === undefined && !JSON.stringify(a).includes("TOPSECRET") && !JSON.stringify((await full()).course).includes("TOPSECRET"));
+  ok("not in Student View either", !JSON.stringify(await api(T, `${C}?as=${Ana.id}`)).includes("TOPSECRET"));
+  ok("nor can they open, answer or hand it in", (await act("Ana", { op: "setProgress", moduleId: "m-secret", status: "done", output: "x" })).s >= 400 || !JSON.stringify((await see("Ana")).p["m-secret"] ?? {}).includes("x"));
+  const f = await (await fetch(`${B}${C}/file`, { headers: { cookie: `cd_s=${T}` } })).text();
+  ok("not in the course's file", !f.includes("TOPSECRET"));
+  ok("bad holds are refused", (await api(T, C, { op: "hold", put: [{ id: "x", cards: { a: { lesson: l.id, after: null, now: { id: "other" } } } }] })).s >= 400 && (await full()).held.length === 1);
+  ok("let go", (await api(T, C, { op: "hold", put: [], drop: ["h-1"] })).ok && !(await full()).held.length);
+}
 { // Opening a page, or a demo student's work on it, fixes nothing; a student's does.
   const made = await api(T, "/api/courses", { title: "Begun", start: "blank" }), B2 = `/api/course/${made.id ?? made.d?.id}`;
   const st = () => api(T, B2);
