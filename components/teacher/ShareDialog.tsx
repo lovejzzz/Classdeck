@@ -19,9 +19,9 @@ type Row = { key: string; name: string; email?: string; picture?: string; right:
  * A share box in the familiar shape: add people by email, see who has access, set general access, copy the link.
  * Used for inviting students and for inviting other teachers.
  */
-function ShareBox({ title, placeholder, onAdd, rows, general, link, linkLabel, extra, note, onClose, addLabel = "Add", roleSelect, underInput, listAction }: {
+function ShareBox({ title, placeholder, onAdd, rows, general, link, extra, note, onClose, addLabel = "Add", roleSelect, underInput, listAction }: {
   title: string; placeholder: string; onAdd?: (emails: string[]) => Promise<void> | void; rows: Row[]; general?: React.ReactNode;
-  link: string; linkLabel: string; extra?: React.ReactNode; note?: React.ReactNode; onClose: () => void; addLabel?: string; roleSelect?: React.ReactNode;
+  link: string; extra?: React.ReactNode; note?: React.ReactNode; onClose: () => void; addLabel?: string; roleSelect?: React.ReactNode;
   underInput?: React.ReactNode;
   /** Beside the "People with access" heading, such as letting everyone waiting in at once. */
   listAction?: React.ReactNode;
@@ -88,9 +88,13 @@ function ShareBox({ title, placeholder, onAdd, rows, general, link, linkLabel, e
         )}
         {note && <p className="mt-4 text-[12.5px] leading-relaxed text-ink-3">{note}</p>}
 
-        <div className="mt-6 flex flex-wrap items-center gap-2">
+        <div className="mt-5 flex items-center gap-1 rounded-xl border border-line py-1 pl-3.5 pr-1">
+          <input readOnly value={link} aria-label="Link" onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 bg-transparent text-[13px] text-ink-2 outline-none" />
           <button onClick={() => { navigator.clipboard?.writeText(link).then(() => toast("Link copied"), () => toast("Couldn’t copy. Select the link and copy it.", { tone: "plain" })); }}
-            className="btn btn-ghost press h-10 rounded-full px-4"><Icon name="link" size={14} /> {linkLabel}</button>
+            aria-label="Copy link" className="btn btn-quiet press h-8 flex-none px-3 text-[13px]">Copy</button>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center gap-2">
           {extra}
           <span className="flex-1" />
           <button onClick={onClose} className="btn btn-dark press h-10 rounded-full px-6">Done</button>
@@ -102,9 +106,9 @@ function ShareBox({ title, placeholder, onAdd, rows, general, link, linkLabel, e
 }
 
 const ACCESS: { v: "off" | "approve" | "open"; label: string; hint: string }[] = [
-  { v: "off", label: "Restricted", hint: "Only students you invite (by email, or with their own link) can join" },
-  { v: "approve", label: "Anyone with the link or code, after you let them in", hint: "They sign in, then wait until you say yes" },
-  { v: "open", label: "Anyone with the link or code", hint: "They sign in and join straight away" },
+  { v: "off", label: "Invited only", hint: "Students you add by email" },
+  { v: "approve", label: "Ask to join", hint: "Anyone with the link or code, once you let them in" },
+  { v: "open", label: "Anyone can join", hint: "Anyone with the link or code, straight away" },
 ];
 
 /** Invite students: add them by email, or share the class link or QR code. Students have no permissions to set. */
@@ -125,7 +129,7 @@ export function InviteStudents({ course, me, onClose, onChanged }: { course: Cou
   useEffect(() => setOrigin(window.location.origin), []);
   // The class link opens Questhand with the code ready: students sign in (or make an account), then join.
   const link = `${origin}/?code=${course.joinCode}`;
-  // A class closed to new students (from before this lived here) reads as Restricted: choosing another way opens it.
+  // A class closed to new students (from before this lived here) reads as Invited only: choosing another way opens it.
   const mode = course.access?.joinOpen === false ? "off" : course.access?.selfJoin ?? "off";
   const waiting = course.waiting ?? [];
   const withEmail = course.students.filter((s) => s.email).map((s) => s.email!);
@@ -212,7 +216,6 @@ export function InviteStudents({ course, me, onClose, onChanged }: { course: Cou
           </div>
         )}
         link={link}
-        linkLabel="Copy link"
         extra={(
           <>
             <button onClick={() => setQr(true)} className="btn btn-quiet press h-10 rounded-full px-3"><Icon name="board" size={14} /> QR code</button>
@@ -220,10 +223,8 @@ export function InviteStudents({ course, me, onClose, onChanged }: { course: Cou
           </>
         )}
         note={mode === "off" && !course.students.length
-          ? "The class list is empty and access is Restricted, so no one can join yet. Add students above, or open access to anyone with the link."
-          : mailOn
-            ? "Everyone signs in to Questhand. An invitation from Questhand carries each student’s own link: they sign in (or make an account) and they’re in. Or share the class link or code: students sign in, then join."
-            : "Sending email from Questhand isn’t set up on this site yet. Copy the link (or use Email the link) to send it yourself. Students sign in to Questhand (or make an account), then join."}
+          ? "No one can join yet. Add students above, or let them ask to join."
+          : mailOn ? undefined : "Sending email from Questhand isn’t set up on this site yet. Copy the link, or use Email the link, to send it yourself."}
         onClose={onClose}
       />
       <BackCloses name="qr" value={qr ? "1" : null} onBack={() => setQr(false)} />
@@ -283,7 +284,6 @@ export function InviteTeachers({ course, me, onClose, onChanged }: { course: Cou
         </div>
       )}
       link={link}
-      linkLabel="Copy link"
       extra={people.length > 0 ? <a href={mail} className="btn btn-quiet press h-10 rounded-full px-3"><Icon name="message" size={14} /> Email the link</a> : undefined}
       note={owner
         ? "Each teacher signs in with the address you add here and confirms it (with Google, or a code we email them). The invitation itself isn’t emailed, so send them the link yourself."

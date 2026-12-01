@@ -192,17 +192,6 @@ export default function TeachPage() {
           <span className="text-line-strong">/</span>
           <h1 className="truncate text-[14px] font-medium">{course.title}</h1>
           <span className="flex-1" />
-          {/* The class code only while it lets students in (not when access is Restricted, or joining is turned off). */}
-          {course.access?.joinOpen !== false && !!course.access?.selfJoin && <button
-            onClick={() => {
-              navigator.clipboard?.writeText(course.joinCode).catch(() => {});
-              toast("Class code copied");
-            }}
-            className="btn btn-ghost press hidden h-7 px-2.5 text-[12px] sm:inline-flex"
-            title="Copy class code"
-          >
-            <span className="text-ink-3">Class code</span><span className="font-mono tracking-[0.15em]">{course.joinCode}</span>
-          </button>}
           {!viewer && <StudentViewButton courseId={courseId} students={course.students} />}
           <Shortcuts
             list={[

@@ -1111,7 +1111,7 @@
           "text": "A student says: “I entered the class code, and it says I'm waiting.” What's going on?",
           "options": [
            "The code is wrong",
-           "Joining is set to “after you let them in”: press Let in",
+           "Joining is set to Ask to join: press Let in",
            "They need a new account"
           ],
           "answer": 1,

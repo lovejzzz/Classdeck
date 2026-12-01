@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.92",
+    date: "2026-12-01",
+    changes: ["Invite students shows the class link, with Copy beside it. Who can join is said in fewer words: Invited only, Ask to join, Anyone can join.", "The class code is in Invite students, not at the top of the page. Keyboard shortcuts are in the menu under your photo (or press ?)."],
+  },
+  {
     version: "0.3.91",
     date: "2026-12-01",
     changes: ["Fixed in Schedule: pressing Enter gave the next row a day of its own; a day typed was saved twice. Adding, copying, moving or deleting a lesson or a week leaves the other days as they were, and Undo brings them back.", "Fixed: changing a question to Open, or back, after students had answered kept their old answers; now that question is theirs to answer again.", "Fixed: after handing in all at once, students were told to try again when they couldn’t. My board lists their written answers, with ✓ or ✗; the map’s numbers say how many are left to check.", "A note that someone is waiting to join shows on Schedule too."],
