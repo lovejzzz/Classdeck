@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CARD_SIZE, formatSize, heroOf, hostOf } from "@/lib/cards";
-import { LookPanel, LookTrigger, SaveStar } from "./CardLookMenu";
+import { Corners, LookPanel, LookTrigger, MiniCover, MiniTrigger, SaveStar } from "./CardLookMenu";
 import { audienceStudents, groupByRef, groupsOf, studentsOf, uid } from "@/lib/profile";
 import { fmtTime, meetingOf, parseTime, videoEmbed } from "@/lib/media";
 import { useAiSetup } from "./AiSettings";
@@ -39,8 +39,14 @@ import { suitOfCard } from "@/lib/ui";
 import { useLibrary } from "./NewCardFan";
 import { DEFAULT_GROUPING, groupingOf, groupingsOf, signupGroupId, signupGroupingId } from "@/lib/shared";
 
+/** Yes or no, remembered in this browser. */
+function useKept(key: string): [boolean, (v: boolean) => void] {
+  const [on, setOn] = useState(() => { try { return localStorage.getItem(key) === "1"; } catch { return false; } });
+  return [on, (v) => { setOn(v); try { localStorage.setItem(key, v ? "1" : ""); } catch { /* only for now */ } }];
+}
+
 /** A card preview that tilts toward the pointer, so teachers see exactly what students will hold. */
-function TiltPreview({ m, onLook, onSave }: { m: Module; onLook?: (look: Module["look"]) => void; onSave?: () => unknown }) {
+function TiltPreview({ m, onLook, onSave, mini = false, onMini }: { m: Module; onLook?: (look: Module["look"]) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
   const library = useLibrary();
   const tint = suitOfCard(m).tint;
   const ref = useRef<HTMLDivElement>(null);
@@ -53,7 +59,7 @@ function TiltPreview({ m, onLook, onSave }: { m: Module; onLook?: (look: Module[
       className="group/look relative z-10 mx-auto [perspective:900px]"
       style={{ width: w, height: h }}
       onPointerMove={(e) => {
-        if (still) return;
+        if (still || mini) return;
         const r = e.currentTarget.getBoundingClientRect();
         const x = (e.clientX - r.left) / r.width - 0.5;
         const y = (e.clientY - r.top) / r.height - 0.5;
@@ -64,12 +70,14 @@ function TiltPreview({ m, onLook, onSave }: { m: Module; onLook?: (look: Module[
       }}
     >
       <div ref={ref} className="relative h-full w-full rounded-[14px] shadow-[0_18px_36px_-16px_rgba(20,20,18,0.35)] transition-transform duration-300 ease-[var(--ease-spring)]">
-        <CardFace m={m} index={0} playable />
+        <CardFace m={m} index={0} playable mark={!onMini} />
+        {onMini && !mini && <MiniTrigger tint={tint} onMini={() => { setMenu(false); onMini(); }} />}
         {/* The ⋮ and the star are on the card, so they tilt with it. */}
-        {onSave && <SaveStar saved={!!m.collected && library.some((c) => c.id === m.collected)} onSave={onSave} tint={tint} />}
-        {onLook && <LookTrigger tint={tint} open={menu} onToggle={() => setMenu((v) => !v)} />}
+        {onSave && !mini && <SaveStar saved={!!m.collected && library.some((c) => c.id === m.collected)} onSave={onSave} tint={tint} />}
+        {onLook && !mini && <LookTrigger tint={tint} open={menu} onToggle={() => setMenu((v) => !v)} />}
       </div>
-      {onLook && menu && <LookPanel m={m} onLook={onLook} onClose={() => setMenu(false)} />}
+      {mini && <MiniCover tint={tint} onBig={() => { if (ref.current) ref.current.style.transform = ""; onMini?.(); }} />}
+      {onLook && menu && !mini && <LookPanel m={m} onLook={onLook} onClose={() => setMenu(false)} />}
     </div>
   );
 }
@@ -369,6 +377,7 @@ export function CardEditor({
   const mine = (e: string) => (me?.email && e === me.email.toLowerCase() ? "You" : teachers.find((t) => t.email === e)?.name ?? e);
   const reviewers = (m.reviewers ?? []).filter((e) => teachers.some((t) => t.email === e));
   const teachersLabel = teachers.length <= 1 ? "you" : !reviewers.length ? "all" : reviewers.length === 1 ? mine(reviewers[0]) : `${reviewers.length} of ${teachers.length}`;
+  const [mini, setMini] = useKept("editor-card-small"), [wide, setWide] = useKept("editor-wide");
   // In Saved cards (the star, and Collect in the ⋯).
   const savedNow = useLibrary(open), starred = !!m.collected && savedNow.some((c) => c.id === m.collected);
   // The red dot is for the teachers who give feedback on this card.
@@ -392,11 +401,11 @@ export function CardEditor({
   return createPortal(
     // A window over the dimmed map (the whole screen on a phone): in the middle, or as far right as leaves the card being
     // edited its place on the map, left of the window (lib/editorslot.ts has the same numbers).
-    <div className={`fixed inset-0 z-40 flex items-center justify-center sm:p-6 lg:justify-start lg:pl-[max(300px,calc((100vw-56rem)/2))] ${open ? "" : "pointer-events-none"}`}
+    <div className={`fixed inset-0 z-40 flex items-center justify-center sm:p-6 lg:justify-start editor-frame ${wide ? "is-wide" : ""} ${open ? "" : "pointer-events-none"}`}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} aria-hidden={!open} inert={!open}>
     <div aria-hidden="true" className={`editor-shade pointer-events-none absolute inset-0 bg-ink/25 ${open ? "editor-on" : ""}`} />
     <div ref={setZone} role="dialog" aria-modal="true" data-editor-window
-      className={`editor-window relative flex h-full w-full flex-col overflow-hidden bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] sm:h-[min(90vh,900px)] sm:max-w-[56rem] sm:rounded-2xl ${open ? "editor-on" : ""}`}
+      className={`editor-window relative flex h-full w-full flex-col overflow-hidden bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] sm:h-[min(90vh,900px)] sm:rounded-2xl ${open ? "editor-on" : ""}`}
       aria-label="Edit card"
     >
       <div className="flex h-14 flex-none items-center gap-1 border-b border-line pl-4 pr-2.5">
@@ -427,6 +436,8 @@ export function CardEditor({
             </div>
           )}
         </div>
+        {/* Wide: nearly all the window's width, with the map still there to press beside it. */}
+        <button onClick={() => setWide(!wide)} aria-pressed={wide} aria-label={wide ? "Back to its size" : "Full screen"} title={wide ? "Back to its size" : "Full screen"} className="btn btn-quiet press hidden h-8 w-8 flex-none justify-center px-0 lg:inline-flex"><Corners in={wide} size={15} /></button>
         <button onClick={onClose} aria-label="Close editor" className="btn btn-quiet press h-8 w-8 flex-none justify-center px-0"><Icon name="x" size={16} /></button>
       </div>
       {/* The parts of a card, one at a time, in the order a teacher makes one: what it says, how students answer, who
@@ -455,8 +466,8 @@ export function CardEditor({
           toggleFlow(flowPicked);
         }}>
 
-        <div className={`mx-auto space-y-2.5 px-4 pb-8 pt-3 sm:px-6 sm:pt-5 ${tab === "access" ? "max-w-none" : "max-w-3xl"}`}>
-          {tab === "details" && <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_15rem]">
+        <div className={`mx-auto space-y-2.5 px-4 pb-8 pt-3 sm:px-6 sm:pt-5 ${tab === "access" ? "max-w-none" : "editor-page"}`}>
+          {tab === "details" && <div className={`grid items-start gap-3 ${mini ? "md:grid-cols-[minmax(0,1fr)_4rem]" : "md:grid-cols-[minmax(0,1fr)_15rem]"} editor-cols`}>
           <Panel title="">
             <Clearable><input value={m.title} onChange={(e) => set({ title: e.target.value })} placeholder="Title" aria-label="Title" className="field text-[14px] font-medium" /></Clearable>
             <div className="mt-2"><RichBodyEditor key={m.id} tall={attachments.length ? "short" : true} value={m.body} onChange={(body) => set({ body })} placeholder="What students should read, watch or do" /></div>
@@ -521,7 +532,7 @@ export function CardEditor({
             </div>
           </Panel>
           {/* The card itself beside what's on it, as students see it in their hand; its look can be changed here. */}
-          <div className="py-2 md:sticky md:top-0"><TiltPreview m={m} onLook={(look) => set({ look })} onSave={onSaveToLibrary} /></div>
+          <div className={`editor-side py-2 md:sticky md:top-0 ${mini ? "is-mini" : ""}`}><div className="editor-mini"><TiltPreview m={m} mini={mini} onMini={() => setMini(!mini)} onLook={(look) => set({ look })} onSave={onSaveToLibrary} /></div></div>
           </div>}
 
           {tab === "answers" && kind !== "group" && <div className="hidden"><AttachMenu teacher zone={zone} onAdd={addAttachment} /></div>}

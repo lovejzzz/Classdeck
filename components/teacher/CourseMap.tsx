@@ -2422,7 +2422,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 </div>
               );
             })()}
-            <MapPop id={menu ? ("add" in menu ? `add-${menu.add}` : "into" in menu ? `into-${menu.into}` : `port-${menu.port.from}-${menu.port.q}-${menu.port.option}`) : null} anchor={menuAnchor} lift={menu && "port" in menu ? 24 : 0} onClose={() => setMenu(null)}
+            <MapPop id={menu ? ("add" in menu ? `add-${menu.add}` : "into" in menu ? `into-${menu.into}` : `port-${menu.port.from}-${menu.port.q}-${menu.port.option}`) : null} anchor={menuAnchor} lift={menu && "port" in menu ? 24 : 0} over={!!menu && "add" in menu && !lessons.find((l) => l.id === menu.add)?.modules.length} onClose={() => setMenu(null)}
               className={menu ? ("add" in menu ? "w-[364px]" : "into" in menu || menu.port.q === DONE ? "w-[280px]" : "w-[348px]") : ""}>
             {menu && "add" in menu && (
               <div className="p-4">

@@ -2,6 +2,7 @@
 // courses, lessons and cards; give feedback and send reminders. Every write goes through the same course routes as
 // the website (the same checks: owner or editor), acting as the teacher whose link it is. Nothing here deletes, and
 // nothing reads students' private messages.
+import { unstyled } from "@/lib/fonts";
 import { actAs, roleOf } from "../auth";
 import { flowsOf, unitsIn } from "../branching";
 import { marked } from "../numbers";
@@ -376,7 +377,7 @@ function workOf(c: Course, m: Module, sid: string, p: Progress | undefined): str
     const mark = m.poll || q.poll || p!.results?.[q.id] === undefined ? "" : p!.results[q.id] ? " (right)" : " (not right)";
     return `Q: ${q.text}\nA: ${Array.isArray(a) ? a.map(pick).join(", ") : pick(a)}${mark}`;
   });
-  if (p?.output) lines.push(clip(p.output, 4000));
+  if (p?.output) lines.push(clip(unstyled(p.output), 4000));
   if (answered.length) lines.push(answered.join("\n"));
   for (const w of p?.work ?? []) lines.push(`[${w.kind}${w.name ? `: ${w.name}` : ""}]${w.transcript ? ` said: ${clip(w.transcript, 1500)}` : ""}`);
   for (const x of posts) lines.push(`Post: ${clip(x.text, 1500)}${x.comments?.length ? ` (${x.comments.length} replies)` : ""}`);

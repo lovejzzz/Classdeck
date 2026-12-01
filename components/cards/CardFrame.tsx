@@ -14,10 +14,12 @@ export function CardIcon({ m, size, strokeWidth = 2, className = "" }: { m: Modu
  * never takes a click. Without a `mark` (a teacher's map, where the coloured top already says what the card is) the frame
  * closes all the way round.
  */
-export function CardFrame({ tint, gradient, mark, top, inset = 7, radius = 10, pad = 2, width }: {
+export function CardFrame({ tint, gradient, mark, topMark = true, top, inset = 7, radius = 10, pad = 2, width }: {
   tint: string; gradient?: string;
   /** The corners' icon, if they have one. */
   mark?: React.ReactNode;
+  /** False: none in the top left corner. */
+  topMark?: boolean;
   /** The coloured top's height, as CSS. */
   top: string;
   inset?: number; radius?: number;
@@ -36,7 +38,7 @@ export function CardFrame({ tint, gradient, mark, top, inset = 7, radius = 10, p
       <span className="absolute inset-0" style={{ clipPath: `inset(${top} 0 0 0)` }}>
         <span className={`absolute ${gradient ? "card-frame-gradient" : ""}`} style={{ ...box, ...(gradient ? { padding: width ?? 2, background: gradient } : { border: `${width ?? 1}px solid ${tint}66` }) }} />
       </span>
-      {mark && <span className="absolute flex" style={{ ...corner, left: inset - 2, top: inset - 2 }}>{mark}</span>}
+      {mark && topMark && <span className="absolute flex" style={{ ...corner, left: inset - 2, top: inset - 2 }}>{mark}</span>}
       {mark && <span className="absolute flex rotate-180" style={{ ...corner, right: inset - 2, bottom: inset - 2 }}>{mark}</span>}
     </span>
   );

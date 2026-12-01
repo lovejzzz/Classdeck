@@ -2,6 +2,7 @@
 // teacher's own AI key); find and make videos; set up and test the tools on cards; and test a course with demo
 // students (acting as them, seeing what they see, a check of the whole course). Nothing here deletes, touches the
 // class list or groups, messages students, or sets keys.
+import { unstyled } from "@/lib/fonts";
 import { asked as askedOf } from "../grading";
 import { aiOf, openKey } from "../aifeedback";
 import { actAs } from "../auth";
@@ -36,7 +37,7 @@ function demoOf(c: Course, id: unknown) {
   if (!st.demo) throw new ToolError("Only demo students can be acted as. demo_students makes them.");
   return st;
 }
-const plain = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/[#*_>|`]+/g, " ").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim();
+const plain = (s: string) => unstyled(s).replace(/<[^>]+>/g, " ").replace(/[#*_>|`]+/g, " ").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim();
 // ——— Voice ———
 
 /** 16-bit PCM (what Gemini's speech models return) as a WAV file. */

@@ -62,6 +62,16 @@ check("an email address isn't a mention", mentionsIn("write to a@b.c").length ==
 check("a preview can leave tables and charts out", plainText("Fill it in.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n[chart: bar]", { tables: false }).trim() === "Fill it in." && plainText("| a |\n| --- |\n| 1 |").includes("1"));
 check("hasTable finds a table", hasTable("x\n\n| a |\n| --- |\n| 1 |") && !hasTable("a | b"));
 
+// Fonts and sizes: {:georgia 18}…{:}.
+const st = (src: string) => inline(src).map((x) => `${x.t}${x.b ? "*" : ""}${x.style ? `<${x.style.font ?? ""}${x.style.size ?? ""}>` : ""}${x.href ? `@${x.href}` : ""}`).join("|");
+check("a size inside bold", st("**x {:georgia 18}y{:} z**") === "x *|y*<georgia18>| z*");
+check("math in a size stays one piece", st("{:20}a $x^2_1$ b{:} c") === "a <20>|$x^2_1$<20>| b<20>| c");
+check("a bare address in a font is just the address", st("{:lato}https://b.co{:}") === "https://b.co<lato>@https://b.co");
+check("a font over a line break is on both lines", JSON.stringify(blocks("{:24}one\ntwo{:} three")) === '[{"k":"p","lines":["{:24}one{:}","{:24}two{:} three"]}]');
+check("a size in a list, a callout and a table", st(blocks("- {:20}a{:}")[0].k === "ul" ? "{:20}a{:}" : "") === "a<20>" && (blocks("> {:20}q\n> r{:}")[0] as { lines: string[] }).lines.join() === "{:20}q{:},{:20}r{:}" && blocks("| a | {:20}b{:} |\n| --- | --- |\n| 1 | 2 |")[0].k === "table");
+check("it never shows in plain words", plainText("{:georgia 20}x{:} **{:12}y{:}**") === "x y" && isRich("{:20}x{:}"));
+check("what isn't a font stays text", st("{:hello} {:99} \ue000") === "{:hello} {:99} \ue000");
+
 for (const [name, ok] of rows) console.log(`${ok ? "✓" : "✗"} ${name}`);
 const failed = rows.filter(([, ok]) => !ok).length;
 console.log(`\n${rows.length - failed} passed, ${failed} failed`);

@@ -3,6 +3,8 @@
 import { createContext, Fragment, useContext, useMemo } from "react";
 import { blocks, computed, inline, type Block } from "@/lib/markdown";
 import { TableChart } from "./TableChart";
+import { BASE_SIZE } from "@/lib/fonts";
+import { FAMILY } from "./fonts";
 import { MathText } from "./MathText";
 
 /** Passages to mark (the words a comment is about), found within a run of text. */
@@ -29,12 +31,12 @@ function Line({ text }: { text: string }) {
   return (
     <>
       {inline(text).map((x, i) => {
-        if (x.mention) return <span key={i} className="mention" data-mention={x.mention}>{x.t}</span>;
-        let el: React.ReactNode = x.code ? <code className="rounded bg-lane px-1 py-px font-mono text-[0.9em]">{x.t}</code> : marks.length ? <Marked text={x.t} marks={marks} /> : <MathText text={x.t} />;
+        let el: React.ReactNode = x.mention ? <span className="mention" data-mention={x.mention}>{x.t}</span> : x.code ? <code className="rounded bg-lane px-1 py-px font-mono text-[0.9em]">{x.t}</code> : marks.length ? <Marked text={x.t} marks={marks} /> : <MathText text={x.t} />;
         if (x.b) el = <strong className="font-semibold text-ink">{el}</strong>;
         if (x.i) el = <em>{el}</em>;
         if (x.s) el = <s>{el}</s>;
         if (x.href) el = <a href={x.href} target="_blank" rel="noopener noreferrer" className="text-[#4b56a8] underline underline-offset-2 hover:text-ink">{el}</a>;
+        if (x.style) el = <span style={{ fontFamily: x.style.font ? FAMILY[x.style.font] : undefined, fontSize: x.style.size ? `${x.style.size / BASE_SIZE}em` : undefined }}>{el}</span>;
         return <Fragment key={i}>{el}</Fragment>;
       })}
     </>

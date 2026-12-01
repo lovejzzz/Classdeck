@@ -2,7 +2,9 @@
 // A card written as plain text before is plain Markdown already. This reads it into blocks for display, and turns
 // it back into plain words for previews and search. Raw HTML is never rendered: it stays as text.
 
-export type Inline = { t: string; b?: boolean; i?: boolean; s?: boolean; code?: boolean; href?: string; mention?: string };
+import { readStyle, STYLE_TAG, unstyled, type Style } from "./fonts";
+
+export type Inline = { style?: Style; t: string; b?: boolean; i?: boolean; s?: boolean; code?: boolean; href?: string; mention?: string };
 export type Block =
   | { k: "p"; lines: string[] }
   | { k: "h"; level: 1 | 2 | 3; text: string }
@@ -21,10 +23,22 @@ const cells = (line: string) => {
   return s.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
 };
 
+/** A font or size that goes on over a line break is written on each of its lines. */
+function carry(lines: string[]): string[] {
+  let open = "";
+  return lines.map((l) => {
+    if (!open && !l.includes("{:")) return l;
+    if (!l.trim()) { open = ""; return l; }
+    const was = open, at = l.match(/^\s*(?:>\s?)*/)![0].length;
+    for (const m of l.matchAll(STYLE_TAG)) open = m[1] ? m[0] : "";
+    return `${l.slice(0, at)}${was}${l.slice(at)}${open ? "{:}" : ""}`;
+  });
+}
+
 /** The text's blocks, in order. */
 export function blocks(src: string): Block[] {
   // A table written inside a list item (indented) is shown as a table of its own, after the list.
-  const lines = (src ?? "").replace(/\r\n?/g, "\n").split("\n").map((l) => (/^\s+\|/.test(l) ? l.trimStart() : l));
+  const lines = carry((src ?? "").replace(/\r\n?/g, "\n").split("\n")).map((l) => (/^\s+\|/.test(l) ? l.trimStart() : l));
   const out: Block[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -138,6 +152,29 @@ const MATH = /\$\$[\s\S]+?\$\$|(?<![\\$])\$(?=[^\s$])(?:\\\$|[^$\n])*?[^\s\\$]\$
 const ENTITY: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', "#39": "'", nbsp: "\u00a0" };
 
 export function inline(src: string): Inline[] {
+  // Fonts and sizes first: their marks become single characters, so bold, links and math read as if they weren't there.
+  if (!src.includes("{:")) return plainInline(src);
+  const styles: (Style | null)[] = [];
+  let on = false;
+  const marked = src.replace(STYLE_TAG, (tag, inside?: string) => {
+    const style = inside ? readStyle(inside) : null;
+    // (Not a font or size, or an end with no start: just what it says.)
+    if (inside ? !style : !on) return tag;
+    on = !!style;
+    styles.push(style);
+    return String.fromCodePoint(0x100000 + styles.length - 1);
+  });
+  let style: Style | undefined;
+  return plainInline(marked).flatMap((x) => x.t.split(/([\u{100000}-\u{10fffd}])/u).flatMap((t): Inline[] => {
+    const n = (t.codePointAt(0) ?? 0) - 0x100000;
+    if (n >= 0 && n < styles.length) { style = styles[n] ?? undefined; return []; }
+    if (!t) return [];
+    const at = x.href ? { ...x, href: x.href.replace(/[\u{100000}-\u{10fffd}]/gu, "") } : x;
+    return [style ? { ...at, t, style } : { ...at, t }];
+  }));
+}
+
+function plainInline(src: string): Inline[] {
   const out: Inline[] = [];
   let at = 0;
   for (const m of src.matchAll(MATH)) {
@@ -188,7 +225,7 @@ function runs(src: string): Inline[] {
 export function isRich(src?: string): boolean {
   if (!src) return false;
   // Escapes the editor writes (snake\_case) count too, so they never show their backslash.
-  return blocks(src).some((b) => b.k !== "p") || /\*\*|__|~~|`|\[[^\]]+\]\(|\\[\\`*_{}[\]()#+\-.!|>~<]/.test(src);
+  return unstyled(src) !== src || blocks(src).some((b) => b.k !== "p") || /\*\*|__|~~|`|\[[^\]]+\]\(|\\[\\`*_{}[\]()#+\-.!|>~<]/.test(src);
 }
 
 /** The words only: for previews and search. */

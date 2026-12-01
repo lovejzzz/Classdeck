@@ -189,10 +189,28 @@ button:disabled { cursor: not-allowed; }
 }
 /* The card editor's window: it grows out of the card standing left of it, and the map glides along (lib/editorslot.ts
    has the same time and curve). It leaves faster than it comes. */
+/* The card editor's window: in the middle or beside the card on the map; wide, nearly the whole width. */
+.editor-frame { transition: padding 0.42s cubic-bezier(0.4, 0.05, 0.1, 1); }
+.editor-page { max-width: 48rem; transition: max-width 0.42s cubic-bezier(0.4, 0.05, 0.1, 1); }
+@media (min-width: 640px) { .editor-window { max-width: 56rem; } }
+@media (min-width: 1024px) {
+  .editor-frame { padding-left: max(300px, calc((100vw - 56rem) / 2)); }
+  .editor-frame.is-wide { padding-left: 5rem; }
+  .editor-frame.is-wide .editor-window { max-width: calc(100vw - 10rem); }
+  .editor-frame.is-wide .editor-page { max-width: 100rem; }
+}
+/* The card beside the text, folded away: it shrinks to the side's middle while the text takes its room. */
+@media (min-width: 768px) {
+  .editor-cols { transition: grid-template-columns 0.42s cubic-bezier(0.4, 0.05, 0.1, 1); }
+  .editor-side { display: flex; justify-content: flex-end; min-width: 0; }
+  .editor-mini { flex: none; margin-right: calc((15rem - 170px) / 2); transform-origin: 100% 0; transition: transform 0.42s cubic-bezier(0.4, 0.05, 0.1, 1), margin 0.42s cubic-bezier(0.4, 0.05, 0.1, 1); }
+  .editor-side.is-mini .editor-mini { margin-right: 0.35rem; transform: translateY(calc(min(90vh, 900px) / 2 - 11rem)) scale(0.3); }
+}
+@media (prefers-reduced-motion: reduce) { .editor-frame, .editor-page, .editor-cols, .editor-mini { transition: none; } }
 .editor-shade { opacity: 0; transition: opacity 0.26s ease-out; }
 .editor-shade.editor-on { opacity: 1; transition: opacity 0.42s ease-out; }
 .editor-window { opacity: 0; transform: translateY(20px); transform-origin: 0 45%; transition: transform 0.24s cubic-bezier(0.4, 0, 1, 1), opacity 0.2s ease-in; }
-.editor-window.editor-on { opacity: 1; transform: none; transition: transform 0.52s cubic-bezier(0.4, 0.05, 0.1, 1), opacity 0.24s ease-out; }
+.editor-window.editor-on { opacity: 1; transform: none; transition: transform 0.52s cubic-bezier(0.4, 0.05, 0.1, 1), opacity 0.24s ease-out, max-width 0.42s cubic-bezier(0.4, 0.05, 0.1, 1); }
 @media (min-width: 640px) { .editor-window { transform: translateX(-44px) scale(0.92); } }
 @media (min-width: 640px) { .editor-window.editor-on { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .editor-window, .editor-window.editor-on, .editor-shade { transform: none; transition: opacity 0.15s linear; } }

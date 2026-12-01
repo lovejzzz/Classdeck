@@ -1,3 +1,4 @@
+import { unstyled } from "@/lib/fonts";
 import { marked } from "@/lib/numbers";
 import { publicOrigin } from "@/lib/origin";
 import { getSession, unauthorized, canSeeTeacher } from "@/lib/auth";
@@ -22,7 +23,7 @@ function mediaHtml(a: Attachment, origin: string) {
 function cardHtml(m: Module, origin: string) {
   const parts = [`<h2>${esc(m.title)} <small style="color:#777">· ${faceMeta(m).name}${m.minutes ? ` · ${m.minutes} min` : ""}</small></h2>`];
   if (m.audience.kind === "branch") parts.push(`<p><em>Path: ${esc(m.audience.variant)}</em></p>`);
-  if (m.body) parts.push(...m.body.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`));
+  if (m.body) parts.push(...unstyled(m.body).split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`));
   for (const a of m.attachments ?? []) parts.push(mediaHtml(a, origin));
   if (m.checklist?.length) parts.push(`<ul>${m.checklist.map((c) => `<li>☐ ${esc(c)}</li>`).join("")}</ul>`);
   if (m.prompts?.length) parts.push(`<ol>${m.prompts.map((c) => `<li>${esc(c)}</li>`).join("")}</ol>`);

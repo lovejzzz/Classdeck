@@ -1,6 +1,7 @@
 // What the AI is told when a student hands in a card: the instructions (by kind of card) and everything it should know
 // (the course, the lesson's goal, the card, the student's work, what they picked earlier, the teacher's request for a
 // revision). Pure: no database, no network, so tests and the prompt evaluation build it straight from data.
+import { unstyled } from "@/lib/fonts";
 import { codeKey, pythonIn } from "./code";
 import { kindOf, openPage, writesOwn } from "./kinds";
 import type { Attachment, Module, Progress, Review } from "./types";
@@ -36,7 +37,7 @@ export type FeedbackPrompt = {
 /** The labels the feedback uses, in order; the page shows them in bold. */
 export const AI_LABELS = ["Your question", "Works well", "Try next", "Delivery", "Your next step"] as const;
 
-export const plain = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/[#*_>|]+/g, " ").replace(/\s+/g, " ").trim();
+export const plain = (s: string) => unstyled(s).replace(/<[^>]+>/g, " ").replace(/[#*_>|]+/g, " ").replace(/\s+/g, " ").trim();
 
 const BASE = `You are the feedback coach inside Questhand, an online course where students work through cards (short tasks) and their teacher also sees their work. A student has just handed in one card. Your feedback appears on the card right away, so the student reads it on their own.
 

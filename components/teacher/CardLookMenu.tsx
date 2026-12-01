@@ -23,6 +23,28 @@ export function LookTrigger({ open, onToggle, tint }: { open: boolean; onToggle:
   );
 }
 
+/** Two corners of a frame, opposite each other: apart (make it bigger), or turned in (smaller). */
+export const Corners = ({ in: inward = false, size = 16, weight = 2 }: { in?: boolean; size?: number; weight?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={weight} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {inward ? <path d="M14.5 3v6.5H21M9.5 21v-6.5H3" /> : <path d="M13.5 4H20v6.5M10.5 20H4v-6.5" />}
+  </svg>
+);
+/** In the card's top left corner: folds it away to the side, so there's more room to write. */
+export function MiniTrigger({ onMini, tint }: { onMini: () => void; tint: string }) {
+  return (
+    <button onClick={(e) => { e.stopPropagation(); onMini(); }} aria-label="Minimize the card" title="Minimize" style={{ color: tint }}
+      className={`${corner} left-1 top-1 hidden shadow-[0_1px_3px_rgba(20,20,18,0.22)] hover:shadow-[0_2px_6px_rgba(20,20,18,0.34)] md:grid`}><Corners in size={16} weight={2.4} /></button>
+  );
+}
+/** Over a card that's folded away: the whole of it brings it back. */
+export function MiniCover({ onBig, tint }: { onBig: () => void; tint: string }) {
+  return (
+    <button onClick={onBig} aria-label="Show the card" title="Show the card" className="absolute inset-0 z-20 hidden place-items-center rounded-[14px] outline-offset-4 hover:bg-white/75 focus-visible:bg-white/75 md:grid [&>span]:opacity-0 hover:[&>span]:opacity-100 focus-visible:[&>span]:opacity-100">
+      <span className="transition-opacity" style={{ color: tint }}><Corners size={110} weight={3} /></span>
+    </button>
+  );
+}
+
 /** The star in a card's bottom left corner: keeps a copy in Saved cards (filled once there’s one; pressed again, it’s taken out). */
 export function SaveStar({ saved, onSave, tint }: { saved: boolean; onSave: () => unknown; tint: string }) {
   const [busy, setBusy] = useState(false);

@@ -49,8 +49,10 @@ function Art({ m, playable, big }: { m: Module; playable?: boolean; big?: boolea
  * lower half white with the kind and title centred, a fine frame round both, and its icon in two opposite corners.
  */
 export function CardFace({
-  m, status, personal, badge, big = false, footer, due, playable = false,
+  m, status, personal, badge, big = false, footer, due, playable = false, mark = true,
 }: {
+  /** Its icon in the corners: false leaves the top left one out. */
+  mark?: boolean;
   /** Let the card's video or recording play right on the face (the editor's preview). */
   playable?: boolean;
   m: Module; status?: Status; index?: number; total?: number; personal?: boolean; badge?: string; big?: boolean; footer?: React.ReactNode;
@@ -70,7 +72,7 @@ export function CardFace({
         <Art m={m} playable={playable} big={big} />
         {tag && <span className="pill absolute bottom-1.5 left-1/2 z-[3] h-[18px] max-w-[80%] -translate-x-1/2 truncate px-1.5 text-[10px]">{tag}</span>}
       </div>
-      <CardFrame tint={meta.tint} gradient={foil?.frame} top={top} mark={<CardIcon m={m} size={big ? 17 : 14} />} inset={big ? 8 : 7} />
+      <CardFrame tint={meta.tint} gradient={foil?.frame} top={top} mark={<CardIcon m={m} size={big ? 17 : 14} />} topMark={mark} inset={big ? 8 : 7} />
       {status === "done" && <span className="absolute z-[3] rounded-full bg-white p-[2px]" style={{ right: big ? 5 : 4, top: big ? 5 : 4 }}><StatusIcon status="done" size={big ? 18 : 15} /></span>}
       {/* the kind, then the title */}
       <div className={`relative truncate px-4 font-semibold uppercase tracking-[0.07em] ${big ? "pt-3 text-[11px]" : "pt-2.5 text-[9.5px]"}`} style={{ color: meta.tint }}>{kind.name}</div>

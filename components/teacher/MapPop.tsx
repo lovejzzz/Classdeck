@@ -12,12 +12,14 @@ export type Anchor = { left: number; top: number; right: number; bottom: number 
  * or resizes the map: it grows out of what it belongs to, follows it while the map moves, and shrinks back into it.
  * `id` says which menu it is (null: closed); what it showed stays while it closes.
  */
-export function MapPop({ id, anchor, lift = 0, onClose, className, children }: {
+export function MapPop({ id, anchor, lift = 0, over = false, onClose, className, children }: {
   id: string | null;
   /** Where what it belongs to is now, on screen; null when it's out of sight (the menu closes). */
   anchor: () => Anchor | null;
   /** How far above its anchor's top it starts. */
   lift?: number;
+  /** On top of what it belongs to, rather than beside it. */
+  over?: boolean;
   onClose: () => void;
   className: string;
   children: React.ReactNode;
@@ -50,6 +52,7 @@ export function MapPop({ id, anchor, lift = 0, onClose, className, children }: {
         // No room on either side (a phone): under it.
         if (left < GAP) { left = Math.max(GAP, Math.min(r.right - w, vw - w - GAP)); top = r.bottom + 8; }
       }
+      if (over) { left = Math.max(GAP, Math.min((r.left + r.right - w) / 2, vw - w - GAP)); top = (r.top + r.bottom - h) / 2; }
       top = Math.max(GAP, Math.min(top, vh - h - GAP));
       left = Math.round(left); top = Math.round(top);
       b.style.transform = `translate(${left}px, ${top}px)`;
@@ -70,7 +73,7 @@ export function MapPop({ id, anchor, lift = 0, onClose, className, children }: {
       window.removeEventListener("resize", place);
       document.removeEventListener("pointerdown", away, true);
     };
-  }, [id, lift]);
+  }, [id, lift, over]);
   useEffect(() => () => run.current?.cancel(), []);
 
   if (!kept) return null;

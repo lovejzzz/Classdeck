@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.99",
+    date: "2026-12-01",
+    changes: ["Writing: choose from 20 fonts, and set the size with − and + (or type it). Students see it as you wrote it. The link button is gone from the bar; Link is under the text.", "Tables are changed on the table: point at a cell and press + or − at its edges. Select cells and their sum shows; press it to put it in the cell below.", "The card beside the text can be minimized: it shrinks to the side and the text takes its room. Full screen, between ⋯ and ×, makes the window nearly as wide as the screen.", "In an empty lesson, Add a card opens on top of + Card."],
+  },
+  {
     version: "0.3.98",
     date: "2026-12-01",
     changes: ["Schedule: a week or more left free between two weeks reads No class, on the calendar, in the list and to students. Nothing to set: move the week after it later.", "Schedule: what you drag says how many weeks or lessons go with it, also those on another month. Point at a due date and its lesson shows with it, and the other way round."],

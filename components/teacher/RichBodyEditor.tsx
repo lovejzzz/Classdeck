@@ -13,6 +13,8 @@ import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import type { Doc } from "yjs";
 import { Icon } from "../Icon";
 import { RichText } from "../RichText";
+import { StyleTools, TextStyle } from "./TextStyle";
+import { TableTools } from "./TableTools";
 
 // $…$ and $$…$$ (as MathText reads them; "$5 and $10" stays money).
 const MATH_AT_START = /^(?:\$\$[\s\S]+?\$\$|\$(?=[^\s$])(?:\\\$|[^$\n])*?[^\s\\$]\$(?!\d))/;
@@ -104,7 +106,7 @@ const matchPeople = (people: MentionPerson[], q: string) => {
 function Tool({ on, label, title, onClick, children }: { on?: boolean; label: string; title?: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" aria-label={label} title={title ?? label} aria-pressed={on} onMouseDown={(e) => e.preventDefault()} onClick={onClick}
-      className={`press flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-[12.5px] transition-colors ${on ? "bg-ink text-white" : "text-ink-2 hover:bg-lane hover:text-ink"}`}>
+      className={`press flex h-7 min-w-[1.6rem] items-center justify-center rounded-md px-1 text-[12.5px] transition-colors ${on ? "bg-ink text-white" : "text-ink-2 hover:bg-lane hover:text-ink"}`}>
       {children}
     </button>
   );
@@ -117,66 +119,23 @@ function Toolbar({ editor }: { editor: Editor }) {
       h2: e.isActive("heading", { level: 2 }), h3: e.isActive("heading", { level: 3 }),
       b: e.isActive("bold"), i: e.isActive("italic"), s: e.isActive("strike"),
       ul: e.isActive("bulletList"), ol: e.isActive("orderedList"), q: e.isActive("blockquote"),
-      link: e.isActive("link"), table: e.isActive("table"),
+      table: e.isActive("table"),
     }),
   });
   const c = () => editor.chain().focus();
-  /** The table the cursor is in: where it starts, and the node. */
-  const tableHere = () => {
-    const { $from } = editor.state.selection;
-    for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === "table") return { pos: $from.before(d), node: $from.node(d) };
-    return null;
-  };
-  // A row at the end that adds up each column (=SUM), which students see worked out.
-  const addTotal = () => {
-    const t = tableHere();
-    if (!t) return;
-    const { tableRow, tableCell, paragraph } = editor.state.schema.nodes;
-    const cols = t.node.firstChild?.childCount ?? 1;
-    const cell = (text: string) => tableCell.create(null, paragraph.create(null, editor.state.schema.text(text)));
-    const row = tableRow.create(null, Array.from({ length: cols }, (_, i) => cell(i === 0 ? "Total" : "=SUM")));
-    editor.view.dispatch(editor.state.tr.insert(t.pos + t.node.nodeSize - 1, row));
-  };
-  // A chart of the table, right under it.
-  const addChart = (kind: "bar" | "line" | "pie") => {
-    const t = tableHere();
-    if (!t) return;
-    const { paragraph } = editor.state.schema.nodes;
-    editor.view.dispatch(editor.state.tr.insert(t.pos + t.node.nodeSize, paragraph.create(null, editor.state.schema.text(`[chart: ${kind}]`))));
-  };
-  const link = () => {
-    if (st.link) return c().unsetLink().run();
-    const url = window.prompt("Link to (https://…)", "https://");
-    if (url && /^(https?:\/\/|mailto:)/i.test(url.trim())) c().extendMarkRange("link").setLink({ href: url.trim() }).run();
-  };
   return (
     <div className="flex flex-wrap items-center gap-0.5 border-b border-line px-1.5 py-1">
-      <Tool label="Heading" on={st.h2} onClick={() => c().toggleHeading({ level: 2 }).run()}><span className="font-semibold">H</span></Tool>
-      <Tool label="Small heading" on={st.h3} onClick={() => c().toggleHeading({ level: 3 }).run()}><span className="text-[11px] font-semibold">H</span></Tool>
-      <span className="mx-1 h-4 w-px bg-line" />
+      <StyleTools editor={editor} />
+      <span className="mx-0.5 h-4 w-px bg-line" />
       <Tool label="Bold" title="Bold (⌘B)" on={st.b} onClick={() => c().toggleBold().run()}><span className="font-bold">B</span></Tool>
       <Tool label="Italic" title="Italic (⌘I)" on={st.i} onClick={() => c().toggleItalic().run()}><span className="font-serif italic">I</span></Tool>
       <Tool label="Strikethrough" on={st.s} onClick={() => c().toggleStrike().run()}><s>S</s></Tool>
-      <Tool label={st.link ? "Remove link" : "Link these words"} on={st.link} onClick={link}><Icon name="link" size={13} /></Tool>
-      <span className="mx-1 h-4 w-px bg-line" />
+      <span className="mx-0.5 h-4 w-px bg-line" />
       <Tool label="Bulleted list" on={st.ul} onClick={() => c().toggleBulletList().run()}><span className="text-[15px] leading-none">•</span></Tool>
       <Tool label="Numbered list" on={st.ol} onClick={() => c().toggleOrderedList().run()}><span className="font-mono text-[11px]">1.</span></Tool>
       <Tool label="Callout" title="Callout: a highlighted box, for a tip or a key idea" on={st.q} onClick={() => c().toggleBlockquote().run()}><Icon name="sparkles" size={13} /></Tool>
       <Tool label="Divider" onClick={() => c().setHorizontalRule().run()}><span className="font-mono">—</span></Tool>
       <Tool label="Table" title="Add a table" on={st.table} onClick={() => (st.table ? undefined : c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}><Icon name="board" size={13} /></Tool>
-      {st.table && (
-        <span className="ml-1 flex flex-wrap items-center gap-0.5 rounded-lg bg-lane/70 px-1">
-          <Tool label="Add a row" onClick={() => c().addRowAfter().run()}>+ Row</Tool>
-          <Tool label="Add a column" onClick={() => c().addColumnAfter().run()}>+ Column</Tool>
-          <Tool label="Delete this row" onClick={() => c().deleteRow().run()}>− Row</Tool>
-          <Tool label="Delete this column" onClick={() => c().deleteColumn().run()}>− Column</Tool>
-          <Tool label="Add a total row" title="A row that adds up each column (=SUM). Change it to =AVERAGE, =COUNT, =MIN or =MAX" onClick={addTotal}>Σ Total</Tool>
-          <Tool label="Bar chart of this table" title="A bar chart of this table, under it" onClick={() => addChart("bar")}><Icon name="chart" size={12} /> Bar</Tool>
-          <Tool label="Line chart of this table" onClick={() => addChart("line")}>Line</Tool>
-          <Tool label="Pie chart of this table" onClick={() => addChart("pie")}>Pie</Tool>
-          <Tool label="Delete the table" onClick={() => c().deleteTable().run()}><Icon name="trash" size={12} /></Tool>
-        </span>
-      )}
     </div>
   );
 }
@@ -239,6 +198,7 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
       // Writing together, undo is the shared doc's own (each writer undoes only their own changes).
       StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: false, underline: false, link: { openOnClick: false, autolink: true, protocols: ["mailto"] }, ...(collab ? { undoRedo: false } : {}) }),
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
+      TextStyle,
       MathInline,
       Mention,
       Markdown,
@@ -293,6 +253,7 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
     onFocus: () => setFocused(true),
     onBlur: () => { setFocused(false); setTimeout(() => setMq(null), 150); },
   });
+  const page = useRef<HTMLDivElement>(null);
   const editorRef = useRef<Editor | null>(null);
   useEffect(() => { editorRef.current = editor; }, [editor]);
   useEffect(() => {
@@ -307,8 +268,8 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
       {/* Until the editor is ready (a moment after the panel opens), its toolbar's and text's room is kept, so
           nothing under it jumps down when it arrives. */}
       {editor ? <Toolbar editor={editor} /> : <div className="h-[37px] border-b border-line" aria-hidden="true" />}
-      <div className="max-h-[28rem] overflow-y-auto text-[13.5px] leading-relaxed">
-        <EditorContent editor={editor} />
+      <div className={`${tall ? "max-h-[max(28rem,calc(90vh-20rem))] text-[15px]" : "max-h-[28rem] text-[13.5px]"} overflow-y-auto leading-relaxed`}>
+        <div ref={page} className="relative"><EditorContent editor={editor} />{editor && <TableTools editor={editor} box={page} />}</div>
         {!editor && <div className={compact ? "min-h-[3.25rem]" : tall === "short" ? "min-h-[14rem]" : tall ? "min-h-[max(18rem,calc(90vh-22rem))]" : "min-h-[7.5rem]"} aria-hidden="true" />}
       </div>
       {mq && hits.length > 0 && editor && createPortal(

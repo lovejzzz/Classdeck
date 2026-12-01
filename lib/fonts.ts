@@ -1,0 +1,34 @@
+// The fonts a text can be in, and how a text's font and size are kept in its Markdown: {:georgia 18} … {:}. A size is
+// out of 16 (the text's own size), so it grows and shrinks with the card it's on.
+
+export const FONTS: { id: string; name: string }[] = [
+  { id: "arial", name: "Arial" }, { id: "calibri", name: "Calibri" }, { id: "cambria", name: "Cambria" }, { id: "caveat", name: "Caveat" },
+  { id: "comic", name: "Comic Sans" }, { id: "courier", name: "Courier New" }, { id: "garamond", name: "Garamond" }, { id: "georgia", name: "Georgia" },
+  { id: "impact", name: "Impact" }, { id: "inter", name: "Inter" }, { id: "lato", name: "Lato" }, { id: "merriweather", name: "Merriweather" },
+  { id: "montserrat", name: "Montserrat" }, { id: "opensans", name: "Open Sans" }, { id: "playfair", name: "Playfair Display" }, { id: "poppins", name: "Poppins" },
+  { id: "roboto", name: "Roboto" }, { id: "times", name: "Times New Roman" }, { id: "trebuchet", name: "Trebuchet" }, { id: "verdana", name: "Verdana" },
+];
+export const BASE_SIZE = 16, MIN_SIZE = 8, MAX_SIZE = 72;
+export type Style = { font?: string; size?: number };
+const KNOWN = new Set(FONTS.map((f) => f.id));
+
+/** {:georgia 18}, {:georgia}, {:18}: what it says; null when it isn't one. */
+export function readStyle(inside: string): Style | null {
+  const out: Style = {};
+  for (const w of inside.trim().split(/\s+/)) {
+    if (/^\d{1,2}$/.test(w) && +w >= MIN_SIZE && +w <= MAX_SIZE && out.size === undefined) out.size = +w;
+    else if (KNOWN.has(w) && !out.font) out.font = w;
+    else return null;
+  }
+  return out;
+}
+export const writeStyle = (s: Style) => `{:${[s.font, s.size].filter(Boolean).join(" ")}}`;
+const IDS = FONTS.map((f) => f.id).join("|");
+/** The start of words in a font or size, and their end. */
+export const STYLE_OPEN = new RegExp(`\\{:((?:${IDS})(?: \\d{1,2})?|\\d{1,2})\\}`);
+export const STYLE_TAG = new RegExp(`\\{:((?:${IDS})(?: \\d{1,2})?|\\d{1,2})?\\}`, "g");
+/** A text without its fonts and sizes. */
+export function unstyled(src: string): string {
+  let on = false;
+  return src.replace(STYLE_TAG, (tag, inside?: string) => { if (inside ? !readStyle(inside) : !on) return tag; on = !!inside; return ""; });
+}
