@@ -254,6 +254,23 @@ button:disabled { cursor: not-allowed; }
 .sign-node[data-in]::before { right: -2px; }
 .sign-node[data-out]::before { left: -2px; }
 .sign-node:focus-visible { outline: none; }
+/* A lesson's pile of new cards. The whole of it is the button, and it doesn't move when pointed at: only its cards do. */
+.pile { margin-right: 24px; width: 72px; height: 114px; text-align: center; outline: none; }
+/* Cards that reach past the edge of the map go out of sight under it, so it never lies on one. */
+.pile-over::before { content: ""; position: absolute; z-index: -1; right: -24px; top: -18px; width: 150px; height: var(--band); background: linear-gradient(to right, transparent, var(--paper) 45%); pointer-events: none; transition: opacity 0.2s; }
+[data-end] .pile-over::before { opacity: 0; }
+@media (max-width: 640px) { .pile-over::before { display: none; } }
+.pile-cards { position: relative; display: block; width: 62px; height: 84px; margin: 0 auto; }
+.pile-cards svg { position: absolute; inset: 0; transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), filter 0.32s; }
+.pile-cards svg:nth-child(1) { transform: rotate(6deg); filter: brightness(1.35); }
+.pile-cards svg:nth-child(2) { transform: rotate(2.5deg); filter: brightness(1.15); }
+.pile-cards svg:nth-child(3) { filter: drop-shadow(0 4px 8px rgba(20, 20, 18, 0.18)); }
+.pile:hover svg:nth-child(3), .pile:focus-visible svg:nth-child(3), .pile[aria-expanded="true"] svg:nth-child(3) { transform: translate(-5px, -15px) rotate(-5deg); filter: drop-shadow(0 10px 14px rgba(20, 20, 18, 0.28)); }
+.pile:hover svg:nth-child(1), .pile:focus-visible svg:nth-child(1), .pile[aria-expanded="true"] svg:nth-child(1) { transform: rotate(8deg); }
+.pile:active svg:nth-child(3) { transform: translate(-3px, -8px) rotate(-3deg); }
+.pile:focus-visible .pile-name { box-shadow: 0 0 0 2px var(--color-ink); }
+.pile-name { display: inline-block; margin-top: 7px; padding: 2px 6px; border-radius: 8px; font-size: 13px; line-height: 1.3; font-weight: 600; color: var(--color-ink); background: rgba(250, 250, 248, 0.9); }
+
 /* No pointer to point with: the points are always faintly there. */
 @media (hover: none) { .sign-node:not(.is-on) .sign-point { opacity: 0.55; } }
 

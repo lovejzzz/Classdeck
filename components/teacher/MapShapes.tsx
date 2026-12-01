@@ -54,3 +54,24 @@ export function SignPost({ w, h, edge }: { w: number; h: number; edge: string })
     </svg>
   );
 }
+
+/** The room a lesson keeps at its right end for its pile. */
+export const PILE_W = 96;
+
+/** A lesson's pile: cards face down, the top one lifting when pointed at. A press takes a new card from it. */
+export function CardPile() {
+  return (
+    <>
+      <span className="pile-cards" aria-hidden="true">
+        {[0, 1, 2].map((k) => (
+          <svg key={k} width="62" height="84" viewBox="0 0 62 84" fill="none">
+            <rect x="1" y="1" width="60" height="82" rx="10" fill="#2c2f52" stroke="#fff" strokeWidth="2" />
+            <rect x="8" y="8" width="46" height="68" rx="5" stroke="#6c74b8" />
+            <rect x="24" y="35" width="14" height="14" rx="2" fill="#6c74b8" transform="rotate(45 31 42)" />
+          </svg>
+        ))}
+      </span>
+      <span className="pile-name">+ Card</span>
+    </>
+  );
+}

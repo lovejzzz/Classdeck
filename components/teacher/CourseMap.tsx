@@ -5,7 +5,7 @@ import { createPortal, flushSync } from "react-dom";
 import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups, scored, deals, DONE, leadsTo, type Unit } from "@/lib/branching";
 import { MAP_ADD, bandTone, cardColor, pathColor, suitOfCard } from "@/lib/ui";
 import { FAMILIES, faceMeta, kindOf, newCard as makeCard, unfinished, blankContent, type CardKind } from "@/lib/kinds";
-import { CardPaper, Diamond, NOTCH, SignPoint, SignPost, signH } from "./MapShapes";
+import { CardPaper, CardPile, PILE_W, Diamond, NOTCH, SignPoint, SignPost, signH } from "./MapShapes";
 import { CardIcon, IconSheet } from "../cards/CardFrame";
 import { MathText, plainMath } from "../MathText";
 import { plainText } from "@/lib/markdown";
@@ -587,10 +587,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   /** How far the contents panel pushes the page: until its edge is clear of the map's. */
   const [push, setPush] = useState(0);
   const pushFor = (el: HTMLElement) => { const page = el.closest<HTMLElement>("[data-page]"); return Math.max(0, Math.round(TOC_EDGE + 14 - el.getBoundingClientRect().left + (page ? parseFloat(getComputedStyle(page).translate) || 0 : 0))); };
+  // Past its last card each lesson keeps room for its pile (+ Card), so the pile never has to lie on a card.
+  const pileW = readOnly || level === "far" ? 0 : PILE_W;
   /** The canvas ends a little past the rows. */
-  const canvasW = width - (level === "far" ? 0 : 20);
+  const canvasW = width - (level === "far" ? 0 : 20) + pileW;
   /** How wide a lesson's band is: as wide as the longest lesson, and at least the map (zoomed far out, its column). */
-  const bandW = (r: Region) => (level === "far" ? r.w + 40 : Math.max(...regions.map((x) => x.w + 40), view / zoom - 40));
+  const bandW = (r: Region) => (level === "far" ? r.w + 40 : Math.max(canvasW - r.x + 20 - 10, view / zoom - 40));
   useEffect(() => {
     const measure = () => {
       const el = scroller.current;
@@ -607,6 +609,16 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     for (let x = scroller.current?.parentElement; x && x !== document.body; x = x.parentElement) ro.observe(x);
     return () => { window.removeEventListener("resize", measure); ro.disconnect(); };
   }, []);
+
+  // At the right end nothing goes on under the piles: what hides it there goes too (globals.css).
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const at = () => el.toggleAttribute("data-end", el.scrollLeft + el.clientWidth > el.scrollWidth - 60);
+    at();
+    el.addEventListener("scroll", at, { passive: true });
+    return () => el.removeEventListener("scroll", at);
+  }, [canvasW, view, zoom]);
 
   // The card being edited stands left of the editor's window, not under it, whatever opened it. A card just added goes
   // there first (it lands, then its window opens). Meanwhile the map has room past its ends, so any card can get there.
@@ -1887,12 +1899,11 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           {/* + Card stays at the map's right edge however far the cards reach: it floats over its lesson's row. Out of the
               way while a card is open. */}
           {!readOnly && level !== "far" && regions.map((r) => (
-            <div key={r.lesson.id} className={`pointer-events-none absolute left-0 z-10 flex h-0 w-full justify-end transition-opacity duration-200 ${slotted ? "invisible opacity-0" : ""}`} style={{ top: (r.y + 8) * zoom }}>
+            <div key={r.lesson.id} className={`pointer-events-none absolute left-0 z-10 flex h-0 w-full justify-end transition-opacity duration-200 ${slotted ? "invisible opacity-0" : ""}`} style={{ top: (r.y + TOP + 6) * zoom }}>
               <button aria-label="Card" data-map-add={r.lesson.id} aria-expanded={!!menu && "add" in menu && menu.add === r.lesson.id}
                 onClick={(e) => { e.stopPropagation(); setMenu((now) => (now && "add" in now && now.add === r.lesson.id ? null : { add: r.lesson.id })); }}
-                className={`press sticky flex h-[58px] w-[72px] flex-none origin-top-right flex-col items-center justify-center gap-[3px] rounded-[14px] bg-white text-[13px] font-medium leading-none text-ink-2 shadow-sm hover:text-ink ${slotted ? "" : "pointer-events-auto"}`} style={{ right: 34, scale: zoom }}>
-                <svg width="18" height="24" viewBox="0 0 18 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><rect x="1" y="1" width="16" height="22" rx="3.5" /><path d="M4.5 5.2h3M4.5 8.2h1.6M9 12.2l2.6 3.2L9 18.6l-2.6-3.2z" /></svg>
-                + Card
+                className={`pile sticky flex-none origin-top-right ${canvasW * zoom > view + 1 ? "pile-over" : ""} ${slotted ? "" : "pointer-events-auto"}`} style={{ right: 24, scale: zoom, "--band": `${r.h - TOP + 4}px`, "--paper": r.lesson.id === todayId ? "#eaefea" : "#f8f8f6" } as React.CSSProperties}>
+                <CardPile />
               </button>
             </div>
           ))}
@@ -1905,7 +1916,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               return (
                 <div key={r.lesson.id} data-canvas="1" className={`absolute rounded-[24px] transition-[background-color,box-shadow] duration-200 ${moving && moving.to === r.lesson.id && lessonWith(moving.id)?.id !== r.lesson.id ? (whyNot(moving.id, r.lesson.id) ? "bg-bad/[0.06] ring-2 ring-bad/30" : "bg-[#4b56a8]/[0.07] ring-2 ring-[#4b56a8]/40") : today ? "tree-lesson-today" : "tree-lesson"}`} style={{ left: r.x - 20, top: r.y, width: bandW(r), height: r.h }}>
                   <div data-unit={r.lesson.id} data-canvas="1" onPointerEnter={() => { if (into(r.lesson.id).length) setHot(r.lesson.id); }} onPointerLeave={() => setHot((h) => (h === r.lesson.id ? null : h))}
-                    className={`relative z-[4] flex min-w-0 items-center gap-2 rounded-t-[24px] transition-colors ${level === "far" ? "pr-5" : "pr-32"}`}
+                    className={`relative z-[4] flex min-w-0 items-center gap-2 rounded-t-[24px] transition-colors ${level === "far" ? "pr-5" : "pr-5"}`}
                     style={{ height: level === "far" ? 66 : TOP - 14, paddingLeft: (sign(r.lesson.id)?.w ?? 0) + SIGN_X + 20 + 24, fontSize: level === "far" ? 22 : 13 }}>
                     {copyChip(r.lesson.id)}
                     {finishedBy(r.lesson.id)}
@@ -1914,7 +1925,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       : today && <span className="chip h-5 flex-none bg-ok/10 text-[11px] text-ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</span>}
                   </div>
                   {!full.modules.length && !nothing && (
-                    <div className="mx-5 mt-6 rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-[12.5px] text-ink-3">No cards yet</div>
+                    <div style={{ marginRight: 20 + pileW }} className="ml-5 mt-6 rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-[12.5px] text-ink-3">No cards yet</div>
                   )}
                 </div>
               );

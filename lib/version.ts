@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.84",
+    date: "2026-12-01",
+    changes: ["+ Card is a pile of cards at the right of each lesson: point at it and the top one lifts, press it to take a new card. Past its last card a lesson keeps room for the pile."],
+  },
+  {
     version: "0.3.83",
     date: "2026-12-01",
     changes: ["Every week has its own + Lesson under its lessons. Before, only the last week had one, so it left Week 1 as soon as there was a Week 2.", "A new card flies to its place while its window opens, in one movement.", "The list of weeks and lessons at the left edge pushes the page aside as it slides out, instead of covering it, and the page goes back as it leaves.", "A lesson’s ⋯ has only Duplicate and Delete, and so does a week’s. Today and Schedule lessons from here are under its date; cards on Hold show a Deal button beside the name; Show students every path is in Settings → Class, for the whole course.", "New course opens at its full size instead of growing a moment later."],
