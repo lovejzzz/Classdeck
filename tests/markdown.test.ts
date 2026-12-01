@@ -1,4 +1,6 @@
 // Card text as Markdown, checked without a server: npx tsx tests/markdown.test.ts
+import { unstyled } from "../lib/fonts";
+import { writeShape } from "../lib/tableshape";
 import { blocks, chartData, computed, inline, isRich, mentionsIn, plainText, hasTable } from "../lib/markdown";
 
 const rows: [string, boolean][] = [];
@@ -71,6 +73,15 @@ check("a font over a line break is on both lines", JSON.stringify(blocks("{:24}o
 check("a size in a list, a callout and a table", st(blocks("- {:20}a{:}")[0].k === "ul" ? "{:20}a{:}" : "") === "a<20>" && (blocks("> {:20}q\n> r{:}")[0] as { lines: string[] }).lines.join() === "{:20}q{:},{:20}r{:}" && blocks("| a | {:20}b{:} |\n| --- | --- |\n| 1 | 2 |")[0].k === "table");
 check("it never shows in plain words", plainText("{:georgia 20}x{:} **{:12}y{:}**") === "x y" && isRich("{:20}x{:}"));
 check("what isn't a font stays text", st("{:hello} {:99} \ue000") === "{:hello} {:99} \ue000");
+
+// How a table is laid out: the {table …} line above it.
+const shaped = "Hi\n{table w=20,80 h=,60 c=,Price%20%2A r=,Green%20tea}\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nafter";
+const laid = blocks(shaped)[1] as Extract<ReturnType<typeof blocks>[number], { k: "table" }>;
+check("a table's widths, heights and names", blocks(shaped).map((b) => b.k).join() === "p,table,p" && JSON.stringify(laid.shape) === '{"w":[20,80],"h":[null,60],"c":["","Price *"],"r":["","Green tea"]}');
+check("its line never shows", !plainText(shaped).includes("{table") && !unstyled(shaped).includes("{table"));
+check("written back the same", writeShape(laid.shape!) === "{table w=20,80 h=,60 c=,Price%20%2A r=,Green%20tea}" && writeShape({}) === "");
+check("widths for other columns are left", (blocks("{table w=20,30,50}\n| A | B |\n| --- | --- |\n| 1 | 2 |")[0] as typeof laid).shape?.w === undefined);
+check("a line that isn't over a table is text", blocks("{table w=1,2}\nwords")[0].k === "p" && plainText("{table w=1,2}\nwords").startsWith("{table"));
 
 for (const [name, ok] of rows) console.log(`${ok ? "✓" : "✗"} ${name}`);
 const failed = rows.filter(([, ok]) => !ok).length;

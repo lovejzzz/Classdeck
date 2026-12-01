@@ -74,15 +74,20 @@ function BlockView({ b }: { b: Block }) {
     case "table": {
       // Cells that add up (=SUM, =AVERAGE…) show their result, in bold.
       const { rows, formula } = computed(b);
+      const names = !!b.shape?.r?.some(Boolean), tall = (r: number) => (b.shape?.h?.[r] ? { height: `${b.shape.h[r]! / 100}em` } : undefined);
       return (
       <div className="overflow-x-auto rounded-xl border border-line">
-        <table className="w-full border-collapse text-[0.92em]">
+        <table className={`w-full border-collapse text-[0.92em] ${b.shape?.w ? "table-fixed [overflow-wrap:break-word]" : ""}`} style={b.shape?.w ? { minWidth: Math.min(720, Math.round(5600 / Math.min(...b.shape.w))) + (names ? 96 : 0) } : undefined}>
+          {b.shape?.w && <colgroup>{names && <col style={{ width: "6.5em" }} />}{b.shape.w.map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}</colgroup>}
           <thead className="bg-lane/70">
-            <tr>{b.head.map((c, i) => <th key={i} className="border-b border-line px-3 py-2 text-left font-semibold text-ink" style={{ textAlign: b.align[i] ?? undefined }}><Line text={c} /></th>)}</tr>
+            {/* Its columns' own names, when they've been given any. */}
+            {b.shape?.c?.some(Boolean) && <tr>{names && <td className="border-b border-line/70" />}{b.head.map((_, i) => <td key={i} className="border-b border-line/70 px-3 py-1 text-[0.86em] text-ink-3">{b.shape?.c?.[i] ?? ""}</td>)}</tr>}
+            <tr style={tall(0)}>{names && <td className="border-b border-r border-line/70 px-2 py-1 text-[0.86em] font-normal text-ink-3">{b.shape?.r?.[0] ?? ""}</td>}{b.head.map((c, i) => <th key={i} className="border-b border-line px-3 py-2 text-left font-semibold text-ink" style={{ textAlign: b.align[i] ?? undefined }}><Line text={c} /></th>)}</tr>
           </thead>
           <tbody>
             {rows.map((r, ri) => (
-              <tr key={ri} className={formula[ri].some(Boolean) ? "bg-lane/60" : "even:bg-lane/30"}>
+              <tr key={ri} style={tall(ri + 1)} className={formula[ri].some(Boolean) ? "bg-lane/60" : "even:bg-lane/30"}>
+                {names && <td className="border-r border-t border-line/70 px-2 py-1 align-top text-[0.86em] text-ink-3">{b.shape?.r?.[ri + 1] ?? ""}</td>}
                 {r.map((c, i) => <td key={i} className={`border-t border-line/70 px-3 py-1.5 align-top ${formula[ri][i] ? "font-semibold text-ink" : ""}`} style={{ textAlign: b.align[i] ?? undefined }} title={formula[ri][i] ? b.rows[ri][i].trim().toUpperCase().replace("=", "") + " of the column above" : undefined}><Line text={c} /></td>)}
               </tr>
             ))}

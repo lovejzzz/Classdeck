@@ -27,8 +27,8 @@ const IDS = FONTS.map((f) => f.id).join("|");
 /** The start of words in a font or size, and their end. */
 export const STYLE_OPEN = new RegExp(`\\{:((?:${IDS})(?: \\d{1,2})?|\\d{1,2})\\}`);
 export const STYLE_TAG = new RegExp(`\\{:((?:${IDS})(?: \\d{1,2})?|\\d{1,2})?\\}`, "g");
-/** A text without its fonts and sizes. */
+/** A text without its fonts, its sizes and how its tables are laid out. */
 export function unstyled(src: string): string {
   let on = false;
-  return src.replace(STYLE_TAG, (tag, inside?: string) => { if (inside ? !readStyle(inside) : !on) return tag; on = !!inside; return ""; });
+  return src.replace(/^\{table(?: [whcr]=[^\s{}|]*)+\}[ \t]*\n(?=.*\|)/gm, "").replace(STYLE_TAG, (tag, inside?: string) => { if (inside ? !readStyle(inside) : !on) return tag; on = !!inside; return ""; });
 }

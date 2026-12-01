@@ -4,7 +4,6 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { Markdown } from "@tiptap/markdown";
 import { Placeholder } from "@tiptap/extensions";
 import { mergeAttributes, Node, nodeInputRule } from "@tiptap/core";
@@ -14,6 +13,7 @@ import type { Doc } from "yjs";
 import { Icon } from "../Icon";
 import { RichText } from "../RichText";
 import { StyleTools, TextStyle } from "./TextStyle";
+import { RichTable } from "./RichTable";
 import { TableTools } from "./TableTools";
 
 // $…$ and $$…$$ (as MathText reads them; "$5 and $10" stays money).
@@ -197,7 +197,7 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
     extensions: [
       // Writing together, undo is the shared doc's own (each writer undoes only their own changes).
       StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: false, underline: false, link: { openOnClick: false, autolink: true, protocols: ["mailto"] }, ...(collab ? { undoRedo: false } : {}) }),
-      Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
+      ...RichTable,
       TextStyle,
       MathInline,
       Mention,

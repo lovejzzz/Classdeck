@@ -2,6 +2,7 @@
 // A card written as plain text before is plain Markdown already. This reads it into blocks for display, and turns
 // it back into plain words for previews and search. Raw HTML is never rendered: it stays as text.
 
+import { readShape, SHAPE_LINE, type TableShape } from "./tableshape";
 import { readStyle, STYLE_TAG, unstyled, type Style } from "./fonts";
 
 export type Inline = { style?: Style; t: string; b?: boolean; i?: boolean; s?: boolean; code?: boolean; href?: string; mention?: string };
@@ -11,7 +12,7 @@ export type Block =
   | { k: "ul" | "ol"; items: { t: string; d: number }[]; start?: number }
   | { k: "quote"; lines: string[] }
   | { k: "hr" }
-  | { k: "table"; head: string[]; rows: string[][]; align: ("left" | "center" | "right" | null)[] }
+  | { k: "table"; head: string[]; rows: string[][]; align: ("left" | "center" | "right" | null)[]; shape?: TableShape }
   | { k: "chart"; kind: "bar" | "line" | "pie"; table: Extract<Block, { k: "table" }> };
 
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
@@ -41,8 +42,13 @@ export function blocks(src: string): Block[] {
   const lines = carry((src ?? "").replace(/\r\n?/g, "\n").split("\n")).map((l) => (/^\s+\|/.test(l) ? l.trimStart() : l));
   const out: Block[] = [];
   let i = 0;
+  /** The next line's a table. */
+  const tableAt = (k: number) => k + 1 < lines.length && lines[k].includes("|") && TABLE_RULE.test(lines[k + 1]);
+  let shape: TableShape | undefined;
   while (i < lines.length) {
     const line = lines[i];
+    // How the table under it is laid out (lib/tableshape).
+    if (SHAPE_LINE.test(line) && tableAt(i + 1)) { shape = readShape(line) ?? undefined; i++; continue; }
     if (!line.trim()) { i++; continue; }
     const h = line.match(/^(#{1,3})\s+(.*)$/);
     if (h) { out.push({ k: "h", level: h[1].length as 1 | 2 | 3, text: h[2].trim() }); i++; continue; }
@@ -56,8 +62,10 @@ export function blocks(src: string): Block[] {
       while (i < lines.length && lines[i].includes("|") && lines[i].trim()) { rows.push(cells(lines[i])); i++; }
       const body = rows.map((r) => head.map((_, c) => r[c] ?? ""));
       // A pasted table with no header (Google Sheets, Excel) has an empty one: its first row takes its place.
-      if (head.every((c) => !c) && body.length) out.push({ k: "table", head: body[0], rows: body.slice(1), align });
-      else out.push({ k: "table", head, rows: body, align });
+      const bare = head.every((c) => !c) && body.length > 0;
+      const sh = shape && { ...shape, w: shape.w?.length === head.length ? shape.w : undefined, ...(bare ? { h: shape.h?.slice(1), r: shape.r?.slice(1) } : {}) };
+      shape = undefined;
+      out.push({ k: "table", head: bare ? body[0] : head, rows: bare ? body.slice(1) : body, align, ...(sh ? { shape: sh } : {}) });
       continue;
     }
     if (/^\s*>/.test(line)) {
@@ -90,7 +98,7 @@ export function blocks(src: string): Block[] {
       continue;
     }
     const p: string[] = [];
-    while (i < lines.length && lines[i].trim() && !/^(#{1,3})\s/.test(lines[i]) && !/^\s*>/.test(lines[i]) && !/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) && !(lines[i].includes("|") && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]))) {
+    while (i < lines.length && lines[i].trim() && !(SHAPE_LINE.test(lines[i]) && tableAt(i + 1)) && !/^(#{1,3})\s/.test(lines[i]) && !/^\s*>/.test(lines[i]) && !/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) && !(lines[i].includes("|") && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]))) {
       p.push(lines[i]);
       i++;
     }

@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.01",
+    date: "2026-12-01",
+    changes: ["Tables: A B C over the columns and 1 2 3 beside the rows. Press one to choose it (drag for several), then − or Delete; + adds one after it, or at the end. Press twice to name it: students see the names.", "Drag the lines between columns and under rows to change their size. Students see the same sizes.", "Backspace right after a table deletes it, like a line of text."],
+  },
+  {
     version: "0.4.0",
     date: "2026-12-01",
     changes: ["The card’s Minimize button shows when you point at the card, like its other buttons. The bar’s Table button has a new icon."],
