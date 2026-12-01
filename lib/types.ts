@@ -495,6 +495,8 @@ export interface Course {
   peerMessages?: boolean;
   /** The course map shows where students are (who's on which card, how many went down each answer). Unset: yes. */
   mapLive?: boolean;
+  /** Students see every path out of the cards (titles and the answers that deal them), not card backs. */
+  openPaths?: boolean;
   access?: { joinOpen: boolean; passcode?: string; guestToken?: string;
     /** Students not on the class list may add themselves: straight in, or after the teacher lets them in. Unset: they can't. */
     selfJoin?: "open" | "approve" };

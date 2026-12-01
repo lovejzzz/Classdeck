@@ -486,9 +486,9 @@ export function orphansOf(before: Module[], after: Module[]): Set<string> {
 
 /**
  * The branches out of each card a student can see, for their map: where a dealt branch went and why, and a card back
- * for each one not dealt (with its title and condition only if the teacher opened that lesson's paths).
+ * for each one not dealt (with its title and condition only if the teacher opened the course's paths, or that lesson's).
  */
-export function pathsFor(weeks: { lessons: Lesson[] }[], prog: Record<string, Progress>, view: TreeView, visible: Set<string>):
+export function pathsFor(weeks: { lessons: Lesson[] }[], prog: Record<string, Progress>, view: TreeView, visible: Set<string>, open = false):
   Map<string, { to?: string; title?: string; type?: Module["type"]; why?: string }[]> {
   const cards = cardsOf(weeks), units = unitsIn(weeks);
   const byId = new Map(cards.map((c) => [c.m.id, c]));
@@ -502,7 +502,7 @@ export function pathsFor(weeks: { lessons: Lesson[] }[], prog: Record<string, Pr
     const mine = picked(decides(prog, w, src.m, cards.map((c) => c.m), units), w) && view.dealt.has(w.to) && (unit ? unit.cards.some((id) => visible.has(id)) : visible.has(w.to));
     if (mine) { if (!list.some((x) => x.to === w.to)) list.push({ to: w.to, ...(unit ? { title: unit.title } : {}), why: w.score ? cond : `You chose ${cond}` }); continue; }
     if (list.some((x) => x.to === w.to)) continue;
-    list.push(src.lesson.openPaths ? { title: dst.title, type: byId.get(w.to)?.m.type, why: w.score ? cond : `If you choose ${cond}` } : {});
+    list.push(open || src.lesson.openPaths ? { title: dst.title, type: byId.get(w.to)?.m.type, why: w.score ? cond : `If you choose ${cond}` } : {});
   }
   // Paths kept secret show as one question-mark card per card, however many answers it has (a student only ever
   // gets some of them), and none once their answer has opened a card.

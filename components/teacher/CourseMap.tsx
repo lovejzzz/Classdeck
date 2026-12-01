@@ -159,6 +159,8 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
   const nodes = new Map<string, Node>();
   const regions: Region[] = [];
   const heads: { id: string; x: number; y: number }[] = [];
+  // Under each week's last lesson: its + Lesson.
+  const foots: { id: string; x: number; y: number }[] = [];
   // Zoomed far out, each week is a column (its lessons stacked in it), so a long course fits on one screen. Closer
   // in, every lesson is a row, one under another.
   const columns = level === "far";
@@ -246,15 +248,16 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
     if (columns) col.push(region);
     width = Math.max(width, w);
     y0 += h + REGION_GAP;
+    if (!readOnly && weekOfLesson[lesson.id] !== weekOfLesson[lessons[li + 1]?.id]) { foots.push({ id: weekOfLesson[lesson.id], x: x0, y: y0 - REGION_GAP + 18 }); y0 += 34; }
     height = Math.max(height, y0);
   });
   // Every lesson's row is as wide as the widest, so they line up like shelves.
   if (columns) {
     endColumn();
-    return { nodes, regions, heads, width: x0 - REGION_GAP + 60, height: Math.max(height + 60, 420) };
+    return { nodes, regions, heads, foots, width: x0 - REGION_GAP + 60, height: Math.max(height + 60, 420) };
   }
   // Each lesson's band is as wide as its own cards (its + Card button sits right after them), not the widest lesson's.
-  return { nodes, regions, heads, width: x0 + width + 60, height: Math.max(y0 + 60, 420) };
+  return { nodes, regions, heads, foots, width: x0 + width + 60, height: Math.max(y0 + 26, 420) };
 }
 
 /**
@@ -309,6 +312,10 @@ function useGlide(target: Map<string, { x: number; y: number }>, spawnAt: (id: s
   return pos;
 }
 
+/** How the contents panel slides out, and the page makes room for it. */
+const TOC_EDGE = 262;
+const TOC_MOVE = "0.42s cubic-bezier(0.22, 1, 0.36, 1)";
+
 type Port = { from: string; q: string; option: number };
 // `saved`: the menu is showing the teacher's saved cards instead of Content / Question.
 type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: string } | { into: string; x: number; y: number };
@@ -318,7 +325,7 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
  * lesson or into a later one). Zoomed out, cards shrink to their titles; zoomed in, they show what to do. Drag from a
  * port onto a card to deal it, or into empty space for a new card. Click a card to edit it in the panel.
  */
-export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, addLessonLabel, copied, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {} }: {
+export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, copied, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {} }: {
   /** Finishing a lesson or week opens another (or no longer does). */
   onLink: (from: string, to: string, on: boolean) => void | Promise<void>;
   /** Each week's name as written (without its circled number), for editing. */
@@ -380,9 +387,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   onChangeCard: (l: Lesson, id: string, to?: string | null) => void;
   onChangeMany: (ls: Lesson[]) => Promise<void>;
   onEdit: (lessonId: string, moduleId: string) => void;
-  onAddLesson?: () => void;
+  onAddLesson?: (weekId: string) => void;
   /** The "+ Lesson" button's words ("Lesson in Week 3"). */
-  addLessonLabel?: string;
   /** Duplicates nobody has changed yet: what each is a copy of, by the copy's id. */
   copied?: Map<string, string>;
   /** Delete a card (it asks first, and offers Undo). Hold a card to show the delete buttons. */
@@ -475,7 +481,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     return layout(next, wiresOf(next.flatMap((l) => l.modules)), level, !!readOnly, weeksOf, gather, opened, gutter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moving?.id, moving?.to, moving?.before, moving?.trash, shownLessons, wires, level, readOnly]);
-  const { nodes, regions, heads, width, height } = preview ?? base;
+  const { nodes, regions, heads, foots, width, height } = preview ?? base;
   /** Whether a card deals anything (so it can fold its follow-ups away). */
   const dealsSome = (id: string) => cardWires.some((w) => nodeOf(w.from) === id);
   const [drag, setDrag] = useState<{ port: Port; x: number; y: number; over?: string } | null>(null);
@@ -578,6 +584,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   // controls stay on screen and the page's footer sits just below.
   const [fill, setFill] = useState<number | null>(null);
   const [view, setView] = useState(0);
+  /** How far the contents panel pushes the page: until its edge is clear of the map's. */
+  const [push, setPush] = useState(0);
+  const pushFor = (el: HTMLElement) => { const page = el.closest<HTMLElement>("[data-page]"); return Math.max(0, Math.round(TOC_EDGE + 14 - el.getBoundingClientRect().left + (page ? parseFloat(getComputedStyle(page).translate) || 0 : 0))); };
   /** The canvas ends a little past the rows. */
   const canvasW = width - (level === "far" ? 0 : 20);
   /** How wide a lesson's band is: as wide as the longest lesson, and at least the map (zoomed far out, its column). */
@@ -588,12 +597,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       if (!el) return;
       const top = el.getBoundingClientRect().top + window.scrollY;
       setView(el.clientWidth);
+      setPush(pushFor(el));
       setFill(Math.max(480, window.innerHeight - top - 16));
     };
     measure();
     window.addEventListener("resize", measure);
     const ro = new ResizeObserver(measure);
-    if (scroller.current?.parentElement?.parentElement) ro.observe(scroller.current.parentElement.parentElement);
+    // (Everything round it: a banner above it that's closed makes one of these shorter.)
+    for (let x = scroller.current?.parentElement; x && x !== document.body; x = x.parentElement) ro.observe(x);
     return () => { window.removeEventListener("resize", measure); ro.disconnect(); };
   }, []);
 
@@ -701,8 +712,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   }, [landing, targets]);
   useEffect(() => {
     if (!landing) return;
-    // A moment to see it in its place, then open it (the editor then holds the map where it is).
-    const t = setTimeout(() => { onLanded.current(); requestAnimationFrame(() => requestAnimationFrame(() => setLanding(null))); }, 760);
+    // While it's still on its way its window starts to open, so the two arrive together in one movement.
+    const t = setTimeout(() => { onLanded.current(); requestAnimationFrame(() => requestAnimationFrame(() => setLanding(null))); }, 120);
     return () => clearTimeout(t);
   }, [landing]);
 
@@ -729,6 +740,25 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const tocTimer = useRef<number>(0);
   const openToc = () => { window.clearTimeout(tocTimer.current); setToc(true); };
   const closeToc = () => { window.clearTimeout(tocTimer.current); tocTimer.current = window.setTimeout(() => setToc(false), 280); };
+  // It pushes the whole page aside as it comes (the two move as one), and the page goes back as it goes. Not while a card
+  // is open: the map and the editor's window hold their places.
+  useEffect(() => {
+    const page = scroller.current?.closest<HTMLElement>("[data-page]");
+    if (!page || !toc || slotted) return;
+    const by = pushFor(scroller.current!);
+    document.documentElement.style.overflowX = "clip";
+    page.style.transition = `translate ${TOC_MOVE}`;
+    page.style.translate = `${by}px 0`;
+    return () => { page.style.translate = "0 0"; };
+  }, [toc, slotted]);
+  useEffect(() => {
+    // Back in place: nothing left on the page (a moved page is what "fixed" things inside it are placed from).
+    if (toc && !slotted) return;
+    const page = scroller.current?.closest<HTMLElement>("[data-page]");
+    const t = setTimeout(() => { if (page) { page.style.translate = ""; page.style.transition = ""; } document.documentElement.style.overflowX = ""; }, 460);
+    return () => clearTimeout(t);
+  }, [toc, slotted]);
+  useEffect(() => () => { document.documentElement.style.overflowX = ""; }, []);
   // The lesson in the middle of the view, for the contents panel.
   const [inView, setInView] = useState<string | null>(null);
   useEffect(() => {
@@ -1689,7 +1719,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           edge, then it slides out over the page. The pointer that opened it is already inside it, so it doesn't open
           and close over and over. */}
       <div className="group fixed bottom-0 left-0 top-[3.75rem] z-30 overflow-hidden" onMouseEnter={openToc} onMouseLeave={closeToc} onFocus={openToc} onBlur={closeToc}
-        style={{ width: toc ? 300 : 22, transition: "width 0.42s cubic-bezier(0.22, 1, 0.36, 1)" }}>
+        style={{ width: toc ? 300 : 22, transition: `width ${TOC_MOVE}` }}>
         {/* The marker: a short bar with a › in it, saying there's something to pull out from this edge. */}
         <span aria-hidden="true" className={`absolute left-[4px] top-1/2 flex -translate-y-1/2 flex-col items-center gap-1 text-ink/45 transition-[opacity,color] duration-300 group-hover:text-ink/75 ${toc ? "opacity-0" : "opacity-100"}`}>
           <span className="h-9 w-[5px] rounded-full bg-current" />
@@ -1697,7 +1727,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           <span className="h-9 w-[5px] rounded-full bg-current" />
         </span>
       <nav aria-label="Course contents" className="absolute bottom-3 left-2.5 top-2 w-[252px] overflow-y-auto overflow-x-hidden rounded-2xl bg-white/[0.97] py-2 pl-1 shadow-[0_0_0_1px_rgba(20,20,18,0.06),0_2px_4px_rgba(20,20,18,0.04),0_12px_28px_-6px_rgba(20,20,18,0.14),0_28px_56px_-20px_rgba(20,20,18,0.18)] backdrop-blur"
-        style={{ opacity: toc ? 1 : 0, transform: toc ? "none" : "translateX(-28px)", transition: "opacity 0.3s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)", pointerEvents: toc ? "auto" : "none" }}>
+        style={{ opacity: toc ? 1 : 0, transform: toc ? "none" : `translateX(-${push || TOC_EDGE}px)`, transition: `opacity 0.16s ease, transform ${TOC_MOVE}`, pointerEvents: toc ? "auto" : "none" }}>
         {contents.map((c, ci) => (
           <div key={ci} className="px-2 pb-2">
             {c.week && <div className="truncate px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3" title={c.week}>{c.week}</div>}
@@ -1904,13 +1934,11 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 </div>
               );
             })}
-            {/* Under the lessons: "+ Lesson" belongs to the last week, so it sits with it; adding a week is a course
-                thing, so it has its own row below a rule. */}
-            {!readOnly && onAddLesson && (
-              <div className="absolute" style={{ left: regions[0]?.x ?? 40, top: height - 76 }}>
-                <button onClick={onAddLesson} className={MAP_ADD}><Icon name="plus" size={13} /> {addLessonLabel ?? "Lesson"}</button>
-              </div>
-            )}
+            {/* Each week has its own + Lesson under its lessons; adding a week is a course thing, so it has its own row
+                below a rule. */}
+            {!readOnly && onAddLesson && foots.map((f) => (
+              <button key={f.id} data-add-lesson={f.id} onPointerDown={(e) => e.stopPropagation()} onClick={() => onAddLesson(f.id)} className={`${MAP_ADD} absolute`} style={{ left: f.x - 20, top: f.y }}><Icon name="plus" size={13} /> Lesson in {units.get(f.id)?.title.split(" · ")[0] ?? "this week"}</button>
+            ))}
             {!readOnly && footer && (
               <div className="absolute flex items-center gap-4" style={{ left: (regions[0]?.x ?? 40) - 20, top: height + 4, width: Math.max(canvasW - (regions[0]?.x ?? 40), 280) }}>
                 <div className="absolute inset-x-0 -top-5 border-t border-line" />

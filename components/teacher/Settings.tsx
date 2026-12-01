@@ -260,6 +260,10 @@ function SettingsPage({ course, onChanged, readOnly, me, owner, info, access, gu
               <Switch on={course.mapLive !== false} label="Show students' paths on the map" disabled={readOnly}
                 onChange={(on) => toggle("setMapLive", on, on ? "The map shows students’ paths" : "The map shows only the cards now", "users")} />
             </Row>
+            <Row label="Show students every path">
+              <Switch on={!!course.openPaths || course.weeks.some((w) => w.lessons.some((l) => l.openPaths))} label="Show students every path" disabled={readOnly}
+                onChange={(on) => toggle("setOpenPaths", on, on ? "Students see every path and what deals it" : "Students see card backs for paths they haven’t taken", "split")} />
+            </Row>
           </section>
         )}
 

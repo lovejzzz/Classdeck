@@ -47,7 +47,6 @@ const STUDENT_OPS = new Set([
 
 const AUTO_LESSON = /^Lesson \d+$/;
 /** A week called only by its number ("Week 3"). */
-const AUTO_WEEK = /^Week \d+$/;
 const STRUCTURAL = new Set(["addLesson", "addWeek", "duplicateLesson", "duplicateWeek", "insertWeek", "insertWeeks", "insertLesson", "deleteLesson", "deleteWeek", "moveLesson", "moveWeek", "renameWeek"]);
 
 /** Lessons still named "Lesson N" take their place in the course as their number; named lessons keep their names. */
@@ -124,10 +123,8 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
   for (const w of course.weeks) for (const l of w.lessons) for (const g of l.modules) if (g.type === "group" && leavesOf(g, l.modules).some((c) => visible.has(c.id))) visible.add(g.id);
   const prog = db().progress[course.id]?.[studentId] ?? {};
   const owner = course.ownerId ? db().users[course.ownerId] : undefined;
-  const paths = pathsFor(course.weeks, prog, tree, visible);
+  const paths = pathsFor(course.weeks, prog, tree, visible, course.openPaths);
   const dates = lessonDates(course);
-  // A lesson (or a whole week) only some students get: closed until it's dealt.
-  const closed = (u: { id: string; off?: boolean }) => (!!u.off || !!tree.own?.has(u.id)) && !tree.dealt.has(u.id);
   return {
     ...course,
     // Students never receive the class passcode, the tools key, classmates' emails, or the co-teachers.
@@ -1383,6 +1380,12 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (body.on === false) delete given[body.studentId]; else given[body.studentId] = Date.now();
       break;
     }
+    case "setOpenPaths":
+      // —— teacher —— Students see every path (its title and what deals it), not card backs.
+      course.openPaths = body.on === true || undefined;
+      // (It was each lesson's own setting before.)
+      for (const w of course.weeks) for (const l of w.lessons) delete l.openPaths;
+      break;
     case "setMapLive":
       // —— teacher —— The course map shows students' paths (the default), or only the cards.
       course.mapLive = body.on === false ? false : undefined;

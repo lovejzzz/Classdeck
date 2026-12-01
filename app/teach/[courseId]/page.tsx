@@ -179,7 +179,7 @@ export default function TeachPage() {
 
   return (
     <MarksContext.Provider value={{ courseId, me: "teacher", marks: state.marks ?? [], names: Object.fromEntries(state.course.students.map((s) => [s.id, s.name])), refresh }}>
-    <div className="flex-1 overflow-x-clip">
+    <div data-page className="flex-1 overflow-x-clip">
       {courseId !== "demo" && <ConnectionBanner needAuth={needAuth} error={error} signInHref={`/login?next=/teach/${courseId}`} />}
       <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur">
         <div className="mx-auto w-full max-w-[100rem] pl-4 pr-4 sm:pl-10 sm:pr-6 flex h-14 items-center gap-3">

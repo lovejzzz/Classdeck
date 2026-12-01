@@ -171,7 +171,6 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   const openRef = useRef(false);
   const pushedRef = useRef(false);
   const [scheduleFrom, setScheduleFrom] = useState<string | null>(null);
-  const [renamingWeek, setRenamingWeek] = useState<string | null>(null);
 
   useEffect(() => {
     const map = timers.current;
@@ -925,36 +924,33 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     toast("Added a lesson");
   }
 
+  /** Beside a lesson's or a week's name, while cards in it wait on Hold: deals them all. */
+  const dealChip = (mine: { units: Held[]; n: number }) => (
+    <button data-deal-held onPointerDown={(e) => e.stopPropagation()} onClick={() => dealMany(mine.units)} title={`Give the ${mine.n === 1 ? "card" : `${mine.n} cards`} on Hold here to students`}
+      className="press inline-flex h-6 flex-none items-center rounded-full bg-[#a0561f] px-2.5 text-[11.5px] font-medium text-white hover:bg-[#8a4818]">Deal {mine.n}</button>
+  );
   /** Beside a lesson's name on the map: its date (or Today), and its lesson and week actions. */
   const lessonBar = (lid: string) => {
     const l = lessonOf(lid);
     const w = course.weeks.find((x) => x.lessons.some((y) => y.id === lid));
     if (!w) return null;
     const isToday = l.id === course.currentLessonId;
-    const lessonWires = wiresOf(l);
+    const mine = heldAmong(l.modules.map((m) => m.id));
     const items: [string, () => void][] = [
-      // "Today" follows the lessons' dates; a course without dates moves it by hand.
-      ...(l.id !== course.currentLessonId ? [["Make it today’s lesson", async () => {
-        if (lessonDates(course).size) change({ ...l, date: localDay() });
-        else await structural(`Made “${l.title}” today’s lesson`, () => op(course.id, { op: "setCurrentLesson", lessonId: l.id }));
-        toast(`“${l.title}” is today’s lesson`, { icon: "clock" });
-      }] as [string, () => void]] : []),
-      ...(() => {
-        const mine = heldAmong(l.modules.map((m) => m.id));
-        return mine.n ? [[`Deal what’s on hold (${mine.n})`, () => dealMany(mine.units)] as [string, () => void]] : [];
-      })(),
-      ["Schedule lessons from here…", () => setScheduleFrom(l.id)],
-      ...(lessonWires.length ? [[l.openPaths ? "Hide paths from students (card backs)" : "Show students every path", () => {
-        change({ ...l, openPaths: !l.openPaths || undefined });
-        toast(l.openPaths ? "Students see card backs for paths they haven’t taken" : "Students see every path and what deals it", { icon: "split" });
-      }] as [string, () => void]] : []),
       ["Duplicate lesson", () => duplicate("duplicateLesson", l.id, `“${l.title}”`)],
       ...(course.weeks.reduce((n, x) => n + x.lessons.length, 0) > 1 ? [["Delete lesson…", () => void remove("lesson", l.id, l.title, l.modules.filter((m) => m.type !== "group").length)] as [string, () => void]] : []),
-      ...(l.modules.length ? [["Save lesson to Saved cards", () => saveToLibrary(null, l)] as [string, () => void]] : []),
     ];
+    // "Today" follows the lessons' dates; a course without dates moves it by hand.
+    const makeToday = async () => {
+      if (lessonDates(course).size) change({ ...l, date: localDay() });
+      else await structural(`Made “${l.title}” today’s lesson`, () => op(course.id, { op: "setCurrentLesson", lessonId: l.id }));
+      toast(`“${l.title}” is today’s lesson`, { icon: "clock" });
+    };
     return (
       <span className="flex flex-none items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
-        <LessonDateChip value={dates.get(l.id)} today={isToday && !((dates.get(l.id)?.date ?? "") > localDay())} disabled={readOnly} onChange={(date) => change({ ...l, date })} />
+        <LessonDateChip value={dates.get(l.id)} today={isToday && !((dates.get(l.id)?.date ?? "") > localDay())} disabled={readOnly} onChange={(date) => change({ ...l, date })}
+          onToday={isToday ? undefined : () => void makeToday()} onSchedule={() => setScheduleFrom(l.id)} />
+        {!readOnly && mine.n > 0 && dealChip(mine)}
         {!readOnly && <More label={`${l.title} actions`} items={items} />}
       </span>
     );
@@ -965,12 +961,11 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     const w = course.weeks.find((x) => x.id === wid);
     if (!w || readOnly) return null;
     const name = (weekShown.get(wid) ?? w.title).split(" · ")[0];
+    const mine = heldAmong(w.lessons.flatMap((x) => lessonOf(x.id).modules.map((m) => m.id)));
     return (
-      <span className="flex flex-none items-center" onPointerDown={(e) => e.stopPropagation()}>
+      <span className="flex flex-none items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
+        {mine.n > 0 && dealChip(mine)}
         <More label={`${name} actions`} items={[
-          ...(() => { const mine = heldAmong(w.lessons.flatMap((x) => lessonOf(x.id).modules.map((m) => m.id))); return mine.n ? [[`Deal what’s on hold (${mine.n})`, () => dealMany(mine.units)] as [string, () => void]] : []; })(),
-          [`Add a lesson to ${name}`, () => addLesson(wid)],
-          [`Rename ${name}`, () => setRenamingWeek(wid)],
           [`Duplicate ${name}`, () => duplicate("duplicateWeek", wid, `“${w.title}”`)],
           ...(course.weeks.length > 1 ? [[`Delete ${name}…`, () => void remove("week", wid, weekShown.get(wid) ?? w.title, w.lessons.reduce((n, x) => n + x.modules.filter((m) => m.type !== "group").length, 0))] as [string, () => void]] : []),
         ]} />
@@ -1099,9 +1094,8 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             onChangeCard={(l) => change(l)}
             onChangeMany={changeMany}
             onEdit={(lid, id) => { if (!readOnly) edit(lid, id); }}
-            onAddLesson={course.weeks.length ? () => addLesson(course.weeks[course.weeks.length - 1].id) : undefined}
+            onAddLesson={(id) => void addLesson(id)}
             lessonBar={(lid) => lessonBar(lid)}
-            addLessonLabel={course.weeks.length ? `Lesson in ${(weekShown.get(course.weeks[course.weeks.length - 1].id) ?? "").split(" · ")[0]}` : undefined}
             copied={mapCopied}
             footer={readOnly ? undefined : <button onPointerDown={(e) => e.stopPropagation()} className={MAP_ADD} onClick={async () => {
               const r = await structural<{ ok?: boolean; error?: string; weekId?: string }>(`Added Week ${nextWeek}`, () => op(course.id, { op: "addWeek", title: `Week ${nextWeek}` }));
@@ -1128,7 +1122,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           />
         </div>
       ) : null}
-      {/* Scheduling lessons, and renaming a week: small panels over the map. */}
+      {/* Scheduling lessons: a small panel over the map. */}
       {scheduleFrom && (() => {
         const all = allLessons(), i = all.findIndex((x) => x.id === scheduleFrom);
         if (i < 0) return null;
@@ -1139,9 +1133,6 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           </div>
         );
       })()}
-      {renamingWeek && (() => { const w = course.weeks.find((x) => x.id === renamingWeek); return w ? (
-        <WeekRename title={w.title} onClose={() => setRenamingWeek(null)} onSave={async (title) => { setRenamingWeek(null); if (title && title !== w.title) await structural(`Renamed “${w.title}” to “${title}”`, () => op(course.id, { op: "renameWeek", weekId: w.id, title })); }} />
-      ) : null; })()}
 
       {cur && curModule && (
         <CardEditor
@@ -1217,7 +1208,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
 }
 
 /** A small "⋯" menu for the actions that don't need to be on screen all the time. */
-function More({ items, label }: { items: [string, () => void][]; label: string }) {
+function More({ items, label, trigger }: { items: [string, () => void][]; label: string; /** In place of the ⋯: what it looks like. */ trigger?: { className: string; title: string; disabled?: boolean; face: React.ReactNode } }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -1246,8 +1237,8 @@ function More({ items, label }: { items: [string, () => void][]; label: string }
   return (
     <div ref={ref} className="relative">
       <button onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setAt({ x: Math.min(b.left, window.innerWidth - 248), y: b.bottom + 4, above: b.top - 4 }); setOpen((o) => !o); }} onPointerDown={(e) => e.stopPropagation()}
-        aria-label={label} aria-expanded={open} aria-haspopup="menu" className={`btn press h-6 w-7 justify-center px-0 ${open ? "bg-black/[0.06]" : "btn-quiet"}`}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
+        aria-label={label} aria-expanded={open} aria-haspopup="menu" title={trigger?.title} disabled={trigger?.disabled} className={trigger?.className ?? `btn press h-6 w-7 justify-center px-0 ${open ? "bg-black/[0.06]" : "btn-quiet"}`}>
+        {trigger?.face ?? <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>}
       </button>
       {/* On the page itself, so it floats above the map's cards whatever the zoom. */}
       {open && at && createPortal(
@@ -1276,41 +1267,34 @@ function UndoIcon({ flip = false }: { flip?: boolean }) {
  * A lesson's date, with a calendar to change it. A date the teacher set is shown solid; one worked out from the
  * week before is lighter, until it's changed.
  */
-function LessonDateChip({ value, today = false, disabled, onChange }: { value?: LessonDate; today?: boolean; disabled?: boolean; onChange: (date: string | undefined) => void }) {
+function LessonDateChip({ value, today = false, disabled, onChange, onToday, onSchedule }: {
+  value?: LessonDate; today?: boolean; disabled?: boolean; onChange: (date: string | undefined) => void;
+  /** Make it today's lesson (when it isn't). */
+  onToday?: () => void;
+  /** Date this lesson and every later one from a timetable. */
+  onSchedule: () => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const past = value && value.date < localDay();
+  const pick = () => { const el = input.current; if (!el) return; try { el.showPicker(); } catch { el.focus(); el.click(); } };
   return (
     <span className="relative inline-flex items-center">
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => { const el = input.current; if (!el) return; try { el.showPicker(); } catch { el.focus(); el.click(); } }}
-        title={value ? (value.own ? "Change the date" : "Worked out from the week before. Click to change it.") : "Set the date this lesson meets"}
-        className={today
+      <More label="Lesson date" items={[
+        ["Pick a date…", pick],
+        ...(onToday ? [["Today", onToday] as [string, () => void]] : []),
+        ["Schedule lessons from here…", onSchedule],
+        ...(value?.own ? [["Clear the date", () => onChange(undefined)] as [string, () => void]] : []),
+      ]} trigger={{
+        disabled,
+        title: value ? (value.own ? "Change the date" : "Worked out from the week before. Click to change it.") : "Set the date this lesson meets",
+        className: today
           ? "press inline-flex h-6 items-center gap-1.5 rounded-full bg-ok/10 px-2 text-[11.5px] text-ok disabled:cursor-default"
-          : `press inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11.5px] disabled:cursor-default ${value?.own ? "border-line bg-white text-ink-2" : "border-dashed border-line-strong text-ink-3"} ${past ? "opacity-70" : ""}`}
-      >
-        {today ? <><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</> : <><Icon name="clock" size={11} />{value ? shortDate(value.date) : "Set date"}</>}
-      </button>
-      <input ref={input} type="date" tabIndex={-1} aria-label="Lesson date" value={value?.date ?? ""} onChange={(e) => onChange(e.target.value || undefined)}
+          : `press inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11.5px] disabled:cursor-default ${value?.own ? "border-line bg-white text-ink-2" : "border-dashed border-line-strong text-ink-3"} ${past ? "opacity-70" : ""}`,
+        face: today ? <><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</> : <><Icon name="clock" size={11} />{value ? shortDate(value.date) : "Set date"}</>,
+      }} />
+      <input ref={input} type="date" tabIndex={-1} aria-label="Pick the lesson’s date" value={value?.date ?? ""} onChange={(e) => onChange(e.target.value || undefined)}
         className="pointer-events-none absolute inset-0 h-full w-full opacity-0" />
-      {value?.own && !disabled && !today && (
-        <button type="button" onClick={() => onChange(undefined)} aria-label="Clear the date" title="Clear: follow the week before again" className="press ml-0.5 rounded-full p-0.5 text-ink-3 hover:text-ink"><Icon name="x" size={10} /></button>
-      )}
     </span>
-  );
-}
-
-/** Rename a week: a small panel over the map. */
-function WeekRename({ title, onSave, onClose }: { title: string; onSave: (t: string) => void; onClose: () => void }) {
-  const [v, setV] = useState(title);
-  return (
-    <form className="pop fixed left-1/2 top-28 z-[55] flex w-[26rem] max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-xl border border-line bg-white p-3 shadow-[0_16px_40px_-20px_rgba(20,20,18,0.35)]"
-      onSubmit={(e) => { e.preventDefault(); onSave(v.trim()); }}>
-      <input autoFocus value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === "Escape" && onClose()} aria-label="Week title" className="field h-8 flex-1 py-0" />
-      <button type="submit" disabled={!v.trim()} className="btn btn-dark press h-8">Save</button>
-      <button type="button" onClick={onClose} className="btn btn-quiet press h-8">Cancel</button>
-    </form>
   );
 }
 

@@ -275,14 +275,21 @@ function NewCourse({ onClose, from }: { onClose: () => void; from?: string }) {
   const [start, setStart] = useState<string>(from ? `tpl:${from}` : "blank");
   // The teacher's own templates (Settings → Templates), folded under the two starts until wanted.
   const [mine, setMine] = useState<TemplateInfo[]>([]);
+  // The window opens once they're known, at its full size (or after a moment, if they're slow to come).
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setReady(true), 1200);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => {
     fetch("/api/templates").then((r) => (r.ok ? r.json() : null)).then((j) => {
       const list: TemplateInfo[] = j?.templates ?? [];
       setMine(list);
+      setReady(true);
       // Opened for one template: its name to start from.
       const t = from && list.find((x) => x.id === from);
       if (t) setTitle((v) => v || t.name);
-    }).catch(() => {});
+    }).catch(() => setReady(true));
   }, [from]);
   const [showMine, setShowMine] = useState(false);
   const picked = start.startsWith("tpl:") ? mine.find((t) => `tpl:${t.id}` === start) : undefined;
@@ -329,6 +336,7 @@ function NewCourse({ onClose, from }: { onClose: () => void; from?: string }) {
     if (r.ok) router.push(`/teach/${r.id}`);
     else { setBusy(false); setError(r.error ?? "That didn’t work"); }
   }
+  if (!ready) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form role="dialog" aria-modal="true" aria-label="New course" onSubmit={create} className="pop max-h-[84vh] w-full max-w-md space-y-3 overflow-y-auto rounded-2xl bg-white p-6 shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)]">

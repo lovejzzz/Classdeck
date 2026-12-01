@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.83",
+    date: "2026-12-01",
+    changes: ["Every week has its own + Lesson under its lessons. Before, only the last week had one, so it left Week 1 as soon as there was a Week 2.", "A new card flies to its place while its window opens, in one movement.", "The list of weeks and lessons at the left edge pushes the page aside as it slides out, instead of covering it, and the page goes back as it leaves.", "A lesson’s ⋯ has only Duplicate and Delete, and so does a week’s. Today and Schedule lessons from here are under its date; cards on Hold show a Deal button beside the name; Show students every path is in Settings → Class, for the whole course.", "New course opens at its full size instead of growing a moment later."],
+  },
+  {
     version: "0.3.82",
     date: "2026-12-01",
     changes: ["Both ends of every week’s and lesson’s signpost light up when you point at it, the first’s left and the last’s right too. From the last one’s right point you can make the next lesson or week.", "+ Card is bigger, with a little card on it.", "A duplicated week or lesson comes into view, and says “Copy from …” after its name until you change it. A lesson’s copy keeps its name (with a ② to tell them apart) and a numbered week’s takes the next number.", "+ Week adds a blank week right away; there are no week templates any more, nor the three ready-made weeks in New course. A new week or lesson comes into view.", "Electives are gone: every lesson is for everyone, unless an answer, a score or finishing something deals it.", "New course opens in the middle of the page."],
