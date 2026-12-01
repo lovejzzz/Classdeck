@@ -331,7 +331,7 @@ export function CardEditor({
     : dealtBy.length ? (comesFrom.length === 1 ? (comesFrom[0].why.startsWith("score") ? `Who scored ${comesFrom[0].why.slice(6)}` : `Who answered ${comesFrom[0].why.slice(7, 8)}`) : `Dealt by ${comesFrom.length} answers`)
     : gate ? `Who gets ${gate.title.split(" · ")[0]}` : "Everyone";
   // Cards where students hand in something of their own (words, a recording, a worksheet, posts): AI feedback can read it.
-  const workCard = kind === "answer" || kind === "discussion";
+  const workCard = kind === "answer" || kind === "discussion" || openAnswers(m);
   const page = kind === "answer";
   const writes = m.writers === "group" || m.writers === "class" ? m.writers : "each";
   // Classmates give feedback on each other's pages (a page the whole class writes is everyone's already).
@@ -369,6 +369,8 @@ export function CardEditor({
   const mine = (e: string) => (me?.email && e === me.email.toLowerCase() ? "You" : teachers.find((t) => t.email === e)?.name ?? e);
   const reviewers = (m.reviewers ?? []).filter((e) => teachers.some((t) => t.email === e));
   const teachersLabel = teachers.length <= 1 ? "you" : !reviewers.length ? "all" : reviewers.length === 1 ? mine(reviewers[0]) : `${reviewers.length} of ${teachers.length}`;
+  // In Saved cards (the star, and Collect in the ⋯).
+  const savedNow = useLibrary(open), starred = !!m.collected && savedNow.some((c) => c.id === m.collected);
   // The red dot is for the teachers who give feedback on this card.
   const waiting = feedbackTab && reviewsCard(m, me?.email) ? waitingCount(course!, m, progress!) : 0;
 
@@ -410,11 +412,16 @@ export function CardEditor({
         {/* Undo, redo and history (they cover this card's changes too), beside the ⋯. */}
         {undoBar && <div className="mr-1 flex items-center gap-0.5">{undoBar}</div>}
         <div ref={moreRef} className="relative">
-          <button onClick={() => setMore((v) => !v)} aria-label="More actions" aria-expanded={more} aria-haspopup="menu" title="Duplicate, delete"
+          <button onClick={() => setMore((v) => !v)} aria-label="More actions" aria-expanded={more} aria-haspopup="menu" title="Duplicate, collect, delete"
             className={`btn btn-quiet press h-8 w-8 justify-center px-0 ${more ? "bg-lane" : ""}`}><Icon name="more" size={16} /></button>
           {more && (
             <div role="menu" className="pop absolute right-0 top-9 z-10 w-52 rounded-xl border border-line bg-white p-1 shadow-[0_12px_32px_-12px_rgba(20,20,18,0.3)]">
               <button role="menuitem" onClick={() => { setMore(false); onDuplicate(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="layers" size={13} /> Duplicate</button>
+              {onSaveToLibrary && (
+                <button role="menuitemcheckbox" aria-checked={starred} onClick={() => { setMore(false); void onSaveToLibrary(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane">
+                  <Icon name="star" size={13} className={starred ? "text-[#d39b1f]" : ""} /> {starred ? "Collected" : "Collect"}{starred && <Icon name="check" size={12} className="ml-auto text-ink-3" />}
+                </button>
+              )}
               {kind === "content" && <button role="menuitem" onClick={() => { setMore(false); toKind(other.start); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="swap" size={13} /> Make it a {other.name} card</button>}
               <button role="menuitem" onClick={() => { setMore(false); onDelete(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] text-bad hover:bg-bad/[0.06]"><Icon name="trash" size={13} /> Delete</button>
             </div>
@@ -741,7 +748,7 @@ export function CardEditor({
                       <span className="text-[12.5px] font-medium md:flex-1">Teachers</span><span className="text-[11px] text-ink-3">you</span>
                     </div>
                   )}
-                  {peerOn ? (
+                  {openAnswers(m) ? null : peerOn ? (
                     <button onClick={() => toggleFlow("peers")} aria-expanded={flowOpen === "peers"}
                       className={`press flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left ${flowOpen === "peers" ? "border-ink shadow-[0_0_0_3px_rgba(27,27,26,0.08)]" : m.peers ? "border-line hover:border-line-strong" : "border-dashed border-line-strong bg-white/60 hover:border-ink-3"}`}>
                       <span className="text-[12.5px] font-medium md:flex-1">Classmates</span>
@@ -1218,15 +1225,13 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
                   ...(v === "vote" ? { poll: true, kind: undefined, answer: undefined, answerSet: undefined, explain: undefined }
                     : v === "multi" ? { poll: undefined, kind: "multi", answerSet: base.answerSet ?? (base.answer !== undefined ? [base.answer] : []) }
                     : { poll: undefined, kind: undefined, answer: base.answer ?? base.answerSet?.[0] }),
-                  ...(open ? { guide: undefined, ...(was?.next ? { next: was.next } : {}), ...(was?.explain ? { explain: was.explain } : {}) } : {}),
+                  ...(open ? { ...(was?.next ? { next: was.next } : {}), ...(was?.explain ? { explain: was.explain } : {}) } : {}),
                 }); }} />
             </div>
             <div className="pl-7"><MathPreview text={[q.text, ...(short ? [] : q.options)].filter((x) => x.trim()).join("  ·  ")} /></div>
             {open ? (
               <div className="mt-2 pl-7">
                 <div className="rounded-lg border border-dashed border-line-strong px-3 py-2 text-[12.5px] text-ink-3">Students write their answer. You say whether it’s right.</div>
-                <textarea value={q.guide ?? ""} onChange={(e) => set(q.id, { guide: e.target.value || undefined })} rows={2} maxLength={2000}
-                  placeholder="What a good answer says (only you see this, optional)" aria-label={`A good answer to question ${qi + 1}`} className="field mt-1.5 min-h-[3.25rem] resize-y py-1.5 text-[12.5px]" />
               </div>
             ) : short ? (
               <div className="mt-2 pl-7">

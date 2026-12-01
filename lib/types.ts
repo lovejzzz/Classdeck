@@ -94,8 +94,6 @@ export interface Question {
   id: string;
   /** "choice" (default): pick one. "multi": pick all that apply. "order": put the options in order. "short": type an answer (older). "open": write one, and the teacher says whether it's right. */
   kind?: "choice" | "multi" | "short" | "order" | "open";
-  /** "open": what a good answer says, for the teacher alone. Never sent to students. */
-  guide?: string;
   text: string;
   options: string[];
   /** "order" questions sent to students: the server already mixed the options (so the right order never leaves it). */

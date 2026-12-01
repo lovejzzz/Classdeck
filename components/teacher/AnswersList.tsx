@@ -40,7 +40,6 @@ export function AnswersList({ courseId, studentId, m, p, readOnly, onChanged }: 
             <div className="mt-2 pl-7">
               {a === undefined ? <span className="text-ink-3">{String(p?.drafts?.[q.id] ?? "").trim() ? "Writing, not handed in yet" : "No answer"}</span>
                 : <p className="whitespace-pre-wrap break-words rounded-lg bg-lane px-3 py-2 leading-relaxed">{String(a)}</p>}
-              {q.guide && <p className="mt-1.5 whitespace-pre-wrap text-[12.5px] text-ink-3"><span className="font-medium text-ink-2">A good answer:</span> {q.guide}</p>}
             </div>
           </li>
         );

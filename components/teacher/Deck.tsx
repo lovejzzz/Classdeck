@@ -841,8 +841,17 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       : m && m.type === "group" && l
         ? { name: m.title, kind: "group", modules: withCards(m) }
         : { module: m, name: m?.title };
-    // A card (or group) already in Saved cards: saving again keeps its newest version there (no second copy).
-    if (m && !lesson && m.collected && (await updateCollected(m, true))) return;
+    // A card (or group) already in Saved cards: pressed again, it's taken out.
+    if (m && !lesson && m.collected) {
+      const gone = await fetch("/api/library", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: m.collected }) }).then((x) => ({ ok: x.ok, missing: x.status === 404 })).catch(() => ({ ok: false, missing: false }));
+      if (!gone.ok && !gone.missing) return toast("Couldn’t take it out of Saved cards", { icon: "x", tone: "bad" });
+      if (gone.ok) {
+        await loadLibrary(true);
+        if (l) { const now = lessonOf(l.id); change({ ...now, modules: now.modules.map((x) => (x.id === m.id ? { ...x, collected: undefined } : x)) }, false, {}, unitOf(unitsNow.current, m.id)?.id ?? null); }
+        toast(`“${m.title || "The card"}” is out of Saved cards`, { icon: "star", tone: "plain", action: { label: "Undo", run: () => { const now = allLessons().flatMap((x) => x.modules).find((x) => x.id === m.id); if (now) void saveToLibrary({ ...now, collected: undefined }); } } });
+        return;
+      }
+    }
     const r = await fetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ ok: false }));
     if (!r.ok) return toast(r.error ?? "Couldn’t save it", { icon: "x", tone: "bad" });
     await loadLibrary(true);
@@ -923,11 +932,8 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     toast("Added a lesson");
   }
 
-  /** Beside a lesson's or a week's name, while cards in it wait on Hold: deals them all. */
-  const dealChip = (mine: { units: Held[]; n: number }) => (
-    <button data-deal-held onPointerDown={(e) => e.stopPropagation()} onClick={() => dealMany(mine.units)} title={`Give the ${mine.n === 1 ? "card" : `${mine.n} cards`} on Hold here to students`}
-      className="press inline-flex h-6 flex-none items-center rounded-full bg-[#a0561f] px-2.5 text-[11.5px] font-medium text-white hover:bg-[#8a4818]">Deal {mine.n}</button>
-  );
+  /** First in a lesson's or a week's menu, while cards in it wait on Hold: deals them all. */
+  const dealItem = (mine: { units: Held[]; n: number }): [string, () => void][] => (mine.n ? [[mine.n === 1 ? "Deal 1 hold card" : `Deal all ${mine.n} hold cards`, () => dealMany(mine.units)]] : []);
   /** Beside a lesson's name on the map: Today, when it is, and its actions. */
   const lessonBar = (lid: string) => {
     const l = lessonOf(lid);
@@ -936,6 +942,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     const isToday = l.id === course.currentLessonId;
     const mine = heldAmong(l.modules.map((m) => m.id));
     const items: [string, () => void][] = [
+      ...dealItem(mine),
       ["Duplicate lesson", () => duplicate("duplicateLesson", l.id, `“${l.title}”`)],
       ...(course.weeks.reduce((n, x) => n + x.lessons.length, 0) > 1 ? [["Delete lesson…", () => void remove("lesson", l.id, l.title, l.modules.filter((m) => m.type !== "group").length)] as [string, () => void]] : []),
     ];
@@ -945,7 +952,6 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
           <button data-lesson-date={l.id} onClick={() => onSchedule(l.id)} title="Open the Schedule" className="press inline-flex h-6 flex-none items-center rounded-full px-2 text-[11.5px] text-ink-2 hover:bg-white hover:text-ink">{shortDate(dates.get(l.id)!.date)}</button>
         )}
         {isToday && !((dates.get(l.id)?.date ?? "") > localDay()) && <span className="chip h-6 gap-1.5 bg-ok/10 px-2 text-[11.5px] text-ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</span>}
-        {!readOnly && mine.n > 0 && dealChip(mine)}
         {!readOnly && <More label={`${l.title} actions`} items={items} />}
       </span>
     );
@@ -967,8 +973,8 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     return (
       <span className="flex flex-none items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
         {when}
-        {mine.n > 0 && dealChip(mine)}
         <More label={`${name} actions`} items={[
+          ...dealItem(mine),
           [`Duplicate ${name}`, () => duplicate("duplicateWeek", wid, `“${w.title}”`)],
           ...(course.weeks.length > 1 ? [[`Delete ${name}…`, () => void remove("week", wid, weekShown.get(wid) ?? w.title, w.lessons.reduce((n, x) => n + x.modules.filter((m) => m.type !== "group").length, 0))] as [string, () => void]] : []),
         ]} />

@@ -23,10 +23,10 @@ export function LookTrigger({ open, onToggle, tint }: { open: boolean; onToggle:
   );
 }
 
-/** The star in a card's bottom left corner: keeps a copy in Saved cards (filled once there's one; then it keeps the newest version). */
+/** The star in a card's bottom left corner: keeps a copy in Saved cards (filled once there’s one; pressed again, it’s taken out). */
 export function SaveStar({ saved, onSave, tint }: { saved: boolean; onSave: () => unknown; tint: string }) {
   const [busy, setBusy] = useState(false);
-  const label = saved ? "In Saved cards. Press to save the changes there too" : "Save to Saved cards";
+  const label = saved ? "In Saved cards. Press to take it out" : "Save to Saved cards";
   return (
     <button disabled={busy} onClick={async (e) => { e.stopPropagation(); setBusy(true); try { await onSave(); } finally { setBusy(false); } }}
       aria-label={label} title={label} style={{ color: tint }} className={`${corner} bottom-1 left-1 hover:bg-lane ${busy ? "opacity-50" : onHover}`}>

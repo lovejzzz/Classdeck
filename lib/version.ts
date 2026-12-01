@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.90",
+    date: "2026-12-01",
+    changes: ["Collect is in a card’s ⋯ too, the same as its star. Fixed: pressing a filled star (or Collected) takes the card out of Saved cards; before, it couldn’t be undone.", "A Choices card with an open question has Who gives feedback on Access: which teachers, and AI.", "A lesson’s or a week’s cards on Hold are dealt from its ⋯ (Deal all 3 hold cards), first in the list, instead of a button beside its name.", "Open questions no longer have the box for what a good answer says."],
+  },
+  {
     version: "0.3.89",
     date: "2026-12-01",
     changes: ["Open, a fourth way to answer a question on a Choices card: students write, and you press ✓ or ✗ on the card’s Feedback tab or in Students. Only you see what a good answer says, if you write it. Scores, and the cards they deal, wait until you’ve checked; asking for a revision puts the answers back in the student’s hands.", "Under a card’s questions: students see what’s right after each question, or when they hand in. Handed in all at once, answers are kept as they’re written and can change until then, like a quiz.", "The two cards you pick from in + Card look like the cards on the map: no line inside, and a Question card has its answers’ diamonds. It says what it can be in four words: quizzes, polls, homework, discussions.", "Students hear when their answers have been checked.", "Schedule opens on this month when the course is under way."],
