@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.85",
+    date: "2026-12-01",
+    changes: ["Fixed: a hairline of the cards behind the pile showed at the map’s right edge."],
+  },
+  {
     version: "0.3.84",
     date: "2026-12-01",
     changes: ["+ Card is a pile of cards at the right of each lesson: point at it and the top one lifts, press it to take a new card. Past its last card a lesson keeps room for the pile."],

@@ -255,9 +255,9 @@ button:disabled { cursor: not-allowed; }
 .sign-node[data-out]::before { left: -2px; }
 .sign-node:focus-visible { outline: none; }
 /* A lesson's pile of new cards. The whole of it is the button, and it doesn't move when pointed at: only its cards do. */
-.pile { margin-right: 24px; width: 72px; height: 114px; text-align: center; outline: none; }
+.pile { margin-right: 28px; width: 72px; height: 114px; text-align: center; outline: none; }
 /* Cards that reach past the edge of the map go out of sight under it, so it never lies on one. */
-.pile-over::before { content: ""; position: absolute; z-index: -1; right: -24px; top: -18px; width: 150px; height: var(--band); background: linear-gradient(to right, transparent, var(--paper) 45%); pointer-events: none; transition: opacity 0.2s; }
+.pile-over::before { content: ""; position: absolute; z-index: -1; right: -27px; top: -18px; width: 153px; height: var(--band); background: linear-gradient(to right, transparent, var(--paper) 45%); pointer-events: none; transition: opacity 0.2s; }
 [data-end] .pile-over::before { opacity: 0; }
 @media (max-width: 640px) { .pile-over::before { display: none; } }
 .pile-cards { position: relative; display: block; width: 62px; height: 84px; margin: 0 auto; }
