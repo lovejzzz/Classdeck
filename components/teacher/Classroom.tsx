@@ -1,5 +1,6 @@
 "use client";
 
+import { AnswersList } from "./AnswersList";
 import { marked } from "@/lib/numbers";
 import Link from "next/link";
 import { Stamp } from "../Stamp";
@@ -8,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChangedSince, EarlierFeedback } from "../FeedbackHistory";
 import { createPortal } from "react-dom";
 import { invokeTool, op } from "@/lib/client";
-import { answerText, asked, dueAt, fmtSec, isLate, wallProgress, gradedOf, isVote } from "@/lib/grading";
+import { asked, dueAt, fmtSec, isLate, wallProgress, gradedOf, isVote } from "@/lib/grading";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { visibleModules } from "@/lib/profile";
 import { awaitingFeedback, workState, isNote, faceMeta, isPoll, kindOf, reviewableCard, sharedDoc, openPage, waitsOn, writesOwn } from "@/lib/kinds";
@@ -423,21 +424,7 @@ export function Classroom({
               return <p className="mt-3 text-[12.5px] text-ink-3">“{tg.title}”: try {Math.min(tp.attempt ?? 1, triesFor(tg))} of {triesFor(tg)}{counted !== undefined ? ` · ${averaged(tg) ? "average" : "best"} ${counted}%` : ""}. These are the answers of the try they’re on.</p>;
             })()}
             {selModule.questions && (
-              <ul className="mt-3 space-y-1.5 text-[13px]">
-                {selModule.questions.map((q, i) => {
-                  const a = selProgress?.answers?.[q.id];
-                  const ok = selProgress?.results?.[q.id];
-                  return (
-                    <li key={q.id} className="flex items-center gap-2">
-                      <span className="mono w-5">{String(i + 1).padStart(2, "0")}</span>
-                      <span className="flex-1"><MathText text={q.text.trim() || selModule.title} /></span>
-                      {a === undefined ? <span className="text-ink-3">No answer</span> : isVote(selModule, q) ? <span className="text-ink-2">{answerText(q, a)}</span> : (
-                        <span className={`flex items-center gap-1 ${ok ? "text-ok" : "text-bad"}`}><Icon name={ok ? "check" : "x"} size={13} strokeWidth={2.2} />{answerText(q, a)}</span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+              <AnswersList key={`${sel!.sid}-${sel!.mid}`} courseId={courseId} studentId={sel!.sid} m={selModule} p={selProgress ?? undefined} readOnly={readOnly} onChanged={() => {}} />
             )}
             {selModule.form?.by === "student" && <FormAnswers m={selModule} progress={selProgress ?? undefined} skills={course.skills ?? []} levels={course.levels ?? []} />}
             {!readOnly && selModule.form && selModule.form.by !== "student" && (

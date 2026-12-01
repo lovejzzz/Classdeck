@@ -51,10 +51,10 @@ export function KindPick({ saved, onKind, onSaved, onForget }: {
   // The two kinds as two small cards, like the ones they put down; the teacher's saved cards as a stack under them.
   return (
     <div>
-      <div className="flex justify-center gap-3">
+      <div className="flex justify-center gap-5">
         {NEW_KINDS.map((t) => (
-          <button key={t} onClick={() => onKind(t)} aria-label={`New ${FAMILIES.find((f) => f.start === t)!.name} card`} className="press rounded-[12px] transition-transform hover:-translate-y-1 focus-visible:-translate-y-1">
-            <KindCard kind={t} />
+          <button key={t} onClick={() => onKind(t)} aria-label={`New ${FAMILIES.find((f) => f.start === t)!.name} card`} className="press rounded-[16px] transition-transform hover:-translate-y-1 focus-visible:-translate-y-1">
+            <KindCard kind={t} w={150} />
           </button>
         ))}
       </div>

@@ -82,7 +82,8 @@ const QUESTION_SCHEMA = {
   type: "object",
   properties: {
     text: { type: "string" },
-    type: { type: "string", enum: ["choice", "multi", "vote"], description: "choice (default): pick one. vote: no right answer (among a quiz card's other questions; for a card that's only a vote, make a poll). multi: pick all that apply (each option picked deals its card). For words students write, make a page card." },
+    type: { type: "string", enum: ["choice", "multi", "vote", "open"], description: "choice (default): pick one. open: students write the answer and the teacher says whether it's right (no options, no answer; put what a good answer says in guide). vote: no right answer (among a quiz card's other questions; for a card that's only a vote, make a poll). multi: pick all that apply (each option picked deals its card). For something students make (an essay, a drawing, a recording, a file), make a page card." },
+    guide: { type: "string", description: "open: what a good answer says, shown to the teacher alone when checking" },
     options: { type: "array", items: { type: "string" }, description: "2–8 choices" },
     answer: { description: "Quiz: index of the right option (0-based), or a list of indexes for pick-all-that-apply", anyOf: [{ type: "integer" }, { type: "array", items: { type: "integer" } }] },
     explain: { type: "string", description: "Quiz: why the answer is right (shown after answering)" },
@@ -156,7 +157,11 @@ function questionsOf(x: CardIn, kind: string, where: string): Question[] {
     if (!q.text) throw new ToolError(`${here}: needs text`);
     const out: Question = { id: uid("q-"), text: String(q.text).slice(0, 1000), options };
     const gone = type as string;
-    if (gone === "short" || gone === "order") throw new ToolError(`${here}: Questhand no longer has ${gone === "short" ? "short answers; make a page card for words students write, or give options to pick from" : "put-in-order questions; use choice or multi"}`);
+    if (gone === "short" || gone === "order") throw new ToolError(`${here}: Questhand no longer has ${gone === "short" ? "short answers; use open (the teacher checks it), or give options to pick from" : "put-in-order questions; use choice or multi"}`);
+    if (gone === "open") {
+      if (kind !== "quiz") throw new ToolError(`${here}: an open question goes on a quiz card`);
+      return { ...out, kind: "open" as const, options: [], ...((q as { guide?: string }).guide ? { guide: String((q as { guide?: string }).guide).slice(0, 2000) } : {}) };
+    }
     if (options.length < 2) throw new ToolError(`${here}: needs at least two options`);
     if (type === "multi") out.kind = "multi";
     if ((type as string) === "vote" && kind === "quiz") out.poll = true;
@@ -337,7 +342,7 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>) {
     attached: m.attachments?.filter((a) => a.kind !== "link").map((a) => `${a.kind}${a.name ? `: ${a.name}` : ""}`),
     questions: m.questions?.map((q) => ({
       text: q.text, options: q.options, ...(q.poll ? { type: "vote" } : q.kind && q.kind !== "choice" ? { type: q.kind } : {}),
-      ...(m.poll || q.poll ? {} : { answer: q.answerSet ?? q.answer, accept: q.accept, explain: q.explain }),
+      ...(m.poll || q.poll ? {} : { answer: q.answerSet ?? q.answer, accept: q.accept, explain: q.explain, guide: q.guide }),
       ...(q.next?.some(Boolean) && w ? { deals: q.next.map((n, i) => (n ? `${q.options[i]} → ${[n].flat().map((id) => w.title.get(id) ?? id).join(", ")}` : null)).filter(Boolean) } : {}),
     })),
     checklist: m.checklist?.length ? m.checklist : undefined,

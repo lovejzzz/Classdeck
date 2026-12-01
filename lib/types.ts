@@ -92,8 +92,10 @@ export interface Comment {
 
 export interface Question {
   id: string;
-  /** "choice" (default): pick one. "multi": pick all that apply. "order": put the options in order. "short": type an answer. */
-  kind?: "choice" | "multi" | "short" | "order";
+  /** "choice" (default): pick one. "multi": pick all that apply. "order": put the options in order. "short": type an answer (older). "open": write one, and the teacher says whether it's right. */
+  kind?: "choice" | "multi" | "short" | "order" | "open";
+  /** "open": what a good answer says, for the teacher alone. Never sent to students. */
+  guide?: string;
   text: string;
   options: string[];
   /** "order" questions sent to students: the server already mixed the options (so the right order never leaves it). */
@@ -266,6 +268,8 @@ export interface Module {
   /** Set only for students, on a Poll: how many classmates picked each choice (shown once they've voted). */
   tallies?: Record<string, number[]>;
   /** For the student: the score of a card with several questions (once they're all answered), and its tries. */
+  /** A Choices card: students see what's right once they hand it all in, instead of after each question. */
+  showAt?: "end";
   scoreView?: { score?: number; attempts: number; attempt: number; counted?: number; average?: boolean };
   /** On a student's board, a discussion that asks for replies: how many classmates they reply to (fewer in a small group). */
   repliesNeeded?: number;
@@ -558,6 +562,10 @@ export interface Progress {
   review?: Review;
   /** AI feedback on the latest hand-in (cards with AI feedback on): working on it, the feedback, or why it failed. */
   ai?: { state: "working" | "done" | "error"; at: number; model?: string; text?: string; error?: string; watched?: boolean; /** The video it watched, so the moments it names can show as stills. */ video?: string; /** What it looked at (a fingerprint): the same work handed in again keeps its feedback. */ input?: string };
+  /** Answers begun and not handed in yet, by question: an open answer, or every answer on a card handed in all at once. */
+  drafts?: Record<string, AnswerValue>;
+  /** When the teacher had checked the last of its open answers. */
+  checkedAt?: number;
   /** The student's last run of the Python in their answer (in their browser): which code (a key), what it printed. */
   run?: { key: string; output: string; error?: string; at: number };
   /** When the work was last handed in (a revision too). */

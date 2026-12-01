@@ -12,7 +12,8 @@ import { AiNote } from "../AiNote";
 import { groupFor, version } from "@/lib/shared";
 import { ReviewBox } from "./Classroom";
 import { FeedThread } from "../student/PeerWork";
-import { awaitingFeedback, isNote, openPage, sharedDoc, waitsOn, workState, writesOwn } from "@/lib/kinds";
+import { AnswersList } from "./AnswersList";
+import { awaitingFeedback, isNote, openAnswers, openPage, sharedDoc, waitsOn, workState, writesOwn } from "@/lib/kinds";
 
 /** Does this teacher give feedback on this card? (No teachers picked: all of them do.) */
 export const reviewsCard = (m: Module, email?: string) => !m.reviewers?.length || (!!email && m.reviewers.includes(email.toLowerCase()));
@@ -77,7 +78,7 @@ export function CardFeedback({ course, m, progress, readOnly }: { course: Course
         <section className="min-w-0 rounded-xl border border-line bg-white px-4 py-3.5" aria-label={`${sel.name}’s work`}>
           <div className="flex items-center gap-2"><Avatar name={sel.name} size={26} /><span className="text-[14px] font-medium">{nameOf(sel.id, sel.name)}</span>
             {p?.handedAt && <span className="ml-auto text-right text-[12px] text-ink-3">{openPage(m) ? "Posted" : "Handed in"} <Stamp at={p.handedAt} /></span>}</div>
-          {p?.output ? (writesOwn(m) || sharedDoc(m) ? <div className="mt-3 rounded-lg bg-lane px-3.5 py-3"><RichText text={p.output} className="text-[13.5px] leading-relaxed" /></div>
+          {openAnswers(m) ? <AnswersList courseId={course.id} studentId={sel.id} m={m} p={p} readOnly={readOnly} onChanged={() => {}} /> : p?.output ? (writesOwn(m) || sharedDoc(m) ? <div className="mt-3 rounded-lg bg-lane px-3.5 py-3"><RichText text={p.output} className="text-[13.5px] leading-relaxed" /></div>
             : <WorkText text={p.output} className="mt-3 rounded-lg bg-lane px-3.5 py-3 text-[13.5px] leading-relaxed" />) : !p?.work?.length && <p className="mt-3 text-[13px] text-ink-3">Handed in with nothing written.</p>}
           {!!p?.work?.length && <div className="mt-3 grid gap-2">{p.work.map((a) => <MediaView key={a.id} a={a} />)}</div>}
           <Edited at={p?.editedAt} />

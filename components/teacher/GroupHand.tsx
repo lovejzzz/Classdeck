@@ -168,7 +168,7 @@ export function GroupHand({ cards, selected, onSelect, onAdd, onReorder, onDelet
         const tint = suitOfCard(c).tint;
         const q = c.questions?.[0];
         const right = (k: number) => (q?.kind === "multi" ? !!q.answerSet?.includes(k) : q?.answer === k);
-        const rows = q && q.kind !== "short" ? q.options.slice(0, 4) : [];
+        const rows = q && q.kind !== "short" && q.kind !== "open" ? q.options.slice(0, 4) : [];
         const ok = !unfinished(c);
         return (
           <div key={c.id} data-hand-card={c.id} role="option" aria-selected={i === sel} tabIndex={i === sel || (sel < 0 && i === 0) ? 0 : -1}

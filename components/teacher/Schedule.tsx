@@ -67,7 +67,7 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
 
   const [sel, setSel] = useState<string | null>(focus?.id ?? null);
   const cur = rows.find((r) => r.id === sel);
-  const [ym, setYm] = useState(() => monthOf((focus && rows.find((r) => r.id === focus.id)?.date) || rows.find((r) => r.kind === "week" && r.end && r.end >= today)?.date || rows.find((r) => r.date)?.date || today));
+  const [ym, setYm] = useState(() => monthOf((focus && rows.find((r) => r.id === focus.id)?.date) || (rows.some((r) => r.kind === "week" && r.date && r.date <= today && r.end! >= today) ? today : undefined) || rows.find((r) => r.kind === "week" && r.end && r.end >= today)?.date || rows.find((r) => r.date)?.date || today));
   const list = useRef<HTMLDivElement>(null);
   const toRow = useCallback((id: string) => requestAnimationFrame(() => list.current?.querySelector(`[data-row="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" })), []);
   useEffect(() => { if (focus) toRow(focus.id); }, [focus, toRow]);

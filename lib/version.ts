@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.89",
+    date: "2026-12-01",
+    changes: ["Open, a fourth way to answer a question on a Choices card: students write, and you press ✓ or ✗ on the card’s Feedback tab or in Students. Only you see what a good answer says, if you write it. Scores, and the cards they deal, wait until you’ve checked; asking for a revision puts the answers back in the student’s hands.", "Under a card’s questions: students see what’s right after each question, or when they hand in. Handed in all at once, answers are kept as they’re written and can change until then, like a quiz.", "The two cards you pick from in + Card look like the cards on the map: no line inside, and a Question card has its answers’ diamonds. It says what it can be in four words: quizzes, polls, homework, discussions.", "Students hear when their answers have been checked.", "Schedule opens on this month when the course is under way."],
+  },
+  {
     version: "0.3.88",
     date: "2026-12-01",
     changes: ["Schedule, a new tab between Students and Settings: the whole course as a list (weeks, lessons, cards with a due date) beside a month with all your courses. Type a day (“dec 10”, “thu”, “12/10”) and press Enter for the next row, or choose a row and press a day on the calendar.", "Dates are the weeks’ now. Give the first week its day and the others follow, seven days apart. Move a week, in the list or by dragging it on the calendar, and what’s in it and every week after it move too. A lesson can have its own day; due dates are here too (+ Due on a lesson). Undo and redo work as on the map.", "On the map, days are only shown: a week’s beside its name (and a lesson’s, when it has one). Press one to open the Schedule there."],

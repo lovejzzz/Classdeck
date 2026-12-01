@@ -2,6 +2,7 @@
 // teacher's own AI key); find and make videos; set up and test the tools on cards; and test a course with demo
 // students (acting as them, seeing what they see, a check of the whole course). Nothing here deletes, touches the
 // class list or groups, messages students, or sets keys.
+import { asked as askedOf } from "../grading";
 import { aiOf, openKey } from "../aifeedback";
 import { actAs } from "../auth";
 import { allConnectors, describe, getConnector } from "../connectors/registry";
@@ -109,16 +110,19 @@ async function doCard(ctx: Ctx, c: Course, sid: string, shown: Module, how: { pi
   const text = how.text ?? "(Course check: a test answer from a demo student.)";
   if (k === "group") return "a group (its cards are done one by one)";
   if (k === "choice") {
-    for (const q of m.questions ?? []) {
+    const together: Record<string, unknown> = {};
+    for (const q of askedOf(m)) {
       const body: Record<string, unknown> = { op: "answer", moduleId: m.id, qid: q.id };
       if (m.poll || q.poll) { const i = Math.min(q.options.length - 1, how.pick ?? 0); if (q.kind === "multi") body.multi = [i]; else body.choice = i; }
       // Right answers, or (to try a low score's path) wrong ones.
+      else if (q.kind === "open") body.text = text;
       else if (q.kind === "short") body.text = how.wrong ? "not the answer" : q.accept?.[0] ?? "answer";
       else if (q.kind === "multi") body.multi = how.wrong ? q.options.map((_, i) => i).filter((i) => !(q.answerSet ?? []).includes(i)).slice(0, 1) : q.answerSet ?? [];
       else if (q.kind === "order") body.order = how.wrong ? [...q.options].reverse() : q.options;
       else body.choice = how.wrong ? q.options.findIndex((_, i) => i !== q.answer) : q.answer ?? 0;
-      await studentOp(ctx, c, sid, body);
+      if (m.showAt === "end") together[q.id] = body.text ?? body.multi ?? body.order ?? body.choice; else await studentOp(ctx, c, sid, body);
     }
+    if (m.showAt === "end") await studentOp(ctx, c, sid, { op: "handInAnswers", moduleId: m.id, answers: together });
     return m.poll ? `voted “${m.questions?.[0]?.options[Math.min((m.questions?.[0]?.options.length ?? 1) - 1, how.pick ?? 0)]}”` : how.wrong ? "answered every question wrong (on purpose)" : "answered every question right";
   }
   if (k === "discussion") { await studentOp(ctx, c, sid, { op: "addPost", moduleId: m.id, text }); return "posted"; }
@@ -462,7 +466,7 @@ export const MORE_TOOLS: Tool[] = [
           const hasVideo = (m.attachments ?? []).some((x) => x.kind === "video" || (x.kind === "link" && /youtu|vimeo|loom|\.mp4/.test(x.url))) || !!m.playlist?.length;
           if (/^video\b/i.test(m.title) && !hasVideo) found.push(`${where}: a video card with no video on it`);
           for (const q of m.questions ?? []) {
-            if (k === "choice" && !m.poll && !q.poll && q.kind !== "order" && (q.kind === "short" ? !q.accept?.length : q.kind === "multi" ? !q.answerSet?.length : q.answer === undefined)) found.push(`${where}: the question “${clip(q.text, 60)}” has no right answer`);
+            if (k === "choice" && !m.poll && !q.poll && q.kind !== "order" && q.kind !== "open" && (q.kind === "short" ? !q.accept?.length : q.kind === "multi" ? !q.answerSet?.length : q.answer === undefined)) found.push(`${where}: the question “${clip(q.text, 60)}” has no right answer`);
             for (const n of (q.next ?? []).flat()) if (n && !ids.has(n)) found.push(`${where}: an option deals a card that no longer exists`);
           }
           for (const b of m.bands ?? []) if (b.next && !ids.has(b.next)) found.push(`${where}: a score band deals a card that no longer exists`);

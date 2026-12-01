@@ -19,7 +19,8 @@ export function isCorrect(q: Question, given: AnswerValue): boolean {
   if (q.kind === "order") {
     return Array.isArray(given) && given.length === q.options.length && given.every((x, i) => x === q.options[i]);
   }
-  return given === q.answer;
+  // (What's in a student's own words, only the teacher can say.)
+  return q.kind !== "open" && given === q.answer;
 }
 
 /** A small seeded random generator, so every student gets the same draw on every device. */
@@ -53,10 +54,16 @@ export const isVote = (m: Pick<Module, "poll">, q: Pick<Question, "poll">) => !!
 /** The questions that count towards a score: the ones with a right answer. */
 export const gradedOf = (m: Pick<Module, "questions" | "poll">): Question[] => asked(m).filter((q) => !isVote(m, q));
 
+/** A question answered in the student's own words: the teacher says whether it's right. */
+export const isOpen = (q: Pick<Question, "kind">) => q.kind === "open";
+export const hasOpen = (m: Pick<Module, "questions">) => asked(m).some(isOpen);
+/** Open answers handed in that the teacher hasn't checked yet. */
+export const unchecked = (m: Pick<Module, "questions">, p?: Pick<Progress, "answers" | "results">): Question[] => asked(m).filter((q) => isOpen(q) && p?.answers?.[q.id] !== undefined && p.results?.[q.id] === undefined);
+
 /** Whether a question with a right answer doesn't say yet which it is. (A card with one can't be dealt: nothing is right by default.) */
 export const needsKey = (m: Pick<Module, "questions" | "poll">): boolean => gradedOf(m).some((q) => {
   const there = (i: number | undefined) => i !== undefined && !!q.options[i]?.trim();
-  return q.kind === "short" ? !q.accept?.some((a) => a.trim()) : q.kind === "order" ? false : q.kind === "multi" ? !q.answerSet?.some(there) : !there(q.answer);
+  return isOpen(q) ? false : q.kind === "short" ? !q.accept?.some((a) => a.trim()) : q.kind === "order" ? false : q.kind === "multi" ? !q.answerSet?.some(there) : !there(q.answer);
 });
 
 /** The options that are really there: one left blank isn't an option (unless they all are, on a card just started). */
@@ -99,7 +106,7 @@ export function optionOrder(q: Question, studentId: string, shuffle: boolean): n
 /** A readable version of an answer, for the teacher. */
 export function answerText(q: Question, a: AnswerValue | undefined): string {
   if (a === undefined) return "";
-  if (q.kind === "short") return `“${a}”`;
+  if (q.kind === "short" || isOpen(q)) return `“${a}”`;
   if (q.kind === "order") return (a as string[]).join(" → ");
   if (q.kind === "multi") return (a as number[]).map((i) => q.options[i]).join(", ") || "(none)";
   return q.options[a as number] ?? "";

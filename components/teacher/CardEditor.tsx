@@ -19,7 +19,9 @@ import { ANSWER_FORMS, FAMILIES, addToGroup, kindMeta, asKind, faceMeta, familyO
 import type { Attachment, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
 import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
 import { RichText } from "@/components/RichText";
+import { asked } from "@/lib/grading";
 import { WordMenu } from "./WordMenu";
+import { openAnswers } from "@/lib/kinds";
 import { GroupingPicker, SignupGroups } from "./Groupings";
 import { bandLabel, bandsOf, canBranch, deals, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, flowsOf, unitsIn, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
@@ -335,7 +337,7 @@ export function CardEditor({
   // Classmates give feedback on each other's pages (a page the whole class writes is everyone's already).
   const peerOn = page && writes !== "class";
   // The Feedback tab is where work handed in on this card is answered: cards where each student hands in their own.
-  const feedbackTab = peerOn && !!course && !!progress;
+  const feedbackTab = (peerOn || openAnswers(m)) && !!course && !!progress;
   // Once students have begun (not demo students, and not by only opening it), who writes it stays.
   const begunHere = page && !!me?.begun?.includes(m.id);
   // Groups to start from when the course has no Discussion groups: the ones made last.
@@ -1174,6 +1176,8 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
   const put = (list: Question[]) => onChange(list.length === 1 && list[0].poll
     ? { poll: true, questions: [{ ...list[0], poll: undefined }], bands: undefined, attempts: undefined, scoring: undefined }
     : { poll: undefined, signup: undefined, questions: list });
+  // What a question had before it was made open, in case it's made something else again.
+  const had = useRef<Record<string, Question>>({});
   const set = (id: string, patch: Partial<Question>) => put(questions.map((q) => (q.id === id ? { ...q, ...patch } : q)));
   async function drop(q: Question) {
     const left = questions.filter((x) => x.id !== q.id);
@@ -1181,6 +1185,11 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
     const loose = deals(q) || (m.bands?.some((b) => b.next) && left.filter((x) => !x.poll).length < 2);
     if (loose && !(await ask({ title: "Delete this question?", body: "Cards it deals will go to everyone, unless something else deals them.", confirm: "Delete", danger: true }))) return;
     put(left);
+  }
+  async function makeOpen(q: Question) {
+    if (deals(q) && !(await ask({ title: "Make this an open answer?", body: "Everyone writes something different, so its answers can’t deal cards. Cards they deal will go to everyone, unless something else deals them.", confirm: "Make it open" }))) return;
+    had.current[q.id] = q;
+    put(questions.map((x) => (x.id === q.id ? { id: q.id, kind: "open", text: q.text, options: [] } : x)));
   }
   const add = (e: React.MouseEvent<HTMLButtonElement>) => {
     const box = e.currentTarget.parentElement;
@@ -1193,7 +1202,7 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
         const short = q.kind === "short";
         const multi = q.kind === "multi";
         const ordered = q.kind === "order";
-        const vote = !!q.poll;
+        const vote = !!q.poll, open = q.kind === "open";
         return (
           <div key={q.id} data-options className="rise rounded-xl border border-line p-3">
             <div className="flex items-center gap-2">
@@ -1203,16 +1212,23 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
             </div>
             {/* One right answer, several, or a vote. (Put in order and Short answer aren't offered any more; a card that has one keeps it.) */}
             <div className="mt-2 pl-7">
-              <Seg value={vote ? "vote" : q.kind ?? "choice"} options={[["choice", "One answer"], ["multi", "Several"], ["vote", "Vote"], ...(ordered ? [["order", "Order"] as [string, string]] : []), ...(short ? [["short", "Short answer"] as [string, string]] : [])]}
-                onPick={(v) => v !== (vote ? "vote" : q.kind ?? "choice") && set(q.id, {
-                  accept: undefined, options: q.options.length ? q.options : ["", ""],
+              <Seg value={vote ? "vote" : q.kind ?? "choice"} options={[["choice", "One answer"], ["multi", "Several"], ["vote", "Vote"], ["open", "Open"], ...(ordered ? [["order", "Order"] as [string, string]] : []), ...(short ? [["short", "Short answer"] as [string, string]] : [])]}
+                onPick={(v) => { if (v === (vote ? "vote" : q.kind ?? "choice")) return; if (v === "open") return void makeOpen(q); const was = had.current[q.id]; const base = open && was ? { ...was, id: q.id, text: q.text } : q; set(q.id, {
+                  accept: undefined, options: base.options.length ? base.options : ["", ""],
                   ...(v === "vote" ? { poll: true, kind: undefined, answer: undefined, answerSet: undefined, explain: undefined }
-                    : v === "multi" ? { poll: undefined, kind: "multi", answerSet: q.answerSet ?? (q.answer !== undefined ? [q.answer] : []) }
-                    : { poll: undefined, kind: undefined, answer: q.answer ?? q.answerSet?.[0] }),
-                })} />
+                    : v === "multi" ? { poll: undefined, kind: "multi", answerSet: base.answerSet ?? (base.answer !== undefined ? [base.answer] : []) }
+                    : { poll: undefined, kind: undefined, answer: base.answer ?? base.answerSet?.[0] }),
+                  ...(open ? { guide: undefined, ...(was?.next ? { next: was.next } : {}), ...(was?.explain ? { explain: was.explain } : {}) } : {}),
+                }); }} />
             </div>
             <div className="pl-7"><MathPreview text={[q.text, ...(short ? [] : q.options)].filter((x) => x.trim()).join("  ·  ")} /></div>
-            {short ? (
+            {open ? (
+              <div className="mt-2 pl-7">
+                <div className="rounded-lg border border-dashed border-line-strong px-3 py-2 text-[12.5px] text-ink-3">Students write their answer. You say whether it’s right.</div>
+                <textarea value={q.guide ?? ""} onChange={(e) => set(q.id, { guide: e.target.value || undefined })} rows={2} maxLength={2000}
+                  placeholder="What a good answer says (only you see this, optional)" aria-label={`A good answer to question ${qi + 1}`} className="field mt-1.5 min-h-[3.25rem] resize-y py-1.5 text-[12.5px]" />
+              </div>
+            ) : short ? (
               <div className="mt-2 pl-7">
                 <input value={(q.accept ?? []).join(", ")} onChange={(e) => set(q.id, { accept: e.target.value.split(",").map((x) => x.trimStart()) })}
                   placeholder="Accepted answers, separated by commas" aria-label={`Accepted answers for question ${qi + 1}`} className="field h-8 border-ok/40 py-0" />
@@ -1247,13 +1263,17 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
                 </div>
               </>
             )}
-            {!vote && <div className="mt-2 pl-7">
+            {!vote && !open && <div className="mt-2 pl-7">
               <input value={q.explain ?? ""} onChange={(e) => set(q.id, { explain: e.target.value || undefined })}
                 placeholder="Why this is the answer (shown after answering, optional)" aria-label={`Explanation for question ${qi + 1}`} className="field h-8 py-0 text-[12.5px]" />
             </div>}
           </div>
         );
       })}
+      {/* All the difference between practice and a quiz. */}
+      {!m.signup && !m.poll && asked({ questions }).length > 1 && (
+        <p className="px-1 text-[13px] leading-loose text-ink-2" data-show-at>Students see what’s right <WordMenu label="When students see what’s right" value={m.showAt ?? "each"} options={[["each", "after each question"], ["end", "when they hand in"]]} onPick={(v) => onChange({ showAt: v === "end" ? "end" : undefined })} />.</p>
+      )}
       {!m.signup && questions.length < 30 && <button onClick={add} className="btn btn-ghost press"><Icon name="plus" size={13} /> Question</button>}
     </div>
   );

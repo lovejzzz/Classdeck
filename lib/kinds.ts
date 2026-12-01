@@ -9,8 +9,8 @@
 // card (quiz question or poll), and each score range of a card group, can deal a card.
 // Older kinds: a "worksheet" is turned into a Page when it's loaded or saved (its text becomes the page students start
 // from); a "discussion" (a wall of posts) stays as it is, but new ones are Pages.
-import type { Module, ModuleType, OldModuleType, Question } from "./types";
-import { isAsked } from "./grading";
+import type { Module, ModuleType, OldModuleType, Progress, Question } from "./types";
+import { hasOpen, isAsked, unchecked } from "./grading";
 import { hasTable } from "./markdown";
 import { meetingOf } from "./media";
 
@@ -24,7 +24,7 @@ export type CardKind = "content" | "answer" | "choice" | "worksheet" | "discussi
 /** How a card looks: its picture and name. A Content card looks like its media; a Question card like how it's answered. */
 export type Face =
   | "text" | "table" | "image" | "video" | "link" | "meeting" | "recording" | "file" | "doc"
-  | "answer" | "choice" | "checkboxes" | "order" | "short" | "quiz" | "poll" | "signup" | "discussion" | "group";
+  | "answer" | "choice" | "checkboxes" | "order" | "short" | "open" | "quiz" | "poll" | "signup" | "discussion" | "group";
 
 /** The two kinds of card a teacher puts down, and what each starts as. */
 export const FAMILIES: { id: Family; name: string; hint: string; start: CardKind }[] = [
@@ -64,6 +64,7 @@ export const FACES: Record<Face, { name: string; icon: string }> = {
   checkboxes: { name: "Checkboxes", icon: "checkbox" },
   order: { name: "Put in order", icon: "ordered" },
   short: { name: "Short answer", icon: "type" },
+  open: { name: "Open answer", icon: "type" },
   quiz: { name: "Quiz", icon: "questions" },
   poll: { name: "Poll", icon: "chart" },
   signup: { name: "Sign-up", icon: "groups" },
@@ -119,7 +120,7 @@ export function faceOf(m: KindFields): Face {
     const qs = (m.questions ?? []).filter(isAsked);
     if (qs.length > 1) return qs.every((q) => q.poll) ? "poll" : "quiz";
     const q = qs[0] ?? m.questions?.[0];
-    return q?.kind === "multi" ? "checkboxes" : q?.kind === "order" ? "order" : q?.kind === "short" ? "short" : "choice";
+    return q?.kind === "multi" ? "checkboxes" : q?.kind === "order" ? "order" : q?.kind === "short" ? "short" : q?.kind === "open" ? "open" : "choice";
   }
   if (k === "answer" || k === "worksheet") return m.writers === "group" || m.writers === "class" ? "doc" : m.peers === "comment" ? "discussion" : "answer";
   if (k !== "content") return k;
@@ -261,9 +262,14 @@ export const openPage = (m: KindFields & Pick<Module, "writers" | "peers" | "pee
 export const reviewableCard = (m: KindFields & Pick<Module, "writers" | "choice">) =>
   // A Content card is only read (an older "Watch & listen" card included): nothing to review. Nor is a page the whole
   // class writes: it's no one student's.
-  (kindOf(m) !== "content" && m.writers !== "class" && ["explore", "practice", "submit", "reflect"].includes(m.type) && !m.questions?.length && !m.choice) || (kindOf(m) === "answer" && m.writers === "group");
+  (kindOf(m) !== "content" && m.writers !== "class" && ["explore", "practice", "submit", "reflect"].includes(m.type) && !m.questions?.length && !m.choice) || (kindOf(m) === "answer" && m.writers === "group")
+  // Open answers on a Choices card: the teacher says whether they're right.
+  || openAnswers(m);
 
-type Handed = { status: string; updatedAt: number; handedAt?: number; reopened?: boolean; review?: { verdict?: string; at: number; on?: string } };
+/** A Choices card with a question students answer in their own words. */
+export const openAnswers = (m: KindFields) => kindOf(m) === "choice" && hasOpen(m);
+
+type Handed = { answers?: Progress["answers"]; results?: Progress["results"]; status: string; updatedAt: number; handedAt?: number; reopened?: boolean; review?: { verdict?: string; at: number; on?: string } };
 /** Work waiting for the teacher: handed in (or in again), and nothing said about it since. */
 export const awaitingFeedback = (p?: Handed) =>
   // Handed in, and nothing said about it since. (A note sent before they handed in doesn't count as feedback on it.)
@@ -271,6 +277,7 @@ export const awaitingFeedback = (p?: Handed) =>
 
 /** Does this work wait for the teacher? A discussion's doesn't (it's talked about there), unless a revision was asked. */
 export const waitsOn = (m: KindFields & Pick<Module, "writers" | "choice" | "peers" | "peersNow">, p?: Handed) =>
+  openAnswers(m) ? p?.status === "done" && unchecked(m, p).length > 0 :
   reviewableCard(m) && awaitingFeedback(p) && (!openPage(m) || p!.review?.verdict === "revise");
 
 /** Where a student's work on a card stands, for the teacher: in words, and how it looks. */
@@ -278,6 +285,7 @@ export type WorkState = { key: "needs" | "revising" | "done" | "none" | "started
 export function workState(p?: Handed, m?: Parameters<typeof waitsOn>[0]): WorkState {
   // A discussion's post is just posted: nothing waits for the teacher.
   if (m && openPage(m) && p?.status === "done" && !waitsOn(m, p)) return { key: "done", label: p.review && !awaitingFeedback(p) ? "Feedback given" : "Posted" };
+  if (m && openAnswers(m) && p?.status === "done") return unchecked(m, p).length ? { key: "needs", label: p.review?.verdict === "revise" ? "Handed in again" : "To check" } : { key: "done", label: "Checked" };
   if (awaitingFeedback(p)) return { key: "needs", label: p!.review && (p!.review.verdict === "revise" || p!.review.on !== undefined) ? "Handed in again" : "Needs feedback" };
   if (p?.status === "done") return { key: "done", label: "Feedback given" };
   if (p?.review?.verdict === "revise") return { key: "revising", label: "Revising" };

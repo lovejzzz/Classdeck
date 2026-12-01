@@ -68,6 +68,11 @@ export function cleanCard(raw: Module): Module {
   m.peerPrompts = (m.peers === "comment" && m.peerPrompts === true) || undefined;
   if (m.writers !== "group" && m.writers !== "class") m.writers = undefined;
   if (m.start !== undefined) m.start = typeof m.start === "string" ? m.start.slice(0, 12000) : undefined;
+  m.showAt = m.showAt === "end" && m.type === "practice" ? "end" : undefined;
+  // An open question has no options, right answer or paths: only what a good answer says.
+  m.questions = m.questions?.map((q) => q.kind === "open"
+    ? { id: q.id, kind: "open" as const, text: String(q.text ?? ""), options: [], ...(typeof q.guide === "string" && q.guide.trim() ? { guide: q.guide.slice(0, 2000) } : {}) }
+    : q.guide === undefined ? q : (({ guide: _g, ...rest }) => rest)(q)); // eslint-disable-line @typescript-eslint/no-unused-vars
   m.optional = m.optional === true || undefined;
   if (m.suit !== undefined && !["learn", "do", "share"].includes(m.suit)) m.suit = undefined;
   return m;

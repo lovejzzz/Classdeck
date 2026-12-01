@@ -2303,7 +2303,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                           )) : (
                             <div className="flex items-center gap-2 px-[18px]" style={{ height: ROW }}>
                               <span className="flex h-5 min-w-0 flex-1 items-center rounded-md border border-dashed border-line-strong px-2 text-[12px] text-ink-2">
-                                <span className="truncate">{q.accept?.filter((a) => a.trim()).length ? q.accept.filter((a) => a.trim()).join(" · ") : <span className="text-ink-3">Students type an answer</span>}</span>
+                                <span className="truncate">{q.accept?.filter((a) => a.trim()).length ? q.accept.filter((a) => a.trim()).join(" · ") : <span className="text-ink-3">{q.kind === "open" ? "Students write their answer" : "Students type an answer"}</span>}</span>
                               </span>
                               {!!q.accept?.some((a) => a.trim()) && <span className="flex-none text-[10.5px] text-ok">accepted</span>}
                             </div>
