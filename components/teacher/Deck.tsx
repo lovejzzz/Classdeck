@@ -1091,6 +1091,13 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             onAddLesson={(id) => void addLesson(id)}
             lessonBar={(lid) => lessonBar(lid)}
             copied={mapCopied}
+            onMoveLesson={readOnly ? undefined : async (id, weekId, before) => {
+              const name = mapUnits.get(id)?.title ?? "the lesson";
+              const r = await structural<{ ok?: boolean; error?: string }>(`Moved “${name}”`, () => op(course.id, { op: "moveLesson", lessonId: id, weekId, ...(before ? { beforeLessonId: before } : {}) }));
+              if (r.ok === false) return void toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
+              showOnMap(id);
+              toast(`Moved “${name}”`, { icon: "layers", tone: "plain", action: { label: "Undo", run: undo } });
+            }}
             onAddWeek={async (after) => {
               const r = await structural<{ ok?: boolean; error?: string; weekId?: string }>("Added a week", () => op(course.id, { op: "addWeek", follow: after }));
               if (r.weekId) showOnMap(r.weekId);

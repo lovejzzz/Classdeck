@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.87",
+    date: "2026-12-01",
+    changes: ["Hold a lesson’s name and the names come loose: drag one to put its lesson somewhere else, in its week or another, and press Done, Esc or an empty spot to finish. A line shows where it goes, and a place its paths don’t allow says why. With the keyboard: Alt and an arrow. A click still renames.", "+ Week is only under the last week; the other weeks have just + Lesson.", "An empty lesson has its pile in the middle, instead of “No cards yet”."],
+  },
+  {
     version: "0.3.86",
     date: "2026-12-01",
     changes: ["Under each week, one signpost cut in two adds a lesson to it or a week after it. A week added in the middle takes the next number, and the weeks after it move up one.", "Once a lesson has cards its pile moves up beside its name, standing a little out of its top, so it never lies on a card. An empty lesson’s pile stays where it was.", "A lesson’s date opens one small calendar, with today labelled: press a day and it’s set. Tick “Date the lessons after it too” to date the rest from the days class meets; press a day in the calendar when there’s no class.", "Fixed: zoomed far out, a long lesson’s last card touched the week beside it."],
