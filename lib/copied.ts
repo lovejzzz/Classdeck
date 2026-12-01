@@ -6,13 +6,13 @@ import type { Lesson, Week } from "./types";
 
 /** What a lesson holds, as a short code. Its place in the course and what leads to it aren't part of it. */
 function lookOf(l: Lesson): string {
-  // ("Lesson 4" is its place, given by the course.)
+  // ("Lesson 4" is its place, given by the course. So is a week's number.)
   const text = JSON.stringify(canon({ title: /^Lesson \d+$/.test(l.title) ? "" : l.title, goal: l.goal ?? "", date: l.date, openPaths: l.openPaths || undefined, modules: l.modules }));
   let h = 5381, k = 52711;
   for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); h = (Math.imul(h, 33) ^ c) >>> 0; k = (Math.imul(k, 31) + c) >>> 0; }
   return h.toString(36) + k.toString(36);
 }
-const lookOfUnit = (x: Week | Lesson) => ("lessons" in x ? `${x.title}|${x.lessons.map((l) => `${l.id}:${lookOf(l)}`).join()}` : lookOf(x));
+const lookOfUnit = (x: Week | Lesson) => ("lessons" in x ? `${x.title.replace(/^(\p{L}[\p{L} ]*?)\d+/u, "$1")}|${x.lessons.map((l) => `${l.id}:${lookOf(l)}`).join()}` : lookOf(x));
 
 /** Mark a duplicate as one, as it looks now. (What's on Hold in it counts: give it with that in.) */
 export const markCopied = (made: Week | Lesson, seen: Week | Lesson, from: string) => { made.copied = { from, look: lookOfUnit(seen) }; };

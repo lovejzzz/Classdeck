@@ -55,7 +55,7 @@ export function SignPost({ w, h, edge }: { w: number; h: number; edge: string })
   );
 }
 
-/** The room a lesson keeps at its right end for its pile. */
+/** The room an empty lesson keeps at its right end for its pile. */
 export const PILE_W = 96;
 
 /** A lesson's pile: cards face down, the top one lifting when pointed at. A press takes a new card from it. */
@@ -73,5 +73,23 @@ export function CardPile() {
       </span>
       <span className="pile-name">+ Card</span>
     </>
+  );
+}
+
+/** A signpost cut in two: its left half adds a lesson, its right half a week. */
+export function AddSign({ id, x, y, far, lesson, week, onLesson, onWeek }: { id: string; x: number; y: number; far: boolean; lesson: string; week: string; onLesson: () => void; onWeek: () => void }) {
+  const half = (which: "lesson" | "week", d: string, left: number, w: number, label: string, go: () => void) => (
+    <button {...{ [`data-add-${which}`]: id }} aria-label={label} title={label} onPointerDown={(e) => e.stopPropagation()} onClick={go} className="add-half" style={{ left, width: w }}>
+      <svg width={w} height="40" aria-hidden="true"><path d={d} /></svg>
+      <span style={{ [which === "lesson" ? "paddingLeft" : "paddingRight"]: 6 }}>
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6H11M6 1V11" /></svg>{which === "lesson" ? "Lesson" : "Week"}
+      </span>
+    </button>
+  );
+  return (
+    <div className="add-sign absolute" style={{ left: x, top: y, scale: far ? 1.4 : undefined }}>
+      {half("lesson", "M22 .7H121.5L105.5 39.3H22Q20 39.3 18.6 37.6L1.8 21.6Q.6 20 1.8 18.4L18.6 2.4Q20 .7 22 .7Z", 0, 122, lesson, onLesson)}
+      {half("week", "M16.5 .7H96Q98 .7 99.4 2.4L116.2 18.4Q117.4 20 116.2 21.6L99.4 37.6Q98 39.3 96 39.3H.5Z", 112, 118, week, onWeek)}
+    </div>
   );
 }

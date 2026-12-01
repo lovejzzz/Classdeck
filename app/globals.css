@@ -255,11 +255,8 @@ button:disabled { cursor: not-allowed; }
 .sign-node[data-out]::before { left: -2px; }
 .sign-node:focus-visible { outline: none; }
 /* A lesson's pile of new cards. The whole of it is the button, and it doesn't move when pointed at: only its cards do. */
-.pile { margin-right: 28px; width: 72px; height: 114px; text-align: center; outline: none; }
-/* Cards that reach past the edge of the map go out of sight under it, so it never lies on one. */
-.pile-over::before { content: ""; position: absolute; z-index: -1; right: -27px; top: -18px; width: 153px; height: var(--band); background: linear-gradient(to right, transparent, var(--paper) 45%); pointer-events: none; transition: opacity 0.2s; }
-[data-end] .pile-over::before { opacity: 0; }
-@media (max-width: 640px) { .pile-over::before { display: none; } }
+.pile-at { margin-right: 28px; width: 72px; height: 0; }
+.pile { display: block; width: 72px; height: 114px; text-align: center; outline: none; transition: translate 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
 .pile-cards { position: relative; display: block; width: 62px; height: 84px; margin: 0 auto; }
 .pile-cards svg { position: absolute; inset: 0; transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), filter 0.32s; }
 .pile-cards svg:nth-child(1) { transform: rotate(6deg); filter: brightness(1.35); }
@@ -270,6 +267,18 @@ button:disabled { cursor: not-allowed; }
 .pile:active svg:nth-child(3) { transform: translate(-3px, -8px) rotate(-3deg); }
 .pile:focus-visible .pile-name { box-shadow: 0 0 0 2px var(--color-ink); }
 .pile-name { display: inline-block; margin-top: 7px; padding: 2px 6px; border-radius: 8px; font-size: 13px; line-height: 1.3; font-weight: 600; color: var(--color-ink); background: rgba(250, 250, 248, 0.9); }
+
+/* A signpost cut in two, to add a lesson or a week: the half pointed at fills, the other steps back. */
+.add-sign { width: 230px; height: 40px; transform-origin: top left; filter: drop-shadow(0 1px 1px rgba(20, 20, 18, 0.05)) drop-shadow(0 4px 7px rgba(20, 20, 18, 0.08)); }
+.add-half { position: absolute; top: 0; height: 40px; outline: none; pointer-events: none; }
+.add-half > svg { position: absolute; inset: 0; overflow: visible; }
+.add-half > svg path { fill: #fff; stroke: #dcdcd7; stroke-width: 1.2; pointer-events: auto; cursor: pointer; transition: fill 0.18s, stroke 0.18s; }
+.add-half > span { position: relative; display: flex; height: 100%; align-items: center; justify-content: center; gap: 8px; font-size: 13.5px; font-weight: 600; color: var(--color-ink); transition: color 0.18s, opacity 0.18s; pointer-events: none; }
+.add-half > span path { stroke: #4b56a8; stroke-width: 2; stroke-linecap: round; transition: stroke 0.18s; }
+.add-half:hover > svg path, .add-half:focus-visible > svg path { fill: #4b56a8; stroke: #4b56a8; }
+.add-half:hover > span, .add-half:focus-visible > span { color: #fff; }
+.add-half:hover > span path, .add-half:focus-visible > span path { stroke: #fff; }
+.add-sign:has(.add-half:hover) .add-half:not(:hover) > span { opacity: 0.45; }
 
 /* No pointer to point with: the points are always faintly there. */
 @media (hover: none) { .sign-node:not(.is-on) .sign-point { opacity: 0.55; } }

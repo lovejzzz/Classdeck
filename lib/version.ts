@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.86",
+    date: "2026-12-01",
+    changes: ["Under each week, one signpost cut in two adds a lesson to it or a week after it. A week added in the middle takes the next number, and the weeks after it move up one.", "Once a lesson has cards its pile moves up beside its name, standing a little out of its top, so it never lies on a card. An empty lesson’s pile stays where it was.", "A lesson’s date opens one small calendar, with today labelled: press a day and it’s set. Tick “Date the lessons after it too” to date the rest from the days class meets; press a day in the calendar when there’s no class.", "Fixed: zoomed far out, a long lesson’s last card touched the week beside it."],
+  },
+  {
     version: "0.3.85",
     date: "2026-12-01",
     changes: ["Fixed: a hairline of the cards behind the pile showed at the map’s right edge."],

@@ -4,8 +4,8 @@
 
 import { createPortal } from "react-dom";
 import { lessonDates, localDay, shortDate, type LessonDate } from "@/lib/dates";
-import { ScheduleDialog } from "./ScheduleDialog";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { LessonDateWindow } from "./LessonDateWindow";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { baseOf, type LessonBase } from "@/lib/merge";
 import { op } from "@/lib/client";
 import type { ConnectorInfo } from "@/lib/connectors/types";
@@ -22,7 +22,6 @@ import { CardEditor, type EditorView } from "./CardEditor";
 import { CourseMap } from "./CourseMap";
 import { newCard, type CardKind } from "@/lib/kinds";
 import { lessonNumbers, marked, numberIn, nextNumber } from "@/lib/numbers";
-import { MAP_ADD } from "@/lib/ui";
 import { copiedUnits } from "@/lib/copied";
 import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, leavesOf, SCORE, slotOf, targetsOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
@@ -170,7 +169,9 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   }, [course.id]);
   const openRef = useRef(false);
   const pushedRef = useRef(false);
-  const [scheduleFrom, setScheduleFrom] = useState<string | null>(null);
+  // The lesson whose date is being set, and the chip it opened from.
+  const [dating, setDating] = useState<{ id: string; at: DOMRect } | null>(null);
+  const datingDone = useCallback(() => setDating(null), []);
 
   useEffect(() => {
     const map = timers.current;
@@ -940,16 +941,9 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
       ["Duplicate lesson", () => duplicate("duplicateLesson", l.id, `“${l.title}”`)],
       ...(course.weeks.reduce((n, x) => n + x.lessons.length, 0) > 1 ? [["Delete lesson…", () => void remove("lesson", l.id, l.title, l.modules.filter((m) => m.type !== "group").length)] as [string, () => void]] : []),
     ];
-    // "Today" follows the lessons' dates; a course without dates moves it by hand.
-    const makeToday = async () => {
-      if (lessonDates(course).size) change({ ...l, date: localDay() });
-      else await structural(`Made “${l.title}” today’s lesson`, () => op(course.id, { op: "setCurrentLesson", lessonId: l.id }));
-      toast(`“${l.title}” is today’s lesson`, { icon: "clock" });
-    };
     return (
       <span className="flex flex-none items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
-        <LessonDateChip value={dates.get(l.id)} today={isToday && !((dates.get(l.id)?.date ?? "") > localDay())} disabled={readOnly} onChange={(date) => change({ ...l, date })}
-          onToday={isToday ? undefined : () => void makeToday()} onSchedule={() => setScheduleFrom(l.id)} />
+        <LessonDateChip value={dates.get(l.id)} today={isToday && !((dates.get(l.id)?.date ?? "") > localDay())} disabled={readOnly} onOpen={(at) => setDating({ id: l.id, at })} />
         {!readOnly && mine.n > 0 && dealChip(mine)}
         {!readOnly && <More label={`${l.title} actions`} items={items} />}
       </span>
@@ -1097,11 +1091,11 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             onAddLesson={(id) => void addLesson(id)}
             lessonBar={(lid) => lessonBar(lid)}
             copied={mapCopied}
-            footer={readOnly ? undefined : <button onPointerDown={(e) => e.stopPropagation()} className={MAP_ADD} onClick={async () => {
-              const r = await structural<{ ok?: boolean; error?: string; weekId?: string }>(`Added Week ${nextWeek}`, () => op(course.id, { op: "addWeek", title: `Week ${nextWeek}` }));
+            onAddWeek={async (after) => {
+              const r = await structural<{ ok?: boolean; error?: string; weekId?: string }>("Added a week", () => op(course.id, { op: "addWeek", follow: after }));
               if (r.weekId) showOnMap(r.weekId);
               toast("Added a week");
-            }}><Icon name="plus" size={13} /> Week {nextWeek}</button>}
+            }}
             trash={course.trash ?? []}
             onRestore={readOnly ? undefined : (e) => void restoreTrash(e)}
             onForget={readOnly ? undefined : async (id) => { await op(course.id, { op: "trashDrop", id }); onRefresh(); }}
@@ -1122,15 +1116,21 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           />
         </div>
       ) : null}
-      {/* Scheduling lessons: a small panel over the map. */}
-      {scheduleFrom && (() => {
-        const all = allLessons(), i = all.findIndex((x) => x.id === scheduleFrom);
+      {/* A lesson's date: a small window by its chip. */}
+      {dating && (() => {
+        const all = allLessons(), i = all.findIndex((x) => x.id === dating.id), now = dates.get(dating.id);
         if (i < 0) return null;
         return (
-          <div className="fixed left-1/2 top-28 z-[55] -translate-x-1/2">
-            <ScheduleDialog lessons={all.slice(i)} numbers={mapNumbers} start={dates.get(scheduleFrom)?.date} onClose={() => setScheduleFrom(null)}
-              onApply={(dated) => { setScheduleFrom(null); void changeMany(dated); toast(`Dated ${dated.length} lesson${dated.length === 1 ? "" : "s"}, ${shortDate(dated[0].date!)} to ${shortDate(dated[dated.length - 1].date!)}`, { icon: "clock" }); }} />
-          </div>
+          <LessonDateWindow key={dating.id} lessons={all.slice(i)} numbers={mapNumbers} date={now?.date} own={!!now?.own} at={dating.at}
+            taken={new Map(all.flatMap((l) => { const d = dates.get(l.id)?.date; return d && l.id !== dating.id ? [[d, mapUnits.get(l.id)?.title ?? l.title] as const] : []; }))}
+            onClose={datingDone}
+            onClear={() => { setDating(null); change({ ...all[i], date: undefined }); }}
+            onApply={(dated) => {
+              setDating(null);
+              if (dated.length === 1) return change(dated[0]);
+              void changeMany(dated);
+              toast(`Dated ${dated.length} lessons, ${shortDate(dated[0].date!)} to ${shortDate(dated[dated.length - 1].date!)}`, { icon: "clock" });
+            }} />
         );
       })()}
 
@@ -1208,7 +1208,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
 }
 
 /** A small "⋯" menu for the actions that don't need to be on screen all the time. */
-function More({ items, label, trigger }: { items: [string, () => void][]; label: string; /** In place of the ⋯: what it looks like. */ trigger?: { className: string; title: string; disabled?: boolean; face: React.ReactNode } }) {
+function More({ items, label }: { items: [string, () => void][]; label: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -1237,8 +1237,8 @@ function More({ items, label, trigger }: { items: [string, () => void][]; label:
   return (
     <div ref={ref} className="relative">
       <button onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setAt({ x: Math.min(b.left, window.innerWidth - 248), y: b.bottom + 4, above: b.top - 4 }); setOpen((o) => !o); }} onPointerDown={(e) => e.stopPropagation()}
-        aria-label={label} aria-expanded={open} aria-haspopup="menu" title={trigger?.title} disabled={trigger?.disabled} className={trigger?.className ?? `btn press h-6 w-7 justify-center px-0 ${open ? "bg-black/[0.06]" : "btn-quiet"}`}>
-        {trigger?.face ?? <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>}
+        aria-label={label} aria-expanded={open} aria-haspopup="menu" className={`btn press h-6 w-7 justify-center px-0 ${open ? "bg-black/[0.06]" : "btn-quiet"}`}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
       </button>
       {/* On the page itself, so it floats above the map's cards whatever the zoom. */}
       {open && at && createPortal(
@@ -1267,34 +1267,16 @@ function UndoIcon({ flip = false }: { flip?: boolean }) {
  * A lesson's date, with a calendar to change it. A date the teacher set is shown solid; one worked out from the
  * week before is lighter, until it's changed.
  */
-function LessonDateChip({ value, today = false, disabled, onChange, onToday, onSchedule }: {
-  value?: LessonDate; today?: boolean; disabled?: boolean; onChange: (date: string | undefined) => void;
-  /** Make it today's lesson (when it isn't). */
-  onToday?: () => void;
-  /** Date this lesson and every later one from a timetable. */
-  onSchedule: () => void;
-}) {
-  const input = useRef<HTMLInputElement>(null);
+function LessonDateChip({ value, today = false, disabled, onOpen }: { value?: LessonDate; today?: boolean; disabled?: boolean; onOpen: (at: DOMRect) => void }) {
   const past = value && value.date < localDay();
-  const pick = () => { const el = input.current; if (!el) return; try { el.showPicker(); } catch { el.focus(); el.click(); } };
   return (
-    <span className="relative inline-flex items-center">
-      <More label="Lesson date" items={[
-        ["Pick a date…", pick],
-        ...(onToday ? [["Today", onToday] as [string, () => void]] : []),
-        ["Schedule lessons from here…", onSchedule],
-        ...(value?.own ? [["Clear the date", () => onChange(undefined)] as [string, () => void]] : []),
-      ]} trigger={{
-        disabled,
-        title: value ? (value.own ? "Change the date" : "Worked out from the week before. Click to change it.") : "Set the date this lesson meets",
-        className: today
-          ? "press inline-flex h-6 items-center gap-1.5 rounded-full bg-ok/10 px-2 text-[11.5px] text-ok disabled:cursor-default"
-          : `press inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11.5px] disabled:cursor-default ${value?.own ? "border-line bg-white text-ink-2" : "border-dashed border-line-strong text-ink-3"} ${past ? "opacity-70" : ""}`,
-        face: today ? <><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</> : <><Icon name="clock" size={11} />{value ? shortDate(value.date) : "Set date"}</>,
-      }} />
-      <input ref={input} type="date" tabIndex={-1} aria-label="Pick the lesson’s date" value={value?.date ?? ""} onChange={(e) => onChange(e.target.value || undefined)}
-        className="pointer-events-none absolute inset-0 h-full w-full opacity-0" />
-    </span>
+    <button type="button" aria-label="Lesson date" aria-haspopup="dialog" disabled={disabled} onClick={(e) => onOpen(e.currentTarget.getBoundingClientRect())}
+      title={value ? (value.own ? "Change the date" : "Worked out from the week before. Click to change it.") : "Set the date this lesson meets"}
+      className={today
+        ? "press inline-flex h-6 items-center gap-1.5 rounded-full bg-ok/10 px-2 text-[11.5px] text-ok disabled:cursor-default"
+        : `press inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11.5px] disabled:cursor-default ${value?.own ? "border-line bg-white text-ink-2" : "border-dashed border-line-strong text-ink-3"} ${past ? "opacity-70" : ""}`}>
+      {today ? <><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</> : <><Icon name="clock" size={11} />{value ? shortDate(value.date) : "Set date"}</>}
+    </button>
   );
 }
 

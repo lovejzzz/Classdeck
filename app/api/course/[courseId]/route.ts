@@ -12,7 +12,7 @@ import { randomCode, safeUrl } from "@/lib/uploads";
 import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
 import { isCorrect, asked, gradedOf, isVote, mixedOrder, wallProgress } from "@/lib/grading";
-import { lessonNumbers, marked, numberIn } from "@/lib/numbers";
+import { lessonNumbers, marked, nextNumber, numberIn } from "@/lib/numbers";
 import { lessonDates } from "@/lib/dates";
 import { foldWeeks } from "@/lib/cardmodel";
 import { familyOf, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
@@ -930,6 +930,20 @@ async function change(request: Request, courseId: string, body: Record<string, a
     }
     case "addWeek": {
       // A new week comes with its first lesson (named by its place after renumbering), ready for cards.
+      // Put after a week it takes the next number, and the numbered weeks after it move up one ("Week 2" makes a new
+      // Week 3; the old Week 3 is Week 4). Versions of one week stay together.
+      const prev = body.follow ? course.weeks.find((x) => x.id === body.follow) : undefined;
+      if (body.follow && !prev) return fail("No such week");
+      if (prev) {
+        const own = numberIn(prev.title), word = own?.replace(/\d+$/, ""), at = own ? Number(/\d+$/.exec(own)![0]) : 0;
+        const numOf = (x: Week) => { const n = numberIn(x.title); return word && n && n.replace(/\d+$/, "").toLowerCase() === word.toLowerCase() ? Number(/\d+$/.exec(n)![0]) : null; };
+        const last = own ? [...course.weeks].reverse().find((x) => numOf(x) === at)! : prev;
+        if (own) {
+          if (course.weeks.some((x) => numOf(x) === at + 1)) for (const x of course.weeks) { const n = numOf(x); if (n !== null && n > at) x.title = (word + String(n + 1) + x.title.trim().slice(numberIn(x.title)!.length)).slice(0, 80); }
+          body.title = `${word}${at + 1}`;
+        } else body.title = `Week ${nextNumber(course.weeks.map((x) => x.title), "Week")}`;
+        body.after = last.id;
+      }
       const w: Week = { id: uid("w-"), title: String(body.title || `Week ${course.weeks.length}`).slice(0, 80), lessons: [{ id: uid("l-"), title: "Lesson 0", modules: [], branches: {} }] };
       if (body.off === true) w.off = true;
       const after = course.weeks.findIndex((x) => x.id === body.after);
