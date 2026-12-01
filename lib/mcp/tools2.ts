@@ -467,7 +467,7 @@ export const MORE_TOOLS: Tool[] = [
           const hasVideo = (m.attachments ?? []).some((x) => x.kind === "video" || (x.kind === "link" && /youtu|vimeo|loom|\.mp4/.test(x.url))) || !!m.playlist?.length;
           if (/^video\b/i.test(m.title) && !hasVideo) found.push(`${where}: a video card with no video on it`);
           for (const q of m.questions ?? []) {
-            if (k === "choice" && !m.poll && !q.poll && q.kind !== "order" && q.kind !== "open" && (q.kind === "short" ? !q.accept?.length : q.kind === "multi" ? !q.answerSet?.length : q.answer === undefined)) found.push(`${where}: the question “${clip(q.text, 60)}” has no right answer`);
+            if (k === "choice" && !m.poll && !q.poll && q.kind !== "order" && q.kind !== "open" && (q.kind === "short" ? !q.accept?.length : q.kind === "multi" ? !q.answerSet?.length : q.answer === undefined)) found.push(`${where}: the question “${clip(q.text, 60)}” has no right answer marked, so it isn’t graded`);
             for (const n of (q.next ?? []).flat()) if (n && !ids.has(n)) found.push(`${where}: an option deals a card that no longer exists`);
           }
           for (const b of m.bands ?? []) if (b.next && !ids.has(b.next)) found.push(`${where}: a score band deals a card that no longer exists`);

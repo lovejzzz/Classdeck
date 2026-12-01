@@ -11,7 +11,7 @@
 // A card group with tries keeps the scores of earlier tries (progress.tries): the score that counts (the best, or the
 // average) deals its card. A card another try dealt stays once the student has begun it, and goes if they haven't.
 import type { AnswerValue, Lesson, Module, Progress, Question, ScoreBand, Week } from "./types";
-import { asked, gradedOf } from "./grading";
+import { asked, gradedOf, isVote } from "./grading";
 import { kindOf } from "./kinds";
 import { lessonNumbers, marked, weekVersions, withMark } from "./numbers";
 
@@ -82,6 +82,8 @@ export function bandsOf(m: Module): (ScoreBand & { max: number })[] {
 }
 
 /** Cards that can branch by score: a card group (its questions' score), and a card with several questions that have a right answer. */
+/** Could have a score: one with its right answers marked. (Its score's paths are kept while they're being changed.) */
+const couldScore = (m: Module) => scored(m) || (m.type === "practice" && !m.signup && asked(m).filter((q) => !isVote(m, q)).length > 1);
 export const scored = (m: Module) => m.type === "group" || (m.type === "practice" && !m.signup && gradedOf(m).length > 1);
 
 export function wiresOf(scope: HasModules | Module[]): Wire[] {
@@ -304,7 +306,7 @@ export function cleanCourseWiring(weeks: Week[]): void {
       q.next = q.next.slice(0, q.options.length).map((slot) => mapSlot(slot as Slot, (to) => ok(c, to)));
       if (!q.next.some(Boolean)) delete q.next;
     }
-    if (!scored(m) || !Array.isArray(m.bands)) { delete m.bands; continue; }
+    if (!couldScore(m) || !Array.isArray(m.bands)) { delete m.bands; continue; }
     const seen = new Set<number>();
     const bands = m.bands
       .map((b) => ({ min: Math.max(0, Math.min(100, Math.round(Number(b?.min) || 0))), next: ok(c, b?.next) }))

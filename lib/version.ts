@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.02",
+    date: "2026-12-01",
+    changes: ["A question can have no right answer: leave One answer or Several unmarked, and it isn’t graded. Students pick and submit; there’s no ✓ or ✗, and it’s left out of the score. (Press a marked answer again to unmark it.) You see how many chose each option."],
+  },
+  {
     version: "0.4.01",
     date: "2026-12-01",
     changes: ["Tables: A B C over the columns and 1 2 3 beside the rows. Press one to choose it (drag for several), then − or Delete; + adds one after it, or at the end. Press twice to name it: students see the names.", "Drag the lines between columns and under rows to change their size. Students see the same sizes.", "Backspace right after a table deletes it, like a line of text."],

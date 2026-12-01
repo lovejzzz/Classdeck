@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { op } from "@/lib/client";
-import { answerText, isOpen, isVote } from "@/lib/grading";
+import { answerText, isFree, isOpen, isVote } from "@/lib/grading";
 import { toast } from "@/lib/toast";
 import type { Module, Progress } from "@/lib/types";
 import { Icon } from "../Icon";
@@ -47,7 +47,7 @@ export function AnswersList({ courseId, studentId, m, p, readOnly, onChanged }: 
           <li key={q.id} className="flex items-center gap-2">
             <span className="mono w-5">{String(i + 1).padStart(2, "0")}</span>
             <span className="flex-1"><MathText text={q.text.trim() || m.title} /></span>
-            {a === undefined ? <span className="text-ink-3">No answer</span> : isVote(m, q) ? <span className="text-ink-2">{answerText(q, a)}</span> : (
+            {a === undefined ? <span className="text-ink-3">No answer</span> : isVote(m, q) || isFree(m, q) ? <span className="text-ink-2">{answerText(q, a)}</span> : (
               <span className={`flex items-center gap-1 ${saved ? "text-ok" : "text-bad"}`}><Icon name={saved ? "check" : "x"} size={13} strokeWidth={2.2} />{answerText(q, a)}</span>
             )}
           </li>

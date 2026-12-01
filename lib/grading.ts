@@ -51,8 +51,15 @@ export function asked(m: Pick<Module, "questions">): Question[] {
 
 /** Whether a question is a vote (no right answer): the card's only question, or one of several. */
 export const isVote = (m: Pick<Module, "poll">, q: Pick<Question, "poll">) => !!(m.poll || q.poll);
+/** Whether a question to pick from says which answer is right. */
+export const hasKey = (q: Pick<Question, "kind" | "options" | "answer" | "answerSet">): boolean => {
+  const there = (i: number | undefined) => i !== undefined && !!q.options[i]?.trim();
+  return q.kind === "multi" ? !!q.answerSet?.some(there) : there(q.answer);
+};
+/** A question to pick from with no right answer marked: it's answered, and can deal cards, but isn't graded. (Unlike a vote, the class's answers aren't shown.) */
+export const isFree = (m: Pick<Module, "poll">, q: Question): boolean => !isVote(m, q) && (!q.kind || q.kind === "choice" || q.kind === "multi") && (q.free ?? !hasKey(q));
 /** The questions that count towards a score: the ones with a right answer. */
-export const gradedOf = (m: Pick<Module, "questions" | "poll">): Question[] => asked(m).filter((q) => !isVote(m, q));
+export const gradedOf = (m: Pick<Module, "questions" | "poll">): Question[] => asked(m).filter((q) => !isVote(m, q) && !isFree(m, q));
 
 /** A question answered in the student's own words: the teacher says whether it's right. */
 export const isOpen = (q: Pick<Question, "kind">) => q.kind === "open";
@@ -60,11 +67,8 @@ export const hasOpen = (m: Pick<Module, "questions">) => asked(m).some(isOpen);
 /** Open answers handed in that the teacher hasn't checked yet. */
 export const unchecked = (m: Pick<Module, "questions">, p?: Pick<Progress, "answers" | "results">): Question[] => asked(m).filter((q) => isOpen(q) && p?.answers?.[q.id] !== undefined && p.results?.[q.id] === undefined);
 
-/** Whether a question with a right answer doesn't say yet which it is. (A card with one can't be dealt: nothing is right by default.) */
-export const needsKey = (m: Pick<Module, "questions" | "poll">): boolean => gradedOf(m).some((q) => {
-  const there = (i: number | undefined) => i !== undefined && !!q.options[i]?.trim();
-  return isOpen(q) ? false : q.kind === "short" ? !q.accept?.some((a) => a.trim()) : q.kind === "order" ? false : q.kind === "multi" ? !q.answerSet?.some(there) : !there(q.answer);
-});
+/** A short answer (an older card's) that doesn't say yet what's accepted would be wrong for everyone: it can't be dealt. */
+export const needsKey = (m: Pick<Module, "questions" | "poll">): boolean => gradedOf(m).some((q) => q.kind === "short" && !q.accept?.some((a) => a.trim()));
 
 /** The options that are really there: one left blank isn't an option (unless they all are, on a card just started). */
 export const filledOptions = (q: Pick<Question, "options">): number[] => {

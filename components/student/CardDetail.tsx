@@ -8,7 +8,7 @@ import { useDropGuard } from "@/lib/filedrop";
 import { op } from "@/lib/client";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { useShortcuts } from "@/lib/shortcuts";
-import { asked, dueOf, isOpen, optionOrder, gradedOf, isVote, unchecked } from "@/lib/grading";
+import { asked, dueOf, isOpen, optionOrder, gradedOf, isFree, isVote, unchecked } from "@/lib/grading";
 import { toast } from "@/lib/toast";
 import { TYPE_META, suitOfCard } from "@/lib/ui";
 import { isNote, faceMeta, familyOf, isPoll, kindOf, openPage, sharedDoc, writesOwn } from "@/lib/kinds";
@@ -657,10 +657,10 @@ function Questions(p: DetailProps) {
         const rv = reveal[q.id];
         // The right answer, shown after the last try of a group with tries.
         const keyIn = !!rv && (rv.answer !== undefined || !!rv.answerSet || !!rv.order || !!rv.accept);
-        const locked = (atEnd && sent) || handing || right === true || (tried && right !== undefined && !(q.id in pending));
+        const locked = (atEnd && sent) || (isFree(m, q) && sent) || handing || right === true || (tried && right !== undefined && !(q.id in pending));
         // Questions with a right answer are always mixed per student, so the answer isn’t always the first option. Polls keep the teacher’s order.
-        const vote = isVote(m, q), tally = m.tallies?.[q.id];
-        const order = optionOrder(q, p.studentId, !vote);
+        const vote = isVote(m, q), free = isFree(m, q), tally = m.tallies?.[q.id];
+        const order = optionOrder(q, p.studentId, !vote && !free);
         return (
           <fieldset key={q.id}>
             <legend className={`font-medium ${p.big ? "text-[18px]" : "text-[15px]"}`}>
@@ -721,7 +721,7 @@ function Questions(p: DetailProps) {
                   </div>
                   {!locked && !atEnd && (
                     <div className="mt-2 flex items-center gap-2">
-                      <button onClick={() => answer(q.id, cur)} disabled={!cur.length} className="btn btn-ghost press h-8">Check</button>
+                      <button onClick={() => answer(q.id, cur)} disabled={!cur.length} className="btn btn-ghost press h-8">{free ? "Submit" : "Check"}</button>
                       {showResult && <span className={`pop flex items-center gap-1 text-[13px] ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={14} strokeWidth={2.2} />{right ? "Right" : ""}</span>}
                     </div>
                   )}
@@ -790,7 +790,7 @@ function Questions(p: DetailProps) {
                   const opt = q.options[oi];
                   // A poll: pick (pick it again to clear it), then submit. Once in, the vote can't change.
                   const voted = vote && progress?.answers?.[q.id] !== undefined;
-                  const isPicked = vote ? (voted ? progress!.answers![q.id] === oi : valueOf(q) === oi) : picked === oi;
+                  const isPicked = free && !sent ? valueOf(q) === oi : vote ? (voted ? progress!.answers![q.id] === oi : valueOf(q) === oi) : picked === oi;
                   const isKey = keyIn && rv?.answer === oi && !isPicked;
                   let tone = "";
                   if (vote) tone = isPicked ? "border-[#4b56a8]/50 bg-[#eef0fb]" : voted ? "border-line bg-white opacity-60" : "";
@@ -798,7 +798,7 @@ function Questions(p: DetailProps) {
                   else if (isKey) tone = "border-dashed border-ok/60 bg-white";
                   return (
                     <button key={`${oi}-${isPicked && showResult && !vote ? (right ? "y" : "n") : ""}`}
-                      onClick={() => (atEnd ? !sent && keep(q.id, oi, 0) : vote ? !voted && setDrafts((d) => { const n = { ...d }; if (n[q.id] === oi) delete n[q.id]; else n[q.id] = oi; return n; }) : answer(q.id, oi))}
+                      onClick={() => (atEnd ? !sent && keep(q.id, oi, 0) : free ? setDrafts((d) => ({ ...d, [q.id]: oi })) : vote ? !voted && setDrafts((d) => { const n = { ...d }; if (n[q.id] === oi) delete n[q.id]; else n[q.id] = oi; return n; }) : answer(q.id, oi))}
                       disabled={vote ? voted : locked} aria-pressed={isPicked} className={optBtn(isPicked, tone)}>
                       <span className={`flex h-4 w-4 flex-none items-center justify-center rounded-full border ${isPicked ? "border-ink bg-ink" : "border-line-strong"}`}>
                         {isPicked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
@@ -819,6 +819,8 @@ function Questions(p: DetailProps) {
                 <span className="text-[12.5px] text-ink-3">{typeof drafts[q.id] === "number" ? "You can't change it once it's in." : "Pick one. Pick it again to clear it."}</span>
               </div>
             )}
+            {/* Nothing's right or wrong here: it's picked, then submitted. */}
+            {free && !atEnd && q.kind !== "multi" && !sent && <button onClick={() => { const v = drafts[q.id]; if (typeof v === "number") void answer(q.id, v); }} disabled={typeof drafts[q.id] !== "number"} className="btn btn-ghost press mt-2 h-8">Submit</button>}
             {m.signupView && (
               <p className="mt-2 text-[12.5px] text-ink-3">
                 {m.signupView.locked ? "The groups are set." : m.signupView.mine === undefined ? "Pick the group you want to join." : "You can switch until your teacher locks the groups."}
@@ -854,7 +856,7 @@ function Questions(p: DetailProps) {
               )
             )}
             {/* A vote, or a right answer, that dealt cards: say which, so they're easy to find. */}
-            {opened[q.id] && (vote || (showResult && right)) && (
+            {opened[q.id] && (vote || free || (showResult && right)) && (
               <p className="rise mt-1.5 flex items-start gap-1.5 text-[12.5px] text-ink-2">
                 <Icon name="split" size={12} className="mt-[3px] flex-none text-[#4b56a8]" />
                 <span>Your answer opened <CardLinks cards={opened[q.id]} /> on your board.</span>
@@ -888,7 +890,7 @@ function Questions(p: DetailProps) {
         </div>
       )}
       {!graded && !m.poll && progress?.status === "done" && (
-        <span className="flex items-center gap-1.5 text-[12.5px] text-ink-3"><StatusIcon status="done" size={13} /> Your votes are in</span>
+        <span className="flex items-center gap-1.5 text-[12.5px] text-ink-3"><StatusIcon status="done" size={13} /> {set.every((q) => isVote(m, q)) ? "Your votes are in" : set.length > 1 ? "Your answers are in" : "Your answer is in"}</span>
       )}
       {graded > 0 && progress?.status === "done" && (
         <div className="pop text-[14px]">

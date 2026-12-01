@@ -53,6 +53,23 @@ async function main() {
   check("word diff: unchanged text is one piece", wordDiff("a b c", "a b c")!.length === 1);
   check("word diff: too long to compare says so", wordDiff("x ".repeat(3000), "y") === null);
 
+  // No right answer marked: not graded. Marked after they'd answered (or unmarked), the scores follow.
+  const { gradedOf, isFree, needsKey } = await import("../lib/grading");
+  const { cleanCourseWiring, scored } = await import("../lib/branching");
+  const quiz = (a?: number, b?: number[]) => ({ id: "q", type: "practice", kind: "choice", title: "Q", body: "", questions: [{ id: "q1", text: "One", options: ["x", "y"], answer: a }, { id: "q2", kind: "multi", text: "Two", options: ["x", "y"], answerSet: b }] }) as unknown as L["modules"][number];
+  check("none marked: not graded, and can be dealt", gradedOf(quiz()).length === 0 && isFree(quiz(), quiz().questions![1]) && !needsKey(quiz()) && !scored(quiz()));
+  check("an empty list of right answers is none", gradedOf(quiz(0, [])).length === 1);
+  check("students' copies go by what the server says", isFree({}, { id: "q1", text: "", options: ["x"], free: true }) && !isFree({}, { id: "q1", text: "", options: ["x"], free: false }));
+  const progs = () => ({ ann: { q: { status: "done", answers: { q1: 0, q2: [1] }, first: { q1: true, q2: true }, dealt: { q1: 0, q2: [1] }, results: {}, updatedAt: 1 } } }) as unknown as Parameters<typeof moveAnswers>[2] & Record<string, Record<string, { score?: number; results: Record<string, boolean>; first: Record<string, boolean>; dealt: Record<string, unknown> }>>;
+  const pr = progs();
+  moveAnswers([quiz()], [quiz(0, [0])], pr);
+  check("marked later: right, not right, and a score", pr.ann.q.results.q1 === true && pr.ann.q.results.q2 === false && pr.ann.q.score === 1 && pr.ann.q.dealt["#score"] === 50, pr.ann.q);
+  moveAnswers([quiz(0, [0])], [quiz(0, [])], pr);
+  check("unmarked: neither, and no score", pr.ann.q.results.q2 === undefined && pr.ann.q.dealt["#score"] === undefined && pr.ann.q.score === 1, pr.ann.q);
+  const wired = { ...quiz(0, []), bands: [{ min: 0, next: "to" }, { min: 50 }] } as L["modules"][number];
+  cleanCourseWiring([{ id: "w", title: "Week 1", lessons: [lesson([wired, card("to", "To")])] }]);
+  check("its score's paths stay while the right answer is changed", wired.bands?.[0].next === "to", wired.bands);
+
   let failed = 0;
   for (const [name, ok, extra] of rows) { if (!ok) failed++; console.log(`${ok ? "  ✓" : "  ✗"} ${name}${!ok && extra !== undefined ? ` — ${JSON.stringify(extra)}` : ""}`); }
   console.log(`\n${rows.length - failed} passed, ${failed} failed`);

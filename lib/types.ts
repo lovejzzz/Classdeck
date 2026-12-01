@@ -104,6 +104,8 @@ export interface Question {
   answerSet?: number[];
   /** Short answers: accepted answers (case and punctuation ignored). Stripped before sending to students. */
   accept?: string[];
+  /** Sent to students (who don't get the answer): whether it has no right answer, so isn't graded. Never kept. */
+  free?: boolean;
   /** A vote: no right answer (in a card with other questions; a card that's only one vote has `poll` instead). */
   poll?: boolean;
   /** Why the answer is right. Shown once the student has answered correctly, or after a quiz is submitted. */

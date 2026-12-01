@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChangedSince, EarlierFeedback } from "../FeedbackHistory";
 import { createPortal } from "react-dom";
 import { invokeTool, op } from "@/lib/client";
-import { asked, isOpen as openQ, unchecked, dueAt, fmtSec, isLate, wallProgress, gradedOf, isVote } from "@/lib/grading";
+import { asked, isOpen as openQ, unchecked, dueAt, fmtSec, isLate, wallProgress, gradedOf, isFree, isVote } from "@/lib/grading";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { visibleModules } from "@/lib/profile";
 import { awaitingFeedback, workState, isNote, faceMeta, isPoll, kindOf, reviewableCard, sharedDoc, openPage, waitsOn, writesOwn } from "@/lib/kinds";
@@ -606,13 +606,14 @@ export function Classroom({
         <section key={m.id} className="card p-5">
           <h3 className="flex items-center gap-2 text-[14px] font-medium">
             <span style={{ color: suitOfCard(m).tint }}><Icon name={faceMeta(m).icon} size={14} /></span>
-            {m.title}<span className="font-normal text-ink-3">· {gradedOf(m).length ? "correct by question" : m.signup ? "who joined" : "votes"}</span>
+            {m.title}<span className="font-normal text-ink-3">· {gradedOf(m).length ? "correct by question" : m.signup ? "who joined" : asked(m).some((q) => isFree(m, q)) ? "answers" : "votes"}</span>
           </h3>
           <div className="mt-4 space-y-2.5">
             {m.questions!.map((q, i) => {
-              if (isVote(m, q)) {
+              const free = isFree(m, q);
+              if (isVote(m, q) || free) {
               // A poll: how many chose each option (nothing is right or wrong).
-              const votes = course.students.map((s) => progress[s.id]?.[m.id]?.answers?.[q.id]).filter((a): a is number => typeof a === "number");
+              const votes = course.students.flatMap((s) => { const a = progress[s.id]?.[m.id]?.answers?.[q.id]; return Array.isArray(a) ? (a as number[]) : typeof a === "number" ? [a] : []; });
               return (
                 <div key={q.id}>
                   {m.questions!.length > 1 && <p className="mb-1.5 text-[13px]"><span className="mono mr-2">{String(i + 1).padStart(2, "0")}</span><MathText text={q.text.trim()} /></p>}
@@ -623,9 +624,9 @@ export function Classroom({
                         <span className="mono text-ink-3">{String.fromCharCode(65 + oi)}</span>
                         <span className="truncate"><MathText text={o} /></span>
                         <div className="h-1.5 overflow-hidden rounded-full bg-lane">
-                          <div className="h-full rounded-full bg-[#4b56a8]/70 transition-[width] duration-700" style={{ width: `${votes.length ? (n / votes.length) * 100 : 0}%` }} />
+                          <div className="h-full rounded-full bg-[#4b56a8]/70 transition-[width] duration-700" style={{ width: `${votes.length ? (n / (free ? Math.max(1, course.students.filter((s) => progress[s.id]?.[m.id]?.answers?.[q.id] !== undefined).length) : votes.length)) * 100 : 0}%` }} />
                         </div>
-                        <span className="mono text-right">{n} {m.signup ? (n === 1 ? "student" : "students") : n === 1 ? "vote" : "votes"}</span>
+                        <span className="mono text-right">{n} {m.signup || free ? (n === 1 ? "student" : "students") : n === 1 ? "vote" : "votes"}</span>
                       </div>
                     );
                   })}

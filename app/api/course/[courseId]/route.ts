@@ -11,7 +11,7 @@ import { mentionsIn, plainText } from "@/lib/markdown";
 import { randomCode, safeUrl } from "@/lib/uploads";
 import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
-import { hasOpen, isCorrect, isOpen, asked, gradedOf, isVote, unchecked, mixedOrder, wallProgress } from "@/lib/grading";
+import { hasOpen, isCorrect, isFree, isOpen, asked, gradedOf, isVote, unchecked, mixedOrder, wallProgress } from "@/lib/grading";
 import { lessonNumbers, marked, nextNumber, numberIn } from "@/lib/numbers";
 import { addDays, breaks, daysBetween, lessonDates, weekStarts } from "@/lib/dates";
 import { foldWeeks } from "@/lib/cardmodel";
@@ -34,7 +34,7 @@ import type { AnswerValue, Attachment, Course, ExternalUpdate, FormPart, CourseS
 
 /** A question as students receive it: no answer key, no accepted answers, no explanation. */
 // "order" questions go out alphabetised, so the correct order never reaches the browser.
-const publicQuestion = (q: Question): Question => ({ id: q.id, kind: q.kind, poll: q.poll, text: q.text, options: q.kind === "short" || q.kind === "open" ? [] : q.kind === "order" ? mixedOrder(q.options, q.id) : q.options, mixed: q.kind === "order" || undefined });
+const publicQuestion = (q: Question): Question => ({ id: q.id, kind: q.kind, poll: q.poll, free: isFree({}, q) || (!q.kind || q.kind === "choice" || q.kind === "multi" ? false : undefined), text: q.text, options: q.kind === "short" || q.kind === "open" ? [] : q.kind === "order" ? mixedOrder(q.options, q.id) : q.options, mixed: q.kind === "order" || undefined });
 
 type Ctx = { params: Promise<{ courseId: string }> };
 
@@ -1263,8 +1263,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (atEnd && !together) return fail("These are handed in all together");
       if ((atEnd || isOpen(q)) && p.answers?.[q.id] !== undefined) return fail("That’s handed in");
       if (isOpen(q) && !String(body.text ?? "").trim()) return fail("Write your answer first");
-      const vote = isVote(found.mod, q);
-      if (tried && !vote && p.first?.[q.id] !== undefined) return fail("You’ve answered this one for this try");
+      const vote = isVote(found.mod, q), free = isFree(found.mod, q), loose = vote || free;
+      if (tried && !loose && p.first?.[q.id] !== undefined) return fail("You’ve answered this one for this try");
       const given: AnswerValue =
         isOpen(q) ? String(body.text).trim().slice(0, 5000)
         : q.kind === "short" ? String(body.text ?? "").slice(0, 200)
@@ -1275,6 +1275,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // A vote is final once it's in; on a sign-up poll, it can change until the teacher locks the groups.
       const signup = found.mod.poll && found.mod.signup ? found.mod.signup : null;
       if (vote && !signup && p.answers?.[q.id] !== undefined) return fail("Your vote is already in");
+      if (free && p.answers?.[q.id] !== undefined) return fail("Your answer is already in");
+      if (free && !(Array.isArray(given) ? given.length : Number.isInteger(given) && (given as number) >= 0 && (given as number) < q.options.length)) return fail("Pick an answer first");
       if (signup) {
         if (signup.locked) return fail("The groups are set. Ask your teacher to move you.");
         const choice = Number(body.choice);
@@ -1286,7 +1288,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         for (const g of gs.groups) g.studentIds = g.studentIds.filter((x) => x !== body.studentId);
         target.studentIds.push(body.studentId);
       }
-      const right = vote ? true : isCorrect(q, given);
+      const right = loose ? true : isCorrect(q, given);
       // What this student had before this answer (taken before it's kept: a kept answer can deal cards by itself).
       const dealtBefore = treeOf(course, body.studentId).dealt;
       (p.answers ??= {})[q.id] = given;
@@ -1324,12 +1326,12 @@ async function change(request: Request, courseId: string, body: Record<string, a
         dealtNow = fresh.filter((id) => !byScore.has(id));
       }
       // (An open answer is right, or not, when the teacher says.)
-      if (!isOpen(q)) (p.results ??= {})[q.id] = right;
+      if (!isOpen(q) && !free) (p.results ??= {})[q.id] = right;
       if (p.status === "todo") p.status = "doing";
       p.updatedAt = Date.now();
       const total = set.length;
       const answered = set.filter((x) => p.answers![x.id] !== undefined).length;
-      if (!right && !vote && !isOpen(q)) {
+      if (!right && !loose && !isOpen(q)) {
         logEvent(courseId, {
           kind: "wrong", studentId: body.studentId, moduleId: body.moduleId,
           text: q.kind === "short"
@@ -1345,7 +1347,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (answered === total) { p.status = "done"; if (hasOpen(found.mod)) { p.handedAt = Date.now(); p.reopened = undefined; p.checkedAt = undefined; } }
       if (answered === total && gradedOf(found.mod).length) startAiFeedback(course, found.mod, body.studentId, p);
       const before = extra as { dealt?: unknown[]; groupDealt?: unknown[] };
-      extra = { correct: isOpen(q) ? undefined : right, explain: right && !isOpen(q) ? q.explain : undefined, dealt: [...(before.dealt ?? []), ...titles(course, dealtNow, body.studentId)], groupDealt: [...(before.groupDealt ?? []), ...titles(course, groupDealt, body.studentId)] };
+      extra = { correct: isOpen(q) || free ? undefined : right, explain: right && !free && !isOpen(q) ? q.explain : undefined, dealt: [...(before.dealt ?? []), ...titles(course, dealtNow, body.studentId)], groupDealt: [...(before.groupDealt ?? []), ...titles(course, groupDealt, body.studentId)] };
       return null;
       };
       if (body.op === "answer") {
@@ -1407,7 +1409,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         if (!cp) continue;
         // Answers go; the answers that dealt cards (cp.dealt) stay, so those cards stay too.
         // Votes stay as they were cast.
-        const voted = new Set(asked(c).filter((q) => isVote(c, q)).map((q) => q.id));
+        const voted = new Set(asked(c).filter((q) => isVote(c, q) || isFree(c, q)).map((q) => q.id));
         const keep = <T,>(o: Record<string, T> | undefined) => Object.fromEntries(Object.entries(o ?? {}).filter(([id]) => voted.has(id)));
         cp.answers = keep(cp.answers); cp.results = keep(cp.results); cp.first = keep(cp.first); cp.drafts = undefined; cp.checkedAt = undefined; cp.score = undefined; cp.status = voted.size || c === g ? "doing" : "todo"; cp.updatedAt = Date.now();
       }

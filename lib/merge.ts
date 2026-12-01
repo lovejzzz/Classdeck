@@ -1,6 +1,6 @@
 import type { AnswerValue, Lesson, Module, Progress } from "./types";
 import { groupScore, groupsAbove, parentOf, SCORE, scored } from "./branching";
-import { isCorrect } from "./grading";
+import { asked, isCorrect, isFree, isVote } from "./grading";
 
 /**
  * Two tabs (or two teachers) editing the same lesson. A lesson is saved whole, so a page showing an older copy used
@@ -88,6 +88,8 @@ type Prog = Progress;
 export function moveAnswers(before: Module[], after: Module[], progress: Record<string, Record<string, Prog>> | undefined) {
   if (!progress) return;
   const was = new Map(before.map((m) => [m.id, m]));
+  /** Cards with a question that's graded now, or isn't any more. */
+  const regraded = new Map<string, Module>();
   for (const m of after) {
     const old = was.get(m.id);
     if (!old?.questions || !m.questions) continue;
@@ -105,6 +107,18 @@ export function moveAnswers(before: Module[], after: Module[], progress: Record<
         continue;
       }
       if (!oq || (q.kind && q.kind !== "choice" && q.kind !== "multi")) continue;
+      // Its right answer marked after they'd answered, or taken away: what they picked is right or not now, or neither.
+      const was = isFree(old, oq), now = isFree(m, q);
+      if (was !== now && !isVote(old, oq) && !isVote(m, q)) for (const byCard of Object.values(progress)) {
+        const p = byCard?.[m.id] as Prog | undefined, given = p?.answers?.[q.id];
+        if (!p || given === undefined) continue;
+        const at = optionMap(oq.options ?? [], q.options ?? []);
+        const kept = (!at ? given : Array.isArray(given) ? (given as number[]).map((x) => at[x] ?? -1).filter((x) => x >= 0) : at[given as number] ?? -1) as AnswerValue;
+        if (now) delete p.results?.[q.id];
+        else { const ok = isCorrect(q, kept); (p.results ??= {})[q.id] = ok; (p.first ??= {})[q.id] = ok; }
+        p.score = asked(m).filter((x) => (m.poll || !x.poll) && p.results?.[x.id]).length;
+        regraded.set(m.id, m);
+      }
       const map = optionMap(oq.options ?? [], q.options ?? []);
       if (!map) continue;
       const move = (v: unknown): unknown =>
@@ -120,6 +134,20 @@ export function moveAnswers(before: Module[], after: Module[], progress: Record<
           if (v === -1 || (Array.isArray(v) && Array.isArray(box[q.id]) && (box[q.id] as unknown[]).length > 0 && v.length === 0)) delete box[q.id];
           else box[q.id] = v;
         }
+      }
+    }
+  }
+  // Their scores again, and their groups': what's finished has one now, or none.
+  if (regraded.size) {
+    const parents = parentOf(after);
+    for (const byCard of Object.values(progress)) for (const m of regraded.values()) {
+      if (!byCard?.[m.id]) continue;
+      for (const gid of [m.id, ...groupsAbove(m.id, parents)]) {
+        const g = after.find((x) => x.id === gid), gp = byCard[gid];
+        if (!g || !gp) continue;
+        const sc = scored(g) ? groupScore(g, after, byCard as Record<string, Progress>) : undefined;
+        if (sc?.done && sc.pct !== undefined) { (gp.dealt ??= {})[SCORE] = sc.pct; if (g !== m) gp.score = sc.right; }
+        else if (gp.dealt) delete gp.dealt[SCORE];
       }
     }
   }

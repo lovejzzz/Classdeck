@@ -19,7 +19,7 @@ import { ANSWER_FORMS, FAMILIES, addToGroup, kindMeta, asKind, faceMeta, familyO
 import type { Attachment, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
 import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
 import { RichText } from "@/components/RichText";
-import { asked } from "@/lib/grading";
+import { asked, gradedOf, hasKey } from "@/lib/grading";
 import { WordMenu } from "./WordMenu";
 import { openAnswers } from "@/lib/kinds";
 import { GroupingPicker, SignupGroups } from "./Groupings";
@@ -1260,7 +1260,7 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
                       <label key={oi} className="flex items-center gap-2">
                         {vote ? <span className="mono w-4 text-center text-ink-3">{String.fromCharCode(65 + oi)}</span> : ordered ? <span className="mono w-4 text-center">{oi + 1}</span>
                           : multi ? <input type="checkbox" checked={!!correct} onChange={() => set(q.id, { answerSet: correct ? (q.answerSet ?? []).filter((x) => x !== oi) : [...(q.answerSet ?? []), oi] })} aria-label={`Option ${oi + 1} is correct`} className="accent-[#247b46]" />
-                          : <input type="radio" name={`ans-${q.id}`} checked={q.answer === oi} onChange={() => set(q.id, { answer: oi })} aria-label={`Option ${oi + 1} is correct`} className="accent-[#247b46]" />}
+                          : <input type="radio" name={`ans-${q.id}`} checked={q.answer === oi} onChange={() => set(q.id, { answer: oi })} onClick={() => { if (q.answer === oi) set(q.id, { answer: undefined }); }} title={q.answer === oi ? "Press again: no right answer" : undefined} aria-label={`Option ${oi + 1} is correct`} className="accent-[#247b46]" />}
                         <input value={opt} onChange={(e) => set(q.id, { options: q.options.map((o, k) => (k === oi ? e.target.value : o)) })} placeholder={ordered ? `Step ${oi + 1}` : `Option ${oi + 1}`} aria-label={`Option ${oi + 1}`} className={`field h-8 py-0 ${correct ? "border-ok/50" : ""}`} />
                         {/* The right answer says so in words, not only with a filled circle. */}
                         {correct && <span className="chip h-6 flex-none gap-1 bg-ok/10 px-2 text-[11px] font-medium text-ok"><Icon name="check" size={11} />Right</span>}
@@ -1279,7 +1279,9 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
                 </div>
               </>
             )}
-            {!vote && !open && <div className="mt-2 pl-7">
+            {/* None marked is fine: it's a question without one. */}
+            {!vote && !open && !ordered && !short && !hasKey(q) && q.options.some((o) => o.trim()) && <p data-not-graded className="mt-2 pl-7 text-[12px] text-ink-3">No right answer marked, so this isn’t graded.</p>}
+            {!vote && !open && (ordered || short || hasKey(q) || !!q.explain) && <div className="mt-2 pl-7">
               <input value={q.explain ?? ""} onChange={(e) => set(q.id, { explain: e.target.value || undefined })}
                 placeholder="Why this is the answer (shown after answering, optional)" aria-label={`Explanation for question ${qi + 1}`} className="field h-8 py-0 text-[12.5px]" />
             </div>}
@@ -1287,7 +1289,7 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
         );
       })}
       {/* All the difference between practice and a quiz. */}
-      {!m.signup && !m.poll && (asked({ questions }).length > 1 || m.showAt === "end") && (
+      {!m.signup && !m.poll && ((asked({ questions }).length > 1 && gradedOf({ questions }).length > 0) || m.showAt === "end") && (
         <p className="px-1 text-[13px] leading-loose text-ink-2" data-show-at>Students see what’s right <WordMenu label="When students see what’s right" value={m.showAt ?? "each"} options={[["each", "after each question"], ["end", "when they hand in"]]} onPick={(v) => onChange({ showAt: v === "end" ? "end" : undefined })} />.</p>
       )}
       {!m.signup && questions.length < 30 && <button onClick={add} className="btn btn-ghost press"><Icon name="plus" size={13} /> Question</button>}

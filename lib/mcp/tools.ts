@@ -85,7 +85,7 @@ const QUESTION_SCHEMA = {
     text: { type: "string" },
     type: { type: "string", enum: ["choice", "multi", "vote", "open"], description: "choice (default): pick one. open: students write the answer and the teacher says whether it's right (no options, no answer). vote: no right answer (among a quiz card's other questions; for a card that's only a vote, make a poll). multi: pick all that apply (each option picked deals its card). For something students make (an essay, a drawing, a recording, a file), make a page card." },
     options: { type: "array", items: { type: "string" }, description: "2–8 choices" },
-    answer: { description: "Quiz: index of the right option (0-based), or a list of indexes for pick-all-that-apply", anyOf: [{ type: "integer" }, { type: "array", items: { type: "integer" } }] },
+    answer: { description: "Quiz: index of the right option (0-based), or a list of indexes for pick-all-that-apply. null: no right answer, not graded", anyOf: [{ type: "integer" }, { type: "array", items: { type: "integer" } }, { type: "null" }] },
     explain: { type: "string", description: "Quiz: why the answer is right (shown after answering)" },
     multi: { type: "boolean", description: "Same as type: multi" },
     deals: { type: "array", items: { type: ["string", "null"] }, description: "A card tree: one entry per option, the card that answer deals (a card's ref from this same call, or an existing card id), or null. It can also be the id of a later lesson or week: then only those students get all of it (give two weeks the same name, \"Week 2\", for two versions of that week). Dealt cards reach only students who pick that option." },
@@ -169,7 +169,7 @@ function questionsOf(x: CardIn, kind: string, where: string): Question[] {
     if (kind === "quiz" && !out.poll) {
       if (Array.isArray(q.answer)) { out.kind = "multi"; out.answerSet = q.answer.filter((n) => Number.isInteger(n) && n >= 0 && n < options.length); }
       else if (Number.isInteger(q.answer) && (q.answer as number) >= 0 && (q.answer as number) < options.length) out.answer = q.answer as number;
-      else throw new ToolError(`${here}: a quiz question needs its right answer (the option's index, from 0)`);
+      else if ((q.answer as unknown) !== null) throw new ToolError(`${here}: a quiz question needs its right answer (the option's index, from 0), or null when it has none and isn't graded`);
     }
     if (kind === "quiz" && !out.poll && q.explain) out.explain = String(q.explain).slice(0, 1000);
     return out;
