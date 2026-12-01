@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChangedSince, EarlierFeedback } from "../FeedbackHistory";
 import { createPortal } from "react-dom";
 import { invokeTool, op } from "@/lib/client";
-import { asked, dueAt, fmtSec, isLate, wallProgress, gradedOf, isVote } from "@/lib/grading";
+import { asked, isOpen as openQ, unchecked, dueAt, fmtSec, isLate, wallProgress, gradedOf, isVote } from "@/lib/grading";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { visibleModules } from "@/lib/profile";
 import { awaitingFeedback, workState, isNote, faceMeta, isPoll, kindOf, reviewableCard, sharedDoc, openPage, waitsOn, writesOwn } from "@/lib/kinds";
@@ -641,7 +641,7 @@ export function Classroom({
                   <div className="h-1.5 overflow-hidden rounded-full bg-lane">
                     <div className={`h-full rounded-full transition-[width] duration-700 ${rate < 0.6 ? "bg-bad/70" : "bg-ok"}`} style={{ width: `${rate * 100}%` }} />
                   </div>
-                  <span className="mono text-right">{all.length ? `${Math.round(rate * 100)}% · ${all.length}` : "No answers yet"}</span>
+                  <span className="mono text-right">{(() => { const wait = openQ(q) ? course.students.filter((s) => unchecked(m, progress[s.id]?.[m.id]).some((x) => x.id === q.id)).length : 0; return all.length ? `${Math.round(rate * 100)}% · ${all.length}${wait ? ` (+${wait} to check)` : ""}` : wait ? `${wait} to check` : "No answers yet"; })()}</span>
                 </div>
               );
             })}

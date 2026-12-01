@@ -519,9 +519,11 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   }
   async function reshape(to: Shape, from: Shape): Promise<boolean> {
     await flushAll();
+    const days = (x: Shape) => new Map(x.weeks.flatMap((w) => [[w.id, w.date] as const, ...w.lessons.map((l) => [l.id, l.date] as const)])), was = days(from);
+    const dates = Object.fromEntries([...days(to)].filter(([id, d]) => was.has(id) && was.get(id) !== d).map(([id, d]) => [id, d ?? null]));
     const ids = (x: Shape) => x.weeks.flatMap((w) => [w.id, ...w.lessons.map((l) => l.id)]), has = new Set(ids(to)), had = new Set(ids(from));
     const add = ids(to).filter((id) => !had.has(id)), gone = ids(from).filter((id) => !has.has(id));
-    const r = await op<{ ok?: boolean; error?: string }>(course.id, { op: "structure", weeks: to.weeks, current: to.current, add, gone });
+    const r = await op<{ ok?: boolean; error?: string }>(course.id, { op: "structure", weeks: to.weeks, current: to.current, add, gone, dates });
     if (r.ok === false) { toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" }); return false; }
     for (const id of [...add, ...gone]) { delete latest.current[id]; delete bases.current[id]; }
     await onRefresh();

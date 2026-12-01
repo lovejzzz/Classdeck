@@ -599,7 +599,7 @@ export function CardEditor({
               {[...ANSWER_FORMS, ...(kind === "discussion" ? [kindMeta("discussion")] : [])].map((k) => (
                 <button key={k.id} role="radio" aria-checked={kind === k.id} onClick={() => toKind(k.id)}
                   className={`press flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-[12.5px] transition-colors ${kind === k.id ? "border-[#a0561f] bg-[#a0561f]/[0.06] font-medium text-ink shadow-[inset_0_0_0_1.5px_#a0561f]" : "border-line bg-white text-ink-2 hover:border-line-strong"}`}>
-                  <Icon name={k.icon} size={16} />{k.name}{k.id !== "discussion" && <span className="text-[11.5px] font-normal text-ink-3">{k.id === "choice" ? "They pick" : "They make"}</span>}
+                  <Icon name={k.icon} size={16} />{k.name}{k.id !== "discussion" && <span className="text-[11.5px] font-normal text-ink-3">{k.id === "choice" ? "They answer" : "They make"}</span>}
                 </button>
               ))}
             </div>
@@ -1276,7 +1276,7 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
         );
       })}
       {/* All the difference between practice and a quiz. */}
-      {!m.signup && !m.poll && asked({ questions }).length > 1 && (
+      {!m.signup && !m.poll && (asked({ questions }).length > 1 || m.showAt === "end") && (
         <p className="px-1 text-[13px] leading-loose text-ink-2" data-show-at>Students see what’s right <WordMenu label="When students see what’s right" value={m.showAt ?? "each"} options={[["each", "after each question"], ["end", "when they hand in"]]} onPick={(v) => onChange({ showAt: v === "end" ? "end" : undefined })} />.</p>
       )}
       {!m.signup && questions.length < 30 && <button onClick={add} className="btn btn-ghost press"><Icon name="plus" size={13} /> Question</button>}

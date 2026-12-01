@@ -1,5 +1,7 @@
 "use client";
 
+import { MathText } from "@/components/MathText";
+import { asked, isOpen } from "@/lib/grading";
 import Link from "next/link";
 import { WorkText } from "@/components/CodeBlock";
 import { countedOf, parentOf } from "@/lib/branching";
@@ -65,6 +67,7 @@ export default function BoardPage() {
   const hasWork = (m: Module) => {
     const p = mine[m.id];
     return !!p && (!!p.output?.trim() || !!p.work?.length || !!p.review || (!!p.ratings && Object.keys(p.ratings).length > 0)
+      || asked(m).some((q) => isOpen(q) && p.answers?.[q.id] !== undefined)
       || (sharedDoc(m) && p.status === "done") || state.posts.some((x) => x.moduleId === m.id && x.studentId === studentId));
   };
   const done = all.filter((x) => !x.m.optional && mine[x.m.id]?.status === "done").length;
@@ -228,6 +231,14 @@ export default function BoardPage() {
                             {course.skills?.map((s) => p.ratings![s.id] && <span key={s.id} className="chip">{s.name} · {p.ratings![s.id]}</span>)}
                           </div>
                         )}
+                        {/* What they wrote in their own words on a Choices card. */}
+                        {asked(m).filter((q) => isOpen(q) && p?.answers?.[q.id] !== undefined).map((q) => (
+                          <div key={q.id} className="mt-2 text-[13.5px] leading-relaxed">
+                            <span className="block text-[12.5px] text-ink-3"><MathText text={q.text.trim() || m.title} /></span>
+                            <span className="whitespace-pre-wrap break-words text-[#353532]">{String(p!.answers![q.id])}</span>
+                            {p!.results?.[q.id] !== undefined && <span className={p!.results[q.id] ? "text-ok" : "text-bad"}> <Icon name={p!.results[q.id] ? "check" : "x"} size={12} className="inline align-[-1px]" /></span>}
+                          </div>
+                        ))}
                         {p?.output && (
                           // Not a link itself: what they wrote may hold links of its own, which still open.
                           <div onClick={(e) => { if (!(e.target as HTMLElement).closest("a,[data-code]")) router.push(cardLink(m.id)); }} className="-mx-1 mt-1 cursor-pointer rounded-lg px-1 py-1 hover:bg-lane">

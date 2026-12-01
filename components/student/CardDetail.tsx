@@ -846,7 +846,7 @@ function Questions(p: DetailProps) {
             {showResult && !right && tried && !vote && !keyIn && (
               <p className="rise mt-1.5 text-[12.5px] text-bad">Not quite. <span className="text-ink-3">The right answers show after your last try.</span>{opened[q.id] ? <> Your answer opened <CardLinks cards={opened[q.id]} />.</> : null}</p>
             )}
-            {showResult && !right && !tried && !vote && (!q.kind || q.kind === "choice" || q.kind === "short") && (
+            {showResult && !right && !tried && !vote && !locked && (!q.kind || q.kind === "choice" || q.kind === "short") && (
               opened[q.id] ? (
                 <p className="rise mt-1.5 text-[12.5px] text-ink-2">
                   <span className="text-bad">Not quite.</span> Your answer opened <CardLinks cards={opened[q.id]} /> to help. You can also have another go here.
@@ -897,7 +897,7 @@ function Questions(p: DetailProps) {
           <span className="flex items-center gap-2">
             {(progress?.score ?? 0) >= graded ? <StatusIcon status="done" size={15} /> : <Icon name="quiz" size={15} className="text-ink-3" />}
             {unchecked(m, progress).length > 0 ? <span>{progress?.score ?? 0} of {graded} right so far<span className="text-ink-3"> · {unchecked(m, progress).length} for your teacher to check</span></span> : <>Score {own?.score !== undefined ? <span className="font-mono">{own.score}%</span> : <span className="font-mono">{progress?.score ?? 0} / {graded}</span>}</>}
-            {own && own.attempts > 1 && <span className="text-[12.5px] text-ink-3">· try {own.attempt} of {own.attempts}{own.counted !== undefined && own.attempt > 1 ? `, ${own.average ? "average" : "best"} ${own.counted}%` : ""}</span>}
+            {own && own.attempts > 1 && <span className="whitespace-nowrap text-[12.5px] text-ink-3">· try {own.attempt} of {own.attempts}{own.counted !== undefined && own.attempt > 1 ? `, ${own.average ? "average" : "best"} ${own.counted}%` : ""}</span>}
           </span>
           {scoreOpened.length > 0 && (
             <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-ink-2"><Icon name="split" size={12} className="mt-[3px] flex-none text-[#4b56a8]" /><span>Your score opened <CardLinks cards={scoreOpened} /> on your board.</span></p>

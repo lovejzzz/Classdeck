@@ -347,7 +347,14 @@ const DueMark = ({ small }: { small?: boolean }) => <svg width={small ? 8 : 10} 
 
 /** A row's day: typed ("dec 10", "thu", "12/10"), taken away (emptied), or shown. Enter goes on to the next row. */
 function DateBox({ row, near, readOnly, onSet, onFocus, onMove }: { row: Row; near: string; readOnly: boolean; onSet: (day: string | null) => void; onFocus: () => void; onMove: (dir: 1 | -1) => void }) {
+  // What's typed. Until something is, the day as it now stands (it may change while this has the cursor).
   const [text, setText] = useState<string | null>(null);
+  const [at, setAt] = useState(false);
+  // Left by Enter or Escape, which have already dealt with what was typed.
+  const dealt = useRef(false);
+  // All of it picked until something is typed, also when the day changes under the cursor.
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (at && text === null) box.current?.select(); }, [at, text, row.date]);
   const [bad, setBad] = useState(0);
   const say = !row.date ? "" : row.kind === "week" && row.end ? dayRange(row.date, row.end) : shortDate(row.date);
   const commit = (): boolean => {
@@ -363,15 +370,15 @@ function DateBox({ row, near, readOnly, onSet, onFocus, onMove }: { row: Row; ne
   };
   if (readOnly) return <span className="flex-none text-[12.5px] font-normal text-ink-2">{say || "—"}</span>;
   return (
-    <input key={bad} aria-label={`Day of ${row.title}`} value={text ?? say} placeholder={row.kind === "due" ? "Due date" : "Set date"} size={1} autoComplete="off" spellCheck={false}
+    <input ref={box} key={bad} aria-label={`Day of ${row.title}`} value={text ?? (at ? (row.date ? shortDate(row.date) : "") : say)} placeholder={row.kind === "due" ? "Due date" : "Set date"} size={1} autoComplete="off" spellCheck={false}
       inputMode={typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches ? "none" : undefined}
-      onClick={(e) => e.stopPropagation()}
-      onFocus={(e) => { onFocus(); setText(row.date ? shortDate(row.date) : ""); const el = e.currentTarget; requestAnimationFrame(() => el.select()); }}
+      onClick={(e) => { e.stopPropagation(); if (text === null) { const el = e.currentTarget; requestAnimationFrame(() => el.select()); } }}
+      onFocus={(e) => { onFocus(); setAt(true); const el = e.currentTarget; requestAnimationFrame(() => el.select()); }}
       onChange={(e) => setText(e.target.value)}
-      onBlur={() => { if (text !== null && text !== (row.date ? shortDate(row.date) : "")) commit(); else setText(null); }}
+      onBlur={() => { setAt(false); if (!dealt.current && text !== null) commit(); dealt.current = false; }}
       onKeyDown={(e) => {
-        if (e.key === "Enter") { e.preventDefault(); const el = e.currentTarget, same = text === (row.date ? shortDate(row.date) : ""); if (same || commit()) { if (same) setText(null); el.blur(); onMove(e.shiftKey ? -1 : 1); } }
-        else if (e.key === "Escape") { e.stopPropagation(); setText(null); const el = e.currentTarget; requestAnimationFrame(() => el.blur()); }
+        if (e.key === "Enter") { e.preventDefault(); const el = e.currentTarget; if (text === null || commit()) { dealt.current = true; el.blur(); onMove(e.shiftKey ? -1 : 1); } }
+        else if (e.key === "Escape") { e.stopPropagation(); setText(null); dealt.current = true; e.currentTarget.blur(); }
         else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); onMove(e.key === "ArrowDown" ? 1 : -1); }
       }}
       className={`h-7 w-[8.4rem] flex-none rounded-lg border bg-white px-2 text-right text-[12.5px] font-normal outline-none transition-colors placeholder:text-ink-3/60 hover:border-line-strong focus:border-[#4b56a8] focus:ring-2 focus:ring-[#4b56a8]/15 ${bad ? "shake" : ""} ${row.date && row.own ? "border-line text-ink" : row.date ? "border-dashed border-line text-ink-3" : "border-dashed border-line text-ink-3"}`} />

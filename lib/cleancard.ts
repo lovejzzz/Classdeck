@@ -68,7 +68,7 @@ export function cleanCard(raw: Module): Module {
   m.peerPrompts = (m.peers === "comment" && m.peerPrompts === true) || undefined;
   if (m.writers !== "group" && m.writers !== "class") m.writers = undefined;
   if (m.start !== undefined) m.start = typeof m.start === "string" ? m.start.slice(0, 12000) : undefined;
-  m.showAt = m.showAt === "end" && m.type === "practice" ? "end" : undefined;
+  m.showAt = m.showAt === "end" && m.type === "practice" && !m.poll ? "end" : undefined;
   // An open question has no options, right answer or paths.
   m.questions = m.questions?.map((q) => (q.kind === "open" ? { id: q.id, kind: "open" as const, text: String(q.text ?? ""), options: [] } : q));
   m.optional = m.optional === true || undefined;

@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.91",
+    date: "2026-12-01",
+    changes: ["Fixed in Schedule: pressing Enter gave the next row a day of its own; a day typed was saved twice. Adding, copying, moving or deleting a lesson or a week leaves the other days as they were, and Undo brings them back.", "Fixed: changing a question to Open, or back, after students had answered kept their old answers; now that question is theirs to answer again.", "Fixed: after handing in all at once, students were told to try again when they couldn’t. My board lists their written answers, with ✓ or ✗; the map’s numbers say how many are left to check.", "A note that someone is waiting to join shows on Schedule too."],
+  },
+  {
     version: "0.3.90",
     date: "2026-12-01",
     changes: ["Collect is in a card’s ⋯ too, the same as its star. Fixed: pressing a filled star (or Collected) takes the card out of Saved cards; before, it couldn’t be undone.", "A Choices card with an open question has Who gives feedback on Access: which teachers, and AI.", "A lesson’s or a week’s cards on Hold are dealt from its ⋯ (Deal all 3 hold cards), first in the list, instead of a button beside its name.", "Open questions no longer have the box for what a good answer says."],

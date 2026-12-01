@@ -13,7 +13,7 @@ import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
 import { hasOpen, isCorrect, isOpen, asked, gradedOf, isVote, unchecked, mixedOrder, wallProgress } from "@/lib/grading";
 import { lessonNumbers, marked, nextNumber, numberIn } from "@/lib/numbers";
-import { lessonDates, weekStarts } from "@/lib/dates";
+import { addDays, daysBetween, lessonDates, weekStarts } from "@/lib/dates";
 import { foldWeeks } from "@/lib/cardmodel";
 import { familyOf, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
 import { quizWeeks, quizzesToGroups } from "@/lib/quizgroups";
@@ -492,6 +492,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
     if (left.length) d.held[courseId] = left; else delete d.held[courseId];
   };
   const heldIn = (lessons: Lesson[]) => (d.held[courseId] ?? []).map((h) => ({ ...h, cards: Object.fromEntries(Object.entries(h.cards).filter(([, c]) => lessons.some((l) => l.id === c.lesson))) }));
+  const startsWere = weekStarts(course), datesWere = lessonDates(course);
   const portsWere = STUDENT_OPS.has(body.op) ? new Map() : portsInto(course.weeks);
   const prog = (d.progress[courseId] ??= {});
   const mine = (sid: string, mid: string): Progress => {
@@ -1013,6 +1014,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const kept = weeks.filter((w) => w.lessons.length);
       if (!kept.length) return fail("A course needs at least one lesson");
       course.weeks = kept;
+      // Days that step changed go back too.
+      for (const [id, v] of Object.entries((body.dates ?? {}) as Record<string, unknown>)) {
+        const x = course.weeks.flatMap((w) => [w, ...w.lessons] as (Week | Lesson)[]).find((u) => u.id === id);
+        if (x) { if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) x.date = v; else delete x.date; }
+      }
       dropHeld(gone);
       const there = course.weeks.flatMap((w) => w.lessons);
       const cur = [String(body.current ?? ""), course.currentLessonId].find((id) => there.some((l) => l.id === id));
@@ -1843,7 +1849,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const copy = cloneWeek(src, num ? (num.replace(/\d+$/, String(tops + 1)) + was.trim().slice(num.length)).slice(0, 80) : undefined);
       // A copy of a week only some students get isn't for everyone.
       if (portsWere.has(course.weeks[i].id) || course.weeks[i].off) copy.off = true;
-      copy.lessons.forEach((l, k) => { delete l.n; if (portsWere.has(course.weeks[i].lessons[k].id) || course.weeks[i].lessons[k].off) l.off = true; });
+      copy.lessons.forEach((l, k) => { delete l.n; delete l.date; if (portsWere.has(course.weeks[i].lessons[k].id) || course.weeks[i].lessons[k].off) l.off = true; });
       course.weeks.splice(i + 1, 0, copy);
       if (body.hold === true) toHold = copy.lessons;
       copyOf = { id: copy.id, from: unitsIn(course.weeks).get(String(body.weekId))!.title };
@@ -1870,6 +1876,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
       from.lessons = from.lessons.filter((x) => x !== l);
       const at = body.beforeLessonId ? to.lessons.findIndex((x) => x.id === body.beforeLessonId) : to.lessons.length;
       to.lessons.splice(at < 0 ? to.lessons.length : at, 0, l);
+      // It takes its place's day: in its own week or another, the days stay in order.
+      const a = startsWere.get(from.id)?.date, b = startsWere.get(to.id)?.date, was = datesWere.get(l.id)?.date;
+      const days = new Map(to.lessons.flatMap((x) => { const d = x !== l ? datesWere.get(x.id)?.date : was && (from === to ? was : a && b ? addDays(b, daysBetween(a, was)) : undefined); return d ? [[x.id, d] as const] : []; }));
+      const sorted = [...days.values()].sort();
+      [...days.keys()].forEach((id, i) => datesWere.set(id, { date: sorted[i], own: true }));
       break;
     }
     case "duplicateLesson": {
@@ -1878,6 +1889,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         if (i < 0) continue;
         const copy = cloneLesson(body.hold === true ? overlay([w.lessons[i]], heldIn([w.lessons[i]]))[0] : w.lessons[i]);
         delete copy.n;
+        delete copy.date;
         if (portsWere.has(w.lessons[i].id) || w.lessons[i].off) copy.off = true;
         w.lessons.splice(i + 1, 0, copy);
         if (body.hold === true) toHold = [copy];
@@ -1960,6 +1972,16 @@ async function change(request: Request, courseId: string, body: Record<string, a
     groupsChanged(course, groupsWere);
     // After anything that adds or moves lessons, placeholder names follow position: Lesson 1, 2, 3 across the course.
     if (STRUCTURAL.has(body.op)) {
+      // A week put in or taken out doesn't move the days of the weeks after it: the first that would have moved keeps its own.
+      if (["addWeek", "duplicateWeek", "insertWeek", "deleteWeek", "deleteLesson", "moveLesson"].includes(body.op)) for (const w of course.weeks) {
+        const was = startsWere.get(w.id)?.date;
+        if (was && !w.date && weekStarts(course).get(w.id)?.date !== was) w.date = was;
+      }
+      // Nor the days of the other lessons (a lesson's place in its week is what its day follows).
+      if (["duplicateWeek", "duplicateLesson", "insertWeek", "deleteWeek", "deleteLesson", "moveLesson"].includes(body.op)) for (const w of course.weeks) for (const l of w.lessons) {
+        const was = datesWere.get(l.id)?.date;
+        if (was && lessonDates(course).get(l.id)?.date !== was) l.date = was;
+      }
       renumberLessons(course);
       // Card trees span lessons: after lessons are added or copied, check every wire still points forward.
       cleanCourseWiring(course.weeks);

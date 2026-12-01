@@ -93,6 +93,17 @@ export function moveAnswers(before: Module[], after: Module[], progress: Record<
     if (!old?.questions || !m.questions) continue;
     for (const q of m.questions) {
       const oq = old.questions.find((x) => x.id === q.id);
+      // Made an open answer, or not one any more: what was picked (or written) doesn't answer it now, so it's asked again.
+      if (oq && (oq.kind === "open") !== (q.kind === "open")) {
+        for (const byCard of Object.values(progress)) {
+          const p = byCard?.[m.id] as (Prog & { status?: string; drafts?: Record<string, unknown>; checkedAt?: number }) | undefined;
+          if (!p) continue;
+          const had = (p.answers as Record<string, unknown> | undefined)?.[q.id] !== undefined;
+          for (const k of ["answers", "results", "first", "dealt", "drafts"] as const) delete (p as unknown as Record<string, Record<string, unknown> | undefined>)[k]?.[q.id];
+          if (had && p.status === "done") { p.status = "doing"; delete p.checkedAt; }
+        }
+        continue;
+      }
       if (!oq || (q.kind && q.kind !== "choice" && q.kind !== "multi")) continue;
       const map = optionMap(oq.options ?? [], q.options ?? []);
       if (!map) continue;

@@ -295,7 +295,7 @@ export default function TeachPage() {
           {viewer && (
             <p className="mb-5 rounded-xl bg-lane px-4 py-2.5 text-[13px] text-ink-2">You can view this course. Only its owner and editors can change it.</p>
           )}
-          {course.students.length === 0 && courseId !== "demo" && tab !== "settings" && tab !== "schedule" && !viewer && (!hideStart || !!course.waiting?.length) && (
+          {course.students.length === 0 && courseId !== "demo" && tab !== "settings" && (tab !== "schedule" || !!course.waiting?.length) && !viewer && (!hideStart || !!course.waiting?.length) && (
             <section aria-label="Getting started" className="card relative mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 p-5 pr-12">
               {!course.waiting?.length && (
                 // Closed for this course on this device; anyone waiting to be let in still shows.
