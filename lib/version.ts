@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.81",
+    date: "2026-11-30",
+    changes: ["The map has a new look. Weeks and lessons are named on signposts, pointed at both ends: the left point is what opens it, the right one what finishing it opens. Points that lead somewhere are coloured; the others show when you point at the name (on a phone they’re always faintly there). “After Week 2” is gone: use the week’s right point.", "An answer’s or a score’s node is a diamond on the card’s edge, and the edge makes room for it. Cards on the map no longer have a line inside their edge.", "More room around names: between a week and its lessons, a lesson’s name and its cards, and between weeks. Lines into lessons and weeks come down the left side, each in its own lane, and no longer cross names or dates."],
+  },
+  {
     version: "0.3.80",
     date: "2026-11-30",
     changes: ["Hold a course on your courses page and the cards come loose: drag them into the order you want, and press Done, Esc or anywhere else to finish. Your order is yours alone; a new course comes first. With the keyboard: Alt and an arrow.", "While they’re loose, × deletes a course you own. It says everything that goes with it and asks you to type the course’s name.", "Deleting a course now also deletes the videos, recordings and files its students and co-teachers uploaded to it (before, only the owner’s went). A file also used in another course, template or saved card is kept.", "On a phone two courses fit side by side."],

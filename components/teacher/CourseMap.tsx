@@ -5,7 +5,8 @@ import { createPortal, flushSync } from "react-dom";
 import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups, scored, deals, DONE, leadsTo, type Unit } from "@/lib/branching";
 import { MAP_ADD, bandTone, cardColor, pathColor, suitOfCard } from "@/lib/ui";
 import { FAMILIES, faceMeta, kindOf, newCard as makeCard, unfinished, blankContent, type CardKind } from "@/lib/kinds";
-import { CardFrame, CardIcon, IconSheet } from "../cards/CardFrame";
+import { CardPaper, Diamond, NOTCH, SignPoint, SignPost, signH } from "./MapShapes";
+import { CardIcon, IconSheet } from "../cards/CardFrame";
 import { MathText, plainMath } from "../MathText";
 import { plainText } from "@/lib/markdown";
 import { isAsked, filledOptions, isVote } from "@/lib/grading";
@@ -43,9 +44,12 @@ const PAD = 28; // under the rows: room for the corner mark
 const FAN = 70; // room above a card group for its cards, fanned out of its sleeve
 const HGAP = 64; // gap between cards side by side (room for the wires leaving their right edge)
 const VGAP = 84; // gap between a card and the cards it deals below it
-const REGION_GAP = 56; // gap between lessons
-const TOP = 64; // room for each lesson's header
-const WEEK_H = 58; // a week's name, above its first lesson
+const REGION_GAP = 44; // gap between lessons
+const WEEK_GAP = 36; // and that much more between weeks
+const TOP = 78; // room for each lesson's header: its signpost, with air above and below
+const WEEK_H = 66; // a week's signpost, above its first lesson
+const SIGN_Y = 16; // a lesson's signpost, below the top of its band
+const SIGN_X = -30; // where signposts begin (their left point crosses the band's edge)
 // The two kinds of card you put down: Content, or a Question (it starts with choices; its form is set in the editor).
 const familyName = (k: CardKind) => FAMILIES.find((f) => f.start === k)!.name;
 const INK = "#4b56a8";
@@ -76,7 +80,7 @@ const mediaStrip = (m: Module) => m.type !== "group" && !!m.attachments?.length 
 const letter = (i: number) => String.fromCharCode(65 + i);
 
 /** The rows on a card at a zoom level: its head, (zoomed in) a preview, then each question's answers and the score bands. */
-function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = [], cards: Module[] = members, open = false): { h: number; ports: Map<string, number>; clip?: number; more?: boolean; pin?: boolean; trim?: number } {
+function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = [], cards: Module[] = members, open = false): { h: number; ports: Map<string, number>; clip?: number; more?: boolean; pin?: boolean; trim?: number; notches?: number[] } {
   const ports = new Map<string, number>();
   if (level === "far") return { h: Math.max(CARD_H, m.type === "group" ? TOP_ART + FAR_H + members.length * 26 + PAD : 0), ports };
   const head = artH(m, level) + HEAD;
@@ -108,17 +112,18 @@ function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = 
     const memEnd = y;
     if (isQuiz(m, cards)) scoreRows(m, (i) => `${SCORE}:${i}`);
     const limit = CARD_H - FAN;
-    if (y + PAD <= limit) return { h: limit, ports };
+    if (y + PAD <= limit) return { h: limit, ports, notches: [...ports.values()] };
     const scoreH = y - memEnd;
     if (open) {
-      return { h: y + PAD, ports, more: true };
+      return { h: y + PAD, ports, more: true, notches: [...ports.values()] };
     }
     // What room is left goes to the card rows (the last one fades out where it's cut; beside a long score that may be
     // little or none: the fan above still shows the cards).
     const clip = Math.max(0, limit - PAD - scoreH - head);
     const cut = head + clip;
+    const notches = [...ports.values()].flatMap((v) => (v >= memEnd ? v - (memEnd - cut) : v + NOTCH <= cut ? v : []));
     for (const [k, v] of ports) ports.set(k, v >= memEnd ? v - (memEnd - cut) : Math.min(v, cut - 6));
-    return { h: cut + scoreH + PAD, ports, clip, more: true };
+    return { h: cut + scoreH + PAD, ports, clip, more: true, notches };
   }
   // Where a row ends: a card is cut between rows, not through one.
   const ends: number[] = [];
@@ -131,17 +136,18 @@ function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = 
   if (isQuiz(m)) scoreRows(m, (i) => `${SCORE}:${i}`);
   // Only a Multiple choice or Poll card without its question yet gets a line inviting one; other kinds don't branch.
   if (wantsQuestion(m)) y += 34;
-  if (y + PAD <= CARD_H) return { h: CARD_H, ports };
-  if (open) return { h: y + PAD, ports, more: true };
+  if (y + PAD <= CARD_H) return { h: CARD_H, ports, notches: [...ports.values()] };
+  if (open) return { h: y + PAD, ports, more: true, notches: [...ports.values()] };
   // Every card is a card's height: what doesn't fit is cut (the tab on its bottom edge shows it all), the score kept at
   // the bottom while there's room for it and a row above. Wires from rows cut off leave from where the cut is.
   const scoreH = y - qEnd, pin = scoreH > 0 && CARD_H - PAD - head - scoreH >= SEC + ROW;
   const clip = CARD_H - PAD - head - (pin ? scoreH : 0), bottom = head + clip, cut = Math.max(0, ...ends.filter((e) => e <= bottom)) || bottom;
+  const notches = [...ports.values()].flatMap((v) => (pin && v >= qEnd ? v - (qEnd - bottom) : v < cut ? v : []));
   for (const [k, v] of ports) ports.set(k, pin && v >= qEnd ? v - (qEnd - bottom) : Math.min(v, cut - 6));
-  return { h: CARD_H, ports, clip, more: true, pin, trim: bottom - cut };
+  return { h: CARD_H, ports, clip, more: true, pin, trim: bottom - cut, notches };
 }
 
-interface Node { m: Module; lessonId: string; li: number; x: number; y: number; h: number; ports: Map<string, number>; parent?: string; members?: Module[]; clip?: number; more?: boolean; pin?: boolean; trim?: number }
+interface Node { m: Module; lessonId: string; li: number; x: number; y: number; h: number; ports: Map<string, number>; parent?: string; members?: Module[]; clip?: number; more?: boolean; pin?: boolean; trim?: number; notches?: number[] }
 interface Region { lesson: Lesson; li: number; x: number; y: number; w: number; h: number }
 
 /**
@@ -157,9 +163,9 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
   // in, every lesson is a row, one under another.
   const columns = level === "far";
   // (With a gutter on the left for the lines between lessons and between weeks.)
-  let x0 = 40 + gutter;
+  let x0 = 52 + gutter;
   // (Far out, with room above the columns for wires into them.)
-  const start = columns ? 44 : 16;
+  const start = columns ? 44 : 24;
   let y0 = start, width = 0, height = 0;
   let col: Region[] = [];
   const endColumn = () => {
@@ -172,7 +178,7 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
   lessons.forEach((lesson, li) => {
     if (columns && li > 0 && weekOfLesson[lesson.id] !== weekOfLesson[lessons[li - 1].id]) { endColumn(); y0 = start; }
     // Each week's name, above its first lesson.
-    if (!li || weekOfLesson[lesson.id] !== weekOfLesson[lessons[li - 1].id]) { heads.push({ id: weekOfLesson[lesson.id], x: x0, y: y0 }); y0 += WEEK_H; }
+    if (!li || weekOfLesson[lesson.id] !== weekOfLesson[lessons[li - 1].id]) { if (li && !columns) y0 += WEEK_GAP; heads.push({ id: weekOfLesson[lesson.id], x: x0, y: y0 }); y0 += WEEK_H; }
     // Cards in a group are drawn inside their group's node; a wire from one of them leaves from the group.
     const groupOf = new Map<string, string>();
     for (const g of lesson.modules) if (g.type === "group") for (const id of g.members ?? []) groupOf.set(id, g.id);
@@ -222,11 +228,11 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
     const top = y0 + TOP;
     const rowTop = (d: number) => top + rowH.slice(0, d).reduce((n, h) => n + h, 0) + d * VGAP;
     const place = (id: string, left: number) => {
-      const { h, ports, clip, more, pin, trim } = size(id);
+      const { h, ports, clip, more, pin, trim, notches } = size(id);
       const s = span.get(id)!;
       const k = kids.get(id) ?? [];
       const below = k.reduce((n, c) => n + span.get(c)!, 0) + Math.max(0, k.length - 1) * HGAP;
-      nodes.set(id, { m: byId.get(id)!, lessonId: lesson.id, li, x: left + (s - W) / 2, y: rowTop(depthOf.get(id)!) + (fanned(id) ? FAN : 0), h, ports, clip, more, pin, trim, parent: parent.get(id), members: byId.get(id)!.type === "group" ? membersOf(id) : undefined });
+      nodes.set(id, { m: byId.get(id)!, lessonId: lesson.id, li, x: left + (s - W) / 2, y: rowTop(depthOf.get(id)!) + (fanned(id) ? FAN : 0), h, ports, clip, more, pin, trim, notches, parent: parent.get(id), members: byId.get(id)!.type === "group" ? membersOf(id) : undefined });
       let x = left + (s - below) / 2;
       for (const c of k) { place(c, x); x += span.get(c)! + HGAP; }
     };
@@ -387,7 +393,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   // Out of lessons and weeks: what finishing one opens.
   const flows = useMemo(() => [...units.values()].flatMap((u) => (u.next ?? []).filter((to) => leadsTo(u, units.get(to))).map((to): Wire => ({ from: u.id, q: DONE, option: 0, to }))), [units]);
   const into = (id: string) => [...wires, ...flows].filter((w) => w.to === id);
-  const gutter = flows.length ? 14 + Math.min(flows.length, 6) * 7 : 0;
+  const lines = flows.length + new Set(wires.filter((w) => units.has(w.to)).map((w) => `${w.from}>${w.to}`)).size;
+  const gutter = lines ? 14 + Math.min(lines, 6) * 7 : 0;
   const scroller = useRef<HTMLDivElement>(null);
   // Playing-card sized cards are tall: start a little zoomed out so a lesson shows several at once.
   const [zoom, setZoom] = useState(1);
@@ -701,6 +708,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const [toc, setToc] = useState(false);
   // The contents panel goes into <body>, once the page is in the browser.
   const [portalReady, setPortalReady] = useState(false);
+  // Names measured before their font was there are measured again.
+  const [, setFonts] = useState(0);
+  useEffect(() => { let on = true; void document.fonts?.ready.then(() => { if (on) { widths.clear(); setFonts((n) => n + 1); } }); return () => { on = false; }; }, []);
   // A tab's name, shown beside it in <body> (the map's scroll box and the cards around would cut a tip drawn in place).
   const [tip, setTip] = useState<{ text: string; x: number; y: number; side: "right" | "below" } | null>(null);
   const tipOn = (text: string, side: "right" | "below") => {
@@ -754,7 +764,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     if (px == null || py == null) return;
     const room = el.clientWidth;
     // A lesson wider than the view starts at its left edge (its name and first cards), not cut off in the middle.
-    const left = r && !n && (r.w + 40) * z > room ? (r.x - 28) * z : px * z - room / 2;
+    const left = r && !n && (r.w + 40) * z > room ? (r.x - 48 - gutter) * z : px * z - room / 2;
     // A lesson starts at its top (its name and first row of cards).
     // (The first of a week: from the week's name.)
     const top = r && !n ? (r.y - 8 - (heads.some((h) => h.y + WEEK_H === r.y && h.x === r.x) ? WEEK_H : 0)) * z : py * z - el.clientHeight / 2.4;
@@ -850,18 +860,18 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     return { x: p.x + W, y: p.y + (n.ports.get(key) ?? n.h / 2) };
   };
   // Wires come into the top of a card (what it deals hangs below it, and later lessons sit lower down).
-  // A lesson's node is on the top edge of its band; a week's is beside its name.
-  const unitPos = (id: string) => {
+  // A lesson's or a week's signpost: in through its left point, out of its right one.
+  const sign = (id: string) => {
     const u = units.get(id), far = level === "far";
     const b = u?.kind === "week" ? heads.find((h) => h.id === id) : regions.find((r) => r.lesson.id === id);
-    return b ? { x: b.x + (u!.kind === "week" ? (far ? 2 : 8) : far ? 18 : 11), y: b.y + (u!.kind === "week" ? 28 : 0) } : undefined;
+    if (!u || !b) return undefined;
+    const h = signH(u.kind, far), size = u.kind === "week" ? (far ? 26 : 17) : far ? 22 : 13.5;
+    const most = far ? (regions.find((r) => r.lesson.id === (u.kind === "week" ? u.lessons[0] : id))?.w ?? 400) + 40 : 440;
+    return { x: b.x + SIGN_X, y: b.y + (u.kind === "week" ? 2 : far ? 10 : SIGN_Y), w: Math.min(most, Math.max(far ? 110 : 84, Math.ceil(textW(u.title, size)) + h + 22)), h, size };
   };
-  /** Where the line out of a lesson (the bottom of its band) or a week (below its last lesson) starts. */
-  const outPos = (id: string) => {
-    const u = units.get(id), b = u && regions.find((r) => r.lesson.id === u.lessons[u.lessons.length - 1]);
-    return b ? { x: b.x + (u.kind === "week" ? 2 : level === "far" ? 18 : 11), y: b.y + b.h + (u.kind === "week" ? 26 : 0) } : undefined;
-  };
-  const inPos = (id: string) => { if (units.has(id)) { const p = unitPos(id)!; return { x: p.x, y: p.y - 9 }; } const p = at(id); return { x: p.x + W / 2, y: p.y }; };
+  const unitPos = (id: string) => { const s = sign(id); return s && { x: s.x, y: s.y + s.h / 2 }; };
+  const outPos = (id: string) => { const s = sign(id); return s && { x: s.x + s.w, y: s.y + s.h / 2 }; };
+  const inPos = (id: string) => { if (units.has(id)) { const p = unitPos(id)!; return { x: p.x - 4, y: p.y }; } const p = at(id); return { x: p.x + W / 2, y: p.y - (level === "far" ? 14 : 8) }; };
   /** Lessons and weeks a port may deal: the ones that come after its own. */
   const unitsFor = (port: Port) => { if (port.q === DONE) { const u = units.get(port.from); return u ? [...units.values()].filter((x) => leadsTo(u, x)) : []; } const x = all.find((c) => c.m.id === port.from); return x ? [...units.values()].filter((u) => u.at > x.at && u.id !== weekIds[x.lessonId]) : []; };
   const nameOf = (id: string) => units.get(id)?.title ?? (all.find((x) => x.m.id === id)?.m.title || "Untitled card");
@@ -1536,7 +1546,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     }
   }
 
-  const curve = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+  const curve = (a: { x: number; y: number }, b: { x: number; y: number }, side = false) => {
+    // Into a signpost: round to its left point.
+    if (side) return `M ${a.x} ${a.y} C ${a.x + 120} ${a.y + 40}, ${b.x - 130} ${b.y - 30}, ${b.x} ${b.y}`;
     // Out of the answer's port to the right, then down into the top of the card it deals.
     const dx = Math.max(56, Math.min(160, Math.abs(b.x - a.x) / 2));
     const dy = Math.max(56, Math.abs(b.y - a.y) / 2);
@@ -1558,6 +1570,11 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const o = plainMath(src.questions?.find((q) => q.id === w.q)?.options[w.option]?.trim() ?? "");
     return `${letter(w.option)} · ${o || `Option ${w.option + 1}`}`;
   };
+  // Lines into signposts come down the gutter on the left, each in its own lane.
+  const lanes = new Map([...new Set([...flows.map((w) => `${w.from}>${w.to}`), ...wires.filter((w) => units.has(w.to)).map((w) => `${w.from}>${w.to}`)])].map((k, i) => [k, i]));
+  const laneX = (w: Wire) => unitPos(w.to)!.x - 14 - ((lanes.get(`${w.from}>${w.to}`) ?? 0) % 6) * 7;
+  /** Just above a lesson's band or a week's signpost: where a line goes across to the gutter. */
+  const overUnit = (id: string) => { const s = sign(id)!; return units.get(id)!.kind === "week" ? s.y - 10 : s.y - (level === "far" ? 10 : SIGN_Y) - 11; };
   const drawn = wires.filter((w) => nodes.has(nodeOf(w.from)) && (nodes.has(w.to) || !!unitPos(w.to)));
   // Each wire leaving a card gets its own lane (top answer nearest the card), so wires side by side don't sit on each other.
   const laneOf = new Map<Wire, number>();
@@ -1571,9 +1588,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
    */
   const route = (w: Wire) => {
     const nid = nodeOf(w.from), n = nodes.get(nid)!, p = at(nid);
-    const a = portPos(w), b = inPos(w.to), k = laneOf.get(w) ?? 0;
-    // Into a lesson or week beside it (far out, weeks are columns): up over the columns, and down into it.
-    if (units.has(w.to) && b.y < p.y + n.h + 24) { const gx = p.x + W + 18 + k * 7, top = 12 + k * 7; return { d: elbow([a, { x: gx, y: a.y }, { x: gx, y: top }, { x: b.x, y: top }, b]), mid: { x: (gx + b.x) / 2, y: top } }; }
+    const p0 = portPos(w), a = { x: p0.x + (level === "far" ? 0 : 9), y: p0.y }, unit = units.has(w.to), k = unit ? (lanes.get(`${w.from}>${w.to}`) ?? 0) % 6 : laneOf.get(w) ?? 0;
+    // Into a lesson or week: to the gutter just above it, then into its left point.
+    const tip = unit ? inPos(w.to) : null, lx = unit ? laneX(w) : 0, b = tip ? { x: lx, y: overUnit(w.to) } : inPos(w.to);
+    const end = tip ? [{ x: lx, y: tip.y }, tip] : [];
+    // Beside it (far out, weeks are columns): up over the columns, and down into it.
+    if (tip && b.y < p.y + n.h) { const gx = p.x + W + 18 + k * 7, top = 12 + k * 7; return { d: elbow([a, { x: gx, y: a.y }, { x: gx, y: top }, { x: lx, y: top }, ...end]), mid: { x: (gx + lx) / 2, y: top } }; }
     if (b.y < p.y + n.h + 24) return { d: curve(a, b), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
     // The bottom of the source card's row (a taller card beside it reaches lower).
     const row = [...nodes.values()].filter((o) => o.li === n.li && Math.abs(o.y - n.y) < 1);
@@ -1581,22 +1601,28 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const gx = p.x + W + 18 + k * 7;
     // Below a card group's bottom tab, so the wires and their labels don't cover it.
     const under = rowBottom + (row.some((o) => o.more) ? 36 : 20) + k * 7;
-    const above = Math.max(under, units.has(w.to) ? b.y - 10 - k * 4 : b.y - 26 - k * 6);
+    const above = unit ? b.y - (k % 4) * 4 : Math.max(under, b.y - 12 - k * 5);
     // Straight into the next row: across the gap under the source's row, and down.
-    if (b.y - rowBottom <= VGAP + 24)
+    if (!unit && b.y - rowBottom <= VGAP + 24)
       return { d: elbow([a, { x: gx, y: a.y }, { x: gx, y: under }, { x: b.x, y: under }, b]), mid: { x: (gx + b.x) / 2, y: under } };
     // Further down: run down whichever gap between cards has the fewest cards in the way.
     const hits = (x: number) => [...nodes.values()].filter((o) => { const q = at(o.m.id); return x > q.x - 6 && x < q.x + W + 6 && q.y + o.h > under && q.y < above; }).length;
     const cands = [gx, b.x - W / 2 - 22 - k * 5, b.x + W / 2 + 22 + k * 5, ...[...nodes.values()].map((o) => at(o.m.id).x - HGAP / 2 + k * 5)];
     let vx = gx, best = Infinity;
     for (const x of cands) { const s = hits(x) * 100000 + Math.abs(x - gx) + Math.abs(x - b.x) * 0.5; if (s < best) { best = s; vx = x; } }
+    const last = unit ? end : [b];
     const pts = vx === gx
-      ? [a, { x: gx, y: a.y }, { x: gx, y: above }, { x: b.x, y: above }, b]
-      : [a, { x: gx, y: a.y }, { x: gx, y: under }, { x: vx, y: under }, { x: vx, y: above }, { x: b.x, y: above }, b];
+      ? [a, { x: gx, y: a.y }, { x: gx, y: above }, { x: b.x, y: above }, ...last]
+      : [a, { x: gx, y: a.y }, { x: gx, y: under }, { x: vx, y: under }, { x: vx, y: above }, { x: b.x, y: above }, ...last];
     return { d: elbow(pts), mid: { x: (vx + b.x) / 2, y: above } };
   };
   /** "who gets Week 2 ②", on the cards of a lesson or week only some students get. */
   const gateOf = (lessonId: string) => { const u = [units.get(lessonId), units.get(weekIds[lessonId])].find((x) => x && (x.off || into(x.id).length > 0)); return u && `who gets ${u.title.split(" · ")[0]}`; };
+  /** With students' paths on: how many have finished a lesson or week that leads on. */
+  const finishedBy = (id: string) => {
+    const n = live && flows.some((f) => f.from === id) ? students.filter((st) => progress[st.id]?.[id]?.status === "done").length : 0;
+    return n > 0 && <span className="chip h-5 flex-none bg-[#59616f] px-1.5 text-[10.5px] text-white" title={`${n} student${n === 1 ? " has" : "s have"} finished it`}><Icon name="users" size={10} />{n}</span>;
+  };
   /** On a lesson or week only some students get: what deals it. A click shows the card it comes from. */
   const pathChip = (id: string) => {
     const u = units.get(id);
@@ -1622,15 +1648,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   };
   // A line between two lessons (or weeks): down the gutter on the left, or (far out, weeks side by side) over the columns.
   const flowPath = (w: Wire, k: number) => {
-    const a = outPos(w.from), u = units.get(w.to)!, b = unitPos(w.to);
-    if (!a || !b) return null;
-    const week = u.kind === "week", edge = outPos(w.from)!.x - (week ? 2 : level === "far" ? 18 : 11) - 20, lx = edge - 9 - (k % 6) * 7;
-    const end = week ? [{ x: lx, y: b.y }, { x: b.x - 8, y: b.y }] : [{ x: lx, y: b.y - 13 }, { x: b.x, y: b.y - 13 }, { x: b.x, y: b.y - 8 }];
-    const down = week ? a.y : a.y + 11;
-    if (Math.abs(b.x - a.x) > 60) { const top = 33 + (k % 4) * 6; return elbow([a, ...(week ? [] : [{ x: a.x, y: down }]), { x: lx, y: down }, { x: lx, y: top }, { x: b.x, y: top }, { x: b.x, y: b.y - 8 }]); }
-    // The very next lesson: straight down.
-    if (!week && b.y - a.y < REGION_GAP + 8) return elbow([a, b]);
-    return elbow([a, ...(week ? [] : [{ x: a.x, y: down }]), { x: lx, y: down }, ...end]);
+    const s = sign(w.from), b = inPos(w.to);
+    if (!s || !unitPos(w.to)) return null;
+    // Out of the right point, back under the signpost to the gutter, down, and into the other's left point.
+    const a = { x: s.x + s.w + 1, y: s.y + s.h / 2 }, rx = a.x + 12, under = s.y + s.h + (level === "far" ? 7 : 11), lx = laneX(w);
+    if (Math.abs(unitPos(w.to)!.x - s.x) > 60) { const top = 14 + (k % 4) * 6, out = s.x - 14 - (k % 6) * 7; return elbow([a, { x: rx, y: a.y }, { x: rx, y: under }, { x: out, y: under }, { x: out, y: top }, { x: lx, y: top }, { x: lx, y: b.y }, b]); }
+    return elbow([a, { x: rx, y: a.y }, { x: rx, y: under }, { x: lx, y: under }, { x: lx, y: b.y }, b]);
   };
   /** A line's own width is thin: a wider, unseen one over it takes the pointer. */
   const hit = (w: Wire, d: string, k: number) => (
@@ -1828,7 +1851,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           {/* + Card stays at the map's right edge however far the cards reach: it floats over its lesson's row. Out of the
               way while a card is open. */}
           {!readOnly && level !== "far" && regions.map((r) => (
-            <div key={r.lesson.id} className={`pointer-events-none absolute left-0 z-10 flex h-0 w-full justify-end transition-opacity duration-200 ${slotted ? "invisible opacity-0" : ""}`} style={{ top: (r.y + 14) * zoom }}>
+            <div key={r.lesson.id} className={`pointer-events-none absolute left-0 z-10 flex h-0 w-full justify-end transition-opacity duration-200 ${slotted ? "invisible opacity-0" : ""}`} style={{ top: (r.y + SIGN_Y + 2) * zoom }}>
               <button aria-label="Card" data-map-add={r.lesson.id} aria-expanded={!!menu && "add" in menu && menu.add === r.lesson.id}
                 onClick={(e) => { e.stopPropagation(); setMenu((now) => (now && "add" in now && now.add === r.lesson.id ? null : { add: r.lesson.id })); }}
                 className={`press sticky flex h-7 flex-none origin-top-right items-center gap-1 rounded-lg bg-white px-2 text-[12px] text-ink-2 shadow-sm hover:text-ink ${slotted ? "" : "pointer-events-auto"}`} style={{ right: 34, scale: zoom }}><Icon name="plus" size={12} /><span className="max-sm:hidden">Card</span></button>
@@ -1841,14 +1864,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               // The lesson as it really is (the drawn one leaves out folded-away cards).
               const full = lessons.find((l) => l.id === r.lesson.id) ?? r.lesson;
               return (
-                <div key={r.lesson.id} data-canvas="1" className={`absolute rounded-[28px] transition-[background-color,box-shadow] duration-200 ${moving && moving.to === r.lesson.id && lessonWith(moving.id)?.id !== r.lesson.id ? (whyNot(moving.id, r.lesson.id) ? "bg-bad/[0.06] ring-2 ring-bad/30" : "bg-[#4b56a8]/[0.07] ring-2 ring-[#4b56a8]/40") : today ? "tree-lesson-today" : "tree-lesson"}`} style={{ left: r.x - 20, top: r.y, width: bandW(r), height: r.h }}>
-                  <div data-unit={r.lesson.id} data-canvas="1" onPointerEnter={() => { if (into(r.lesson.id).length) setHot(r.lesson.id); }} onPointerLeave={() => setHot((h) => (h === r.lesson.id ? null : h))} className={`flex min-w-0 items-center gap-2 rounded-t-[28px] pl-5 pt-3.5 transition-colors ${drag?.over === r.lesson.id && canTarget(drag.port, r.lesson.id) ? "bg-[#4b56a8]/[0.1]" : ""} ${level === "far" ? "pr-5" : "min-h-[42px] pr-28"}`} style={{ fontSize: level === "far" ? 22 : 13 }}>
-                    {readOnly || level === "far" ? <span className="min-w-0 truncate font-semibold text-ink" title={units.get(r.lesson.id)?.title ?? r.lesson.title}>{units.get(r.lesson.id)?.title ?? r.lesson.title}</span>
-                      : <LessonName title={units.get(r.lesson.id)?.title ?? r.lesson.title} edit={r.lesson.title} onRename={(title) => { const real = lessons.find((l) => l.id === r.lesson.id); if (real) onChange({ ...real, title, ...(/^Lesson \d+$/.test(title) && /^Lesson \d+$/.test(real.title) ? { n: Number(title.slice(7)) } : {}) }); }} />}
+                <div key={r.lesson.id} data-canvas="1" className={`absolute rounded-[24px] transition-[background-color,box-shadow] duration-200 ${moving && moving.to === r.lesson.id && lessonWith(moving.id)?.id !== r.lesson.id ? (whyNot(moving.id, r.lesson.id) ? "bg-bad/[0.06] ring-2 ring-bad/30" : "bg-[#4b56a8]/[0.07] ring-2 ring-[#4b56a8]/40") : today ? "tree-lesson-today" : "tree-lesson"}`} style={{ left: r.x - 20, top: r.y, width: bandW(r), height: r.h }}>
+                  <div data-unit={r.lesson.id} data-canvas="1" onPointerEnter={() => { if (into(r.lesson.id).length) setHot(r.lesson.id); }} onPointerLeave={() => setHot((h) => (h === r.lesson.id ? null : h))}
+                    className={`relative z-[4] flex min-w-0 items-center gap-2 rounded-t-[24px] transition-colors ${level === "far" ? "pr-5" : "pr-28"}`}
+                    style={{ height: level === "far" ? 66 : TOP - 14, paddingLeft: (sign(r.lesson.id)?.w ?? 0) + SIGN_X + 20 + 24, fontSize: level === "far" ? 22 : 13 }}>
+                    {finishedBy(r.lesson.id)}
                     {pathChip(r.lesson.id)}
                     {lessonBar && level !== "far" ? lessonBar(r.lesson.id)
                       : today && <span className="chip h-5 flex-none bg-ok/10 text-[11px] text-ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</span>}
-                    <span className="flex-1" />
                   </div>
                   {!full.modules.length && !nothing && (
                     <div className="mx-5 mt-6 rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-[12.5px] text-ink-3">No cards yet</div>
@@ -1856,67 +1879,29 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 </div>
               );
             })}
-            {/* Each week's name, above its lessons. */}
+            {/* Beside each week's signpost: its actions. */}
             {heads.map((h) => {
-              const u = units.get(h.id);
-              if (!u) return null;
-              const far = level === "far", raw = u.title;
-              const first = lessons.find((l) => weekIds[l.id] === h.id);
+              const u = units.get(h.id), sg = sign(h.id);
+              if (!u || !sg) return null;
               return (
                 <div key={h.id} data-unit={h.id} data-canvas="1" onPointerEnter={() => { if (into(h.id).length) setHot(h.id); }} onPointerLeave={() => setHot((x) => (x === h.id ? null : x))}
-                  className={`absolute flex items-center gap-2 rounded-2xl transition-colors ${drag?.over === h.id && canTarget(drag.port, h.id) ? "bg-[#4b56a8]/[0.1]" : ""}`}
-                  style={{ left: h.x - 20, top: h.y, height: WEEK_H, paddingLeft: u.at > 0 ? 46 : 20, paddingRight: 20, ...(far ? { width: (regions.find((r) => r.lesson.id === first?.id)?.w ?? 400) + 40 } : {}), fontSize: far ? 26 : 16 }}>
-                  {readOnly || far ? <span className="min-w-0 truncate font-semibold text-ink" title={raw}>{raw}</span>
-                    : <LessonName title={raw} edit={weekTitles[h.id]} label="Week name" onRename={(t) => onRenameWeek(h.id, t)} />}
-                  {!far && weekBar?.(h.id)}
+                  className="absolute z-[4] flex items-center gap-2"
+                  style={{ left: sg.x, top: sg.y - 4, height: sg.h + 8, paddingLeft: sg.w + 24, paddingRight: 12 }}>
+                  {finishedBy(h.id)}
                   {pathChip(h.id)}
+                  {level !== "far" && weekBar?.(h.id)}
                 </div>
-              );
-            })}
-            {/* Their nodes, where an answer's wire comes in. */}
-            {[...units.values()].filter((u) => u.at > 0).map((u) => {
-              const p = unitPos(u.id), ways = into(u.id);
-              if (!p || (readOnly && !ways.length)) return null;
-              const can = !!drag && canTarget(drag.port, u.id), over = can && drag?.over === u.id, c = ways[0] ? colorOf(ways[0]) : drag ? colorOf(drag.port) : "#c4c6d0";
-              const s = (can ? 22 : ways.length ? 18 : 14) * (level === "far" ? 1.5 : 1);
-              return (
-                <span key={`in-${u.id}`} data-unit={u.id} data-in={u.id} onPointerEnter={() => { if (into(u.id).length) setHot(u.id); }} onPointerLeave={() => setHot((x) => (x === u.id ? null : x))}
-                  role={ways.length && !readOnly ? "button" : undefined} tabIndex={ways.length && !readOnly ? 0 : undefined} aria-label={ways.length ? `What opens ${u.title}` : undefined}
-                  onPointerDown={(e) => { if (ways.length) e.stopPropagation(); }}
-                  onClick={() => { if (ways.length && !readOnly) setMenu({ into: u.id, x: p.x, y: p.y }); }}
-                  onKeyDown={(e) => { if (e.key === "Enter" && ways.length && !readOnly) { e.stopPropagation(); setMenu({ into: u.id, x: p.x, y: p.y }); } }}
-                  title={ways.length ? (readOnly ? undefined : "What opens it, and deleting that") : `Drag an answer’s dot here, or an earlier ${u.kind}’s: only those students get this ${u.kind}`}
-                  className={`absolute z-10 grid place-items-center rounded-full border-2 transition-[width,height,background-color,box-shadow,opacity] duration-150 ${ways.length && !readOnly ? "cursor-pointer" : ""} ${ways.length || can ? "" : "opacity-50 hover:opacity-100"}`}
-                  style={{ left: p.x, top: p.y, width: s, height: s, translate: "-50% -50%", borderColor: ways.length || can ? c : "#c4c6d0", background: ways.length || over ? c : "#fff", boxShadow: over ? `0 0 0 7px ${c}33` : ways.length || can ? `0 0 0 4px ${c}1f` : undefined }}>
-                  {ways.length > 0 && <span className="block h-1.5 w-1.5 rounded-full bg-white" />}
-                </span>
-              );
-            })}
-            {/* The nodes out of them: what finishing a lesson or a week opens. */}
-            {[...units.values()].filter((u) => (level !== "far" || u.next?.length) && [...units.values()].some((x) => leadsTo(u, x)) && (!readOnly || u.next?.length)).map((u) => {
-              const p = outPos(u.id);
-              if (!p) return null;
-              const on = flows.some((f) => f.from === u.id), n = on && live ? students.filter((st) => progress[st.id]?.[u.id]?.status === "done").length : 0;
-              const short = u.title.split(" · ")[0], say = on ? `Finishing ${u.title} opens ${(u.next ?? []).map((id) => units.get(id)?.title).join(" and ")}. Add or change` : `Choose what finishing ${u.title} opens`;
-              return (
-                <button key={`out-${u.id}`} data-out={u.id} disabled={readOnly} aria-label={say} title={say} onPointerDown={(e) => startDrag(e, { from: u.id, q: DONE, option: 0 })}
-                  onPointerEnter={() => { if (on) setHot(u.id); }} onPointerLeave={() => setHot((x) => (x === u.id ? null : x))}
-                  className={`absolute z-10 flex touch-none items-center gap-1.5 text-[11.5px] ${readOnly ? "cursor-default" : "cursor-crosshair"} ${on ? "font-medium text-ink-2" : "text-ink-3 opacity-60 transition-opacity hover:text-ink hover:opacity-100"}`} style={{ left: p.x - 7, top: p.y, translate: "0 -50%", height: 22 }}>
-                  <span className="grid h-[14px] w-[14px] flex-none place-items-center rounded-full border-2" style={{ borderColor: on ? FLOW : "#c4c6d0", background: on ? FLOW : "#fff" }}>{on && <span className="block h-1 w-1 rounded-full bg-white" />}</span>
-                  {u.kind === "week" && level !== "far" && <span>After {short}</span>}
-                  {n > 0 && <span className="chip h-5 flex-none bg-[#59616f] px-1.5 text-[10.5px] text-white" title={`${n} student${n === 1 ? " has" : "s have"} finished it`}><Icon name="users" size={10} />{n}</span>}
-                </button>
               );
             })}
             {/* Under the lessons: "+ Lesson" belongs to the last week, so it sits with it; adding a week is a course
                 thing, so it has its own row below a rule. */}
             {!readOnly && onAddLesson && (
-              <div className="absolute" style={{ left: 40, top: height - 76 }}>
+              <div className="absolute" style={{ left: regions[0]?.x ?? 40, top: height - 76 }}>
                 <button onClick={onAddLesson} className={MAP_ADD}><Icon name="plus" size={13} /> {addLessonLabel ?? "Lesson"}</button>
               </div>
             )}
             {!readOnly && footer && (
-              <div className="absolute flex items-center gap-4" style={{ left: 20, top: height + 4, width: Math.max(width - 40, 400) }}>
+              <div className="absolute flex items-center gap-4" style={{ left: (regions[0]?.x ?? 40) - 20, top: height + 4, width: Math.max(canvasW - (regions[0]?.x ?? 40), 280) }}>
                 <div className="absolute inset-x-0 -top-5 border-t border-line" />
                 <div className="pl-5">{footer}</div>
               </div>
@@ -1927,7 +1912,6 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 <marker id="map-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill={INK} /></marker>
               </defs>
               {drawn.map((w) => {
-                const a = portPos(w);
                 const { d } = route(w);
                 const on = hot === w.from || hot === w.to || selected === w.from || selected === w.to;
                 const dim = !!(hot || selected) && !on;
@@ -1940,7 +1924,6 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     {/* A soft halo under the line, so paths read as paths on the dotted canvas. */}
                     <path d={d} fill="none" stroke={c} strokeOpacity={on ? 0.2 : 0.09} strokeWidth={(on ? 11 : 8) * k} strokeLinecap="round" style={{ transition: "stroke-opacity 0.25s, stroke-width 0.25s" }} />
                     <path d={d} fill="none" stroke={c} strokeWidth={(on ? 2.6 : 1.9) * k} strokeLinecap="round" strokeDasharray={cross ? "7 6" : undefined} pathLength={cross ? undefined : 1} className={cross ? "" : "tree-wire"} />
-                    <circle cx={a.x} cy={a.y} r={2.2 * k} fill="#fff" />
                     {n > 0 && live && <path d={d} fill="none" stroke={c} strokeWidth={2.6 * k} strokeLinecap="round" className="tree-flow" />}
                     {!readOnly && hit(w, d, k)}
                   </g>
@@ -1958,9 +1941,52 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   </g>
                 );
               })}
-              {drag && <path d={curve(portPos(drag.port), snap ?? drag)} fill="none" stroke={colorOf(drag.port)} strokeWidth={2.2} strokeDasharray={snap ? undefined : "6 6"} markerEnd="url(#map-arrow)" className={snap ? "" : "tree-dash"} />}
+              {drag && <path d={curve(portPos(drag.port), snap ?? drag, !!snap && units.has(drag.over!))} fill="none" stroke={colorOf(drag.port)} strokeWidth={2.2} strokeDasharray={snap ? undefined : "6 6"} markerEnd="url(#map-arrow)" className={snap ? "" : "tree-dash"} />}
               {menu && "port" in menu && menu.mode === "new" && <path d={curve(portPos(menu.port), menu)} fill="none" stroke={INK} strokeWidth={2.2} strokeDasharray="6 6" markerEnd="url(#map-arrow)" className="tree-dash" />}
             </svg>
+
+            {/* Weeks and lessons are named on signposts. Each point is a node, seen when pointed at or once it leads somewhere:
+                the left one, what opens it; the right one, what finishing it opens. */}
+            {[...units.values()].map((u) => {
+              const g = sign(u.id);
+              if (!g) return null;
+              const ways = into(u.id), can = !!drag && canTarget(drag.port, u.id), over = can && drag?.over === u.id;
+              const on = flows.some((f) => f.from === u.id), leads = !readOnly && [...units.values()].some((x) => leadsTo(u, x));
+              const c = ways[0] ? colorOf(ways[0]) : drag ? colorOf(drag.port) : "#cfcfca", enters = u.at > 0 && (!readOnly || ways.length > 0);
+              const open = () => { const p = unitPos(u.id)!; setMenu({ into: u.id, x: p.x, y: p.y }); };
+              const say = on ? `Finishing ${u.title} opens ${(u.next ?? []).map((id) => units.get(id)?.title).join(" and ")}. Add or change` : `Choose what finishing ${u.title} opens`;
+              const raw = u.kind === "week" ? weekTitles[u.id] : lessons.find((l) => l.id === u.id)?.title;
+              return (
+                <div key={`sign-${u.id}`} data-sign={u.id} data-unit={u.id} className={`sign absolute z-[5] ${over ? "sign-over" : ""}`} style={{ left: g.x, top: g.y, width: g.w, height: g.h }}
+                  onPointerEnter={() => { if (ways.length || on) setHot(u.id); }} onPointerLeave={() => setHot((x) => (x === u.id ? null : x))}>
+                  <SignPost w={g.w} h={g.h} edge={over ? c : hot === u.id ? "#c9c9c4" : "#dcdcd7"} />
+                  {enters && (
+                    <span data-in={u.id} data-unit={u.id} role={ways.length && !readOnly ? "button" : undefined} tabIndex={ways.length && !readOnly ? 0 : undefined} aria-label={ways.length ? `What opens ${u.title}` : undefined}
+                      onPointerDown={(e) => e.stopPropagation()} onClick={() => { if (ways.length && !readOnly) open(); }}
+                      onKeyDown={(e) => { if (e.key === "Enter" && ways.length && !readOnly) { e.stopPropagation(); open(); } }}
+                      title={ways.length ? (readOnly ? undefined : "What opens it, and deleting that") : `Drag an answer’s diamond here, or an earlier ${u.kind}’s right point: only those students get this ${u.kind}`}
+                      className={`sign-node absolute inset-y-0 left-0 ${ways.length && !readOnly ? "cursor-pointer" : ""} ${ways.length || can ? "is-on" : ""}`} style={{ width: g.h / 2 }}>
+                      <SignPoint h={g.h} side="l" fill={ways.length || can ? c : "#cfcfca"} opacity={can && !over && !ways.length ? 0.4 : undefined} />
+                    </span>
+                  )}
+                  <span className="absolute inset-y-0 flex min-w-0 items-center justify-center" style={{ left: g.h / 2 + 4, right: g.h / 2 + 4, fontSize: g.size }}>
+                    {readOnly || level === "far" || raw === undefined ? <span className="min-w-0 truncate font-semibold text-ink" title={u.title}>{u.title}</span>
+                      : <LessonName title={u.title} edit={raw} label={u.kind === "week" ? "Week name" : undefined} onRename={(title) => {
+                          if (u.kind === "week") return onRenameWeek(u.id, title);
+                          const real = lessons.find((l) => l.id === u.id);
+                          if (real) onChange({ ...real, title, ...(/^Lesson \d+$/.test(title) && /^Lesson \d+$/.test(real.title) ? { n: Number(title.slice(7)) } : {}) });
+                        }} />}
+                  </span>
+                  {(leads || on) && (
+                    <button data-out={u.id} disabled={readOnly} aria-label={say} title={say} onPointerDown={(e) => startDrag(e, { from: u.id, q: DONE, option: 0 })}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); setMenu({ port: { from: u.id, q: DONE, option: 0 }, ...outPos(u.id)!, mode: "port" }); } }}
+                      className={`sign-node absolute inset-y-0 right-0 touch-none ${readOnly ? "cursor-default" : "cursor-crosshair"} ${on || (drag?.port.q === DONE && drag.port.from === u.id) ? "is-on" : ""}`} style={{ width: g.h / 2 }}>
+                      <SignPoint h={g.h} side="r" fill={on || (drag?.port.q === DONE && drag.port.from === u.id) ? FLOW : "#cfcfca"} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
 
             {level !== "far" && !drag && (() => {
               // Answers that lead to the same card share a wire's last stretch: one label says them all ("B · Sand / C · Seawater").
@@ -2031,9 +2057,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     }
                     onEdit(nd.lessonId, m.id);
                   }}
-                  className={`tree-node absolute flex cursor-pointer flex-col rounded-[18px] border bg-white ${moving?.id === m.id ? "border-dashed !border-[#4b56a8] opacity-35" : ""} ${m.type === "group" ? `isolate ${level !== "far" ? "tree-sleeve" : ""}` : ""} ${fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "border-bad" : "tree-target border-[#4b56a8]") : isSel || picks.has(m.id) ? "tree-picked border-[#4b56a8]" : drag?.over === m.id && targetable ? "tree-target border-[#4b56a8]" : drag && !targetable && m.id !== drag.port.from ? "border-line opacity-45" : hot === m.id ? "border-line-strong" : "border-line"}`}
+                  className={`tree-node absolute flex cursor-pointer flex-col isolate rounded-[18px] border border-transparent ${moving?.id === m.id ? "opacity-35" : ""} ${fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "" : "tree-target") : isSel || picks.has(m.id) ? "tree-picked" : drag?.over === m.id && targetable ? "tree-target" : drag && !targetable && m.id !== drag.port.from ? "opacity-45" : ""}`}
                   style={{ left: p.x, top: p.y, width: W, height: nd.h, animationDelay: `${Math.min(i, 14) * 25}ms`, opacity: held?.get(m.id) === false && moving?.id !== m.id ? 0.5 : undefined, ...(moving?.onto === m.id ? { outline: "3px solid #4b56a8", outlineOffset: 6, borderRadius: 20 } : {}) }}
                 >
+                  <CardPaper w={W} h={nd.h} right={level === "far" ? [] : nd.notches ?? []} top={inbound.length ? (level === "far" ? 19 : 12) : 0} dashed={moving?.id === m.id}
+                    className={m.type === "group" && level !== "far" ? "tree-sleeve" : ""}
+                    edge={moving?.id === m.id ? "#4b56a8" : moving?.into === m.id ? (whyInto(moving.id, m.id) ? "#bf3e39" : "#4b56a8") : isSel || picks.has(m.id) || (drag?.over === m.id && targetable) ? "#4b56a8" : hot === m.id && !drag ? "#cfcfca" : "#deded9"} />
                   {jiggle && onDelete && (
                     <button onClick={(e) => { e.stopPropagation(); onDelete(m); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Delete ${m.title || "this card"}`}
                       className="pop absolute -left-2.5 -top-2.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#6f6f6c] text-white shadow-md hover:bg-bad">
@@ -2047,7 +2076,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       <Icon name="layers" size={12} />
                     </button>
                   )}
-                  {inbound.length > 0 && <span className={`absolute left-1/2 z-10 -translate-x-1/2 rounded-full border-2 border-white shadow-[0_0_0_3px_rgba(255,255,255,0.6)] ${level === "far" ? "-top-[8px] h-3.5 w-3.5" : "-top-[7px] h-3 w-3"}`} style={{ background: colorOf(inbound[0]) }} />}
+                  {inbound.length > 0 && <span className="absolute left-1/2 top-[-1px] z-10 -translate-x-1/2 -translate-y-1/2"><Diamond size={level === "far" ? 18 : 10} fill={colorOf(inbound[0])} edge={colorOf(inbound[0])} /></span>}
                   {(() => {
                     const own = cardColor(m), top = artH(m, level);
                     // A group's colours are its cards'.
@@ -2056,10 +2085,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       <>
                         {/* The coloured top, with the card's picture: dragging it moves the card, like its head. */}
                         <div onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("button, a, input, audio, video, [role=slider]")) startMove(e, m.id); }} className={`relative flex-none select-none overflow-hidden rounded-t-[17px] ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
-                          style={{ height: top, background: own?.foil ? own.cover : blend ?? suit.tint }}>
+                          style={{ height: top, background: own?.foil ? own.cover : blend ?? suit.tint, ...(inbound.length ? { clipPath: (() => { const n = level === "far" ? 19 : 12, x = W / 2 - 1; return `path(evenodd, "M0 0H${W}V${top}H0ZM${x - n} -1L${x - 2.5} ${n - 3.5}Q${x} ${n - 1} ${x + 2.5} ${n - 3.5}L${x + n} -1Z")`; })() } : {}) }}>
                           <MapArt m={m} tint={suit.tint} h={level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />
                         </div>
-                        <CardFrame tint={suit.tint} gradient={own?.frame ?? blend} width={blend ? 1 : undefined} top={`${top}px`} inset={8} radius={11} />
                       </>
                     );
                   })()}
@@ -2459,16 +2487,32 @@ function CardRest({ m, far, lines }: { m: Module; far: boolean; lines: 4 | 8 }) 
   );
 }
 
+/** How wide a name is drawn (the map places things from numbers, so a signpost has to know). */
+let pen: CanvasRenderingContext2D | null | undefined;
+const widths = new Map<string, number>();
+function textW(t: string, size: number) {
+  if (typeof document === "undefined") return t.length * size * 0.56;
+  const key = `${size}|${t}`;
+  let w = widths.get(key);
+  if (w === undefined) {
+    pen ??= document.createElement("canvas").getContext("2d");
+    if (pen) pen.font = `600 ${size}px ${getComputedStyle(document.body).fontFamily}`;
+    w = pen?.measureText(t).width ?? t.length * size * 0.56;
+    widths.set(key, w);
+  }
+  return w;
+}
+
 function PortDot({ wired, readOnly, label, color = "#4b56a8", onPointerDown }: { wired: boolean; readOnly?: boolean; label: string; color?: string; onPointerDown: (e: React.PointerEvent) => void }) {
   return (
     <button
       onPointerDown={onPointerDown}
       disabled={readOnly}
       aria-label={label}
-      className={`tree-port absolute -right-[10px] top-1/2 z-10 flex h-[20px] w-[20px] -translate-y-1/2 touch-none items-center justify-center rounded-full border-2 ${wired ? "" : "bg-white"} ${readOnly ? "cursor-default" : "cursor-crosshair"}`}
-      style={{ borderColor: wired ? color : "#c4c6d0", background: wired ? color : undefined, boxShadow: wired ? `0 0 0 4px ${color}1f` : undefined, ["--port" as string]: color }}
+      className={`tree-port absolute -right-[11px] top-1/2 z-10 flex h-[20px] w-[20px] -translate-y-1/2 touch-none items-center justify-center ${wired ? "" : "is-free"} ${readOnly ? "cursor-default" : "cursor-crosshair"}`}
+      style={{ ["--port" as string]: color }}
     >
-      {wired && <span className="block h-1.5 w-1.5 rounded-full bg-white" />}
+      <Diamond size={12} fill={wired ? color : "#fff"} edge={wired ? color : "#b9bbc6"} className="transition-colors" />
     </button>
   );
 }
@@ -2719,7 +2763,6 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
             style={{ width: 92, height: 128, marginLeft: -46, "--a": `${a}deg`, "--d": `${i * 55}ms`, zIndex: dragged ? 20 : i } as React.CSSProperties}>
             <span data-fan-face className="relative block h-full overflow-hidden rounded-[9px] bg-white">
               <span className="flex h-[46px] items-center justify-center" style={{ background: cardColor(c)?.foil ? cardColor(c)!.cover : c.type === "group" ? "#4b56a8" : suit.tint }}><IconSheet m={c} tint={c.type === "group" ? "#4b56a8" : suit.tint} h={32} /></span>
-              <CardFrame tint={c.type === "group" ? "#4b56a8" : suit.tint} gradient={cardColor(c)?.frame} top="46px" inset={4} radius={6} width={1} />
               <span className="block truncate px-2.5 pt-1 text-center text-[7px] font-semibold uppercase tracking-[0.05em]" style={{ color: c.type === "group" ? "#4b56a8" : suit.tint }}>{c.type === "group" ? `Group · ${c.members?.length ?? 0}` : faceMeta(c).name}</span>
               <span className="block truncate px-2.5 text-center text-[9.5px] font-semibold leading-tight text-ink">{c.title || "Untitled card"}</span>
             </span>
