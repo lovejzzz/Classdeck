@@ -33,7 +33,7 @@ export const Corners = ({ in: inward = false, size = 16, weight = 2 }: { in?: bo
 export function MiniTrigger({ onMini, tint }: { onMini: () => void; tint: string }) {
   return (
     <button onClick={(e) => { e.stopPropagation(); onMini(); }} aria-label="Minimize the card" title="Minimize" style={{ color: tint }}
-      className={`${corner} left-1 top-1 hidden shadow-[0_1px_3px_rgba(20,20,18,0.22)] hover:shadow-[0_2px_6px_rgba(20,20,18,0.34)] md:grid`}><Corners in size={16} weight={2.4} /></button>
+      className={`${corner} left-1 top-1 hidden shadow-[0_1px_3px_rgba(20,20,18,0.22)] hover:shadow-[0_2px_6px_rgba(20,20,18,0.34)] md:grid ${onHover}`}><Corners in size={16} weight={2.4} /></button>
   );
 }
 /** Over a card that's folded away: the whole of it brings it back. */

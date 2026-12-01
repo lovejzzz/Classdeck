@@ -15,6 +15,7 @@ const P: Record<string, React.ReactNode> = {
   video: <><rect x="2.5" y="5" width="14" height="14" rx="2.5" /><path d="m16.5 10 5-3v10l-5-3" /></>,
   audio: <><path d="M2 10v3" /><path d="M6 6v11" /><path d="M10 3v18" /><path d="M14 8v7" /><path d="M18 5v13" /><path d="M22 10v3" /></>,
   file: <><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5z" /><path d="M14 2v6h6" /></>,
+  addtable: <><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M5.5 4h13A2.5 2.5 0 0 1 21 6.5V10H3V6.5A2.5 2.5 0 0 1 5.5 4z" fill="currentColor" /><path d="M12 10v10" /><path d="M3 15h18" /></>,
   table: <><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M3 10h18" /><path d="M3 15h18" /><path d="M10 4v16" /></>,
   checkbox: <><rect x="3" y="3" width="18" height="18" rx="3.5" /><path d="m8 12.5 2.8 2.8L16.5 9" /></>,
   ordered: <><path d="M10 6h11" /><path d="M10 12h11" /><path d="M10 18h11" /><path d="M4 4.5 5.5 4v5" /><path d="M6.5 19.5h-3l3-3.5a1.4 1.4 0 0 0-2.6-1" /></>,
