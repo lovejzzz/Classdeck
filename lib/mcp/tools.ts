@@ -433,7 +433,7 @@ export const TOOLS: Tool[] = [
         const only = (u: { id: string; off?: boolean }) => (w.dealtBy.has(u.id) ? ` · only for students dealt it by ${w.dealtBy.get(u.id)!.join(" / ")}` : u.off ? " · kept back: nobody gets it until an answer deals it" : "");
         out.push(`\n## ${names.get(wk.id)} (week id ${wk.id})${only(wk)}`);
         for (const l of wk.lessons) {
-          out.push(`### ${l.title} (lesson id ${l.id})${only(l)}${l.date ? ` · ${l.date}` : ""}${l.elective ? " · elective" : ""}${l.goal ? ` · goal: ${l.goal}` : ""}`);
+          out.push(`### ${l.title} (lesson id ${l.id})${only(l)}${l.date ? ` · ${l.date}` : ""}${l.goal ? ` · goal: ${l.goal}` : ""}`);
           for (const m of l.modules) {
             const k = cardOut(m, w);
             const mark = `${w.inGroup.has(m.id) ? "  ↳ " : "- "}${w.dealtBy.has(m.id) ? "⤷ " : ""}`;
@@ -538,15 +538,15 @@ export const TOOLS: Tool[] = [
     name: "create_course", title: "Create a course", annotations: { ...add, title: "Create a course" },
     description: "Make a new course: its title, weeks, lessons (title and goal) and cards. For a long course, create it with every week and lesson and the first cards, then fill lessons in with add_cards (a call with too much text gets cut off). Returns the course id and a link.",
     inputSchema: obj({
-      template: { type: "string", enum: ["caps1", "caps2", "template"], description: "Start from a Questhand template instead of weeks: caps1 (CaPS Flow 1), caps2 (CaPS Flow 2), template (a standard 3-week shape)" },
+      template: { type: "string", enum: ["caps1", "caps2"], description: "Start from a Questhand template instead of weeks: caps1 (CaPS Flow 1), caps2 (CaPS Flow 2)" },
       title: { type: "string" }, subtitle: { type: "string" },
       weeks: { type: "array", description: "In order", items: { type: "object", properties: { title: { type: "string", description: "Like “Week 1 · Getting started”" }, lessons: { type: "array", items: { type: "object", properties: { title: { type: "string" }, goal: { type: "string", description: "One line: what students get from it" }, cards: { type: "array", items: CARD_SCHEMA } }, required: ["title"] } } }, required: ["title", "lessons"] } },
     }, ["title"]),
     async run(a, ctx) {
       // From one of Questhand's own templates (then read it and change it to fit).
       if (typeof a.template === "string") {
-        if (!["caps1", "caps2", "template"].includes(a.template)) throw new ToolError("template is caps1 (CaPS Flow 1), caps2 (CaPS Flow 2) or template (a standard 3-week shape)");
-        const req = actAs(new Request(`${ctx.origin}/api/courses`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ start: a.template, title: typeof a.title === "string" ? a.title : "", weeks: 3 }) }), ctx.user.id);
+        if (!["caps1", "caps2"].includes(a.template)) throw new ToolError("template is caps1 (CaPS Flow 1) or caps2 (CaPS Flow 2)");
+        const req = actAs(new Request(`${ctx.origin}/api/courses`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ start: a.template, title: typeof a.title === "string" ? a.title : "" }) }), ctx.user.id);
         const res = await coursesPOST(req);
         const j = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; error?: string };
         if (!res.ok || !j.ok || !j.id) throw new ToolError(j.error ?? "The course couldn’t be made");

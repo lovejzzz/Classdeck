@@ -43,8 +43,6 @@ export function audienceStudents(course: Pick<Course, "groups" | "groupings">, a
 }
 
 export function visibleModules(lesson: Lesson, studentId: string, chosen: Record<string, string> = {}, tree?: TreeView, course?: Pick<Course, "groups" | "groupings">): Module[] {
-  // An elective's cards are only on the board of students who chose it.
-  if (lesson.elective && !chosen[`elective:${lesson.id}`]) return [];
   // Card trees: a follow-up card is only on the board of a student whose answer dealt it. Callers pass the course's
   // tree (treeView) so wires from other lessons count; without it, only this lesson's wires are seen.
   const hidden = tree?.hidden ?? followUps(lesson);

@@ -73,3 +73,10 @@ export function marked<T extends Pick<Week, "title" | "lessons">>(weeks: T[]): T
 
 /** The short name of each week as shown ("Week 3 ②"), by its id. */
 export const weekLabels = (weeks: Week[]) => new Map(marked(weeks).map((w) => [w.id, w.title.split(" · ")[0]]));
+
+/** The next free number for "Week N" or "Lesson N": one past the highest in use, so names never repeat. */
+export function nextNumber(titles: string[], word: "Week" | "Lesson"): number {
+  const re = new RegExp(`^${word} (\\d+)\\b`);
+  const used = titles.map((t) => Number(re.exec(t)?.[1] ?? NaN)).filter((n) => !Number.isNaN(n));
+  return used.length ? Math.max(...used) + 1 : titles.length + 1;
+}

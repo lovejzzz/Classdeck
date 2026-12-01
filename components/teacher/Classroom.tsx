@@ -85,7 +85,7 @@ export function Classroom({
       .filter((m) => !m.choice || (!seen.has(m.choice.slot) && (seen.add(m.choice.slot), true)))
       .map((m) => progress[sid]?.[m.id]);
   };
-  // Students who have cards in this lesson (an elective they didn't choose, or cards dealt only to others, leave some with none).
+  // Students who have cards in this lesson (cards dealt only to others leave some with none).
   const inLesson = course.students.filter((st) => statusIn(st.id).length > 0);
   const notStarted = inLesson.filter((st) => joined(st) && statusIn(st.id).every((p) => !p || p.status === "todo"));
   // Invited by email and not in yet: listed apart (a reminder can't reach them; the invitation can).

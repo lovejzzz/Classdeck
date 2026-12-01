@@ -318,7 +318,7 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
  * lesson or into a later one). Zoomed out, cards shrink to their titles; zoomed in, they show what to do. Drag from a
  * port onto a card to deal it, or into empty space for a new card. Click a card to edit it in the panel.
  */
-export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, addLessonLabel, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {} }: {
+export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, addLessonLabel, copied, onDelete, trash = [], onRestore, onForget, lessonBar, footer, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {} }: {
   /** Finishing a lesson or week opens another (or no longer does). */
   onLink: (from: string, to: string, on: boolean) => void | Promise<void>;
   /** Each week's name as written (without its circled number), for editing. */
@@ -383,6 +383,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   onAddLesson?: () => void;
   /** The "+ Lesson" button's words ("Lesson in Week 3"). */
   addLessonLabel?: string;
+  /** Duplicates nobody has changed yet: what each is a copy of, by the copy's id. */
+  copied?: Map<string, string>;
   /** Delete a card (it asks first, and offers Undo). Hold a card to show the delete buttons. */
   onDelete?: (m: Module) => void;
 }) {
@@ -1623,6 +1625,10 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const n = live && flows.some((f) => f.from === id) ? students.filter((st) => progress[st.id]?.[id]?.status === "done").length : 0;
     return n > 0 && <span className="chip h-5 flex-none bg-[#59616f] px-1.5 text-[10.5px] text-white" title={`${n} student${n === 1 ? " has" : "s have"} finished it`}><Icon name="users" size={10} />{n}</span>;
   };
+  /** On a duplicate nobody has changed yet: what it's a copy of. */
+  const copyChip = (id: string) => copied?.has(id) && (
+    <span data-copied={id} className="min-w-0 max-w-[260px] flex-none truncate text-[12px] font-normal text-ink-3" style={level === "far" ? { fontSize: 18 } : undefined} title={`Copy from ${copied.get(id)}`}>Copy from {copied.get(id)}</span>
+  );
   /** On a lesson or week only some students get: what deals it. A click shows the card it comes from. */
   const pathChip = (id: string) => {
     const u = units.get(id);
@@ -1851,10 +1857,13 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           {/* + Card stays at the map's right edge however far the cards reach: it floats over its lesson's row. Out of the
               way while a card is open. */}
           {!readOnly && level !== "far" && regions.map((r) => (
-            <div key={r.lesson.id} className={`pointer-events-none absolute left-0 z-10 flex h-0 w-full justify-end transition-opacity duration-200 ${slotted ? "invisible opacity-0" : ""}`} style={{ top: (r.y + SIGN_Y + 2) * zoom }}>
+            <div key={r.lesson.id} className={`pointer-events-none absolute left-0 z-10 flex h-0 w-full justify-end transition-opacity duration-200 ${slotted ? "invisible opacity-0" : ""}`} style={{ top: (r.y + 8) * zoom }}>
               <button aria-label="Card" data-map-add={r.lesson.id} aria-expanded={!!menu && "add" in menu && menu.add === r.lesson.id}
                 onClick={(e) => { e.stopPropagation(); setMenu((now) => (now && "add" in now && now.add === r.lesson.id ? null : { add: r.lesson.id })); }}
-                className={`press sticky flex h-7 flex-none origin-top-right items-center gap-1 rounded-lg bg-white px-2 text-[12px] text-ink-2 shadow-sm hover:text-ink ${slotted ? "" : "pointer-events-auto"}`} style={{ right: 34, scale: zoom }}><Icon name="plus" size={12} /><span className="max-sm:hidden">Card</span></button>
+                className={`press sticky flex h-[58px] w-[72px] flex-none origin-top-right flex-col items-center justify-center gap-[3px] rounded-[14px] bg-white text-[13px] font-medium leading-none text-ink-2 shadow-sm hover:text-ink ${slotted ? "" : "pointer-events-auto"}`} style={{ right: 34, scale: zoom }}>
+                <svg width="18" height="24" viewBox="0 0 18 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><rect x="1" y="1" width="16" height="22" rx="3.5" /><path d="M4.5 5.2h3M4.5 8.2h1.6M9 12.2l2.6 3.2L9 18.6l-2.6-3.2z" /></svg>
+                + Card
+              </button>
             </div>
           ))}
           <div ref={inner} data-canvas="1" className="absolute left-0 top-0 origin-top-left" style={{ width: canvasW, height: height + 170, transform: `scale(${zoom})` }}>
@@ -1866,8 +1875,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               return (
                 <div key={r.lesson.id} data-canvas="1" className={`absolute rounded-[24px] transition-[background-color,box-shadow] duration-200 ${moving && moving.to === r.lesson.id && lessonWith(moving.id)?.id !== r.lesson.id ? (whyNot(moving.id, r.lesson.id) ? "bg-bad/[0.06] ring-2 ring-bad/30" : "bg-[#4b56a8]/[0.07] ring-2 ring-[#4b56a8]/40") : today ? "tree-lesson-today" : "tree-lesson"}`} style={{ left: r.x - 20, top: r.y, width: bandW(r), height: r.h }}>
                   <div data-unit={r.lesson.id} data-canvas="1" onPointerEnter={() => { if (into(r.lesson.id).length) setHot(r.lesson.id); }} onPointerLeave={() => setHot((h) => (h === r.lesson.id ? null : h))}
-                    className={`relative z-[4] flex min-w-0 items-center gap-2 rounded-t-[24px] transition-colors ${level === "far" ? "pr-5" : "pr-28"}`}
+                    className={`relative z-[4] flex min-w-0 items-center gap-2 rounded-t-[24px] transition-colors ${level === "far" ? "pr-5" : "pr-32"}`}
                     style={{ height: level === "far" ? 66 : TOP - 14, paddingLeft: (sign(r.lesson.id)?.w ?? 0) + SIGN_X + 20 + 24, fontSize: level === "far" ? 22 : 13 }}>
+                    {copyChip(r.lesson.id)}
                     {finishedBy(r.lesson.id)}
                     {pathChip(r.lesson.id)}
                     {lessonBar && level !== "far" ? lessonBar(r.lesson.id)
@@ -1887,6 +1897,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 <div key={h.id} data-unit={h.id} data-canvas="1" onPointerEnter={() => { if (into(h.id).length) setHot(h.id); }} onPointerLeave={() => setHot((x) => (x === h.id ? null : x))}
                   className="absolute z-[4] flex items-center gap-2"
                   style={{ left: sg.x, top: sg.y - 4, height: sg.h + 8, paddingLeft: sg.w + 24, paddingRight: 12 }}>
+                  {copyChip(h.id)}
                   {finishedBy(h.id)}
                   {pathChip(h.id)}
                   {level !== "far" && weekBar?.(h.id)}
@@ -1951,8 +1962,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const g = sign(u.id);
               if (!g) return null;
               const ways = into(u.id), can = !!drag && canTarget(drag.port, u.id), over = can && drag?.over === u.id;
-              const on = flows.some((f) => f.from === u.id), leads = !readOnly && [...units.values()].some((x) => leadsTo(u, x));
-              const c = ways[0] ? colorOf(ways[0]) : drag ? colorOf(drag.port) : "#cfcfca", enters = u.at > 0 && (!readOnly || ways.length > 0);
+              const on = flows.some((f) => f.from === u.id), first = u.at === 0;
+              const c = ways[0] ? colorOf(ways[0]) : drag ? colorOf(drag.port) : "#cfcfca", enters = !readOnly || ways.length > 0;
               const open = () => { const p = unitPos(u.id)!; setMenu({ into: u.id, x: p.x, y: p.y }); };
               const say = on ? `Finishing ${u.title} opens ${(u.next ?? []).map((id) => units.get(id)?.title).join(" and ")}. Add or change` : `Choose what finishing ${u.title} opens`;
               const raw = u.kind === "week" ? weekTitles[u.id] : lessons.find((l) => l.id === u.id)?.title;
@@ -1964,7 +1975,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     <span data-in={u.id} data-unit={u.id} role={ways.length && !readOnly ? "button" : undefined} tabIndex={ways.length && !readOnly ? 0 : undefined} aria-label={ways.length ? `What opens ${u.title}` : undefined}
                       onPointerDown={(e) => e.stopPropagation()} onClick={() => { if (ways.length && !readOnly) open(); }}
                       onKeyDown={(e) => { if (e.key === "Enter" && ways.length && !readOnly) { e.stopPropagation(); open(); } }}
-                      title={ways.length ? (readOnly ? undefined : "What opens it, and deleting that") : `Drag an answer’s diamond here, or an earlier ${u.kind}’s right point: only those students get this ${u.kind}`}
+                      title={ways.length ? (readOnly ? undefined : "What opens it, and deleting that") : first ? "Students start here" : `Drag an answer’s diamond here, or an earlier ${u.kind}’s right point: only those students get this ${u.kind}`}
                       className={`sign-node absolute inset-y-0 left-0 ${ways.length && !readOnly ? "cursor-pointer" : ""} ${ways.length || can ? "is-on" : ""}`} style={{ width: g.h / 2 }}>
                       <SignPoint h={g.h} side="l" fill={ways.length || can ? c : "#cfcfca"} opacity={can && !over && !ways.length ? 0.4 : undefined} />
                     </span>
@@ -1977,7 +1988,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                           if (real) onChange({ ...real, title, ...(/^Lesson \d+$/.test(title) && /^Lesson \d+$/.test(real.title) ? { n: Number(title.slice(7)) } : {}) });
                         }} />}
                   </span>
-                  {(leads || on) && (
+                  {(!readOnly || on) && (
                     <button data-out={u.id} disabled={readOnly} aria-label={say} title={say} onPointerDown={(e) => startDrag(e, { from: u.id, q: DONE, option: 0 })}
                       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); setMenu({ port: { from: u.id, q: DONE, option: 0 }, ...outPos(u.id)!, mode: "port" }); } }}
                       className={`sign-node absolute inset-y-0 right-0 touch-none ${readOnly ? "cursor-default" : "cursor-crosshair"} ${on || (drag?.port.q === DONE && drag.port.from === u.id) ? "is-on" : ""}`} style={{ width: g.h / 2 }}>

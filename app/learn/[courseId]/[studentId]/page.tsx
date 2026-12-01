@@ -23,7 +23,6 @@ import { useInbox } from "@/components/student/useInbox";
 import { MarksContext } from "@/components/Marks";
 import { SignInNeeded } from "@/components/SignInNeeded";
 import { NeedsYou } from "@/components/student/NeedsYou";
-import { ElectiveRow, chooseElective } from "@/components/student/Electives";
 import { dueOf } from "@/lib/grading";
 import { localDay, shortDate } from "@/lib/dates";
 import { CARD_SIZE } from "@/lib/cards";
@@ -106,10 +105,9 @@ export default function LearnPage() {
   const [burst, setBurst] = useState<{ x: number; y: number; colors: string[]; key: number } | null>(null);
   const [now] = useState(() => Date.now());
 
-  // Electives the student hasn't chosen aren't in their lessons yet (they show in their week, to choose).
   const course = state && {
     ...state.course,
-    weeks: state.course.weeks.map((w) => ({ ...w, lessons: w.lessons.filter((l) => !l.elective || l.chosen) })).filter((w) => w.lessons.length),
+    weeks: state.course.weeks.filter((w) => w.lessons.length),
   };
   const isPreview = query?.get("preview") === "1";
   // Every course is laid out the same way now: the whole term, comfortable cards, any card open in any order.
@@ -308,16 +306,7 @@ export default function LearnPage() {
 
   // The next card to play: something already started, else the first open card today, else the next week's first.
   const currentWeek = course.weeks.find((w) => w.lessons.some((l) => l.id === current.id)) ?? course.weeks[0];
-  // The weeks as shown: with the electives not chosen yet, in their place, to choose.
   const weeksShown = profile.horizon === "week" ? [currentWeek] : state.course.weeks.filter((w) => w.lessons.length);
-  const toElectives = () => {
-    const wk = state.course.weeks.find((w) => w.lessons.some((l) => l.elective && !l.chosen));
-    const l = wk?.lessons.find((x) => x.elective && !x.chosen);
-    if (!wk || !l) return;
-    setHome("all");
-    setOpenWeeks((o) => new Set(o).add(wk.id));
-    setTimeout(() => document.getElementById(`elective-${l.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
-  };
   // A discussion you've posted on, with no classmate's post left to reply to yet: you're waiting on others, so it
   // isn't your next card (it would hold up everything after it). It comes back once someone posts.
   const waitingOnClass = (m: Module) => {
@@ -344,7 +333,7 @@ export default function LearnPage() {
     if (m) return { lesson: current, m };
     // Today's done: catch up on earlier lessons before getting ahead.
     const at = lessons.indexOf(current);
-    for (const l of [...lessons.slice(0, at).filter((x) => !x.elective || x.chosen), ...lessons.slice(at + 1)]) {
+    for (const l of [...lessons.slice(0, at), ...lessons.slice(at + 1)]) {
       const first = playable(l)[0];
       if (first) return { lesson: l, m: first };
     }
@@ -404,13 +393,6 @@ export default function LearnPage() {
 
   /** One lesson as a row of cards, scrolling sideways on its own when it has many. */
   const lessonRow = (l: Lesson) => {
-    if (l.elective && !l.chosen) return (
-      <HScroll key={l.id}>
-        <div className="pb-1 pt-2 sm:pb-4 sm:pt-3" style={{ paddingInline: "max(1rem, calc((100vw - 72rem) / 2 + 1rem))" }}>
-          <ElectiveRow state={state} studentId={studentId} lesson={l} size={size} onChanged={synced} />
-        </div>
-      </HScroll>
-    );
     const isToday = l.id === current.id;
     const ahead = !!l.date && l.date > localDay();
     const rowWidth = Math.max(l.modules.length, 1) * (size.w + 14) - 14;
@@ -423,9 +405,7 @@ export default function LearnPage() {
           {/* Where the class is, unless its day hasn’t come yet (a course that starts next week): then it says when. */}
           {isToday && !ahead && <span className="chip h-5 bg-ok/10 text-[11px] text-ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</span>}
           {l.date && (!isToday || ahead) && <span className="text-[12px] text-ink-3">{shortDate(l.date)}</span>}
-          {l.elective && <span className="chip h-5 bg-[#eef0fb] text-[11px] text-[#4b56a8]"><Icon name="split" size={10} />Elective</span>}
           <span className="mono">{doneCount(l)}/{countable(l).length}</span>
-          {l.elective && l.modules.every((m) => statusOf(m.id) === "todo") && <button onClick={() => chooseElective(courseId, studentId, l, false, synced)} className="btn btn-quiet press h-6 px-2 text-[11.5px]">Drop</button>}
         </div>
         {l.goal && !isToday && <p className="mt-1 text-[12.5px] text-ink-3" style={{ maxWidth: Math.min(Math.max(rowWidth, 280), 576) }}>{l.goal}</p>}
         {l.modules.length ? (
@@ -650,7 +630,7 @@ export default function LearnPage() {
                     ) : (
                       <>
                         {/* Today as a short list: today's lesson, the card to play now if it's elsewhere, and anything
-                            else that needs them (to revise, overdue, to catch up, electives), a row each. */}
+                            else that needs them (to revise, overdue, to catch up), a row each. */}
                         <h1 className={`font-semibold tracking-tight ${big ? "text-[34px]" : "text-[26px] sm:text-[30px]"}`}>Today</h1>
                         <div className="mt-4 divide-y divide-line rounded-2xl border border-line bg-white">
                           {(() => {
@@ -693,7 +673,7 @@ export default function LearnPage() {
                               </>
                             );
                           })()}
-                          <NeedsYou rows skip={upNext?.m.id} state={state} studentId={studentId} onElectives={toElectives}
+                          <NeedsYou rows skip={upNext?.m.id} state={state} studentId={studentId}
                             onOpen={(lessonId, mid) => reveal(mid, (el) => open(lessonId, mid, el), heroRef.current)} />
                         </div>
                       </>
@@ -730,8 +710,7 @@ export default function LearnPage() {
           <div className="mt-6 space-y-4 pb-16 sm:space-y-8">
             {weeksShown.map((week) => {
               const ms = week.lessons.flatMap((l) => l.modules);
-              // A week with an elective still to choose isn't folded away as finished.
-              const finished = ms.length > 0 && ms.every((m) => statusOf(m.id) === "done") && !week.lessons.some((l) => l.elective && !l.chosen);
+              const finished = ms.length > 0 && ms.every((m) => statusOf(m.id) === "done");
               const isNow = week.lessons.some((l) => l.id === current.id);
               const folded = finished && !isNow && !openWeeks.has(week.id);
               return (

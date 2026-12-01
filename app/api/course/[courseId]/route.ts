@@ -12,7 +12,7 @@ import { randomCode, safeUrl } from "@/lib/uploads";
 import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
 import { isCorrect, asked, gradedOf, isVote, mixedOrder, wallProgress } from "@/lib/grading";
-import { lessonNumbers, marked } from "@/lib/numbers";
+import { lessonNumbers, marked, numberIn } from "@/lib/numbers";
 import { lessonDates } from "@/lib/dates";
 import { foldWeeks } from "@/lib/cardmodel";
 import { familyOf, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
@@ -23,7 +23,8 @@ import { mailReady, sendInvite, takeAllowance } from "@/lib/mail";
 import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
 import { docKey, entryOf, setText } from "@/lib/collab";
 import { earlierPages, findModule, groupsBefore, groupsChanged, onBoard, treeOf, writersHaving } from "@/lib/board";
-import { holdCards, overlay, type Held } from "@/lib/held";
+import { holdCards, overlay, type Held, withHeld } from "@/lib/held";
+import { markCopied } from "@/lib/copied";
 import { readCourseFile } from "@/lib/coursefile";
 import { begun, feedbackLeft, keepWriters, notesFor, othersPages, pageText, peerWorkFor, seesPages, sharers as sharersOf } from "@/lib/pages";
 import { cleanAttachment, cleanCard } from "@/lib/cleancard";
@@ -39,7 +40,7 @@ type Ctx = { params: Promise<{ courseId: string }> };
 
 /** Operations a student performs on their own behalf (body.studentId). */
 const STUDENT_OPS = new Set([
-  "feel", "chooseElective", "setProgress", "uptake", "chooseBranch", "addWork", "renameWork", "removeWork", "rate", "star", "answer",
+  "feel", "setProgress", "uptake", "chooseBranch", "addWork", "renameWork", "removeWork", "rate", "star", "answer",
   "retakeGroup", "rehearse", "fillForm", "editPost",
   "messageTeacher", "readMyMessages", "docReply", "handInShared", "peerNote", "removePeerNote",
 ]);
@@ -96,7 +97,7 @@ function forStudent(full: Course, studentId: string, chosen: Record<string, stri
   const out = boardOf(full, studentId, chosen);
   // A lesson with nothing in it for them yet isn't shown. When that's today's, the next one that has cards is (or the
   // one before). A course with nothing at all stays as it is, and says so.
-  const all = out.weeks.flatMap((w) => w.lessons), kept = (l: Lesson) => l.modules.length > 0 || (!!l.elective && !l.chosen && !!l.catalog?.cards);
+  const all = out.weeks.flatMap((w) => w.lessons), kept = (l: Lesson) => l.modules.length > 0;
   if (!all.some(kept)) return out;
   const numbers = lessonNumbers(full.weeks);
   const i = all.findIndex((l) => l.id === out.currentLessonId);
@@ -116,10 +117,8 @@ function forStudent(full: Course, studentId: string, chosen: Record<string, stri
 /** The names of a student's weeks and lessons as they see them. */
 const boardTitles = (course: Course, studentId: string) => new Map(forStudent(course, studentId, db().choices[course.id]?.[studentId] ?? {}).weeks.flatMap((w) => [[w.id, w.title] as const, ...w.lessons.map((l) => [l.id, l.title] as const)]));
 function boardOf(course: Course, studentId: string, chosen: Record<string, string>): Course {
-  const all = db().choices[course.id] ?? {};
-  const taken = (lessonId: string) => Object.entries(all).filter(([sid, c]) => sid !== studentId && c[`elective:${lessonId}`]).length;
   const tree = treeOf(course, studentId);
-  const visible = new Set(course.weeks.flatMap((w) => w.lessons.flatMap((l) => (l.elective && !chosen[`elective:${l.id}`] ? [] : visibleModules(l, studentId, chosen, tree, course)).map((m) => m.id))));
+  const visible = new Set(course.weeks.flatMap((w) => w.lessons.flatMap((l) => visibleModules(l, studentId, chosen, tree, course).map((m) => m.id))));
   // A card group is on the board when its cards are (it has paths out by score, like a card).
   // (A group with groups in it: when any of their cards is.)
   for (const w of course.weeks) for (const l of w.lessons) for (const g of l.modules) if (g.type === "group" && leavesOf(g, l.modules).some((c) => visible.has(c.id))) visible.add(g.id);
@@ -149,12 +148,12 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
     })(),
     weeks: course.weeks.map((w) => ({
       ...w,
+      copied: undefined,
       lessons: w.lessons.map((l) => ({
         ...l,
+        copied: undefined,
         // Its date as the teacher sees it, worked out over the whole course when it hasn't one of its own.
         date: dates.get(l.id)?.date,
-        // An elective a student hasn't chosen arrives as a catalog entry: its cards stay hidden until they pick it.
-        ...(l.elective ? { chosen: !!chosen[`elective:${l.id}`], takenBy: taken(l.id), catalog: { cards: closed(l) || closed(w) ? 0 : l.modules.filter((m) => m.audience?.kind === "all").length, skills: [...new Set(l.modules.flatMap((m) => m.skills ?? []))] } } : {}),
         branches: {},
         opened: tree.own?.has(w.id) ? { id: w.id, title: "" } : tree.own?.has(l.id) ? { id: l.id, title: "" } : undefined,
         // Students see each outermost group as one frame of its cards (a group inside it adds its cards in its place).
@@ -174,7 +173,7 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
             })) : undefined;
           })(),
         })),
-        modules: (l.elective && !chosen[`elective:${l.id}`] ? [] : visibleModules(l, studentId, chosen, tree, course)).map((m) => ({
+        modules: visibleModules(l, studentId, chosen, tree, course).map((m) => ({
           ...m,
           bands: undefined,
           dealtFor: (tree.dealt.has(m.id) && tree.own?.has(m.id)) || undefined,
@@ -461,6 +460,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
   const groupsWere = groupsBefore(course);
   // What answers and scores deal whole lessons and weeks now, to see what loses its way in.
   let toHold: Lesson[] | null = null;
+  // What was duplicated: the copy, and the name of what it's a copy of.
+  let copyOf: { id: string; from: string } | null = null;
   /** Lessons are gone: what's on Hold in them goes too (it would turn up in another lesson). */
   const dropHeld = (gone: Set<string>) => {
     const left = (d.held[courseId] ?? []).map((h) => ({ ...h, cards: Object.fromEntries(Object.entries(h.cards).filter(([, c]) => !gone.has(c.lesson))) })).filter((h) => Object.keys(h.cards).length);
@@ -705,21 +706,6 @@ async function change(request: Request, courseId: string, body: Record<string, a
     case "autoGroup": {
       // Split the class into balanced groups of at most `size` (default 6), keeping existing group ids where possible.
       const size = Math.max(2, Math.min(10, Number(body.size) || 6));
-      if (body.by === "elective") {
-        // Group students who share an elective, so early peer feedback comes from people using the same rubric.
-        const electives = course.weeks.flatMap((w) => w.lessons).filter((l) => l.elective);
-        const pick = (sid: string) => electives.find((l) => d.choices[courseId]?.[sid]?.[`elective:${l.id}`])?.id ?? "none";
-        const buckets = new Map<string, string[]>();
-        for (const st of course.students) buckets.set(pick(st.id), [...(buckets.get(pick(st.id)) ?? []), st.id]);
-        const groups: { id: string; name: string; studentIds: string[] }[] = [];
-        for (const [lid, ids] of buckets) {
-          const parts = Math.max(1, Math.ceil(ids.length / size));
-          const title = electives.find((l) => l.id === lid)?.title ?? "Open";
-          for (let i = 0; i < parts; i++) groups.push({ id: uid("g-"), name: parts > 1 ? `${title} ${i + 1}` : title, studentIds: ids.filter((_, k) => k % parts === i) });
-        }
-        course.groups = groups;
-        break;
-      }
       const ids = course.students.map((x) => x.id);
       const n = Math.max(1, Math.ceil(ids.length / size));
       const old = course.groups ?? [];
@@ -915,6 +901,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
           if (!(Number.isInteger(next.n) && next.n! >= 0 && next.n! <= 999)) delete next.n;
           // Kept back or not is the server's to say.
           if (w.lessons[i].off) next.off = true; else delete next.off;
+          if (w.lessons[i].copied) next.copied = w.lessons[i].copied; else delete next.copied;
           if (w.lessons[i].next) next.next = w.lessons[i].next; else delete next.next;
           delete next.opened;
           if (AUTO_LESSON.test(next.title ?? "") && AUTO_LESSON.test(w.lessons[i].title)) next.title = w.lessons[i].title;
@@ -975,7 +962,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
           same.off(x, l);
           return [x];
         });
-        const x: Week = { ...(weeksNow.get(w.id) ?? { id: w.id.slice(0, 80) }), title: String(w.title ?? "").slice(0, 80) || "Week", lessons };
+        const x: Week = { ...(weeksNow.get(w.id) ?? { id: w.id.slice(0, 80), ...(typeof w.copied?.from === "string" && typeof w.copied.look === "string" ? { copied: w.copied } : {}) }), title: String(w.title ?? "").slice(0, 80) || "Week", lessons };
         same.off(x, w);
         return x;
       });
@@ -1005,6 +992,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const x = course.weeks.flatMap((w) => [w, ...w.lessons] as (Week | Lesson)[]).find((u) => u.id === from.id)!;
       const rest = (x.next ?? []).filter((id) => id !== to.id);
       x.next = body.on === false ? rest : [...rest, to.id];
+      // A copy that now leads on isn't just a copy any more.
+      delete x.copied;
       cleanCourseWiring(course.weeks);
       // Undone: one that was kept back before is again.
       if (body.on === false && body.keep === true && !portsInto(course.weeks).has(to.id)) course.weeks.flatMap((w) => [w, ...w.lessons] as (Week | Lesson)[]).find((u) => u.id === to.id)!.off = true;
@@ -1118,7 +1107,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const form = found?.mod.form;
       if (!found || form?.by !== "student") return fail("This card has no form for you to fill in");
       const chosen = d.choices[courseId]?.[body.studentId] ?? {};
-      const theirs = !(found.lesson.elective && !chosen[`elective:${found.lesson.id}`]) && visibleModules(found.lesson, body.studentId, chosen, treeOf(course, body.studentId), course).some((x) => x.id === found.mod.id);
+      const theirs = visibleModules(found.lesson, body.studentId, chosen, treeOf(course, body.studentId), course).some((x) => x.id === found.mod.id);
       if (!theirs) return fail("This card isn’t on your board");
       const a = (body.answers ?? {}) as Record<string, unknown>;
       const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
@@ -1146,31 +1135,6 @@ async function change(request: Request, courseId: string, body: Record<string, a
         logEvent(courseId, { kind: "done", studentId: body.studentId, moduleId: found.mod.id, text: `Finished “${found.mod.title}”` });
       } else if (p.status === "todo") p.status = "doing";
       p.updatedAt = Date.now();
-      break;
-    }
-    case "chooseElective": {
-      const lesson = findLesson(course, body.lessonId);
-      if (!lesson?.elective) return fail("That isn’t an elective");
-      const mineC = ((d.choices[courseId] ??= {})[body.studentId] ??= {});
-      if (body.on) mineC[`elective:${lesson.id}`] = "yes";
-      else {
-        // Dropping it would hide work already started (drafts, posts, tries): only before any of it.
-        const started = lesson.modules.some((m) => { const st = d.progress[courseId]?.[body.studentId]?.[m.id]?.status; return st && st !== "todo"; });
-        if (started && !canTeach(session, course)) return fail("You’ve started this elective, so it stays on your board");
-        delete mineC[`elective:${lesson.id}`];
-      }
-      break;
-    }
-    case "setElectiveMin": {
-      course.electiveMin = Math.max(0, Math.min(10, Math.round(Number(body.min) || 0)));
-      break;
-    }
-    case "setElective": {
-      // —— teacher ——
-      const lesson = findLesson(course, body.lessonId);
-      if (!lesson) return fail("No such lesson");
-      lesson.elective = !!body.on || undefined;
-      if (typeof body.min === "number") course.electiveMin = Math.max(0, Math.min(10, Math.round(body.min)));
       break;
     }
     case "chooseBranch": {
@@ -1753,15 +1717,17 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (i < 0) return fail("No such week");
       // A copy of "Week 2" takes the next unused week number ("Week 9"), not "Week 2 (copy)" again and again. Other
       // weeks keep their names: a teacher's "Week 36" or "Orientation" is theirs.
-      const top = Math.max(0, ...course.weeks.map((w) => Number(w.title.match(/^Week (\d+)\b/)?.[1] ?? 0)));
       // (Kept on Hold: as the map shows it, what's on Hold there too. A copy students get at once has what they have.)
       const src = body.hold === true ? { ...course.weeks[i], lessons: overlay(course.weeks[i].lessons, heldIn(course.weeks[i].lessons)) } : course.weeks[i];
-      const copy = cloneWeek(src, AUTO_WEEK.test(course.weeks[i].title) ? `Week ${top + 1}` : undefined);
+      const was = course.weeks[i].title, num = numberIn(was);
+      const tops = num ? Math.max(...course.weeks.map((w) => { const x = numberIn(w.title); return x && x.replace(/\d+$/, "") === num.replace(/\d+$/, "") ? Number(/\d+$/.exec(x)![0]) : 0; })) : 0;
+      const copy = cloneWeek(src, num ? (num.replace(/\d+$/, String(tops + 1)) + was.trim().slice(num.length)).slice(0, 80) : undefined);
       // A copy of a week only some students get isn't for everyone.
       if (portsWere.has(course.weeks[i].id) || course.weeks[i].off) copy.off = true;
       copy.lessons.forEach((l, k) => { delete l.n; if (portsWere.has(course.weeks[i].lessons[k].id) || course.weeks[i].lessons[k].off) l.off = true; });
       course.weeks.splice(i + 1, 0, copy);
       if (body.hold === true) toHold = copy.lessons;
+      copyOf = { id: copy.id, from: unitsIn(course.weeks).get(String(body.weekId))!.title };
       extra = { weekId: copy.id };
       break;
     }
@@ -1791,12 +1757,14 @@ async function change(request: Request, courseId: string, body: Record<string, a
       for (const w of course.weeks) {
         const i = w.lessons.findIndex((l) => l.id === body.lessonId);
         if (i < 0) continue;
-        const copy = cloneLesson(body.hold === true ? overlay([w.lessons[i]], heldIn([w.lessons[i]]))[0] : w.lessons[i], `${w.lessons[i].title} (copy)`);
+        const copy = cloneLesson(body.hold === true ? overlay([w.lessons[i]], heldIn([w.lessons[i]]))[0] : w.lessons[i]);
         delete copy.n;
         if (portsWere.has(w.lessons[i].id) || w.lessons[i].off) copy.off = true;
         w.lessons.splice(i + 1, 0, copy);
         if (body.hold === true) toHold = [copy];
+        copyOf = { id: copy.id, from: unitsIn(course.weeks).get(String(body.lessonId))!.title };
         extra = { lessonId: copy.id };
+        break;
       }
       break;
     }
@@ -1889,6 +1857,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
       }
       // A copied sign-up poll gets its own groups now, so cards that use them (or go to one of them) find them.
       for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) syncSignup(course, m);
+      if (copyOf) {
+        const { id, from } = copyOf, find = (c: Course) => c.weeks.flatMap((w) => [w, ...w.lessons] as (Week | Lesson)[]).find((x) => x.id === id);
+        const made = find(course), seen = find(withHeld(course, d.held[courseId]));
+        if (made && seen) markCopied(made, seen, from);
+      }
     }
   } catch (e) {
     // Malformed input (a null where an object belongs, and so on) is the sender's mistake, not a server crash.

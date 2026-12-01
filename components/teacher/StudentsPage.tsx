@@ -265,7 +265,7 @@ function StudentCourse({ state, row: r, courseId, onOpen, onMessage, now, readOn
             <h3 className={sec}>Week by week</h3>
             <div className="space-y-3">
               {marked(course.weeks).map((w) => {
-                const lessons = w.lessons.filter((l) => !l.elective || state.choices[sid]?.[`elective:${l.id}`]);
+                const lessons = w.lessons;
                 if (!lessons.length) return null;
                 return (
                   <div key={w.id}>

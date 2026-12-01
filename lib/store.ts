@@ -86,7 +86,7 @@ export interface Template {
   subtitle?: string;
   cover?: { image?: string; credit?: string; motif?: string; color?: string; seed?: number };
   /** The course file (lib/coursefile). */
-  file: { title: string; subtitle?: string; electiveMin?: number; weeks: { title: string; lessons: { title: string; goal?: string; elective?: boolean; modules: Module[] }[] }[] } & Record<string, unknown>;
+  file: { title: string; subtitle?: string; weeks: { title: string; lessons: { title: string; goal?: string; modules: Module[] }[] }[] } & Record<string, unknown>;
   at: number;
   /** The course it was saved from, if any. */
   from?: string;
@@ -293,6 +293,9 @@ function fill(d: DB): DB {
   for (const c of Object.values(d.courses ?? {})) for (const w of c?.weeks ?? []) for (const l of w.lessons ?? []) for (const m of l.modules ?? []) if (!m.audience?.kind) m.audience = { kind: "all" };
   // Class sessions (an agenda run in class) were taken out: Questhand is for courses taken at each student's own pace.
   for (const c of Object.values(d.courses ?? {})) for (const w of c?.weeks ?? []) for (const l of w.lessons ?? []) delete (l as { session?: unknown }).session;
+  // Electives (lessons students chose whether to take) were taken out: every lesson is everyone's.
+  for (const c of Object.values(d.courses ?? {})) { delete (c as { electiveMin?: unknown }).electiveMin; for (const w of c?.weeks ?? []) for (const l of w.lessons ?? []) delete (l as { elective?: unknown }).elective; }
+  for (const c of Object.values(d.choices ?? {})) for (const mine of Object.values(c ?? {})) for (const k of Object.keys(mine)) if (k.startsWith("elective:")) delete mine[k];
   for (const k of [...PER_COURSE, "users", "sessions", "uploads"] as const) (d as unknown as Record<string, unknown>)[k] ??= {};
   d.customConnectors ??= [];
   return d;

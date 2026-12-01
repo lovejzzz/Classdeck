@@ -380,17 +380,12 @@ export interface Lesson {
   modules: Module[];
   /** Version slots where students pick their own path. lesson.branches then holds the teacher's recommendation. */
   choiceSlots?: string[];
-  /** An elective: students choose whether to take it. */
-  elective?: boolean;
+  /** A duplicate nobody has changed yet: what it was copied from, and what it looked like then (lib/copied.ts). */
+  copied?: { from: string; look: string };
   /** Card trees: students see every path out of this lesson's cards (titles and the answers that deal them), not card backs. */
   openPaths?: boolean;
   /** Sent to students only: the card groups in this lesson, with their cards (shown framed together) and paths out. */
   decks?: (DeckView & { parts?: DeckView[] })[];
-  /** Sent to students only: whether they've chosen this elective, and how many classmates have. */
-  chosen?: boolean;
-  takenBy?: number;
-  /** For an elective the student hasn't chosen: what it contains. */
-  catalog?: { cards: number; skills: string[] };
   /** 分支分配：slot → 学生 → 版本。没有记录的学生拿该 slot 的第一个版本。 */
   branches: Record<string, Record<string, string>>;
 }
@@ -398,6 +393,8 @@ export interface Lesson {
 export interface Week {
   id: string;
   title: string;
+  /** A duplicate nobody has changed yet (see Lesson.copied). */
+  copied?: { from: string; look: string };
   lessons: Lesson[];
   /** See Lesson.off. */
   off?: boolean;
@@ -508,8 +505,6 @@ export interface Course {
   weeks: Week[];
   currentLessonId: string;
   enabledConnectors: string[];
-  /** How many electives each student should take. */
-  electiveMin?: number;
   /**
    * Certificate of completion: on when set. A student earns it by finishing `percent` of their cards, or when the
    * teacher gives it (`given`: student → when). Students receive only `mine`, their own standing.

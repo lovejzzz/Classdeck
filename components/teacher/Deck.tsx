@@ -18,12 +18,12 @@ import type { Course, CourseState, Lesson, Module, ProgressMap, TrashEntry } fro
 import { Icon } from "../Icon";
 import { useShortcuts } from "@/lib/shortcuts";
 import { useUrlState } from "@/lib/urlState";
-import { nextNumber } from "@/lib/templates";
-import { AddWeek } from "./WeekTemplates";
 import { CardEditor, type EditorView } from "./CardEditor";
 import { CourseMap } from "./CourseMap";
 import { newCard, type CardKind } from "@/lib/kinds";
-import { lessonNumbers, marked, numberIn } from "@/lib/numbers";
+import { lessonNumbers, marked, numberIn, nextNumber } from "@/lib/numbers";
+import { MAP_ADD } from "@/lib/ui";
+import { copiedUnits } from "@/lib/copied";
 import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, leavesOf, SCORE, slotOf, targetsOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
 
@@ -599,6 +599,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   /** Every lesson in the course, in order, with unsaved edits. */
   const mapWeeks = course.weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => lessonOf(l.id)) }));
   const mapUnits = unitsIn(mapWeeks), mapNumbers = lessonNumbers(mapWeeks), weekShown = new Map(marked(mapWeeks).map((w) => [w.id, w.title]));
+  const mapCopied = new Map(copiedUnits(mapWeeks));
   /**
    * A new lesson or week for one answer (or score range) to deal. It takes the number of what the other answers deal, so
    * they're versions of the same week; else the number after the card's own, beside whatever has it.
@@ -890,8 +891,12 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editorOpen, editing?.moduleId]);
 
+  /** A copy of a week or a lesson, on Hold; the map goes to it. */
   async function duplicate(op_: "duplicateWeek" | "duplicateLesson", id: string, what: string) {
-    await structural(`Duplicated ${what}`, () => op(course.id, op_ === "duplicateWeek" ? { op: op_, weekId: id, hold: true } : { op: op_, lessonId: id, hold: true }));
+    const r = await structural<{ ok?: boolean; error?: string; weekId?: string; lessonId?: string }>(`Duplicated ${what}`, () => op(course.id, op_ === "duplicateWeek" ? { op: op_, weekId: id, hold: true } : { op: op_, lessonId: id, hold: true }));
+    const made = r.weekId ?? r.lessonId;
+    if (!made) return toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
+    showOnMap(made);
     toast(`Duplicated ${what}, on Hold`, { icon: "layers" });
   }
 
@@ -915,11 +920,12 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
 
   async function addLesson(weekId: string) {
     // The server names it by its place in the course and renumbers the "Lesson N"s after it.
-    await structural("Added a lesson", () => op(course.id, { op: "addLesson", weekId }));
+    const r = await structural<{ ok?: boolean; error?: string; lessonId?: string }>("Added a lesson", () => op(course.id, { op: "addLesson", weekId }));
+    if (r.lessonId) showOnMap(r.lessonId);
     toast("Added a lesson");
   }
 
-  /** Beside a lesson's name on the map: its date (or Today), whether it's an elective, and its lesson and week actions. */
+  /** Beside a lesson's name on the map: its date (or Today), and its lesson and week actions. */
   const lessonBar = (lid: string) => {
     const l = lessonOf(lid);
     const w = course.weeks.find((x) => x.lessons.some((y) => y.id === lid));
@@ -942,10 +948,6 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
         change({ ...l, openPaths: !l.openPaths || undefined });
         toast(l.openPaths ? "Students see card backs for paths they haven’t taken" : "Students see every path and what deals it", { icon: "split" });
       }] as [string, () => void]] : []),
-      [l.elective ? "Make required for everyone" : "Make it an elective", () => {
-        change({ ...l, elective: l.elective ? undefined : true });
-        toast(l.elective ? `“${l.title}” is required again` : `Students choose whether to take “${l.title}”`, { icon: "layers" });
-      }],
       ["Duplicate lesson", () => duplicate("duplicateLesson", l.id, `“${l.title}”`)],
       ...(course.weeks.reduce((n, x) => n + x.lessons.length, 0) > 1 ? [["Delete lesson…", () => void remove("lesson", l.id, l.title, l.modules.filter((m) => m.type !== "group").length)] as [string, () => void]] : []),
       ...(l.modules.length ? [["Save lesson to Saved cards", () => saveToLibrary(null, l)] as [string, () => void]] : []),
@@ -953,11 +955,6 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     return (
       <span className="flex flex-none items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
         <LessonDateChip value={dates.get(l.id)} today={isToday && !((dates.get(l.id)?.date ?? "") > localDay())} disabled={readOnly} onChange={(date) => change({ ...l, date })} />
-        {l.elective && (
-          <span className="chip h-5 bg-[#eef0fb] text-[11px] text-[#4b56a8]" title="Students choose whether to take this lesson">
-            Elective · {Object.values(choices).filter((c) => c[`elective:${l.id}`]).length} chose it
-          </span>
-        )}
         {!readOnly && <More label={`${l.title} actions`} items={items} />}
       </span>
     );
@@ -1105,13 +1102,12 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             onAddLesson={course.weeks.length ? () => addLesson(course.weeks[course.weeks.length - 1].id) : undefined}
             lessonBar={(lid) => lessonBar(lid)}
             addLessonLabel={course.weeks.length ? `Lesson in ${(weekShown.get(course.weeks[course.weeks.length - 1].id) ?? "").split(" · ")[0]}` : undefined}
-            footer={readOnly ? undefined : <AddWeek n={nextWeek} onBlank={async () => {
-              await structural(`Added Week ${nextWeek}`, () => op(course.id, { op: "addWeek", title: `Week ${nextWeek}` }));
+            copied={mapCopied}
+            footer={readOnly ? undefined : <button onPointerDown={(e) => e.stopPropagation()} className={MAP_ADD} onClick={async () => {
+              const r = await structural<{ ok?: boolean; error?: string; weekId?: string }>(`Added Week ${nextWeek}`, () => op(course.id, { op: "addWeek", title: `Week ${nextWeek}` }));
+              if (r.weekId) showOnMap(r.weekId);
               toast("Added a week");
-            }} onTemplate={async (week, name) => {
-              await structural(`Added Week ${nextWeek} from “${name}”`, () => op(course.id, { op: "insertWeek", week, hold: true }));
-              toast(`Added Week ${nextWeek} from “${name}”, on Hold`, { icon: "layers" });
-            }} />}
+            }}><Icon name="plus" size={13} /> Week {nextWeek}</button>}
             trash={course.trash ?? []}
             onRestore={readOnly ? undefined : (e) => void restoreTrash(e)}
             onForget={readOnly ? undefined : async (id) => { await op(course.id, { op: "trashDrop", id }); onRefresh(); }}

@@ -260,13 +260,6 @@ function SettingsPage({ course, onChanged, readOnly, me, owner, info, access, gu
               <Switch on={course.mapLive !== false} label="Show students' paths on the map" disabled={readOnly}
                 onChange={(on) => toggle("setMapLive", on, on ? "The map shows students’ paths" : "The map shows only the cards now", "users")} />
             </Row>
-            {course.weeks.some((w) => w.lessons.some((l) => l.elective)) && (
-              <Row label="Electives each student takes">
-                <input type="number" min={0} max={10} defaultValue={course.electiveMin ?? 1} aria-label="Minimum electives" disabled={readOnly}
-                  onBlur={async (e) => { await op(course.id, { op: "setElectiveMin", min: Number(e.target.value) }); onChanged(); }}
-                  className="field h-7 w-14 py-0 text-center text-[12.5px]" />
-              </Row>
-            )}
           </section>
         )}
 

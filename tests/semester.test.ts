@@ -74,7 +74,7 @@ async function main() {
   c = await course();
   check("four weeks", c.weeks.length === 4, c.weeks.map((w) => w.title));
   // Each week starts with one lesson; add the rest.
-  for (const [wi, titles] of [[0, ["Field trip"]], [1, ["Energy flow"]], [2, ["Elective: the water cycle", "Elective: the carbon cycle"]]] as const) {
+  for (const [wi, titles] of [[0, ["Field trip"]], [1, ["Energy flow"]], [2, ["The water cycle", "The carbon cycle"]]] as const) {
     for (const t of titles) check(`add lesson ${t}`, (await op(T, { op: "addLesson", weekId: c.weeks[wi].id, title: t })).ok);
   }
   c = await course();
@@ -120,7 +120,7 @@ async function main() {
   ];
   const w3a: Module[] = [card("m-water", "content", "The water cycle"), card("m-water-q", "answer", "Draw the water cycle")];
   const w3b: Module[] = [card("m-carbon", "content", "The carbon cycle"), card("m-carbon-q", "answer", "Where does carbon go?")];
-  const w3: Module[] = [card("m-cycles", "content", "Choose a cycle", { body: "Pick at least one elective." })];
+  const w3: Module[] = [card("m-cycles", "content", "Choose a cycle", { body: "Two cycles, one lesson each." })];
   const w4: Module[] = [
     card("m-class-table", "content", "Our class data", { body: "| Name | Species found |\n| --- | --- |\n| Example | 3 |\n| Total | =SUM |\n\n[chart: bar]", writers: "class" }),
     card("m-challenge", "content", "Challenge: invasive species", { audience: { kind: "branch" } as Module["audience"] }),
@@ -130,7 +130,7 @@ async function main() {
   const lessons = [[l1, w1], [l1b, w1b], [l2, w2], [l2b, w2b], [l3, w3], [l3a, w3a], [l3b, w3b], [l4, w4]] as const;
   const saved = await op(T, { op: "saveLessons", lessons: lessons.map(([l, mods]) => ({ ...l, modules: mods })) });
   check("all lessons saved", saved.ok, saved);
-  check("electives on", (await op(T, { op: "setElective", lessonId: l3a.id, on: true, min: 1 })).ok && (await op(T, { op: "setElective", lessonId: l3b.id, on: true })).ok);
+  check("there are no electives any more", (await op(T, { op: "setElective", lessonId: l3a.id, on: true })).ok === false);
   c = await course();
   // Every card kept (the older quiz is now its card group and its three question cards: three more).
   check("every card kept", modulesOf(c).length === lessons.reduce((n, [, m]) => n + m.length, 0) + 3, modulesOf(c).length);
@@ -185,7 +185,7 @@ async function main() {
   check("students don't get classmates' emails or the passcode", !bv.students.some((s) => (s as J).email) && !bv.access, bv.access);
   const s0 = await sees("Ben");
   check("cards an answer deals stay hidden", !s0.has("m-basics") && !s0.has("m-stretch") && !s0.has("m-review") && !s0.has("m-web-help") && !s0.has("m-challenge"), [...s0]);
-  check("unchosen electives' cards stay hidden", !s0.has("m-water") && !s0.has("m-carbon"));
+  check("every lesson is everyone's", s0.has("m-water") && s0.has("m-carbon"));
 
   // ———————————————————————————————————————— Week 1
   step("week 1");
@@ -361,12 +361,6 @@ async function main() {
   // ———————————————————————————————————————— Week 3
   step("week 3");
   await op(T, { op: "setCurrentLesson", lessonId: l3.id });
-  check("Ana chooses water", (await op(S.Ana, { op: "chooseElective", studentId: S.Ana.id, lessonId: l3a.id, on: true })).ok !== false);
-  check("Ben chooses both", (await op(S.Ben, { op: "chooseElective", studentId: S.Ben.id, lessonId: l3a.id, on: true })).ok !== false && (await op(S.Ben, { op: "chooseElective", studentId: S.Ben.id, lessonId: l3b.id, on: true })).ok !== false);
-  check("an elective's cards appear once chosen", (await sees("Ana")).has("m-water") && !(await sees("Ana")).has("m-carbon"));
-  check("…both for Ben", (await sees("Ben")).has("m-water") && (await sees("Ben")).has("m-carbon"));
-  check("…none for Chloe", !(await sees("Chloe")).has("m-water"));
-  check("a lesson that isn't an elective can't be chosen", (await op(S.Ana, { op: "chooseElective", studentId: S.Ana.id, lessonId: l3.id, on: true })).ok === false);
   check("star a card", (await op(S.Ana, { op: "star", studentId: S.Ana.id, moduleId: "m-water", starred: true })).ok !== false);
   // Questhand is for courses taken at each student's own pace: there's no live class (hands, live polls) any more.
   check("no live class: a raised hand isn't taken", (await op(S.Dev, { op: "hand", studentId: S.Dev.id, kind: "stuck" })).ok === false);

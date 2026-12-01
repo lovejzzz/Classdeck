@@ -16,8 +16,7 @@ export function CourseRoute({ course, mine, picked, onPick }: {
   onPick: (lessonId: string | null) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  // Electives the student hasn't chosen aren't on their route.
-  const weeks = course.weeks.map((w) => ({ ...w, lessons: w.lessons.filter((l) => !l.elective || l.chosen) })).filter((w) => w.lessons.length);
+  const weeks = course.weeks.filter((w) => w.lessons.length);
   const nowWeek = Math.max(0, weeks.findIndex((w) => w.lessons.some((l) => l.id === course.currentLessonId)));
 
   // Start with this week in the middle: the week before it at the left edge.

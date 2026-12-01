@@ -13,6 +13,7 @@ export function cloneLesson(src: Lesson, title?: string, ids?: Map<string, strin
   const slotMap = new Map<string, string>();
   const slot = (s: string) => slotMap.get(s) ?? (slotMap.set(s, uid("slot-")), slotMap.get(s)!);
   l.id = ids?.get(src.id) ?? uid("l-");
+  delete l.copied;
   if (title) l.title = title;
   if (l.next) l.next = l.next.map((x) => ids?.get(x) ?? x);
   const map = ids ?? new Map<string, string>();

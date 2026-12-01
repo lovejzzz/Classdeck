@@ -51,8 +51,8 @@ export function makeCourse(ownerId: string, title: string, weeks: Week[], extra:
   return course;
 }
 
-type StarterLesson = { title: string; goal?: string; modules: Module[]; elective?: boolean };
-type Starter = { title: string; subtitle?: string; electiveMin?: number; weeks: { title: string; lessons: StarterLesson[] }[] };
+type StarterLesson = { title: string; goal?: string; modules: Module[]; };
+type Starter = { title: string; subtitle?: string; weeks: { title: string; lessons: StarterLesson[] }[] };
 
 /**
  * Questhand 101, the short course on Questhand made in Questhand, as a new course for a teacher: every new teacher
@@ -63,9 +63,9 @@ export function giveStarterCourse(ownerId: string): Course {
   const weeks = s.weeks.map((w) => cloneWeek({
     id: "",
     title: w.title,
-    lessons: w.lessons.map((l): Lesson => ({ id: "", title: l.title, ...(l.goal ? { goal: l.goal } : {}), modules: l.modules, branches: {}, elective: l.elective })),
+    lessons: w.lessons.map((l): Lesson => ({ id: "", title: l.title, ...(l.goal ? { goal: l.goal } : {}), modules: l.modules, branches: {} })),
   }, w.title));
-  const course = makeCourse(ownerId, s.title, weeks, { subtitle: s.subtitle, electiveMin: s.electiveMin });
+  const course = makeCourse(ownerId, s.title, weeks, { subtitle: s.subtitle });
   // A sign-up poll's groups exist from the start, so cards that use them (or go to one of them) find them.
   for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) syncSignup(course, m);
   return course;

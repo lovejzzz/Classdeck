@@ -68,12 +68,12 @@ export default function BoardPage() {
       || (sharedDoc(m) && p.status === "done") || state.posts.some((x) => x.moduleId === m.id && x.studentId === studentId));
   };
   const done = all.filter((x) => !x.m.optional && mine[x.m.id]?.status === "done").length;
-  // Cards that count: an unchosen elective's aren't the student's, and an unpicked set of paths counts once.
-  const total = course.weeks.flatMap((w) => w.lessons).filter((l) => !l.elective || l.chosen).reduce((n, l) => n + l.modules.filter((m, i) => !m.optional && (!m.choice || l.modules.findIndex((x) => x.choice?.slot === m.choice!.slot) === i)).length, 0);
+  // Cards that count: an unpicked set of paths counts once.
+  const total = course.weeks.flatMap((w) => w.lessons).reduce((n, l) => n + l.modules.filter((m, i) => !m.optional && (!m.choice || l.modules.findIndex((x) => x.choice?.slot === m.choice!.slot) === i)).length, 0);
   const pickedLesson = picked ? course.weeks.flatMap((w) => w.lessons).find((l) => l.id === picked) : undefined;
   const starred = all.filter((x) => mine[x.m.id]?.starred);
   // What's due and to revise is on the cards page; here, the suggestions about how to get better.
-  const suggestions = recommend(state, studentId, now).filter((r) => ["focus", "mismatch", "feedback", "reflect"].includes(r.kind) || (r.kind === "path" && r.id !== "electives"));
+  const suggestions = recommend(state, studentId, now).filter((r) => ["focus", "mismatch", "feedback", "reflect"].includes(r.kind) || r.kind === "path");
   const cardLink = (mid: string) => `/learn/${courseId}/${studentId}?card=${mid}${testing ? "&preview=1" : ""}`;
   const shown = tab;
   // Card groups of questions finished, by the score that counts (best try, or average) (a group inside another is counted in that one).

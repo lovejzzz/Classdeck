@@ -16,7 +16,7 @@ export interface Held {
   cards: Record<string, { lesson: string; after: string | null; now: Module | null }>;
 }
 
-const canon = (v: unknown): unknown =>
+export const canon = (v: unknown): unknown =>
   Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, canon(x)])) : v;
 export const same = (a: unknown, b: unknown) => a === b || JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 

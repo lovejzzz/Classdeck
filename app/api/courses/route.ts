@@ -7,7 +7,6 @@ import path from "path";
 import { r2Ready, remove } from "@/lib/blob";
 import { db, listCourses, removeCourse, save } from "@/lib/store";
 import { UPLOAD_DIR } from "@/lib/uploads";
-import { standardWeek } from "@/lib/templates";
 import { capsFlow1, capsFlow2 } from "@/lib/capsflows";
 import { makeCourse } from "@/lib/newcourse";
 import { cleanCourseWiring, treeView } from "@/lib/branching";
@@ -77,7 +76,7 @@ export async function GET(request: Request) {
   });
 }
 
-/** Create a course: blank, from the standard weekly template, or as a copy of the CaPS course's weeks. */
+/** Create a course: blank, or from a course file (a template is one). */
 export async function POST(request: Request) {
   const session = getSession(request);
   const t = teacherOf(session);
@@ -108,7 +107,7 @@ export async function POST(request: Request) {
     if (!f.ok) return Response.json({ ok: false, error: f.error }, { status: 400 });
     const name = String(body.title ?? "").trim().slice(0, 80) || f.title;
     if (!name) return Response.json({ ok: false, error: "Give the course a name" }, { status: 400 });
-    const course = makeCourse(t.id, name, f.weeks, { subtitle: String(body.subtitle ?? "").trim().slice(0, 120) || f.subtitle, electiveMin: f.electiveMin, ...(cover ? { cover: structuredClone(cover) } : {}) });
+    const course = makeCourse(t.id, name, f.weeks, { subtitle: String(body.subtitle ?? "").trim().slice(0, 120) || f.subtitle, ...(cover ? { cover: structuredClone(cover) } : {}) });
     cleanCourseWiring(course.weeks);
     for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) syncSignup(course, m);
     save();
@@ -116,14 +115,7 @@ export async function POST(request: Request) {
   }
   const title = String(body.title ?? "").trim().slice(0, 80);
   if (!title) return Response.json({ ok: false, error: "Give the course a name" }, { status: 400 });
-  // Blank, or the standard weekly template. (Copying the CaPS course and picking subject skills were retired.)
-  const start = body.start === "template" ? "template" : "blank";
-  const weeks =
-    start === "template"
-      ? Array.from({ length: Math.max(1, Math.min(12, Number(body.weeks) || 3)) }, (_, i) => cloneWeek(standardWeek(`Lesson ${i + 1}`, i + 1), `Week ${i + 1}`))
-      : [{ id: uid("w-"), title: "Week 1", lessons: [{ id: uid("l-"), title: "Lesson 1", modules: [], branches: {} }] }];
-  // New courses have no skills to rate; cards and reviews then leave skills out entirely.
-  for (const w of weeks) for (const l of w.lessons) for (const m of l.modules) m.skills = undefined;
+  const weeks = [{ id: uid("w-"), title: "Week 1", lessons: [{ id: uid("l-"), title: "Lesson 1", modules: [], branches: {} }] }];
   const { id } = makeCourse(t.id, title, weeks, { subtitle: String(body.subtitle ?? "").trim().slice(0, 120) || undefined });
   save();
   return Response.json({ ok: true, id });

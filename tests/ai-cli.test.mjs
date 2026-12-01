@@ -52,7 +52,7 @@ async function main() {
   // ——— Covers ———
   report.push("## Covers");
   const caps = await T.post("/api/courses", { title: "", start: "caps2" });
-  const py = await T.post("/api/courses", { title: "Python for Beginners", start: "template" });
+  const py = await T.post("/api/courses", { title: "Python for Beginners", file: JSON.parse(fs.readFileSync(new URL("./three-weeks.json", import.meta.url))) });
   const bio = await T.post("/api/courses", { title: "Rivers and Wetlands Field Study", start: "blank" });
   for (const [name, cid] of [["caps2", caps.id], ["python", py.id], ["rivers", bio.id]]) {
     const [s, secs] = await timed(() => T.op(cid, { op: "suggestCovers" }));

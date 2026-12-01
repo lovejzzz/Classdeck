@@ -3,7 +3,10 @@
 // Creates throwaway teachers with @example.test emails. Remove them afterwards, with the server stopped:
 //   node tests/cleanup.mjs
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 
+// A course file to start from: three weeks of a few cards each, with a score tree.
+const threeWeeks = JSON.parse(readFileSync(new URL("./three-weeks.json", import.meta.url)));
 const BASE = process.argv[2] ?? "http://localhost:3000";
 const run = randomBytes(3).toString("hex");
 let passed = 0;
@@ -79,7 +82,7 @@ async function main() {
   // ---- Courses: blank or the standard weeks (no subject skills, no CaPS copy)
   const made = {};
   for (const [key, start] of [["blank/music", "blank"], ["template/writing", "template"]]) {
-    const r = await A.post("/api/courses", { title: `C ${key} ${run}`, start, skillSet: "music" });
+    const r = await A.post("/api/courses", { title: `C ${key} ${run}`, ...(start === "template" ? { file: threeWeeks } : { start }), skillSet: "music" });
     check(`create ${key}`, r.ok && r.id, r);
     made[key] = r.id;
   }
@@ -610,7 +613,7 @@ async function main() {
     check("with every path shown, the other path has its title and condition", open.paths.some((p) => !p.to && p.title === "Secret right card" && p.why === "If you choose “Right”"), open.paths);
     check("a dealt card is marked for the student", modulesOf(courseOf(await G.state(`${tid}?as=${gid}`))).find((m) => m.id === "m-left")?.dealtFor === true);
     await A.del("/api/courses", { id: tid, confirm: `Map ${run}` });
-    const tpl = await A.post("/api/courses", { title: `Tpl ${run}`, start: "template", weeks: 1 });
+    const tpl = await A.post("/api/courses", { title: `Tpl ${run}`, file: { ...threeWeeks, weeks: threeWeeks.weeks.slice(0, 1) } });
     const tl = courseOf(await A.state(tpl.id)).weeks[0].lessons[0];
     const qc = tl.modules.find((m) => m.title === "Quick check");
     check("a new course from the template starts with a score tree on fresh ids", !!qc && qc.bands?.filter((b) => b.next).length === 2 && qc.bands.every((b) => !b.next || (tl.modules.some((m) => m.id === b.next) && !b.next.startsWith("qc-"))), qc?.bands);

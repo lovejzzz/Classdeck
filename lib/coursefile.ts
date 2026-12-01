@@ -17,13 +17,12 @@ export const COURSE_FILE_VERSION = 1;
 /** Limits on what one file can make (a big course is still well within them). */
 const MAX = { weeks: 52, lessons: 40, cards: 200, total: 3000 };
 
-export type CourseFileLesson = { id?: string; next?: string[]; off?: boolean; number?: number; title: string; goal?: string; elective?: boolean; modules: Module[] };
+export type CourseFileLesson = { id?: string; next?: string[]; off?: boolean; number?: number; title: string; goal?: string; modules: Module[] };
 export type CourseFile = {
   format: typeof COURSE_FILE;
   version: number;
   title: string;
   subtitle?: string;
-  electiveMin?: number;
   weeks: { id?: string; next?: string[]; off?: boolean; title: string; lessons: CourseFileLesson[] }[];
 };
 
@@ -38,7 +37,6 @@ export function toCourseFile(course: Course): CourseFile {
     version: COURSE_FILE_VERSION,
     title: course.title,
     ...(course.subtitle ? { subtitle: course.subtitle } : {}),
-    ...(course.electiveMin ? { electiveMin: course.electiveMin } : {}),
     weeks: course.weeks.map((w) => ({
       ...(used.has(w.id) ? { id: w.id } : {}),
       ...(w.off ? { off: true } : {}),
@@ -51,7 +49,6 @@ export function toCourseFile(course: Course): CourseFile {
         ...(l.n !== undefined ? { number: l.n } : {}),
         title: l.title,
         ...(l.goal ? { goal: l.goal } : {}),
-        ...(l.elective ? { elective: true } : {}),
         // A card's link to the teacher's own saved copy means nothing in someone else's course.
         modules: l.modules.map(({ collected: _c, ...m }) => m as Module),
       })),
@@ -59,7 +56,7 @@ export function toCourseFile(course: Course): CourseFile {
   };
 }
 
-type Read = { ok: true; title: string; subtitle?: string; electiveMin?: number; weeks: Week[]; cards: number; notes: string[] } | { ok: false; error: string };
+type Read = { ok: true; title: string; subtitle?: string; weeks: Week[]; cards: number; notes: string[] } | { ok: false; error: string };
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -136,7 +133,7 @@ export function readCourseFile(raw: unknown): Read {
         });
       }
       const n = Number(l.number);
-      lessons.push({ id: lessonId, ...(toIds(l.next).length ? { next: toIds(l.next) } : {}), ...(l.off === true ? { off: true } : {}), ...(l.number !== undefined && Number.isInteger(n) && n >= 0 && n <= 999 ? { n } : {}), title: str(l.title, 80) || "Lesson 0", modules, branches: {}, ...(typeof l.goal === "string" && l.goal ? { goal: l.goal.slice(0, 300) } : {}), ...(l.elective === true ? { elective: true } : {}) });
+      lessons.push({ id: lessonId, ...(toIds(l.next).length ? { next: toIds(l.next) } : {}), ...(l.off === true ? { off: true } : {}), ...(l.number !== undefined && Number.isInteger(n) && n >= 0 && n <= 999 ? { n } : {}), title: str(l.title, 80) || "Lesson 0", modules, branches: {}, ...(typeof l.goal === "string" && l.goal ? { goal: l.goal.slice(0, 300) } : {}) });
     }
     lessonsOf.push({ next: toIds(w.next), id: weekId, off: w.off === true, title: str(w.title, 80) || `Week ${wi + 1}`, lessons });
   }
@@ -159,12 +156,10 @@ export function readCourseFile(raw: unknown): Read {
   }));
   if (dropped) notes.push(`${dropped} unreadable card${dropped === 1 ? " was" : "s were"} left out.`);
   if (forAll) notes.push(`${forAll} card${forAll === 1 ? " was" : "s were"} for some students only; ${forAll === 1 ? "it’s" : "they’re"} for everyone now.`);
-  const electiveMin = Number(raw.electiveMin);
   return {
     ok: true,
     title: str(raw.title, 80).trim(),
     subtitle: str(raw.subtitle, 120).trim() || undefined,
-    electiveMin: Number.isInteger(electiveMin) && electiveMin > 0 ? Math.min(electiveMin, 20) : undefined,
     weeks,
     cards: weeks.reduce((n, w) => n + w.lessons.reduce((k, l) => k + l.modules.filter((m) => m.type !== "group").length, 0), 0),
     notes,

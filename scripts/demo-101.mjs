@@ -12,7 +12,7 @@ const at = (p) => new URL(`../${p}`, import.meta.url);
 const source = JSON.parse(readFileSync(at("lib/questhand101.json")));
 const before = JSON.parse(readFileSync(at("lib/demo-seed.json")));
 const cards = source.weeks.flatMap((w) => w.lessons.flatMap((l, i) => l.modules.map((m) => ({ ...m, lesson: l.title, i }))));
-const order = source.weeks.flatMap((w) => w.lessons).filter((l) => !l.elective).map((l) => l.title);
+const order = source.weeks.flatMap((w) => w.lessons).map((l) => l.title);
 
 const r = await fetch(`${B}/api/auth`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "signup", email: `t-demo-${randomBytes(3).toString("hex")}@example.test`, firstName: "Demo", lastName: "Builder", as: "teacher", password: randomBytes(12).toString("hex") }) });
 if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
@@ -36,7 +36,7 @@ const S = Object.fromEntries(c.students.map((s) => [s.name.split(" ")[0].toLower
 // Lessons every other day: the class is in the fifth.
 const day = (n) => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 let k = 0;
-for (const l of c.weeks.flatMap((w) => w.lessons)) if (!l.elective) { const now = (await course()).weeks.flatMap((w) => w.lessons).find((x) => x.id === l.id); await op({ op: "saveLesson", lesson: { ...now, date: day((k++ - 4) * 2) } }); }
+for (const l of c.weeks.flatMap((w) => w.lessons)) { const now = (await course()).weeks.flatMap((w) => w.lessons).find((x) => x.id === l.id); await op({ op: "saveLesson", lesson: { ...now, date: day((k++ - 4) * 2) } }); }
 
 // What each student says, where it matters; and how far they've come.
 const PLAN = "m-1r438mo", FIRST = "m-vsr9sxx";
@@ -61,12 +61,11 @@ const groupKey = (m, sid) => { const gs = view2.groupings.find((g) => g.id === m
 let view2 = view;
 async function play(name) {
   const sid = S[name];
-  if (name === "lena") { const el = view.weeks.flatMap((w) => w.lessons).find((l) => l.elective); await op({ op: "chooseElective", studentId: sid, lessonId: el.id, on: true }); }
   for (let n = 0; n < FAR[name]; n++) {
     let count = 0;
     for (let pass = 0; pass < 60; pass++) {
       const b = await board(sid);
-      const l = b.lessons.filter((x) => !x.elective)[n];
+      const l = b.lessons[n];
       const m = l.modules.find((x) => x.type !== "group" && b.p[x.id]?.status !== "done" && !b.p[x.id]?.handedIn);
       if (!m || (n === FAR[name] - 1 && HALF[name] && count >= HALF[name])) break;
       count++;

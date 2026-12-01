@@ -16,12 +16,11 @@ export function findModule(course: Course, moduleId: string): { lesson: Lesson; 
   }
 }
 
-/** Whether a card is on this student's board: visible to them, and not in an elective they haven't chosen. */
+/** Whether a card is on this student's board: visible to them. */
 export function onBoard(course: Course, studentId: string, moduleId: string): boolean {
   const found = findModule(course, moduleId);
   if (!found) return false;
   const chosen = db().choices[course.id]?.[studentId] ?? {};
-  if (found.lesson.elective && !chosen[`elective:${found.lesson.id}`]) return false;
   const shown = new Set(visibleModules(found.lesson, studentId, chosen, treeOf(course, studentId), course).map((m) => m.id));
   // A card group is on the board when its cards are (trying it again is done on the group).
   if (found.mod.type === "group") return leavesOf(found.mod, found.lesson.modules).some((c) => shown.has(c.id));

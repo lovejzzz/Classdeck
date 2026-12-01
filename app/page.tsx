@@ -266,14 +266,14 @@ function CourseCard({ c }: { c: CourseTile }) {
   );
 }
 
-/** Make a course: a name, and how to start (blank, three ready-made weeks, or a course file). */
+/** Make a course: a name, and how to start (blank, a course file, or one of their templates). */
 function NewCourse({ onClose, from }: { onClose: () => void; from?: string }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
-  // How to start: blank, three ready-made weeks, a course file, or one of the teacher's templates ("tpl:<id>").
+  // How to start: blank, a course file, or one of the teacher's templates ("tpl:<id>").
   const [start, setStart] = useState<string>(from ? `tpl:${from}` : "blank");
-  // The teacher's own templates (Settings → Templates), folded under the three starts until wanted.
+  // The teacher's own templates (Settings → Templates), folded under the two starts until wanted.
   const [mine, setMine] = useState<TemplateInfo[]>([]);
   useEffect(() => {
     fetch("/api/templates").then((r) => (r.ok ? r.json() : null)).then((j) => {
@@ -330,13 +330,13 @@ function NewCourse({ onClose, from }: { onClose: () => void; from?: string }) {
     else { setBusy(false); setError(r.error ?? "That didn’t work"); }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-ink/25 p-4 pt-[8vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form role="dialog" aria-modal="true" aria-label="New course" onSubmit={create} className="pop max-h-[84vh] w-full max-w-md space-y-3 overflow-y-auto rounded-2xl bg-white p-6 shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)]">
         <h2 className="text-[20px] font-medium tracking-tight">New course</h2>
         <Clearable><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Course name" aria-label="Course name" className="field h-11 text-[14px]" /></Clearable>
         <div className="grid gap-1.5">
-          {/* Three ways to start, a line each. The teacher's own templates wait folded under them. */}
-          {([["blank", "Start blank"], ["template", "Three ready-made weeks"], ["file", "From a course file"]] as const).map(([k, label]) => startRow(k, label))}
+          {/* Two ways to start, a line each. The teacher's own templates wait folded under them. */}
+          {([["blank", "Start blank"], ["file", "From a course file"]] as const).map(([k, label]) => startRow(k, label))}
           {mine.length > 0 && (
             <div className="mt-1 border-t border-line pt-1.5">
               <button type="button" onClick={() => setShowMine((v) => !v)} aria-expanded={showMine || !!picked} className="press flex w-full items-center justify-between px-1 py-1 text-[12.5px] text-ink-3 hover:text-ink">

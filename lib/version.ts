@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.82",
+    date: "2026-12-01",
+    changes: ["Both ends of every week’s and lesson’s signpost light up when you point at it, the first’s left and the last’s right too. From the last one’s right point you can make the next lesson or week.", "+ Card is bigger, with a little card on it.", "A duplicated week or lesson comes into view, and says “Copy from …” after its name until you change it. A lesson’s copy keeps its name (with a ② to tell them apart) and a numbered week’s takes the next number.", "+ Week adds a blank week right away; there are no week templates any more, nor the three ready-made weeks in New course. A new week or lesson comes into view.", "Electives are gone: every lesson is for everyone, unless an answer, a score or finishing something deals it.", "New course opens in the middle of the page."],
+  },
+  {
     version: "0.3.81",
     date: "2026-11-30",
     changes: ["The map has a new look. Weeks and lessons are named on signposts, pointed at both ends: the left point is what opens it, the right one what finishing it opens. Points that lead somewhere are coloured; the others show when you point at the name (on a phone they’re always faintly there). “After Week 2” is gone: use the week’s right point.", "An answer’s or a score’s node is a diamond on the card’s edge, and the edge makes room for it. Cards on the map no longer have a line inside their edge.", "More room around names: between a week and its lessons, a lesson’s name and its cards, and between weeks. Lines into lessons and weeks come down the left side, each in its own lane, and no longer cross names or dates."],

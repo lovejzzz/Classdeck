@@ -84,7 +84,7 @@
        "id": "m-jtj0mn6",
        "type": "read",
        "title": "What your students see",
-       "body": "Students open a course to **Today**: the one card to play now, big, with today's lesson under it. Small tags beside it say what else needs them: a card to revise, one overdue or due soon, or an elective to choose.\n\n- **All cards** shows every week, with the cards they've done face up.\n- **My board** keeps their own work in one place.\n\nOn the Map you see each card the way students see its face.",
+       "body": "Students open a course to **Today**: the one card to play now, big, with today's lesson under it. Small tags beside it say what else needs them: a card to revise, or one overdue or due soon.\n\n- **All cards** shows every week, with the cards they've done face up.\n- **My board** keeps their own work in one place.\n\nOn the Map you see each card the way students see its face.",
        "audience": {
         "kind": "all"
        },
@@ -1130,22 +1130,9 @@
      ]
     },
     {
-     "title": "Elective: two short readings",
-     "goal": "See how an elective works",
+     "title": "Two short readings",
+     "goal": "See how a card group works",
      "modules": [
-      {
-       "id": "m-qzd1q7o",
-       "type": "read",
-       "title": "Why an elective?",
-       "body": "An elective is a lesson students choose to take. Make one from a lesson's **⋯** menu. Students see it in its week with its cards face down, and press **Choose**.\n\nOnce a course has electives, **Settings → Class** says how many each student should take.",
-       "audience": {
-        "kind": "all"
-       },
-       "tools": [],
-       "attachments": [],
-       "kind": "content",
-       "minutes": 1
-      },
       {
        "id": "m-8dvz7ku",
        "type": "group",
@@ -1188,8 +1175,7 @@
        "kind": "content",
        "minutes": 1
       }
-     ],
-     "elective": true
+     ]
     },
     {
      "title": "Wrap-up",

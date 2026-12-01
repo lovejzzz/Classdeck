@@ -55,10 +55,9 @@ export function todoList(course: Course, mine: Record<string, Progress>, now: nu
   const lessons = course.weeks.flatMap((w) => w.lessons.map((l) => ({ w, l })));
   const cur = Math.max(0, lessons.findIndex((x) => x.l.id === course.currentLessonId));
   const out: Todo[] = [];
-  // Up to one lesson past today's, plus any electives the student chose (they set their own pace). Further on, only
-  // what can't wait: work the teacher asked to revise, and cards overdue or due soon (wherever they are in the course).
+  // Up to one lesson past today's, Further on, only what can't wait: work the teacher asked to revise, and cards overdue or due soon (wherever they are in the course).
   lessons.forEach(({ w, l }, i) => {
-    const near = i < cur + 2 || (l.elective && l.chosen);
+    const near = i < cur + 2;
     const seen = new Set<string>();
     for (const m of l.modules) {
       if (m.choice) {
@@ -131,7 +130,7 @@ export function recommend(state: CourseState, studentId: string, now: number): R
   // Cards left in lessons before today's: a student who fell behind hears about it, not "you're on track".
   const lessonsInOrder = course.weeks.flatMap((w) => w.lessons);
   const cur = Math.max(0, lessonsInOrder.findIndex((l) => l.id === course.currentLessonId));
-  const behind = todos.filter((t) => !t.revise && !isLate(t.m, mine[t.m.id], now) && !t.lesson.elective && lessonsInOrder.indexOf(t.lesson) < cur);
+  const behind = todos.filter((t) => !t.revise && !isLate(t.m, mine[t.m.id], now) && lessonsInOrder.indexOf(t.lesson) < cur);
   if (behind.length) {
     const first = [...behind].sort((a, b) => lessonsInOrder.indexOf(a.lesson) - lessonsInOrder.indexOf(b.lesson) || a.lesson.modules.indexOf(a.m) - b.lesson.modules.indexOf(b.m))[0];
     const lessonsBehind = new Set(behind.map((t) => t.lesson.id)).size;
@@ -190,19 +189,6 @@ export function recommend(state: CourseState, studentId: string, now: number): R
   if (weakest && weakest.n! <= 2) {
     const card = todos.find((t) => t.m.skills?.includes(weakest.s.id) && !t.m.choice);
     if (card) recs.push({ id: `focus:${weakest.s.id}`, kind: "focus", title: `Focus on ${weakest.s.name.toLowerCase()}`, text: `It’s your lowest skill right now (“${lv(weakest.n)}”). “${card.m.title}” practices it.`, moduleId: card.m.id, lessonId: card.lesson.id });
-  }
-
-  const electives = course.weeks.flatMap((w) => w.lessons).filter((l) => l.elective);
-  const picked = electives.filter((l) => l.chosen).length;
-  const need = Math.min(course.electiveMin ?? 1, electives.length) - picked;
-  if (electives.length && need > 0) {
-    const weak = scored[0]?.s.id;
-    const fit = electives.find((l) => !l.chosen && weak && l.catalog?.skills.includes(weak));
-    recs.push({
-      id: "electives", kind: "path", anchor: "electives",
-      title: `Choose ${need} more elective${need === 1 ? "" : "s"}`,
-      text: fit ? `“${fit.title}” works on ${sk(weak!).toLowerCase()}, your lowest skill right now.` : "Pick the ones that match what you want to get better at.",
-    });
   }
 
   const untried = feedbackFor(state, studentId).filter((f) => !state.uptake?.[studentId]?.[f.key] && (f.kind !== "teacher" || f.text));

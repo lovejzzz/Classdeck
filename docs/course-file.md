@@ -28,7 +28,7 @@ nothing lost. Hand-written files can leave most fields out: the reader fills in 
   may have the same number (`Week 2` twice): versions of that week for students on different paths. A lesson's `number`
   sets its number the same way; left out, it follows the lesson before it. `off: true` keeps one from everyone. A week's
   `next` (a list of ids) names later weeks that open once a student has finished it; a lesson's names later lessons.
-- A lesson may have `goal` and `elective: true` (students choose it).
+- A lesson may have a `goal`.
   `cards` is accepted as another name for `modules`.
 
 ## Cards
