@@ -1,6 +1,6 @@
 // Card text is Markdown: headings, bold and italic, lists, quotes (shown as a callout), dividers, links and tables.
 // A card written as plain text before is plain Markdown already. This reads it into blocks for display, and turns
-// it back into plain words for previews, read-aloud and search. Raw HTML is never rendered: it stays as text.
+// it back into plain words for previews and search. Raw HTML is never rendered: it stays as text.
 
 export type Inline = { t: string; b?: boolean; i?: boolean; s?: boolean; code?: boolean; href?: string; mention?: string };
 export type Block =
@@ -191,7 +191,7 @@ export function isRich(src?: string): boolean {
   return blocks(src).some((b) => b.k !== "p") || /\*\*|__|~~|`|\[[^\]]+\]\(|\\[\\`*_{}[\]()#+\-.!|>~<]/.test(src);
 }
 
-/** The words only: for previews, read-aloud and search. */
+/** The words only: for previews and search. */
 /** Whether a text has a table in it (or a chart of one). */
 export const hasTable = (src: string) => blocks(src).some((b) => b.k === "table");
 

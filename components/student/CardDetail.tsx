@@ -1,7 +1,7 @@
 "use client";
 
 import { Stamp } from "../Stamp";
-import { MathText, hasMath, plainMath } from "../MathText";
+import { MathText, hasMath } from "../MathText";
 import { useEffect, useRef, useState } from "react";
 import { EarlierFeedback } from "../FeedbackHistory";
 import { useDropGuard } from "@/lib/filedrop";
@@ -20,7 +20,6 @@ import { videoEmbed } from "@/lib/media";
 import type { AnswerValue, Attachment, Course, Lesson, Module, PeerWork as PeerWorkT, Post, Progress, Question, Student } from "@/lib/types";
 import { MediaView } from "../cards/Media";
 import { Icon, StatusIcon } from "../Icon";
-import { ReadAloud } from "../ReadAloud";
 import { ToolTray } from "../ToolTray";
 import { WallBoard } from "../WallBoard";
 import { AiNote } from "../AiNote";
@@ -331,9 +330,8 @@ export function CardDetail(p: DetailProps) {
 
         {m.body && !m.choice && (
           <>
-            <div className="mt-5"><ReadAloud text={`${m.title}. ${plainMath(plainText(m.body))}`} big={p.big} /></div>
             {/* data-prompt: words selected here can be quoted in a discussion post or reply. */}
-            <div className="mt-3" data-prompt>
+            <div className="mt-5" data-prompt>
               {/* Math is typeset; highlighting works on plain text, so a card with math shows it without highlights. */}
               {isRich(m.body) ? <RichText text={m.body} className={`leading-[1.7] text-[#353532] ${body}`} /> : hasMath(m.body) ? <div className={`whitespace-pre-wrap leading-[1.7] text-[#353532] ${body}`}><MathText text={m.body} /></div> : <HighlightableText text={m.body} highlights={highlights} className={`whitespace-pre-wrap leading-[1.7] text-[#353532] ${body}`}
                 onChange={(h) => {

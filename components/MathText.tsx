@@ -41,7 +41,7 @@ export function MathText({ text, className }: { text: string; className?: string
   );
 }
 
-/** The same text with math turned into something readable as plain words, for read-aloud, titles and short previews. */
+/** The same text with math turned into something readable as plain words, for titles and short previews. */
 export function plainMath(s: string): string {
   return split(s ?? "").map((p) => ("t" in p ? p.t : p.math
     .replace(/\\(?:left|right|,|;|!|quad|qquad)/g, " ")

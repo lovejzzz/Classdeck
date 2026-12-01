@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.93",
+    date: "2026-12-01",
+    changes: ["Cards no longer have Read aloud."],
+  },
+  {
     version: "0.3.92",
     date: "2026-12-01",
     changes: ["Invite students shows the class link, with Copy beside it. Who can join is said in fewer words: Invited only, Ask to join, Anyone can join.", "The class code is in Invite students, not at the top of the page. Keyboard shortcuts are in the menu under your photo (or press ?)."],
