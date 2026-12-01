@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { SiteFooter } from "@/components/SiteFooter";
 import { useEffect, useRef, useState } from "react";
 import { AccountMenu } from "@/components/AccountMenu";
+import { CourseGrid } from "@/components/CourseGrid";
+import { DeleteCourseDialog } from "@/components/teacher/DeleteCourse";
+import { toast } from "@/lib/toast";
 import { CourseCover } from "@/components/CourseCover";
 import type { Course } from "@/lib/types";
 import { SignInPanel } from "@/components/SignInPanel";
@@ -39,6 +42,24 @@ export default function Home() {
   const creating = creatingAsked || (!!newFrom && !newClosed);
   const [joining, setJoining] = useState(false);
   const [me, setMe] = useState<{ kind: string | null; name?: string; courseId?: string; studentId?: string; courseTitle?: string } | null>(null);
+  // Hold a course and they come loose: drag them into order, × deletes one (after typing its name).
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState<CourseTile | null>(null);
+  useEffect(() => {
+    if (!editing || deleting) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setEditing(false);
+    const away = (e: PointerEvent) => { if (!(e.target as Element).closest?.("[data-course], [data-toast]")) setEditing(false); };
+    window.addEventListener("keydown", key);
+    window.addEventListener("pointerdown", away);
+    return () => { window.removeEventListener("keydown", key); window.removeEventListener("pointerdown", away); };
+  }, [editing, deleting]);
+  // One order is saved at a time, so the last one made is the last one kept.
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const reorder = (ids: string[]) => {
+    saving.current = saving.current.then(() => fetch("/api/courses", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order: ids }), keepalive: true }).then((r) => { if (!r.ok) throw 0; })
+      .catch(() => toast("Couldn’t save the order. Check your connection.", { icon: "x", tone: "bad" })));
+  };
+  const inOrder = <T extends { id: string }>(ids: string[], l: T[]) => ids.flatMap((id) => l.find((c) => c.id === id) ?? []);
   const load = () => {
     fetch("/api/courses").then((r) => r.json()).then((d) => { setCourses(d.courses ?? []); setStudying(d.studying ?? []); setFirstRole(d.firstRole ?? null); setUnclaimed(d.unclaimed ?? []); }).catch(() => setCourses([]));
     fetch("/api/auth").then((r) => r.json()).then(setMe).catch(() => setMe({ kind: null }));
@@ -93,29 +114,27 @@ export default function Home() {
   const list = courses ?? [];
   const studentFirst = (firstRole ?? (list.length ? "teacher" : studying.length ? "student" : "teacher")) === "student";
   const showStudent = studying.length > 0 || !!codeParam || joining;
-  const grid = { gridTemplateColumns: `repeat(auto-fill, ${SIZE.w}px)` };
   const teacherPart = (
     <section key="t" className="mt-8">
       <h2 className="text-[13px] font-medium uppercase tracking-[0.08em] text-ink-3">As Teacher</h2>
-      <div className="mt-3 grid justify-start gap-5" style={grid}>
+      <CourseGrid items={list} editing={editing} setEditing={setEditing} onOrder={(ids) => { setCourses(inOrder(ids, list)); reorder(ids); }}
+        canDelete={(c) => c.role === "owner"} onDelete={setDeleting} render={(c) => <CourseCard c={c} />}>
         {courses === null && [0, 1].map((i) => <div key={i} className="skeleton rounded-[14px]" style={{ width: SIZE.w, height: SIZE.h }} />)}
-        {list.map((c) => <CourseCard key={c.id} c={c} />)}
         {courses !== null && (
           <button onClick={() => setCreating(true)} style={{ width: SIZE.w, height: SIZE.h }}
             className="press flex flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed border-line-strong px-4 text-center text-[13px] text-ink-2 hover:border-ink-3 hover:text-ink">
             <Icon name="plus" size={18} />{list.length ? "New course" : "Make your first course"}
           </button>
         )}
-      </div>
+      </CourseGrid>
     </section>
   );
   const studentPart = showStudent ? (
     <section key="s" className="mt-8">
       <h2 className="text-[13px] font-medium uppercase tracking-[0.08em] text-ink-3">As Student</h2>
-      <div className="mt-3 grid justify-start gap-5" style={grid}>
-        {studying.map((c) => <StudyCard key={c.id} c={c} />)}
+      <CourseGrid items={studying} editing={editing} setEditing={setEditing} onOrder={(ids) => { setStudying(inOrder(ids, studying)); reorder(ids); }} render={(c) => <StudyCard c={c} />}>
         <JoinTile code={codeParam} onJoined={(r) => { if (r.waiting) load(); else router.push(`/learn/${r.courseId}/${r.studentId}`); }} />
-      </div>
+      </CourseGrid>
     </section>
   ) : null;
   return (
@@ -126,7 +145,10 @@ export default function Home() {
         <span className="flex-1" />
         <AccountMenu />
       </header>
-      <h1 className="mt-8 text-[26px] font-semibold tracking-tight">Your courses</h1>
+      <div className="mt-8 flex items-center gap-3">
+        <h1 className="flex-1 text-[26px] font-semibold tracking-tight">Your courses</h1>
+        {editing && <button onClick={() => setEditing(false)} className="btn btn-dark press -my-1 h-9 px-4">Done</button>}
+      </div>
       {studentFirst ? <>{studentPart}{teacherPart}</> : <>{teacherPart}{studentPart}</>}
       {!showStudent && (
         <button onClick={() => setJoining(true)} className="mt-8 text-[13px] text-ink-2 hover:text-ink">Joining a class as a student? Enter its class code <Icon name="arrow" size={12} className="inline" /></button>
@@ -148,6 +170,7 @@ export default function Home() {
           </div>
         </section>
       )}
+      {deleting && <DeleteCourseDialog course={deleting} onClose={() => setDeleting(null)} onDone={() => { const id = deleting.id; setDeleting(null); setEditing(false); setCourses((l) => (l ?? []).filter((c) => c.id !== id)); }} />}
       {creating && <NewCourse from={newFrom || undefined} onClose={() => { setCreating(false); setNewClosed(true); if (newFrom) router.replace("/"); }} />}
     </main>
     <SiteFooter />
@@ -174,7 +197,7 @@ function StudyCard({ c }: { c: Studying }) {
   const cls = "group relative flex flex-col overflow-hidden rounded-[14px] border border-line bg-white";
   return c.waiting
     ? <div style={{ width: SIZE.w, height: SIZE.h }} className={`${cls} opacity-80`} title="Your teacher needs to let you in">{body}</div>
-    : <Link href={`/learn/${c.id}/${c.studentId}`} style={{ width: SIZE.w, height: SIZE.h }} className={`${cls} transition-transform duration-300 ease-[var(--ease-spring)] hover:-translate-y-1 hover:shadow-[0_16px_30px_-18px_rgba(20,20,18,0.45)]`}>{body}</Link>;
+    : <Link draggable={false} href={`/learn/${c.id}/${c.studentId}`} style={{ width: SIZE.w, height: SIZE.h }} className={`${cls} transition-transform duration-300 ease-[var(--ease-spring)] hover:-translate-y-1 hover:shadow-[0_16px_30px_-18px_rgba(20,20,18,0.45)]`}>{body}</Link>;
 }
 
 /** Join a class with its code (and passcode, if it has one), as the signed-in account. */
@@ -191,7 +214,7 @@ function JoinTile({ code: start, onJoined }: { code: string; onJoined: (r: { cou
   useEffect(() => {
     if (!start || tried.current) return;
     tried.current = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- joining as the page opens
+     
     void join();
   });
   async function join(e?: React.FormEvent) {
@@ -224,7 +247,7 @@ function JoinTile({ code: start, onJoined }: { code: string; onJoined: (r: { cou
 function CourseCard({ c }: { c: CourseTile }) {
   return (
     // Pointing at it starts loading the course, so it opens drawn rather than as grey placeholders.
-    <Link href={`/teach/${c.id}`} style={{ width: SIZE.w, height: SIZE.h }} onPointerEnter={() => prefetchCourse(c.id)} onFocus={() => prefetchCourse(c.id)} onTouchStart={() => prefetchCourse(c.id)}
+    <Link draggable={false} href={`/teach/${c.id}`} style={{ width: SIZE.w, height: SIZE.h }} onPointerEnter={() => prefetchCourse(c.id)} onFocus={() => prefetchCourse(c.id)} onTouchStart={() => prefetchCourse(c.id)}
       className="group relative flex flex-col overflow-hidden rounded-[14px] border border-line bg-white transition-transform duration-300 ease-[var(--ease-spring)] hover:-translate-y-1 hover:shadow-[0_16px_30px_-18px_rgba(20,20,18,0.45)]">
       <span className="pointer-events-none absolute inset-[5px] rounded-[10px] border border-line/70" />
       <span className="relative mx-2.5 mt-2.5 h-[42%] flex-none overflow-hidden rounded-[8px] border border-line/80">

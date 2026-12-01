@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.80",
+    date: "2026-11-30",
+    changes: ["Hold a course on your courses page and the cards come loose: drag them into the order you want, and press Done, Esc or anywhere else to finish. Your order is yours alone; a new course comes first. With the keyboard: Alt and an arrow.", "While they’re loose, × deletes a course you own. It says everything that goes with it and asks you to type the course’s name.", "Deleting a course now also deletes the videos, recordings and files its students and co-teachers uploaded to it (before, only the owner’s went). A file also used in another course, template or saved card is kept.", "On a phone two courses fit side by side."],
+  },
+  {
     version: "0.3.79",
     date: "2026-11-30",
     changes: ["Weeks you import, duplicate or add from a template start on Hold, and so does a lesson you duplicate: students don’t have them until you deal them.", "Drag a box around cards on Hold and press Deal to deal them together (the map moves on at its edge, and ⌘A takes every card), or use a week’s or a lesson’s menu. Undo puts them all back on Hold.", "Weeks imported from a file keep the lines between them and the numbers they share. Course files and templates include what’s on Hold.", "On the map lessons no longer carry a number before their name. Lessons with the same name are told apart by a circled number after it (Review ②).", "A student goes on to the next lesson or week once they’ve done every required card dealt to them there; cards on Hold no longer keep it shut, and adding to what came before doesn’t close it.", "Cards on Hold no longer flash solid when the map opens.", "What you change on the map takes effect at once, and the Update bar is gone. Every step is in the history beside Undo and Redo: cards, deals, lines, and now weeks and lessons added, renamed, duplicated, imported from a template or deleted. Any of them can be undone."],

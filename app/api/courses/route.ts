@@ -59,6 +59,11 @@ export async function GET(request: Request) {
     const w = c.waiting?.find((x) => x.userId === t.id);
     return w ? [{ id: c.id, title: c.title, subtitle: c.subtitle, cover: c.cover, studentId: w.id, teacher: owner?.name ?? null, waiting: true }] : [];
   }) : [];
+  // In the order they put them; a course they haven't placed yet (a new one) comes first.
+  const place = new Map((t?.courseOrder ?? []).map((id, i) => [id, i]));
+  const placed = (a: { id: string }, b: { id: string }) => (place.get(a.id) ?? -1) - (place.get(b.id) ?? -1);
+  all.sort(placed);
+  studying.sort(placed);
   return Response.json({
     firstRole: t?.firstRole ?? null,
     studying,
@@ -122,6 +127,20 @@ export async function POST(request: Request) {
   const { id } = makeCourse(t.id, title, weeks, { subtitle: String(body.subtitle ?? "").trim().slice(0, 120) || undefined });
   save();
   return Response.json({ ok: true, id });
+}
+
+/** Put the courses on your own list in order (the ones named; the rest keep theirs). */
+export async function PUT(request: Request) {
+  const t = teacherOf(getSession(request));
+  if (!t) return unauthorized("teacher", "Sign in first");
+  const body = await request.json().catch(() => ({}));
+  const d = db();
+  const ids: string[] = Array.isArray(body.order) ? [...new Set<string>(body.order.slice(0, 1000).filter((x: unknown) => typeof x === "string" && Object.hasOwn(d.courses, x)))] : [];
+  const named = new Set(ids);
+  t.courseOrder = [...ids, ...(t.courseOrder ?? []).filter((x) => !named.has(x) && Object.hasOwn(d.courses, x))];
+  // (Only the account changed, so no course is looked at or told to refresh.)
+  save(DEMO);
+  return Response.json({ ok: true });
 }
 
 /** Delete one of your courses, with its students, their work, and the files uploaded to it. */

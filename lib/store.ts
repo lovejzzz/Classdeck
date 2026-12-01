@@ -48,6 +48,8 @@ export interface User {
   /** What they deleted from their inbox, by conversation: up to `trash` in the trash (since `binnedAt`), up to `gone`
    *  deleted for good. Only their own view; the other person keeps their copy. */
   inboxHidden?: Record<string, { trash?: number; binnedAt?: number; gone?: number }>;
+  /** Their courses in the order they put them (ids); ones not here come first, newest first. */
+  courseOrder?: string[];
   /** The site owner's two CaPS flows were put into their templates (once; after that they're ordinary templates). */
   capsSeeded?: boolean;
   /** Their AI for feedback (Settings → AI): which service, which model, and the key, encrypted (lib/aifeedback). */
@@ -346,7 +348,10 @@ export function save(courseId?: string) {
 /** Removes a course and everything kept for it. Returns the uploaded file names it used, for the caller to delete. */
 export function removeCourse(id: string): string[] {
   const d = db();
-  const ownerId = d.courses[id]?.ownerId;
+  const c = d.courses[id];
+  // Everyone in it: its teachers (by email), and its students and those waiting to be let in (by account).
+  const emails = new Set((c?.people ?? []).map((p) => p.email.toLowerCase()));
+  const members = new Set([c?.ownerId, ...[...(c?.students ?? []), ...(c?.waiting ?? [])].map((s) => s.userId), ...Object.values(d.users).filter((u) => emails.has(u.email.toLowerCase())).map((u) => u.id)].filter(Boolean).map((u) => `u:${u}`));
   const files = new Set<string>();
   for (const k of PER_COURSE) {
     const v = (d[k] as Record<string, unknown>)[id];
@@ -355,14 +360,17 @@ export function removeCourse(id: string): string[] {
   }
   // Sign out students of this course everywhere.
   for (const [k, s] of Object.entries(d.sessions)) if (s.courseId === id) delete d.sessions[k];
-  // Only files that belong to this course go: uploaded by its students, or by its teacher and used nowhere else.
+  // Shared documents open in memory would write themselves back for a course that's gone.
+  const open = (globalThis as unknown as { __collab?: Map<string, unknown> }).__collab;
+  for (const k of [...(open?.keys() ?? [])]) if (k.startsWith(`${id}/`)) open!.delete(k);
+  // Only files that belong to this course go: uploaded by someone in it, and used nowhere else.
   // A link to someone else's file (pasted into a card) is left alone.
-  // Still used by another course, or by a card a teacher saved to reuse.
-  const saved = JSON.stringify(Object.values(d.users).map((u) => u.cards ?? []));
+  // Still used by another course, by a card a teacher saved to reuse, or as someone's photo.
+  const saved = JSON.stringify(Object.values(d.users).map((u) => [u.cards ?? [], u.picture ?? ""]));
   const elsewhere = (f: string) => saved.includes(`/api/upload/${f}`) || PER_COURSE.some((k) => Object.values(d[k] as Record<string, unknown>).some((v) => JSON.stringify(v ?? null).includes(`/api/upload/${f}`)));
   const mine = [...files].filter((f) => {
     const by = d.uploads[f]?.by;
-    return by?.startsWith(`s:${id}:`) || (!!ownerId && by === `u:${ownerId}` && !elsewhere(f));
+    return !!by && (by.startsWith(`s:${id}:`) || members.has(by)) && !elsewhere(f);
   });
   for (const f of mine) delete d.uploads[f];
   save();
