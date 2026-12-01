@@ -68,13 +68,24 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
   const [sel, setSel] = useState<string | null>(focus?.id ?? null);
   const cur = rows.find((r) => r.id === sel);
   const [ym, setYm] = useState(() => monthOf((focus && rows.find((r) => r.id === focus.id)?.date) || (rows.some((r) => r.kind === "week" && r.date && r.date <= today && r.end! >= today) ? today : undefined) || rows.find((r) => r.kind === "week" && r.end && r.end >= today)?.date || rows.find((r) => r.date)?.date || today));
+  /** Turns the calendar to a day, unless it's on the page already. */
+  const show = (d?: string) => { if (d && !document.querySelector(`[data-cal-day="${d}"]`)) setYm(monthOf(d)); };
   const list = useRef<HTMLDivElement>(null);
   const toRow = useCallback((id: string) => requestAnimationFrame(() => list.current?.querySelector(`[data-row="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" })), []);
   useEffect(() => { if (focus) toRow(focus.id); }, [focus, toRow]);
+  // The list opens on the week it is.
+  const here = rows.findLast((r) => r.kind === "week" && r.date && r.date <= today)?.id;
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    const el = here && !focus ? list.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(here)}"]`) : undefined;
+    if (el && list.current) list.current.scrollTop = el.offsetTop;
+  }, [here, focus]);
   const choose = (id: string | null, see = false) => {
     setSel(id);
     const d = rows.find((r) => r.id === id)?.date;
-    if (d) setYm(monthOf(d));
+    show(d);
     if (id && see) toRow(id);
   };
 
@@ -119,6 +130,8 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
+      // (While a day is being typed, it takes back what's typed.)
+      if ((e.target as HTMLElement).dataset?.typing) return;
       e.preventDefault();
       if (e.shiftKey) keys.current.redo(); else keys.current.undo();
     };
@@ -222,15 +235,16 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
       if (el) { el.focus(); return; }
     }
   };
-  // What "thu" means in a row: the first one from its week's day (or the last day above it).
-  const near = (i: number) => rows[i].date ?? starts.get(rows[i].week)?.date ?? rows.slice(0, i).reverse().find((r) => r.date)?.date ?? today;
-  const [menu, setMenu] = useState<string | null>(null);
+  // What "thu" means in a row: the first one from its week's day, for a due date from its lesson's (or the last day above it).
+  const near = (i: number) => (rows[i].kind === "week" ? rows[i].date : rows[i].kind === "due" ? dates.get(rows[i].lesson!)?.date : undefined) ?? starts.get(rows[i].week)?.date ?? rows[i].date ?? rows.slice(0, i).reverse().find((r) => r.date)?.date ?? today;
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number; up: boolean } | null>(null);
   useEffect(() => {
     if (!menu) return;
     const away = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest("[data-due-menu]")) setMenu(null); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(null); };
-    window.addEventListener("pointerdown", away); window.addEventListener("keydown", esc);
-    return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc); };
+    const scroll = (e: Event) => { if (!(e.target as HTMLElement).closest?.("[data-due-menu]")) setMenu(null); };
+    window.addEventListener("pointerdown", away); window.addEventListener("keydown", esc); window.addEventListener("scroll", scroll, true);
+    return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc); window.removeEventListener("scroll", scroll, true); };
   }, [menu]);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- an element of the page's header, there once it's drawn
@@ -257,26 +271,27 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
               <span className="min-w-0 flex-1 truncate" title={r.title}>{r.title}</span>
               {!readOnly && free.length > 0 && (
                 <span data-due-menu className="relative flex-none">
-                  <button onClick={(e) => { e.stopPropagation(); setMenu((m) => (m === r.id ? null : r.id)); }} aria-haspopup="menu" aria-expanded={menu === r.id} title="Give one of its cards a due date"
-                    className={`press rounded-md px-1.5 py-0.5 text-[11.5px] text-ink-3 hover:bg-lane hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 ${menu === r.id ? "bg-lane opacity-100" : "opacity-0"}`}>+ Due</button>
-                  {menu === r.id && (
-                    <span role="menu" className="pop absolute right-0 top-full z-20 mt-1 block max-h-60 w-60 overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]">
-                      {free.map((m) => <button key={m.id} role="menuitem" onClick={(e) => { e.stopPropagation(); setMenu(null); setAdding((a) => [...a, m.id]); setSel(m.id); toRow(m.id); }} className="press block w-full truncate rounded-lg px-2.5 py-1.5 text-left text-[12.5px] hover:bg-lane">{m.title || "Untitled card"}</button>)}
-                    </span>
-                  )}
+                  <button onClick={(e) => { e.stopPropagation(); const b = e.currentTarget.getBoundingClientRect(), up = innerHeight - b.bottom < 260 && b.top > innerHeight - b.bottom; setMenu((m) => (m?.id === r.id ? null : { id: r.id, x: Math.max(8, b.right - 240), y: up ? innerHeight - b.top + 4 : b.bottom + 4, up })); }} aria-haspopup="menu" aria-expanded={menu?.id === r.id} title="Give one of its cards a due date"
+                    className={`press rounded-md px-1.5 py-0.5 text-[11.5px] text-ink-3 hover:bg-lane hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 ${menu?.id === r.id ? "bg-lane opacity-100" : "opacity-0"}`}>+ Due</button>
+                  {/* On the page itself: the list would cut it off. */}
+                  {menu?.id === r.id && createPortal(
+                    <span role="menu" data-due-menu className="pop fixed z-40 block max-h-60 w-60 overflow-y-auto rounded-xl border border-line bg-white p-1 text-[12.5px] shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]" style={{ left: menu.x, ...(menu.up ? { bottom: menu.y } : { top: menu.y }) }}>
+                      {free.map((m) => <button key={m.id} role="menuitem" onClick={(e) => { e.stopPropagation(); setMenu(null); setAdding((a) => [...a, m.id]); setSel(m.id); requestAnimationFrame(() => requestAnimationFrame(() => list.current?.querySelector<HTMLInputElement>(`[data-row="${CSS.escape(m.id)}"] input`)?.focus())); }} className="press block w-full truncate rounded-lg px-2.5 py-1.5 text-left hover:bg-lane">{m.title || "Untitled card"}</button>)}
+                    </span>, document.body)}
                 </span>
               )}
               <DateBox row={r} near={near(i)} readOnly={readOnly} onFocus={() => { if (sel !== r.id) choose(r.id); }}
-                onSet={(day) => { if (!day && r.kind === "due") setAdding((a) => a.filter((x) => x !== r.id)); put(r, day); if (day) setYm(monthOf(day)); }} onMove={(d) => focusRow(i, d)} />
+                onSet={(day) => { if (!day && r.kind === "due") setAdding((a) => a.filter((x) => x !== r.id)); put(r, day); show(day ?? undefined); }} onMove={(d) => focusRow(i, d)}
+                onLeave={r.kind === "due" && !r.date ? () => setAdding((a) => a.filter((x) => x !== r.id)) : undefined} />
             </div>
           );
         })}
       </div>
 
       {/* The month. */}
-      <section aria-label="Calendar" className="sticky top-14 z-10 order-1 min-w-0 flex-1 self-stretch overflow-clip rounded-2xl border border-line bg-white lg:static lg:order-2">
+      <section aria-label="Calendar" className="sticky top-14 z-10 order-1 min-w-0 flex-1 self-stretch overflow-clip lg:self-start rounded-2xl border border-line bg-white lg:static lg:order-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5">
-          <h2 className="text-[16px] font-semibold tracking-tight">{label}</h2>
+          <h2 className="min-w-[8.6rem] text-[16px] font-semibold tracking-tight">{label}</h2>
           <button data-flip="-1" onClick={() => setYm(shiftMonth(ym, -1))} aria-label="Previous month" className="btn btn-quiet press h-7 w-7 justify-center px-0"><Icon name="back" size={12} /></button>
           <button data-flip="1" onClick={() => setYm(shiftMonth(ym, 1))} aria-label="Next month" className="btn btn-quiet press h-7 w-7 justify-center px-0"><Icon name="arrow" size={12} /></button>
           {ym !== monthOf(today) && <button onClick={() => setYm(monthOf(today))} className="btn btn-ghost press h-7 px-2.5 text-[12px]">Today</button>}
@@ -334,8 +349,8 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
         </div>
       </section>
       {drag && createPortal(
-        <span className="pointer-events-none fixed z-[70] max-w-[14rem] rotate-[-1.5deg] truncate rounded-[7px] px-2.5 py-1 text-[12px] font-semibold text-white shadow-[0_12px_24px_-10px_rgba(20,20,18,0.5)]" style={{ left: drag.x + 10, top: drag.y + 8, background: drag.row.kind === "due" ? "#a0561f" : INK }}>
-          {drag.row.title}{target ? ` · ${drag.row.kind === "week" ? dayRange(target.from, target.to) : shortDate(target.from)}` : ""}
+        <span className="pointer-events-none fixed z-[70] flex rotate-[-1.5deg] whitespace-nowrap rounded-[7px] px-2.5 py-1 text-[12px] font-semibold text-white shadow-[0_12px_24px_-10px_rgba(20,20,18,0.5)]" style={{ left: drag.x + 10, top: drag.y + 8, background: drag.row.kind === "due" ? "#a0561f" : INK }}>
+          <span className="max-w-[12rem] truncate">{drag.row.title}</span>{target ? <span className="whitespace-pre">{` · ${drag.row.kind === "week" ? dayRange(target.from, target.to) : shortDate(target.from)}`}</span> : null}
         </span>, document.body)}
     </div>
   );
@@ -346,7 +361,7 @@ const Curl = ({ flip }: { flip?: boolean }) => <svg width="15" height="15" viewB
 const DueMark = ({ small }: { small?: boolean }) => <svg width={small ? 8 : 10} height={small ? 10 : 13} viewBox="0 0 10 13" fill="none" stroke="currentColor" strokeWidth="1.4" className={`flex-none ${small ? "mr-1 inline-block align-[-1px]" : "text-[#c27a3f]"}`} aria-hidden="true"><rect x="0.8" y="0.8" width="8.4" height="11.4" rx="2" /></svg>;
 
 /** A row's day: typed ("dec 10", "thu", "12/10"), taken away (emptied), or shown. Enter goes on to the next row. */
-function DateBox({ row, near, readOnly, onSet, onFocus, onMove }: { row: Row; near: string; readOnly: boolean; onSet: (day: string | null) => void; onFocus: () => void; onMove: (dir: 1 | -1) => void }) {
+function DateBox({ row, near, readOnly, onSet, onFocus, onMove, onLeave }: { row: Row; near: string; readOnly: boolean; onSet: (day: string | null) => void; onFocus: () => void; onMove: (dir: 1 | -1) => void; /** Escape, with no day given. */ onLeave?: () => void }) {
   // What's typed. Until something is, the day as it now stands (it may change while this has the cursor).
   const [text, setText] = useState<string | null>(null);
   const [at, setAt] = useState(false);
@@ -354,7 +369,7 @@ function DateBox({ row, near, readOnly, onSet, onFocus, onMove }: { row: Row; ne
   const dealt = useRef(false);
   // All of it picked until something is typed, also when the day changes under the cursor.
   const box = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (at && text === null) box.current?.select(); }, [at, text, row.date]);
+  useEffect(() => { if (at && text === null && document.activeElement === box.current) box.current?.select(); }, [at, text, row.date]);
   const [bad, setBad] = useState(0);
   const say = !row.date ? "" : row.kind === "week" && row.end ? dayRange(row.date, row.end) : shortDate(row.date);
   const commit = (): boolean => {
@@ -370,15 +385,15 @@ function DateBox({ row, near, readOnly, onSet, onFocus, onMove }: { row: Row; ne
   };
   if (readOnly) return <span className="flex-none text-[12.5px] font-normal text-ink-2">{say || "—"}</span>;
   return (
-    <input ref={box} key={bad} aria-label={`Day of ${row.title}`} value={text ?? (at ? (row.date ? shortDate(row.date) : "") : say)} placeholder={row.kind === "due" ? "Due date" : "Set date"} size={1} autoComplete="off" spellCheck={false}
+    <input ref={box} key={bad} data-typing={text !== null || undefined} aria-label={`Day of ${row.title}`} value={text ?? (at ? (row.date ? shortDate(row.date) : "") : say)} placeholder={row.kind === "due" ? "Due date" : "Set date"} size={1} autoComplete="off" spellCheck={false}
       inputMode={typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches ? "none" : undefined}
-      onClick={(e) => { e.stopPropagation(); if (text === null) { const el = e.currentTarget; requestAnimationFrame(() => el.select()); } }}
-      onFocus={(e) => { onFocus(); setAt(true); const el = e.currentTarget; requestAnimationFrame(() => el.select()); }}
+      onClick={(e) => { e.stopPropagation(); if (text === null) { const el = e.currentTarget; requestAnimationFrame(() => { if (document.activeElement === el) el.select(); }); } }}
+      onFocus={(e) => { onFocus(); setAt(true); const el = e.currentTarget; requestAnimationFrame(() => { if (document.activeElement === el) el.select(); }); }}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => { setAt(false); if (!dealt.current && text !== null) commit(); dealt.current = false; }}
       onKeyDown={(e) => {
         if (e.key === "Enter") { e.preventDefault(); const el = e.currentTarget; if (text === null || commit()) { dealt.current = true; el.blur(); onMove(e.shiftKey ? -1 : 1); } }
-        else if (e.key === "Escape") { e.stopPropagation(); setText(null); dealt.current = true; e.currentTarget.blur(); }
+        else if (e.key === "Escape") { e.stopPropagation(); setText(null); dealt.current = true; e.currentTarget.blur(); onLeave?.(); }
         else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); onMove(e.key === "ArrowDown" ? 1 : -1); }
       }}
       className={`h-7 w-[8.4rem] flex-none rounded-lg border bg-white px-2 text-right text-[12.5px] font-normal outline-none transition-colors placeholder:text-ink-3/60 hover:border-line-strong focus:border-[#4b56a8] focus:ring-2 focus:ring-[#4b56a8]/15 ${bad ? "shake" : ""} ${row.date && row.own ? "border-line text-ink" : row.date ? "border-dashed border-line text-ink-3" : "border-dashed border-line text-ink-3"}`} />

@@ -114,17 +114,17 @@ export function dayRange(a: string, b: string): string {
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 /**
- * A day as someone types it: "dec 10", "10 dec", "12/10", "thu dec 10", "thu" (the first one from `near`), "10" (in its
- * month), "today", "tomorrow", 2026-12-10. Without a year, the one closest to `near`. Null: not a day.
+ * A day as someone types it: "dec 10", "10 dec", "12/10", "thu dec 10", "thu" (the first one from `near`), "10" (the
+ * closest one), "today", "tomorrow", 2026-12-10. Without a year, the one closest to `near`. Null: not a day.
  */
 export function parseDay(text: string, near = localDay()): string | null {
-  let t = text.trim().toLowerCase().replace(/[,.]/g, " ").replace(/\s+/g, " ");
+  let t = text.trim().toLowerCase().replace(/(\d)\.(?=\d)/g, "$1/").replace(/[,.]/g, " ").replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)(?!st|nd|rd|th)([a-z])/g, "$1 $2").replace(/\s+/g, " ");
   const real = (y: number, m: number, d: number) => { const s = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`, x = new Date(`${s}T12:00:00`); return m >= 1 && m <= 12 && d >= 1 && x.getDate() === d && x.getMonth() === m - 1 ? s : null; };
   const close = (m: number, d: number) => { const y = Number(near.slice(0, 4)); return [y - 1, y, y + 1].flatMap((n) => real(n, m, d) ?? []).sort((a, b) => Math.abs(daysBetween(near, a)) - Math.abs(daysBetween(near, b)))[0] ?? null; };
   const year = (y: string) => (y.length === 2 ? 2000 + Number(y) : Number(y));
   if (t === "today") return localDay();
-  if (t === "tomorrow") return addDays(localDay(), 1);
-  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  if (t === "tomorrow" || t === "tmr") return addDays(localDay(), 1);
+  let m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(t);
   if (m) return real(+m[1], +m[2], +m[3]);
   const wd = DAYS.findIndex((d) => new RegExp(`^${d}[a-z]*$`).test(t));
   if (wd >= 0) return addDays(near, (wd - weekday(near) + 7) % 7);
@@ -135,7 +135,10 @@ export function parseDay(text: string, near = localDay()): string | null {
   const n = /^(\d{1,2})(?:st|nd|rd|th)? ([a-z]+)(?: (\d{4}))?$/.exec(t);
   const [mon, day, yr] = m ? [m[1], m[2], m[3]] : n ? [n[2], n[1], n[3]] : [];
   if (mon && day) { const k = MONTHS.findIndex((x) => mon.length >= 3 && mon.startsWith(x)); return k < 0 ? null : yr ? real(+yr, k + 1, +day) : close(k + 1, +day); }
-  return /^\d{1,2}$/.test(t) ? real(Number(near.slice(0, 4)), Number(near.slice(5, 7)), +t) : null;
+  // Just a number: that day of the month, the closest one.
+  if (!/^\d{1,2}$/.test(t)) return null;
+  const y = Number(near.slice(0, 4)), k = Number(near.slice(5, 7)) - 1;
+  return [-1, 0, 1].flatMap((n) => real(y + Math.floor((k + n) / 12), ((k + n + 12) % 12) + 1, +t) ?? []).sort((a, b) => Math.abs(daysBetween(near, a)) - Math.abs(daysBetween(near, b)))[0] ?? null;
 }
 
 /** "Tue, Nov 18" */

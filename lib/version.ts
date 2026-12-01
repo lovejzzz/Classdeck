@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.94",
+    date: "2026-12-01",
+    changes: ["Fixed in Schedule: choosing something already on the calendar turned it to another month; a weekday typed for a lesson could land in the next week; ⌘Z while typing undid the course; the + Due list was cut off at the bottom of the list and on phones; moving quickly by keyboard could lose your place.", "Schedule opens on this week, the month’s arrows stay where they are, and what you drag always shows its day. More ways to type a day: 12.10, dec10, 2026/12/10, tmr."],
+  },
+  {
     version: "0.3.93",
     date: "2026-12-01",
     changes: ["Cards no longer have Read aloud."],
