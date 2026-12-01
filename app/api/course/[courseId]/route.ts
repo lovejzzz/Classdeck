@@ -23,7 +23,8 @@ import { mailReady, sendInvite, takeAllowance } from "@/lib/mail";
 import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
 import { docKey, entryOf, setText } from "@/lib/collab";
 import { earlierPages, findModule, groupsBefore, groupsChanged, onBoard, treeOf, writersHaving } from "@/lib/board";
-import type { Held } from "@/lib/held";
+import { holdCards, overlay, type Held } from "@/lib/held";
+import { readCourseFile } from "@/lib/coursefile";
 import { begun, feedbackLeft, keepWriters, notesFor, othersPages, pageText, peerWorkFor, seesPages, sharers as sharersOf } from "@/lib/pages";
 import { cleanAttachment, cleanCard } from "@/lib/cleancard";
 import { DEFAULT_GROUPING, DEMO_PREFIX, DEMO_STUDENTS, demoStudent, givesFeedback, groupFor, isDemoStudent, nameGroups, nextDemoName, repliesNeeded, signupGroupId, signupGroupingId, syncSignup, version } from "@/lib/shared";
@@ -46,7 +47,7 @@ const STUDENT_OPS = new Set([
 const AUTO_LESSON = /^Lesson \d+$/;
 /** A week called only by its number ("Week 3"). */
 const AUTO_WEEK = /^Week \d+$/;
-const STRUCTURAL = new Set(["addLesson", "addWeek", "duplicateLesson", "duplicateWeek", "insertWeek", "insertLesson", "deleteLesson", "deleteWeek", "moveLesson", "moveWeek", "renameWeek"]);
+const STRUCTURAL = new Set(["addLesson", "addWeek", "duplicateLesson", "duplicateWeek", "insertWeek", "insertWeeks", "insertLesson", "deleteLesson", "deleteWeek", "moveLesson", "moveWeek", "renameWeek"]);
 
 /** Lessons still named "Lesson N" take their place in the course as their number; named lessons keep their names. */
 function renumberLessons(course: Course) {
@@ -459,6 +460,13 @@ async function change(request: Request, courseId: string, body: Record<string, a
   }
   const groupsWere = groupsBefore(course);
   // What answers and scores deal whole lessons and weeks now, to see what loses its way in.
+  let toHold: Lesson[] | null = null;
+  /** Lessons are gone: what's on Hold in them goes too (it would turn up in another lesson). */
+  const dropHeld = (gone: Set<string>) => {
+    const left = (d.held[courseId] ?? []).map((h) => ({ ...h, cards: Object.fromEntries(Object.entries(h.cards).filter(([, c]) => !gone.has(c.lesson))) })).filter((h) => Object.keys(h.cards).length);
+    if (left.length) d.held[courseId] = left; else delete d.held[courseId];
+  };
+  const heldIn = (lessons: Lesson[]) => (d.held[courseId] ?? []).map((h) => ({ ...h, cards: Object.fromEntries(Object.entries(h.cards).filter(([, c]) => lessons.some((l) => l.id === c.lesson))) }));
   const portsWere = STUDENT_OPS.has(body.op) ? new Map() : portsInto(course.weeks);
   const prog = (d.progress[courseId] ??= {});
   const mine = (sid: string, mid: string): Progress => {
@@ -943,6 +951,49 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const after = course.weeks.findIndex((x) => x.id === body.after);
       course.weeks.splice(after < 0 ? course.weeks.length : after + 1, 0, w);
       extra = { weekId: w.id, lessonId: w.lessons[0].id };
+      break;
+    }
+    case "structure": {
+      // —— teacher —— Undo and redo of a change to the weeks and lessons themselves: their order, names and paths as they
+      // were. Only what that step added goes (`gone`) and only what it removed comes back (`add`): cards in the lessons
+      // that stay, and what a co-teacher added meanwhile, are left as they are.
+      const target = (Array.isArray(body.weeks) ? body.weeks : []) as Week[];
+      if (!target.length || target.length > 200 || target.some((w) => !w || typeof w.id !== "string" || !Array.isArray(w.lessons) || w.lessons.some((l) => !l || typeof l.id !== "string" || !Array.isArray(l.modules)))) return fail("Nothing to go back to");
+      const gone = new Set((Array.isArray(body.gone) ? body.gone : []).map(String)), add = new Set((Array.isArray(body.add) ? body.add : []).map(String));
+      const now = new Map(course.weeks.flatMap((w) => w.lessons.map((l) => [l.id, l] as const))), weeksNow = new Map(course.weeks.map((w) => [w.id, w]));
+      const cardIds = new Set([...now.values()].flatMap((l) => l.modules.map((m) => m.id)));
+      const same = { off: (x: Week | Lesson, y: Week | Lesson) => { if (y.off === true) x.off = true; else delete x.off; if (y.next?.length) x.next = y.next.map(String); else delete x.next; } };
+      const used = new Set<string>();
+      const weeks = target.filter((w) => !gone.has(w.id) && (weeksNow.has(w.id) || add.has(w.id) || w.lessons.some((l) => now.has(l.id) || add.has(l.id)))).map((w) => {
+        const lessons = w.lessons.flatMap((l): Lesson[] => {
+          if (gone.has(l.id) || used.has(l.id) || (!now.has(l.id) && !add.has(l.id))) return [];
+          used.add(l.id);
+          const cur = now.get(l.id);
+          const x: Lesson = cur ?? { ...l, modules: l.modules.filter((m) => m && typeof m.id === "string" && !cardIds.has(m.id)).map(cleanCard) };
+          x.title = String(l.title ?? "").slice(0, 80) || x.title;
+          if (Number.isInteger(l.n)) x.n = l.n; else delete x.n;
+          same.off(x, l);
+          return [x];
+        });
+        const x: Week = { ...(weeksNow.get(w.id) ?? { id: w.id.slice(0, 80) }), title: String(w.title ?? "").slice(0, 80) || "Week", lessons };
+        same.off(x, w);
+        return x;
+      });
+      for (const w of course.weeks) {
+        const extra = w.lessons.filter((l) => !used.has(l.id) && !gone.has(l.id));
+        const at = weeks.find((x) => x.id === w.id);
+        if (at) at.lessons.push(...extra);
+        else if (!gone.has(w.id) || extra.length) weeks.splice(Math.min(course.weeks.indexOf(w), weeks.length), 0, { ...w, lessons: extra });
+      }
+      const kept = weeks.filter((w) => w.lessons.length);
+      if (!kept.length) return fail("A course needs at least one lesson");
+      course.weeks = kept;
+      dropHeld(gone);
+      const there = course.weeks.flatMap((w) => w.lessons);
+      const cur = [String(body.current ?? ""), course.currentLessonId].find((id) => there.some((l) => l.id === id));
+      course.currentLessonId = cur ?? there[0].id;
+      renumberLessons(course);
+      cleanCourseWiring(course.weeks);
       break;
     }
     case "linkUnits": {
@@ -1682,6 +1733,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!w) return fail("No such lesson");
       if (course.weeks.reduce((n, x) => n + x.lessons.length, 0) <= 1) return fail("A course needs at least one lesson");
       w.lessons = w.lessons.filter((l) => l.id !== body.lessonId);
+      dropHeld(new Set([body.lessonId]));
       if (!w.lessons.length) course.weeks = course.weeks.filter((x) => x !== w);
       if (course.currentLessonId === body.lessonId) course.currentLessonId = course.weeks[0].lessons[0].id;
       break;
@@ -1692,6 +1744,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (course.weeks.length <= 1) return fail("A course needs at least one week");
       const gone = new Set(course.weeks.find((x) => x.id === body.weekId)!.lessons.map((l) => l.id));
       course.weeks = course.weeks.filter((x) => x.id !== body.weekId);
+      dropHeld(gone);
       if (gone.has(course.currentLessonId)) course.currentLessonId = course.weeks[0].lessons[0].id;
       break;
     }
@@ -1701,11 +1754,14 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // A copy of "Week 2" takes the next unused week number ("Week 9"), not "Week 2 (copy)" again and again. Other
       // weeks keep their names: a teacher's "Week 36" or "Orientation" is theirs.
       const top = Math.max(0, ...course.weeks.map((w) => Number(w.title.match(/^Week (\d+)\b/)?.[1] ?? 0)));
-      const copy = cloneWeek(course.weeks[i], AUTO_WEEK.test(course.weeks[i].title) ? `Week ${top + 1}` : undefined);
+      // (Kept on Hold: as the map shows it, what's on Hold there too. A copy students get at once has what they have.)
+      const src = body.hold === true ? { ...course.weeks[i], lessons: overlay(course.weeks[i].lessons, heldIn(course.weeks[i].lessons)) } : course.weeks[i];
+      const copy = cloneWeek(src, AUTO_WEEK.test(course.weeks[i].title) ? `Week ${top + 1}` : undefined);
       // A copy of a week only some students get isn't for everyone.
       if (portsWere.has(course.weeks[i].id) || course.weeks[i].off) copy.off = true;
       copy.lessons.forEach((l, k) => { delete l.n; if (portsWere.has(course.weeks[i].lessons[k].id) || course.weeks[i].lessons[k].off) l.off = true; });
       course.weeks.splice(i + 1, 0, copy);
+      if (body.hold === true) toHold = copy.lessons;
       extra = { weekId: copy.id };
       break;
     }
@@ -1735,10 +1791,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
       for (const w of course.weeks) {
         const i = w.lessons.findIndex((l) => l.id === body.lessonId);
         if (i < 0) continue;
-        const copy = cloneLesson(w.lessons[i], `${w.lessons[i].title} (copy)`);
+        const copy = cloneLesson(body.hold === true ? overlay([w.lessons[i]], heldIn([w.lessons[i]]))[0] : w.lessons[i], `${w.lessons[i].title} (copy)`);
         delete copy.n;
         if (portsWere.has(w.lessons[i].id) || w.lessons[i].off) copy.off = true;
         w.lessons.splice(i + 1, 0, copy);
+        if (body.hold === true) toHold = [copy];
         extra = { lessonId: copy.id };
       }
       break;
@@ -1763,7 +1820,33 @@ async function change(request: Request, courseId: string, body: Record<string, a
         if (n && body.index === undefined && nums.includes(Number(n))) copy.title = copy.title.replace(/^Week \d+/, `Week ${Math.max(...nums) + 1}`);
         course.weeks.splice(typeof body.index === "number" ? body.index : course.weeks.length, 0, copy);
       }
+      if (body.hold === true) toHold = copy.lessons;
       extra = { weekId: copy.id };
+      break;
+    }
+    case "insertWeeks": {
+      // Weeks from a course file, all at once: what joins them to each other comes along. They start on Hold.
+      const f = readCourseFile(body.file);
+      if (!f.ok) return fail(f.error);
+      foldWeeks(f.weeks);
+      kindWeeks(f.weeks);
+      const bare = course.weeks.length === 1 && course.weeks[0].lessons.length <= 1 && !course.weeks[0].lessons.some((l) => l.modules.length) && !d.held[courseId]?.length;
+      if (bare) {
+        course.weeks = f.weeks;
+        course.currentLessonId = f.weeks[0].lessons[0].id;
+      } else {
+        // They go on from the weeks there are, keeping the numbers they share ("Week 2" twice is still one number).
+        const num = (t: string) => { const n = /^Week (\d+)\b/.exec(t)?.[1]; return n === undefined ? null : Number(n); };
+        const have = course.weeks.flatMap((w) => num(w.title) ?? []), come = f.weeks.flatMap((w) => num(w.title) ?? []);
+        const by = come.some((n) => have.includes(n)) ? Math.max(...have) + 1 - Math.min(...come) : 0;
+        for (const w of f.weeks) {
+          w.title = w.title.replace(/^Week (\d+)\b/, (_, n) => `Week ${Number(n) + by}`);
+          w.lessons.forEach((l) => delete l.n);
+        }
+        course.weeks.push(...f.weeks);
+      }
+      toHold = f.weeks.flatMap((w) => w.lessons);
+      extra = { weeks: f.weeks.length, cards: f.cards, notes: f.notes };
       break;
     }
     case "insertLesson": {
@@ -1794,6 +1877,16 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // Card trees span lessons: after lessons are added or copied, check every wire still points forward.
       cleanCourseWiring(course.weeks);
       keepBack(course.weeks, portsWere, body.op === "moveLesson" || body.op === "moveWeek");
+      // Brought in on Hold: the cards wait for Deal, apart from the course. A lesson or week one of their answers deals
+      // waits for that answer.
+      if (toHold?.length) {
+        const wires = portsInto(course.weeks);
+        const units = holdCards(toHold, () => uid("h-"), teacherOf(session)?.email);
+        toHold.forEach((l) => { l.modules = []; });
+        const live = portsInto(course.weeks);
+        for (const w of course.weeks) for (const x of [w, ...w.lessons]) if (wires.has(x.id) && !live.has(x.id)) x.off = true;
+        if (units.length) d.held[courseId] = [...(d.held[courseId] ?? []), ...units];
+      }
       // A copied sign-up poll gets its own groups now, so cards that use them (or go to one of them) find them.
       for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) syncSignup(course, m);
     }

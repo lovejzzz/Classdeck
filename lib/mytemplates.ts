@@ -1,3 +1,5 @@
+import { db } from "./store";
+import { withHeld } from "./held";
 import { toCourseFile } from "./coursefile";
 import { capsFlow1, capsFlow2 } from "./capsflows";
 import { kindOf, isPoll } from "./kinds";
@@ -40,7 +42,7 @@ export const info = (t: Template): TemplateInfo => { const { file, ...rest } = t
 
 /** A course as a template: a copy of its weeks, lessons and cards as they are now, its cover too. */
 export function fromCourse(course: Course, name?: string): Template {
-  const file = toCourseFile(course) as unknown as Template["file"];
+  const file = toCourseFile(withHeld(course, db().held[course.id])) as unknown as Template["file"];
   return { id: uid("tp-"), name: (name ?? course.title).trim().slice(0, 80) || course.title, ...(course.subtitle ? { subtitle: course.subtitle } : {}), ...(course.cover ? { cover: course.cover } : {}), file, at: Date.now(), from: course.id };
 }
 

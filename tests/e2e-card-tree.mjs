@@ -157,19 +157,19 @@ const made = now.src?.questions?.[0]?.next?.[0];
 check("tree: a new Lesson 2 card wired from a Lesson 1 answer is saved, wire and all", !!made && now.l2.includes(made) && now.l2.length === 4, now);
 check("tree: the new card is hidden from the student until dealt", !(await studentSees()).includes(made));
 
-// A change made on the map to a card students have waits for Update, at the bottom.
-const update = async () => { await settle(700); await page.getByRole("status").getByRole("button", { name: "Update", exact: true }).click(); await settle(1500); };
+// A change made on the map takes effect at once.
+const update = async () => { await settle(1500); };
 // 4b) One answer, a second card: it's added beside the first (not swapped for it), and can be taken off on its own.
 await page.locator('[data-node="m-src"]').getByRole("button", { name: "Answer A deals a card. Add or change" }).click();
 await page.locator("[data-map-pop]").getByRole("button", { name: /Lesson 2 for everyone/ }).click();
 await page.getByRole("button", { name: "Deal it by this answer" }).click();
 await settle(1200);
-check("tree: it waits for Update", (await server()).src?.questions?.[0]?.next?.[0] === made);
 await update();
 now = await server();
 check("tree: a second card on one answer is added, the first kept", JSON.stringify([...(now.src?.questions?.[0]?.next?.[0] ?? [])].sort()) === JSON.stringify([made, "m-all2"].sort()), now.src?.questions);
 await page.locator('[data-node="m-src"]').getByRole("button", { name: "Answer A deals 2 cards. Add or change" }).click();
 await page.locator("[data-map-pop]").getByRole("button", { name: /Disconnect “Lesson 2 for everyone”/ }).click();
+await page.locator("[data-confirm]").getByRole("button", { name: "Delete the line" }).click();
 await page.keyboard.press("Escape");
 await settle(1200);
 await update();

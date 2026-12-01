@@ -312,7 +312,7 @@ function SettingsPage({ course, onChanged, readOnly, me, owner, info, access, gu
               </a>
             </Row>
             {!readOnly && (
-              <Row label="Import" hint="adds weeks after yours; nothing is replaced">
+              <Row label="Import" hint="adds weeks after yours, on Hold until you deal them">
                 <DocImport courseId={course.id} onDone={onChanged} />
                 <label className="btn btn-ghost press h-8 cursor-pointer">
                   <Icon name="upload" size={12} /> Weeks from a file…
@@ -325,9 +325,10 @@ function SettingsPage({ course, onChanged, readOnly, me, owner, info, access, gu
                         const data = JSON.parse(await f.text());
                         const weeks = Array.isArray(data?.weeks) ? data.weeks : [];
                         if (!weeks.length) throw new Error();
-                        for (const w of weeks) await op(course.id, { op: "insertWeek", week: w });
+                        const r = await op<{ ok?: boolean; error?: string; notes?: string[] }>(course.id, { op: "insertWeeks", file: data });
+                        if (r.ok === false) { toast(r.error ?? "Couldn’t import it", { icon: "x", tone: "bad" }); return; }
                         onChanged();
-                        toast(`Imported ${weeks.length} week${weeks.length === 1 ? "" : "s"}`, { icon: "upload" });
+                        toast([`Imported ${weeks.length} week${weeks.length === 1 ? "" : "s"}, on Hold`, ...(r.notes ?? [])].join(". "), { icon: "upload" });
                       } catch {
                         toast("That file isn’t a Questhand course export", { icon: "x", tone: "bad" });
                       }

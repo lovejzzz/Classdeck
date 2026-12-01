@@ -33,10 +33,11 @@ const clock = () => Date.now();
 const NONE: Held[] = [];
 const mark = (h: Held) => JSON.stringify([h.kept ?? false, h.cards]);
 
-/** Changes made on the map itself to cards students have, waiting for Update. */
+/** Changes made on the map before 0.3.79 to cards students have, still waiting: updated from the card's window. */
 const isMapUnit = (h: Held) => h.id.startsWith("w-");
 /** An undo step: lessons as they were, which of their cards were held then, and the window it was made in. */
-type Step = { lessons: Lesson[]; at: number; label: string; when: number; held: Record<string, string>; unit?: string };
+type Step = { lessons: Lesson[]; at: number; label: string; when: number; held: Record<string, string>; unit?: string; /** A deal of several: these go back on Hold. */ back?: Held[]; /** A change to the weeks and lessons themselves: the course before and after it. */ shape?: { from: Shape; to: Shape } };
+type Shape = { weeks: Course["weeks"]; current: string; held: Held[] };
 
 /** The teacher's whole course, on the course map: its cards, branches, lessons and weeks, and the card editor. */
 /** What a saved card keeps (not where it is, who it's for, its due date or its tie to My cards), to tell if it changed. */
@@ -293,6 +294,40 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     if (!stay) closeEditor();
     return true;
   }
+  /** Deal several things on Hold at once. What has a question with no right answer marked stays. */
+  function dealMany(us: Held[], record = true) {
+    const bare = us.filter((u) => Object.values(u.cards).some((c) => c.now && needsKey(c.now))), go = us.filter((u) => !bare.includes(u));
+    const cards = (list: Held[]) => list.reduce((n, u) => n + newIn(u), 0);
+    const first = bare.length ? Object.values(bare[0].cards).find((c) => c.now && needsKey(c.now)) : undefined;
+    const marking = first ? { label: "Open it", run: () => { setUnkeyed({ id: first.now!.id, at: clock() }); edit(first.lesson, first.now!.id); } } : undefined;
+    const waits = bare.length ? `Mark the right answer on “${first!.now!.title || "the card"}”${bare.length > 1 ? ` and ${bare.length - 1} more` : ""} first` : "";
+    if (!go.length) { if (waits) toast(waits, { icon: "quiz", tone: "plain", action: marking }); return; }
+    const n = cards(go), what = `${n} card${n === 1 ? "" : "s"}`, live = liveNow(), full = overlay(live, unitsNow.current);
+    const dealing: Held = { id: uid("h-"), at: 0, cards: Object.assign({}, ...go.map((u) => u.cards)) };
+    const ids = new Set([...full, ...live].filter((l) => l.modules.some((m) => dealing.cards[m.id])).map((l) => l.id));
+    const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.map((m) => (dealing.cards[m.id] ? withoutBlanks(m) : m)) }));
+    // Undo puts them back on Hold: the lessons as students had them, and what was held.
+    if (record) redoStack.current = [];
+    undoStack.current = undoStack.current.map((x) => ({ ...x, held: less(x.held, dealing), lessons: overlay(x.lessons, [dealing]) }));
+    undoStack.current.push({ lessons: live.filter((l) => ids.has(l.id)), at: 0, label: `Dealt ${what}`, when: Date.now(), held: {}, back: go });
+    syncCounts();
+    for (const u of go) dealt.current.add(u.id);
+    setUnits(unitsNow.current.filter((h) => !go.includes(h)));
+    void changeMany(list, false).then(letGo);
+    toast([`Dealt ${what}`, waits].filter(Boolean).join(". "), { icon: "layers", action: marking });
+  }
+  /** Undo a deal of several: held again first (so nothing is ever in neither place), then taken from students. */
+  async function undeal(step: Step) {
+    const back = step.back!.map((u) => ({ ...u, id: uid("h-") }));
+    redoStack.current.push({ lessons: [], held: {}, deal: back.map((u) => u.id) });
+    syncCounts();
+    const gone = new Set(back.flatMap((u) => Object.keys(u.cards))), was = new Map(step.lessons.map((l) => [l.id, l]));
+    const held: Held = { id: "", at: 0, cards: Object.assign({}, ...back.map((u) => u.cards)) };
+    const list = liveNow().filter((l) => was.has(l.id)).map((l) => without({ ...l, modules: l.modules.filter((m) => !gone.has(m.id) || was.get(l.id)!.modules.some((x) => x.id === m.id)) }, held, step.lessons));
+    setUnits([...unitsNow.current, ...back]);
+    await sendHeld();
+    await changeMany(list, false, {}, true);
+  }
   const less = (held: Record<string, string>, u: Held) => Object.fromEntries(Object.entries(held).filter(([id]) => !u.cards[id]));
   /** What was done in this window goes: the unit as it was when the window opened, or nothing held. */
   function letDrop(u: Held | undefined) {
@@ -356,7 +391,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   // Each step holds every lesson it changed: an edit that spans lessons (a card and its follow-ups) undoes as one.
   // Each step also says what it was and when, for the history list beside Undo.
   const undoStack = useRef<Step[]>([]);
-  const redoStack = useRef<{ lessons: Lesson[]; held: Record<string, string>; unit?: string }[]>([]);
+  const redoStack = useRef<{ lessons: Lesson[]; held: Record<string, string>; unit?: string; deal?: string[]; shape?: Step }[]>([]);
   const [counts, setCounts] = useState({ undo: 0, redo: 0 });
   // The steps as state (for the history list), mirrored from the stack whenever it changes.
   const [steps, setSteps] = useState<{ label: string; when: number }[]>([]);
@@ -379,15 +414,6 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   }
   /** Put lessons back to a saved state without recording it (Undo and Redo). */
   const restore = (list: Lesson[], held: Record<string, string>) => (list.length === 1 ? change(list[0], false, held) : void changeMany(list, false, held));
-  /**
-   * A change made on the map to a card students have (what it deals, its score ranges, its words): it waits for Update,
-   * like one made in the card's window. A card that's held already stays in what holds it.
-   */
-  function changeOnMap(next: Lesson, id: string, to?: string | null) {
-    const live = new Set(liveNow().flatMap((l) => l.modules.map((m) => m.id))), u = unitOf(unitsNow.current, id);
-    if (win.current || !live.has(id) || (u && !isMapUnit(u)) || (to && !live.has(to))) return change(next);
-    change(next, true, {}, u?.id ?? unitsNow.current.find((h) => isMapUnit(h) && (!h.by || h.by === me?.email))?.id ?? uid("w-"));
-  }
   function change(shownNext: Lesson, record = true, keep: Record<string, string> = {}, into = win.current?.unit ?? null) {
     startFrom(shownNext.id);
     if (record) remember(shownNext, into ?? undefined);
@@ -405,11 +431,12 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
    * undoing that, or a new card in one lesson wired from another). Saved separately, the server could see a wire to
    * a card that isn't there yet and drop it.
    */
-  async function changeMany(all: Lesson[], record = true, keep: Record<string, string> = {}) {
+  async function changeMany(all: Lesson[], record = true, keep: Record<string, string> = {}, raw = false) {
     if (!all.length) return;
     all.forEach((l) => startFrom(l.id));
     if (record) rememberAll(all);
-    const list = takeIn(all, win.current?.unit ?? null, keep);
+    // (`raw`: the lessons as students have them, not as the map shows them.)
+    const list = raw ? all : takeIn(all, win.current?.unit ?? null, keep);
     if (!list.length) return;
     for (const l of list) latest.current[l.id] = l;
     setDrafts((d) => ({ ...d, ...Object.fromEntries(list.map((l) => [l.id, l])) }));
@@ -465,19 +492,71 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
 
   /** Go back to how the course was before step `i` of the history (undoing it and everything after it). */
   function undoTo(i: number) {
-    while (undoStack.current.length > i) undo();
+    for (let k = undoStack.current.length; k > i; k--) undo();
   }
-  function undo() {
+  // Undos and redos go one after another: some of them wait for the server.
+  const turns = useRef<Promise<unknown>>(Promise.resolve());
+  const pause = () => new Promise((r) => setTimeout(r, 30));
+  function inOrder(f: () => Promise<void> | void) { turns.current = turns.current.then(f).then(pause).catch((e) => console.error(e)); }
+  /** A lesson as the map shows it this moment (undoing several steps at once, the page hasn't redrawn in between). */
+  const lessonNow = (id: string) => overlay(liveNow(), unitsNow.current).find((l) => l.id === id);
+  const shapeNow = (): Shape => ({ weeks: courseNow.current.weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => draftsNow.current[l.id] ?? l) })), current: courseNow.current.currentLessonId, held: unitsNow.current });
+  /** What's typed and not saved yet, saved. */
+  async function flushAll() {
+    for (const [id, t] of [...timers.current]) { clearTimeout(t); await sendNow(id); }
+    if (heldTimer.current) await sendHeld();
+  }
+  /** Do something to the weeks and lessons themselves, as a step that can be undone. */
+  async function structural<T extends { ok?: boolean; error?: string }>(label: string, f: () => Promise<T>): Promise<T> {
+    await turns.current;
+    await flushAll();
+    const from = shapeNow(), r = await f();
+    if (r.ok === false) return r;
+    await onRefresh();
+    await pause();
+    undoStack.current = [...undoStack.current, { lessons: [], at: 0, label, when: Date.now(), held: {}, shape: { from, to: shapeNow() } }].slice(-100);
+    redoStack.current = [];
+    syncCounts();
+    return r;
+  }
+  async function reshape(to: Shape, from: Shape): Promise<boolean> {
+    await flushAll();
+    const ids = (x: Shape) => x.weeks.flatMap((w) => [w.id, ...w.lessons.map((l) => l.id)]), has = new Set(ids(to)), had = new Set(ids(from));
+    const add = ids(to).filter((id) => !had.has(id)), gone = ids(from).filter((id) => !has.has(id));
+    const r = await op<{ ok?: boolean; error?: string }>(course.id, { op: "structure", weeks: to.weeks, current: to.current, add, gone });
+    if (r.ok === false) { toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" }); return false; }
+    for (const id of [...add, ...gone]) { delete latest.current[id]; delete bases.current[id]; }
+    await onRefresh();
+    await pause();
+    // What was on Hold in the lessons that are back.
+    const back = to.held.filter((h) => Object.values(h.cards).some((c) => add.includes(c.lesson)) && !unitsNow.current.some((u) => Object.keys(u.cards).some((id) => h.cards[id])));
+    if (back.length) { back.forEach((h) => sentHeld.current.delete(h.id)); setUnits([...unitsNow.current, ...back]); await sendHeld(); }
+    return true;
+  }
+  const undo = () => inOrder(undoOne);
+  const redo = () => inOrder(redoOne);
+  async function undoOne() {
     const u = undoStack.current.pop();
     if (!u) return;
-    redoStack.current.push({ lessons: u.lessons.map((l) => lessonOf(l.id)), held: heldCards(), unit: u.unit });
+    if (u.back) return undeal(u);
+    if (u.shape) {
+      if (await reshape(u.shape.from, u.shape.to)) redoStack.current.push({ lessons: [], held: {}, shape: u }); else undoStack.current.push(u);
+      return syncCounts();
+    }
+    redoStack.current.push({ lessons: u.lessons.map((l) => lessonNow(l.id) ?? l), held: heldCards(), unit: u.unit });
     restore(u.lessons, u.held);
     syncCounts();
   }
-  function redo() {
+  async function redoOne() {
     const r = redoStack.current.pop();
     if (!r) return;
-    undoStack.current.push({ lessons: r.lessons.map((l) => lessonOf(l.id)), at: 0, label: describeChange(r.lessons.map((l) => lessonOf(l.id)), r.lessons), when: Date.now(), held: heldCards(), unit: r.unit });
+    if (r.deal) { dealMany(unitsNow.current.filter((h) => r.deal!.includes(h.id)), false); return syncCounts(); }
+    if (r.shape) {
+      if (await reshape(r.shape.shape!.to, r.shape.shape!.from)) undoStack.current.push(r.shape); else redoStack.current.push(r);
+      return syncCounts();
+    }
+    const now = r.lessons.map((l) => lessonNow(l.id) ?? l);
+    undoStack.current.push({ lessons: now, at: 0, label: describeChange(now, r.lessons), when: Date.now(), held: heldCards(), unit: r.unit });
     restore(r.lessons, r.held);
     syncCounts();
   }
@@ -535,12 +614,12 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
       const own = numberIn(here.title), like = twin ? weeks.find((w) => w.id === twin.id)! : undefined;
       const name = (like && numberIn(like.title)) ?? (own ? own.replace(/\d+$/, (d) => String(Number(d) + 1)) : `Week ${nextWeek}`);
       const last = weeks.filter((w) => numberIn(w.title)?.toLowerCase() === name.toLowerCase()).pop() ?? like ?? here;
-      r = await op(course.id, { op: "addWeek", title: name, after: (weeks.indexOf(last) < wi ? here : last).id, off: true });
+      r = await structural(`Added ${name}`, () => op(course.id, { op: "addWeek", title: name, after: (weeks.indexOf(last) < wi ? here : last).id, off: true }));
     } else {
       const w = (twin && weeks.find((x) => x.lessons.some((l) => l.id === twin.id))) || here;
       const n = twin ? mapNumbers.get(twin.id)!.n : mapNumbers.get(src.id)!.n + 1;
       const last = w.lessons.filter((l) => mapNumbers.get(l.id)!.n === n && (w !== here || w.lessons.indexOf(l) > w.lessons.indexOf(src))).pop();
-      r = await op(course.id, { op: "addLesson", weekId: w.id, after: (last ?? src).id, off: true, ...(last ? { n } : {}) });
+      r = await structural("Added a lesson", () => op(course.id, { op: "addLesson", weekId: w.id, after: (last ?? src).id, off: true, ...(last ? { n } : {}) }));
     }
     if (r.ok === false) { toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" }); return null; }
     await onRefresh();
@@ -771,7 +850,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     // One card or group: it remembers it's in My cards, so changing it later asks whether to update that copy too.
     if (m && !lesson && l && r.card?.id) {
       const now = lessonOf(l.id);
-      // Only where its copy is, not a change for students: it doesn't wait for Update.
+      // Only where its copy is, not a change for students.
       change({ ...now, modules: now.modules.map((x) => (x.id === m.id ? { ...x, collected: r.card.id } : x)) }, false, {}, unitOf(unitsNow.current, m.id)?.id ?? null);
       if (openedAs.current?.id === m.id) openedAs.current = { id: m.id, was: contentOf(m) };
     }
@@ -812,9 +891,8 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   }, [editorOpen, editing?.moduleId]);
 
   async function duplicate(op_: "duplicateWeek" | "duplicateLesson", id: string, what: string) {
-    await op(course.id, op_ === "duplicateWeek" ? { op: op_, weekId: id } : { op: op_, lessonId: id });
-    onRefresh();
-    toast(`Duplicated ${what}`, { icon: "layers" });
+    await structural(`Duplicated ${what}`, () => op(course.id, op_ === "duplicateWeek" ? { op: op_, weekId: id, hold: true } : { op: op_, lessonId: id, hold: true }));
+    toast(`Duplicated ${what}, on Hold`, { icon: "layers" });
   }
 
   /** Delete a lesson or a whole week, after asking. It can't be undone; students' work on the cards stays saved. */
@@ -825,25 +903,19 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     const one = items.length === 1 && /^1 /.test(items[0]);
     const ok = await ask({
       title: `Delete “${title}”?`,
-      body: `${pathNote((what === "week" ? course.weeks.find((x) => x.id === id)?.lessons ?? [] : [lessonOf(id)]).flatMap((l) => [l.id, id, ...lessonOf(l.id).modules.map((m) => m.id)])).trimStart()}${items.length ? `Its ${items.join(" and ")} ${one ? "goes" : "go"} with it. ` : ""}This can’t be undone. Students’ work on its cards stays saved.`,
+      body: `${pathNote((what === "week" ? course.weeks.find((x) => x.id === id)?.lessons ?? [] : [lessonOf(id)]).flatMap((l) => [l.id, id, ...lessonOf(l.id).modules.map((m) => m.id)])).trimStart()}${items.length ? `Its ${items.join(" and ")} ${one ? "goes" : "go"} with it. ` : ""}Students’ work on its cards stays saved, and you can undo this.`,
       confirm: "Delete", danger: true,
     });
     if (!ok) return;
-    const r = await op<{ ok?: boolean; error?: string }>(course.id, what === "week" ? { op: "deleteWeek", weekId: id } : { op: "deleteLesson", lessonId: id });
+    const r = await structural(`Deleted “${title}”`, () => op<{ ok?: boolean; error?: string }>(course.id, what === "week" ? { op: "deleteWeek", weekId: id } : { op: "deleteLesson", lessonId: id }));
     if (r.ok === false) return toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
-    // Undo can't bring a deleted lesson back: steps that would change one are dropped.
-    const gone = new Set(what === "week" ? course.weeks.find((x) => x.id === id)?.lessons.map((l) => l.id) : [id]);
-    undoStack.current = undoStack.current.filter((u) => !u.lessons.some((l) => gone.has(l.id)));
-    redoStack.current = redoStack.current.filter((r) => !r.lessons.some((l) => gone.has(l.id)));
-    syncCounts();
     await onRefresh();
     toast(`Deleted “${title}”`, { icon: "trash", tone: "plain" });
   }
 
   async function addLesson(weekId: string) {
     // The server names it by its place in the course and renumbers the "Lesson N"s after it.
-    await op(course.id, { op: "addLesson", weekId });
-    onRefresh();
+    await structural("Added a lesson", () => op(course.id, { op: "addLesson", weekId }));
     toast("Added a lesson");
   }
 
@@ -858,12 +930,12 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
       // "Today" follows the lessons' dates; a course without dates moves it by hand.
       ...(l.id !== course.currentLessonId ? [["Make it today’s lesson", async () => {
         if (lessonDates(course).size) change({ ...l, date: localDay() });
-        else { await op(course.id, { op: "setCurrentLesson", lessonId: l.id }); await onRefresh(); }
+        else await structural(`Made “${l.title}” today’s lesson`, () => op(course.id, { op: "setCurrentLesson", lessonId: l.id }));
         toast(`“${l.title}” is today’s lesson`, { icon: "clock" });
       }] as [string, () => void]] : []),
       ...(() => {
-        const ids = new Set(l.modules.map((m) => m.id)), mine = units.filter((h) => Object.keys(h.cards).some((id) => ids.has(id) && !liveIds.has(id)));
-        return mine.length ? [[`Deal what’s on hold (${mine.reduce((n, h) => n + Object.keys(h.cards).filter((id) => ids.has(id) && !liveIds.has(id)).length, 0)})`, () => { for (const h of mine) { const c = Object.values(h.cards).find((x) => x.now); if (!deal(h, c?.now?.title || "the card", true)) break; } }] as [string, () => void]] : [];
+        const mine = heldAmong(l.modules.map((m) => m.id));
+        return mine.n ? [[`Deal what’s on hold (${mine.n})`, () => dealMany(mine.units)] as [string, () => void]] : [];
       })(),
       ["Schedule lessons from here…", () => setScheduleFrom(l.id)],
       ...(lessonWires.length ? [[l.openPaths ? "Hide paths from students (card backs)" : "Show students every path", () => {
@@ -899,6 +971,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     return (
       <span className="flex flex-none items-center" onPointerDown={(e) => e.stopPropagation()}>
         <More label={`${name} actions`} items={[
+          ...(() => { const mine = heldAmong(w.lessons.flatMap((x) => lessonOf(x.id).modules.map((m) => m.id))); return mine.n ? [[`Deal what’s on hold (${mine.n})`, () => dealMany(mine.units)] as [string, () => void]] : []; })(),
           [`Add a lesson to ${name}`, () => addLesson(wid)],
           [`Rename ${name}`, () => setRenamingWeek(wid)],
           [`Duplicate ${name}`, () => duplicate("duplicateWeek", wid, `“${w.title}”`)],
@@ -910,13 +983,16 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
 
   // For the map: which cards are held, and whether students have an earlier version of them.
   const liveIds = new Set(course.weeks.flatMap((w) => w.lessons.flatMap((l) => (drafts[l.id] ?? l).modules.map((m) => m.id))));
+  /** The new cards a unit holds. (A group isn't counted beside its own new cards.) */
+  const newIn = (u: Held) => Object.entries(u.cards).filter(([id, c]) => c.now && !liveIds.has(id) && !(c.now.type === "group" && c.now.members?.some((m) => u.cards[m]?.now && !liveIds.has(m)))).length;
+  /** What's on Hold among these cards (new ones; the ones they need come along), and how many cards that deals. */
+  const heldAmong = (ids: string[]) => {
+    const set = new Set(ids), us = units.filter((h) => Object.entries(h.cards).some(([id, c]) => c.now && set.has(id) && !liveIds.has(id)));
+    return { units: us, n: us.reduce((n, h) => n + newIn(h), 0) };
+  };
   const openUnit = editing ? unitOf(units, editing.moduleId)?.id : undefined;
   const heldLook = new Map(units.flatMap((h) => Object.keys(h.cards).filter((id) => !liveIds.has(id) || !Object.keys(h.cards).some((x) => !liveIds.has(x))).map((id) => [id, liveIds.has(id)] as const)));
   // No label yet on a card being added, or whose window hasn't been left (a press on Hold, or leaving, decides it).
-  // (A co-teacher's are theirs to update, or anyone's from the card's own window.)
-  const pending = units.filter((h) => (!h.by || !me?.email || h.by === me.email) && Object.keys(h.cards).every((id) => liveIds.has(id)) && !(editorOpen && h.id === openUnit) && h.id !== adding);
-  const pendingIds = pending.flatMap((h) => Object.keys(h.cards));
-  const pendingTitle = pendingIds.length === 1 ? shown.flatMap((l) => l.modules).find((m) => m.id === pendingIds[0])?.title || "Untitled card" : `${pendingIds.length} cards`;
   const undecidedCards = new Set(units.filter((h) => !h.kept && (h.id === adding || (editorOpen && h.id === openUnit))).flatMap((h) => Object.keys(h.cards)));
   const today = course.weeks.flatMap((w) => w.lessons).find((l) => l.id === course.currentLessonId);
   const dates = lessonDates({ weeks: course.weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => lessonOf(l.id)) })) });
@@ -995,23 +1071,20 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             weekIds={Object.fromEntries(course.weeks.flatMap((w) => w.lessons.map((l) => [l.id, w.id])))}
             weekTitles={Object.fromEntries(course.weeks.map((w) => [w.id, w.title]))}
             units={mapUnits}
-            numbers={mapNumbers}
             weekBar={weekBar}
-            onRenameWeek={async (weekId, title) => { await op(course.id, { op: "renameWeek", weekId, title }); onRefresh(); }}
+            onRenameWeek={async (weekId, title) => { await structural(`Renamed a week “${title}”`, () => op(course.id, { op: "renameWeek", weekId, title })); }}
             onAddUnit={addUnit}
             onLink={async (from, to, on) => {
               const a = mapUnits.get(from), b = mapUnits.get(to);
-              const r = await op<{ ok?: boolean; error?: string }>(course.id, { op: "linkUnits", from, to, on });
+              const r = await structural(`${on ? "Joined" : "Deleted the line from"} “${a?.title ?? "a lesson"}” to “${b?.title ?? "a new one"}”`, () => op<{ ok?: boolean; error?: string }>(course.id, { op: "linkUnits", from, to, on }));
               if (r.ok === false) return void toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
-              await onRefresh();
               // A new one isn't in this list yet: it needs no Undo.
-              if (a && b) toast(on ? `“${b.title}” opens after “${a.title}”` : `“${b.title}” no longer waits for “${a.title}”`, { icon: "split", tone: "plain", action: { label: "Undo", run: () => void op(course.id, { op: "linkUnits", from, to, on: !on, keep: !!b.off }).then(onRefresh) } });
+              if (a && b) toast(on ? `“${b.title}” opens after “${a.title}”` : `“${b.title}” no longer waits for “${a.title}”`, { icon: "split", tone: "plain", action: { label: "Undo", run: undo } });
             }}
             onGive={async (id) => {
               const u = mapUnits.get(id);
               if (!u || !(await ask({ title: `Give “${u.title}” to everyone?`, body: "Every student gets its cards.", confirm: "Give to everyone" }))) return;
-              await op(course.id, { op: "giveToEveryone", id });
-              onRefresh();
+              await structural(`Gave “${u.title}” to everyone`, () => op(course.id, { op: "giveToEveryone", id }));
             }}
             todayId={course.currentLessonId}
             students={course.students}
@@ -1026,24 +1099,24 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
             held={heldLook}
             undecided={undecidedCards}
             onChange={change}
-            onChangeCard={changeOnMap}
+            onChangeCard={(l) => change(l)}
             onChangeMany={changeMany}
             onEdit={(lid, id) => { if (!readOnly) edit(lid, id); }}
             onAddLesson={course.weeks.length ? () => addLesson(course.weeks[course.weeks.length - 1].id) : undefined}
             lessonBar={(lid) => lessonBar(lid)}
             addLessonLabel={course.weeks.length ? `Lesson in ${(weekShown.get(course.weeks[course.weeks.length - 1].id) ?? "").split(" · ")[0]}` : undefined}
             footer={readOnly ? undefined : <AddWeek n={nextWeek} onBlank={async () => {
-              await op(course.id, { op: "addWeek", title: `Week ${nextWeek}` });
-              onRefresh();
+              await structural(`Added Week ${nextWeek}`, () => op(course.id, { op: "addWeek", title: `Week ${nextWeek}` }));
               toast("Added a week");
             }} onTemplate={async (week, name) => {
-              await op(course.id, { op: "insertWeek", week });
-              onRefresh();
-              toast(`Added Week ${nextWeek} from “${name}”`, { icon: "layers" });
+              await structural(`Added Week ${nextWeek} from “${name}”`, () => op(course.id, { op: "insertWeek", week, hold: true }));
+              toast(`Added Week ${nextWeek} from “${name}”, on Hold`, { icon: "layers" });
             }} />}
             trash={course.trash ?? []}
             onRestore={readOnly ? undefined : (e) => void restoreTrash(e)}
             onForget={readOnly ? undefined : async (id) => { await op(course.id, { op: "trashDrop", id }); onRefresh(); }}
+            heldAmong={(ids) => heldAmong(ids).n}
+            onDealMany={readOnly ? undefined : (ids) => dealMany(heldAmong(ids).units)}
             onDeleteMany={readOnly ? undefined : async (ms) => {
               if (!ms.length) return;
               if (ms.length === 1) { const m = ms[0]; removeCard(allLessons().find((l) => l.modules.some((x) => x.id === m.id))!, m); return; }
@@ -1059,14 +1132,6 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           />
         </div>
       ) : null}
-      {/* Changes made on the map to cards students have: they wait here, to update or discard together. */}
-      {view === "map" && !readOnly && !editorOpen && pending.length > 0 && (
-        <div role="status" data-update-bar className="pop fixed bottom-5 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-2xl border border-line bg-white py-2 pl-4 pr-2 text-[13px] shadow-[0_20px_50px_-18px_rgba(20,20,18,0.35)]">
-          <span className="min-w-0 truncate">{pendingTitle} <span className="text-ink-3">· edited</span></span>
-          <button onClick={() => { openedWith.current = null; pending.forEach((u) => letDrop(u)); }} className="btn btn-quiet press h-8 flex-none px-3 hover:!text-bad">Discard</button>
-          <button onClick={() => { for (const u of pending) if (!deal(u, pendingTitle, true)) break; }} className="btn btn-dark press h-8 flex-none px-4">Update</button>
-        </div>
-      )}
       {/* Scheduling lessons, and renaming a week: small panels over the map. */}
       {scheduleFrom && (() => {
         const all = allLessons(), i = all.findIndex((x) => x.id === scheduleFrom);
@@ -1079,7 +1144,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
         );
       })()}
       {renamingWeek && (() => { const w = course.weeks.find((x) => x.id === renamingWeek); return w ? (
-        <WeekRename title={w.title} onClose={() => setRenamingWeek(null)} onSave={async (title) => { setRenamingWeek(null); if (title && title !== w.title) { await op(course.id, { op: "renameWeek", weekId: w.id, title }); onRefresh(); } }} />
+        <WeekRename title={w.title} onClose={() => setRenamingWeek(null)} onSave={async (title) => { setRenamingWeek(null); if (title && title !== w.title) await structural(`Renamed “${w.title}” to “${title}”`, () => op(course.id, { op: "renameWeek", weekId: w.id, title })); }} />
       ) : null; })()}
 
       {cur && curModule && (

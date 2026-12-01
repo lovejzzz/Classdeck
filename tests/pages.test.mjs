@@ -196,7 +196,7 @@ ok("…and nothing given is lost when it's opened again", (await change("disc", 
   ok("not in Student View either", !JSON.stringify(await api(T, `${C}?as=${Ana.id}`)).includes("TOPSECRET"));
   ok("nor can they open, answer or hand it in", (await act("Ana", { op: "setProgress", moduleId: "m-secret", status: "done", output: "x" })).s >= 400 || !JSON.stringify((await see("Ana")).p["m-secret"] ?? {}).includes("x"));
   const f = await (await fetch(`${B}${C}/file`, { headers: { cookie: `cd_s=${T}` } })).text();
-  ok("not in the course's file", !f.includes("TOPSECRET"));
+  ok("in the teacher’s own course file, and nobody else’s", f.includes("TOPSECRET") && !(await (await fetch(`${B}${C}/file`, { headers: { cookie: `cd_s=${S.Ana.c}` } })).text()).includes("TOPSECRET") && !(await (await fetch(`${B}${C}/file`)).text()).includes("TOPSECRET"));
   ok("bad holds are refused", (await api(T, C, { op: "hold", put: [{ id: "x", cards: { a: { lesson: l.id, after: null, now: { id: "other" } } } }] })).s >= 400 && (await full()).held.length === 1);
   ok("let go", (await api(T, C, { op: "hold", put: [], drop: ["h-1"] })).ok && !(await full()).held.length);
 }

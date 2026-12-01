@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.79",
+    date: "2026-11-30",
+    changes: ["Weeks you import, duplicate or add from a template start on Hold, and so does a lesson you duplicate: students don’t have them until you deal them.", "Drag a box around cards on Hold and press Deal to deal them together (the map moves on at its edge, and ⌘A takes every card), or use a week’s or a lesson’s menu. Undo puts them all back on Hold.", "Weeks imported from a file keep the lines between them and the numbers they share. Course files and templates include what’s on Hold.", "On the map lessons no longer carry a number before their name. Lessons with the same name are told apart by a circled number after it (Review ②).", "A student goes on to the next lesson or week once they’ve done every required card dealt to them there; cards on Hold no longer keep it shut, and adding to what came before doesn’t close it.", "Cards on Hold no longer flash solid when the map opens.", "What you change on the map takes effect at once, and the Update bar is gone. Every step is in the history beside Undo and Redo: cards, deals, lines, and now weeks and lessons added, renamed, duplicated, imported from a template or deleted. Any of them can be undone."],
+  },
+  {
     version: "0.3.78",
     date: "2026-11-30",
     changes: ["A lesson can lead to a later lesson, and a week to a later week: drag the dot under a lesson, or After Week 2 under a week, onto the one that follows (or press it for a list, or a new one). It opens for a student who has done every required card they have there, so students on different weeks go on to different weeks. Once open it stays open, even if you add cards to what came before. While a lesson or week has new cards on Hold, nobody has finished it yet.", "Double-click a line to delete it, or press the node at either end and delete it there.", "A student is told what finishing opened. Course files, copies and your own AI (MCP) carry these lines too."],

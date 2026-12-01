@@ -1,6 +1,7 @@
 // What finishing a lesson or a week opens. A lesson or week that leads to another is finished by a student when every
 // required card they have in it is done; that's kept (progress, under its id), so a card added later doesn't close what
-// it opened. While it has new cards on Hold it isn't finished: there's more to come.
+// it opened. Cards on Hold don't count: a student finishes
+// what they've been dealt.
 import { flowsOf, treeView, unitsIn } from "./branching";
 import { isFinished } from "./grading";
 import { visibleModules } from "./profile";
@@ -15,8 +16,6 @@ export function markFinished(course: Course, studentId: string): string[] {
   const mine = () => all[studentId] ?? {};
   const todo = [...unitsIn(course.weeks).values()].filter((u) => from.has(u.id) && mine()[u.id]?.status !== "done");
   if (!todo.length) return [];
-  const live = new Set(course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => m.id))));
-  const waiting = new Set((db().held[course.id] ?? []).flatMap((h) => Object.entries(h.cards).filter(([id, c]) => c.now && !live.has(id)).map(([, c]) => c.lesson)));
   const chosen = db().choices[course.id]?.[studentId] ?? {};
   const was = treeView(course.weeks, mine()).dealt;
   let marked = false;
@@ -25,7 +24,7 @@ export function markFinished(course: Course, studentId: string): string[] {
     grew = false;
     const tree = treeView(course.weeks, mine());
     for (const u of todo) {
-      if (mine()[u.id]?.status === "done" || u.lessons.some((id) => waiting.has(id))) continue;
+      if (mine()[u.id]?.status === "done") continue;
       const closed = [u.id, u.week].some((id) => (tree.own?.has(id) || course.weeks.some((w) => (w.id === id && w.off) || w.lessons.some((l) => l.id === id && l.off))) && !tree.dealt.has(id));
       if (closed) continue;
       let any = false;

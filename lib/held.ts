@@ -1,4 +1,4 @@
-import type { Lesson, Module } from "./types";
+import type { Course, Lesson, Module } from "./types";
 
 /**
  * Cards held back. What a teacher does in a card's window waits for Deal: it's kept here, apart from the course, so
@@ -41,18 +41,20 @@ export function overlay(lessons: Lesson[], held: Held[]): Lesson[] {
     return [l.id, modules];
   }));
   let left = Object.entries(cards).filter(([id, c]) => c.now && at.get(id)?.l !== c.lesson);
+  const placed = new Set([...out.values()].flat().map((m) => m.id));
   // Each after the card it follows, which may be one of these too.
   for (let go = true; go && left.length;) {
     go = false;
+    const rest: typeof left = [];
     for (const x of left) {
       const list = out.get(x[1].lesson);
-      if (!list || (x[1].after && !list.some((m) => m.id === x[1].after))) continue;
+      if (!list || (x[1].after && !(placed.has(x[1].after) && list.some((m) => m.id === x[1].after)))) { rest.push(x); continue; }
       putAfter(list, x[1].now!, x[1].after);
+      placed.add(x[0]);
       touched.add(x[1].lesson);
-      left = left.filter((y) => y !== x);
       go = true;
-      break;
     }
+    left = rest;
   }
   // Its place (or its lesson) is gone: at the end, rather than out of sight.
   for (const [, c] of left) { const id = out.has(c.lesson) ? c.lesson : lessons[lessons.length - 1]?.id; if (id) { out.get(id)!.push(c.now!); touched.add(id); } }
@@ -117,10 +119,11 @@ export function split(next: Lesson[], live: Lesson[], held: Held[], into: string
   for (const u of units) for (const [id, c] of Object.entries(u.cards)) if (c.now && !at.has(id) && ids.has(c.lesson) && !to.has(id)) delete u.cards[id];
   // A card that points at one students don't have yet waits with it: its answer can't deal what isn't there (and a
   // card nothing deals yet would go to everyone).
+  const pointed = new Set([...to.values()].flatMap(({ m }) => points(m)));
   for (let go = true; go;) {
     go = false;
     for (const u of units) for (const [nid, c] of Object.entries(u.cards)) {
-      if (!c.now || at.has(nid)) continue;
+      if (!c.now || at.has(nid) || !pointed.has(nid)) continue;
       for (const [id, { l, m, before }] of to) {
         if (!points(m).includes(nid)) continue;
         const h = unitOf(units, id);
@@ -143,4 +146,37 @@ export function split(next: Lesson[], live: Lesson[], held: Held[], into: string
     return { ...l, modules };
   });
   return { lessons, held: units, merged };
+}
+
+/**
+ * New lessons' cards (a week brought in, a copy) as held units, the cards that need each other together: what an answer
+ * or a score deals, a group and its cards, a sign-up poll and the cards that use its groups, and versions of one card.
+ */
+export function holdCards(lessons: Lesson[], newId: () => string, by?: string): Held[] {
+  const root = new Map<string, string>(), all = lessons.flatMap((l) => l.modules.map((m) => m.id));
+  for (const id of all) root.set(id, id);
+  const find = (id: string): string => { let r = id; while (root.get(r) !== r) r = root.get(r)!; root.set(id, r); return r; };
+  const join = (a: string, b: string) => { if (root.has(a) && root.has(b)) root.set(find(b), find(a)); };
+  const slots = new Map<string, string>();
+  for (const l of lessons) for (const m of l.modules) {
+    for (const to of points(m)) join(m.id, to);
+    const groups = [m.grouping, ...(m.audience.kind === "student" ? (m.audience.groups ?? []) : [])];
+    for (const g of groups) if (g?.startsWith("gs-")) join(m.id, g.split("~")[0].slice(3));
+    const slot = m.audience.kind === "branch" ? m.audience.slot : m.choice?.slot;
+    if (slot) { if (slots.has(slot)) join(slots.get(slot)!, m.id); else slots.set(slot, m.id); }
+  }
+  const units = new Map<string, Held>();
+  for (const l of lessons) l.modules.forEach((m, i) => {
+    const r = find(m.id);
+    if (!units.has(r)) units.set(r, { id: newId(), at: Date.now(), kept: true, ...(by ? { by } : {}), cards: {} });
+    units.get(r)!.cards[m.id] = { lesson: l.id, after: l.modules[i - 1]?.id ?? null, now: m };
+  });
+  return [...units.values()];
+}
+
+/** The course as its map shows it, for a file or a template made from it: what's on Hold is the teacher's work too. */
+export function withHeld(course: Course, held: Held[] = []): Course {
+  if (!held.length) return course;
+  const shown = new Map(overlay(course.weeks.flatMap((w) => w.lessons), held).map((l) => [l.id, l]));
+  return { ...course, weeks: course.weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => shown.get(l.id)!) })) };
 }

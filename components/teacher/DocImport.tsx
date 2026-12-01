@@ -49,12 +49,12 @@ export function DocImport({ courseId, onDone, label = "Import from a document…
     if (!weeks) return;
     const chosen = weeks.filter((w) => !skip.has(w.id));
     setBusy(true);
-    for (const w of chosen) await op(courseId, { op: "insertWeek", week: w });
+    for (const w of chosen) await op(courseId, { op: "insertWeek", week: w, hold: true });
     setBusy(false);
     setOpen(false);
     setWeeks(null);
     onDone();
-    toast(`Added ${chosen.length} week${chosen.length === 1 ? "" : "s"} from ${name}`, { icon: "upload" });
+    toast(`Added ${chosen.length} week${chosen.length === 1 ? "" : "s"} from ${name}, on Hold`, { icon: "upload" });
   }
 
   const cards = weeks?.filter((w) => !skip.has(w.id)).reduce((n, w) => n + w.lessons[0].modules.length, 0) ?? 0;

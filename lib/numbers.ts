@@ -54,19 +54,19 @@ export function lessonNumbers(weeks: Weeks): Map<string, { n: number; k: number;
   return out;
 }
 
-/** Weeks with their circled numbers in their names (and in lessons called only by their number), for showing. */
-export function marked<T extends Pick<Week, "title" | "lessons">>(weeks: T[], numbers = lessonNumbers(weeks)): T[] {
+/** Weeks and lessons as shown: weeks with their circled numbers, and lessons with the same name told apart ("Review ②"). */
+export function marked<T extends Pick<Week, "title" | "lessons">>(weeks: T[]): T[] {
   const v = weekVersions(weeks);
-  const seen = new Map<number, number>();
+  const seen = new Map<string, number>();
   return weeks.map((w, i) => ({
     ...w,
     title: withMark(w.title, v[i]),
     lessons: w.lessons.map((l) => {
-      const n = numbers.get(l.id)?.n;
-      if (n === undefined) return l;
-      const k = (seen.get(n) ?? 0) + 1;
-      seen.set(n, k);
-      return k > 1 && /^Lesson \d+$/.test(l.title) ? { ...l, title: l.title + markOf(k) } : l;
+      const key = (l.title ?? "").trim().toLowerCase();
+      if (!key) return l;
+      const k = (seen.get(key) ?? 0) + 1;
+      seen.set(key, k);
+      return k > 1 ? { ...l, title: l.title.trim() + markOf(k) } : l;
     }),
   }));
 }

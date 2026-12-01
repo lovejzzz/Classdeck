@@ -197,7 +197,8 @@ button:disabled { cursor: not-allowed; }
 @media (min-width: 640px) { .editor-window.editor-on { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .editor-window, .editor-window.editor-on, .editor-shade { transform: none; transition: opacity 0.15s linear; } }
 .tree-zoom { transition: transform 0.22s var(--ease-out); }
-@keyframes tree-in { from { opacity: 0; transform: translateY(8px) scale(0.96); } to { opacity: 1; transform: none; } }
+/* (No end opacity: a card on Hold fades in only as far as it stays.) */
+@keyframes tree-in { from { opacity: 0; transform: translateY(8px) scale(0.96); } to { transform: none; } }
 .tree-node {
   box-shadow: 0 1px 1px rgba(20, 20, 18, 0.04), 0 2px 6px -2px rgba(20, 20, 18, 0.06), 0 14px 32px -18px rgba(20, 20, 18, 0.38);
   animation: tree-in 0.42s var(--ease-out) backwards;
@@ -325,6 +326,3 @@ button:disabled { cursor: not-allowed; }
 /* Files held over something that takes them (lib/filedrop.ts): a soft edge, no words. */
 [data-drop]::after { content: ""; position: absolute; inset: 0; z-index: 30; border-radius: inherit; pointer-events: none; opacity: 0; background: rgba(75, 86, 168, 0.05); box-shadow: inset 0 0 0 2px rgba(75, 86, 168, 0.55); transition: opacity 0.16s ease; }
 [data-drop="over"]::after { opacity: 1; }
-
-/* A message never covers the map's Update bar: it sits above it. */
-@media (min-width: 640px) { body:has([data-update-bar]) .toaster { bottom: 5.25rem; } }
