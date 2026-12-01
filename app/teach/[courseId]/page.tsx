@@ -13,6 +13,7 @@ import { InboxCenter } from "@/components/InboxCenter";
 import type { Note } from "@/components/NotificationCenter";
 import { Shortcuts } from "@/components/ShortcutHelp";
 import { Deck } from "@/components/teacher/Deck";
+import { Schedule } from "@/components/teacher/Schedule";
 import { Settings } from "@/components/teacher/Settings";
 import { InviteStudents } from "@/components/teacher/ShareDialog";
 import { LogoMark } from "@/components/Logo";
@@ -27,7 +28,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { Conversation } from "@/components/MessageThread";
 
 // Map (the course as a card tree) is the default; List is the same cards in rows of weeks.
-const TABS = [["map", "Map"], ["students", "Students"], ["settings", "Settings"]] as const;
+const TABS = [["map", "Map"], ["students", "Students"], ["schedule", "Schedule"], ["settings", "Settings"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 const KIND: Record<ClassEvent["kind"], { icon: string; tint: string }> = {
@@ -80,6 +81,8 @@ export default function TeachPage() {
   // Every tab change is its own Back step, including going back to the map.
   const setTab = (t: Tab) => setTabParam(t === "map" ? null : t, { push: true, drop: ["run", "qr", ...(t === "map" ? [] : ["card"])] });
   const [picked, setPicked] = useState<string | null>(null);
+  // The week or lesson whose day was pressed on the map: the Schedule opens on it.
+  const [scheduleAt, setScheduleAt] = useState<{ id: string; at: number } | null>(null);
   // The "No students yet" box, closed by the teacher (remembered per course on this device).
   const [hideStart, setHideStart] = useState(() => { try { return typeof window !== "undefined" && localStorage.getItem(`hide-start:${courseId}`) === "1"; } catch { return false; } });
   const [sel, setSel] = useState<{ sid: string; mid: string } | null>(null);
@@ -205,7 +208,8 @@ export default function TeachPage() {
             list={[
               { keys: "1", label: "Map", run: () => setTab("map") },
               { keys: "2", label: "Students", run: () => setTab("students") },
-              ...(viewer ? [] : [{ keys: "3", label: "Settings", run: () => setTab("settings") }]),
+              { keys: "3", label: "Schedule", run: () => setTab("schedule") },
+              ...(viewer ? [] : [{ keys: "4", label: "Settings", run: () => setTab("settings") }]),
             ]}
             extra={tab === "map" ? [{ keys: "n", label: "New card in today’s lesson" }, { keys: "mod+d", label: "Duplicate the card you’re editing" }] : []}
           />
@@ -291,7 +295,7 @@ export default function TeachPage() {
           {viewer && (
             <p className="mb-5 rounded-xl bg-lane px-4 py-2.5 text-[13px] text-ink-2">You can view this course. Only its owner and editors can change it.</p>
           )}
-          {course.students.length === 0 && courseId !== "demo" && tab !== "settings" && !viewer && (!hideStart || !!course.waiting?.length) && (
+          {course.students.length === 0 && courseId !== "demo" && tab !== "settings" && tab !== "schedule" && !viewer && (!hideStart || !!course.waiting?.length) && (
             <section aria-label="Getting started" className="card relative mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 p-5 pr-12">
               {!course.waiting?.length && (
                 // Closed for this course on this device; anyone waiting to be let in still shows.
@@ -317,7 +321,8 @@ export default function TeachPage() {
               <Icon name="arrow" size={13} />
             </button>
           )}
-          {tab === "map" && <Deck course={course} readOnly={viewer} onRefresh={refresh} progress={state.progress} choices={state.choices} view="map" me={state.me} held={state.held} />}
+          {tab === "map" && <Deck course={course} readOnly={viewer} onRefresh={refresh} progress={state.progress} choices={state.choices} view="map" me={state.me} held={state.held} onSchedule={(id) => { setScheduleAt({ id, at: Date.now() }); setTab("schedule"); }} />}
+          {tab === "schedule" && <Schedule course={course} held={state.held} readOnly={viewer} focus={scheduleAt} onChanged={refresh} />}
           {tab === "students" && lesson && (
             <StudentsPage courseId={courseId} state={state} connectors={connectors} lesson={lesson} setLesson={setPicked} who={who} setWho={setWho} sel={sel} setSel={setSel}
               readOnly={viewer} onMessage={viewer ? undefined : setTalkingTo} onInvite={() => setInviting(true)} onChanged={refresh} />

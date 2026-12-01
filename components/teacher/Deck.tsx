@@ -3,9 +3,8 @@
    written only by event handlers and timers; the handlers call each other, whichever is written first */
 
 import { createPortal } from "react-dom";
-import { lessonDates, localDay, shortDate, type LessonDate } from "@/lib/dates";
-import { LessonDateWindow } from "./LessonDateWindow";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { dayRange, lessonDates, localDay, shortDate, weekEnd, weekStarts } from "@/lib/dates";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { baseOf, type LessonBase } from "@/lib/merge";
 import { op } from "@/lib/client";
 import type { ConnectorInfo } from "@/lib/connectors/types";
@@ -42,7 +41,9 @@ type Shape = { weeks: Course["weeks"]; current: string; held: Held[] };
 /** What a saved card keeps (not where it is, who it's for, its due date or its tie to My cards), to tell if it changed. */
 const lookOfContent = (m: Module) => JSON.stringify({ ...m, id: "", audience: undefined, due: undefined, collected: undefined });
 
-export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly = false, view = "map", onView, me, held: serverHeld = NONE }: {
+export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {}, readOnly = false, view = "map", onView, me, held: serverHeld = NONE }: {
+  /** Open the Schedule on a week or a lesson. */
+  onSchedule?: (id: string) => void;
   /** Cards held back (lib/held.ts): the map shows them over the course; students don't have them. */
   held?: Held[];
   /** Who's looking (their email) and the course's owner: who gives feedback on a card. */
@@ -169,9 +170,6 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   }, [course.id]);
   const openRef = useRef(false);
   const pushedRef = useRef(false);
-  // The lesson whose date is being set, and the chip it opened from.
-  const [dating, setDating] = useState<{ id: string; at: DOMRect } | null>(null);
-  const datingDone = useCallback(() => setDating(null), []);
 
   useEffect(() => {
     const map = timers.current;
@@ -930,7 +928,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     <button data-deal-held onPointerDown={(e) => e.stopPropagation()} onClick={() => dealMany(mine.units)} title={`Give the ${mine.n === 1 ? "card" : `${mine.n} cards`} on Hold here to students`}
       className="press inline-flex h-6 flex-none items-center rounded-full bg-[#a0561f] px-2.5 text-[11.5px] font-medium text-white hover:bg-[#8a4818]">Deal {mine.n}</button>
   );
-  /** Beside a lesson's name on the map: its date (or Today), and its lesson and week actions. */
+  /** Beside a lesson's name on the map: Today, when it is, and its actions. */
   const lessonBar = (lid: string) => {
     const l = lessonOf(lid);
     const w = course.weeks.find((x) => x.lessons.some((y) => y.id === lid));
@@ -943,7 +941,10 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
     ];
     return (
       <span className="flex flex-none items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
-        <LessonDateChip value={dates.get(l.id)} today={isToday && !((dates.get(l.id)?.date ?? "") > localDay())} disabled={readOnly} onOpen={(at) => setDating({ id: l.id, at })} />
+        {onSchedule && dates.get(l.id) && !(isToday && dates.get(l.id)!.date === localDay()) && (
+          <button data-lesson-date={l.id} onClick={() => onSchedule(l.id)} title="Open the Schedule" className="press inline-flex h-6 flex-none items-center rounded-full px-2 text-[11.5px] text-ink-2 hover:bg-white hover:text-ink">{shortDate(dates.get(l.id)!.date)}</button>
+        )}
+        {isToday && !((dates.get(l.id)?.date ?? "") > localDay()) && <span className="chip h-6 gap-1.5 bg-ok/10 px-2 text-[11.5px] text-ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</span>}
         {!readOnly && mine.n > 0 && dealChip(mine)}
         {!readOnly && <More label={`${l.title} actions`} items={items} />}
       </span>
@@ -953,11 +954,19 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   /** Beside a week's name on the map: its actions. */
   const weekBar = (wid: string) => {
     const w = course.weeks.find((x) => x.id === wid);
-    if (!w || readOnly) return null;
+    if (!w) return null;
+    const start = starts.get(wid);
+    const days = start ? dayRange(start.date, weekEnd(start.date, starts.values())) : !readOnly && w === course.weeks[0] ? "Set dates" : "";
+    const when = days && onSchedule && (
+      <button data-week-dates={wid} onPointerDown={(e) => e.stopPropagation()} onClick={() => onSchedule(wid)} title="Open the Schedule"
+        className={`press inline-flex h-6 flex-none items-center gap-1 rounded-full px-2 text-[11.5px] hover:bg-white hover:text-ink ${start ? "text-ink-2" : "text-ink-3"}`}><Icon name="calendar" size={11} />{days}</button>
+    );
+    if (readOnly) return when;
     const name = (weekShown.get(wid) ?? w.title).split(" · ")[0];
     const mine = heldAmong(w.lessons.flatMap((x) => lessonOf(x.id).modules.map((m) => m.id)));
     return (
       <span className="flex flex-none items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
+        {when}
         {mine.n > 0 && dealChip(mine)}
         <More label={`${name} actions`} items={[
           [`Duplicate ${name}`, () => duplicate("duplicateWeek", wid, `“${w.title}”`)],
@@ -981,6 +990,7 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
   // No label yet on a card being added, or whose window hasn't been left (a press on Hold, or leaving, decides it).
   const undecidedCards = new Set(units.filter((h) => !h.kept && (h.id === adding || (editorOpen && h.id === openUnit))).flatMap((h) => Object.keys(h.cards)));
   const today = course.weeks.flatMap((w) => w.lessons).find((l) => l.id === course.currentLessonId);
+  const starts = weekStarts(course);
   const dates = lessonDates({ weeks: course.weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => lessonOf(l.id)) })) });
   useShortcuts([
     { keys: "n", label: "New card", run: () => today && addCard(lessonOf(today.id), "content"), enabled: !!today && !editorOpen },
@@ -1123,24 +1133,6 @@ export function Deck({ course, onRefresh, progress = {}, choices = {}, readOnly 
           />
         </div>
       ) : null}
-      {/* A lesson's date: a small window by its chip. */}
-      {dating && (() => {
-        const all = allLessons(), i = all.findIndex((x) => x.id === dating.id), now = dates.get(dating.id);
-        if (i < 0) return null;
-        return (
-          <LessonDateWindow key={dating.id} lessons={all.slice(i)} numbers={mapNumbers} date={now?.date} own={!!now?.own} at={dating.at}
-            taken={new Map(all.flatMap((l) => { const d = dates.get(l.id)?.date; return d && l.id !== dating.id ? [[d, mapUnits.get(l.id)?.title ?? l.title] as const] : []; }))}
-            onClose={datingDone}
-            onClear={() => { setDating(null); change({ ...all[i], date: undefined }); }}
-            onApply={(dated) => {
-              setDating(null);
-              if (dated.length === 1) return change(dated[0]);
-              void changeMany(dated);
-              toast(`Dated ${dated.length} lessons, ${shortDate(dated[0].date!)} to ${shortDate(dated[dated.length - 1].date!)}`, { icon: "clock" });
-            }} />
-        );
-      })()}
-
       {cur && curModule && (
         <CardEditor
           key={curModule.id}
@@ -1267,23 +1259,6 @@ function UndoIcon({ flip = false }: { flip?: boolean }) {
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={flip ? { transform: "scaleX(-1)" } : undefined}>
       <path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
     </svg>
-  );
-}
-
-/**
- * A lesson's date, with a calendar to change it. A date the teacher set is shown solid; one worked out from the
- * week before is lighter, until it's changed.
- */
-function LessonDateChip({ value, today = false, disabled, onOpen }: { value?: LessonDate; today?: boolean; disabled?: boolean; onOpen: (at: DOMRect) => void }) {
-  const past = value && value.date < localDay();
-  return (
-    <button type="button" aria-label="Lesson date" aria-haspopup="dialog" disabled={disabled} onClick={(e) => onOpen(e.currentTarget.getBoundingClientRect())}
-      title={value ? (value.own ? "Change the date" : "Worked out from the week before. Click to change it.") : "Set the date this lesson meets"}
-      className={today
-        ? "press inline-flex h-6 items-center gap-1.5 rounded-full bg-ok/10 px-2 text-[11.5px] text-ok disabled:cursor-default"
-        : `press inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11.5px] disabled:cursor-default ${value?.own ? "border-line bg-white text-ink-2" : "border-dashed border-line-strong text-ink-3"} ${past ? "opacity-70" : ""}`}>
-      {today ? <><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</> : <><Icon name="clock" size={11} />{value ? shortDate(value.date) : "Set date"}</>}
-    </button>
   );
 }
 

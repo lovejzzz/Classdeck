@@ -1,5 +1,5 @@
-// Lesson dates. A teacher dates the first week's lessons; every later lesson falls a week after the lesson in the
-// same place the week before, unless it has its own date. "Today's lesson" follows the dates, in the viewer's own
+// Dates. A teacher gives the first week its day, and each week after it starts seven days later unless it has its own.
+// A lesson with a day sets the pattern: the lesson in the same place in later weeks falls as far into its week. "Today's lesson" follows the dates, in the viewer's own
 // calendar day; a course with no dates keeps the lesson the teacher marked.
 import { lessonNumbers, numberIn, weekVersions } from "./numbers";
 import type { Course } from "./types";
@@ -17,43 +17,76 @@ export function addDays(day: string, n: number): string {
   return d.toLocaleDateString("en-CA");
 }
 
-/** Every lesson's date: its own, or worked out from the lesson in the same place a week earlier. */
-export function lessonDates(course: Pick<Course, "weeks">): Map<string, LessonDate> {
-  const out = new Map<string, LessonDate>();
-  let prev: (LessonDate | undefined)[] = [];
-  // Versions of a week (two called "Week 3") are the same week: the later ones fall on the first one's days, and the
-  // next week follows the first. So do versions of a lesson in a week.
-  const versions = weekVersions(course.weeks), numbers = lessonNumbers(course.weeks);
-  const firstRow = new Map<string, (LessonDate | undefined)[]>();
-  for (const [wi, w] of course.weeks.entries()) {
-    const key = numberIn(w.title)?.toLowerCase();
-    const twin = versions[wi] > 1 && key ? firstRow.get(key) : undefined;
-    const taken: number[] = [];
-    const places = w.lessons.map((l) => { const n = numbers.get(l.id)!.n; if (!taken.includes(n)) taken.push(n); return taken.indexOf(n); });
-    const all = w.lessons.map((l, li) => {
-      const i = places[li], same = places.indexOf(i);
-      if (l.date) return { date: l.date, own: true };
-      if (same < li && w.lessons[same].date) return { date: w.lessons[same].date!, own: false };
-      const t = twin?.length ? twin[Math.min(i, twin.length - 1)] : undefined;
-      if (t) return { date: t.date, own: false };
-      const above = prev.length ? prev[Math.min(i, prev.length - 1)] : undefined;
-      return above ? { date: addDays(above.date, 7), own: false } : undefined;
-    });
-    w.lessons.forEach((l, i) => all[i] && out.set(l.id, all[i]!));
-    // What later weeks follow: one date for each place, the first version's.
-    const row = taken.map((_, i) => all[places.indexOf(i)]);
+/** Days from one day to another. */
+export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
+
+/**
+ * The day each week starts: the one it was given, or seven days after the week before. A course dated only by its
+ * lessons: a week starts on its first dated lesson, when that isn't in the week it would have been. Versions of a week
+ * ("Week 3 ②") start together.
+ */
+export function weekStarts(course: Pick<Course, "weeks">): Map<string, LessonDate> {
+  const out = new Map<string, LessonDate>(), versions = weekVersions(course.weeks), first = new Map<string, string>();
+  let prev: string | undefined;
+  for (const [i, w] of course.weeks.entries()) {
+    const key = numberIn(w.title)?.toLowerCase(), twin = versions[i] > 1 && key ? out.get(first.get(key)!) : undefined;
+    const next = twin?.date ?? (prev && addDays(prev, 7));
+    const days = w.lessons.flatMap((l) => (l.date ? [l.date] : [])).sort();
+    const start: LessonDate | undefined = w.date ? { date: w.date, own: true }
+      : days.length && (!next || (!twin && (days[0] < next || days[0] > addDays(next, 6)))) ? { date: days[0], own: true }
+      : next ? { date: next, own: false } : undefined;
+    if (start) out.set(w.id, start);
     if (twin) continue;
-    if (key) firstRow.set(key, row);
-    // A week with no lessons passes the dates above it on, a week later.
-    prev = row.length ? row : prev.map((x) => (x ? { date: addDays(x.date, 7), own: false } : x));
+    if (key) first.set(key, w.id);
+    prev = start?.date ?? prev;
   }
   return out;
 }
 
-/** Today's lesson: the latest one dated today or earlier (else the first dated one); without dates, the marked one. */
+/** Every lesson's date: its own, or as far into its week as the lesson in the same place the week before. */
+export function lessonDates(course: Pick<Course, "weeks">): Map<string, LessonDate> {
+  const out = new Map<string, LessonDate>(), starts = weekStarts(course);
+  // How far into its week each place's lesson is.
+  let prev: (number | undefined)[] = [];
+  // Versions of a week (two called "Week 3") are the same week: the later ones fall on the first one's days, and the
+  // next week follows the first. So do versions of a lesson in a week.
+  const versions = weekVersions(course.weeks), numbers = lessonNumbers(course.weeks);
+  const firstRow = new Map<string, (number | undefined)[]>();
+  for (const [wi, w] of course.weeks.entries()) {
+    const start = starts.get(w.id)?.date;
+    if (!start) continue;
+    const key = numberIn(w.title)?.toLowerCase();
+    const twin = versions[wi] > 1 && key ? firstRow.get(key) : undefined;
+    const taken: number[] = [];
+    const places = w.lessons.map((l) => { const n = numbers.get(l.id)!.n; if (!taken.includes(n)) taken.push(n); return taken.indexOf(n); });
+    const from = twin?.length ? twin : prev;
+    const all = w.lessons.map((l, li): LessonDate | undefined => {
+      const i = places[li], same = places.indexOf(i);
+      if (l.date) return { date: l.date, own: true };
+      if (same < li && w.lessons[same].date) return { date: w.lessons[same].date!, own: false };
+      const far = from.length ? from[Math.min(i, from.length - 1)] : undefined;
+      return far === undefined ? undefined : { date: addDays(start, far), own: false };
+    });
+    w.lessons.forEach((l, i) => all[i] && out.set(l.id, all[i]!));
+    if (twin) continue;
+    // What later weeks follow: one place in the week for each lesson, the first version's. (A lesson put
+    // outside its week is the odd one out: later weeks keep the pattern from before.)
+    const row = taken.map((_, i) => { const d = all[places.indexOf(i)]?.date; const far = d === undefined ? undefined : daysBetween(start, d); return far !== undefined && (far < 0 || far > 6) ? prev[i] : far; });
+    if (key) firstRow.set(key, row);
+    if (row.length) prev = row;
+  }
+  return out;
+}
+
+/**
+ * Today's lesson: the latest one dated today or earlier (else the first dated one). A week whose lessons have no days
+ * counts from its first day, for its first lesson. Without dates, the marked one.
+ */
 export function todayLessonId(course: Pick<Course, "weeks" | "currentLessonId">, day = localDay()): string {
-  const dates = lessonDates(course);
-  if (!dates.size) return course.currentLessonId;
+  const own = lessonDates(course), starts = weekStarts(course);
+  if (!starts.size) return course.currentLessonId;
+  const dates = new Map(own);
+  for (const w of course.weeks) { const st = starts.get(w.id), l = w.lessons[0]; if (st && l && !w.lessons.some((x) => own.has(x.id))) dates.set(l.id, { date: st.date, own: st.own }); }
   // Of versions of one lesson (or week), the first is the class's.
   const numbers = lessonNumbers(course.weeks);
   const lessons = course.weeks.flatMap((w) => w.lessons).filter((l) => dates.has(l.id) && (numbers.get(l.id)?.k === 1 || dates.get(l.id)!.own));
@@ -66,6 +99,45 @@ export function todayLessonId(course: Pick<Course, "weeks" | "currentLessonId">,
   return best ?? lessons[0]?.id ?? course.currentLessonId;
 }
 
+/** A week's last day: six days on, or the day before the next week that starts sooner. */
+export function weekEnd(start: string, starts: Iterable<LessonDate>): string {
+  let end = addDays(start, 6);
+  for (const s of starts) if (s.date > start && s.date <= end) end = addDays(s.date, -1);
+  return end;
+}
+
+/** "Dec 1 – 7", "Nov 30 – Dec 6" */
+export function dayRange(a: string, b: string): string {
+  const f = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return a === b ? f(a) : a.slice(0, 7) === b.slice(0, 7) ? `${f(a)} – ${Number(b.slice(8))}` : `${f(a)} – ${f(b)}`;
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+/**
+ * A day as someone types it: "dec 10", "10 dec", "12/10", "thu dec 10", "thu" (the first one from `near`), "10" (in its
+ * month), "today", "tomorrow", 2026-12-10. Without a year, the one closest to `near`. Null: not a day.
+ */
+export function parseDay(text: string, near = localDay()): string | null {
+  let t = text.trim().toLowerCase().replace(/[,.]/g, " ").replace(/\s+/g, " ");
+  const real = (y: number, m: number, d: number) => { const s = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`, x = new Date(`${s}T12:00:00`); return m >= 1 && m <= 12 && d >= 1 && x.getDate() === d && x.getMonth() === m - 1 ? s : null; };
+  const close = (m: number, d: number) => { const y = Number(near.slice(0, 4)); return [y - 1, y, y + 1].flatMap((n) => real(n, m, d) ?? []).sort((a, b) => Math.abs(daysBetween(near, a)) - Math.abs(daysBetween(near, b)))[0] ?? null; };
+  const year = (y: string) => (y.length === 2 ? 2000 + Number(y) : Number(y));
+  if (t === "today") return localDay();
+  if (t === "tomorrow") return addDays(localDay(), 1);
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  if (m) return real(+m[1], +m[2], +m[3]);
+  const wd = DAYS.findIndex((d) => new RegExp(`^${d}[a-z]*$`).test(t));
+  if (wd >= 0) return addDays(near, (wd - weekday(near) + 7) % 7);
+  t = t.replace(/^(sun|mon|tue|wed|thu|fri|sat)[a-z]* /, "");
+  m = /^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2}|\d{4}))?$/.exec(t);
+  if (m) return m[3] ? real(year(m[3]), +m[1], +m[2]) : close(+m[1], +m[2]);
+  m = /^([a-z]+) (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?$/.exec(t) ?? null;
+  const n = /^(\d{1,2})(?:st|nd|rd|th)? ([a-z]+)(?: (\d{4}))?$/.exec(t);
+  const [mon, day, yr] = m ? [m[1], m[2], m[3]] : n ? [n[2], n[1], n[3]] : [];
+  if (mon && day) { const k = MONTHS.findIndex((x) => mon.length >= 3 && mon.startsWith(x)); return k < 0 ? null : yr ? real(+yr, k + 1, +day) : close(k + 1, +day); }
+  return /^\d{1,2}$/.test(t) ? real(Number(near.slice(0, 4)), Number(near.slice(5, 7)), +t) : null;
+}
+
 /** "Tue, Nov 18" */
 export function shortDate(day: string): string {
   return new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -73,18 +145,3 @@ export function shortDate(day: string): string {
 
 /** 0 = Sunday … 6 = Saturday, for a YYYY-MM-DD day. */
 export const weekday = (day: string) => new Date(`${day}T12:00:00`).getDay();
-
-/**
- * Dates for a run of lessons, in order: the first on `start` (or the first class day after it), each next one on the
- * next class day. `days` are the weekdays class meets (0 = Sunday); `skip` are days with no class (holidays).
- */
-export function scheduleDates(count: number, start: string, days: number[], skip: string[] = []): string[] {
-  const out: string[] = [];
-  if (!days.length || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return out;
-  const off = new Set(skip);
-  let d = start;
-  for (let guard = 0; out.length < count && guard < 3000; guard++, d = addDays(d, 1)) {
-    if (days.includes(weekday(d)) && !off.has(d)) out.push(d);
-  }
-  return out;
-}

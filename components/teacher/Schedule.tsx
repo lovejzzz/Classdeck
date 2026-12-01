@@ -1,0 +1,379 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { addDays, daysBetween, dayRange, lessonDates, localDay, parseDay, shortDate, weekday, weekEnd, weekStarts } from "@/lib/dates";
+import { withHeld, type Held } from "@/lib/held";
+import { marked, numberIn, weekVersions } from "@/lib/numbers";
+import { op } from "@/lib/client";
+import { toast } from "@/lib/toast";
+import type { Course, Module } from "@/lib/types";
+import { Icon } from "../Icon";
+
+/** Days given or taken away: by week, lesson and card. */
+type Change = { weeks?: Record<string, string | null>; lessons?: Record<string, string | null>; cards?: Record<string, string | null> };
+type Kind = "week" | "lesson" | "due";
+type Row = { kind: Kind; id: string; title: string; date?: string; end?: string; own: boolean; week: string; lesson?: string };
+type Cal = { id: string; title: string; items: { date: string; kind: "lesson" | "due"; title: string }[]; weeks: { date: string; title: string }[] };
+
+const INK = "#4b56a8";
+/** The other courses' colours. */
+const TINTS = ["#a0561f", "#287670", "#8a4a9c", "#9a6a14", "#3d6fa8", "#9c4a5b", "#5b7a2e"];
+const monthOf = (d: string) => d.slice(0, 7);
+const shiftMonth = (ym: string, n: number) => { const [y, m] = ym.split("-").map(Number), k = y * 12 + m - 1 + n; return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, "0")}`; };
+
+const patch = (course: Course, c: Change): Course => ({
+  ...course,
+  weeks: course.weeks.map((w) => ({
+    ...w,
+    ...(c.weeks && w.id in c.weeks ? { date: c.weeks[w.id] ?? undefined } : {}),
+    lessons: w.lessons.map((l) => ({
+      ...l,
+      ...(c.lessons && l.id in c.lessons ? { date: c.lessons[l.id] ?? undefined } : {}),
+      modules: c.cards && l.modules.some((m) => m.id in c.cards!) ? l.modules.map((m): Module => (m.id in c.cards! ? { ...m, due: c.cards![m.id] ?? undefined } : m)) : l.modules,
+    })),
+  })),
+});
+
+/**
+ * When everything is: the course as a list (weeks, lessons, cards with a due date), each with its day, and a month beside
+ * it with all the teacher's courses. A day is typed in the list, or picked: a row, then a day on the calendar. What's on
+ * the calendar can be dragged. A week that moves takes what's in it, and every week after it, along.
+ */
+export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { course: Course; held?: Held[]; readOnly: boolean; focus: { id: string; at: number } | null; onChanged: () => unknown }) {
+  const today = localDay();
+  // What was just changed shows at once; the saved course has it a moment later.
+  const [ahead, setAhead] = useState<Change[]>([]);
+  const course = useMemo(() => ahead.reduce(patch, withHeld(saved, held ?? [])), [saved, held, ahead]);
+  const starts = useMemo(() => weekStarts(course), [course]);
+  const dates = useMemo(() => lessonDates(course), [course]);
+  /** Cards about to get a due date: in the list, without a day yet. */
+  const [adding, setAdding] = useState<string[]>([]);
+
+  const rows = useMemo(() => {
+    const shown = marked(course.weeks), out: Row[] = [];
+    course.weeks.forEach((w, wi) => {
+      const s = starts.get(w.id);
+      out.push({ kind: "week", id: w.id, title: shown[wi].title, date: s?.date, end: s && weekEnd(s.date, starts.values()), own: !!s?.own, week: w.id });
+      w.lessons.forEach((l, li) => {
+        const d = dates.get(l.id);
+        out.push({ kind: "lesson", id: l.id, title: shown[wi].lessons[li].title || "Untitled lesson", date: d?.date, own: !!d?.own, week: w.id, lesson: l.id });
+        for (const m of l.modules) if (m.due || adding.includes(m.id)) out.push({ kind: "due", id: m.id, title: m.title || "Untitled card", date: m.due, own: true, week: w.id, lesson: l.id });
+      });
+    });
+    return out;
+  }, [course, starts, dates, adding]);
+
+  const [sel, setSel] = useState<string | null>(focus?.id ?? null);
+  const cur = rows.find((r) => r.id === sel);
+  const [ym, setYm] = useState(() => monthOf((focus && rows.find((r) => r.id === focus.id)?.date) || rows.find((r) => r.kind === "week" && r.end && r.end >= today)?.date || rows.find((r) => r.date)?.date || today));
+  const list = useRef<HTMLDivElement>(null);
+  const toRow = useCallback((id: string) => requestAnimationFrame(() => list.current?.querySelector(`[data-row="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" })), []);
+  useEffect(() => { if (focus) toRow(focus.id); }, [focus, toRow]);
+  const choose = (id: string | null, see = false) => {
+    setSel(id);
+    const d = rows.find((r) => r.id === id)?.date;
+    if (d) setYm(monthOf(d));
+    if (id && see) toRow(id);
+  };
+
+  // —— Changing days, with undo and redo ——
+  const past = useRef<{ label: string; to: Change; back: Change }[]>([]), next = useRef<{ label: string; to: Change; back: Change }[]>([]);
+  const [counts, setCounts] = useState({ undo: 0, redo: 0 });
+  const turn = useRef<Promise<unknown>>(Promise.resolve());
+  const send = (c: Change): Promise<Change | null> => {
+    setAhead((a) => [...a, c]);
+    // One at a time, in order.
+    const go = turn.current.then(async () => {
+      const r = await op<{ ok?: boolean; error?: string; prev?: Change }>(saved.id, { op: "schedule", ...c }).catch(() => ({ ok: false, error: "Can’t reach the server", prev: undefined }));
+      if (r.ok === false) toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
+      await onChanged();
+      setAhead((a) => a.filter((x) => x !== c));
+      return r.ok === false ? null : r.prev ?? null;
+    });
+    turn.current = go;
+    return go;
+  };
+  const count = () => setCounts({ undo: past.current.length, redo: next.current.length });
+  const apply = async (label: string, c: Change) => {
+    if (readOnly || ![c.weeks, c.lessons, c.cards].some((x) => x && Object.keys(x).length)) return;
+    const back = await send(c);
+    if (!back) return;
+    past.current = [...past.current, { label, to: c, back }].slice(-100);
+    next.current = [];
+    count();
+  };
+  const step = async (from: typeof past, to: typeof past, which: "back" | "to", said: string) => {
+    const x = from.current[from.current.length - 1];
+    if (!x) return;
+    from.current = from.current.slice(0, -1);
+    to.current = [...to.current, x];
+    count();
+    toast(`${said}: ${x.label}`, { icon: "reset", tone: "plain" });
+    await send(x[which]);
+  };
+  const undo = () => void step(past, next, "back", "Undone"), redo = () => void step(next, past, "to", "Redone");
+  const keys = useRef({ undo, redo });
+  useEffect(() => { keys.current = { undo, redo }; });
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
+      e.preventDefault();
+      if (e.shiftKey) keys.current.redo(); else keys.current.undo();
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, []);
+
+  /** A row to a day (null: no day of its own). */
+  const put = (r: Row, day: string | null) => {
+    if (r.kind === "due") return void apply(day ? `“${r.title}” due ${shortDate(day)}` : `“${r.title}” has no due date`, { cards: { [r.id]: day } });
+    const wi = course.weeks.findIndex((w) => w.id === r.week), w = course.weeks[wi], start = starts.get(w.id)?.date;
+    if (r.kind === "lesson") {
+      // Outside its week, it doesn't take the week along.
+      const out = !!day && !!start && (day < start || day > addDays(start, 6)), pin = out && !w.date;
+      // Nor the lessons in its place in later weeks, which have followed it until now: the next one keeps its day, and leads.
+      const li = w.lessons.findIndex((l) => l.id === r.id), heir = out ? course.weeks.slice(wi + 1).map((x) => x.lessons[li]).find((l) => l && dates.get(l.id)) : undefined;
+      return void apply(day ? `“${r.title}” on ${shortDate(day)}` : `“${r.title}” has no day of its own`, { lessons: { [r.id]: day, ...(heir && !heir.date ? { [heir.id]: dates.get(heir.id)!.date } : {}) }, ...(pin ? { weeks: { [w.id]: start } } : {}) });
+    }
+    if (!day) return void apply(`“${r.title}” has no day of its own`, { weeks: { [w.id]: null }, lessons: Object.fromEntries(w.lessons.filter((l) => l.date).map((l) => [l.id, null])) });
+    if (!start) return void apply(`“${r.title}” from ${shortDate(day)}`, { weeks: { [w.id]: day } });
+    // It and everything from it on, by as many days. (Versions of it are the same week.)
+    const by = daysBetween(start, day);
+    if (!by) return;
+    const key = numberIn(w.title)?.toLowerCase(), c = { weeks: {} as Record<string, string>, lessons: {} as Record<string, string>, cards: {} as Record<string, string> };
+    const versions = weekVersions(course.weeks), lead = key ? course.weeks.findIndex((x, i) => versions[i] === 1 && numberIn(x.title)?.toLowerCase() === key) : wi;
+    course.weeks.forEach((x, i) => {
+      if (i < (lead < 0 ? wi : lead)) return;
+      if (x.date || i === (lead < 0 ? wi : lead)) c.weeks[x.id] = addDays(x.date ?? starts.get(x.id)!.date, by);
+      for (const l of x.lessons) {
+        if (l.date) c.lessons[l.id] = addDays(l.date, by);
+        for (const m of l.modules) if (m.due) c.cards[m.id] = addDays(m.due, by);
+      }
+    });
+    void apply(`“${r.title}” from ${shortDate(day)}, and what follows`, c);
+  };
+  const pickDay = (day: string) => {
+    if (!cur || readOnly) return;
+    const was = cur.date;
+    put(cur, day);
+    // Straight on to the next one without a day. (The weeks after a week follow it by themselves.)
+    const i = rows.indexOf(cur), then = !was ? rows.slice(i + 1).find((r) => !r.date && r.kind !== "week") : undefined;
+    if (then) { setSel(then.id); toRow(then.id); }
+  };
+
+  // —— The calendar ——
+  const [others, setOthers] = useState<Cal[]>([]);
+  useEffect(() => {
+    let on = true;
+    fetch(`/api/courses?calendar=1&course=${encodeURIComponent(saved.id)}`).then((r) => (r.ok ? r.json() : null)).then((j) => on && setOthers(((j?.calendars ?? []) as Cal[]).filter((c) => c.id !== saved.id && (c.items.length || c.weeks?.length)))).catch(() => {});
+    return () => { on = false; };
+  }, [saved.id]);
+  const [off, setOff] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("schedule-off") ?? "[]"); } catch { return []; } });
+  const toggle = (id: string) => setOff((o) => { const n = o.includes(id) ? o.filter((x) => x !== id) : [...o, id]; try { localStorage.setItem("schedule-off", JSON.stringify(n)); } catch { /* only for this visit */ } return n; });
+  const tint = (id: string) => TINTS[Math.max(0, others.findIndex((c) => c.id === id)) % TINTS.length];
+  const first = `${ym}-01`, days: string[] = [];
+  for (let d = addDays(first, -weekday(first)); days.length < 42; d = addDays(d, 1)) days.push(d);
+  while (days.length > 28 && days.slice(-7).every((d) => monthOf(d) !== ym)) days.splice(-7);
+  const weekRows = rows.filter((r) => r.kind === "week" && r.date);
+  type Chip = { key: string; title: string; kind: Kind; row?: Row; cal?: Cal };
+  const on = (day: string): Chip[] => [
+    ...rows.filter((r) => r.kind !== "week" && r.date === day).map((r) => ({ key: r.id, title: r.title, kind: r.kind, row: r })),
+    ...others.filter((c) => !off.includes(c.id)).flatMap((c) => [
+      ...(c.weeks ?? []).filter((w) => w.date === day).map((w, i) => ({ key: `${c.id}w${i}`, title: w.title, kind: "week" as Kind, cal: c })),
+      ...c.items.filter((x) => x.date === day).map((x, i) => ({ key: `${c.id}${i}`, title: x.title, kind: x.kind as Kind, cal: c })),
+    ]),
+  ];
+  const label = new Date(`${first}T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+
+  /** The day showing everything on it. */
+  const [most, setMost] = useState<string | null>(null);
+  // Dragging something to another day. (A week is held by one of its days: that day goes where it's let go.)
+  const [drag, setDrag] = useState<{ row: Row; x: number; y: number; to: string | null; by: number } | null>(null);
+  const moved = useRef(false), flip = useRef({ at: 0, dir: 0 });
+  const startDrag = (e: React.PointerEvent, row: Row, grabbed: string) => {
+    moved.current = false;
+    if (readOnly || e.button !== 0 || e.pointerType === "touch" || !row.date) return;
+    e.preventDefault();
+    const from = { x: e.clientX, y: e.clientY }, by = daysBetween(row.date, grabbed);
+    let to: string | null = null;
+    const move = (ev: PointerEvent) => {
+      if (!moved.current && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < 5) return;
+      moved.current = true;
+      const under = document.elementFromPoint(ev.clientX, ev.clientY);
+      to = under?.closest<HTMLElement>("[data-cal-day]")?.dataset.calDay ?? null;
+      // Held over an arrow, the calendar turns the page.
+      const dir = Number(under?.closest<HTMLElement>("[data-flip]")?.dataset.flip ?? 0);
+      if (dir !== flip.current.dir) flip.current = { at: Date.now(), dir };
+      else if (dir && Date.now() - flip.current.at > 500) { flip.current.at = Date.now(); setYm((m) => shiftMonth(m, dir)); }
+      setDrag({ row, x: ev.clientX, y: ev.clientY, to, by });
+    };
+    const end = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", drop); window.removeEventListener("keydown", esc); setDrag(null); };
+    const drop = () => { end(); if (!moved.current) return choose(row.id, true); if (to) { const day = addDays(to, -by); if (day !== row.date) put(row, day); } };
+    const esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") { moved.current = true; end(); } };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", drop); window.addEventListener("keydown", esc);
+  };
+  const target = drag?.to ? { from: addDays(drag.to, -drag.by), to: drag.row.kind === "week" && drag.row.end ? addDays(drag.to, -drag.by + daysBetween(drag.row.date!, drag.row.end)) : addDays(drag.to, -drag.by) } : null;
+
+  const focusRow = (i: number, dir: 1 | -1) => {
+    for (let k = i + dir; k >= 0 && k < rows.length; k += dir) {
+      const el = list.current?.querySelector<HTMLInputElement>(`[data-row="${CSS.escape(rows[k].id)}"] input`);
+      if (el) { el.focus(); return; }
+    }
+  };
+  // What "thu" means in a row: the first one from its week's day (or the last day above it).
+  const near = (i: number) => rows[i].date ?? starts.get(rows[i].week)?.date ?? rows.slice(0, i).reverse().find((r) => r.date)?.date ?? today;
+  const [menu, setMenu] = useState<string | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const away = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest("[data-due-menu]")) setMenu(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(null); };
+    window.addEventListener("pointerdown", away); window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc); };
+  }, [menu]);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- an element of the page's header, there once it's drawn
+  useEffect(() => setSlot(document.getElementById("deck-status")), []);
+  const blank = !rows.some((r) => r.date);
+
+  return (
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+      {slot && !readOnly && createPortal(
+        <span className="flex items-center">
+          <button onClick={undo} disabled={!counts.undo} aria-label="Undo" title="Undo (⌘Z)" className="btn btn-quiet press h-8 w-8 justify-center px-0 disabled:opacity-30"><Curl /></button>
+          <button onClick={redo} disabled={!counts.redo} aria-label="Redo" title="Redo (⇧⌘Z)" className="btn btn-quiet press h-8 w-8 justify-center px-0 disabled:opacity-30"><Curl flip /></button>
+        </span>, slot)}
+
+      {/* The list. */}
+      <div ref={list} aria-label="Schedule" className="order-2 overflow-y-auto rounded-2xl border border-line bg-white lg:sticky lg:top-[4.5rem] lg:order-1 lg:max-h-[calc(100dvh-9.5rem)] lg:w-[25rem] lg:flex-none">
+        {rows.map((r, i) => {
+          const l = r.kind === "lesson" ? course.weeks.find((w) => w.id === r.week)!.lessons.find((x) => x.id === r.id)! : undefined;
+          const free = l?.modules.filter((m) => m.type !== "group" && !m.due && !adding.includes(m.id)) ?? [];
+          return (
+            <div key={r.id} data-row={r.id} onClick={() => choose(r.id)} aria-selected={sel === r.id}
+              className={`group relative flex min-h-[2.6rem] cursor-pointer items-center gap-2 border-t border-[#f0f0ec] py-1 pr-2.5 text-[13px] first:border-t-0 ${r.kind === "week" ? "pl-3.5 font-semibold" : r.kind === "lesson" ? "pl-7" : "pl-11 text-ink-2"} ${sel === r.id ? "bg-[#eef0fb] shadow-[inset_3px_0_#4b56a8]" : r.kind === "week" ? "bg-[#fafaf8]" : "hover:bg-[#fafaf8]"}`}>
+              {r.kind === "due" && <DueMark />}
+              <span className="min-w-0 flex-1 truncate" title={r.title}>{r.title}</span>
+              {!readOnly && free.length > 0 && (
+                <span data-due-menu className="relative flex-none">
+                  <button onClick={(e) => { e.stopPropagation(); setMenu((m) => (m === r.id ? null : r.id)); }} aria-haspopup="menu" aria-expanded={menu === r.id} title="Give one of its cards a due date"
+                    className={`press rounded-md px-1.5 py-0.5 text-[11.5px] text-ink-3 hover:bg-lane hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 ${menu === r.id ? "bg-lane opacity-100" : "opacity-0"}`}>+ Due</button>
+                  {menu === r.id && (
+                    <span role="menu" className="pop absolute right-0 top-full z-20 mt-1 block max-h-60 w-60 overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]">
+                      {free.map((m) => <button key={m.id} role="menuitem" onClick={(e) => { e.stopPropagation(); setMenu(null); setAdding((a) => [...a, m.id]); setSel(m.id); toRow(m.id); }} className="press block w-full truncate rounded-lg px-2.5 py-1.5 text-left text-[12.5px] hover:bg-lane">{m.title || "Untitled card"}</button>)}
+                    </span>
+                  )}
+                </span>
+              )}
+              <DateBox row={r} near={near(i)} readOnly={readOnly} onFocus={() => { if (sel !== r.id) choose(r.id); }}
+                onSet={(day) => { if (!day && r.kind === "due") setAdding((a) => a.filter((x) => x !== r.id)); put(r, day); if (day) setYm(monthOf(day)); }} onMove={(d) => focusRow(i, d)} />
+            </div>
+          );
+        })}
+      </div>
+
+      {/* The month. */}
+      <section aria-label="Calendar" className="sticky top-14 z-10 order-1 min-w-0 flex-1 self-stretch overflow-clip rounded-2xl border border-line bg-white lg:static lg:order-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5">
+          <h2 className="text-[16px] font-semibold tracking-tight">{label}</h2>
+          <button data-flip="-1" onClick={() => setYm(shiftMonth(ym, -1))} aria-label="Previous month" className="btn btn-quiet press h-7 w-7 justify-center px-0"><Icon name="back" size={12} /></button>
+          <button data-flip="1" onClick={() => setYm(shiftMonth(ym, 1))} aria-label="Next month" className="btn btn-quiet press h-7 w-7 justify-center px-0"><Icon name="arrow" size={12} /></button>
+          {ym !== monthOf(today) && <button onClick={() => setYm(monthOf(today))} className="btn btn-ghost press h-7 px-2.5 text-[12px]">Today</button>}
+          {!readOnly && (cur ? <span className="ml-1 min-w-0 truncate text-[12.5px] text-ink-3"><span className="font-medium text-[#4b56a8]">{cur.title}</span>: press a day</span>
+            : blank ? <span className="ml-1 text-[12.5px] text-ink-3">Choose a week, then press the day it starts</span> : null)}
+          <span className="flex-1" />
+          {others.length > 0 && (
+            <span className="flex max-w-full gap-1 overflow-x-auto [scrollbar-width:none]">
+              {others.map((c) => (
+                <button key={c.id} onClick={() => toggle(c.id)} aria-pressed={!off.includes(c.id)} title={off.includes(c.id) ? `Show ${c.title}` : `Hide ${c.title}`}
+                  className={`press inline-flex h-7 max-w-[11rem] flex-none items-center gap-1.5 rounded-full border border-line px-2.5 text-[12px] ${off.includes(c.id) ? "text-ink-3/70" : "text-ink-2"}`}>
+                  <span className="h-2 w-2 flex-none rounded-full" style={off.includes(c.id) ? { boxShadow: `inset 0 0 0 1.5px ${tint(c.id)}` } : { background: tint(c.id) }} /><span className="truncate">{c.title}</span>
+                </button>
+              ))}
+            </span>
+          )}
+        </div>
+        <div className="grid grid-cols-7 text-center text-[11px] text-ink-3">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <span key={d} className="pb-1">{d}</span>)}</div>
+        <div className="grid grid-cols-7">
+          {days.map((day) => {
+            const chips = on(day), wk = weekRows.filter((r) => r.date! <= day && day <= r.end!).reduce<Row | undefined>((a, r) => (!a || r.date! > a.date! ? r : a), undefined), same = wk ? weekRows.filter((r) => r.date === wk.date).length : 0;
+            const lit = target ? day >= target.from && day <= target.to : cur?.date ? day >= cur.date && day <= (cur.end ?? cur.date) : false;
+            const opens = wk && (day === wk.date || weekday(day) === 0);
+            return (
+              <div key={day} data-cal-day={day} role="button" tabIndex={cur && !readOnly ? 0 : -1} aria-label={`${shortDate(day)}${cur && !readOnly ? `: put “${cur.title}” here` : ""}`}
+                onClick={() => pickDay(day)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickDay(day); } }}
+                className={`relative min-w-0 border-l border-t border-[#efefeb] pb-1 [&:nth-child(7n+1)]:border-l-0 h-[3.1rem] lg:h-auto lg:min-h-[6.4rem] ${cur && !readOnly ? "cursor-pointer hover:bg-[#f7f8fd]" : ""} ${lit ? "bg-[#eef0fb]" : monthOf(day) !== ym ? "bg-[#fafaf9]" : ""}`}>
+                <span className={`flex items-center justify-center gap-1 px-1.5 pt-1 text-[12px] lg:justify-start ${day === today ? "font-semibold text-ok" : monthOf(day) === ym ? "text-ink-2" : "text-ink-3/60"}`}>
+                  {day === today ? <><span className="rounded-full bg-ok px-1.5 text-white">{Number(day.slice(8))}</span><span className="hidden text-[10.5px] xl:inline">Today</span></> : Number(day.slice(8))}
+                </span>
+                {/* A small screen has dots; pressing a day is the same. */}
+                <span className="mt-1 flex flex-wrap items-center justify-center gap-[3px] lg:hidden">
+                  {wk && <span className="h-[3px] w-full" style={{ background: INK, opacity: 0.55 }} />}
+                  {chips.slice(0, 4).map((c) => <span key={c.key} className="h-[5px] w-[5px] rounded-full" style={{ background: c.cal ? tint(c.cal.id) : c.kind === "due" ? "#c27a3f" : INK }} />)}
+                </span>
+                <span className="hidden flex-col gap-[3px] pt-1 lg:flex">
+                  {wk && (
+                    <span data-chip={wk.id} onPointerDown={(e) => startDrag(e, wk, day)} onClick={(e) => e.stopPropagation()} title={`${wk.title}${readOnly ? "" : ". Drag to move it and what follows"}`}
+                      className={`block h-[19px] select-none truncate px-1.5 text-[11px] font-semibold leading-[19px] text-white ${readOnly ? "" : "cursor-grab"} ${day === wk.date ? "ml-1 rounded-l-[6px]" : ""} ${day === wk.end ? "mr-1 rounded-r-[6px]" : ""} ${drag?.row.id === wk.id ? "opacity-40" : ""}`} style={{ background: INK }}>
+                      {opens ? `${wk.title}${same > 1 ? ` +${same - 1}` : ""}` : " "}
+                    </span>
+                  )}
+                  {chips.slice(0, most === day ? 99 : 4).map((c) => c.cal ? (
+                    <Link key={c.key} href={`/teach/${c.cal.id}?tab=schedule`} onClick={(e) => e.stopPropagation()} title={`${c.cal.title}: ${c.title}${c.kind === "due" ? " due" : ""}`}
+                      className="mx-1 block h-[18px] truncate rounded-[5px] px-1.5 text-[11px] leading-[18px]" style={{ color: tint(c.cal.id), background: `${tint(c.cal.id)}${c.kind === "due" ? "0a" : "1c"}`, fontWeight: c.kind === "week" ? 600 : 400 }}>{c.kind === "due" && <DueMark small />}{c.title}</Link>
+                  ) : (
+                    <span key={c.key} data-chip={c.key} onPointerDown={(e) => startDrag(e, c.row!, day)} onClick={(e) => e.stopPropagation()} title={`${c.title}${c.kind === "due" ? " due" : ""}`}
+                      className={`mx-1 block h-[19px] select-none truncate rounded-[5px] px-1.5 text-[11px] leading-[19px] ${readOnly ? "" : "cursor-grab"} ${c.kind === "due" ? "border border-[#e5cdbb] !leading-[17px] text-[#a0561f]" : "bg-[#e3e6f6] font-medium text-[#3c468f]"} ${sel === c.key ? "ring-2 ring-[#4b56a8]" : ""} ${drag?.row.id === c.key ? "opacity-40" : ""}`}>{c.kind === "due" && <DueMark small />}{c.title}</span>
+                  ))}
+                  {chips.length > 4 && <button onClick={(e) => { e.stopPropagation(); setMost((m) => (m === day ? null : day)); }} className="mx-1 rounded px-1 text-left text-[10.5px] text-ink-3 hover:bg-lane hover:text-ink">{most === day ? "Show less" : `+${chips.length - 4} more`}</button>}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+      {drag && createPortal(
+        <span className="pointer-events-none fixed z-[70] max-w-[14rem] rotate-[-1.5deg] truncate rounded-[7px] px-2.5 py-1 text-[12px] font-semibold text-white shadow-[0_12px_24px_-10px_rgba(20,20,18,0.5)]" style={{ left: drag.x + 10, top: drag.y + 8, background: drag.row.kind === "due" ? "#a0561f" : INK }}>
+          {drag.row.title}{target ? ` · ${drag.row.kind === "week" ? dayRange(target.from, target.to) : shortDate(target.from)}` : ""}
+        </span>, document.body)}
+    </div>
+  );
+}
+
+const Curl = ({ flip }: { flip?: boolean }) => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={flip ? { transform: "scaleX(-1)" } : undefined}><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>;
+/** A little card: something due. */
+const DueMark = ({ small }: { small?: boolean }) => <svg width={small ? 8 : 10} height={small ? 10 : 13} viewBox="0 0 10 13" fill="none" stroke="currentColor" strokeWidth="1.4" className={`flex-none ${small ? "mr-1 inline-block align-[-1px]" : "text-[#c27a3f]"}`} aria-hidden="true"><rect x="0.8" y="0.8" width="8.4" height="11.4" rx="2" /></svg>;
+
+/** A row's day: typed ("dec 10", "thu", "12/10"), taken away (emptied), or shown. Enter goes on to the next row. */
+function DateBox({ row, near, readOnly, onSet, onFocus, onMove }: { row: Row; near: string; readOnly: boolean; onSet: (day: string | null) => void; onFocus: () => void; onMove: (dir: 1 | -1) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const [bad, setBad] = useState(0);
+  const say = !row.date ? "" : row.kind === "week" && row.end ? dayRange(row.date, row.end) : shortDate(row.date);
+  const commit = (): boolean => {
+    const t = text?.trim();
+    setText(null);
+    if (t === undefined) return true;
+    if (!t) { if (row.date && row.own) onSet(null); return true; }
+    const day = t === (row.date ? shortDate(row.date) : "") ? row.date! : parseDay(t, near);
+    if (!day) { setBad((n) => n + 1); toast(`“${t}” isn’t a day. Try “dec 10” or “thu”.`, { icon: "x", tone: "bad" }); return false; }
+    // (A day that was worked out and is typed again is meant: it's its own now.)
+    if (day !== row.date || !row.own) onSet(day);
+    return true;
+  };
+  if (readOnly) return <span className="flex-none text-[12.5px] font-normal text-ink-2">{say || "—"}</span>;
+  return (
+    <input key={bad} aria-label={`Day of ${row.title}`} value={text ?? say} placeholder={row.kind === "due" ? "Due date" : "Set date"} size={1} autoComplete="off" spellCheck={false}
+      inputMode={typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches ? "none" : undefined}
+      onClick={(e) => e.stopPropagation()}
+      onFocus={(e) => { onFocus(); setText(row.date ? shortDate(row.date) : ""); const el = e.currentTarget; requestAnimationFrame(() => el.select()); }}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => { if (text !== null && text !== (row.date ? shortDate(row.date) : "")) commit(); else setText(null); }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") { e.preventDefault(); const el = e.currentTarget, same = text === (row.date ? shortDate(row.date) : ""); if (same || commit()) { if (same) setText(null); el.blur(); onMove(e.shiftKey ? -1 : 1); } }
+        else if (e.key === "Escape") { e.stopPropagation(); setText(null); const el = e.currentTarget; requestAnimationFrame(() => el.blur()); }
+        else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); onMove(e.key === "ArrowDown" ? 1 : -1); }
+      }}
+      className={`h-7 w-[8.4rem] flex-none rounded-lg border bg-white px-2 text-right text-[12.5px] font-normal outline-none transition-colors placeholder:text-ink-3/60 hover:border-line-strong focus:border-[#4b56a8] focus:ring-2 focus:ring-[#4b56a8]/15 ${bad ? "shake" : ""} ${row.date && row.own ? "border-line text-ink" : row.date ? "border-dashed border-line text-ink-3" : "border-dashed border-line text-ink-3"}`} />
+  );
+}

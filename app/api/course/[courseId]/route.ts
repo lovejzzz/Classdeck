@@ -13,7 +13,7 @@ import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
 import { isCorrect, asked, gradedOf, isVote, mixedOrder, wallProgress } from "@/lib/grading";
 import { lessonNumbers, marked, nextNumber, numberIn } from "@/lib/numbers";
-import { lessonDates } from "@/lib/dates";
+import { lessonDates, weekStarts } from "@/lib/dates";
 import { foldWeeks } from "@/lib/cardmodel";
 import { familyOf, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
 import { quizWeeks, quizzesToGroups } from "@/lib/quizgroups";
@@ -124,7 +124,7 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
   const prog = db().progress[course.id]?.[studentId] ?? {};
   const owner = course.ownerId ? db().users[course.ownerId] : undefined;
   const paths = pathsFor(course.weeks, prog, tree, visible, course.openPaths);
-  const dates = lessonDates(course);
+  const dates = lessonDates(course), starts = weekStarts(course);
   return {
     ...course,
     // Students never receive the class passcode, the tools key, classmates' emails, or the co-teachers.
@@ -146,6 +146,7 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
     weeks: course.weeks.map((w) => ({
       ...w,
       copied: undefined,
+      date: starts.get(w.id)?.date,
       lessons: w.lessons.map((l) => ({
         ...l,
         copied: undefined,
@@ -973,7 +974,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
           same.off(x, l);
           return [x];
         });
-        const x: Week = { ...(weeksNow.get(w.id) ?? { id: w.id.slice(0, 80), ...(typeof w.copied?.from === "string" && typeof w.copied.look === "string" ? { copied: w.copied } : {}) }), title: String(w.title ?? "").slice(0, 80) || "Week", lessons };
+        const x: Week = { ...(weeksNow.get(w.id) ?? { id: w.id.slice(0, 80), ...(/^\d{4}-\d{2}-\d{2}$/.test(String(w.date ?? "")) ? { date: w.date } : {}), ...(typeof w.copied?.from === "string" && typeof w.copied.look === "string" ? { copied: w.copied } : {}) }), title: String(w.title ?? "").slice(0, 80) || "Week", lessons };
         same.off(x, w);
         return x;
       });
@@ -1392,6 +1393,24 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!course.students.some((st) => st.id === body.studentId)) return fail("No such student");
       const given = (course.certificate.given ??= {});
       if (body.on === false) delete given[body.studentId]; else given[body.studentId] = Date.now();
+      break;
+    }
+    case "schedule": {
+      // —— teacher —— The Schedule tab: days for weeks, lessons and cards' due dates, all at once (null takes one away).
+      // Answers with what they were, for Undo.
+      const ok = (v: unknown) => v === null || (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)));
+      const of = (x: unknown) => Object.entries(x && typeof x === "object" ? (x as Record<string, unknown>) : {});
+      if ([body.weeks, body.lessons, body.cards].some((x) => of(x).length > 5000 || of(x).some(([, v]) => !ok(v)))) return fail("That isn’t a date");
+      const prev = { weeks: {} as Record<string, string | null>, lessons: {} as Record<string, string | null>, cards: {} as Record<string, string | null> };
+      const put = (x: { date?: string }, v: unknown) => { if (v) x.date = v as string; else delete x.date; };
+      for (const [id, v] of of(body.weeks)) { const w = course.weeks.find((x) => x.id === id); if (w) { prev.weeks[id] = w.date ?? null; put(w, v); } }
+      for (const [id, v] of of(body.lessons)) { const l = findLesson(course, id); if (l) { prev.lessons[id] = l.date ?? null; put(l, v); } }
+      for (const [id, v] of of(body.cards)) {
+        // (A card with changes on Hold: the date is the card's both as students have it and as it's held.)
+        const all = [findModule(course, id)?.mod, ...(d.held[courseId] ?? []).map((h) => h.cards[id]?.now)].filter((m) => !!m) as Module[];
+        for (const m of all) { prev.cards[id] = m.due ?? null; if (v) m.due = v as string; else delete m.due; }
+      }
+      extra = { prev };
       break;
     }
     case "setOpenPaths":

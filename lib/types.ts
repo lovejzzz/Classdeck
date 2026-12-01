@@ -367,7 +367,7 @@ export interface Lesson {
   title: string;
   /** One-line goal shown under the lesson title. */
   goal?: string;
-  /** The day this lesson meets, YYYY-MM-DD. Unset: a week after the lesson in the same place the week before. */
+  /** Its day, YYYY-MM-DD. Unset: as far into its week as the lesson in the same place the week before. */
   date?: string;
   /** Its number, when the teacher set one (unset: it follows the lesson before it). Two lessons may share a number. */
   n?: number;
@@ -393,6 +393,8 @@ export interface Lesson {
 export interface Week {
   id: string;
   title: string;
+  /** The day it starts, YYYY-MM-DD. Unset: seven days after the week before. */
+  date?: string;
   /** A duplicate nobody has changed yet (see Lesson.copied). */
   copied?: { from: string; look: string };
   lessons: Lesson[];

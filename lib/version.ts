@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.88",
+    date: "2026-12-01",
+    changes: ["Schedule, a new tab between Students and Settings: the whole course as a list (weeks, lessons, cards with a due date) beside a month with all your courses. Type a day (“dec 10”, “thu”, “12/10”) and press Enter for the next row, or choose a row and press a day on the calendar.", "Dates are the weeks’ now. Give the first week its day and the others follow, seven days apart. Move a week, in the list or by dragging it on the calendar, and what’s in it and every week after it move too. A lesson can have its own day; due dates are here too (+ Due on a lesson). Undo and redo work as on the map.", "On the map, days are only shown: a week’s beside its name (and a lesson’s, when it has one). Press one to open the Schedule there."],
+  },
+  {
     version: "0.3.87",
     date: "2026-12-01",
     changes: ["Hold a lesson’s name and the names come loose: drag one to put its lesson somewhere else, in its week or another, and press Done, Esc or an empty spot to finish. A line shows where it goes, and a place its paths don’t allow says why. With the keyboard: Alt and an arrow. A click still renames.", "+ Week is only under the last week; the other weeks have just + Lesson.", "An empty lesson has its pile in the middle, instead of “No cards yet”."],

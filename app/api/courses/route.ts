@@ -11,7 +11,7 @@ import { capsFlow1, capsFlow2 } from "@/lib/capsflows";
 import { makeCourse } from "@/lib/newcourse";
 import { cleanCourseWiring, treeView } from "@/lib/branching";
 import { visibleModules } from "@/lib/profile";
-import { lessonDates } from "@/lib/dates";
+import { lessonDates, weekStarts } from "@/lib/dates";
 import { readCourseFile } from "@/lib/coursefile";
 import { syncSignup } from "@/lib/shared";
 
@@ -40,7 +40,8 @@ export async function GET(request: Request) {
         if (ld) items.push({ date: ld.date, kind: "lesson", title: l.title, lesson: l.title, lessonId: l.id, planned: !ld.own || undefined });
         for (const m of l.modules) if (m.due) items.push({ date: m.due, kind: "due", title: m.title, lesson: l.title, lessonId: l.id, moduleId: m.id });
       }
-      return [{ id: c.id, title: c.title, items }];
+      const starts = weekStarts(c);
+      return [{ id: c.id, title: c.title, items, weeks: c.weeks.flatMap((w) => { const s = starts.get(w.id); return s ? [{ date: s.date, title: w.title }] : []; }) }];
     });
     return Response.json({ calendars });
   }
