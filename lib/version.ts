@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.97",
+    date: "2026-12-01",
+    changes: ["Schedule: a row can be dragged by its date too; the page goes along when you drag to the window’s edge, and the month’s name and arrows stay in sight. On a crowded day, what’s chosen or in hand always shows.", "Schedule says Saving and Saved, and asks before you leave while it’s saving. One notice at a time.", "Schedule on a phone: the page stays still under the month you pick from, and days a week can’t have are faint. Fixed: clearing a day lost the keyboard’s place; another course with two weeks on a day was listed twice."],
+  },
+  {
     version: "0.3.96",
     date: "2026-12-01",
     changes: ["Schedule: drag a week, a lesson or a card from the list to its day. What moves with it shows before you let go; dragged back to the list, it has no day. Hold it over the month’s arrows to turn the page. Pressing the calendar moves nothing.", "The list shows names and days only, without a box for each missing day; a day can still be typed. Open a lesson to drag its cards to the day they’re due (instead of + Due). On a tablet, as on a phone, press a row to pick its day.", "Fixed: the frame around a course’s name above the calendar was cut off."],

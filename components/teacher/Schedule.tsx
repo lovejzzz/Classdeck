@@ -6,9 +6,13 @@ import { addDays, daysBetween, dayRange, lessonDates, localDay, parseDay, shortD
 import { withHeld, type Held } from "@/lib/held";
 import { marked, numberIn, weekVersions } from "@/lib/numbers";
 import { op } from "@/lib/client";
-import { toast } from "@/lib/toast";
+import { dismiss, toast as say } from "@/lib/toast";
 import type { Course, Module } from "@/lib/types";
 import { Icon } from "../Icon";
+
+let lastSaid = 0;
+/** One notice at a time: a new one takes the last one's place. */
+const toast = (...a: Parameters<typeof say>) => { if (lastSaid) dismiss(lastSaid); lastSaid = say(...a); };
 
 /** Days given or taken away: by week, lesson and card. */
 type Change = { weeks?: Record<string, string | null>; lessons?: Record<string, string | null>; cards?: Record<string, string | null> };
@@ -242,6 +246,8 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
   }, []);
 
   // —— The calendar ——
+  /** What's being dragged, and where. */
+  const [drag, setDrag] = useState<{ row: Row; x: number; y: number; to: string | null; by: number; back: boolean; why?: string; tall: number[] } | null>(null);
   const [others, setOthers] = useState<Cal[]>([]);
   useEffect(() => {
     let on = true;
@@ -257,9 +263,10 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
   const weekRows = rows.filter((r) => r.kind === "week" && r.date);
   type Chip = { key: string; title: string; kind: Kind; row?: Row; cal?: Cal };
   const on = (day: string): Chip[] => [
-    ...rows.filter((r) => r.kind !== "week" && r.date === day).map((r) => ({ key: r.id, title: r.title, kind: r.kind, row: r })),
+    // (What's chosen or in hand comes first, so it isn't among the ones left out.)
+    ...rows.filter((r) => r.kind !== "week" && r.date === day).map((r) => ({ key: r.id, title: r.title, kind: r.kind, row: r })).sort((a, b) => Number(b.key === drag?.row.id) - Number(a.key === drag?.row.id) || (rows.filter((r) => r.kind !== "week" && r.date === day).length > 4 ? Number(b.key === sel) - Number(a.key === sel) : 0)),
     ...others.filter((c) => !off.includes(c.id)).flatMap((c) => [
-      ...(c.weeks ?? []).filter((w) => w.date === day).map((w, i) => ({ key: `${c.id}w${i}`, title: w.title, kind: "week" as Kind, cal: c })),
+      ...(c.weeks ?? []).filter((w) => w.date === day).slice(0, 1).map((w, i) => ({ key: `${c.id}w${i}`, title: w.title, kind: "week" as Kind, cal: c })),
       ...c.items.filter((x) => x.date === day).map((x, i) => ({ key: `${c.id}${i}`, title: x.title, kind: x.kind as Kind, cal: c })),
     ]),
   ];
@@ -285,22 +292,32 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
   const [most, setMost] = useState<string | null>(null);
   // Dragging something to a day, from the list or from another day. (A week is held by one of its days: that day goes
   // where it's let go.) From the calendar back to the list: no day of its own.
-  const [drag, setDrag] = useState<{ row: Row; x: number; y: number; to: string | null; by: number; back: boolean; why?: string; tall: number[] } | null>(null);
   const moved = useRef(false), flip = useRef({ at: 0, dir: 0 }), grid = useRef<HTMLDivElement>(null);
   const startDrag = (e: React.PointerEvent, row: Row, grabbed: string | null) => {
     moved.current = false;
-    if (readOnly || tap || e.button !== 0 || e.pointerType === "touch" || (e.target as HTMLElement).closest("input, button")) return;
-    e.preventDefault();
-    // (A day being typed is done.)
-    (document.activeElement as HTMLElement | null)?.blur?.();
+    if (readOnly || tap || e.button !== 0 || e.pointerType === "touch" || (e.target as HTMLElement).closest("button")) return;
+    // From its date too, unless that's being typed in. (A press without moving puts the cursor there.)
+    const box = (e.target as HTMLElement).closest("input");
+    if (box && box === document.activeElement) return;
+    if (!box) {
+      e.preventDefault();
+      // (A day being typed is done.)
+      (document.activeElement as HTMLElement | null)?.blur?.();
+    }
     const from = { x: e.clientX, y: e.clientY }, by = grabbed && row.date ? daysBetween(row.date, grabbed) : 0;
     let to: string | null = null, back = false, last: string | null | undefined, tall: number[] = [], why: string | undefined;
+    let x = e.clientX, y = e.clientY;
     const move = (ev: PointerEvent) => {
       if (!moved.current && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < 5) return;
+      x = ev.clientX; y = ev.clientY;
+      if (box) { box.blur(); window.getSelection()?.removeAllRanges(); ev.preventDefault(); }
+      look();
+    };
+    const look = () => {
       // The month keeps its shape while things move about in it.
       if (!moved.current) { tall = [...(grid.current?.children ?? [])].map((r) => r.firstElementChild!.getBoundingClientRect().height); document.body.style.cursor = "grabbing"; }
       moved.current = true;
-      const under = document.elementFromPoint(ev.clientX, ev.clientY);
+      const under = document.elementFromPoint(x, y);
       to = under?.closest<HTMLElement>("[data-cal-day]")?.dataset.calDay ?? null;
       back = !!grabbed && row.own && !!under && !!list.current?.contains(under);
       const dir = Number(under?.closest<HTMLElement>("[data-flip]")?.dataset.flip ?? 0);
@@ -312,14 +329,19 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
         why = p && "why" in p ? p.why : undefined;
         setPreview(p && !("why" in p) ? p.c : null);
       }
-      setDrag({ row, x: ev.clientX, y: ev.clientY, to, by, back, why, tall });
+      setDrag({ row, x, y, to, by, back, why, tall });
     };
     // Held over an arrow, the calendar turns the page.
-    const turner = setInterval(() => { if (flip.current.dir && performance.now() - flip.current.at > 450) { flip.current.at = performance.now(); const dir = flip.current.dir; setYm((m) => shiftMonth(m, dir)); } }, 60);
+    const turner = setInterval(() => {
+      // Near the window's top or bottom, the page goes along.
+      const step = y > innerHeight - 48 ? 14 : y < 64 ? -14 : 0, was = scrollY;
+      if (moved.current && step) { window.scrollBy({ top: step, behavior: "instant" }); if (scrollY !== was) look(); }
+      if (flip.current.dir && performance.now() - flip.current.at > 450) { flip.current.at = performance.now(); const dir = flip.current.dir; setYm((m) => shiftMonth(m, dir)); }
+    }, 40);
     const end = () => { clearInterval(turner); flip.current = { at: 0, dir: 0 }; document.body.style.cursor = ""; window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", drop); window.removeEventListener("pointercancel", end); window.removeEventListener("keydown", esc, true); setDrag(null); setPreview(null); };
     const drop = () => {
       end();
-      if (!moved.current) return choose(row.id, !!grabbed);
+      if (!moved.current) { if (!box) choose(row.id, !!grabbed); return; }
       const day = to ? addDays(to, -by) : null;
       if (back) put(row, null);
       else if (day && day !== row.date) { if (put(row, day)) setSel(row.id); }
@@ -344,6 +366,13 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
   /** The one row Tab stops at; arrows go to the others. */
   const stop = Math.max(0, rows.findIndex((r) => r.id === sel));
   /** A week has its day, and no lesson has one yet. */
+  const saving = ahead.length > 0;
+  useEffect(() => {
+    if (!saving) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [saving]);
   const bare = rows.some((r) => r.kind === "week" && r.date) && rows.some((r) => r.kind === "lesson") && !rows.some((r) => r.kind === "lesson" && r.date);
   const blank = !rows.some((r) => r.date);
 
@@ -353,6 +382,7 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
         <span className="flex items-center">
           <button onClick={undo} disabled={!counts.undo} aria-label="Undo" title="Undo (⌘Z)" className="btn btn-quiet press h-8 w-8 justify-center px-0 disabled:opacity-30"><Curl /></button>
           <button onClick={redo} disabled={!counts.redo} aria-label="Redo" title="Redo (⇧⌘Z)" className="btn btn-quiet press h-8 w-8 justify-center px-0 disabled:opacity-30"><Curl flip /></button>
+          <span className="ml-1.5 flex items-center gap-1.5 text-[12.5px] text-ink-3" role="status"><span className={`h-1.5 w-1.5 rounded-full ${saving ? "bg-ink-3/50" : "bg-ok"}`} />{saving ? "Saving" : "Saved"}</span>
         </span>, slot)}
 
       {/* The list. */}
@@ -371,7 +401,10 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
               )}
               <span className="min-w-0 flex-1 truncate" title={r.title}>{r.title}</span>
               <DateBox row={r} near={near(i)} readOnly={readOnly} narrow={tap} stop={i === stop} onFocus={() => { if (sel !== r.id || !ready) choose(r.id); }}
-                onSet={(day) => { const ok = put(r, day); if (ok) show(day ?? undefined); return ok; }} onMove={(d) => focusRow(i, d)} />
+                onSet={(day) => { const ok = put(r, day);
+                  // (A card without its due date leaves the list, unless its lesson is open: on to the lesson.)
+                  if (ok && !day && r.kind === "due" && !tap && !opened.includes(r.lesson!)) setTimeout(() => list.current?.querySelector<HTMLInputElement>(`[data-row="${CSS.escape(r.lesson!)}"] input`)?.focus(), 60);
+                  if (ok) show(day ?? undefined); return ok; }} onMove={(d) => focusRow(i, d)} />
             </div>
           );
         })}
@@ -379,6 +412,8 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
 
       {/* The month. */}
       <section aria-label="Calendar" className="order-1 min-w-0 flex-1 self-stretch overflow-clip lg:self-start rounded-2xl border border-line bg-white lg:order-2">
+        {/* The month, its arrows and the days of the week stay in sight. */}
+        <div className="bg-white lg:sticky lg:top-14 lg:z-10">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5">
           <h2 className="min-w-[8.6rem] text-[16px] font-semibold tracking-tight">{label}</h2>
           <button data-flip="-1" onClick={() => setYm(shiftMonth(ym, -1))} aria-label="Previous month" className="btn btn-quiet press h-7 w-7 justify-center px-0"><Icon name="back" size={12} /></button>
@@ -400,6 +435,7 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
           )}
         </div>
         <div className="grid grid-cols-7 text-center text-[11px] text-ink-3">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <span key={d} className="pb-1">{d}</span>)}</div>
+        </div>
         <div ref={grid} role="grid" aria-label={label} className="grid grid-cols-7" style={drag?.tall.length ? { gridTemplateRows: drag.tall.map((h) => `${h}px`).join(" ") } : undefined}>
           {Array.from({ length: days.length / 7 }, (_, n) => days.slice(n * 7, n * 7 + 7)).map((seven) => <div key={seven[0]} role="row" className="contents">{seven.map((day) => {
             const chips = on(day), wks = weekRows.filter((r) => r.date! <= day && day <= r.end!).reduce<Row[]>((a, r) => (!a.length || r.date! > a[0].date! ? [r] : r.date === a[0].date ? [...a, r] : a), []), wk = wks[0];
@@ -457,7 +493,7 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
       </section>
       {(() => {
         const r = tap && !readOnly ? rows.find((x) => x.id === sheet) : undefined;
-        return r && <DaySheet key={r.id} row={r} open={monthOf(r.date ?? near(rows.indexOf(r)))} dots={(d) => on(d).length > 0}
+        return r && <DaySheet key={r.id} row={r} open={monthOf(r.date ?? near(rows.indexOf(r)))} dots={(d) => on(d).length > 0} no={(d) => "why" in plan(r, d)}
           onPick={(d) => { if (put(r, d)) { show(d); setSheet(null); } }} onClear={() => { put(r, null); setSheet(null); }}
           onClose={() => setSheet(null)} />;
       })()}
@@ -504,7 +540,7 @@ function DateBox({ row, near, readOnly, narrow, stop, onSet, onFocus, onMove }: 
   return (
     <span className="group/day relative flex-none">
     {/* Takes away a day of its own: it's worked out again, or it has none. */}
-    {row.date && row.own && <button tabIndex={stop ? 0 : -1} aria-label={`${row.auto ? "Work out" : "Clear"} the day of ${row.title}`} title={row.auto ?? "Clear"} onClick={(e) => { e.stopPropagation(); onSet(null); }}
+    {row.date && row.own && <button tabIndex={stop ? 0 : -1} aria-label={`${row.auto ? "Work out" : "Clear"} the day of ${row.title}`} title={row.auto ?? "Clear"} onClick={(e) => { e.stopPropagation(); onSet(null); box.current?.focus(); }}
       className="press absolute left-1 top-1/2 z-[1] grid h-5 w-5 -translate-y-1/2 place-items-center rounded-md text-ink-3 opacity-0 hover:bg-lane hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 group-focus-within/day:opacity-100 pointer-coarse:opacity-100"><Icon name={row.auto ? "reset" : "x"} size={11} /></button>}
     <input ref={box} tabIndex={stop ? 0 : -1} title={row.early ? "Due before its lesson" : row.date && !row.own ? row.auto : undefined} key={bad} data-typing={text !== null || undefined} aria-label={`Day of ${row.title}`} value={text ?? (at ? (row.date ? shortDate(row.date) : "") : say)} placeholder={placeholder} size={1} autoComplete="off" spellCheck={false}
       inputMode={typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches ? "none" : undefined}
@@ -523,14 +559,28 @@ function DateBox({ row, near, readOnly, narrow, stop, onSet, onFocus, onMove }: 
 }
 
 /** On a phone: a row's day, picked on a month at the bottom of the screen, or taken away. */
-function DaySheet({ row, open, dots, onPick, onClear, onClose }: { row: Row; open: string; dots: (day: string) => boolean; onPick: (day: string) => void; onClear: () => void; onClose: () => void }) {
+function DaySheet({ row, open, dots, no, onPick, onClear, onClose }: { row: Row; open: string; dots: (day: string) => boolean; /** Days it can't have. */ no: (day: string) => boolean; onPick: (day: string) => void; onClear: () => void; onClose: () => void }) {
   const [ym, setYm] = useState(open), today = localDay();
   const first = `${ym}-01`, days: string[] = [];
   for (let d = addDays(first, -weekday(first)); days.length < 42; d = addDays(d, 1)) days.push(d);
+  const box = useRef<HTMLDivElement>(null);
+  // The page under it stays still, and Tab stays in it; closed, the cursor is back where it was.
+  useEffect(() => {
+    const was = document.activeElement as HTMLElement | null, over = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    box.current?.focus();
+    return () => { document.body.style.overflow = over; was?.focus?.({ preventScroll: true }); };
+  }, []);
+  const tab = (e: React.KeyboardEvent) => {
+    if (e.key !== "Tab") return;
+    const all = [...(box.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])], first = all[0], last = all[all.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === box.current)) { e.preventDefault(); last?.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+  };
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   return createPortal(
     <div className="fade fixed inset-0 z-50 flex items-end bg-ink/25" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={`Day of ${row.title}`} className="mx-auto w-full max-w-lg rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))]" style={{ animation: "panel-in 0.25s var(--ease-out) both" }}>
+      <div ref={box} tabIndex={-1} onKeyDown={tab} role="dialog" aria-modal="true" aria-label={`Day of ${row.title}`} className="mx-auto outline-none w-full max-w-lg rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))]" style={{ animation: "panel-in 0.25s var(--ease-out) both" }}>
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1"><p className="truncate text-[16px] font-semibold">{row.title}</p><p className="text-[13px] text-ink-3">{row.date ? (row.kind === "week" && row.end ? dayRange(row.date, row.end) : shortDate(row.date)) : "No date"}</p></div>
           {row.date && row.own && <button onClick={onClear} className="btn btn-ghost press h-10 px-3 text-[13px]">{row.auto ? "Work it out" : "Clear"}</button>}
@@ -543,8 +593,8 @@ function DaySheet({ row, open, dots, onPick, onClear, onClose }: { row: Row; ope
         </div>
         <div className="grid grid-cols-7 text-center text-[11px] text-ink-3">{["S", "M", "T", "W", "T", "F", "S"].map((d, i) => <span key={i}>{d}</span>)}</div>
         <div className="grid grid-cols-7">
-          {days.map((d) => <button key={d} data-pick={d} onClick={() => onPick(d)} aria-label={shortDate(d)} aria-pressed={d === row.date}
-            className={`press relative grid h-11 place-items-center rounded-xl text-[14px] ${d === row.date ? "bg-[#4b56a8] font-semibold text-white" : row.end && row.date && d > row.date && d <= row.end ? "bg-[#eef0fb]" : d === today ? "font-semibold text-ok" : monthOf(d) === ym ? "" : "text-ink-3/60"}`}>{Number(d.slice(8))}{dots(d) && <span className="absolute bottom-1 h-1 w-1 rounded-full bg-current opacity-50" />}</button>)}
+          {days.map((d) => <button key={d} data-pick={d} disabled={no(d)} onClick={() => onPick(d)} aria-label={shortDate(d)} aria-pressed={d === row.date}
+            className={`press relative grid h-11 disabled:opacity-30 place-items-center rounded-xl text-[14px] ${d === row.date ? "bg-[#4b56a8] font-semibold text-white" : row.end && row.date && d > row.date && d <= row.end ? "bg-[#eef0fb]" : d === today ? "font-semibold text-ok" : monthOf(d) === ym ? "" : "text-ink-3/60"}`}>{Number(d.slice(8))}{dots(d) && <span className="absolute bottom-1 h-1 w-1 rounded-full bg-current opacity-50" />}</button>)}
         </div>
       </div>
     </div>, document.body);
