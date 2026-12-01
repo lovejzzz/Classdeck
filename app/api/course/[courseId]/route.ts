@@ -1491,15 +1491,20 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const of = (x: unknown) => Object.entries(x && typeof x === "object" ? (x as Record<string, unknown>) : {});
       if ([body.weeks, body.lessons, body.cards].some((x) => of(x).length > 5000 || of(x).some(([, v]) => !ok(v)))) return fail("That isn’t a date");
       const prev = { weeks: {} as Record<string, string | null>, lessons: {} as Record<string, string | null>, cards: {} as Record<string, string | null> };
+      // `was` (Undo, Redo): what the days are expected to be. One that's been changed since is left alone.
+      let skipped = 0;
+      const was = (body.was && typeof body.was === "object" ? body.was : {}) as Record<string, Record<string, string | null> | undefined>;
+      const theirs = (of: string, id: string, now?: string) => { const w = was[of]; if (!w || typeof w !== "object" || !Object.hasOwn(w, id) || (w[id] ?? null) === (now ?? null)) return false; skipped++; return true; };
       const put = (x: { date?: string }, v: unknown) => { if (v) x.date = v as string; else delete x.date; };
-      for (const [id, v] of of(body.weeks)) { const w = course.weeks.find((x) => x.id === id); if (w) { prev.weeks[id] = w.date ?? null; put(w, v); } }
-      for (const [id, v] of of(body.lessons)) { const l = findLesson(course, id); if (l) { prev.lessons[id] = l.date ?? null; put(l, v); } }
+      for (const [id, v] of of(body.weeks)) { const w = course.weeks.find((x) => x.id === id); if (w && !theirs("weeks", id, w.date)) { prev.weeks[id] = w.date ?? null; put(w, v); } }
+      for (const [id, v] of of(body.lessons)) { const l = findLesson(course, id); if (l && !theirs("lessons", id, l.date)) { prev.lessons[id] = l.date ?? null; put(l, v); } }
       for (const [id, v] of of(body.cards)) {
         // (A card with changes on Hold: the date is the card's both as students have it and as it's held.)
         const all = [findModule(course, id)?.mod, ...(d.held[courseId] ?? []).map((h) => h.cards[id]?.now)].filter((m) => !!m) as Module[];
+        if (all.length && theirs("cards", id, all[0].due)) continue;
         for (const m of all) { prev.cards[id] = m.due ?? null; if (v) m.due = v as string; else delete m.due; }
       }
-      extra = { prev };
+      extra = { prev, skipped };
       break;
     }
     case "setOpenPaths":

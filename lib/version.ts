@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.95",
+    date: "2026-12-01",
+    changes: ["Schedule: pressing something on the calendar only shows it. To give a day by pressing, choose the row in the list first; then press anywhere in the day, also on what’s already there. Esc lets go.", "Schedule: a lesson or week takes its due dates along, what else moved is said with an Undo, weeks stay in order, and a due date before its lesson is red. Undo is still there after looking at another tab, and leaves alone what someone else has changed since.", "Schedule: days that are worked out are plain, and a day of its own has a button to take it back. Other courses’ weeks show the course’s name, and pressing them no longer leaves the page. Two weeks on the same days show both. More room at 1024.", "Schedule on a phone: press a day to see what’s on it, press a row to pick or clear its day. With the keyboard: one Tab stop for the list, arrows in the month."],
+  },
+  {
     version: "0.3.94",
     date: "2026-12-01",
     changes: ["Fixed in Schedule: choosing something already on the calendar turned it to another month; a weekday typed for a lesson could land in the next week; ⌘Z while typing undid the course; the + Due list was cut off at the bottom of the list and on phones; moving quickly by keyboard could lose your place.", "Schedule opens on this week, the month’s arrows stay where they are, and what you drag always shows its day. More ways to type a day: 12.10, dec10, 2026/12/10, tmr."],
