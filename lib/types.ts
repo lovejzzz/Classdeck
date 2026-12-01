@@ -399,6 +399,8 @@ export interface Week {
   date?: string;
   /** A duplicate nobody has changed yet (see Lesson.copied). */
   copied?: { from: string; look: string };
+  /** Sent to students, never kept: the days with no class before it. */
+  breakBefore?: { from: string; to: string };
   lessons: Lesson[];
   /** See Lesson.off. */
   off?: boolean;

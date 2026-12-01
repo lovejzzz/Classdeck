@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { addDays, daysBetween, dayRange, lessonDates, localDay, parseDay, shortDate, weekday, weekEnd, weekStarts } from "@/lib/dates";
+import { addDays, breaks, daysBetween, dayRange, lessonDates, localDay, parseDay, shortDate, weekday, weekEnd, weekStarts } from "@/lib/dates";
 import { withHeld, type Held } from "@/lib/held";
 import { marked, numberIn, weekVersions } from "@/lib/numbers";
 import { op } from "@/lib/client";
@@ -79,6 +79,9 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
     return out;
   }, [seen, opened]);
 
+  /** Days with no class, by the week after them. */
+  const gaps = useMemo(() => breaks(seen), [seen]);
+  const gapList = [...new Map([...gaps.values()].map((g) => [g.from, g])).values()];
   const [sel, setSel] = useState<string | null>(focus?.id ?? null);
   const cur = rows.find((r) => r.id === sel);
   const narrow = useMedia(NARROW), coarse = useMedia("(pointer: coarse)");
@@ -247,7 +250,7 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
 
   // —— The calendar ——
   /** What's being dragged, and where. */
-  const [drag, setDrag] = useState<{ row: Row; x: number; y: number; to: string | null; by: number; back: boolean; why?: string; tall: number[] } | null>(null);
+  const [drag, setDrag] = useState<{ row: Row; x: number; y: number; to: string | null; by: number; back: boolean; why?: string; also: string; tall: number[] } | null>(null);
   const [others, setOthers] = useState<Cal[]>([]);
   useEffect(() => {
     let on = true;
@@ -260,6 +263,11 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
   const first = `${ym}-01`, days: string[] = [];
   for (let d = addDays(first, -weekday(first)); days.length < 42; d = addDays(d, 1)) days.push(d);
   while (days.length > 28 && days.slice(-7).every((d) => monthOf(d) !== ym)) days.splice(-7);
+  // A due date and its lesson are shown together: pressed, pointed at or in hand.
+  const [over, setOver] = useState<string | null>(null);
+  const shownRow = rows.find((r) => r.id === (drag?.row.id ?? over ?? sel));
+  const kin = (r: Row) => !!shownRow && r.id !== shownRow.id && (shownRow.kind === "due" ? r.id === shownRow.lesson : shownRow.kind === "lesson" && r.kind === "due" && r.lesson === shownRow.id);
+  const lessonName = (r: Row) => rows.find((x) => x.id === r.lesson && x.kind === "lesson")?.title ?? "";
   const weekRows = rows.filter((r) => r.kind === "week" && r.date);
   type Chip = { key: string; title: string; kind: Kind; row?: Row; cal?: Cal };
   const on = (day: string): Chip[] => [
@@ -305,7 +313,7 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
       (document.activeElement as HTMLElement | null)?.blur?.();
     }
     const from = { x: e.clientX, y: e.clientY }, by = grabbed && row.date ? daysBetween(row.date, grabbed) : 0;
-    let to: string | null = null, back = false, last: string | null | undefined, tall: number[] = [], why: string | undefined;
+    let to: string | null = null, back = false, last: string | null | undefined, tall: number[] = [], why: string | undefined, also = "";
     let x = e.clientX, y = e.clientY;
     const move = (ev: PointerEvent) => {
       if (!moved.current && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < 5) return;
@@ -327,9 +335,12 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
         last = key;
         const p = back ? plan(row, null) : day && day !== row.date ? plan(row, day) : null;
         why = p && "why" in p ? p.why : undefined;
+        // (What's further on isn't on the page.)
+        const n = p && !("why" in p) ? reach(p.c, row.id) : null, k = row.kind === "week" ? n?.weeks : row.kind === "lesson" ? n?.lessons : 0;
+        also = k ? `, and ${k} more ${row.kind}${k === 1 ? "" : "s"}` : "";
         setPreview(p && !("why" in p) ? p.c : null);
       }
-      setDrag({ row, x, y, to, by, back, why, tall });
+      setDrag({ row, x, y, to, by, back, why, also, tall });
     };
     // Held over an arrow, the calendar turns the page.
     const turner = setInterval(() => {
@@ -390,9 +401,12 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
         {rows.map((r, i) => {
           const l = r.kind === "lesson" ? course.weeks.find((w) => w.id === r.week)!.lessons.find((x) => x.id === r.id)! : undefined;
           const cards = l?.modules.some((m) => m.type !== "group"), open = !!l && opened.includes(l.id);
+          const gap = r.kind === "week" && gaps.get(r.id), shownGap = gap && rows.find((x) => x.kind === "week" && gaps.get(x.id)?.from === gap.from)?.id === r.id ? gap : undefined;
           return (
-            <div key={r.id} data-row={r.id} onPointerDown={(e) => startDrag(e, r, null)} onClick={(e) => { if (moved.current) { moved.current = false; return; } if ((e.target as HTMLElement).closest("[data-open]")) return; choose(r.id); if (tap && !readOnly) setSheet(r.id); }} aria-selected={sel === r.id}
-              className={`group relative flex min-h-[2.6rem] select-none items-center ${readOnly || tap ? "cursor-pointer" : "cursor-grab"} ${drag?.row.id === r.id ? "opacity-50" : ""} gap-2 border-t border-[#f0f0ec] py-1 pr-2.5 text-[13px] first:border-t-0 ${r.kind === "week" ? "pl-3.5 font-semibold" : r.kind === "lesson" ? "pl-7 lg:pl-5 xl:pl-7" : "pl-11 text-ink-2 lg:pl-8 xl:pl-11"} ${sel === r.id ? "bg-[#eef0fb] shadow-[inset_3px_0_#4b56a8]" : r.kind === "week" ? "bg-[#fafaf8]" : "hover:bg-[#fafaf8]"}`}>
+            <Fragment key={r.id}>
+            {shownGap && <div data-no-class className="flex min-h-[2.2rem] items-center gap-2 border-t border-[#f0f0ec] bg-[repeating-linear-gradient(135deg,#f7f7f5_0_6px,#fcfcfb_6px_12px)] pl-3.5 pr-[1.15rem] text-[12.5px] text-ink-3"><span className="flex-1">No class</span>{dayRange(shownGap.from, shownGap.to)}</div>}
+            <div data-row={r.id} data-kin={kin(r) || undefined} onPointerDown={(e) => startDrag(e, r, null)} onClick={(e) => { if (moved.current) { moved.current = false; return; } if ((e.target as HTMLElement).closest("[data-open]")) return; choose(r.id); if (tap && !readOnly) setSheet(r.id); }} aria-selected={sel === r.id}
+              className={`group relative flex min-h-[2.6rem] select-none items-center ${readOnly || tap ? "cursor-pointer" : "cursor-grab"} ${drag?.row.id === r.id ? "opacity-50" : ""} gap-2 border-t border-[#f0f0ec] py-1 pr-2.5 text-[13px] first:border-t-0 ${r.kind === "week" ? "pl-3.5 font-semibold" : r.kind === "lesson" ? "pl-7 lg:pl-5 xl:pl-7" : "pl-11 text-ink-2 lg:pl-8 xl:pl-11"} ${sel === r.id ? "bg-[#eef0fb] shadow-[inset_3px_0_#4b56a8]" : kin(r) ? "bg-[#f6f7fd]" : r.kind === "week" ? "bg-[#fafaf8]" : "hover:bg-[#fafaf8]"}`}>
               {!readOnly && !tap && <Grip />}
               {r.kind === "due" && <DueMark />}
               {cards && (
@@ -406,12 +420,13 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
                   if (ok && !day && r.kind === "due" && !tap && !opened.includes(r.lesson!)) setTimeout(() => list.current?.querySelector<HTMLInputElement>(`[data-row="${CSS.escape(r.lesson!)}"] input`)?.focus(), 60);
                   if (ok) show(day ?? undefined); return ok; }} onMove={(d) => focusRow(i, d)} />
             </div>
+            </Fragment>
           );
         })}
       </div>
 
       {/* The month. */}
-      <section aria-label="Calendar" className="order-1 min-w-0 flex-1 self-stretch overflow-clip lg:self-start rounded-2xl border border-line bg-white lg:order-2">
+      <section aria-label="Calendar" className="order-1 min-w-0 flex-1 select-none self-stretch overflow-clip lg:self-start rounded-2xl border border-line bg-white lg:order-2">
         {/* The month, its arrows and the days of the week stay in sight. */}
         <div className="bg-white lg:sticky lg:top-14 lg:z-10">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5">
@@ -440,9 +455,9 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
           {Array.from({ length: days.length / 7 }, (_, n) => days.slice(n * 7, n * 7 + 7)).map((seven) => <div key={seven[0]} role="row" className="contents">{seven.map((day) => {
             const chips = on(day), wks = weekRows.filter((r) => r.date! <= day && day <= r.end!).reduce<Row[]>((a, r) => (!a.length || r.date! > a[0].date! ? [r] : r.date === a[0].date ? [...a, r] : a), []), wk = wks[0];
             const lit = target ? day >= target.from && day <= target.to : narrow ? day === peek : cur?.date ? day >= cur.date && day <= (cur.end ?? cur.date) : false;
-            const opens = wk && (day === wk.date || weekday(day) === 0);
+            const gap = wks.length ? undefined : gapList.find((g) => g.from <= day && day <= g.to), opens = wk && (day === wk.date || weekday(day) === 0);
             return (
-              <div key={day} data-cal-day={day} role="gridcell" tabIndex={day === at ? 0 : -1} aria-label={[`${shortDate(day)}${armed && cur ? `: put “${cur.title}” here` : ""}`, ...wks.filter((w) => w.date === day).map((w) => `${w.title} starts`), ...chips.map((c) => `${c.cal ? `${c.cal.title}: ` : ""}${c.title}${c.kind === "due" ? " due" : ""}`)].join(", ")} aria-selected={lit}
+              <div key={day} data-cal-day={day} role="gridcell" tabIndex={day === at ? 0 : -1} aria-label={[`${shortDate(day)}${armed && cur ? `: put “${cur.title}” here` : ""}`, ...wks.filter((w) => w.date === day).map((w) => `${w.title} starts`), ...(gap ? ["No class"] : []), ...chips.map((c) => `${c.cal ? `${c.cal.title}: ` : ""}${c.title}${c.kind === "due" ? " due" : ""}`)].join(", ")} aria-selected={lit}
                 onFocus={(e) => { if (e.target === e.currentTarget) setCursor(day); }}
                 onClick={() => { if (narrow) setPeek((p) => (p === day ? null : day)); }} onKeyDown={(e) => { if (e.target === e.currentTarget) onDayKey(e, day); }}
                 className={`relative min-w-0 border-l border-t border-[#efefeb] pb-1 [&:nth-child(7n+1)]:border-l-0 h-[3.1rem] lg:h-auto lg:min-h-[6.4rem] ${drag ? "overflow-hidden" : ""} ${lit ? "bg-[#eef0fb]" : monthOf(day) !== ym ? "bg-[#fafaf9]" : ""}`}>
@@ -452,9 +467,11 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
                 {/* A small screen has dots; pressing a day is the same. */}
                 <span className="mt-1 flex flex-wrap items-center justify-center gap-[3px] lg:hidden">
                   {wk && <span className="h-[3px] w-full" style={{ background: INK, opacity: 0.55 }} />}
+                  {gap && <span className="h-[3px] w-full bg-[#dededa]" />}
                   {chips.slice(0, 4).map((c) => <span key={c.key} className="h-[5px] w-[5px] rounded-full" style={{ background: c.cal ? tint(c.cal.id) : c.kind === "due" ? "#c27a3f" : INK }} />)}
                 </span>
                 <span className="hidden flex-col gap-[3px] pt-1 lg:flex">
+                  {gap && <span data-no-class className={`block h-[19px] select-none truncate bg-[#efefeb] px-1.5 text-[11px] leading-[19px] text-ink-3 ${day === gap.from ? "ml-1 rounded-l-[6px]" : ""} ${day === gap.to ? "mr-1 rounded-r-[6px]" : ""}`}>{day === gap.from || weekday(day) === 0 ? "No class" : " "}</span>}
                   {wks.map((wk) => (
                     <span key={wk.id} data-chip={wk.id} onPointerDown={(e) => startDrag(e, wk, day)} onClick={(e) => { e.stopPropagation(); if (tap || readOnly) pressed(wk.id); }} title={`${wk.title}${readOnly ? "" : ". Drag to move it and what follows"}`}
                       className={`block h-[19px] select-none truncate px-1.5 text-[11px] font-semibold leading-[19px] text-white ${readOnly || tap ? "cursor-pointer" : "cursor-grab"} ${day === wk.date ? "ml-1 rounded-l-[6px]" : ""} ${day === wk.end ? "mr-1 rounded-r-[6px]" : ""} ${drag?.row.id === wk.id ? (preview ? "opacity-70" : "opacity-40") : ""}`} style={{ background: INK }}>
@@ -465,8 +482,8 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
                     <span key={c.key} title={`${c.cal.title}: ${c.title}${c.kind === "due" ? " due" : ""}`}
                       className="mx-1 block h-[18px] select-none truncate rounded-[5px] px-1.5 text-[11px] leading-[18px] lg:max-xl:line-clamp-2 lg:max-xl:h-auto lg:max-xl:whitespace-normal lg:max-xl:break-words lg:max-xl:py-px lg:max-xl:leading-[14px]" style={{ color: tint(c.cal.id), background: `${tint(c.cal.id)}${c.kind === "due" ? "0a" : "1c"}`, fontWeight: c.kind === "week" ? 600 : 400 }}>{c.kind === "due" && <DueMark small />}{c.kind === "week" ? c.cal.title : c.title}</span>
                   ) : (
-                    <span key={c.key} data-chip={c.key} onPointerDown={(e) => startDrag(e, c.row!, day)} onClick={(e) => { e.stopPropagation(); if (tap || readOnly) pressed(c.key); }} title={`${c.title}${c.kind === "due" ? " due" : ""}`}
-                      className={`mx-1 block h-[19px] select-none truncate rounded-[5px] px-1.5 text-[11px] leading-[19px] lg:max-xl:line-clamp-2 lg:max-xl:h-auto lg:max-xl:whitespace-normal lg:max-xl:break-words lg:max-xl:py-px lg:max-xl:leading-[14px] ${readOnly || tap ? "cursor-pointer" : "cursor-grab"} ${c.kind === "due" ? "border border-[#e5cdbb] !leading-[17px] text-[#a0561f]" : "bg-[#e3e6f6] font-medium text-[#3c468f]"} ${sel === c.key ? "ring-2 ring-[#4b56a8]" : ""} ${drag?.row.id === c.key ? (preview ? "outline-dashed outline-[1.5px] -outline-offset-1 outline-[#4b56a8]" : "opacity-40") : ""}`}>{c.kind === "due" && <DueMark small />}{c.title}</span>
+                    <span key={c.key} data-chip={c.key} data-kin={kin(c.row!) || undefined} onPointerEnter={() => setOver(c.key)} onPointerLeave={() => setOver(null)} onPointerDown={(e) => startDrag(e, c.row!, day)} onClick={(e) => { e.stopPropagation(); if (tap || readOnly) pressed(c.key); }} title={`${c.title}${c.kind === "due" ? ` due · ${lessonName(c.row!)}` : ""}`}
+                      className={`mx-1 block h-[19px] select-none truncate rounded-[5px] px-1.5 text-[11px] leading-[19px] lg:max-xl:line-clamp-2 lg:max-xl:h-auto lg:max-xl:whitespace-normal lg:max-xl:break-words lg:max-xl:py-px lg:max-xl:leading-[14px] ${readOnly || tap ? "cursor-pointer" : "cursor-grab"} ${c.kind === "due" ? "border border-[#e5cdbb] !leading-[17px] text-[#a0561f]" : "bg-[#e3e6f6] font-medium text-[#3c468f]"} ${sel === c.key ? "ring-2 ring-[#4b56a8]" : kin(c.row!) ? "ring-2 ring-[#4b56a8]/35" : ""} ${drag?.row.id === c.key ? (preview ? "outline-dashed outline-[1.5px] -outline-offset-1 outline-[#4b56a8]" : "opacity-40") : ""}`}>{c.kind === "due" && <DueMark small />}{c.title}</span>
                   ))}
                   {chips.length > 4 && <button onClick={(e) => { e.stopPropagation(); setMost((m) => (m === day ? null : day)); }} className="mx-1 rounded px-1 text-left text-[10.5px] text-ink-3 hover:bg-lane hover:text-ink">{most === day ? "Show less" : `+${chips.length - 4} more`}</button>}
                 </span>
@@ -486,7 +503,7 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
                   {c.cal && <span className="max-w-[45%] flex-none truncate text-[12px] text-ink-3">{c.cal.title}</span>}
                 </li>
               ))}
-              {!weekRows.some((r) => r.date === peek) && !on(peek).length && <li className="py-1 text-[13px] text-ink-3">Nothing this day</li>}
+              {!weekRows.some((r) => r.date === peek) && !on(peek).length && <li className="py-1 text-[13px] text-ink-3">{gapList.some((g) => g.from <= peek && peek <= g.to) ? "No class" : "Nothing this day"}</li>}
             </ul>
           </div>
         )}
@@ -498,8 +515,8 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
           onClose={() => setSheet(null)} />;
       })()}
       {drag && createPortal(
-        <span className="pointer-events-none fixed z-[70] flex rotate-[-1.5deg] whitespace-nowrap rounded-[7px] px-2.5 py-1 text-[12px] font-semibold text-white shadow-[0_12px_24px_-10px_rgba(20,20,18,0.5)]" style={{ left: drag.x + 10, top: drag.y + 8, background: drag.why ? "#b3402f" : drag.row.kind === "due" ? "#a0561f" : INK }}>
-          <span className="max-w-[12rem] truncate">{drag.row.title}</span><span className="whitespace-pre">{drag.back ? ` · ${drag.row.auto ? "worked out again" : "no date"}` : drag.why ? " · not before the week before" : target ? ` · ${drag.row.kind === "week" ? dayRange(target.from, target.to) : shortDate(target.from)}` : ""}</span>
+        <span className="pointer-events-none fixed z-[70] flex rotate-[-1.5deg] whitespace-nowrap rounded-[7px] px-2.5 py-1 text-[12px] font-semibold text-white shadow-[0_12px_24px_-10px_rgba(20,20,18,0.5)]" style={{ ...(drag.x > innerWidth * 0.6 ? { right: innerWidth - drag.x + 10 } : { left: drag.x + 10 }), top: drag.y + 8, background: drag.why ? "#b3402f" : drag.row.kind === "due" ? "#a0561f" : INK }}>
+          <span className="max-w-[12rem] truncate">{drag.row.title}</span><span className="whitespace-pre">{drag.back ? ` · ${drag.row.auto ? "worked out again" : "no date"}` : drag.why ? " · not before the week before" : target ? ` · ${drag.row.kind === "week" ? dayRange(target.from, target.to) : shortDate(target.from)}${drag.also}` : ""}</span>
         </span>, document.body)}
     </div>
   );

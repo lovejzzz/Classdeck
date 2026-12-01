@@ -24,7 +24,7 @@ import { MarksContext } from "@/components/Marks";
 import { SignInNeeded } from "@/components/SignInNeeded";
 import { NeedsYou } from "@/components/student/NeedsYou";
 import { dueOf } from "@/lib/grading";
-import { localDay, shortDate } from "@/lib/dates";
+import { dayRange, localDay, shortDate } from "@/lib/dates";
 import { CARD_SIZE } from "@/lib/cards";
 import { op, setPreview, useConnectors, useCourse, useQuery } from "@/lib/client";
 import { PreviewBar } from "@/components/student/PreviewBar";
@@ -708,13 +708,17 @@ export default function LearnPage() {
           )}
 
           <div className="mt-6 space-y-4 pb-16 sm:space-y-8">
-            {weeksShown.map((week) => {
+            {weeksShown.map((week, at) => {
               const ms = week.lessons.flatMap((l) => l.modules);
               const finished = ms.length > 0 && ms.every((m) => statusOf(m.id) === "done");
               const isNow = week.lessons.some((l) => l.id === current.id);
               const folded = finished && !isNow && !openWeeks.has(week.id);
               return (
                 <section key={week.id} id={`week-${week.id}`} aria-label={week.title} className="scroll-mt-20">
+                  {/* (Versions of a week come after the same days.) */}
+                  {at > 0 && week.breakBefore && weeksShown[at - 1].breakBefore?.from !== week.breakBefore.from && (
+                    <p data-no-class className="mx-auto mb-4 flex max-w-6xl items-center gap-3 px-4 text-[13px] text-ink-3 sm:mb-8"><span className="h-px flex-1 bg-line" />No class · {dayRange(week.breakBefore.from, week.breakBefore.to)}<span className="h-px flex-1 bg-line" /></p>
+                  )}
                   <div className="mx-auto flex max-w-6xl items-center gap-3 px-4">
                     {/* The week tabs above already say "Week 1": the heading is the week's own name, when it has one. */}
                     <h2 className={`text-[13px] font-medium ${isNow ? "text-ink" : "text-ink-2"}`}>{week.title.split(" · ").slice(1).join(" · ") || week.title}</h2>

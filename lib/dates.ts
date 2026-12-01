@@ -106,6 +106,22 @@ export function weekEnd(start: string, starts: Iterable<LessonDate>): string {
   return end;
 }
 
+/**
+ * Weeks with nothing in them: seven days or more between the end of a week and the start of the next. By the week that
+ * comes after (and its versions, which start with it).
+ */
+export function breaks(course: Pick<Course, "weeks">): Map<string, { from: string; to: string }> {
+  const out = new Map<string, { from: string; to: string }>(), starts = weekStarts(course);
+  const taken = [...lessonDates(course).values()].map((d) => d.date), days = [...new Set([...starts.values()].map((s) => s.date))].sort();
+  days.forEach((day, i) => {
+    if (!i) return;
+    const from = addDays(days[i - 1], 7), to = addDays(day, -1);
+    if (daysBetween(from, to) < 6 || taken.some((d) => d >= from && d <= to)) return;
+    for (const w of course.weeks) if (starts.get(w.id)?.date === day) out.set(w.id, { from, to });
+  });
+  return out;
+}
+
 /** "Dec 1 – 7", "Nov 30 – Dec 6" */
 export function dayRange(a: string, b: string): string {
   const f = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });

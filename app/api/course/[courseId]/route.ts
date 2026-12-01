@@ -13,7 +13,7 @@ import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
 import { hasOpen, isCorrect, isOpen, asked, gradedOf, isVote, unchecked, mixedOrder, wallProgress } from "@/lib/grading";
 import { lessonNumbers, marked, nextNumber, numberIn } from "@/lib/numbers";
-import { addDays, daysBetween, lessonDates, weekStarts } from "@/lib/dates";
+import { addDays, breaks, daysBetween, lessonDates, weekStarts } from "@/lib/dates";
 import { foldWeeks } from "@/lib/cardmodel";
 import { familyOf, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
 import { quizWeeks, quizzesToGroups } from "@/lib/quizgroups";
@@ -124,7 +124,7 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
   const prog = db().progress[course.id]?.[studentId] ?? {};
   const owner = course.ownerId ? db().users[course.ownerId] : undefined;
   const paths = pathsFor(course.weeks, prog, tree, visible, course.openPaths);
-  const dates = lessonDates(course), starts = weekStarts(course);
+  const dates = lessonDates(course), starts = weekStarts(course), gaps = breaks(course);
   return {
     ...course,
     // Students never receive the class passcode, the tools key, classmates' emails, or the co-teachers.
@@ -147,6 +147,7 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
       ...w,
       copied: undefined,
       date: starts.get(w.id)?.date,
+      breakBefore: gaps.get(w.id),
       lessons: w.lessons.map((l) => ({
         ...l,
         copied: undefined,

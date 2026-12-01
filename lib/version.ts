@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.98",
+    date: "2026-12-01",
+    changes: ["Schedule: a week or more left free between two weeks reads No class, on the calendar, in the list and to students. Nothing to set: move the week after it later.", "Schedule: what you drag says how many weeks or lessons go with it, also those on another month. Point at a due date and its lesson shows with it, and the other way round."],
+  },
+  {
     version: "0.3.97",
     date: "2026-12-01",
     changes: ["Schedule: a row can be dragged by its date too; the page goes along when you drag to the window’s edge, and the month’s name and arrows stay in sight. On a crowded day, what’s chosen or in hand always shows.", "Schedule says Saving and Saved, and asks before you leave while it’s saving. One notice at a time.", "Schedule on a phone: the page stays still under the month you pick from, and days a week can’t have are faint. Fixed: clearing a day lost the keyboard’s place; another course with two weeks on a day was listed twice."],
