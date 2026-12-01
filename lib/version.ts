@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.3.96",
+    date: "2026-12-01",
+    changes: ["Schedule: drag a week, a lesson or a card from the list to its day. What moves with it shows before you let go; dragged back to the list, it has no day. Hold it over the month’s arrows to turn the page. Pressing the calendar moves nothing.", "The list shows names and days only, without a box for each missing day; a day can still be typed. Open a lesson to drag its cards to the day they’re due (instead of + Due). On a tablet, as on a phone, press a row to pick its day.", "Fixed: the frame around a course’s name above the calendar was cut off."],
+  },
+  {
     version: "0.3.95",
     date: "2026-12-01",
     changes: ["Schedule: pressing something on the calendar only shows it. To give a day by pressing, choose the row in the list first; then press anywhere in the day, also on what’s already there. Esc lets go.", "Schedule: a lesson or week takes its due dates along, what else moved is said with an Undo, weeks stay in order, and a due date before its lesson is red. Undo is still there after looking at another tab, and leaves alone what someone else has changed since.", "Schedule: days that are worked out are plain, and a day of its own has a button to take it back. Other courses’ weeks show the course’s name, and pressing them no longer leaves the page. Two weeks on the same days show both. More room at 1024.", "Schedule on a phone: press a day to see what’s on it, press a row to pick or clear its day. With the keyboard: one Tab stop for the list, arrows in the month."],
