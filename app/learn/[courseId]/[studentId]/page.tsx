@@ -24,7 +24,8 @@ import { MarksContext } from "@/components/Marks";
 import { SignInNeeded } from "@/components/SignInNeeded";
 import { NeedsYou } from "@/components/student/NeedsYou";
 import { dueOf } from "@/lib/grading";
-import { dayRange, localDay, shortDate } from "@/lib/dates";
+import { dayRange, lessonDates, localDay, shortDate } from "@/lib/dates";
+import { AllSetCheck } from "@/components/student/AllSetCheck";
 import { CARD_SIZE } from "@/lib/cards";
 import { op, setPreview, useConnectors, useCourse, useQuery } from "@/lib/client";
 import { PreviewBar } from "@/components/student/PreviewBar";
@@ -668,6 +669,30 @@ export default function LearnPage() {
             <>
               {/* —— Today: the one card to play now, and what else needs you —— */}
               <section className="rise mx-auto max-w-6xl px-4">
+                {!upNext && !nothingYet ? (() => {
+                  // Nothing left to play: a line instead of an empty card, with the day the next lesson opens when it's still to
+                  // come (everything open is done, so a lesson with no day yet isn't named).
+                  const at = lessons.indexOf(current), next = lessons.slice(at + 1).find((l) => l.modules.length);
+                  const days = lessonDates(course), nextDay = next ? days.get(next.id)?.date : undefined;
+                  const dated = days.size > 0;
+                  const when = next && nextDay && nextDay > localDay() ? `${next.title} opens ${new Date(`${nextDay}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}.` : "";
+                  return (
+                    <div className="mt-10 sm:mt-12">
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
+                        <AllSetCheck size={big ? 48 : 44} />
+                        <div className="allset-words min-w-0 flex-1">
+                          <h1 className={`font-semibold tracking-tight ${big ? "text-[34px]" : "text-[26px] sm:text-[30px]"}`}>{dated ? "You’re all set for this week" : "You’re all set for now"}</h1>
+                          <p className="mt-1 text-[15px] text-ink-2">Every card in {current.title} is done.{when ? ` ${when}` : ""}</p>
+                        </div>
+                        <Link href={`/learn/${courseId}/${studentId}/board${isPreview ? "?preview=1" : ""}`} className="allset-words btn btn-ghost press h-9 flex-none px-4"><Icon name="board" size={13} /> My board</Link>
+                      </div>
+                      <div className="mt-5 max-w-xl overflow-hidden rounded-2xl border border-line bg-white empty:hidden">
+                        <NeedsYou rows skip={undefined} state={state} studentId={studentId}
+                          onOpen={(lessonId, mid) => reveal(mid, (el) => open(lessonId, mid, el), heroRef.current)} />
+                      </div>
+                    </div>
+                  );
+                })() : (
                 <div className="mt-8 flex flex-col items-center gap-8 sm:mt-10 sm:flex-row sm:items-center sm:gap-14">
                   <div className="flex-none">
                     {upNext ? (
@@ -746,6 +771,7 @@ export default function LearnPage() {
                     )}
                   </div>
                 </div>
+                )}
                 <div className="mt-10 border-t border-line" />
               </section>
               {/* Today's lesson, its cards in a row. */}

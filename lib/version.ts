@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.37",
+    date: "2026-12-02",
+    changes: [
+      "When every card is done, Today no longer shows an empty card: it says you're all set (and the day the next lesson opens, when the course has dates), with a link to your board.",
+      "Its tick arrives as a small card turning over, the same move as a card being dealt.",
+    ],
+  },
+  {
     version: "0.4.36",
     date: "2026-12-02",
     changes: [
