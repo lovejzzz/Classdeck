@@ -14,8 +14,20 @@ import { MediaView } from "../cards/Media";
 /** The teacher's note on this work, pinned to the top of the card. */
 export function ReviewNote({ review, big, skills = [], levels = [], note, grading }: { /** Sent before anything was handed in. */ note?: boolean; review: Review; big?: boolean; skills?: Skill[]; levels?: Level[]; /** How the card is graded, to show the grade given. */ grading?: CardGrade }) {
   const revise = review.verdict === "revise";
+  // The first time it's seen (on this device), it drops onto the card like a note and is pinned there.
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    const key = `qh-review:${review.at}`;
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, "1");
+    } catch { return; }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shown once, the first time it's seen
+    setFresh(true);
+  }, [review.at]);
   return (
-    <div className={`pop mt-5 rounded-xl border px-4 py-3 ${revise ? "border-warn/40 bg-warn/[0.06]" : "border-ok/35 bg-ok/[0.05]"}`} role="note">
+    <div key={fresh ? "fresh" : "still"} className={`note-paper relative mt-6 rounded-[4px] px-4 pb-3.5 pt-4 shadow-[0_10px_18px_-12px_rgba(20,20,18,0.45),inset_0_0_0_1px_rgba(20,20,18,0.05)] ${fresh ? "note-drop" : ""} ${revise ? "bg-[#ffecd9]" : "bg-[#fff6c8]"}`} role="note">
+      <span aria-hidden="true" className="absolute left-1/2 top-[-5px] h-[11px] w-[11px] -translate-x-1/2 rounded-full bg-[#c9453a] shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
       <div className={`flex items-center gap-2 text-[12.5px] font-medium ${revise ? "text-warn" : "text-ok"}`}>
         <Icon name={revise ? "reset" : note ? "message" : "check"} size={14} strokeWidth={2} />
         {revise ? "Your teacher asked for a revision" : note ? "A note from your teacher" : "Your teacher’s feedback"}

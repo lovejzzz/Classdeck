@@ -3,6 +3,20 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.38",
+    date: "2026-12-02",
+    changes: [
+      "Finishing the last card of a lesson: the lesson's cards hop one after another and its count turns over into a green tick.",
+      "The first time you see your certificate on your board, it opens out like a scroll and sparkles fly off it.",
+      "Your teacher's feedback is a note pinned on your work; the first time you see it, it drops on.",
+      "Handing in: the button fills with green as it goes and says Handed in before the card closes.",
+      "Let into a class while on Home: the course is dealt into its place.",
+      "Joining a group on a sign-up: your name hops in next to the others (as You). Group members show as names.",
+      "When the last work waiting for a teacher gets feedback, it's gathered into a card that turns over into All caught up.",
+      "Finished and empty look different now: all caught up (inbox, notifications, Students) has the turning tick; an empty list has a dashed outline of a card.",
+    ],
+  },
+  {
     version: "0.4.37",
     date: "2026-12-02",
     changes: [

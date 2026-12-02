@@ -19,6 +19,7 @@ import { Avatar, Icon } from "../Icon";
 import { SkillRadar } from "../SkillRadar";
 import { FeedbackInbox } from "../student/Progress";
 import { Classroom } from "./Classroom";
+import { AllDone } from "../EmptyDone";
 import { Settings } from "./Settings";
 
 type Sel = { sid: string; mid: string } | null;
@@ -45,6 +46,8 @@ export function StudentsPage({ courseId, state, connectors, lesson, setLesson, w
   const { course } = state;
   const [now] = useState(() => Date.now());
   const [find, setFind] = useState("");
+  /** Feedback given on the last piece waiting: counts up so the caught-up card plays again. */
+  const [cleared, setCleared] = useState(0);
   const rows = useMemo(() => gradeRows(state, now), [state, now]);
   const unread = (sid: string) => (state.nudges ?? []).filter((n) => n.studentId === sid && n.from === "student" && !n.read).length;
   const started = (sid: string) => Object.values(state.progress[sid] ?? {}).some((p) => p.status !== "todo");
@@ -82,7 +85,8 @@ export function StudentsPage({ courseId, state, connectors, lesson, setLesson, w
     const i = queue.findIndex((q) => q.sid === done.sid && q.mid === done.mid);
     const rest = [...queue.slice(i + 1), ...queue.slice(0, Math.max(0, i))].filter((q) => !(q.sid === done.sid && q.mid === done.mid));
     if (rest.length) openHere(rest[0].sid, rest[0].mid);
-    else { setSel(null); toast("All caught up: nothing else is waiting for you", { icon: "check", tone: "ok" }); }
+    // The last one: it's gathered into a card that turns over into the tick (no toast: the page says it).
+    else { setSel(null); setCleared((n) => n + 1); }
   };
   // The tab opens on the newest work waiting for you; with none, on the whole class.
   const opened = useRef(false);
@@ -182,10 +186,8 @@ export function StudentsPage({ courseId, state, connectors, lesson, setLesson, w
 
       <div ref={detail} key={view === "student" ? picked!.st.id : view} className="rise min-w-0 scroll-mt-20">
         {view === "work" && (sel ? classroom(false, true) : (
-          <div className="card flex flex-col items-center px-6 py-16 text-center">
-            <Icon name="check" size={22} className="text-ok" />
-            <p className="mt-2 text-[15px] font-medium">All caught up</p>
-            <p className="mt-1 text-[13px] text-ink-3">Nothing handed in is waiting for your feedback.</p>
+          <div key={cleared} className={`card px-6 py-16 ${cleared ? "gather-in" : ""}`}>
+            <AllDone title="All caught up" sub="Nothing handed in is waiting for your feedback." />
           </div>
         ))}
         {view === "class" && (

@@ -26,6 +26,7 @@ import { AiNote } from "../AiNote";
 import { CodeRun } from "../CodeBlock";
 import { codeKey, pythonIn } from "@/lib/code";
 import { CardForm } from "./CardForm";
+import { AllSetCheck } from "./AllSetCheck";
 import { OpenedCards } from "./OpenedCards";
 import { Checklist, HighlightableText, Playlist, Prompts, promptsToText, ReviewNote, UpdatesNote } from "./CardExtras";
 import { RichText } from "../RichText";
@@ -59,6 +60,9 @@ export interface DetailProps {
     /** A group with tries: which try this is, how many, the best score so far, and how to start the next. */
     tries?: { attempt: number; attempts: number; counted?: number; average?: boolean; retake?: () => void } };
 }
+
+/** The time now (for how long the hand-in fill has run). */
+const clock = () => Date.now();
 
 /** What's looked at comes first, in the teacher's order: pictures, videos, and links that play here. */
 const shown = (a: Attachment) => a.kind === "image" || a.kind === "video" || (a.kind === "link" && !!videoEmbed(a.url));
@@ -154,17 +158,30 @@ export function CardDetail(p: DetailProps) {
 
   async function handInShared() {
     setFinishing(true);
+    const filling = startFill();
     // The words just typed first: what is handed in is what is on the screen.
     await sendNow.current?.();
     const r = await op<{ ok?: boolean; error?: string; handedIn?: number }>(p.courseId, { op: "handInShared", studentId: p.studentId, moduleId: m.id });
     setFinishing(false);
-    if (r.ok === false) return toast(r.error ?? "Couldn’t hand it in", { icon: "x", tone: "plain" });
+    if (r.ok === false) { setFill(""); return toast(r.error ?? "Couldn’t hand it in", { icon: "x", tone: "plain" }); }
     p.optimistic({ status: "done" });
     await p.onChanged();
+    if (filling) await new Promise<void>((done) => endFill(done));
     if (!m.peers) p.onClose(true);
-    toast(m.writers === "group" && (r.handedIn ?? 1) > 1 ? `Handed in “${m.title}” for your group` : m.writers === "class" ? `Done: “${m.title}”` : `Handed in “${m.title}”`);
+    else setFill("");
+    if (!filling || m.writers === "class") toast(m.writers === "group" && (r.handedIn ?? 1) > 1 ? `Handed in “${m.title}” for your group` : m.writers === "class" ? `Done: “${m.title}”` : `Handed in “${m.title}”`);
   }
 
+  // Handing in (not Done, not Post): the button fills with green while it goes, then says Handed in before the card closes.
+  const doneText = doneOnly ? (handed ? "Done" : meta.doneLabel) : review?.verdict === "revise" ? "Hand in revision" : open ? "Post" : personal || (shared && m.writers === "group") ? "Hand in" : shared ? "Done" : meta.doneLabel;
+  const handsIn = /^Hand in/.test(doneText);
+  const [fill, setFill] = useState<"" | "go" | "done">("");
+  const fillFrom = useRef(0);
+  const startFill = (always = false) => { if (!handsIn && !always) return false; fillFrom.current = clock(); setFill("go"); return true; };
+  /** Once it's in: wait for the green to reach the end, show Handed in, then go on. */
+  const endFill = (then: () => void) => {
+    setTimeout(() => { setFill("done"); setTimeout(then, 650); }, Math.max(0, 700 - (clock() - fillFrom.current)));
+  };
   function save(status?: "done", stay = false) {
     if (status === "done" && mustWatch.some((x) => !watched.includes(x.id))) {
       toast(`Watch the ${mustWatch.filter((x) => !watched.includes(x.id)).length} remaining video${mustWatch.filter((x) => !watched.includes(x.id)).length === 1 ? "" : "s"} first`, { icon: "video", tone: "plain" });
@@ -201,10 +218,12 @@ export function CardDetail(p: DetailProps) {
     }
     // Finishing waits for the server: if the save fails the card stays open with the work in it.
     setFinishing(true);
+    const filling = !stay && startFill();
     void sent.then((r) => {
       setFinishing(false);
       p.onChanged();
       if (r.ok === false) {
+        setFill("");
         setSavedText(null);
         setRetry((n) => n + 1);
         if (r.error && !/signed out|reach the server|server had a problem/i.test(r.error)) toast(r.error, { icon: "x", tone: "plain" });
@@ -212,8 +231,12 @@ export function CardDetail(p: DetailProps) {
       }
       // Classmates' pages come next: the card stays open on them.
       if (stay) return;
-      if (m.peers) setRewriting(false); else p.onClose(true);
-      toast(open ? `Posted “${m.title}”` : m.type === "submit" || personal ? `Handed in “${m.title}”` : `Finished “${m.title}”`);
+      const go = () => {
+        if (m.peers) { setRewriting(false); setFill(""); } else p.onClose(true);
+        // (The button already said it.)
+        if (!filling) toast(open ? `Posted “${m.title}”` : m.type === "submit" || personal ? `Handed in “${m.title}”` : `Finished “${m.title}”`);
+      };
+      if (filling) endFill(go); else go();
     });
   }
 
@@ -494,9 +517,9 @@ export function CardDetail(p: DetailProps) {
             {/* What it says on the left; the buttons at the bottom right, the main one last (where Done always is). */}
             <span className="order-2 flex-1" />
             {open && handed && rewriting && <button onClick={() => { if (dirty) save(); setRewriting(false); }} className="btn btn-dark press order-4 h-9 px-4"><Icon name="check" size={14} /> Done editing</button>}
-            {!(handed && !doneOnly) && (
-              <button onClick={() => (shared ? void handInShared() : save("done"))} disabled={finishing} className={`btn btn-dark press order-4 ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>
-                <Icon name="check" size={14} /> {doneOnly ? (handed ? "Done" : meta.doneLabel) : review?.verdict === "revise" ? "Hand in revision" : open ? "Post" : personal || (shared && m.writers === "group") ? "Hand in" : shared ? "Done" : meta.doneLabel}
+            {(!(handed && !doneOnly) || !!fill) && (
+              <button onClick={() => (shared ? void handInShared() : save("done"))} disabled={finishing || !!fill} data-fill={fill || undefined} className={`btn btn-dark press order-4 ${handsIn ? "handin disabled:opacity-100" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>
+                {fill === "done" ? <><AllSetCheck size={15} delay={0} /> Handed in</> : <><Icon name="check" size={14} /> {doneText}</>}
               </button>
             )}
             {!handed && (
@@ -509,7 +532,7 @@ export function CardDetail(p: DetailProps) {
               <span className={`mono order-1 text-[11.5px] ${checks.length === checklist.length ? "text-ok" : ""}`}>{checks.length}/{checklist.length} steps</span>
             )}
             {handed ? (
-              doneOnly ? null : (
+              doneOnly || fill ? null : (
                 <span className="order-1 flex items-center gap-1.5 text-[13px] text-ink-2" aria-live="polite">
                   <StatusIcon status="done" size={14} /> {open ? "Posted" : m.writers === "class" ? "Done" : m.type === "submit" || personal || (shared && m.writers === "group") ? "Handed in" : "Done"}
                   <span className="text-ink-3">· {dirty || inFlight > 0 ? "Saving…" : retry ? "Not saved yet. Trying again…" : shared ? "Changes save as you type" : "Saved"}</span>
@@ -618,17 +641,28 @@ function Questions(p: DetailProps) {
   useEffect(() => { flush.current = () => { for (const [qid, { t, v }] of Object.entries(saving.current)) { clearTimeout(t); void op(p.courseId, { op: "draftAnswer", studentId: p.studentId, moduleId: m.id, qid, value: v }); } saving.current = {}; }; });
   useEffect(() => { const go = () => flush.current(); window.addEventListener("pagehide", go); return () => { window.removeEventListener("pagehide", go); go(); }; }, []);
   const [handing, setHanding] = useState(false);
+  /** The sign-up group just joined here: your name hops into it. */
+  const [joined, setJoined] = useState<number | null>(null);
+  // Handing in: the button fills with green while it goes, then says Handed in.
+  const [fill, setFill] = useState<"" | "go" | "done">("");
+  const fillFrom = useRef(0);
+  const startFill = (always = true) => { fillFrom.current = clock(); setFill("go"); return always; };
+  const endFill = (then: () => void) => {
+    setTimeout(() => { setFill("done"); setTimeout(then, 650); }, Math.max(0, 700 - (clock() - fillFrom.current)));
+  };
   async function handIn() {
     for (const { t } of Object.values(saving.current)) clearTimeout(t);
     saving.current = {};
     setHanding(true);
+    startFill(true);
     const r = await op<{ ok: boolean; error?: string; dealt?: { id: string; title: string; lesson?: string }[]; groupDealt?: { id: string; title: string; lesson?: string }[] }>(p.courseId, { op: "handInAnswers", studentId: p.studentId, moduleId: m.id, answers: Object.fromEntries(left.map((q) => [q.id, valueOf(q)])) });
-    if (!r.ok) toast(r.error ?? "Couldn’t hand it in", { icon: "quiz", tone: "plain" });
-    else toast(`Handed in “${m.title}”`);
+    if (!r.ok) { setFill(""); toast(r.error ?? "Couldn’t hand it in", { icon: "quiz", tone: "plain" }); }
+    else await new Promise<void>((done) => endFill(done));
     announceDealt([...(r.dealt ?? []), ...(r.groupDealt ?? [])], !r.dealt?.length && (!r.groupDealt?.length || !!own));
     if (r.groupDealt?.length && own) setScoreOpened(r.groupDealt);
     await p.onChanged();
     setHanding(false);
+    setFill("");
   }
 
   async function answer(qid: string, value: AnswerValue) {
@@ -777,14 +811,24 @@ function Questions(p: DetailProps) {
                   const mine = v.mine === oi;
                   const full = !!v.max && v.counts[oi] >= v.max && !mine;
                   return (
-                    <button key={oi} onClick={() => !mine && answer(q.id, oi)} disabled={v.locked || full || q.id in pending} aria-pressed={mine}
+                    <button key={oi} onClick={() => { if (mine) return; setJoined(oi); void answer(q.id, oi); }} disabled={v.locked || full || q.id in pending} aria-pressed={mine}
                       className={`press flex flex-col items-stretch gap-1.5 rounded-xl border px-3.5 py-3 text-left transition-colors disabled:cursor-not-allowed ${mine ? "border-[#4b56a8]/50 bg-[#eef0fb]" : full ? "border-line bg-lane/60 opacity-60" : "border-line bg-white hover:border-line-strong"}`}>
                       <span className="flex items-center gap-2">
                         <span className="min-w-0 flex-1 font-medium"><MathText text={opt} /></span>
                         <span className={`mono text-[12px] ${full ? "text-bad" : "text-ink-3"}`}>{v.counts[oi]}{v.max ? `/${v.max}` : ""}</span>
                       </span>
-                      {v.names && v.names[oi].length > 0 && <span className="text-[12px] leading-snug text-ink-3">{v.names[oi].join(", ")}</span>}
-                      {mine ? <span className="text-[11.5px] font-medium text-[#4b56a8]">Your group</span> : full ? <span className="text-[11.5px] text-bad">Full</span> : null}
+                      {(() => {
+                        // Who's in it, as names; yours is You (it hops in when you join).
+                        const others = (v.names?.[oi] ?? []).filter((n, i, all) => !(mine && n === v.me && all.indexOf(n) === i));
+                        if (!others.length && !mine) return null;
+                        return (
+                          <span className="flex flex-wrap gap-1">
+                            {others.map((n, i) => <span key={i} className="chip h-[22px] bg-lane text-[11.5px] text-ink-2">{n}</span>)}
+                            {mine && <span key={`you-${joined === oi}`} className={`chip h-[22px] bg-[#dfe3f7] text-[11.5px] font-medium text-[#4b56a8] ${joined === oi ? "name-hop" : ""}`}>You</span>}
+                          </span>
+                        );
+                      })()}
+                      {mine ? null : full ? <span className="text-[11.5px] text-bad">Full</span> : null}
                     </button>
                   );
                 })}
@@ -881,7 +925,7 @@ function Questions(p: DetailProps) {
         const empty = left.filter((q) => !given(q));
         return (
           <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
-            <button onClick={() => void handIn()} disabled={empty.length > 0 || handing} className={`btn btn-dark press ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>{handing ? "Handing in…" : "Hand in"}</button>
+            <button onClick={() => void handIn()} disabled={empty.length > 0 || handing} data-fill={fill || undefined} className={`btn btn-dark press handin ${handing ? "disabled:opacity-100" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>{fill === "done" ? <><AllSetCheck size={15} delay={0} /> Handed in</> : "Hand in"}</button>
             <span className="text-[12.5px] text-ink-3">{empty.length ? `${left.length - empty.length} of ${left.length} answered` : "You can change your answers until you hand in."}</span>
           </div>
         );

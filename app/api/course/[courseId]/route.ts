@@ -201,7 +201,7 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
             if (inPreview() && typeof picked === "number" && groups[picked] && !groups.some((ids) => ids.includes(studentId))) groups[picked] = [...groups[picked], studentId];
             const nameOf = (id: string) => course.students.find((x) => x.id === id)?.name ?? "";
             const mine = groups.findIndex((ids) => ids.includes(studentId));
-            return { counts: groups.map((ids) => ids.length), names: m.signup.names === false ? undefined : groups.map((ids) => ids.map(nameOf)), max: m.signup.max, mine: mine >= 0 ? mine : undefined, locked: m.signup.locked };
+            return { counts: groups.map((ids) => ids.length), names: m.signup.names === false ? undefined : groups.map((ids) => ids.map(nameOf)), max: m.signup.max, mine: mine >= 0 ? mine : undefined, me: m.signup.names === false ? undefined : nameOf(studentId), locked: m.signup.locked };
           })() : undefined,
           paths: paths.get(m.id),
           audience: { kind: "all" as const },

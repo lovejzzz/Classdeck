@@ -67,15 +67,23 @@ export default function Home() {
   useEffect(load, []);
   // Waiting to be let into a class: look again every few seconds (and on coming back to the tab), so the course opens
   // up here as soon as the teacher says yes, without reloading.
+  const [letIn, setLetIn] = useState<string[]>([]);
   const waitingNow = studying.some((x) => x.waiting);
   useEffect(() => {
     if (!waitingNow) return;
-    const again = () => fetch("/api/courses").then((r) => r.json()).then((d) => setStudying(d.studying ?? [])).catch(() => {});
+    const again = () => fetch("/api/courses").then((r) => r.json()).then((d) => {
+      const next: Studying[] = d.studying ?? [];
+      // Let in since the last look: the course is dealt into its place.
+      const was = new Set(studying.filter((x) => x.waiting).map((x) => x.id));
+      const inNow = next.filter((x) => !x.waiting && was.has(x.id)).map((x) => x.id);
+      if (inNow.length) setLetIn((l) => [...l, ...inNow]);
+      setStudying(next);
+    }).catch(() => {});
     const t = setInterval(again, 8000);
     const back = () => document.visibilityState === "visible" && again();
     document.addEventListener("visibilitychange", back);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", back); };
-  }, [waitingNow]);
+  }, [waitingNow, studying]);
 
   // Until we know who's here, show nothing: otherwise a signed-in person sees the sign-in page flash past.
   if (me === null) return <main className="flex-1" aria-busy="true" />;
@@ -132,7 +140,7 @@ export default function Home() {
   const studentPart = showStudent ? (
     <section key="s" className="mt-8">
       <h2 className="text-[13px] font-medium uppercase tracking-[0.08em] text-ink-3">As Student</h2>
-      <CourseGrid items={studying} editing={editing} setEditing={setEditing} onOrder={(ids) => { setStudying(inOrder(ids, studying)); reorder(ids); }} render={(c) => <StudyCard c={c} />}>
+      <CourseGrid items={studying} editing={editing} setEditing={setEditing} onOrder={(ids) => { setStudying(inOrder(ids, studying)); reorder(ids); }} render={(c) => <StudyCard c={c} dealt={letIn.includes(c.id)} />}>
         <JoinTile code={codeParam} onJoined={(r) => { if (r.waiting) load(); else router.push(`/learn/${r.courseId}/${r.studentId}`); }} />
       </CourseGrid>
     </section>
@@ -179,7 +187,7 @@ export default function Home() {
 }
 
 /** A course they're a student in, as a card: opens their board (or says they're waiting to be let in). */
-function StudyCard({ c }: { c: Studying }) {
+function StudyCard({ c, dealt }: { c: Studying; /** Just let in: dealt into its place. */ dealt?: boolean }) {
   const body = (
     <>
       <span className="pointer-events-none absolute inset-[5px] rounded-[10px] border border-line/70" />
@@ -197,7 +205,7 @@ function StudyCard({ c }: { c: Studying }) {
   const cls = "group relative flex flex-col overflow-hidden rounded-[14px] border border-line bg-white";
   return c.waiting
     ? <div style={{ width: SIZE.w, height: SIZE.h }} className={`${cls} opacity-80`} title="Your teacher needs to let you in">{body}</div>
-    : <Link draggable={false} href={`/learn/${c.id}/${c.studentId}`} style={{ width: SIZE.w, height: SIZE.h }} className={`${cls} transition-transform duration-300 ease-[var(--ease-spring)] hover:-translate-y-1 hover:shadow-[0_16px_30px_-18px_rgba(20,20,18,0.45)]`}>{body}</Link>;
+    : <Link draggable={false} href={`/learn/${c.id}/${c.studentId}`} style={{ width: SIZE.w, height: SIZE.h }} className={`${cls} ${dealt ? "deal-in" : ""} transition-transform duration-300 ease-[var(--ease-spring)] hover:-translate-y-1 hover:shadow-[0_16px_30px_-18px_rgba(20,20,18,0.45)]`}>{body}</Link>;
 }
 
 /** Join a class with its code (and passcode, if it has one), as the signed-in account. */

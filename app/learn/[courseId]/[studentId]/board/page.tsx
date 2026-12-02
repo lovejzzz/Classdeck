@@ -18,6 +18,7 @@ import { ago } from "@/lib/time";
 import { suitOfCard } from "@/lib/ui";
 import { faceMeta, kindOf, sharedDoc, writesOwn } from "@/lib/kinds";
 import { RichText } from "@/components/RichText";
+import { CertMini } from "@/components/student/CertMini";
 import { recommend } from "@/lib/coach";
 import type { Module, Progress } from "@/lib/types";
 
@@ -121,7 +122,7 @@ export default function BoardPage() {
           const pct = c.total ? Math.round((c.done * 100) / c.total) : 0;
           return c.earned ? (
             <Link href={`/learn/${courseId}/${studentId}/certificate${testing ? "?preview=1" : ""}`} className="rise card card-hover press mt-6 flex items-center gap-3 px-4 py-3.5" style={{ "--i": 1 } as React.CSSProperties}>
-              <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-ok/10 text-ok"><Icon name="graduation" size={19} /></span>
+              <CertMini seenKey={`qh-cert:${courseId}:${studentId}${testing ? ":preview" : ""}`} />
               <span className="min-w-0 flex-1"><span className="block text-[14.5px] font-semibold">You’ve earned your certificate</span><span className="block text-[12.5px] text-ink-3">Open it to print or save as a PDF.</span></span>
               <span className="btn btn-dark h-9 flex-none">View certificate</span>
             </Link>

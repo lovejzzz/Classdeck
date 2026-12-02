@@ -108,6 +108,8 @@ export default function LearnPage() {
     if (window.location.hash !== want) history.replaceState(history.state, "", window.location.pathname + window.location.search + want);
   }, [home]);
   const [burst, setBurst] = useState<{ x: number; y: number; colors: string[]; key: number } | null>(null);
+  /** The lesson whose last card just landed: its count turns over into a tick (its cards hop as it does). */
+  const [rowDone, setRowDone] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
 
   const course = state && {
@@ -471,7 +473,14 @@ export default function LearnPage() {
           {/* Where the class is, unless its day hasn’t come yet (a course that starts next week): then it says when. */}
           {isToday && !ahead && <span className="chip h-5 bg-ok/10 text-[11px] text-ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</span>}
           {l.date && (!isToday || ahead) && <span className="text-[12px] text-ink-3">{shortDate(l.date)}</span>}
-          <span className="mono">{doneCount(l)}/{countable(l).length}</span>
+          {(() => {
+            const n = doneCount(l), t = countable(l).length;
+            // Finished: a green count with a tick (it turns over as the last card lands; not before, while it flies back).
+            const landing = !!lift?.completed && !lift.wasDone && lift.lessonId === l.id;
+            return t > 0 && n === t && !landing
+              ? <span className="chip h-5 gap-1 bg-ok/10 text-[11px] text-ok"><AllSetCheck key={rowDone === l.id ? "now" : "before"} size={12} delay={0.55} still={rowDone !== l.id} />{n}/{t}</span>
+              : <span className="mono">{landing ? Math.max(0, n - 1) : n}/{t}</span>;
+          })()}
         </div>
         {l.goal && !isToday && <p className="mt-1 text-[12.5px] text-ink-3" style={{ maxWidth: Math.min(Math.max(rowWidth, 280), 576) }}>{l.goal}</p>}
         {l.modules.length ? (
@@ -586,9 +595,10 @@ export default function LearnPage() {
           <div className="mt-2 flex flex-col items-stretch gap-6 sm:flex-row sm:items-end">
             <div className="min-w-0 flex-1">
               {view === "hand" && inHand.length === 0 ? (
-                <div className="pop flex h-[300px] flex-col items-center justify-center gap-2 text-center">
-                  <span className="text-[17px] font-medium">You’ve played every card in this lesson.</span>
-                  <span className="text-[13px] text-ink-3">Nice work. Your finished cards are in the pile.</span>
+                <div className="flex h-[300px] flex-col items-center justify-center gap-2 text-center">
+                  <AllSetCheck size={40} />
+                  <span className="allset-words mt-2 text-[17px] font-medium">You’ve played every card in this lesson.</span>
+                  <span className="allset-words text-[13px] text-ink-3">Nice work. Your finished cards are in the pile.</span>
                 </div>
               ) : (
                 <CardTable
@@ -881,6 +891,15 @@ export default function LearnPage() {
             const target = handMode ? pileRef.current : els.current.get(lift.id);
             const r = target?.getBoundingClientRect();
             if (r) setBurst({ x: r.left + r.width / 2, y: r.top + r.height / 2, colors: [suitOfCard(openModule).tint, "#247b46", "#f2c94c", "#1b1b1a"], key: Date.now() });
+            // The last card of its lesson: the lesson's cards hop one after another, like a hand being squared up.
+            const l = lessons.find((x) => x.id === lift.lessonId);
+            const ids = l && !handMode ? countable(l).map((m) => m.id) : [];
+            if (ids.length && ids.every((id) => id === lift.id || statusOf(id) === "done")) {
+              setRowDone(l!.id);
+              if (!matchMedia("(prefers-reduced-motion: reduce)").matches) ids.forEach((id, i) => els.current.get(id)?.animate(
+                [{ transform: "translateY(0)" }, { transform: `translateY(-12px) rotate(${(i % 2 ? 2 : -2)}deg)`, offset: 0.4 }, { transform: "translateY(0)" }],
+                { duration: 480, delay: 300 + i * 90, easing: "ease-in-out", composite: "add" }));
+            }
           }}
           onGone={() => {
             if (lift.completed && handMode) setBump((b) => b + 1);

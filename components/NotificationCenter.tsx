@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ago } from "@/lib/time";
 import { AutoHeight } from "./AutoHeight";
 import { Avatar, Icon } from "./Icon";
+import { AllDone } from "./EmptyDone";
 import { Stack } from "./Stack";
 
 export interface Note {
@@ -243,7 +244,7 @@ export function NotificationCenter({
         <AutoHeight>
           <div className="max-h-[60vh] overflow-y-auto overflow-x-hidden px-1 pb-1">
             {notes.length === 0 ? (
-              <p className="fade py-10 text-center text-[13px] text-ink-3">{emptyText}</p>
+              <AllDone className="py-9" size={28} title={emptyText} />
             ) : (
               <div
                 key={mode}

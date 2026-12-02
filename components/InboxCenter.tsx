@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { ago } from "@/lib/time";
 import { Avatar, Icon } from "./Icon";
 import { ConversationBody, PeoplePicker, emptyTrash, refOf, type ConversationRef, type InboxData, type Thread } from "./MessageThread";
+import { AllDone, Empty } from "./EmptyDone";
 import type { Note, Section } from "./NotificationCenter";
 
 /** The sections someone chose not to be told about, kept in this browser. */
@@ -177,7 +178,9 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
                   ) : (
                     <>
                       <div className="min-h-0 flex-1 overflow-y-auto py-1">
-                        {rows.length === 0 && <p className="mt-14 px-6 text-center text-[13px] text-ink-3">{view.kind === "trash" ? "The trash is empty. Deleted conversations wait here for 30 days." : view.kind === "messages" ? "No messages yet. Press New message to write to someone." : emptyText}</p>}
+                        {rows.length === 0 && (view.kind === "trash" || view.kind === "messages"
+                          ? <Empty className="mt-14 px-6" title={view.kind === "trash" ? "The trash is empty." : "No messages yet."} sub={view.kind === "trash" ? "Deleted conversations wait here for 30 days." : "Press New message to write to someone."} />
+                          : <AllDone className="mt-14 px-6" size={30} title={emptyText} />)}
                         {rows.map((r) => r.thread ? (
                           <button key={`t:${r.thread.key}`} onClick={() => setTalking(refOf(r.thread!, view.kind === "trash"))} className="press flex w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-[#fafaf9]">
                             <Avatar name={r.thread.name} size={30} />
