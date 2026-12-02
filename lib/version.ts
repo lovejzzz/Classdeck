@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.16",
+    date: "2026-12-02",
+    changes: ["A student’s page has their Overall grade: worked out from their graded cards, or one you set over it (such as A- or 92%). Use the worked-out one again any time.", "Students see their grade on their board: yours if you set one, otherwise the one from their graded cards.", "Fixed: a choice answered with no option picked counted as a wrong answer; now it’s asked for again."],
+  },
+  {
     version: "0.4.15",
     date: "2026-12-02",
     changes: ["Grading: a card’s Feedback tab is now Grade. Choose No grade (the default), Points (out of how many), or Percentage. Below it, the work handed in, as before.", "On a graded card, a Grade box sits above your feedback: type the points or the percentage, and it’s sent with it. Students see their grade with your feedback; a card that marks itself gives its share of right answers.", "Each student’s page shows their grades card by card and their grade overall; the grades CSV has it too.", "Who gives feedback: Teachers can be No one, for work only the AI or classmates answer, or no one at all. Nothing waits for you then, and handing it in finishes the card."],

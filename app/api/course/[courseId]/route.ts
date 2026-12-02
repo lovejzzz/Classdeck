@@ -1,4 +1,5 @@
 import { readGrade } from "@/lib/gradeview";
+import { gradeRows } from "@/lib/gradebook";
 import { certificates } from "@/lib/certificate";
 import { verified } from "@/lib/verify";
 import { startAiFeedback } from "@/lib/aifeedback";
@@ -135,6 +136,11 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
     trash: undefined,
     waiting: undefined,
     students: course.students.map(({ id, name }) => ({ id, name })),
+    myGrade: (() => {
+      const set = course.students.find((x) => x.id === studentId)?.grade;
+      const pct = gradeRows({ course, progress: db().progress[course.id] ?? {}, choices: db().choices[course.id] ?? {} } as unknown as CourseState, Date.now()).find((r) => r.st.id === studentId)?.gradePct;
+      return set || pct !== undefined ? { set, pct } : undefined;
+    })(),
     certificate: course.certificate && (() => {
       const st = certificates({ course, progress: db().progress[course.id] ?? {}, choices: db().choices[course.id] ?? {} }).get(studentId);
       return { percent: course.certificate.percent, mine: st ? { earned: st.earned, done: st.done, total: st.total, at: st.given } : undefined };
@@ -1278,6 +1284,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (vote && !signup && p.answers?.[q.id] !== undefined) return fail("Your vote is already in");
       if (free && p.answers?.[q.id] !== undefined) return fail("Your answer is already in");
       if (free && !(Array.isArray(given) ? given.length : Number.isInteger(given) && (given as number) >= 0 && (given as number) < q.options.length)) return fail("Pick an answer first");
+      // One option picked: it has to be one of them (not nothing, which would count as a wrong answer).
+      if (!isOpen(q) && (!q.kind || q.kind === "choice") && !(Number.isInteger(given) && (given as number) >= 0 && (given as number) < q.options.length)) return fail("Pick an answer first");
       if (signup) {
         if (signup.locked) return fail("The groups are set. Ask your teacher to move you.");
         const choice = Number(body.choice);
@@ -1478,6 +1486,14 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (body.percent === null || body.on === false) { course.certificate = undefined; break; }
       const percent = Math.max(1, Math.min(100, Math.round(Number(body.percent) || 80)));
       course.certificate = { percent, given: course.certificate?.given };
+      break;
+    }
+    case "setGrade": {
+      // —— teacher —— A student's overall grade, over the one worked out from graded cards (empty: back to that one).
+      const gs = course.students.find((st) => st.id === body.studentId);
+      if (!gs) return fail("No such student");
+      const g = String(body.grade ?? "").trim().slice(0, 16);
+      gs.grade = g || undefined;
       break;
     }
     case "giveCertificate": {

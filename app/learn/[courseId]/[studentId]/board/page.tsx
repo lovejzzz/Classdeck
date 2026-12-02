@@ -106,6 +106,15 @@ export default function BoardPage() {
           </div>
         </header>
 
+        {/* Their overall grade: the teacher's, or worked out from their graded cards. */}
+        {course.myGrade && (course.myGrade.set || course.myGrade.pct !== undefined) && (
+          <div className="rise card mt-6 flex items-center gap-3 px-4 py-3.5" style={{ "--i": 1 } as React.CSSProperties} aria-label="Your grade">
+            <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-lane text-ink-2"><Icon name="check" size={18} /></span>
+            <span className="min-w-0 flex-1"><span className="block text-[14.5px] font-semibold">Your grade</span><span className="block text-[12.5px] text-ink-3">{course.myGrade.set ? "From your teacher" : "From your graded cards so far"}</span></span>
+            <span className="font-mono text-[22px] font-semibold">{course.myGrade.set || `${Math.round(course.myGrade.pct! * 100)}%`}</span>
+          </div>
+        )}
+
         {/* The certificate of completion: earned (a link to it), or how close they are. */}
         {course.certificate?.mine && (() => {
           const c = course.certificate.mine;

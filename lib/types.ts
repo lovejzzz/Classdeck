@@ -433,6 +433,8 @@ export interface Student {
   invites?: { hash: string; exp: number }[];
   /** When they added themselves with the class code. */
   joinedAt?: number;
+  /** The overall grade the teacher set (such as "A-" or "92%"), over the one worked out from graded cards. */
+  grade?: string;
   /** When Questhand last emailed them an invitation. */
   invitedAt?: number;
   /** The Questhand account that is this student: linked by their invitation link, or by joining with the class code. */
@@ -530,6 +532,8 @@ export interface Course {
    * teacher gives it (`given`: student → when). Students receive only `mine`, their own standing.
    */
   certificate?: { percent: number; given?: Record<string, number>; mine?: { earned: boolean; done: number; total: number; at?: number } };
+  /** Sent to a student only: their overall grade, the teacher's (`set`) or worked out from graded cards (`pct`, 0 to 1). */
+  myGrade?: { set?: string; pct?: number };
   /** A visitor's copy of the public sample course: when it expires (ms). Nobody owns it; it is never listed or claimed. */
   sample?: number;
 }

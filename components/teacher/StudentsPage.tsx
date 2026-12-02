@@ -257,7 +257,7 @@ function StudentCourse({ state, row: r, courseId, onOpen, onMessage, now, readOn
         <div className="min-w-0 flex-1 basis-[calc(100%-3.5rem)] sm:basis-0">
           <h2 className="flex items-center gap-2 text-[17px] font-semibold">{r.st.name}{r.st.demo && <span className="chip h-5 bg-[#fff2c7] text-[10.5px] font-medium text-[#7a5a00]">Demo</span>}</h2>
           <p className="text-[12.5px] text-ink-3">
-            {r.gradePct !== undefined && <span className="font-medium text-ink">Grade {Math.round(r.gradePct * 100)}% · </span>}{r.done} of {r.total} cards done{r.quizPct !== undefined ? ` · quizzes ${Math.round(r.quizPct * 100)}%` : ""}{r.late ? ` · ${r.late} overdue` : ""}
+            {(r.st.grade || r.gradePct !== undefined) && <span className="font-medium text-ink">Grade {r.st.grade || `${Math.round(r.gradePct! * 100)}%`} · </span>}{r.done} of {r.total} cards done{r.quizPct !== undefined ? ` · quizzes ${Math.round(r.quizPct * 100)}%` : ""}{r.late ? ` · ${r.late} overdue` : ""}
             {groups.length ? ` · in ${groups.join(", ")}` : ""}
           </p>
         </div>
@@ -284,6 +284,7 @@ function StudentCourse({ state, row: r, courseId, onOpen, onMessage, now, readOn
 
       <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="min-w-0 space-y-6">
+          <OverallGrade courseId={courseId} sid={sid} name={r.st.name} set={r.st.grade} pct={r.gradePct} readOnly={readOnly} onChanged={onChanged} />
           {r.grades.length > 0 && (
             <section aria-label="Grades">
               <h3 className={sec}>Grades · {Math.round((r.gradePct ?? 0) * 100)}% overall</h3>
@@ -413,5 +414,41 @@ function StudentCourse({ state, row: r, courseId, onOpen, onMessage, now, readOn
         </div>
       </div>
     </div>
+  );
+}
+
+/** The student's overall grade: worked out from their graded cards, or the one you set over it (such as "A-"). */
+function OverallGrade({ courseId, sid, name, set, pct, readOnly, onChanged }: { courseId: string; sid: string; name: string; set?: string; pct?: number; readOnly?: boolean; onChanged?: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [v, setV] = useState(set ?? "");
+  const [busy, setBusy] = useState(false);
+  const worked = pct === undefined ? undefined : `${Math.round(pct * 100)}%`;
+  async function save(next: string) {
+    setBusy(true);
+    const r = await op<{ ok: boolean; error?: string }>(courseId, { op: "setGrade", studentId: sid, grade: next });
+    setBusy(false);
+    if (r.ok === false) return toast(r.error ?? "Couldn’t save the grade", { icon: "x", tone: "bad" });
+    setEditing(false);
+    onChanged?.();
+    toast(next ? `${name}’s grade is ${next}` : `${name}’s grade is worked out from their cards again`, { icon: "check" });
+  }
+  return (
+    <section aria-label="Overall grade" className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-4 py-3">
+      <span className="text-[11.5px] font-medium uppercase tracking-[0.07em] text-ink-3">Overall grade</span>
+      {editing ? (
+        <form className="flex flex-1 flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void save(v.trim()); }}>
+          <input autoFocus value={v} onChange={(e) => setV(e.target.value)} maxLength={16} placeholder={worked ?? "A-, 92%…"} aria-label={`${name}’s overall grade`} className="field h-8 w-28 py-0 text-center font-mono" />
+          <button type="submit" disabled={busy} className="btn btn-dark press h-8">Save</button>
+          {set && <button type="button" disabled={busy} onClick={() => void save("")} className="btn btn-quiet press h-8 text-[12.5px]">Use the worked-out one{worked ? ` (${worked})` : ""}</button>}
+          <button type="button" onClick={() => { setV(set ?? ""); setEditing(false); }} className="btn btn-quiet press h-8 text-[12.5px]">Cancel</button>
+        </form>
+      ) : (
+        <>
+          <span className="font-mono text-[20px] font-semibold">{set || worked || "–"}</span>
+          <span className="flex-1 text-[12px] text-ink-3">{set ? `Set by you${worked ? ` · worked out: ${worked}` : ""}` : worked ? "Worked out from their graded cards" : "No graded cards yet"}</span>
+          {!readOnly && <button onClick={() => { setV(set ?? ""); setEditing(true); }} className="btn btn-ghost press h-8 text-[12.5px]">{set ? "Change" : "Set a grade"}</button>}
+        </>
+      )}
+    </section>
   );
 }
