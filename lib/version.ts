@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.09",
+    date: "2026-12-02",
+    changes: ["The little window of you while the screen records has nothing on it now: no title bar, just you, square and as in a mirror. Drag its edges to resize it; hover it for the browser’s close button, which hides it (Show me in the bar brings it back)."],
+  },
+  {
     version: "0.4.08",
     date: "2026-12-02",
     changes: ["Screen goes straight to your browser’s own dialog, where you choose a tab, a window or the whole screen: one chooser instead of ours and then the browser’s. The Record window says the browser is asking, then what you’re sharing."],

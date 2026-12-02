@@ -218,3 +218,35 @@ export async function composeTakes(screen: Blob, cam: Blob, b: Bubble, start: nu
   }
   return new Blob([target.buffer!], { type: (mp4 ? "video/mp4" : "video/webm") });
 }
+
+/**
+ * The camera as you see yourself in a mirror, cut to a square: for the little window that floats over
+ * everything while the screen records. Frame by frame (Chrome), so it keeps moving while this tab is
+ * hidden. Null where the browser can't, and the camera is shown as it is.
+ */
+export function selfView(cam: MediaStreamTrack): { track: MediaStreamTrack; stop: () => void } | null {
+  const w = window as W;
+  if (!w.MediaStreamTrackProcessor || !w.MediaStreamTrackGenerator || typeof OffscreenCanvas === "undefined") return null;
+  const src = cam.clone();
+  const gen = new w.MediaStreamTrackGenerator({ kind: "video" });
+  const out = gen.writable.getWriter();
+  const read = new w.MediaStreamTrackProcessor({ track: src }).readable.getReader();
+  const S = 480, canvas = new OffscreenCanvas(S, S), ctx = canvas.getContext("2d")!;
+  let done = false;
+  (async () => {
+    while (!done) {
+      const { value: f, done: end } = await read.read().catch(() => ({ value: undefined, done: true }));
+      if (end || !f) break;
+      const side = Math.min(f.displayWidth, f.displayHeight);
+      ctx.save();
+      ctx.translate(S, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(f, (f.displayWidth - side) / 2, (f.displayHeight - side) / 2, side, side, 0, 0, S, S);
+      ctx.restore();
+      const frame = new VideoFrame(canvas, { timestamp: f.timestamp });
+      f.close();
+      await out.write(frame).catch(() => frame.close());
+    }
+  })();
+  return { track: gen as MediaStreamTrack, stop() { done = true; read.cancel().catch(() => {}); src.stop(); gen.stop(); } };
+}

@@ -7,7 +7,7 @@ import { BigButton, RecordWindow } from "./RecordWindow";
 import { TakeStrip } from "./TakeStrip";
 import { lengthOf, trimTake } from "@/lib/trim";
 import { toast } from "@/lib/toast";
-import { canComposeLater, compose, composeTakes, type Bubble } from "@/lib/compose";
+import { canComposeLater, compose, composeTakes, selfView as mirrored, type Bubble } from "@/lib/compose";
 import { Selfie } from "./Selfie";
 
 /** The browser's built-in speech recognition (Chrome, Edge, Safari). Not in TypeScript's DOM types. */
@@ -104,8 +104,11 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   const [camUrl, setCamUrl] = useState<string | null>(null);
   const camRec = useRef<MediaRecorder | null>(null);
   const camTake = useRef<HTMLVideoElement | null>(null);
-  // While the screen records: you, in a small window that floats over everything (Chrome and Edge).
-  const pip = useRef<Window | null>(null);
+  // While the screen records: you, in a small window that floats over everything, with nothing on it
+  // (the browser's video picture-in-picture: no title bar; its edges resize it, and hovering shows the
+  // browser's own close button, which hides it).
+  const pipVid = useRef<HTMLVideoElement | null>(null);
+  const mirror = useRef<{ track: MediaStreamTrack; stop: () => void } | null>(null);
   const [selfView, setSelfView] = useState(false);
   // This take is two (screen, and camera on its own).
   const [separate, setSeparate] = useState(false);
@@ -170,8 +173,16 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   }, [phase]);
 
   const stopAll = (s: React.RefObject<MediaStream | null>) => { s.current?.getTracks().forEach((t) => t.stop()); s.current = null; };
+  /** Closes the little window of you, if it's open. */
+  function hideMe() {
+    if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+    mirror.current?.stop();
+    mirror.current = null;
+    pipVid.current?.remove();
+    pipVid.current = null;
+  }
   function release() {
-    pip.current?.close();
+    hideMe();
     if (camRec.current?.state === "recording") camRec.current.stop();
     listening.current = false;
     recog.current?.stop();
@@ -320,31 +331,29 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
 
   /** You, in a little window over everything, while the screen records. Opened straight from a click, as browsers require. */
   function showMe() {
-    const dp = (window as unknown as { documentPictureInPicture?: { requestWindow: (o: object) => Promise<Window> } }).documentPictureInPicture;
-    const cam = camS.current;
-    if (!dp || !cam) return;
-    dp.requestWindow({ width: 240, height: 240 }).then((w) => {
-      pip.current = w;
-      setSelfView(true);
-      const d = w.document;
-      d.title = "You";
-      d.body.style.cssText = "margin:0;background:#1b1b1a;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,sans-serif";
-      const v = d.createElement("video");
-      v.autoplay = true; v.muted = true; v.playsInline = true; v.srcObject = cam;
-      v.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)";
-      const hide = d.createElement("button");
-      hide.title = "Hide";
-      hide.setAttribute("aria-label", "Hide");
-      hide.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 5.1A10 10 0 0 1 12 5c7 0 10 7 10 7a13 13 0 0 1-1.7 2.7M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20"/></svg>';
-      hide.style.cssText = "position:fixed;top:8px;right:8px;width:32px;height:32px;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .2s";
-      hide.onclick = () => w.close();
-      d.body.onmouseenter = () => (hide.style.opacity = "1");
-      d.body.onmouseleave = () => (hide.style.opacity = "0");
-      d.body.append(v, hide);
-      w.addEventListener("pagehide", () => { pip.current = null; setSelfView(false); });
-    }).catch(() => setSelfView(false));
+    const cam = camS.current?.getVideoTracks()[0];
+    if (!cam || !document.pictureInPictureEnabled) return;
+    let v = pipVid.current;
+    if (!v) {
+      v = document.createElement("video");
+      v.muted = true;
+      v.playsInline = true;
+      v.setAttribute("aria-hidden", "true");
+      v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none";
+      document.body.append(v);
+      pipVid.current = v;
+      mirror.current = mirrored(cam);
+      v.srcObject = new MediaStream([mirror.current?.track ?? cam]);
+      v.addEventListener("enterpictureinpicture", () => setSelfView(true));
+      v.addEventListener("leavepictureinpicture", () => setSelfView(false));
+    }
+    const el = v;
+    const open = () => el.requestPictureInPicture().catch(() => setSelfView(false));
+    el.play().catch(() => {});
+    if (el.readyState >= 1) open();
+    else el.addEventListener("loadedmetadata", open, { once: true });
   }
-  const canShowMe = typeof window !== "undefined" && "documentPictureInPicture" in window;
+  const canShowMe = typeof document !== "undefined" && !!document.pictureInPictureEnabled;
 
   function start() {
     const s = streamToRecord();
@@ -406,7 +415,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
     }
     r.onstop = () => {
       if (camRec.current?.state === "recording") camRec.current.stop();
-      pip.current?.close();
+      hideMe();
       listening.current = false;
       recog.current?.stop();
       setHearing("");
