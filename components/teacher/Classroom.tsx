@@ -1,6 +1,7 @@
 "use client";
 
 import { AnswersList } from "./AnswersList";
+import { ClassPicture } from "./ClassPicture";
 import { marked } from "@/lib/numbers";
 import Link from "next/link";
 import { Stamp } from "../Stamp";
@@ -231,6 +232,11 @@ export function Classroom({
     const rank = { needs: 0, revising: 1, done: 2, started: 3, none: 4 };
     return all.map((st, i) => ({ st, i, r: rank[workState(progress[st.id]?.[m.id], m).key] })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.st);
   };
+  // The Students tab opens on Feedback: the lesson's cards on the left, the work in the middle, your feedback on the
+  // right. Progress is the overview (numbers, who needs attention, the table); picking anything there opens it in Feedback.
+  const [mode, setMode] = useState<"feedback" | "progress">("feedback");
+  const inline = !drawerOnly && mode === "feedback";
+  const open = (s: { sid: string; mid: string }) => { setMode("feedback"); setSel(s); };
   // The order is kept as it was when the card was opened, so no one moves under the pointer as feedback is given.
   const [order, setOrder] = useState<{ mid: string; ids: string[] } | null>(null);
   if (selModule && order?.mid !== selModule.id) setOrder({ mid: selModule.id, ids: peopleOn(selModule).map((st) => st.id) });
@@ -265,6 +271,21 @@ export function Classroom({
   // The lesson's cards with work to look at, for going from one to another in the window.
   const workCards = lesson.modules.filter((m) => reviewable(m) && peopleOn(m).some((st) => handedIn(m, st.id)));
   const waitingOn = (m: Module) => peopleOn(m).filter((st) => waitsOn(m, progress[st.id]?.[m.id])).length;
+  /** A card picked in the list: the same student if they have it, else whoever is waiting on it, else the first. */
+  function pickCard(mid: string) {
+    const m = lesson.modules.find((x) => x.id === mid);
+    if (!m) return;
+    const list = peopleOn(m);
+    const to = (list.find((st) => waitsOn(m, progress[st.id]?.[mid])) ?? (sel && list.find((st) => st.id === sel.sid)) ?? list[0])?.id;
+    if (to) setSel({ sid: to, mid });
+  }
+  // Feedback always shows a card: the one with the most waiting, else one with work in, else the first.
+  const firstCard = [...cards].filter((m) => reviewable(m) && waitingOn(m) > 0).sort((a, b) => waitingOn(b) - waitingOn(a))[0]
+    ?? cards.find((m) => reviewable(m) && peopleOn(m).some((st) => handedIn(m, st.id))) ?? cards.find((m) => peopleOn(m).length);
+  useEffect(() => {
+    if (!inline || (sel && lesson.modules.some((m) => m.id === sel.mid) && visible[sel.sid]?.has(sel.mid))) return;
+    if (firstCard) pickCard(firstCard.id);
+  });
   // The student picked is kept in view in the switcher.
   const strip = useRef<HTMLDivElement>(null);
   const windowRef = useRef<HTMLDivElement>(null);
@@ -273,7 +294,7 @@ export function Classroom({
     if (row && on) row.scrollLeft = on.offsetLeft - row.clientWidth / 2 + on.clientWidth / 2;
   }, [sel?.sid, sel?.mid]);
   // Opened: the window has the keyboard; closed, it goes back where it was. The page behind doesn't scroll.
-  const isOpen = !!(sel && selModule && selStudent);
+  const isOpen = !!(sel && selModule && selStudent) && drawerOnly;
   useEffect(() => {
     if (!isOpen) return;
     const before = document.activeElement as HTMLElement | null;
@@ -288,7 +309,7 @@ export function Classroom({
       const t = e.target as HTMLElement;
       // Something open over the window (a menu, a question, a picture) has its own keys.
       if (e.defaultPrevented) return;
-      if (e.key === "Escape") { if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) t.blur(); else setSel(null); return; }
+      if (e.key === "Escape") { if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) t.blur(); else if (drawerOnly) setSel(null); return; }
       if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|AUDIO|VIDEO)$/.test(t.tagName) || t.closest("[role=menu], [role=slider], [data-media]")) return;
       const d = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
       if (d && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); stepStudent(d); }
@@ -300,14 +321,11 @@ export function Classroom({
   // A student's work on one card, in a window over the page: everyone who has the card along the top, the work on the
   // left, and the feedback beside it (below it on a phone).
   const hasReview = !!(selModule && !readOnly && reviewable(selModule));
-  const drawer = sel && selModule && selStudent ? (
-          createPortal(
-          <div className="fade fixed inset-0 z-40 flex items-center justify-center bg-ink/30 sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) setSel(null); }}>
-          <div ref={windowRef} tabIndex={-1} style={{ outline: "none" }} role="dialog" aria-modal="true" id="class-detail" aria-label="Student work"
-            className={`pop flex h-full w-full flex-col overflow-hidden bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] outline-none sm:h-[min(90vh,900px)] sm:rounded-2xl ${hasReview ? "sm:max-w-[68rem]" : "sm:max-w-[48rem]"}`}>
+  const workView = sel && selModule && selStudent ? (
+          <>
             <div className="flex h-14 flex-none items-center gap-2 pl-4 pr-2.5 sm:pl-5">
               <span className="flex-none" style={{ color: suitOfCard(selModule).tint }}><Icon name={faceMeta(selModule).icon} size={15} /></span>
-              {workCards.length > 1 && workCards.some((m) => m.id === selModule.id) ? (
+              {!inline && workCards.length > 1 && workCards.some((m) => m.id === selModule.id) ? (
                 // The lesson's other cards with work handed in are one choice away.
                 <span className="relative flex min-w-0 flex-1 items-center">
                   <select value={selModule.id} onChange={(e) => openCard(e.target.value)} aria-label="Card" className="min-w-0 max-w-full cursor-pointer appearance-none truncate rounded-lg bg-transparent py-1 pl-1 pr-7 text-[15px] font-semibold hover:bg-lane">
@@ -319,7 +337,7 @@ export function Classroom({
               {reviewable(selModule) && (waitingOn(selModule) > 0
                 ? <button onClick={() => nextWaiting(sel.sid)} title="Go to the next one" className="press relative flex h-8 flex-none items-center gap-1.5 whitespace-nowrap rounded-full bg-[#e5484d]/10 px-3 text-[12.5px] font-medium text-[#b3262c] hover:bg-[#e5484d]/15"><span className="h-2 w-2 rounded-full bg-[#e5484d]" />{waitingOn(selModule)}<span className="max-sm:sr-only"> need{waitingOn(selModule) === 1 ? "s" : ""} feedback</span></button>
                 : people.some((st) => handedIn(selModule, st.id)) ? <span className="relative flex flex-none items-center gap-1 whitespace-nowrap text-[12.5px] text-ok"><Icon name="check" size={12} /><span className="max-sm:sr-only"> All caught up</span></span> : null)}
-              <button onClick={() => setSel(null)} aria-label="Close" className="btn btn-quiet press h-8 w-8 flex-none justify-center px-0"><Icon name="x" size={15} /></button>
+              {!inline && <button onClick={() => setSel(null)} aria-label="Close" className="btn btn-quiet press h-8 w-8 flex-none justify-center px-0"><Icon name="x" size={15} /></button>}
             </div>
             <div className="flex flex-none items-center gap-1 border-b border-line px-2 pb-2.5 sm:px-3">
               <button onClick={() => stepStudent(-1)} disabled={people.length < 2} aria-label="Previous student (←)" title="Previous student (←)" className="btn btn-quiet press h-8 w-7 flex-none justify-center px-0 disabled:opacity-30"><Icon name="chevron" size={13} className="rotate-90" /></button>
@@ -351,6 +369,13 @@ export function Classroom({
             </div>
             <div key={`${sel.sid}-${sel.mid}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${hasReview ? "lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:overflow-hidden lg:grid-rows-[minmax(0,1fr)]" : ""}`}>
             <div className="p-5 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain" data-work>
+            {inline && !reviewable(selModule) && (
+              // A card with nothing to give feedback on: the class on it, as faces; under it, the one picked.
+              <section aria-label="The class on this card" className="mb-5 border-b border-line pb-5">
+                <h4 className="mb-2 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-3">The class on this card</h4>
+                <ClassPicture m={selModule} who={peopleOn(selModule)} progress={progress} sel={sel.sid} onPick={(sid) => setSel({ sid, mid: selModule.id })} />
+              </section>
+            )}
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <Avatar name={selStudent.name} size={26} />
               <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium">{sharedGroup(selModule, sel.sid)?.name ?? selStudent.name}</span>
@@ -454,25 +479,77 @@ export function Classroom({
               </div>
             )}
             </div>
+          </>
+  ) : null;
+  // As a window over the page only from a student's own page; the whole class has it in the page (Feedback).
+  const drawer = workView && drawerOnly ? createPortal(
+          <div className="fade fixed inset-0 z-40 flex items-center justify-center bg-ink/30 sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) setSel(null); }}>
+          <div ref={windowRef} tabIndex={-1} style={{ outline: "none" }} role="dialog" aria-modal="true" id="class-detail" aria-label="Student work"
+            className={`pop flex h-full w-full flex-col overflow-hidden bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] outline-none sm:h-[min(90vh,900px)] sm:rounded-2xl ${hasReview ? "sm:max-w-[68rem]" : "sm:max-w-[48rem]"}`}>
+            {workView}
           </div>
           </div>,
           document.body,
-          )
   ) : null;
   // Only the panel: the Students tab shows a student of its own and opens their work here.
   if (drawerOnly) return <>{drawer}</>;
 
+  const toggle = (
+    <div className="flex items-center gap-3">
+      <div role="tablist" aria-label="View" className="flex rounded-[10px] bg-lane p-[3px]">
+        {(["feedback", "progress"] as const).map((k) => (
+          <button key={k} role="tab" aria-selected={mode === k} onClick={() => setMode(k)}
+            className={`press h-7 rounded-lg px-3 text-[12.5px] ${mode === k ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>
+            {k === "feedback" ? "Feedback" : "Progress"}
+          </button>
+        ))}
+      </div>
+      <span className="flex-1" />
+      <ExportMenu items={[
+        ["This lesson (CSV)", exportCsv],
+        ["All weeks (CSV)", exportAll],
+        ...extraExports,
+      ]} />
+    </div>
+  );
+
+  if (inline) return (
+    <div className="space-y-4">
+      {toggle}
+      {!cards.length || !firstCard ? (
+        <div className="card px-4 py-6 text-[13.5px] text-ink-2">{course.students.length ? "No one has a card in this lesson yet." : "Nothing to show until students join."}</div>
+      ) : (
+        <div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+          {/* The lesson's cards, each with how much work is waiting for you. */}
+          <nav aria-label="Cards" className="card p-1.5 lg:sticky lg:top-20">
+            {cards.map((m) => {
+              const on = sel?.mid === m.id, rv = reviewable(m), n = rv ? waitingOn(m) : 0;
+              const who = peopleOn(m), done = who.filter((st) => progress[st.id]?.[m.id]?.status === "done").length;
+              return (
+                <button key={m.id} onClick={() => pickCard(m.id)} aria-current={on || undefined} disabled={!who.length}
+                  className={`press flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] disabled:opacity-50 ${on ? "bg-[#eef0fb] shadow-[inset_0_0_0_1px_rgba(75,86,168,0.25)]" : "hover:bg-lane"}`}>
+                  <span className="flex-none" style={{ color: suitOfCard(m).tint }}><Icon name={faceMeta(m).icon} size={14} /></span>
+                  <span className={`min-w-0 flex-1 truncate ${on ? "font-medium" : ""}`}>{m.title || "Untitled card"}</span>
+                  {n > 0 ? <span className="flex-none whitespace-nowrap rounded-full bg-[#e5484d]/10 px-2 py-px text-[11px] font-medium text-[#b3262c]">{n} to read</span>
+                    : rv && who.some((st) => handedIn(m, st.id)) ? <span className="flex flex-none items-center gap-0.5 text-[11px] text-ok"><Icon name="check" size={11} />read</span>
+                    : <span className="mono flex-none text-[11px] text-ink-3">{done}/{who.length}</span>}
+                </button>
+              );
+            })}
+          </nav>
+          {/* The work and your feedback: the same view as anywhere else, sitting in the page. */}
+          <div className="card flex min-w-0 flex-col overflow-hidden lg:h-[calc(100dvh-16rem)] lg:min-h-[32rem]" id="class-detail" aria-label="Student work">
+            {workView}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        {/* What this page is, when the lesson has no goal of its own to show . */}
-        <p className="flex-1 text-[13px] text-ink-3">{lesson.goal || "Where each student is in this lesson, and who needs you. Click a card under a student to see their work."}</p>
-        <ExportMenu items={[
-          ["This lesson (CSV)", exportCsv],
-          ["All weeks (CSV)", exportAll],
-          ...extraExports,
-        ]} />
-      </div>
+      {toggle}
+      {lesson.goal && <p className="text-[13px] text-ink-3">{lesson.goal}</p>}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
@@ -510,7 +587,7 @@ export function Classroom({
                     <button key={st.id}
                       onClick={() => {
                         const mid = a.cell(st.id);
-                        if (mid) setSel({ sid: st.id, mid });
+                        if (mid) open({ sid: st.id, mid });
                       }}
                       className="press inline-flex h-7 items-center gap-1.5 rounded-full border border-line bg-white pl-1 pr-2.5 text-[12.5px] hover:border-line-strong">
                       {(() => { const g = a.key === "review" ? groupWork(st.id) : undefined; return g ? <><Icon name="users" size={13} className="ml-1 text-ink-3" />{g.name}</> : <><Avatar name={st.name} size={20} />{st.name}</>; })()}
@@ -578,7 +655,7 @@ export function Classroom({
                   return (
                     <td key={m.id} className="border-b border-line/70 px-2 py-1.5 group-last:border-b-0">
                       <button
-                        onClick={() => setSel(active ? null : { sid: s.id, mid: m.id })}
+                        onClick={() => open({ sid: s.id, mid: m.id })}
                         aria-label={`${s.name}, ${m.title}, ${STATUS_LABEL[status]}`}
                         className={`press flex h-8 w-full items-center gap-1.5 rounded-lg px-2 transition-colors duration-500 ${active ? "bg-ink text-white" : late ? "bg-bad/[0.06] hover:bg-bad/[0.1]" : status === "done" ? "bg-ok/[0.07] hover:bg-ok/[0.12]" : status === "doing" ? "bg-warn/[0.07] hover:bg-warn/[0.12]" : "hover:bg-lane"}`}
                       >

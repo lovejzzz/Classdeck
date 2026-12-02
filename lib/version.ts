@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.13",
+    date: "2026-12-02",
+    changes: ["Students opens on Feedback: the lesson’s cards on the left, each saying how many answers wait for you; the work in the middle, with everyone who has the card along the top (a red dot: waiting); your feedback on the right. Submit moves to the next one.", "A card with nothing to give feedback on (a quiz, choices, reading) shows the class on it as faces: who chose which answer (the right one ticked), who got it right, or who has done it. Click a face to see their work.", "Progress, beside Feedback, is the overview as before (numbers, who needs attention, the table); picking anything there opens it in Feedback."],
+  },
+  {
     version: "0.4.12",
     date: "2026-12-02",
     changes: ["A camera video is saved as you saw yourself while recording (mirrored), not flipped the other way.", "The little window of you while the screen records shows a blinking red REC, and a microphone that fills green as it hears you (struck through when the mic is off)."],
