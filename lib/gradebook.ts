@@ -68,7 +68,12 @@ export function gradeRows(state: CourseState, now: number) {
       const v = p?.review?.grade !== undefined ? p.review.grade : n && p?.status === "done" && typeof p.score === "number" ? (p.score / n) * (g.by === "points" ? g.out : 100) : undefined;
       return v === undefined ? [] : [{ m, week, lessonId, value: v, label: fmtGrade(g, v), share: gradeShare(g, v) }];
     });
-    const gradePct = grades.length ? grades.reduce((t, x) => t + x.share, 0) / grades.length : undefined;
+    // All in points: points earned out of points possible (a 10-point task counts five times a 2-point quiz). With
+    // any card in percentages, each card counts the same.
+    const pts = grades.every((x) => x.m.grade!.by === "points");
+    const gradePct = !grades.length ? undefined
+      : pts ? grades.reduce((t, x) => t + x.value, 0) / grades.reduce((t, x) => t + (x.m.grade as { out: number }).out, 0)
+      : grades.reduce((t, x) => t + x.share, 0) / grades.length;
     return { st, total: counted.length, done, late, quizPct, scored, reviews, waiting, toReview, teacher, self, grades, gradePct };
   });
 }
@@ -78,11 +83,11 @@ export type GradeRow = ReturnType<typeof gradeRows>[number];
 export function exportGrades(state: CourseState, rows: GradeRow[]) {
   const { course } = state;
   const skills = course.skills ?? [];
-  const head = ["Student", "Group", "Grade %", "Cards done", "Cards total", "Late", "Quiz average %", ...skills.flatMap((s) => [`${s.name} (teacher)`, `${s.name} (self)`]), "Reviews given"];
+  const head = ["Student", "Group", "Overall grade", "Grade %", "Cards done", "Cards total", "Late", "Quiz average %", ...skills.flatMap((s) => [`${s.name} (teacher)`, `${s.name} (self)`]), "Reviews given"];
   const group = (id: string) => course.groups?.find((g) => g.studentIds.includes(id))?.name ?? "";
   // The demo students are the teacher's own tests: not in the exported grades.
   const body = rows.filter((r) => !r.st.demo).map((r) => [
-    r.st.name, group(r.st.id), r.gradePct === undefined ? "" : Math.round(r.gradePct * 100), r.done, r.total, r.late, r.quizPct === undefined ? "" : Math.round(r.quizPct * 100),
+    r.st.name, group(r.st.id), r.st.grade ?? "", r.gradePct === undefined ? "" : Math.round(r.gradePct * 100), r.done, r.total, r.late, r.quizPct === undefined ? "" : Math.round(r.quizPct * 100),
     ...skills.flatMap((s) => [r.teacher[s.id] ?? "", r.self[s.id] ?? ""]), r.reviews.length,
   ]);
   download(`${course.title} - gradebook.csv`, toCsv([head, ...body]), "text/csv");

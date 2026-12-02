@@ -12,7 +12,7 @@ import { kindOf, reviewableCard } from "../kinds";
 import { pageText, sharers } from "../pages";
 import { baseOf } from "../merge";
 import { uid } from "../profile";
-import { db, type User } from "../store";
+import { db, save, type User } from "../store";
 import { getConnector } from "../connectors/registry";
 import { keepFile } from "./files";
 import type { Attachment, Course, Lesson, Module, Progress, Question } from "../types";
@@ -615,6 +615,13 @@ export const TOOLS: Tool[] = [
       const j = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; error?: string; notes?: string[] };
       if (!res.ok || !j.ok || !j.id) throw new ToolError(j.error ?? "The course couldn’t be made");
       const c = db().courses[j.id]!;
+      // A course file's copy drops due dates (an old date would make every card overdue); these are the AI's own, set
+      // just now, so they go back on, card by card (the copy keeps the file's order).
+      const made = lessonsOf(c).flatMap((x) => x.l.modules);
+      if (made.length === all.length && all.some((m) => m.due)) {
+        all.forEach((m, i) => { if (m.due) made[i].due = m.due; });
+        save(c.id);
+      }
       await toolsOn(ctx, c.id, lessonsOf(c).flatMap((x) => x.l.modules));
       return `Made “${c.title}” (id ${c.id}): ${c.weeks.length} weeks, ${lessonsOf(c).length} lessons, ${lessonsOf(c).reduce((n, x) => n + x.l.modules.length, 0)} cards. Open it: ${link(ctx, c)}${j.notes?.length ? `\nNotes: ${j.notes.join("; ")}` : ""}\nNext: add_cards to fill lessons, or set lesson dates with update_lesson.`;
     },
@@ -695,6 +702,10 @@ export const TOOLS: Tool[] = [
       const c = courseFor(ctx, a.course_id, true);
       const { l, m } = cardFor(c, a.card_id);
       const ch = (a.changes ?? {}) as CardIn & { due_time?: string };
+      // Fields given beside changes rather than in it would change nothing while it says it did.
+      const loose = Object.keys(a).filter((k) => !["course_id", "card_id", "changes"].includes(k));
+      if (loose.length) throw new ToolError(`Put ${loose.join(", ")} inside changes: { … }. Nothing was changed.`);
+      if (!Object.keys(ch).length) throw new ToolError("changes is empty: give the fields to change. Nothing was changed.");
       onlyKnown(ch as Record<string, unknown>, [...CARD_FIELDS, "due_time"].filter((k) => k !== "ref"), "changes");
       const next: Module = { ...m };
       if (ch.kind && ch.kind !== cardOut(m).kind && !(cardOut(m).kind === "page" && ["answer", "worksheet", "discussion"].includes(ch.kind))) throw new ToolError("A card’s kind can’t change. Add a new card instead.");

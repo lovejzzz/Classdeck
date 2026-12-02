@@ -275,11 +275,14 @@ export const awaitingFeedback = (p?: Handed) =>
   // Handed in, and nothing said about it since. (A note sent before they handed in doesn't count as feedback on it.)
   !!p && p.status === "done" && (!p.review || (p.handedAt !== undefined ? p.handedAt > p.review.at : p.review.verdict === "revise" && p.updatedAt > p.review.at));
 
-/** Does this work wait for the teacher? A discussion's doesn't (it's talked about there), unless a revision was asked. */
-export const waitsOn = (m: KindFields & Pick<Module, "writers" | "choice" | "peers" | "peersNow">, p?: Handed) =>
+/**
+ * Does this work wait for the teacher? A discussion's doesn't (it's talked about there), unless a revision was asked or
+ * the card is graded (a grade only the teacher gives).
+ */
+export const waitsOn = (m: KindFields & Pick<Module, "writers" | "choice" | "peers" | "peersNow" | "grade">, p?: Handed) =>
   openAnswers(m) ? p?.status === "done" && unchecked(m, p).length > 0 :
   // A card no teacher gives feedback on: nothing waits for one.
-  m.teacherFeedback !== false && reviewableCard(m) && awaitingFeedback(p) && (!openPage(m) || p!.review?.verdict === "revise");
+  m.teacherFeedback !== false && reviewableCard(m) && awaitingFeedback(p) && (!openPage(m) || !!m.grade || p!.review?.verdict === "revise");
 
 /** Where a student's work on a card stands, for the teacher: in words, and how it looks. */
 export type WorkState = { key: "needs" | "revising" | "done" | "none" | "started"; label: string };

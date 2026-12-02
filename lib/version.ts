@@ -3,6 +3,18 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.21",
+    date: "2026-12-02",
+    changes: [
+      "Today's lesson: when only some lessons in a week have days, the week's first lesson is on the week's first day. Before, it had no day, so a later lesson that hadn't come yet showed as Today and the first one as catching up.",
+      "A graded discussion waits for you on Students until you give its grade. Before, posts in a discussion never waited, so a graded one could go ungraded.",
+      "A student's grade, when every graded card is in points, is the points earned out of the points possible (8 of 10 and 0 of 2 is 67%, not the average of 80% and 0%).",
+      "Students invited by email see the course as soon as they sign in with that address, even without the invitation's link.",
+      "The grades CSV has each student's overall grade, the one you set (such as B+).",
+      "MCP: due dates set when creating a course are kept, and update_card says when fields aren't inside changes instead of reporting a change it didn't make.",
+    ],
+  },
+  {
     version: "0.4.20",
     date: "2026-12-02",
     changes: ["The open demo course is the new Questhand 101, with its class part-way through it, and the course's short screen clips are recorded again on today's screens (the Students page, feedback with a grade, Student View, inviting a class)."],

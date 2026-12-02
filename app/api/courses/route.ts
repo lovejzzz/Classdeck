@@ -14,6 +14,7 @@ import { visibleModules } from "@/lib/profile";
 import { lessonDates, weekStarts } from "@/lib/dates";
 import { readCourseFile } from "@/lib/coursefile";
 import { syncSignup } from "@/lib/shared";
+import { verified } from "@/lib/verify";
 
 /**
  * The signed-in account's courses: the ones it teaches (its own and those shared with it), and the ones it's a student
@@ -46,6 +47,21 @@ export async function GET(request: Request) {
     return Response.json({ calendars });
   }
   type Studying = { id: string; title: string; subtitle?: string; cover?: Course["cover"]; studentId: string; teacher: string | null; done?: number; total?: number; waiting?: boolean };
+  // Invited by email, and this account has that (confirmed) address: the place is theirs now, even if they came here
+  // without the invitation's link (the same as joining with the code would do).
+  let claimed = false;
+  if (t && t.email && verified(t)) for (const c of Object.values(d.courses)) {
+    if (c.id === DEMO || c.sample || c.students.some((x) => x.userId === t.id)) continue;
+    const seat = c.students.find((x) => !x.userId && x.email?.toLowerCase() === t.email!.toLowerCase());
+    if (!seat) continue;
+    const name = t.name?.trim().toLowerCase();
+    if (name && !c.students.some((x) => x !== seat && x.name.trim().toLowerCase() === name)) seat.name = t.name!;
+    seat.userId = t.id;
+    seat.joinedAt = Date.now();
+    if (c.waiting) { c.waiting = c.waiting.filter((x) => x.userId !== t.id); if (!c.waiting.length) c.waiting = undefined; }
+    claimed = true;
+  }
+  if (claimed) save();
   const studying = t ? Object.values(d.courses).flatMap((c): Studying[] => {
     if (c.id === DEMO || c.sample) return [];
     const owner = c.ownerId ? d.users[c.ownerId] : undefined;

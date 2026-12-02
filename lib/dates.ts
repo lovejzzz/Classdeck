@@ -65,6 +65,9 @@ export function lessonDates(course: Pick<Course, "weeks">): Map<string, LessonDa
       if (l.date) return { date: l.date, own: true };
       if (same < li && w.lessons[same].date) return { date: w.lessons[same].date!, own: false };
       const far = from.length ? from[Math.min(i, from.length - 1)] : undefined;
+      // A week's first lesson with no day of its own (and no week before to follow) is on the week's first day, even
+      // when later lessons in the week have days.
+      if (far === undefined && i === 0) return { date: start, own: false };
       return far === undefined ? undefined : { date: addDays(start, far), own: false };
     });
     w.lessons.forEach((l, i) => all[i] && out.set(l.id, all[i]!));
