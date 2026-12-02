@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.26",
+    date: "2026-12-02",
+    changes: ["Recording a tab or a window: after you choose it, the browser takes you there again, with the floating controls on top (since 0.4.25 it could stay on Questhand)."],
+  },
+  {
     version: "0.4.25",
     date: "2026-12-02",
     changes: [

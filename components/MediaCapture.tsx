@@ -375,7 +375,9 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
       // The whole screen would record the floating controls too: they stay on this page. Without them (a browser with
       // no floating window), you stay here, where Record is, instead of being taken to what you shared.
       if (chosen === "monitor") closeBar();
-      else if (!win) try { ctl?.setFocusBehavior("no-focus-change"); } catch { /* too late, or not a tab or window */ }
+      // With the floating controls: over to what you shared (said outright, as the browser doesn't always go by itself,
+      // such as when it had to be asked a second time).
+      else try { ctl?.setFocusBehavior(win ? "focus-captured-surface" : "no-focus-change"); } catch { /* too late, or not a tab or window */ }
       const a = st?.width && st?.height ? st.width / st.height : 16 / 9;
       setAspect(a);
       if (!moved.current) setBubble((b) => corner(a, b.r));
