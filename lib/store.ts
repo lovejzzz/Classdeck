@@ -50,8 +50,9 @@ export interface User {
   inboxHidden?: Record<string, { trash?: number; binnedAt?: number; gone?: number }>;
   /** Their courses in the order they put them (ids); ones not here come first, newest first. */
   courseOrder?: string[];
-  /** The site owner's two CaPS flows were put into their templates (once; after that they're ordinary templates). */
-  capsSeeded?: boolean;
+  /** The site owner's two CaPS flows were put into their templates: true (version 1) or the version number. A newer
+   *  version replaces the two in place (same name), if they're still there; after that they're ordinary templates. */
+  capsSeeded?: boolean | number;
   /** Their AI for feedback (Settings → AI): which service, which model, and the key, encrypted (lib/aifeedback). */
   /** The personal link for using Questhand from the teacher's own AI (MCP): its hash (to find it) and, sealed, the
    * link itself (so Settings can show it again). */

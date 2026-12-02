@@ -1,4 +1,5 @@
-// CaPS V4 program flows #1 and #2, as course files a new course can start from (POST /api/courses with start
+// CaPS V4 program flows #1 and #2 (version 2: cards that are only read never wait for the facilitator; recordings use
+// the one Record window, with trimming and screen + camera), as course files a new course can start from (POST /api/courses with start
 // "caps1" or "caps2"). Weeks 0–7: each week's self-paced solo work, then the facilitated Collab session. The live
 // session itself happens outside Questhand (Questhand is async-only): its card holds the agenda and the meeting link.
 // The facilitator adds the links (videos, Virtual Speech, the meeting) and the session times to the cards; the text
@@ -12,6 +13,9 @@ export type CourseFile = { title: string; subtitle?: string; weeks: Week[] };
 
 const content = (id: string, title: string, body: string, minutes = 5): Card => ({ id, type: "read", kind: "content", title, body, minutes });
 const answer = (id: string, title: string, body: string, minutes = 10): Card => ({ id, type: "submit", kind: "answer", title, body, minutes });
+/** A Page for the student's own thinking (a survey answer, a journal, a plan): it's read, not answered. No one gives
+ *  feedback, so it never waits for the facilitator; handing it in finishes it. */
+const note = (id: string, title: string, body: string, minutes = 10): Card => ({ ...answer(id, title, body, minutes), teacherFeedback: false });
 const poll = (id: string, title: string, text: string, options: string[], opts: { multi?: boolean; next?: (string | string[] | null)[]; body?: string } = {}): Card => ({
   id, type: "practice", kind: "choice", poll: true, title, body: opts.body ?? "",
   questions: [{ id: `${id}-q`, text, options, ...(opts.multi ? { kind: "multi" } : {}), ...(opts.next ? { next: opts.next } : {}) }],
@@ -30,14 +34,14 @@ const starter = (id: string, title: string, body: string, start: string, minutes
 /** The Collab session's card: what happens in it, and where to join (the facilitator adds the date and link). */
 const session = (id: string, title: string, steps: string[]): Card =>
   content(id, title, `**When:** this lesson’s date, at the time on this card.\n**Join:** with the Join button on this card.\n\n**In the session**\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}`, 60);
-const beforeLeaving = (id: string) => answer(id, "Before leaving: one thing to work on", "Name one thing you’ll work on before the next session, and how you’ll practise it.", 3);
+const beforeLeaving = (id: string) => note(id, "Before leaving: one thing to work on", "Name one thing you’ll work on before the next session, and how you’ll practise it.", 3);
 
 /** Intro survey (Week 0 in both flows): a card group of a poll and open answers. */
 const introSurvey = (p: string): Card[] => [
   group(`${p}-survey`, "Intro survey", "A few questions so your facilitator knows where you’re starting from.", [`${p}-why`, `${p}-prior`, `${p}-hopes`]),
   poll(`${p}-why`, "Why you joined", "Why did you join CaPS? Pick all that apply.", ["Job interviews", "Presenting at work or school", "Pitching myself or an idea", "Confidence speaking up", "Speaking in English"], { multi: true }),
-  answer(`${p}-prior`, "Your experience so far", "What training or practice in speaking and presenting have you had before?", 5),
-  answer(`${p}-hopes`, "Hopes and concerns", "What do you hope to get from CaPS? Is anything worrying you about it?", 5),
+  note(`${p}-prior`, "Your experience so far", "What training or practice in speaking and presenting have you had before?", 5),
+  note(`${p}-hopes`, "Hopes and concerns", "What do you hope to get from CaPS? Is anything worrying you about it?", 5),
 ];
 
 // ——— Flow #1: Virtual Speech for content and practice; three tracks in Weeks 2–6 ———
@@ -78,7 +82,7 @@ export function capsFlow1(): CourseFile {
       ] }] },
       { title: "Week 1 · Personal pitch", lessons: [{ title: "Develop a short personal pitch", goal: "Everyone develops a one-minute personal pitch.", modules: [
         content("f1w1-course", "Personal pitch in Virtual Speech", "Open the personal pitch course in Virtual Speech (the link is on this card). Work through it, then practise your pitch with the avatar and read its feedback.", 45),
-        answer("f1w1-pitch", "Record your 1-minute pitch", "Record your personal pitch on camera, about one minute: who you are, what you do best, and what you’re looking for. You’ll practise it with your group in the session.", 15),
+        answer("f1w1-pitch", "Record your 1-minute pitch", "Press Record and pitch yourself on camera, about one minute: who you are, what you do best, and what you’re looking for. Trim the start and end before you keep it. You’ll practise it with your group in the session.", 15),
         session("f1w1-session", "Session 1: intro to CaPS", ["Intro to CaPS: facilitator, norms, skill levels, round-robin intros", "Groups and roles (optional)", "Peer practice and feedback on pitches", "Identify one thing to work on next"]),
         discussion("f1w1-feedback", "Pitch feedback", "Post your pitch: use the recording from your last card, or make a new one. Then give two classmates feedback.", { everyone: true }),
         beforeLeaving("f1w1-next"),
@@ -89,8 +93,8 @@ export function capsFlow1(): CourseFile {
         content("f1w7-keep", "Keep learning", "Ways to keep improving after CaPS:\n\n- **A weekly five minutes:** record one take of something you’ll say for real (an update, an answer, a pitch), watch it back, and note one thing to change.\n- **Keep a practice partner:** swap one recording a week with someone from your group, using the same feedback steps: what you noticed, the effect it had, one thing to try.\n- **Keep practising in Virtual Speech:** go back to the tracks you used most, and try one you didn’t pick.", 10),
         group("f1w7-debrief", "Debrief", "Tell us what worked and what didn’t, so we can improve CaPS.", ["f1w7-rate", "f1w7-worked", "f1w7-ideas"]),
         poll("f1w7-rate", "How useful was CaPS?", "How useful was CaPS for you?", ["Very useful", "Somewhat useful", "Not very useful"]),
-        answer("f1w7-worked", "What worked, what didn’t", "What worked best for you? What didn’t?", 5),
-        answer("f1w7-ideas", "Ideas to improve CaPS", "One idea that would make CaPS better.", 5),
+        note("f1w7-worked", "What worked, what didn’t", "What worked best for you? What didn’t?", 5),
+        note("f1w7-ideas", "Ideas to improve CaPS", "One idea that would make CaPS better.", 5),
         session("f1w7-session", "Final session: celebrate", ["Keep learning: best ways to practise", "Debrief: what worked, what didn’t", "Celebrate and hand out certificates"]),
       ] }] },
     ],
@@ -114,8 +118,8 @@ const chooseFocus = (id: string, t: Topic) =>
   poll(id, `Choose your Week ${t.n} focus`, `Which parts of ${t.about} do you want to work on? Pick all that apply.`, t.focus, { multi: true, next: t.focus.map((_, i) => vid(t.n, i)), body: "Your picks decide which videos and activities you get this week." });
 const selfAssess = (id: string, t: Topic) => poll(id, `How confident are you with ${t.about}?`, `How confident are you with ${t.about} right now?`, ["Not yet", "Getting there", "Confident"], { body: `A quick Week ${t.n} check-in, so your facilitator knows what you need.` });
 const journal = (id: string, practice: boolean) => practice
-  ? answer(id, "Practice Journal", "Your takeaways from this week’s practice, and how you’d rate your recording against the video’s checklist.", 10)
-  : answer(id, "Learning Journal", "Key takeaways, your strengths, the areas you want to improve, and questions to bring to the Collab session.", 10);
+  ? note(id, "Practice Journal", "Your takeaways from this week’s practice, and how you’d rate your recording against the video’s checklist.", 10)
+  : note(id, "Learning Journal", "Key takeaways, your strengths, the areas you want to improve, and questions to bring to the Collab session.", 10);
 const revise = (id: string) => ({ ...content(id, "Revise your speech", "Go back to your Speech Starter in Week 0 and improve your draft with what you’ve learned. Be ready to share it in the Collab session.", 15), optional: true });
 
 function flow2Week(t: Topic, pickedEarlier: boolean): Week {
@@ -128,12 +132,14 @@ function flow2Week(t: Topic, pickedEarlier: boolean): Week {
   modules.push(...videos, ({ ...content(`${p}-more`, "More growth areas", `Want to go further? Every Week ${t.n} video is linked on this card, including the areas you didn’t pick: ${t.focus.join(", ")}.`, 10), optional: true }));
   if (t.tag === "learn") {
     modules.push(journal(`${p}-journal`, false), revise(`${p}-revise`));
-    if (t.n === 2) modules.push(({ ...answer(`${p}-camera`, "Camera setup", "Record a few seconds of yourself with your camera and lighting set up for a virtual presentation or interview.", 5), optional: true }));
+    if (t.n === 2) modules.push(({ ...note(`${p}-camera`, "Camera setup", "Record a few seconds of yourself with your camera and lighting set up for a virtual presentation or interview.", 5), optional: true }));
     modules.push(session(`${p}-session`, `Collab session ${t.n}: discuss and learn`, ["Icebreaker: build community and prime the topic", "Discuss and learn: facilitator-led, with suggested materials and activities", "Before leaving: preview next week and name one thing to work on"]));
   } else {
-    if (t.n === 6) modules.push(answer(`${p}-visuals`, "Create visuals", "Build slides for your speech and upload them.", 30));
+    if (t.n === 6) modules.push(note(`${p}-visuals`, "Create visuals", "Build slides for your speech and upload them.", 30));
     modules.push(
-      answer(`${p}-record`, t.n === 6 ? "Record your full speech with visuals" : `Record your practice: ${t.about}`, `Record yourself practising ${t.practise} on camera, using what you picked this week. Record as many times as you like, and keep your strongest take.`, 20),
+      answer(`${p}-record`, t.n === 6 ? "Record your full speech with visuals" : `Record your practice: ${t.about}`, t.n === 6
+        ? "Press Record and turn on Screen as well as Camera: your slides fill the recording and you sit in the corner (drag yourself where you like). Give your full speech, then trim the start and end and keep your strongest take."
+        : `Record yourself practising ${t.practise} on camera, using what you picked this week. Record as many times as you like, trim the start and end, and keep your strongest take.`, 20),
       journal(`${p}-journal`, true),
       discussion(`${p}-best`, "Best take and feedback focus", "Post your strongest take (**Use one from another card** brings it here), and say what you want peers to watch for. Then give two people in your group feedback.", { start: "**Watch for:** " }),
       session(`${p}-session`, `Collab session ${t.n}: peer feedback`, ["Icebreaker: build community and prime the topic", "Peer feedback: handout with logistics and tips; groups start", "Before leaving: preview next week and name one thing to work on"]),
@@ -162,8 +168,8 @@ export function capsFlow2(): CourseFile {
         content("f2w7-keep", "Keep learning", "Ways to keep improving after CaPS:\n\n- **A weekly five minutes:** record one take of something you’ll say for real, watch it back against the checklist from that week’s video, and note one thing to change.\n- **Go back to your growth areas:** the “More growth areas” cards have every video, including the ones you didn’t pick.\n- **Keep a practice partner:** swap one recording a week with someone from your group, using the same feedback steps: what you noticed, the effect it had, one thing to try.", 10),
         group("f2w7-debrief", "Debrief", "What worked, what didn’t, and how to improve CaPS.", ["f2w7-rate", "f2w7-worked", "f2w7-ideas"]),
         poll("f2w7-rate", "How useful was CaPS?", "How useful was CaPS for you?", ["Very useful", "Somewhat useful", "Not very useful"]),
-        answer("f2w7-worked", "What worked, what didn’t", "What worked best for you? What didn’t?", 5),
-        answer("f2w7-ideas", "Ideas to improve CaPS", "One idea that would make CaPS better.", 5),
+        note("f2w7-worked", "What worked, what didn’t", "What worked best for you? What didn’t?", 5),
+        note("f2w7-ideas", "Ideas to improve CaPS", "One idea that would make CaPS better.", 5),
         session("f2w7-session", "Final session: celebrate", ["Keep learning: ways to practise and keep using CaPS tools", "Debrief: what worked, what didn’t", "Celebrate and hand out certificates"]),
       ] }] },
     ],

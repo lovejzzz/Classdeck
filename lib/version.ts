@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.17",
+    date: "2026-12-02",
+    changes: ["The CaPS Flow 1 and Flow 2 templates are updated: cards students write for themselves (the survey, Before leaving, the journals, Camera setup, Create visuals, the debrief) don’t wait for the facilitator’s feedback any more, so only the practice recordings do. Recording cards say to trim the start and end, and Week 6 of Flow 2 records the slides with Screen and Camera.", "The site owner’s two CaPS templates change to the new version in place (same names); one renamed or deleted is left alone."],
+  },
+  {
     version: "0.4.16",
     date: "2026-12-02",
     changes: ["A student’s page has their Overall grade: worked out from their graded cards, or one you set over it (such as A- or 92%). Use the worked-out one again any time.", "Students see their grade on their board: yours if you set one, otherwise the one from their graded cards.", "Fixed: a choice answered with no option picked counted as a wrong answer; now it’s asked for again."],

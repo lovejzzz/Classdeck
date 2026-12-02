@@ -50,12 +50,20 @@ export function fromCourse(course: Course, name?: string): Template {
  * The site owner's CaPS flows were built into New course. They become two ordinary templates in the owner's account,
  * once (afterwards they can be renamed, changed or deleted like any other). Returns whether anything was added.
  */
+export const CAPS_VERSION = 2;
 export function seedCaps(u: User, list: Template[], owner: boolean): boolean {
-  if (!owner || u.capsSeeded) return false;
-  u.capsSeeded = true;
+  const had = u.capsSeeded === true ? 1 : typeof u.capsSeeded === "number" ? u.capsSeeded : 0;
+  if (!owner || had >= CAPS_VERSION) return false;
+  u.capsSeeded = CAPS_VERSION;
   const now = Date.now();
   for (const [f, name] of [[capsFlow1(), "CaPS Flow 1: three tracks"], [capsFlow2(), "CaPS Flow 2: sequenced"]] as const) {
-    list.push({ id: uid("tp-"), name, ...(f.subtitle ? { subtitle: f.subtitle } : {}), file: { format: "questhand-course", version: 1, ...f } as unknown as Template["file"], at: now });
+    const file = { format: "questhand-course", version: 1, ...f } as unknown as Template["file"];
+    const fresh = { name, ...(f.subtitle ? { subtitle: f.subtitle } : {}), file, at: now };
+    // A newer version of the flows: the old template of that name, if it's still there, becomes the new one (same
+    // place in the list); one that was deleted or renamed isn't brought back.
+    const old = had ? list.findIndex((t) => t.name === name) : -1;
+    if (old >= 0) list[old] = { ...list[old], ...fresh };
+    else if (!had) list.push({ id: uid("tp-"), ...fresh });
   }
   return true;
 }
