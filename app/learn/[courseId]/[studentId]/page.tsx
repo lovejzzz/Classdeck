@@ -59,6 +59,8 @@ interface LiftState {
   from: DOMRect;
   open: boolean;
   completed: boolean;
+  /** It was already done when it was opened: finishing it again isn't celebrated again. */
+  wasDone?: boolean;
   /** The card it was opened from, so it can turn into the open card. */
   el?: HTMLElement;
 }
@@ -131,7 +133,7 @@ export default function LearnPage() {
     if (!lesson) { router.replace(window.location.pathname, { scroll: false }); return; }
     const w = window.innerWidth, h = window.innerHeight;
     // Once the board has drawn, so the card rises over it.
-    setTimeout(() => setLift({ id, lessonId: lesson.id, from: new DOMRect(w / 2 - 90, h / 2 - 126, 180, 252), open: true, completed: false }), 0);
+    setTimeout(() => setLift({ id, lessonId: lesson.id, from: new DOMRect(w / 2 - 90, h / 2 - 126, 180, 252), open: true, completed: false, wasDone: state?.progress[studentId]?.[id]?.status === "done" }), 0);
     if (isPreview) router.replace(`${window.location.pathname}?preview=1`, { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [course, isPreview]);
@@ -156,38 +158,6 @@ export default function LearnPage() {
     return () => window.removeEventListener("questhand:show-card", show);
   }, [state]);
 
-  // A card an answer opened, pressed on the card that opened it: that card closes, the new one lands in its place on the
-  // board (if it has only just been dealt), and then it opens.
-  useEffect(() => {
-    const go = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail;
-      const lesson = state?.course.weeks.flatMap((w) => w.lessons).find((l) => l.modules.some((m) => m.id === id));
-      // A whole lesson or week: shown on the board.
-      if (!lesson) { window.dispatchEvent(new CustomEvent("questhand:show-card", { detail: id })); return; }
-      const wk = state?.course.weeks.find((w) => w.lessons.includes(lesson));
-      if (wk) setOpenWeeks((s) => new Set(s).add(wk.id));
-      const dealing = heldNow.current.has(id);
-      setLift((l) => (l ? { ...l, open: false } : l));
-      const t0 = performance.now();
-      let switched = false;
-      const tryOpen = () => {
-        const el = els.current.get(id);
-        const waiting = liftOpen.current || heldNow.current.has(id) || !el;
-        if (waiting && performance.now() - t0 < 5000) {
-          if (!el && !liftOpen.current && !heldNow.current.has(id) && !switched) { switched = true; setHome("all"); }
-          setTimeout(tryOpen, 100);
-          return;
-        }
-        if (!el) return;
-        el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
-        // Once it has grown into its place (a card just dealt), or straight away.
-        setTimeout(() => open(lesson.id, id, el), dealing ? 750 : 120);
-      };
-      setTimeout(tryOpen, dealing ? 300 : 120);
-    };
-    window.addEventListener("questhand:open-card", go);
-    return () => window.removeEventListener("questhand:open-card", go);
-  }, [state]);
 
   // Cards an answer just dealt: marked New until opened, and dealt into place on the board with a short flight once
   // the card that dealt them closes (or at once, if no card is open).
@@ -259,6 +229,42 @@ export default function LearnPage() {
   }, [state]);
 
 
+  // A card an answer opened, pressed on the card that opened it: that card closes, the new one lands in its place on the
+  // board (if it has only just been dealt), and then it opens.
+  useEffect(() => {
+    const go = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      const lesson = state?.course.weeks.flatMap((w) => w.lessons).find((l) => l.modules.some((m) => m.id === id));
+      // A whole lesson or week: shown on the board.
+      if (!lesson) { window.dispatchEvent(new CustomEvent("questhand:show-card", { detail: id })); return; }
+      const wk = state?.course.weeks.find((w) => w.lessons.includes(lesson));
+      if (wk) setOpenWeeks((s) => new Set(s).add(wk.id));
+      const dealing = heldNow.current.has(id);
+      setLift((l) => (l ? { ...l, open: false } : l));
+      const t0 = performance.now();
+      let switched = false;
+      const tryOpen = () => {
+        const el = els.current.get(id);
+        const waiting = liftOpen.current || heldNow.current.has(id) || !el;
+        if (waiting && performance.now() - t0 < 5000) {
+          if (!el && !liftOpen.current && !heldNow.current.has(id) && !switched) { switched = true; setHome("all"); }
+          setTimeout(tryOpen, 100);
+          return;
+        }
+        if (!el) return;
+        el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+        // Once it has grown into its place (a card just dealt), or straight away.
+        setTimeout(() => {
+          setFresh((f) => (f.has(id) ? new Set([...f].filter((x) => x !== id)) : f));
+          setLift({ id, lessonId: lesson.id, from: el.getBoundingClientRect(), open: true, completed: false, el, wasDone: state?.progress[studentId]?.[id]?.status === "done" });
+        }, dealing ? 750 : 120);
+      };
+      setTimeout(tryOpen, dealing ? 300 : 120);
+    };
+    window.addEventListener("questhand:open-card", go);
+    return () => window.removeEventListener("questhand:open-card", go);
+  }, [state, studentId]);
+
   if (needAuth && !state) return <SignInNeeded who="student" courseId={courseId} next={`/learn/${courseId}/${studentId}`} />;
   if (error && !state) return <Centered><span className="flex flex-col items-start gap-5">{error}<Link href="/" className="btn btn-ghost press h-9 px-4">Your courses</Link></span></Centered>;
   if (!course || !profile) {
@@ -305,7 +311,7 @@ export default function LearnPage() {
 
   function open(lessonId: string, id: string, el: HTMLElement) {
     setFresh((f) => (f.has(id) ? new Set([...f].filter((x) => x !== id)) : f));
-    setLift({ id, lessonId, from: el.getBoundingClientRect(), open: true, completed: false, el });
+    setLift({ id, lessonId, from: el.getBoundingClientRect(), open: true, completed: false, el, wasDone: statusOf(id) === "done" });
   }
   function close(completed = false) {
     setLift((l) => (l ? { ...l, open: false, completed } : l));
@@ -412,7 +418,7 @@ export default function LearnPage() {
     const el = els.current.get(id) ?? from;
     if (el) return go(el, l, id);
     setFresh((f) => (f.has(id) ? new Set([...f].filter((x) => x !== id)) : f));
-    setLift({ id, lessonId: l.id, from: new DOMRect(innerWidth / 2 - 90, innerHeight / 2 - 126, 180, 252), open: true, completed: false });
+    setLift({ id, lessonId: l.id, from: new DOMRect(innerWidth / 2 - 90, innerHeight / 2 - 126, 180, 252), open: true, completed: false, wasDone: statusOf(id) === "done" });
   }
 
   // [ and ] step through the week rows.
@@ -843,13 +849,15 @@ export default function LearnPage() {
             if (!lift.completed) return lift.el?.isConnected ? lift.el.getBoundingClientRect() : lift.from;
             return els.current.get(lift.id)?.getBoundingClientRect() ?? null;
           }}
+          // Finished for the first time: as it lands in its place, it bursts (as if it hit the table).
+          onLand={() => {
+            if (!lift.completed || lift.wasDone) return;
+            const target = handMode ? pileRef.current : els.current.get(lift.id);
+            const r = target?.getBoundingClientRect();
+            if (r) setBurst({ x: r.left + r.width / 2, y: r.top + r.height / 2, colors: [suitOfCard(openModule).tint, "#247b46", "#f2c94c", "#1b1b1a"], key: Date.now() });
+          }}
           onGone={() => {
-            if (lift.completed) {
-              if (handMode) setBump((b) => b + 1);
-              const target = handMode ? pileRef.current : els.current.get(lift.id);
-              const r = target?.getBoundingClientRect();
-              if (r) setBurst({ x: r.left + r.width / 2, y: r.top + r.height / 2, colors: [suitOfCard(openModule).tint, "#247b46", "#f2c94c", "#1b1b1a"], key: Date.now() });
-            }
+            if (lift.completed && handMode) setBump((b) => b + 1);
             setLift(null);
             // Cards this one dealt fly into place now that it's closed (after the board redraws with them).
             const queued = toDeal.current.splice(0);

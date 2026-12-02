@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.36",
+    date: "2026-12-02",
+    changes: [
+      "The confetti when a card is finished comes only the first time, and bursts as the card lands in its place (as if it hit the table), not after.",
+      "Every card's buttons are at its bottom right: Later, then Done (or Hand in, Post) last.",
+    ],
+  },
+  {
     version: "0.4.35",
     date: "2026-12-02",
     changes: [

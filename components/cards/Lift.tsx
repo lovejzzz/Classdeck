@@ -17,8 +17,10 @@ const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / 
  * card's rectangle to the panel's, so text keeps its shape and corners stay round all the way.
  */
 export function Lift({
-  from, open, landing, onGone, children, label, onBackdrop, z = 40, wide = "max-w-5xl", source, landingSource,
+  from, open, landing, onGone, children, label, onBackdrop, z = 40, wide = "max-w-5xl", source, landingSource, onLand,
 }: {
+  /** Closing: the moment it reaches its place (before it has quite settled), for what should happen as it lands. */
+  onLand?: () => void;
   /** The card it lands on, when that isn't the one it opened from (opened from Today's big card, it lands in its
    *  lesson's row): the copy that rides along becomes a copy of that card as it closes, so it lands as that card. */
   landingSource?: () => HTMLElement | null;
@@ -77,6 +79,7 @@ export function Lift({
   const spring = useRef(new Spring(0, OPEN.k, OPEN.c));
   const target = useRef(from);
   const gone = useRef(false);
+  const landed = useRef(false);
   // Open and settled: nothing moves, so nothing is measured or written until it closes.
   const still = useRef(false);
   // (It stays centred: content that arrives later makes it grow evenly up and down, eased, rather than down off the page.)
@@ -225,6 +228,7 @@ export function Lift({
         return;
       }
       draw(s.x, dt * 2);
+      if (!open && !landed.current && s.x < 0.1) { landed.current = true; onLand?.(); }
       // (Not before the sound has faded: taken off the page while it plays, it stops with a pop.)
       if (!open && s.x < 0.003 && !gone.current && performance.now() >= quietUntil.current) {
         gone.current = true;

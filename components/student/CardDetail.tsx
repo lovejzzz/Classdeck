@@ -491,31 +491,33 @@ export function CardDetail(p: DetailProps) {
           // Stays in view at the bottom of the card while you scroll through long content.
           <div className="sticky -bottom-3 z-10 -mx-6 -mb-6 mt-7 flex flex-wrap items-center gap-3 rounded-b-[inherit] border-t border-line bg-white px-6 pb-6 pt-3 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-11">
             {/* Once it's in, there's nothing to press: what they change still saves as they type. */}
-            {open && handed && rewriting && <button onClick={() => { if (dirty) save(); setRewriting(false); }} className="btn btn-dark press h-9 px-4"><Icon name="check" size={14} /> Done editing</button>}
+            {/* What it says on the left; the buttons at the bottom right, the main one last (where Done always is). */}
+            <span className="order-2 flex-1" />
+            {open && handed && rewriting && <button onClick={() => { if (dirty) save(); setRewriting(false); }} className="btn btn-dark press order-4 h-9 px-4"><Icon name="check" size={14} /> Done editing</button>}
             {!(handed && !doneOnly) && (
-              <button onClick={() => (shared ? void handInShared() : save("done"))} disabled={finishing} className={`btn btn-dark press ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>
+              <button onClick={() => (shared ? void handInShared() : save("done"))} disabled={finishing} className={`btn btn-dark press order-4 ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>
                 <Icon name="check" size={14} /> {doneOnly ? (handed ? "Done" : meta.doneLabel) : review?.verdict === "revise" ? "Hand in revision" : open ? "Post" : personal || (shared && m.writers === "group") ? "Hand in" : shared ? "Done" : meta.doneLabel}
               </button>
             )}
             {!handed && (
               // Not now: close it without finishing (anything written is kept). It stays in your hand for later.
-              <button onClick={() => { if (hasOutput) save(); p.onClose(false); }} className={`btn btn-ghost press ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`} title="Close it for now; it stays in your hand, not done">
+              <button onClick={() => { if (hasOutput) save(); p.onClose(false); }} className={`btn btn-ghost press order-3 ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`} title="Close it for now; it stays in your hand, not done">
                 <Icon name="clock" size={14} /> Later
               </button>
             )}
             {checklist.length > 0 && !handed && (
-              <span className={`mono text-[11.5px] ${checks.length === checklist.length ? "text-ok" : ""}`}>{checks.length}/{checklist.length} steps</span>
+              <span className={`mono order-1 text-[11.5px] ${checks.length === checklist.length ? "text-ok" : ""}`}>{checks.length}/{checklist.length} steps</span>
             )}
             {handed ? (
               doneOnly ? null : (
-                <span className="flex items-center gap-1.5 text-[13px] text-ink-2" aria-live="polite">
+                <span className="order-1 flex items-center gap-1.5 text-[13px] text-ink-2" aria-live="polite">
                   <StatusIcon status="done" size={14} /> {open ? "Posted" : m.writers === "class" ? "Done" : m.type === "submit" || personal || (shared && m.writers === "group") ? "Handed in" : "Done"}
                   <span className="text-ink-3">· {dirty || inFlight > 0 ? "Saving…" : retry ? "Not saved yet. Trying again…" : shared ? "Changes save as you type" : "Saved"}</span>
                   {!!p.progress?.peerLeft && <span className="text-[#a0561f]">· give feedback to {p.progress.peerLeft} more to finish</span>}
                 </span>
               )
             ) : doneOnly ? null : (
-              <span className="text-[12.5px] text-ink-3">Saves as you type<span className="[@media(pointer:coarse)]:hidden"> · {typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl"}↵ to finish</span></span>
+              <span className="order-1 text-[12.5px] text-ink-3">Saves as you type<span className="[@media(pointer:coarse)]:hidden"> · {typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl"}↵ to finish</span></span>
             )}
           </div>
         )}
@@ -547,7 +549,7 @@ export function CardDetail(p: DetailProps) {
             {p.group.next ? (
               <button onClick={p.group.next.go} className="btn btn-dark press h-9 px-4">Next: {p.group.next.title} <Icon name="arrow" size={13} /></button>
             ) : (
-              <button onClick={() => p.onClose(p.progress?.status === "done")} className="btn btn-ghost press h-9 px-4">Done</button>
+              <button onClick={() => p.onClose(p.progress?.status === "done")} className="btn btn-dark press h-9 px-4"><Icon name="check" size={14} /> Done</button>
             )}
           </div>
         )}
