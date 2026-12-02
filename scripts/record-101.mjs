@@ -186,7 +186,7 @@ await clip("card-group", `/teach/${practice}`, async ({ page, click, drag, sleep
 // 4. Student View: try the course as a new student; an answer deals a card.
 await clip("student-view", `/teach/${practice}`, async ({ page, click, sleep }) => {
   await click(page.getByRole("button", { name: /Student View/ }));
-  await click(page.getByText("New student", { exact: true }));
+  await click(page.getByRole("menuitem").first());
   await page.waitForURL(/\/learn\//);
   await sleep(2200);
   await click(page.locator('[aria-label^="Which is bigger?"]').first());
@@ -197,15 +197,13 @@ await clip("student-view", `/teach/${practice}`, async ({ page, click, sleep }) 
   await sleep(1800);
 });
 
-// 5. Feedback: a student's handed-in work, a few words back, Submit.
+// 5. Feedback: Students lists handed-in work under each name; open one, a few words back, Submit.
 await clip("feedback", `/teach/${courseId}?tab=students`, async ({ page, click, type, sleep }) => {
-  await click(page.getByRole("button", { name: /Maya Lin/ }).first());
-  await sleep(1500);
-  await click(page.getByText("Review", { exact: false }).first());
-  await sleep(1500);
+  await click(page.getByTitle(/^Try it: plan a lesson · handed in/).first());
+  await sleep(1800);
   const box = page.getByPlaceholder(/did well, and one thing to try next/);
   await click(box);
-  await type("Cutting a pizza shows it at a glance. Try 3/6 next, so they can’t just remember the answer.");
+  await type("A clear goal and a good first card. Next, add the question that branches, and what each answer deals.");
   await click(page.getByRole("button", { name: "Submit", exact: true }).first());
   await sleep(1500);
 }).catch((e) => console.log("feedback:", e.message));

@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.20",
+    date: "2026-12-02",
+    changes: ["The open demo course is the new Questhand 101, with its class part-way through it, and the course's short screen clips are recorded again on today's screens (the Students page, feedback with a grade, Student View, inviting a class)."],
+  },
+  {
     version: "0.4.19",
     date: "2026-12-02",
     changes: [
