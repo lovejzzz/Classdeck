@@ -79,13 +79,11 @@ export function Lift({
   const gone = useRef(false);
   // Open and settled: nothing moves, so nothing is measured or written until it closes.
   const still = useRef(false);
-  // Centred as it opens; once nearly open its top stays put, so content that arrives later (a worksheet's copy, a
-  // picture) makes it longer downwards instead of moving the whole panel up and down.
-  const pinned = useRef(false);
+  // (It stays centred: content that arrives later makes it grow evenly up and down, eased, rather than down off the page.)
   useFocusTrap(panel, open);
 
   /** Where the panel rests on screen (its layout box, without our transform). Read from layout every frame, so content
-   *  that arrives while it opens (and moves it, until its top is pinned) is followed; it never forces a reflow. */
+   *  that arrives while it opens is followed; it never forces a reflow. */
   function restOf(el: HTMLElement) {
     const box = el.parentElement;
     return { left: el.offsetLeft - (box?.scrollLeft ?? 0), top: el.offsetTop - (box?.scrollTop ?? 0), width: el.offsetWidth || 1 };
@@ -217,13 +215,6 @@ export function Lift({
       s.step(dt);
       // The clock steps twice a frame; draw once, on the second.
       if (t !== lastT) { lastT = t; return; }
-      if (open && !pinned.current && s.x > 0.9 && panel.current) {
-        const el = panel.current, box = el.parentElement;
-        const pad = box ? parseFloat(getComputedStyle(box).paddingTop) || 0 : 0;
-        el.style.marginTop = `${Math.max(0, el.offsetTop - pad)}px`;
-        el.style.marginBottom = "0px";
-        pinned.current = true;
-      }
       // Settled open: land exactly on it, and stop drawing (a spring only ever gets closer, and the last frames would be
       // redrawn for nothing, for as long as the card is open).
       const caught = !panel.current || !shown.current || Math.abs(restOf(panel.current).top - shown.current.top) < 0.5;

@@ -722,9 +722,10 @@ function Questions(p: DetailProps) {
                     })}
                   </div>
                   {!locked && !atEnd && (
-                    <div className="mt-2 flex items-center gap-2">
-                      <button onClick={() => answer(q.id, cur)} disabled={!cur.length} className="btn btn-ghost press h-8">{free ? "Submit" : "Check"}</button>
+                    // Where Done comes once it's answered: the bottom right, the same button.
+                    <div className="mt-4 flex items-center gap-2">
                       {showResult && <span className={`pop flex items-center gap-1 text-[13px] ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={14} strokeWidth={2.2} />{right ? "Right" : ""}</span>}
+                      <button onClick={() => answer(q.id, cur)} disabled={!cur.length} className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> {free ? "Submit" : "Check"}</button>
                     </div>
                   )}
                   {locked && showResult && (right || keyIn) && <p className={`pop mt-1.5 flex items-center gap-1 text-[13px] ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={14} strokeWidth={2.2} /> {right ? "Right" : "Not right"}</p>}
@@ -815,14 +816,14 @@ function Questions(p: DetailProps) {
               </div>
             )}
             {vote && !atEnd && !m.signupView && (!q.kind || q.kind === "choice") && progress?.answers?.[q.id] === undefined && (
-              <div className="mt-2.5 flex items-center gap-3">
-                <button onClick={() => { const v = drafts[q.id]; if (typeof v === "number") answer(q.id, v); }} disabled={typeof drafts[q.id] !== "number" || q.id in pending}
-                  className="btn btn-dark press h-9 px-4">{q.id in pending ? "Sending…" : "Submit vote"}</button>
+              <div className="mt-4 flex items-center gap-3">
                 <span className="text-[12.5px] text-ink-3">{typeof drafts[q.id] === "number" ? "You can't change it once it's in." : "Pick one. Pick it again to clear it."}</span>
+                <button onClick={() => { const v = drafts[q.id]; if (typeof v === "number") answer(q.id, v); }} disabled={typeof drafts[q.id] !== "number" || q.id in pending}
+                  className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> {q.id in pending ? "Sending…" : "Submit vote"}</button>
               </div>
             )}
             {/* Nothing's right or wrong here: it's picked, then submitted. */}
-            {free && !atEnd && q.kind !== "multi" && !sent && <button onClick={() => { const v = drafts[q.id]; if (typeof v === "number") void answer(q.id, v); }} disabled={typeof drafts[q.id] !== "number"} className="btn btn-ghost press mt-2 h-8">Submit</button>}
+            {free && !atEnd && q.kind !== "multi" && !sent && <div className="mt-4 flex justify-end"><button onClick={() => { const v = drafts[q.id]; if (typeof v === "number") void answer(q.id, v); }} disabled={typeof drafts[q.id] !== "number"} className={`btn btn-dark press ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Submit</button></div>}
             {m.signupView && (
               <p className="mt-2 text-[12.5px] text-ink-3">
                 {m.signupView.locked ? "The groups are set." : m.signupView.mine === undefined ? "Pick the group you want to join." : "You can switch until your teacher locks the groups."}
@@ -862,7 +863,7 @@ function Questions(p: DetailProps) {
               )
             )}
             {/* A vote, or a right answer, that dealt cards: say which, so they're easy to find. */}
-            {opened[q.id] && (vote || free || (showResult && right)) && <OpenedCards cards={opened[q.id]} course={p.course} caption={opened[q.id].length > 1 ? "Cards just for you, on your board" : "A card just for you, on your board"} />}
+            {opened[q.id] && (vote || free || (showResult && right)) && <OpenedCards cards={opened[q.id]} course={p.course} caption={opened[q.id].length > 1 ? "Cards just for you" : "A card just for you"} />}
             {keyIn && q.kind === "short" && !right && rv?.accept && (
               <p className="rise mt-1.5 text-[12.5px] text-ink-2">Accepted answer: <span className="font-medium text-ok">{rv.accept}</span></p>
             )}
@@ -905,7 +906,7 @@ function Questions(p: DetailProps) {
             {own && own.attempts > 1 && <span className="whitespace-nowrap text-[12.5px] text-ink-3">· try {own.attempt} of {own.attempts}{own.counted !== undefined && own.attempt > 1 ? `, ${own.average ? "average" : "best"} ${own.counted}%` : ""}</span>}
             {!p.group && <button onClick={() => p.onClose(true)} className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Done</button>}
           </span>
-          {scoreOpened.length > 0 && <OpenedCards cards={scoreOpened} course={p.course} caption="Your score opened this, on your board" />}
+          {scoreOpened.length > 0 && <OpenedCards cards={scoreOpened} course={p.course} caption="Your score opened this" />}
           {/* Nothing to try again for once every answer is right. */}
           {own && own.score !== undefined && own.attempt < own.attempts && own.score < 100 && (
             <span className="mt-2.5 flex flex-wrap items-center gap-2">

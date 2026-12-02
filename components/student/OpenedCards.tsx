@@ -27,8 +27,17 @@ export function OpenedCards({ cards, course, caption }: { cards: { id: string; t
               const m = modules.find((x) => x.id === c.id);
               return (
                 <button key={c.id} type="button" onClick={() => show(c.id)} aria-label={`Show “${c.title}” on your board`}
-                  className="press group flex w-[120px] flex-col items-center" style={{ "--d": `${i * 140}ms` } as React.CSSProperties}>
+                  className="group flex w-[120px] flex-col items-center [perspective:600px]" style={{ "--d": `${i * 140}ms` } as React.CSSProperties}
+                  // Under the pointer it comes up a little and leans toward it, like the card in the editor.
+                  onPointerMove={(e) => {
+                    const t = e.currentTarget.querySelector<HTMLElement>("[data-tilt]");
+                    if (!t || e.pointerType !== "mouse") return;
+                    const r = t.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+                    t.style.transform = `rotateX(${-y * 20}deg) rotateY(${x * 20}deg) translateY(-6px) scale(1.1)`;
+                  }}
+                  onPointerLeave={(e) => { const t = e.currentTarget.querySelector<HTMLElement>("[data-tilt]"); if (t) t.style.transform = ""; }}>
                   <span className="opened-card relative block" style={{ width: W * SCALE, height: H * SCALE }}>
+                  <span data-tilt className="relative block h-full w-full transition-transform duration-300 ease-[var(--ease-spring)] [transform-style:preserve-3d]">
                     <span className="opened-shine absolute inset-0 overflow-hidden rounded-[9px] shadow-[0_10px_22px_-10px_rgba(20,20,18,0.5)]">
                       {m ? (
                         <span className="absolute left-0 top-0 origin-top-left" style={{ width: W, height: H, transform: `scale(${SCALE})` }}><CardFace m={m} /></span>
@@ -39,7 +48,8 @@ export function OpenedCards({ cards, course, caption }: { cards: { id: string; t
                     </span>
                     <span className="opened-ribbon absolute -left-2.5 top-2 rounded-[4px] bg-[#d6336c] px-1.5 py-[1px] text-[9.5px] font-extrabold tracking-[0.06em] text-white shadow-[0_2px_5px_rgba(0,0,0,0.2)]">NEW</span>
                   </span>
-                  <span className="opened-title mt-2.5 line-clamp-2 text-[13px] font-semibold leading-snug text-ink group-hover:underline">{c.title}</span>
+                  </span>
+                  <span className="opened-title mt-2.5 line-clamp-2 text-[13px] font-semibold leading-snug text-ink">{c.title}</span>
                 </button>
               );
             })}

@@ -150,8 +150,8 @@ function DemoStudents({ course, onChanged }: { course: Course; onChanged: () => 
       </div>
       <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!busy) void add(); }}>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={placeholder} aria-label="Demo student’s name" className="field h-9 min-w-0 max-w-xs flex-1 py-0" />
-        <button type="submit" disabled={busy} className="btn btn-ghost press h-9"><Icon name="plus" size={13} /> Add a demo student</button>
         {demos.length > 0 && <span className="text-[12.5px] text-ink-3">{demos.length} on the class list</span>}
+        <button type="submit" disabled={busy} className="btn btn-ghost press ml-auto h-9"><Icon name="plus" size={13} /> Add a demo student</button>
       </form>
     </section>
   );

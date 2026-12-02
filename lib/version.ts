@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.34",
+    date: "2026-12-02",
+    changes: [
+      "An open card stays in the middle of the screen as it grows (it grows evenly up and down), instead of growing down off the page.",
+      "Submit, Submit vote and Check are at a question card's bottom right, the same button as Done, which takes their place once it's answered.",
+      "A card an answer opened leans toward the pointer and comes up a little under it (no underline), and says just “A card just for you”.",
+      "Settings: Add a demo student is on the right, like the other buttons.",
+    ],
+  },
+  {
     version: "0.4.33",
     date: "2026-12-02",
     changes: [
