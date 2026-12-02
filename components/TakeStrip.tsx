@@ -16,11 +16,13 @@ function goTo(m: HTMLMediaElement | null | undefined, v: number) {
  * Plays a take and trims it: a strip of little frames (a video) or the sound's wave (audio), held by a
  * dark bracket. Pull either side in; what's cut greys out, and play only plays what's kept.
  */
-export function TakeStrip({ blob, media, video, duration, range, onRange }: {
+export function TakeStrip({ blob, media, video, duration, range, onRange, mirror = false }: {
   blob: Blob;
   /** The <video> or <audio> that plays the take. */
   media: React.RefObject<HTMLMediaElement | null>;
   video: boolean;
+  /** Show the frames as in a mirror (a camera take, saved that way). */
+  mirror?: boolean;
   duration: number;
   range: [number, number];
   onRange: (r: [number, number]) => void;
@@ -120,7 +122,7 @@ export function TakeStrip({ blob, media, video, duration, range, onRange }: {
           {video
             ? frames.map((f, i) => (
                 // eslint-disable-next-line @next/next/no-img-element
-                f ? <img key={i} src={f} alt="" draggable={false} className="h-full min-w-0 flex-1 object-cover" /> : <span key={i} className="flex-1" />
+                f ? <img key={i} src={f} alt="" draggable={false} className={`h-full min-w-0 flex-1 object-cover ${mirror ? "-scale-x-100" : ""}`} /> : <span key={i} className="flex-1" />
               ))
             : wave.map((v, i) => (
                 <span key={i} className="flex min-w-0 flex-1 items-center justify-center">

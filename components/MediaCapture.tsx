@@ -96,6 +96,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   // Which devices are open (so the preview and Record wait for them).
   const [live, setLive] = useState<On>({ screen: false, cam: false, mic: false });
   const [levels, setLevels] = useState<number[]>(Array(40).fill(0.06));
+
   const [blob, setBlob] = useState<Blob | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   // Screen and camera together are recorded as two takes, and the selfie is put in when you keep it,
@@ -122,7 +123,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   const dispS = useRef<MediaStream | null>(null);
   const mixed = useRef<{ track: MediaStreamTrack; stop: () => void } | null>(null);
   const rec = useRef<MediaRecorder | null>(null);
-  const meter = useRef<{ ctx: AudioContext; raf: number } | null>(null);
+  const meter = useRef<{ ctx: AudioContext; raf: number; read: () => number } | null>(null);
   const t0 = useRef(0);
   // The screen's shape, and where the camera circle sits on it.
   const [aspect, setAspect] = useState(16 / 9);
@@ -163,7 +164,14 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
       if (++n % 2 === 0) setLevels((l) => [...l.slice(1), Math.max(0.06, Math.min(1, peak * 2.4))]);
       meter.current!.raf = requestAnimationFrame(tick);
     };
-    meter.current = { ctx, raf: requestAnimationFrame(tick) };
+    // Read on demand too (the little window of you asks with each frame, even while this tab is hidden).
+    const read = () => {
+      an.getByteTimeDomainData(data);
+      let peak = 0;
+      for (const v of data) peak = Math.max(peak, Math.abs(v - 128) / 128);
+      return Math.min(1, peak * 2.4);
+    };
+    meter.current = { ctx, raf: requestAnimationFrame(tick), read };
   }
   // The clock, while recording.
   useEffect(() => {
@@ -342,7 +350,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
       v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none";
       document.body.append(v);
       pipVid.current = v;
-      mirror.current = mirrored(cam);
+      mirror.current = mirrored(cam, () => ({ level: micS.current?.getAudioTracks().some((t) => t.readyState === "live") ? meter.current?.read() ?? 0 : null }));
       v.srcObject = new MediaStream([mirror.current?.track ?? cam]);
       v.addEventListener("enterpictureinpicture", () => setSelfView(true));
       v.addEventListener("leavepictureinpicture", () => setSelfView(false));
@@ -441,6 +449,8 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   const video = !!blob && blob.type.startsWith("video");
   const cut = dur != null && (range[0] > 0.05 || range[1] < dur - 0.05);
   const what = made.screen ? "Screen recording" : made.cam ? "Video" : "Recording";
+  // Camera only (no screen): you see yourself mirrored, and that's how it's saved.
+  const selfie = video && made.cam && !made.screen && dur != null;
   async function keep() {
     if (!blob || saving != null || trimming != null) return;
     let file = blob, length = secs;
@@ -455,14 +465,15 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
         toast("Couldn’t put your camera into this recording here, so it’s kept without it.", { icon: "x", tone: "bad" });
       }
       setTrimming(null);
-    } else if (cut) {
+    } else if (cut || selfie) {
+      // A camera take is saved mirrored, as you saw yourself while recording.
       setTrimming(0);
       take.current?.pause();
       try {
-        file = await trimTake(blob, range[0], range[1], setTrimming);
+        file = await trimTake(blob, range[0], range[1], setTrimming, selfie);
         length = range[1] - range[0];
       } catch {
-        toast("Couldn’t trim this take here, so it’s kept whole.", { icon: "x", tone: "bad" });
+        toast(cut ? "Couldn’t trim this take here, so it’s kept whole." : "Couldn’t prepare this take here, so it’s kept as the camera saw it.", { icon: "x", tone: "bad" });
       }
       setTrimming(null);
     }
@@ -524,7 +535,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
           {phase === "review" ? (
             video ? (
               <>
-                {url && <video key="take" ref={(v) => { take.current = v; }} src={url} playsInline onLoadedMetadata={(e) => { if (camUrl) fitTo(e.currentTarget); fixLength(e); }} onClick={(e) => (e.currentTarget.paused ? e.currentTarget.play().catch(() => {}) : e.currentTarget.pause())} className="h-full w-full cursor-pointer object-contain" />}
+                {url && <video key="take" ref={(v) => { take.current = v; }} src={url} playsInline onLoadedMetadata={(e) => { if (camUrl) fitTo(e.currentTarget); fixLength(e); }} onClick={(e) => (e.currentTarget.paused ? e.currentTarget.play().catch(() => {}) : e.currentTarget.pause())} className={`h-full w-full cursor-pointer object-contain ${made.cam && !made.screen ? "-scale-x-100" : ""}`} />}
                 {camUrl && (
                   <Selfie bubble={bubble} aspect={aspect} stage={stage} onChange={setBubble}>
                     <video key="cam-take" ref={(v) => { camTake.current = v; }} src={camUrl} muted playsInline onLoadedMetadata={fixLength} className="h-full w-full -scale-x-100 object-cover" />
@@ -613,7 +624,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
           )}
           {phase === "review" && url && (
             <div className="space-y-3">
-              {blob && dur != null && dur > 0.6 && <div className="pt-1"><TakeStrip blob={blob} media={take} video={video} duration={dur} range={range} onRange={setRange} /></div>}
+              {blob && dur != null && dur > 0.6 && <div className="pt-1"><TakeStrip blob={blob} media={take} video={video} mirror={made.cam && !made.screen} duration={dur} range={range} onRange={setRange} /></div>}
               {closer && made.cam && !made.screen && (
                 <label className="flex cursor-pointer items-start gap-2 rounded-lg bg-[#fafaf9] px-3 py-2 text-[12.5px] text-ink-2">
                   <input type="checkbox" checked={close} onChange={(e) => setClose(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#1b1b1a]" />
@@ -624,7 +635,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
                 <span className="mono mr-auto text-[12.5px] text-ink-3">{cut ? <><span className="text-ink">{fmtLen(range[1] - range[0])}</span> of {fmtLen(dur!)}</> : dur != null ? fmtLen(dur) : mmss}</span>
                 <button onClick={onCancel} disabled={saving != null || trimming != null} className="btn btn-quiet press">Discard</button>
                 <button onClick={redo} disabled={saving != null || trimming != null} className="btn btn-ghost press">Redo</button>
-                <button onClick={keep} disabled={saving != null || trimming != null} className="btn btn-dark press"><Icon name="check" size={13} /> {trimming != null ? `${camBlob || !cut ? "Preparing" : "Trimming"}…${trimming > 0 && trimming < 1 ? ` ${Math.round(trimming * 100)}%` : ""}` : saving != null ? `Saving…${saving > 0 && saving < 1 ? ` ${Math.round(saving * 100)}%` : ""}` : cut ? "Keep the trimmed take" : "Keep this take"}</button>
+                <button onClick={keep} disabled={saving != null || trimming != null} className="btn btn-dark press"><Icon name="check" size={13} /> {trimming != null ? `${camBlob || selfie || !cut ? "Preparing" : "Trimming"}…${trimming > 0 && trimming < 1 ? ` ${Math.round(trimming * 100)}%` : ""}` : saving != null ? `Saving…${saving > 0 && saving < 1 ? ` ${Math.round(saving * 100)}%` : ""}` : cut ? "Keep the trimmed take" : "Keep this take"}</button>
               </div>
             </div>
           )}

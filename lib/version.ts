@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.12",
+    date: "2026-12-02",
+    changes: ["A camera video is saved as you saw yourself while recording (mirrored), not flipped the other way.", "The little window of you while the screen records shows a blinking red REC, and a microphone that fills green as it hears you (struck through when the mic is off)."],
+  },
+  {
     version: "0.4.11",
     date: "2026-12-02",
     changes: ["Storage keeps only what’s in use: an uploaded file that nothing saved points to any more (a recording taken off a card, a replaced photo) is deleted after a week. Used again within the week, it stays."],

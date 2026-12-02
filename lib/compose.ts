@@ -222,9 +222,11 @@ export async function composeTakes(screen: Blob, cam: Blob, b: Bubble, start: nu
 /**
  * The camera as you see yourself in a mirror, cut to a square: for the little window that floats over
  * everything while the screen records. Frame by frame (Chrome), so it keeps moving while this tab is
- * hidden. Null where the browser can't, and the camera is shown as it is.
+ * hidden. Drawn on it: a red dot and REC (recording), and a microphone that fills green as it hears you
+ * (struck through when the mic is off). The browser's own buttons on that window can't be changed, so these
+ * are part of the picture. Null where the browser can't, and the camera is shown as it is.
  */
-export function selfView(cam: MediaStreamTrack): { track: MediaStreamTrack; stop: () => void } | null {
+export function selfView(cam: MediaStreamTrack, status?: () => { level: number | null }): { track: MediaStreamTrack; stop: () => void } | null {
   const w = window as W;
   if (!w.MediaStreamTrackProcessor || !w.MediaStreamTrackGenerator || typeof OffscreenCanvas === "undefined") return null;
   const src = cam.clone();
@@ -243,10 +245,65 @@ export function selfView(cam: MediaStreamTrack): { track: MediaStreamTrack; stop
       ctx.scale(-1, 1);
       ctx.drawImage(f, (f.displayWidth - side) / 2, (f.displayHeight - side) / 2, side, side, 0, 0, S, S);
       ctx.restore();
+      marks(ctx, S, f.timestamp, status?.() ?? { level: null });
       const frame = new VideoFrame(canvas, { timestamp: f.timestamp });
       f.close();
       await out.write(frame).catch(() => frame.close());
     }
   })();
   return { track: gen as MediaStreamTrack, stop() { done = true; read.cancel().catch(() => {}); src.stop(); gen.stop(); } };
+}
+
+/** REC with a blinking red dot (top left), and the microphone filling green with your voice (top right). */
+function marks(ctx: OffscreenCanvasRenderingContext2D, S: number, us: number, s: { level: number | null }) {
+  const k = S / 480;
+  // REC
+  ctx.fillStyle = "rgba(0,0,0,0.5)";
+  ctx.beginPath();
+  ctx.roundRect(14 * k, 14 * k, 86 * k, 34 * k, 17 * k);
+  ctx.fill();
+  const on = Math.floor(us / 600_000) % 2 === 0;
+  ctx.fillStyle = on ? "#e5484d" : "rgba(229,72,77,0.35)";
+  ctx.beginPath();
+  ctx.arc(34 * k, 31 * k, 7 * k, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = `600 ${17 * k}px -apple-system, BlinkMacSystemFont, sans-serif`;
+  ctx.textBaseline = "middle";
+  ctx.fillText("REC", 48 * k, 32 * k);
+  // The microphone
+  const cx = S - 38 * k, cy = 31 * k;
+  ctx.fillStyle = "rgba(0,0,0,0.5)";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 20 * k, 0, Math.PI * 2);
+  ctx.fill();
+  const w = 9 * k, h = 15 * k, top = cy - 11 * k;
+  if (s.level !== null) {
+    // Green from the bottom of the capsule, as high as the voice.
+    const fill = h * Math.max(0.12, Math.min(1, s.level));
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(cx - w / 2, top, w, h, w / 2);
+    ctx.clip();
+    ctx.fillStyle = "#3ccf6e";
+    ctx.fillRect(cx - w / 2, top + h - fill, w, fill);
+    ctx.restore();
+  }
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 2 * k;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.roundRect(cx - w / 2, top, w, h, w / 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, top + h - 3 * k, 8 * k, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.moveTo(cx, top + h + 5 * k);
+  ctx.lineTo(cx, top + h + 9 * k);
+  ctx.stroke();
+  if (s.level === null) {
+    ctx.beginPath();
+    ctx.moveTo(cx - 11 * k, cy - 11 * k);
+    ctx.lineTo(cx + 11 * k, cy + 11 * k);
+    ctx.stroke();
+  }
 }

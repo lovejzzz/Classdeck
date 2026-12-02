@@ -54,13 +54,16 @@ export async function waveOf(blob: Blob, count: number): Promise<number[]> {
   }
 }
 
-/** Only `start` to `end` (seconds) of a recording, as a new file of the same kind. */
-export async function trimTake(blob: Blob, start: number, end: number, onProgress?: (p: number) => void): Promise<Blob> {
+/**
+ * Only `start` to `end` (seconds) of a recording, as a new file of the same kind. `mirror`: flip the picture
+ * left to right, baked into the frames (a camera take, so it looks as people saw themselves while recording).
+ */
+export async function trimTake(blob: Blob, start: number, end: number, onProgress?: (p: number) => void, mirror = false): Promise<Blob> {
   const { mb, input } = await open(blob);
   const mp4 = /mp4/.test(blob.type);
   const target = new mb.BufferTarget();
   const output = new mb.Output({ format: mp4 ? new mb.Mp4OutputFormat() : new mb.WebMOutputFormat(), target });
-  const c = await mb.Conversion.init({ input, output, trim: { start, end } });
+  const c = await mb.Conversion.init({ input, output, trim: { start, end }, ...(mirror ? { video: { flip: true, allowTransformationMetadata: false } } : {}) });
   if (!c.isValid) throw new Error("This recording can’t be trimmed here.");
   if (onProgress) c.onProgress = (p) => onProgress(p);
   await c.execute();
