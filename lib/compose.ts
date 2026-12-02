@@ -17,10 +17,10 @@ export type Bubble = { x: number; y: number; r: number };
 const MAX_W = 1280;
 
 type Drawable = CanvasImageSource & { displayWidth?: number; displayHeight?: number; videoWidth?: number; videoHeight?: number };
-const sizeOf = (s: Drawable) => [s.displayWidth ?? s.videoWidth ?? 0, s.displayHeight ?? s.videoHeight ?? 0];
+const sizeOf = (s: Drawable) => [s.displayWidth ?? s.videoWidth ?? (s as { width?: number }).width ?? 0, s.displayHeight ?? s.videoHeight ?? (s as { height?: number }).height ?? 0];
 
-function paint(ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, W: number, H: number, screen: Drawable, cam: Drawable | null, b: Bubble) {
-  ctx.drawImage(screen, 0, 0, W, H);
+export function paint(ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, W: number, H: number, screen: Drawable, cam: Drawable | null, b: Bubble, drawn = false) {
+  if (!drawn) ctx.drawImage(screen, 0, 0, W, H);
   if (!cam) return;
   const [cw, ch] = sizeOf(cam);
   if (!cw || !ch) return;
@@ -147,4 +147,70 @@ function byCanvas(screenTrack: MediaStreamTrack, camTrack: MediaStreamTrack, bub
       cv.srcObject = null;
     },
   };
+}
+
+/** Can this browser put the selfie in after recording (it has the video encoders mediabunny needs)? */
+export const canComposeLater = () => typeof window !== "undefined" && "VideoEncoder" in window && "VideoDecoder" in window;
+
+/**
+ * The screen take with the selfie take drawn on it where the person left it, and only `start` to `end`
+ * (seconds). Done when they press Keep, so the selfie can still be moved and resized after recording.
+ * The camera take sets the pace (its frames come steadily, while a still screen sends almost none), so the
+ * selfie keeps moving; the newest screen frame is drawn underneath each one. The sound is the camera take's.
+ */
+export async function composeTakes(screen: Blob, cam: Blob, b: Bubble, start: number, end: number, onProgress?: (p: number) => void): Promise<Blob> {
+  const mb = await import("mediabunny");
+  const open = (x: Blob) => new mb.Input({ source: new mb.BlobSource(x), formats: mb.ALL_FORMATS });
+  const input = open(cam), screenIn = open(screen);
+  const sTrack = await screenIn.getPrimaryVideoTrack();
+  if (!sTrack || !(await input.getPrimaryVideoTrack())) throw new Error("A take has no picture.");
+  const k = Math.min(1, MAX_W / sTrack.displayWidth);
+  const W = Math.round((sTrack.displayWidth * k) / 2) * 2, H = Math.round((sTrack.displayHeight * k) / 2) * 2;
+  const canvas = new OffscreenCanvas(W, H);
+  const ctx = canvas.getContext("2d")!;
+  // The screen's frames, read forwards alongside the camera's; the newest one at or before each moment.
+  const frames = new mb.CanvasSink(sTrack, { width: W, height: H, fit: "fill" }).canvases(Math.max(0, start - 5));
+  const shown = new OffscreenCanvas(W, H), shownCtx = shown.getContext("2d")!;
+  let next: { canvas: HTMLCanvasElement | OffscreenCanvas; timestamp: number } | null = null;
+  let ended = false, any = false;
+  const screenAt = async (t: number) => {
+    while (!ended) {
+      if (!next) {
+        const r = await frames.next();
+        if (r.done) { ended = true; break; }
+        next = r.value;
+      }
+      if (next.timestamp > t + 0.001 && any) break;
+      // The sink reuses its canvases, so copy the one being shown.
+      shownCtx.drawImage(next.canvas, 0, 0, W, H);
+      any = true;
+      next = null;
+    }
+    return any;
+  };
+  // mediabunny hands over samples on the output's timeline when trimming; the screen is on the input's.
+  let shift: number | null = null;
+  const target = new mb.BufferTarget();
+  const mp4 = /mp4/.test(cam.type);
+  const output = new mb.Output({ format: mp4 ? new mb.Mp4OutputFormat() : new mb.WebMOutputFormat(), target });
+  const c = await mb.Conversion.init({
+    input, output, trim: { start, end },
+    video: {
+      processedWidth: W, processedHeight: H, bitrate: 1_400_000,
+      process: async (sample) => {
+        if (shift === null) shift = sample.timestamp < start - 0.25 ? start : 0;
+        const t = sample.timestamp + shift;
+        if (await screenAt(t)) ctx.drawImage(shown, 0, 0);
+        else { ctx.fillStyle = "#1b1b1a"; ctx.fillRect(0, 0, W, H); }
+        const frame = sample.toCanvasImageSource() as Drawable;
+        paint(ctx, W, H, canvas, frame, b, true);
+        sample.close();
+        return canvas;
+      },
+    },
+  });
+  if (!c.isValid) throw new Error("This recording can’t be put together here.");
+  if (onProgress) c.onProgress = (p) => onProgress(p);
+  await c.execute();
+  return new Blob([target.buffer!], { type: (mp4 ? "video/mp4" : "video/webm") });
 }

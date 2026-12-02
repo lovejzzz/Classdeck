@@ -7,7 +7,8 @@ import { BigButton, RecordWindow } from "./RecordWindow";
 import { TakeStrip } from "./TakeStrip";
 import { lengthOf, trimTake } from "@/lib/trim";
 import { toast } from "@/lib/toast";
-import { compose, type Bubble } from "@/lib/compose";
+import { canComposeLater, compose, composeTakes, type Bubble } from "@/lib/compose";
+import { Selfie } from "./Selfie";
 
 /** The browser's built-in speech recognition (Chrome, Edge, Safari). Not in TypeScript's DOM types. */
 interface Recognizer {
@@ -90,8 +91,10 @@ const corner = (aspect: number, r = 0.17): Bubble => ({ x: 1 - (r + 0.045) / asp
 /**
  * One window records anything: three switches choose what goes in, Screen, Camera and Mic, alone or
  * together. Camera and mic start on. With the screen and the camera both on, you sit in a circle in the
- * bottom-right corner of the screen; drag it anywhere, and pull its little handle to make it bigger or
- * smaller. The screen asks first what to share (this tab, a window, the whole screen); the browser then
+ * bottom-right corner of the screen; drag it anywhere, and near its edge a handle appears to resize it.
+ * While recording you see yourself in a small window over everything (hide it, and Show me brings it
+ * back); screen and camera are recorded apart and put together when you keep the take, so after
+ * recording you can still move and resize yourself. The screen asks first what to share (this tab, a window, the whole screen); the browser then
  * asks once more in its own words, which no site can restyle. While the screen records, the window folds
  * into a small bar so the page underneath stays usable. After stopping you can trim the take, play it
  * back, then keep it, redo it, or throw it away.
@@ -124,10 +127,22 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   const take = useRef<HTMLMediaElement | null>(null);
   // Which devices are open (so the preview and Record wait for them).
   const [live, setLive] = useState<On>({ screen: false, cam: false, mic: false });
-  const [opening, setOpening] = useState(true);
   const [levels, setLevels] = useState<number[]>(Array(40).fill(0.06));
   const [blob, setBlob] = useState<Blob | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  // Screen and camera together are recorded as two takes, and the selfie is put in when you keep it,
+  // so it can still be moved and resized after recording.
+  const [camBlob, setCamBlob] = useState<Blob | null>(null);
+  const [camUrl, setCamUrl] = useState<string | null>(null);
+  const camRec = useRef<MediaRecorder | null>(null);
+  const camTake = useRef<HTMLVideoElement | null>(null);
+  // While the screen records: you, in a small window that floats over everything (Chrome and Edge).
+  const pip = useRef<Window | null>(null);
+  const [selfView, setSelfView] = useState(false);
+  // This take is two (screen, and camera on its own).
+  const [separate, setSeparate] = useState(false);
+  // Camera or mic blocked: offer to ask again, then explain the address bar if the browser won't ask.
+  const [blocked, setBlocked] = useState<"ask" | "settings" | null>(null);
   const camView = useRef<HTMLVideoElement>(null);
   const screenView = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -188,6 +203,8 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
 
   const stopAll = (s: React.RefObject<MediaStream | null>) => { s.current?.getTracks().forEach((t) => t.stop()); s.current = null; };
   function release() {
+    pip.current?.close();
+    if (camRec.current?.state === "recording") camRec.current.stop();
     listening.current = false;
     recog.current?.stop();
     stopMeter();
@@ -207,8 +224,10 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
         startMeter(micS.current);
         setLive((l) => ({ ...l, cam: true, mic: true }));
       })
-      .catch(() => setError("Couldn’t use the camera or microphone. Check this site’s permissions in the address bar, or turn the camera off and try the mic alone."))
-      .finally(() => !cancelled && setOpening(false));
+      .catch((e) => {
+        if ((e as Error)?.name === "NotAllowedError") setBlocked("ask");
+        else setError("Couldn’t find a camera or microphone. Turn the camera off to record your voice alone.");
+      })
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -222,6 +241,37 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   useEffect(() => () => {
     if (url) URL.revokeObjectURL(url);
   }, [url]);
+  useEffect(() => () => {
+    if (camUrl) URL.revokeObjectURL(camUrl);
+  }, [camUrl]);
+
+  // After recording, the selfie take plays along with the screen take.
+  useEffect(() => {
+    const m = take.current, c = camTake.current;
+    if (phase !== "review" || !camUrl || !m || !c) return;
+    const follow = () => {
+      if (Math.abs(c.currentTime - m.currentTime) > 0.12) c.currentTime = m.currentTime;
+      if (m.paused && !c.paused) c.pause();
+      if (!m.paused && c.paused) c.play().catch(() => {});
+    };
+    const evs = ["play", "pause", "seeked", "timeupdate"];
+    evs.forEach((e) => m.addEventListener(e, follow));
+    return () => evs.forEach((e) => m.removeEventListener(e, follow));
+  }, [phase, camUrl, url]);
+
+  /** Asks again for the camera and mic that were blocked. If the browser won't ask any more, explain where to allow them. */
+  async function askAgain() {
+    const want = { audio: on.mic, video: on.cam ? { width: 1280, height: 720, facingMode: "user" } : false };
+    try {
+      const s = await navigator.mediaDevices.getUserMedia(want);
+      if (on.cam) camS.current = new MediaStream(s.getVideoTracks());
+      if (on.mic) { micS.current = new MediaStream(s.getAudioTracks()); startMeter(micS.current); }
+      setLive((l) => ({ ...l, cam: on.cam, mic: on.mic }));
+      setBlocked(null);
+    } catch {
+      setBlocked("settings");
+    }
+  }
 
   /** Turns the camera or the mic on or off. Off stops the device, so its light goes out. */
   async function flip(k: "cam" | "mic") {
@@ -232,6 +282,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
       if (k === "mic") stopMeter();
       setOn((o) => ({ ...o, [k]: false }));
       setLive((l) => ({ ...l, [k]: false }));
+      if (blocked && !(k === "cam" ? on.mic && !live.mic : on.cam && !live.cam)) setBlocked(null);
       return;
     }
     setOn((o) => ({ ...o, [k]: true }));
@@ -240,9 +291,9 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
       ref.current = s;
       if (k === "mic") startMeter(s);
       setLive((l) => ({ ...l, [k]: true }));
-    } catch {
-      setOn((o) => ({ ...o, [k]: false }));
-      setError(k === "cam" ? "Couldn’t use the camera. Check this site’s camera permission." : "Couldn’t use the microphone. Check this site’s microphone permission.");
+    } catch (e) {
+      if ((e as Error)?.name === "NotAllowedError") setBlocked("ask");
+      else { setOn((o) => ({ ...o, [k]: false })); setError(k === "cam" ? "Couldn’t find a camera." : "Couldn’t find a microphone."); }
     }
   }
 
@@ -285,17 +336,65 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
     const sv = dispS.current?.getVideoTracks()[0], cv = camS.current?.getVideoTracks()[0];
     const audio = micS.current?.getAudioTracks()[0] ?? dispS.current?.getAudioTracks()[0];
     let picture: MediaStreamTrack | undefined;
-    if (on.screen && sv && on.cam && cv) {
+    if (on.screen && sv && on.cam && cv && canComposeLater()) picture = sv;
+    else if (on.screen && sv && on.cam && cv) {
       mixed.current = compose(sv, cv, () => bubbleRef.current);
       picture = mixed.current.track;
-    } else picture = on.screen ? sv : on.cam ? cv : undefined;
+    } else if (!picture) picture = on.screen ? sv : on.cam ? cv : undefined;
     const tracks = [picture, on.mic || on.screen ? audio : undefined].filter((t): t is MediaStreamTrack => !!t);
     return tracks.length ? new MediaStream(tracks) : null;
   }
 
+  /** You, in a little window over everything, while the screen records. Opened straight from a click, as browsers require. */
+  function showMe() {
+    const dp = (window as unknown as { documentPictureInPicture?: { requestWindow: (o: object) => Promise<Window> } }).documentPictureInPicture;
+    const cam = camS.current;
+    if (!dp || !cam) return;
+    dp.requestWindow({ width: 240, height: 240 }).then((w) => {
+      pip.current = w;
+      setSelfView(true);
+      const d = w.document;
+      d.title = "You";
+      d.body.style.cssText = "margin:0;background:#1b1b1a;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,sans-serif";
+      const v = d.createElement("video");
+      v.autoplay = true; v.muted = true; v.playsInline = true; v.srcObject = cam;
+      v.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)";
+      const hide = d.createElement("button");
+      hide.title = "Hide";
+      hide.setAttribute("aria-label", "Hide");
+      hide.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 5.1A10 10 0 0 1 12 5c7 0 10 7 10 7a13 13 0 0 1-1.7 2.7M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20"/></svg>';
+      hide.style.cssText = "position:fixed;top:8px;right:8px;width:32px;height:32px;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .2s";
+      hide.onclick = () => w.close();
+      d.body.onmouseenter = () => (hide.style.opacity = "1");
+      d.body.onmouseleave = () => (hide.style.opacity = "0");
+      d.body.append(v, hide);
+      w.addEventListener("pagehide", () => { pip.current = null; setSelfView(false); });
+    }).catch(() => setSelfView(false));
+  }
+  const canShowMe = typeof window !== "undefined" && "documentPictureInPicture" in window;
+
   function start() {
     const s = streamToRecord();
     if (!s) return;
+    // Screen and camera: the camera is its own take, and you can see yourself floating over everything
+    // (not over the entire screen, where that little window would be recorded too).
+    const two = on.screen && on.cam && canComposeLater() && !!camS.current;
+    setSeparate(two);
+    if (two && surface !== "monitor") showMe();
+    if (two) {
+      const ct = pickType(true);
+      // The voice goes with the camera take too: that take sets the pace when the two are put together.
+      const cr = new MediaRecorder(new MediaStream([...camS.current!.getVideoTracks(), ...(on.mic ? micS.current?.getAudioTracks() ?? [] : [])]), { ...(ct ? { mimeType: ct } : {}), audioBitsPerSecond: 64_000, videoBitsPerSecond: 600_000 });
+      const cc: Blob[] = [];
+      cr.ondataavailable = (e) => e.data.size && cc.push(e.data);
+      cr.onstop = () => {
+        const b = new Blob(cc, { type: cr.mimeType || "video/webm" });
+        setCamBlob(b);
+        setCamUrl(URL.createObjectURL(b));
+      };
+      cr.start(250);
+      camRec.current = cr;
+    } else { setCamBlob(null); setCamUrl(null); camRec.current = null; }
     const video = s.getVideoTracks().length > 0;
     const type = pickType(video);
     setMade(on);
@@ -333,6 +432,8 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
       }
     }
     r.onstop = () => {
+      if (camRec.current?.state === "recording") camRec.current.stop();
+      pip.current?.close();
       listening.current = false;
       recog.current?.stop();
       setHearing("");
@@ -361,8 +462,18 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   async function keep() {
     if (!blob || saving != null || trimming != null) return;
     let file = blob, length = secs;
-    // Trimmed: only the kept part is saved.
-    if (cut) {
+    // Screen and camera: the selfie goes in now, where it was left, along with the trim.
+    if (camBlob && dur != null) {
+      setTrimming(0);
+      take.current?.pause();
+      try {
+        file = await composeTakes(blob, camBlob, bubble, range[0], range[1], setTrimming);
+        length = range[1] - range[0];
+      } catch {
+        toast("Couldn’t put your camera into this recording here, so it’s kept without it.", { icon: "x", tone: "bad" });
+      }
+      setTrimming(null);
+    } else if (cut) {
       setTrimming(0);
       take.current?.pause();
       try {
@@ -379,37 +490,12 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   }
   function redo() {
     setBlob(null);
+    setCamBlob(null);
+    setCamUrl(null);
     setDur(null);
     setSecs(0);
     setSaid("");
     setPhase("ready");
-  }
-
-  /** Dragging the circle (move), or its handle (size). In shares of the stage, so recording matches the preview. */
-  function grab(kind: "move" | "size", e: React.PointerEvent<HTMLElement>) {
-    {
-      e.preventDefault();
-      e.stopPropagation();
-      const el = e.currentTarget;
-      el.setPointerCapture(e.pointerId);
-      const box = stage.current!.getBoundingClientRect();
-      const b0 = bubbleRef.current, x0 = e.clientX, y0 = e.clientY;
-      const keepIn = (b: Bubble) => ({ r: b.r, x: Math.max(b.r / aspect, Math.min(1 - b.r / aspect, b.x)), y: Math.max(b.r, Math.min(1 - b.r, b.y)) });
-      const move = (ev: PointerEvent) => {
-        moved.current = true;
-        if (kind === "move") setBubble(keepIn({ ...b0, x: b0.x + (ev.clientX - x0) / box.width, y: b0.y + (ev.clientY - y0) / box.height }));
-        else {
-          // The handle sits up and to the left of the centre: pulling it outwards makes the circle bigger.
-          const cx = box.left + b0.x * box.width, cy = box.top + b0.y * box.height;
-          const r = Math.max(0.08, Math.min(0.45, Math.hypot(ev.clientX - cx, ev.clientY - cy) / box.height));
-          setBubble(keepIn({ ...b0, r }));
-        }
-      };
-      const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); };
-      el.addEventListener("pointermove", move);
-      el.addEventListener("pointerup", up);
-      el.addEventListener("pointercancel", up);
-    };
   }
 
   const mmss = fmtLen(secs);
@@ -424,6 +510,9 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
         <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-bad" />
         <span className="mono w-10 text-[13px] text-ink">{mmss}</span>
         <span className="hidden text-[12.5px] text-ink-3 sm:inline">Recording {recordingWhat}{made.cam ? " and you" : ""}</span>
+        {separate && canShowMe && surface !== "monitor" && !selfView && (
+          <button onClick={showMe} className="btn btn-ghost press h-8 rounded-full"><Icon name="video" size={13} /> Show me</button>
+        )}
         <button onClick={() => rec.current?.stop()} className="btn btn-dark press h-8 rounded-full"><span className="h-2.5 w-2.5 rounded-[3px] bg-bad" /> Stop</button>
       </div>,
       document.body,
@@ -436,10 +525,17 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
         {/* The picture: what will be recorded, or the take. */}
         <div className="bg-ink">
         {/* Exactly the screen's shape (never letterboxed), so where you put yourself here is where you are in the recording. */}
-        <div ref={stage} className="relative mx-auto overflow-hidden bg-ink" style={{ aspectRatio: phase !== "review" && on.screen ? aspect : 16 / 9, width: `min(100%, calc(58vh * ${phase !== "review" && on.screen ? aspect : 16 / 9}))` }}>
+        <div ref={stage} className="relative mx-auto overflow-hidden bg-ink" style={{ aspectRatio: (phase !== "review" && on.screen) || (phase === "review" && camUrl) ? aspect : 16 / 9, width: `min(100%, calc(58vh * ${(phase !== "review" && on.screen) || (phase === "review" && camUrl) ? aspect : 16 / 9}))` }}>
           {phase === "review" ? (
             video ? (
-              url && <video key="take" ref={(v) => { take.current = v; }} src={url} playsInline onLoadedMetadata={fixLength} onClick={(e) => (e.currentTarget.paused ? e.currentTarget.play().catch(() => {}) : e.currentTarget.pause())} className="h-full w-full cursor-pointer object-contain" />
+              <>
+                {url && <video key="take" ref={(v) => { take.current = v; }} src={url} playsInline onLoadedMetadata={fixLength} onClick={(e) => (e.currentTarget.paused ? e.currentTarget.play().catch(() => {}) : e.currentTarget.pause())} className="h-full w-full cursor-pointer object-contain" />}
+                {camUrl && (
+                  <Selfie bubble={bubble} aspect={aspect} stage={stage} onChange={setBubble}>
+                    <video key="cam-take" ref={(v) => { camTake.current = v; }} src={camUrl} muted playsInline onLoadedMetadata={fixLength} className="h-full w-full -scale-x-100 object-cover" />
+                  </Selfie>
+                )}
+              </>
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-3 bg-[#fafaf9]">
                 {url && <audio ref={(v) => { take.current = v; }} src={url} preload="auto" onLoadedMetadata={fixLength} className="hidden" />}
@@ -452,22 +548,15 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
               <video key="screen" ref={screenView} autoPlay muted playsInline className="h-full w-full object-contain" />
               {!live.screen && <span className="absolute inset-0 flex items-center justify-center text-[13px] text-white/70">Waiting for the screen…</span>}
               {on.cam && (
-                <div onPointerDown={(e) => grab("move", e)} title="Drag to move"
-                  className="absolute aspect-square cursor-grab touch-none rounded-full shadow-[0_8px_24px_-8px_rgba(0,0,0,0.6)] ring-[3px] ring-white active:cursor-grabbing"
-                  style={{ width: `${(bubble.r * 2 * 100) / aspect}%`, left: `${(bubble.x - bubble.r / aspect) * 100}%`, top: `${(bubble.y - bubble.r) * 100}%` }}>
-                  <video key="cam-bubble" ref={camView} autoPlay muted playsInline className="h-full w-full -scale-x-100 rounded-full object-cover" />
-                  {/* Pull to resize. */}
-                  <span onPointerDown={(e) => grab("size", e)} title="Drag to resize" aria-label="Resize"
-                    className="absolute left-[14.6%] top-[14.6%] flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none items-center justify-center rounded-full bg-white text-ink shadow">
-                    <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" aria-hidden="true"><path d="M2 5V2h3M10 7v3H7M2 2l8 8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-                  </span>
-                </div>
+                <Selfie bubble={bubble} aspect={aspect} stage={stage} onChange={(b) => { moved.current = true; setBubble(b); }}>
+                  <video key="cam-bubble" ref={camView} autoPlay muted playsInline className="h-full w-full -scale-x-100 object-cover" />
+                </Selfie>
               )}
             </>
           ) : on.cam ? (
             <>
               <video key="cam" ref={camView} autoPlay muted playsInline className="h-full w-full -scale-x-100 object-cover" />
-              {!live.cam && <span className="absolute inset-0 flex items-center justify-center text-[13px] text-white/70">Opening the camera…</span>}
+              {!live.cam && !blocked && <span className="absolute inset-0 flex items-center justify-center text-[13px] text-white/70">Opening the camera…</span>}
             </>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-4 bg-[#fafaf9]">
@@ -476,7 +565,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
                   <div className="flex h-20 w-full max-w-[22rem] items-center gap-[3px]" aria-hidden="true">
                     {levels.map((v, i) => <span key={i} className={`flex-1 rounded-full transition-[height] duration-75 ${phase === "recording" ? "bg-bad/80" : "bg-ink/20"}`} style={{ height: `${v * 100}%` }} />)}
                   </div>
-                  <span className="text-[12.5px] text-ink-3">{phase === "recording" ? "" : live.mic ? "Just your voice. The bars move when it hears you." : "Opening the microphone…"}</span>
+                  <span className="text-[12.5px] text-ink-3">{phase === "recording" ? "" : live.mic ? "Just your voice. The bars move when it hears you." : blocked ? "" : "Opening the microphone…"}</span>
                 </>
               ) : <span className="text-[13px] text-ink-3">Turn on the screen, the camera or the mic to record.</span>}
             </div>
@@ -525,7 +614,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
                 ? <BigButton kind="record" onClick={() => start()} disabled={!!error && !ready || !ready} label={ready ? "Start recording" : "Waiting…"} />
                 : <BigButton kind="stop" onClick={() => rec.current?.stop()} label="Stop" />}
               <span className={`justify-self-end text-right text-[12.5px] ${phase === "recording" ? "text-bad" : "text-ink-3"}`}>
-                {phase === "recording" ? "Recording" : on.screen && on.cam ? "Drag yourself anywhere" : ""}
+                {phase === "recording" ? "Recording" : ""}
               </span>
             </div>
           )}
@@ -554,8 +643,17 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
             </div>
           )}
           {error && <p className="mt-3 text-center text-[12.5px] text-bad">{error}</p>}
-          {!error && opening && phase === "ready" && (
-            <p className="mt-3 text-center text-[12.5px] text-ink-3" role="status">Allow the camera and microphone when your browser asks.</p>
+          {blocked && phase === "ready" && (
+            <div className="mt-3 flex flex-col items-center gap-2 text-center" role="alert">
+              {blocked === "ask" ? (
+                <>
+                  <p className="text-[12.5px] text-ink-2">The {on.cam && on.mic ? "camera and microphone are" : on.cam ? "camera is" : "microphone is"} blocked.</p>
+                  <button onClick={askAgain} className="btn btn-dark press">Allow {on.cam && on.mic ? "camera and mic" : on.cam ? "camera" : "mic"}</button>
+                </>
+              ) : (
+                <p className="max-w-[26rem] text-[12.5px] text-ink-2">Your browser is blocking them. Click the camera icon at the right end of the address bar, choose <b>Allow</b>, then <button onClick={askAgain} className="underline underline-offset-2">try again</button>.</p>
+              )}
+            </div>
           )}
         </div>
       </div>
