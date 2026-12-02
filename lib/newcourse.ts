@@ -1,4 +1,5 @@
-import { cloneWeek } from "./clone";
+import { cloneLesson } from "./clone";
+import { uid } from "./profile";
 import { fromPreset } from "./profile";
 import { db } from "./store";
 import { randomCode } from "./uploads";
@@ -6,7 +7,7 @@ import { DEFAULT_LEVELS } from "./skillsets";
 import { kindWeeks } from "./kinds";
 import { quizWeeks } from "./quizgroups";
 import { syncSignup } from "./shared";
-import type { Course, Lesson, Module, Week } from "./types";
+import type { Course, Module, Week } from "./types";
 import starter from "./questhand101.json";
 
 /**
@@ -60,11 +61,14 @@ type Starter = { title: string; subtitle?: string; weeks: { title: string; lesso
  */
 export function giveStarterCourse(ownerId: string): Course {
   const s = starter as unknown as Starter;
-  const weeks = s.weeks.map((w) => cloneWeek({
-    id: "",
+  // One id map for the whole course, so an answer in Week 1 that deals a card in Week 2 deals the copy of it.
+  const ids = new Map<string, string>();
+  for (const w of s.weeks) for (const l of w.lessons) for (const m of l.modules) ids.set(m.id, uid("m-"));
+  const weeks = s.weeks.map((w): Week => ({
+    id: uid("w-"),
     title: w.title,
-    lessons: w.lessons.map((l): Lesson => ({ id: "", title: l.title, ...(l.goal ? { goal: l.goal } : {}), modules: l.modules, branches: {} })),
-  }, w.title));
+    lessons: w.lessons.map((l) => cloneLesson({ id: "", title: l.title, ...(l.goal ? { goal: l.goal } : {}), modules: l.modules, branches: {} }, undefined, ids)),
+  }));
   const course = makeCourse(ownerId, s.title, weeks, { subtitle: s.subtitle });
   // A sign-up poll's groups exist from the start, so cards that use them (or go to one of them) find them.
   for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) syncSignup(course, m);

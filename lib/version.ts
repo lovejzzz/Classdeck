@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.19",
+    date: "2026-12-02",
+    changes: [
+      "Questhand 101 is rebuilt: it now walks through every part of Questhand, including grades, open answers, recording, the Schedule tab, templates, meetings, certificates and using your own AI, and uses each one in the course itself.",
+      "New teachers' starter course: a card that waits on a card in another week now opens when it should. Before, those links were lost when the course was copied, so students saw “This card waited for you” too early.",
+      "MCP: cards can be graded (points or percentage), set to need no teacher feedback, and take groups from a sign-up card. give_feedback can include a grade. One answer can now deal several cards, and a new course can link cards across lessons and weeks.",
+    ],
+  },
+  {
     version: "0.4.18",
     date: "2026-12-02",
     changes: ["CaPS templates: a Collab session card says only what happens in the session. The Join button and the time appear on the card once the facilitator adds the meeting link and time, so it no longer points to a button that isn’t there yet."],

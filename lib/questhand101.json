@@ -11,32 +11,31 @@
      "modules": [
       {
        "id": "m-m2g2zh9",
-       "type": "read",
        "title": "A course is a deck of cards",
        "body": "Each lesson is a short row of cards. A card is one small thing to do: read, watch, answer, make or discuss.\n\nYour students play one card at a time and always see what comes next. You see every card at once, on the **Map**.\n\nThis course is made in Questhand, so you'll learn it the way your students will. Work through the cards in order.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 2,
+       "type": "read",
        "kind": "content",
-       "minutes": 2
+       "attachments": []
       },
       {
        "id": "m-21h70bo",
-       "type": "practice",
        "title": "Where are you starting from?",
        "body": "There's no wrong answer. It only changes which card you get next.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "poll": true,
        "questions": [
         {
-         "id": "q-1",
+         "id": "q-s1205qf",
          "text": "How much have you used online course tools?",
          "options": [
           "Never, this is new to me",
@@ -52,61 +51,65 @@
           "m-8om0p6s"
          ]
         }
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-yuwdl6f",
-       "type": "read",
        "title": "New here? Two words are enough",
        "body": "**Card**: one small thing for a student to do.\n\n**Lesson**: a row of cards, played in order.\n\nThat's all you need to start. Everything else in this course is a way to make cards do more.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-8om0p6s",
-       "type": "read",
        "title": "Coming from another tool?",
        "body": "Two things work differently here.\n\n1. **Everything is a card.** A lesson is quick to build and easy to change: drag cards on the Map to rearrange them.\n2. **Answers deal cards.** What a student gets next can depend on what they just answered. No rules to set up: you draw a line from the answer to the card.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-jtj0mn6",
-       "type": "read",
        "title": "What your students see",
        "body": "Students open a course to **Today**: the one card to play now, big, with today's lesson under it. Small tags beside it say what else needs them: a card to revise, or one overdue or due soon.\n\n- **All cards** shows every week, with the cards they've done face up.\n- **My board** keeps their own work in one place.\n\nOn the Map you see each card the way students see its face.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 2,
+       "type": "read",
        "kind": "content",
-       "minutes": 2
+       "attachments": []
       },
       {
        "id": "m-0cj6cr9",
-       "type": "practice",
        "title": "Quick check",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "grade": {
+        "by": "points",
+        "out": 2
+       },
+       "type": "practice",
        "kind": "choice",
        "questions": [
         {
-         "id": "q-2",
+         "id": "q-jml9l1a",
          "text": "Where do you see every card of the course at once?",
          "options": [
           "Settings",
@@ -116,7 +119,8 @@
          "answer": 2,
          "explain": "The Map shows each lesson as a row of cards, with lines from answers to the cards they deal."
         }
-       ]
+       ],
+       "attachments": []
       }
      ]
     },
@@ -126,26 +130,28 @@
      "modules": [
       {
        "id": "m-cjg6wv1",
-       "type": "read",
        "title": "Two kinds of card",
        "body": "**Content** cards are something to take in: words, a picture, a video, a link or a recording.\n\n**Question** cards are something to do. There are two ways to answer one:\n\n- **Choices**: students pick.\n- **Page**: students make.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 2,
+       "type": "read",
        "kind": "content",
-       "minutes": 2
+       "attachments": []
       },
       {
        "id": "m-wrpgx4f",
-       "type": "read",
        "title": "Make a card",
        "body": "On the Map, press **+ Card** on a lesson’s row and pick **Content** or **Question**. The card flies into its place, and its window opens beside it.\n\nStudents get nothing until you press **Deal**. Until then the card is on hold: close the window whenever you like, and it waits on the Map, half see-through, with a **Hold** label.\n\nA card students already have is updated instead: they keep the old one until you press **Update**.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
+       "minutes": 2,
+       "type": "read",
+       "kind": "content",
        "attachments": [
         {
          "id": "a-make-card",
@@ -153,34 +159,31 @@
          "url": "/samples/q101/make-card.mp4",
          "name": "Making a card"
         }
-       ],
-       "kind": "content",
-       "minutes": 2
+       ]
       },
       {
        "id": "m-tabs",
-       "type": "read",
-       "kind": "content",
-       "suit": "content",
        "title": "What’s in a card’s window",
-       "body": "Four tabs, left to right:\n\n- **Details**: the title, the words, and media.\n- **Answers**: how students answer.\n- **Feedback** (on a Page): what they handed in, for you to answer.\n- **Access**: who it’s for, when it’s due, and who gives feedback.\n\nPoint at the little card beside the words: the three dots change its **picture and colour**, and the **star** keeps a copy in **Saved cards**, to use in any course.",
+       "body": "Four tabs, left to right:\n\n- **Details**: the title, the words, and media.\n- **Answers**: how students answer.\n- **Grade**: how it's graded (or not), and the work handed in, for you to answer.\n- **Access**: who it's for, when it's due, and who gives feedback.\n\nThe words have their own small toolbar: a **font** and **size**, bold and lists, and **tables** (press a column's letter or a row's number to choose it, **+** adds one, drag a line to resize). **Link**, **Upload**, **Draw** and **Record** add media underneath.\n\nPoint at the little card beside the words: the three dots change its **picture and colour**, and the **star** keeps a copy in **Saved cards**, to use in any course.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
+       "minutes": 2,
+       "type": "read",
+       "kind": "content",
        "attachments": [],
-       "minutes": 2
+       "suit": "content"
       },
       {
        "id": "m-6g7dpej",
-       "type": "group",
        "title": "Card quiz",
        "body": "Three quick questions. Your score decides which card you get next.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "group",
        "kind": "group",
        "members": [
         "m-xhz32yb",
@@ -200,22 +203,22 @@
          "min": 100,
          "next": "m-2fen2fw"
         }
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-xhz32yb",
-       "type": "practice",
        "title": "Card quiz 1",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "questions": [
         {
-         "id": "q-3",
+         "id": "q-m9nyrid",
          "text": "You want students to watch a short video. Which card?",
          "options": [
           "A poll",
@@ -225,22 +228,22 @@
          "answer": 1,
          "explain": "A Content card holds words, pictures, videos, links and recordings."
         }
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-6uu5g7p",
-       "type": "practice",
        "title": "Card quiz 2",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "questions": [
         {
-         "id": "q-4",
+         "id": "q-r9antw8",
          "text": "Students should vote, and no answer is right. Which card?",
          "options": [
           "Choices, with Vote",
@@ -250,22 +253,22 @@
          "answer": 0,
          "explain": "A poll is a Choices card with no right answer. After voting, students see how the class voted."
         }
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-lwyavnq",
-       "type": "practice",
        "title": "Card quiz 3",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "questions": [
         {
-         "id": "q-5",
+         "id": "q-i2ahdx6",
          "text": "A student should write a paragraph or upload a photo of their work. Which card?",
          "options": [
           "Content",
@@ -275,47 +278,51 @@
          "answer": 1,
          "explain": "A Page takes words, a drawing, a recording or a file."
         }
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-6sidjy5",
-       "type": "read",
        "title": "The card kinds, side by side",
        "body": "- **Content**: something to read, watch or listen to.\n- **Choices with a right answer**: checked at once.\n- **Choices with no right answer**: a poll.\n- **Page**: students make something, and get feedback on it.\n\nYou got this card because of your quiz score. Students who scored higher went straight on.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 2,
+       "type": "read",
        "kind": "content",
-       "minutes": 2
+       "attachments": []
       },
       {
        "id": "m-2fen2fw",
-       "type": "read",
        "title": "Ahead of the class: card groups",
        "body": "Full marks. The quiz you just took was a **card group**: several cards answered together, with one score. Any cards can be in one: a video and its questions, or two quizzes.\n\nTo make one, drag a box around cards on the Map (start on an empty spot) and press **Make a card group**. Under the group, its score ranges can each deal a card, just like an answer. That’s how this card reached you.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-1r438mo",
-       "type": "submit",
        "title": "Your turn: plan a card",
        "body": "Think of a lesson you'll teach soon. Which card would you open it with, and why? Write a few lines, or record yourself saying it.\n\nThis card has AI feedback turned on: once a teacher connects their AI, students get a few lines back the moment they hand in.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
-       "kind": "answer",
        "minutes": 5,
-       "aiFeedback": true
+       "grade": {
+        "by": "percent"
+       },
+       "type": "submit",
+       "kind": "answer",
+       "aiFeedback": true,
+       "attachments": []
       }
      ]
     },
@@ -325,32 +332,30 @@
      "modules": [
       {
        "id": "m-e6q9aav",
-       "type": "read",
        "title": "Three ways to ask",
-       "body": "Each question on a Choices card can ask in three ways: **One answer**, **Several**, or **Vote** (no right answer).\n\nEach student sees the options in their own order, so the right one isn’t always first.\n\nWith **Several**, every answer a student picks deals its own card: pick two, get two.",
+       "body": "Each question on a Choices card can ask in four ways:\n\n- **One answer**: pick one.\n- **Several**: pick all that apply. Every answer a student picks can deal its own card: pick two, get two.\n- **Vote**: no right answer; students see how the class voted.\n- **Open**: students write the answer, and you mark it right or wrong.\n\nLeave a question's right answer **unmarked** and it simply isn't graded: students answer and move on.\n\nEach student sees the options in their own order, so the right one isn't always first.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-u7y8sea",
-       "type": "practice",
        "title": "Pick all that apply",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "questions": [
         {
-         "id": "q-6",
-         "kind": "multi",
+         "id": "q-s7h5e8u",
          "text": "What can a Content card hold? Choose all that apply.",
          "options": [
           "A video",
@@ -358,6 +363,7 @@
           "A picture",
           "A grade"
          ],
+         "kind": "multi",
          "answerSet": [
           0,
           1,
@@ -365,23 +371,23 @@
          ],
          "explain": "Grades come from Question cards. Content cards hold things to read, watch or listen to."
         }
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-lh0ndx7",
-       "type": "practice",
        "title": "How is it going?",
        "body": "Pick one and press Submit vote.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "poll": true,
        "questions": [
         {
-         "id": "q-9",
+         "id": "q-3daeyzc",
          "text": "How do you feel about building your first course?",
          "options": [
           "Ready to start",
@@ -394,33 +400,94 @@
           "m-ulmtnql"
          ]
         }
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-ulmtnql",
-       "type": "read",
        "title": "More help, just for you",
        "body": "You said you need more help, so this card is yours. No one else sees it.\n\nStart small: one lesson, three cards. Something to read, one question, and one card that an answer deals. Then open **Student View** and play it as a student.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-4xzpupy",
-       "type": "read",
        "title": "Several questions on a card",
        "body": "Writing a quiz? Press **+ Question**: it goes on the same card. Each question can be its own kind, and each answer can still deal its own card.\n\nWith two or more right answers the card has a score. It can deal cards by score, and students can have more than one try.\n\nMath works everywhere: write it between dollar signs, like $\\frac{3}{4} + \\frac{1}{8}$.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
+      },
+      {
+       "id": "m-one-right-one-open",
+       "title": "One right, one open",
+       "body": "Two questions: the first has a right answer; the second has none marked, so it isn't graded.",
+       "audience": {
+        "kind": "all"
+       },
+       "tools": [],
+       "minutes": 2,
+       "type": "practice",
+       "kind": "choice",
+       "questions": [
+        {
+         "id": "q-n5rauiz",
+         "text": "A question with no right answer marked is…",
+         "options": [
+          "Graded as wrong",
+          "Not graded",
+          "Hidden from students"
+         ],
+         "answer": 1,
+         "explain": "Unmarked means not graded: students answer and move on."
+        },
+        {
+         "id": "q-iif8yko",
+         "text": "Which card kind are you most likely to use first?",
+         "options": [
+          "Content",
+          "Choices",
+          "Page"
+         ]
+        }
+       ],
+       "attachments": []
+      },
+      {
+       "id": "m-an-open-question",
+       "title": "An open question",
+       "body": "Write your answer. Your teacher marks it right or wrong.",
+       "audience": {
+        "kind": "all"
+       },
+       "tools": [],
+       "minutes": 3,
+       "grade": {
+        "by": "points",
+        "out": 2
+       },
+       "type": "practice",
+       "kind": "choice",
+       "questions": [
+        {
+         "id": "q-bj8mpw2",
+         "kind": "open",
+         "text": "In your own words: what's the difference between a Content card and a Question card?",
+         "options": []
+        }
+       ],
+       "attachments": []
       }
      ]
     },
@@ -430,15 +497,15 @@
      "modules": [
       {
        "id": "m-page",
-       "type": "read",
-       "kind": "content",
-       "suit": "content",
        "title": "A Page is what students make",
        "body": "Words, a table, a drawing, a recording, a file: a **Page** takes any of them.\n\nUnder **Answers**, what you type is where students start: headings, prompts, a table with empty cells. Leave it blank for a blank page. The task itself goes in **Details**.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
+       "minutes": 3,
+       "type": "read",
+       "kind": "content",
        "attachments": [
         {
          "id": "a-page",
@@ -447,66 +514,65 @@
          "name": "Making a Page"
         }
        ],
-       "minutes": 3
+       "suit": "content"
       },
       {
        "id": "m-lnmh1zt",
-       "type": "submit",
        "title": "Try it: plan a lesson",
        "body": "Plan a lesson you’ll teach soon. The page has headings to fill in; add a drawing or a recording if you like.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
-       "kind": "answer",
        "minutes": 8,
-       "start": "## My first lesson\n\n**Topic:** \n\n**By the end, students can:** \n\n| Card | What students do |\n| --- | --- |\n| 1 | |\n| 2 | |\n| 3 | |\n\n**The question that branches, and what each answer deals:** "
+       "type": "submit",
+       "kind": "answer",
+       "start": "## My first lesson\n\n**Topic:** \n\n**By the end, students can:** \n\n| Card | What students do |\n| --- | --- |\n| 1 | |\n| 2 | |\n| 3 | |\n\n**The question that branches, and what each answer deals:** ",
+       "attachments": []
       },
       {
        "id": "m-two",
-       "type": "read",
-       "kind": "content",
-       "suit": "content",
        "title": "Two questions make it anything",
        "body": "Homework, a discussion and a live document are the same Page. Two answers on **Access** make the difference:\n\n| Who writes | Who gives feedback | It’s |\n| --- | --- | --- |\n| On their own | Teachers | Homework |\n| On their own | Teachers and classmates | A discussion |\n| In groups | Teachers | A live group document |\n| In groups | Teachers and classmates | A group showcase |\n| Together | Teachers | One page for the class |\n\nThe card’s name changes by itself. The next three cards are the same Page, set three ways.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
+       "minutes": 3,
+       "type": "read",
+       "kind": "content",
        "attachments": [],
-       "minutes": 3
+       "suit": "content"
       },
       {
        "id": "m-9zo401p",
-       "type": "submit",
        "title": "Introduce yourself",
-       "body": "This is a Page with feedback from **classmates, right away**: a discussion.\n\nPost a line about you and what you teach. Then give one classmate feedback; a voice reply with **Record** works too.",
+       "body": "This is a Page with feedback from **classmates, right away**: a discussion.\n\nPost a line about you and what you teach, or press **Record** and say it. Then give one classmate feedback; a voice reply with **Record** works too.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "submit",
        "kind": "answer",
        "peers": "comment",
        "peersNow": true,
-       "peerReplies": 1
+       "peerReplies": 1,
+       "attachments": []
       },
       {
        "id": "m-0bi7gr8",
-       "type": "practice",
        "title": "Pick your study group",
        "body": "This is a poll with **Make groups from the answers** ticked: each option is a group. Pick the one you’ll work with; the next card is a page you share with it.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "poll": true,
        "questions": [
         {
-         "id": "q-13",
+         "id": "q-uj8zi6k",
          "text": "Which group do you want to join?",
          "options": [
           "Short units",
@@ -515,67 +581,64 @@
          ]
         }
        ],
-       "signup": {
-        "names": true
-       }
+       "signup": {},
+       "attachments": []
       },
       {
        "id": "m-06ywa2d",
-       "type": "submit",
        "title": "Our group's first lesson",
        "body": "This is a Page written **in groups**. Fill it in with your group: you’ll see each other typing. Handing it in hands it in for everyone.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
-       "kind": "answer",
-       "writers": "group",
        "minutes": 10,
+       "type": "submit",
+       "kind": "answer",
+       "start": "**Topic:** \n\n\n| Card | Kind     | What students do |\n| ---- | -------- | ---------------- |\n| 1    | Content  |                  |\n| 2    | Question |                  |\n| 3    |          |                  |\n\n\n**Who builds which card:** ",
+       "writers": "group",
        "grouping": "gs-m-0bi7gr8",
-       "start": "**Topic:** \n\n\n| Card | Kind     | What students do |\n| ---- | -------- | ---------------- |\n| 1    | Content  |                  |\n| 2    | Question |                  |\n| 3    |          |                  |\n\n\n**Who builds which card:** "
+       "attachments": []
       },
       {
        "id": "m-tulgh7b",
-       "type": "submit",
        "title": "Our class in numbers",
        "body": "This is a Page written **together**, by the whole class. Add a row with your name and about how many minutes you’ve spent on Questhand 101 so far.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
-       "kind": "answer",
-       "writers": "class",
        "minutes": 2,
-       "start": "| Name | Minutes |\n| --- | --- |\n| Example | 40 |"
+       "type": "submit",
+       "kind": "answer",
+       "start": "| Name | Minutes |\n| --- | --- |\n| Example | 40 |",
+       "writers": "class",
+       "attachments": []
       },
       {
        "id": "m-open",
-       "type": "read",
-       "kind": "content",
-       "suit": "content",
        "title": "Change your mind later",
-       "body": "Students hand in on Monday. On Tuesday, set **Classmates** to **Everyone**: the homework is a discussion now, and nothing has to move. Set it to **No one** and it’s private again.\n\nOnly one thing stays once students have begun: whether they write on their own, in groups or together.\n\n**After they hand in** keeps classmates’ pages out of sight until a student has handed in their own: good for work you don’t want copied.",
+       "body": "Students hand in on Monday. On Tuesday, set **Classmates** to **Everyone**: the homework is a discussion now, and nothing has to move. Set it to **No one** and it's private again.\n\n**Teachers** can be **No one** too: for work only classmates or the AI answer, or no one at all. Then nothing waits for you, and handing it in finishes the card.\n\nOnly one thing stays once students have begun: whether they write on their own, in groups or together.\n\n**After they hand in** keeps classmates' pages out of sight until a student has handed in their own: good for work you don't want copied.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
+       "minutes": 2,
+       "type": "read",
+       "kind": "content",
        "attachments": [],
-       "minutes": 2
+       "suit": "content"
       },
       {
        "id": "m-pageq",
-       "type": "group",
-       "kind": "group",
-       "suit": "question",
        "title": "Which settings?",
        "body": "Two quick ones.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "group",
+       "kind": "group",
        "members": [
         "m-pq1",
         "m-pq2"
@@ -589,23 +652,23 @@
          "min": 100,
          "next": null
         }
-       ]
+       ],
+       "attachments": [],
+       "suit": "question"
       },
       {
        "id": "m-pq1",
-       "type": "practice",
-       "kind": "choice",
-       "suit": "question",
        "title": "Which settings? 1",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
+       "kind": "choice",
        "questions": [
         {
-         "id": "m-pq1-q",
+         "id": "q-aovxxgo",
          "text": "Everyone answers a question, and everyone can read and answer each other.",
          "options": [
           "On their own, with feedback from classmates",
@@ -615,23 +678,23 @@
          "answer": 0,
          "explain": "Each writes a page, and classmates give feedback on it: that’s a discussion."
         }
-       ]
+       ],
+       "attachments": [],
+       "suit": "question"
       },
       {
        "id": "m-pq2",
-       "type": "practice",
-       "kind": "choice",
-       "suit": "question",
        "title": "Which settings? 2",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
+       "kind": "choice",
        "questions": [
         {
-         "id": "m-pq2-q",
+         "id": "q-fcrnwro",
          "text": "Three students write one lab report at the same time, and only you answer it.",
          "options": [
           "On their own",
@@ -641,21 +704,50 @@
          "answer": 1,
          "explain": "In groups: one live page each group shares. Teachers: no other group sees it."
         }
-       ]
+       ],
+       "attachments": [],
+       "suit": "question"
       },
       {
        "id": "m-pagehelp",
-       "type": "read",
-       "kind": "content",
-       "suit": "content",
        "title": "One more look at the two questions",
        "body": "Ask them in this order:\n\n1. **How many pages?** One each (*on their own*), one per group (*in groups*), or one for everyone (*together*).\n2. **Who else should read and answer them?** Just you (*teachers*), or the class too (*teachers and classmates*).\n\nThat’s every kind of assignment there is.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
+       "minutes": 1,
+       "type": "read",
+       "kind": "content",
        "attachments": [],
-       "minutes": 1
+       "suit": "content"
+      },
+      {
+       "id": "m-record-it",
+       "title": "Record it",
+       "body": "**Record** (on a card's media, or on a page students make) opens one window with three switches: **Screen**, **Camera** and **Mic**, alone or together.\n\n- **Camera and Mic** (the start): a video. Turn the camera off for sound only.\n- **Screen**: your browser asks which tab, window or screen to share. With the camera on too, you sit in a circle in the corner: drag it anywhere, and pull its edge to resize it. While it records, you see yourself in a small window over everything.\n\nAfter **Stop**, drag the ends of the strip to **trim** it, move yourself on the screen if you like, and **Keep** it.",
+       "audience": {
+        "kind": "all"
+       },
+       "tools": [],
+       "minutes": 3,
+       "type": "read",
+       "kind": "content",
+       "attachments": []
+      },
+      {
+       "id": "m-try-it-record-a-tip",
+       "title": "Try it: record a tip",
+       "body": "Press **Record** and give a 20-second tip for teaching online: with your camera, your voice only, or your screen and your camera together. Trim the start and end, keep it, and hand it in.",
+       "audience": {
+        "kind": "all"
+       },
+       "tools": [],
+       "minutes": 5,
+       "teacherFeedback": false,
+       "type": "submit",
+       "kind": "answer",
+       "attachments": []
       }
      ]
     }
@@ -670,26 +762,28 @@
      "modules": [
       {
        "id": "m-ykerz37",
-       "type": "read",
        "title": "Why branch?",
        "body": "A class doesn't all need the same next step. Some need another example; some are ready for a challenge.\n\nOn the Map, each line runs from an answer to the card it deals. Students who pick that answer get the card. The others never see it.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-90jjayn",
-       "type": "read",
        "title": "Draw a branch",
        "body": "Every answer on a Question card has a small dot on the Map. Drag the dot to empty space and pick the kind of card it deals, or drop it on a card that's already there.\n\nOne answer can deal more than one card: drag its dot again.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
+       "minutes": 1,
+       "type": "read",
+       "kind": "content",
        "attachments": [
         {
          "id": "a-branch",
@@ -697,24 +791,21 @@
          "url": "/samples/q101/branch.mp4",
          "name": "Drawing a branch"
         }
-       ],
-       "kind": "content",
-       "minutes": 1
+       ]
       },
       {
        "id": "m-cjs4yxf",
-       "type": "practice",
        "title": "Try a branch",
        "body": "This card is a branch itself: each answer deals a different card.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "questions": [
         {
-         "id": "q-10",
+         "id": "q-uro6aoo",
          "text": "A student answers “I'm not sure yet”. What should they get next?",
          "options": [
           "The same card again",
@@ -729,56 +820,59 @@
           "m-h06c29d"
          ]
         }
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-xybdv47",
-       "type": "read",
        "title": "Yes: a short extra example",
        "body": "That's the idea. Make the extra example a small card, and drag the “not sure” answer to it. Only those students get it.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-adl2bis",
-       "type": "read",
        "title": "Why not the same card again?",
        "body": "Showing the same card rarely helps. Give a different way in instead: another example, a video, a picture.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-h06c29d",
-       "type": "read",
        "title": "Why not just move on?",
        "body": "A student who isn't sure yet will likely be stuck on the next card too. A short detour card helps them catch up first.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-4b9dd01",
-       "type": "read",
        "title": "Branch by score",
        "body": "A card group can deal cards by score, and so can one card with several questions. The ranges sit under it on the Map, such as 0–59%, 60–99% and 100%. Drag a range’s dot to the card it deals, just like an answer.\n\nScores count the student’s best try, so a better retake deals the better card.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
+       "minutes": 1,
+       "type": "read",
+       "kind": "content",
        "attachments": [
         {
          "id": "a-card-group",
@@ -786,60 +880,62 @@
          "url": "/samples/q101/card-group.mp4",
          "name": "Branching by score"
         }
-       ],
-       "kind": "content",
-       "minutes": 1
+       ]
       },
       {
        "id": "m-81q44sf",
-       "type": "read",
        "title": "Deal a card in a later lesson",
        "body": "An answer can deal a card in another lesson. When you make the card from the answer's dot, pick the lesson under **New card in**.\n\nThe student gets the card when they reach that lesson, with a note saying which answer opened it.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-cp9185j",
-       "type": "read",
        "title": "Who it’s for",
        "body": "**Access** says who a card is for, on the first step:\n\n- **Everyone**: the usual.\n- **An answer or a score**: set on the Map, by drawing the line.\n- **Only some students or groups**: pick them by name. Nobody else gets the card, or anything on it.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-3io6r4m",
-       "type": "submit",
        "title": "Sketch your own tree",
        "body": "Draw a small tree for one of your lessons: one question, its answers, and the card each answer deals. Press **Draw**, or describe it in words.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 6,
+       "grade": {
+        "by": "points",
+        "out": 10
+       },
+       "type": "submit",
        "kind": "answer",
-       "minutes": 6
+       "attachments": []
       },
       {
        "id": "m-agv10hw",
-       "type": "read",
        "title": "This card waited for you",
        "body": "In the first lesson you said online course tools are new to you. That answer dealt this card, here, in a later lesson: a card can wait until a student reaches it.\n\nFor your first tree, keep it tiny: one question with two answers, and one extra card for the answer that needs help. That's a whole branch.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
-       "kind": "content"
+       "type": "read",
+       "kind": "content",
+       "attachments": []
       }
      ]
     },
@@ -849,52 +945,54 @@
      "modules": [
       {
        "id": "m-e6i7b47",
-       "type": "read",
        "title": "Getting around the Map",
        "body": "Scroll to move around; zoom with the buttons at the bottom left, or pinch. Point at the Map’s left edge for a list of weeks and lessons. Press **/** to find any card.\n\nOpen a card and the Map slides so that card stands beside its window. Close it, and the Map is back where it was.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-om0fkk3",
-       "type": "read",
        "title": "Move, pick, undo",
        "body": "- **Move a card**: drag it along its row, or into another lesson.\n- **Pick several**: drag a box around them, starting on an empty spot. Then move them together, delete them, or make them a card group.\n- **Undo** (⌘Z or Ctrl+Z): one undo for every change, on the Map or in a card. The clock beside it is **History**.\n- **Deleted something?** The trash at the bottom of the Map puts it back.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-tigz0eu",
-       "type": "read",
        "title": "Weeks, lessons and dates",
-       "body": "Each lesson is a row on the Map, and lessons sit in weeks. **+ Card** adds a card, **+ Lesson** a row, **+ Week** a week. Click a lesson’s name to rename it.\n\nA lesson’s **⋯** menu holds the rest:\n\n- **Schedule lessons from here** dates them all: choose the first class and the days you meet. The lesson for today is on top of every student’s Today.\n- No dates? **Make it today’s lesson** when the class moves on.",
+       "body": "Each lesson is a row on the Map, and lessons sit in weeks. **+ Card** adds a card, **+ Lesson** a row, **+ Week** a week. Click a lesson's name to rename it.\n\nDates live in the **Schedule** tab: give each week its days, drag lessons onto the calendar, and set due dates there. Gaps between weeks show as **No class**. The Map shows each week's dates and links to Schedule.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-owzvczp",
-       "type": "read",
        "title": "A cover for your course",
        "body": "Every course has a cover from the start: a paper-cut scene that fits its name, in its own colour. Your students see it on their courses page.\n\nTo change it, open **Settings → Course**. Pick one of four paper covers (with your AI connected, it picks them from what the course teaches), search open photos, draw one with a Google AI key, or **Upload** your own.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
+       "minutes": 1,
+       "type": "read",
+       "kind": "content",
        "attachments": [
         {
          "id": "a-cover",
@@ -902,37 +1000,34 @@
          "url": "/samples/q101/cover.mp4",
          "name": "Choosing a cover"
         }
-       ],
-       "kind": "content",
-       "minutes": 1
+       ]
       },
       {
        "id": "m-3cvye2y",
-       "type": "read",
        "title": "Start another course",
        "body": "On your courses page, press **New course**: blank, a ready-made set of weeks, or a course file.\n\nAlready have a plan written? **Settings → Files → Import from a document…** reads it and proposes weeks and cards; untick what you don’t want. The same place exports a course: **Questhand (.json)** to keep or share, or **Canvas / Moodle**.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-5e7mmwu",
-       "type": "practice",
        "title": "Quick check",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "questions": [
         {
-         "id": "q-11",
+         "id": "q-k09ene6",
          "text": "Your lessons have no dates, and the class is moving on to lesson 3. What do you do?",
          "options": [
           "Nothing: students move on by themselves",
@@ -942,7 +1037,107 @@
          "answer": 1,
          "explain": "Today's lesson is the one on top of every student's Today. Without dates, you choose it."
         }
-       ]
+       ],
+       "attachments": []
+      }
+     ]
+    },
+    {
+     "title": "Plan the term",
+     "goal": "Dates, templates and a certificate",
+     "modules": [
+      {
+       "id": "m-the-schedule-tab",
+       "title": "The Schedule tab",
+       "body": "**Schedule** is where dates are set. Drag a week (or a lesson) onto the calendar; its lessons follow. Due dates sit on their lesson's day, and a gap between weeks shows as **No class**.\n\nStudents see each lesson's date on their Today and their board.",
+       "audience": {
+        "kind": "all"
+       },
+       "tools": [],
+       "minutes": 3,
+       "type": "read",
+       "kind": "content",
+       "attachments": []
+      },
+      {
+       "id": "m-templates",
+       "title": "Templates",
+       "body": "A course you'll teach again? **⋯ → Save as template** keeps a copy of its weeks, lessons and cards. **New course** starts from any of your templates.\n\nTwo come ready-made for CaPS: **Flow 1** (three tracks) and **Flow 2** (sequenced weeks).",
+       "audience": {
+        "kind": "all"
+       },
+       "tools": [],
+       "minutes": 2,
+       "type": "read",
+       "kind": "content",
+       "attachments": []
+      },
+      {
+       "id": "m-meetings-and-office-hour",
+       "title": "Meetings and office hours",
+       "body": "Questhand is for work students do in their own time, but a card can hold a meeting. Add a **Zoom**, **Google Meet**, **Teams**, **Webex** or **Whereby** link with **Link**: students see a big **Join** button on the card. The card's **Due** becomes **Meeting**, with a day and a time, and it's on their calendar.",
+       "audience": {
+        "kind": "all"
+       },
+       "tools": [],
+       "minutes": 2,
+       "type": "read",
+       "kind": "content",
+       "attachments": []
+      },
+      {
+       "id": "m-a-certificate-at-the-end",
+       "title": "A certificate at the end",
+       "body": "Turn on the **certificate** in **Settings**: students earn it by finishing a share of their cards (you choose how much), or you give it from their page in Students. They open it from their board to print or save.",
+       "audience": {
+        "kind": "all"
+       },
+       "tools": [],
+       "minutes": 2,
+       "type": "read",
+       "kind": "content",
+       "attachments": []
+      },
+      {
+       "id": "m-quick-check",
+       "title": "Quick check",
+       "body": "",
+       "audience": {
+        "kind": "all"
+       },
+       "tools": [],
+       "minutes": 2,
+       "grade": {
+        "by": "points",
+        "out": 2
+       },
+       "type": "practice",
+       "kind": "choice",
+       "questions": [
+        {
+         "id": "q-e4hh6i1",
+         "text": "Where do you set a week's dates?",
+         "options": [
+          "On the Map",
+          "In the Schedule tab",
+          "In Settings"
+         ],
+         "answer": 1,
+         "explain": "Dates belong to weeks, and weeks get their dates in Schedule."
+        },
+        {
+         "id": "q-d2124me",
+         "text": "A course you'll run again next term is best kept as…",
+         "options": [
+          "A template",
+          "A demo student",
+          "A card group"
+         ],
+         "answer": 0,
+         "explain": "Save as template; New course starts from it."
+        }
+       ],
+       "attachments": []
       }
      ]
     }
@@ -957,13 +1152,15 @@
      "modules": [
       {
        "id": "m-mibclyr",
-       "type": "read",
        "title": "Invite your class",
-       "body": "Press **Invite students** (on the Map, or in the Students tab): by email, or with the class code, link or QR code. Every student signs in with their own account.\n\n**General access** decides what the code and link do: only students you invite, anyone once you press **Let in**, or anyone straight away. Add a **Join passcode** for one more step.",
+       "body": "Press **Invite students** (on the Map, or in the Students tab). Copy the **link**, show the **class code** or its **QR code**, or add students by email. Every student signs in with their own account.\n\n**General access** decides what the link and code do: **Invited only**, **Ask to join** (you let each one in), or **Anyone can join**.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
+       "minutes": 1,
+       "type": "read",
+       "kind": "content",
        "attachments": [
         {
          "id": "a-invite",
@@ -971,32 +1168,32 @@
          "url": "/samples/q101/invite.mp4",
          "name": "Inviting a class"
         }
-       ],
-       "kind": "content",
-       "minutes": 1
+       ]
       },
       {
        "id": "m-19f3ot7",
-       "type": "read",
        "title": "Demo students",
        "body": "Demo students are made-up students on your class list, for you to try the course as. In **Students → Class list and groups**, press **Add a demo student**. What you do as them is kept, like a real student's, so groups, discussions and the Students tab fill up.\n\nThey never get email, and once real students join, class numbers leave them out.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-hj7wdr0",
-       "type": "read",
        "title": "Try it as a student",
        "body": "**Student View**, at the top of every course, shows exactly what a student sees. Play as a demo student and your work is kept; as a new student it's only a test, and **Start over** clears it. No one is graded or notified.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
+       "minutes": 1,
+       "type": "read",
+       "kind": "content",
        "attachments": [
         {
          "id": "a-student-view",
@@ -1004,24 +1201,21 @@
          "url": "/samples/q101/student-view.mp4",
          "name": "Trying it as a student"
         }
-       ],
-       "kind": "content",
-       "minutes": 1
+       ]
       },
       {
        "id": "m-j75wi8k",
-       "type": "practice",
        "title": "Quick check",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "questions": [
         {
-         "id": "q-14",
+         "id": "q-mbflyxv",
          "text": "A student says: “I entered the class code, and it says I'm waiting.” What's going on?",
          "options": [
           "The code is wrong",
@@ -1031,7 +1225,8 @@
          "answer": 1,
          "explain": "With that setting, people who use the code wait for you. You'll see them at the top of the Map and in Students."
         }
-       ]
+       ],
+       "attachments": []
       }
      ]
     },
@@ -1041,26 +1236,28 @@
      "modules": [
       {
        "id": "m-43p896z",
-       "type": "read",
        "title": "Who needs you",
-       "body": "The **Students** tab has your class on the left. Pick **Whole class** to see a lesson at a glance: who is **Overdue**, whose work is **Ready for your feedback**, **Low quiz scores**, who **Haven't started**, and who has **Stalled**. Press **Remind** to send a short note.\n\nPick one student to see everything of theirs.",
+       "body": "The **Students** tab opens on the newest work waiting for you. Under each name in the class list is the work they've handed in that needs you, with a red dot; students who handed in come first (**Sort** switches to A to Z).\n\nClick a piece of work: it opens beside the list, with your feedback on the right. **Whole class** is the overview of a lesson: who's overdue, low scores, who hasn't started. Click a name for that student's page: their progress, scores and grades.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-bfxddzc",
-       "type": "read",
        "title": "Give feedback",
-       "body": "Work students hand in waits for you in two places: the card’s own **Feedback** tab, and **Students**. Write what they did well and one thing to try next, or record how you’d say it. Then press **Submit**.\n\nWant another try? Tick **Ask for a revision** first. When the page comes back, you see what you said about the version before.",
+       "body": "Work students hand in waits for you under their name in **Students**, in the card's **Grade** tab, and in your **Inbox** (Handed in). Write what they did well and one thing to try next, or **Record** how you'd say it, with your voice, your camera or your screen. On a graded card, type the grade above.\n\nPress **Submit** and the next piece opens. Want another try? Tick **Ask for a revision** first. When the page comes back, you see what you said about the version before.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
+       "minutes": 1,
+       "type": "read",
+       "kind": "content",
        "attachments": [
         {
          "id": "a-feedback",
@@ -1068,64 +1265,88 @@
          "url": "/samples/q101/feedback.mp4",
          "name": "Giving feedback"
         }
-       ],
+       ]
+      },
+      {
+       "id": "m-grades",
+       "title": "Grades",
+       "body": "Every card is **No grade** until you choose: open its **Grade** tab and pick **Points** (out of how many) or **Percentage**.\n\n- A **quiz** marks itself: the share of right answers.\n- On a **page**, you type the grade with your feedback.\n\nStudents see their grade with your feedback. A student's page in **Students** adds them up into an **Overall grade**; you can set your own over it (A-, 92%…), and students see it on their board.",
+       "audience": {
+        "kind": "all"
+       },
+       "tools": [],
+       "minutes": 3,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-together",
-       "type": "read",
-       "kind": "content",
-       "suit": "content",
        "title": "Everyone’s work, together",
        "body": "In **Students → Whole class**, each Page has a row once two people have handed in. Open it to read everyone’s in one go, **Present** it, download it, or have your AI write a **Summary**.\n\nOn a discussion you can take part there too: **Reply in the discussion** is for everyone to see; **Your feedback** is for that student alone.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
+       "minutes": 2,
+       "type": "read",
+       "kind": "content",
        "attachments": [],
-       "minutes": 2
+       "suit": "content"
       },
       {
        "id": "m-q6bt9zi",
-       "type": "submit",
        "title": "Peer review: your lesson plan",
        "body": "This Page asks for feedback **after you hand in**, from **two classmates each**, **with three prompts**.\n\nHand in your lesson plan: a few lines, a photo of a sketch, or a file from another card. Then you’ll see your classmates’ plans. Feedback on yours can be answered, and marked **Helpful**.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "submit",
        "kind": "answer",
        "peers": "comment",
        "peerReplies": 2,
-       "peerPrompts": true
+       "peerPrompts": true,
+       "attachments": []
       },
       {
        "id": "m-yedk9j6",
-       "type": "read",
        "title": "AI feedback on handed-in work",
-       "body": "Connect your own AI account once, in **Settings → AI** (Claude, ChatGPT or Gemini, with your own key). Then turn on **AI** on any Page’s Access.\n\nWhen a student hands in, they get a few lines back right away: what works, one thing to try next. Changed something since? **Get feedback on this version** asks again. You see it too, and your own feedback still counts most.",
+       "body": "Who gives feedback is on each Page's **Access**: **Teachers**, **Classmates**, **AI**, in any mix.\n\nFor the AI, connect your own account once, in **Settings → AI** (Claude, ChatGPT or Gemini, with your own key), then switch **AI** on. When a student hands in, they get a few lines back right away: what works, one thing to try next. You see it too, and your own feedback still counts most.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-mp0ao67",
-       "type": "read",
        "title": "Messages",
        "body": "Every conversation is in your **Inbox**, at the top right of a course. Its number counts new messages and new class activity together.\n\nStudents can always message you. Whether they can message each other is up to you, in **Settings → Class**.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
+      },
+      {
+       "id": "m-use-your-own-ai",
+       "title": "Use your own AI",
+       "body": "Questhand works with your own AI assistant (Claude, ChatGPT and others): in **Settings → AI → Use your own AI**, copy your personal link and add it to your assistant.\n\nThen ask it in plain words: *make a three-week course on fractions*, *add a quiz to Lesson 2*, *who hasn't handed in?*, *draft feedback on Maya's page*. It builds and changes courses, cards and lessons, and drafts feedback for you to send. This course was built that way.",
+       "audience": {
+        "kind": "all"
+       },
+       "tools": [],
+       "minutes": 3,
+       "type": "read",
+       "kind": "content",
+       "attachments": []
       }
      ]
     },
@@ -1135,45 +1356,45 @@
      "modules": [
       {
        "id": "m-8dvz7ku",
-       "type": "group",
        "title": "Reading pack",
        "body": "Two short readings that go together. A card group can hold any kind of card, not only questions.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "group",
        "kind": "group",
        "members": [
         "m-qx8jx0g",
         "m-d8ij0bl"
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-qx8jx0g",
-       "type": "read",
        "title": "Reading 1: small cards",
        "body": "Short cards are easier to start and easier to finish. Students see progress after every card.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-d8ij0bl",
-       "type": "read",
        "title": "Reading 2: feedback that moves",
        "body": "Feedback helps most with one thing done well and one thing to try next.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       }
      ]
     },
@@ -1183,14 +1404,13 @@
      "modules": [
       {
        "id": "m-nj20jq1",
-       "type": "group",
        "title": "Final check",
        "body": "Five questions, two tries. Your best try decides your last card.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "group",
        "kind": "group",
        "members": [
         "m-0hsuet3",
@@ -1213,22 +1433,22 @@
          "min": 100,
          "next": "m-rxmn65t"
         }
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-0hsuet3",
-       "type": "practice",
        "title": "Dealt cards",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "questions": [
         {
-         "id": "q-15",
+         "id": "q-q43gikj",
          "text": "How does a student get a card that an answer deals?",
          "options": [
           "You send it by hand",
@@ -1238,23 +1458,22 @@
          "answer": 1,
          "explain": "The answer deals it: only students who pick it get the card."
         }
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-fcpage",
-       "type": "practice",
-       "kind": "choice",
-       "suit": "question",
        "title": "A discussion",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
+       "kind": "choice",
        "questions": [
         {
-         "id": "m-fcpage-q",
+         "id": "q-x9axj0k",
          "text": "How do you turn homework into a discussion?",
          "options": [
           "Make a new card and copy the work over",
@@ -1264,22 +1483,23 @@
          "answer": 1,
          "explain": "Who gives feedback can change at any time, and nothing has to move."
         }
-       ]
+       ],
+       "attachments": [],
+       "suit": "question"
       },
       {
        "id": "m-eqb814m",
-       "type": "practice",
        "title": "Student View",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "questions": [
         {
-         "id": "q-17",
+         "id": "q-4jez42u",
          "text": "Where do you try the course as a student, with nothing graded?",
          "options": [
           "The Map",
@@ -1289,22 +1509,22 @@
          "answer": 2,
          "explain": "Student View, at the top of every course."
         }
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-6f0zm77",
-       "type": "practice",
        "title": "Work handed in",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "questions": [
         {
-         "id": "q-18",
+         "id": "q-ttlyy20",
          "text": "A student handed in work. Where is it waiting?",
          "options": [
           "In Students, ready for your feedback",
@@ -1314,22 +1534,22 @@
          "answer": 0,
          "explain": "Handed-in work waits in the Students tab."
         }
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-n7089zm",
-       "type": "practice",
        "title": "Good feedback",
        "body": "",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "type": "practice",
        "kind": "choice",
        "questions": [
         {
-         "id": "q-19",
+         "id": "q-y4wqov0",
          "text": "Good feedback has two parts:",
          "options": [
           "A score and a grade",
@@ -1339,47 +1559,49 @@
          "answer": 2,
          "explain": "One strength, one next step."
         }
-       ]
+       ],
+       "attachments": []
       },
       {
        "id": "m-ib1yyuy",
-       "type": "read",
        "title": "Let's go over it",
        "body": "No problem. These are the five things to remember:\n\n1. Answers deal cards; only students who pick an answer get its card.\n2. A Page is homework or a discussion by who gives feedback, and you can change that any time.\n3. Student View is a safe test: nothing is graded.\n4. Handed-in work waits in Students, and on the card’s Feedback tab.\n5. Feedback: one thing done well, one thing to try next.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-rxmn65t",
-       "type": "read",
        "title": "You're ready",
        "body": "Full marks. Go and build your first lesson: one Content card, one question, and one branch. Your students will feel the difference.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
+       "minutes": 1,
+       "type": "read",
        "kind": "content",
-       "minutes": 1
+       "attachments": []
       },
       {
        "id": "m-vsr9sxx",
-       "type": "submit",
        "title": "What will you build first?",
        "body": "One or two sentences: the lesson you'll build first, and the branch you'll put in it.",
        "audience": {
         "kind": "all"
        },
        "tools": [],
-       "attachments": [],
-       "kind": "answer",
        "minutes": 3,
-       "aiFeedback": true
+       "teacherFeedback": false,
+       "type": "submit",
+       "kind": "answer",
+       "aiFeedback": true,
+       "attachments": []
       }
      ]
     }

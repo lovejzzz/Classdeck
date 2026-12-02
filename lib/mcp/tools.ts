@@ -2,6 +2,7 @@
 // courses, lessons and cards; give feedback and send reminders. Every write goes through the same course routes as
 // the website (the same checks: owner or editor), acting as the teacher whose link it is. Nothing here deletes, and
 // nothing reads students' private messages.
+import { signupGroupingId } from "../shared";
 import { unstyled } from "@/lib/fonts";
 import { actAs, roleOf } from "../auth";
 import { flowsOf, unitsIn } from "../branching";
@@ -88,7 +89,7 @@ const QUESTION_SCHEMA = {
     answer: { description: "Quiz: index of the right option (0-based), or a list of indexes for pick-all-that-apply. null: no right answer, not graded", anyOf: [{ type: "integer" }, { type: "array", items: { type: "integer" } }, { type: "null" }] },
     explain: { type: "string", description: "Quiz: why the answer is right (shown after answering)" },
     multi: { type: "boolean", description: "Same as type: multi" },
-    deals: { type: "array", items: { type: ["string", "null"] }, description: "A card tree: one entry per option, the card that answer deals (a card's ref from this same call, or an existing card id), or null. It can also be the id of a later lesson or week: then only those students get all of it (give two weeks the same name, \"Week 2\", for two versions of that week). Dealt cards reach only students who pick that option." },
+    deals: { type: "array", items: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }, { type: "null" }] }, description: "A card tree: one entry per option, the card that answer deals (a card's ref from this same call, or an existing card id), a list of them (that answer deals each), or null. It can also be the id of a later lesson or week: then only those students get all of it (give two weeks the same name, \"Week 2\", for two versions of that week). Dealt cards reach only students who pick that option." },
   },
   required: ["text"],
 };
@@ -112,6 +113,7 @@ const CARD_PROPS: Record<string, unknown> = {
   questions: { type: "array", items: QUESTION_SCHEMA, description: "quiz and poll: the questions" },
   signup: { type: "object", properties: { max_per_option: { type: "integer" } }, description: "poll: a sign-up sheet (each option is a slot; students see who signed up)" },
   form: { type: "object", properties: { title: { type: "string" }, questions: { type: "array", items: { type: "object", properties: { text: { type: "string" }, options: { type: "array", items: { type: "string" } } }, required: ["text"] } }, finish: { type: "boolean", description: "Sending it finishes the card" } }, required: ["title"], description: "A short form each student fills in on the card" },
+  groups_from: { type: "string", description: "page: the groups that write it come from a sign-up poll (that poll's ref in this call, or its card id): each group that signed up for one option writes one page together. Sets writers to group." },
   writers: { type: "string", enum: ["each", "group", "class"], description: "page: who writes it. each student their own (default), each group one together, live, or the whole class one together" },
   replies: { type: "integer", description: "page with feedback: classmates: how many classmates’ pages each student gives feedback on (default 1)" },
   tools: { type: "array", items: { type: "object", properties: { tool: { type: "string" }, action: { type: "string" } }, required: ["tool", "action"] }, description: "Tools students use right on the card (from list_tools), e.g. the AI tutor's “ask”" },
@@ -120,18 +122,31 @@ const CARD_PROPS: Record<string, unknown> = {
   score_deals: { type: "array", items: { type: "object", properties: { min: { type: "integer" }, deals: { type: ["string", "null"] } }, required: ["min"] }, description: "group of quiz questions: by score (% right), the card each band deals (a ref or card id)" },
   optional: { type: "boolean", description: "Doesn’t count toward finishing" },
   ai_feedback: { type: "boolean", description: "page: AI feedback when handed in (uses the teacher’s AI key)" },
+  teacher_feedback: { type: "boolean", description: "page: false when no teacher gives feedback (only the AI or classmates, or no one): it never waits for a teacher, and handing it in finishes it. Default true. A card with open questions always has the teacher." },
+  grade: { type: "object", properties: { by: { type: "string", enum: ["points", "percent"] }, out_of: { type: "integer", description: "points: what it's out of (1–1000)" } }, required: ["by"], description: "How the card is graded (left out: not graded, the default). points: out of out_of; percent: a percentage. On a page the teacher gives the grade with their feedback; a quiz marks itself (its share of right answers)." },
   due: { type: "string", description: "YYYY-MM-DD (optional)" },
 };
 export const CARD_SCHEMA = { type: "object", properties: CARD_PROPS, required: ["kind", "title"] };
 
-type QIn = { text?: string; type?: string; options?: string[]; answer?: number | number[]; accept?: string[]; explain?: string; multi?: boolean; deals?: (string | null)[] };
+type QIn = { text?: string; type?: string; options?: string[]; answer?: number | number[]; accept?: string[]; explain?: string; multi?: boolean; deals?: (string | string[] | null)[] };
 type CardIn = {
   ref?: string; kind?: string; title?: string; body?: string; minutes?: number; criteria?: string; link?: string; clip?: { start?: number; end?: number };
   videos?: { title?: string; url?: string; optional?: boolean }[]; attach?: { url?: string; name?: string }[]; checklist?: string[]; prompts?: string[];
   questions?: QIn[]; signup?: { max_per_option?: number }; form?: { title?: string; questions?: { text?: string; options?: string[] }[]; finish?: boolean };
   writers?: string; start?: string; feedback?: string; feedback_when?: string; feedback_prompts?: boolean; replies?: number; tools?: { tool?: string; action?: string }[]; cards?: CardIn[]; attempts?: number; score_deals?: { min?: number; deals?: string | null }[];
-  optional?: boolean; ai_feedback?: boolean; due?: string;
+  optional?: boolean; ai_feedback?: boolean; due?: string; teacher_feedback?: boolean; groups_from?: string; grade?: { by?: string; out_of?: number };
 };
+/** A card's grading from an AI's card: points out of a whole number, or a percentage. */
+function gradeOf(g: CardIn["grade"], where: string): Module["grade"] {
+  if (!g) return undefined;
+  if (g.by === "percent") return { by: "percent" };
+  if (g.by === "points") {
+    const n = Math.round(Number(g.out_of));
+    if (!(n >= 1 && n <= 1000)) throw new ToolError(`${where}: grade by points needs out_of, from 1 to 1000`);
+    return { by: "points", out: n };
+  }
+  throw new ToolError(`${where}: grade.by is points or percent`);
+}
 
 /** Fields an AI may give: anything else is turned away with the list, so it never thinks a setting was made when it wasn't. */
 const CARD_FIELDS = Object.keys(CARD_PROPS);
@@ -165,7 +180,17 @@ function questionsOf(x: CardIn, kind: string, where: string): Question[] {
     if (options.length < 2) throw new ToolError(`${here}: needs at least two options`);
     if (type === "multi") out.kind = "multi";
     if ((type as string) === "vote" && kind === "quiz") out.poll = true;
-    if (Array.isArray(q.deals) && q.deals.some(Boolean)) (out as Question & { deals?: (string | null)[] }).deals = options.map((_, j) => (typeof q.deals![j] === "string" ? q.deals![j] : null));
+    if (Array.isArray(q.deals) && q.deals.some(Boolean)) {
+      if (q.deals.length > options.length) throw new ToolError(`${here}: deals has ${q.deals.length} entries for ${options.length} options (one each, in order)`);
+      (out as Question & { deals?: (string | string[] | null)[] }).deals = options.map((_, j) => {
+        const x = q.deals![j];
+        if (x === undefined || x === null || x === "") return null;
+        if (typeof x === "string") return x;
+        // One answer dealing several cards.
+        if (Array.isArray(x) && x.every((y) => typeof y === "string" && y)) return x.length === 1 ? x[0] : x.length ? [...new Set(x)] : null;
+        throw new ToolError(`${here}: each entry of deals is a card ref or id, a list of them, or null`);
+      });
+    }
     if (kind === "quiz" && !out.poll) {
       if (Array.isArray(q.answer)) { out.kind = "multi"; out.answerSet = q.answer.filter((n) => Number.isInteger(n) && n >= 0 && n < options.length); }
       else if (Number.isInteger(q.answer) && (q.answer as number) >= 0 && (q.answer as number) < options.length) out.answer = q.answer as number;
@@ -186,7 +211,7 @@ function pageFields(x: CardIn, kind: string) {
     type: "submit", kind: "answer",
     ...(kind === "worksheet" && x.start === undefined ? { body: "" } : {}),
     ...(start?.trim() ? { start } : {}),
-    ...(x.writers === "group" || x.writers === "class" ? { writers: x.writers } : {}),
+    ...(x.groups_from ? { writers: "group", __groupsFrom: String(x.groups_from) } : x.writers === "group" || x.writers === "class" ? { writers: x.writers } : {}),
     ...(mates && x.writers !== "class" ? { peers: "comment", peersNow: when === "right_away" || undefined, peerReplies: Number.isInteger(x.replies) ? Math.max(0, Math.min(5, x.replies!)) || undefined : undefined, ...(x.feedback_prompts ?? kind === "discussion" ? { peerPrompts: true } : {}) } : {}),
     ...(x.ai_feedback ? { aiFeedback: true } : {}),
   };
@@ -205,6 +230,8 @@ function toModules(x: CardIn, where: string): Module[] {
     ...(typeof x.criteria === "string" && x.criteria.trim() ? { criteria: x.criteria.trim().slice(0, 500) } : {}),
     ...(x.optional ? { optional: true } : {}),
     ...(day(x.due) ? { due: day(x.due) } : {}),
+    ...(x.grade ? { grade: gradeOf(x.grade, where) } : {}),
+    ...(x.teacher_feedback === false ? { teacherFeedback: false } : {}),
   };
   applyExtras(m, x, kind, where);
   switch (kind) {
@@ -265,10 +292,12 @@ async function leadTo(ctx: Ctx, courseId: string, from: string, to: string[]) {
   for (const id of to.filter((x) => !now.includes(x))) await op(ctx, courseId, { op: "linkUnits", from, to: id });
   for (const id of now.filter((x) => !to.includes(x))) await op(ctx, courseId, { op: "linkUnits", from, to: id, on: false });
 }
-export const cardsIn = (v: unknown, where: string, known: Module[] = [], units: Iterable<string> = []): Module[] => {
+/** A call's cards as the site's cards, their deals wired. `whole`: a whole course in one call: refs are shared across its
+ *  lessons, and wired once all of them are made (so a card can deal a card in a later lesson). */
+export const cardsIn = (v: unknown, where: string, known: Module[] = [], units: Iterable<string> = [], whole?: Map<string, string>): Module[] => {
   if (!Array.isArray(v)) return [];
   if (v.length > 60) throw new ToolError(`${where}: at most 60 cards at a time; add the rest with add_cards`);
-  const refs = new Map<string, string>();
+  const refs = whole ?? new Map<string, string>();
   const made: Module[] = [];
   const collect = (c: CardIn, mods: Module[]) => { if (typeof c?.ref === "string" && c.ref.trim()) refs.set(c.ref.trim(), mods[0].id); };
   v.forEach((c, i) => {
@@ -278,7 +307,7 @@ export const cardsIn = (v: unknown, where: string, known: Module[] = [], units: 
     if ((c as CardIn)?.kind === "group") ((c as CardIn).cards ?? []).forEach((ic, j) => collect(ic, [mods[1 + j]].filter(Boolean)));
     made.push(...mods);
   });
-  wireDeals(made, refs, new Set([...units, ...known.map((m) => m.id)]), where);
+  if (!whole) wireDeals(made, refs, new Set([...units, ...known.map((m) => m.id)]), where);
   return made;
 };
 export function wireDeals(cards: Module[], refs: Map<string, string>, known: Set<string>, where: string) {
@@ -289,11 +318,14 @@ export function wireDeals(cards: Module[], refs: Map<string, string>, known: Set
   };
   for (const m of cards) {
     for (const q of m.questions ?? []) {
-      const d = (q as Question & { deals?: (string | null)[] }).deals;
+      const d = (q as Question & { deals?: (string | string[] | null)[] }).deals;
       if (!d) continue;
       delete (q as Question & { deals?: unknown }).deals;
-      q.next = d.map((x) => (x ? resolve(m, x) : null));
+      q.next = d.map((x) => (Array.isArray(x) ? x.map((y) => resolve(m, y)) : x ? resolve(m, x) : null));
     }
+    // A page written by a sign-up poll's groups: the poll's own grouping.
+    const from = (m as Module & { __groupsFrom?: string }).__groupsFrom;
+    if (from) { delete (m as Module & { __groupsFrom?: unknown }).__groupsFrom; m.grouping = signupGroupingId(resolve(m, from)); }
     const bands = (m as Module & { __bands?: { min: number; next: string | null }[] }).__bands;
     if (bands) { delete (m as Module & { __bands?: unknown }).__bands; m.bands = bands.map((b) => ({ min: b.min, next: b.next ? resolve(m, b.next) : null })); }
   }
@@ -337,6 +369,8 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>) {
   return {
     id: m.id, kind, title: m.title, body: clip(m.body, 6000) || undefined, minutes: m.minutes, criteria: m.criteria, optional: m.optional || undefined,
     ai_feedback: m.aiFeedback || undefined, due: m.due, due_time: m.dueTime,
+    teacher_feedback: m.teacherFeedback === false ? false : undefined,
+    grade: m.grade ? (m.grade.by === "points" ? { by: "points", out_of: m.grade.out } : { by: "percent" }) : undefined,
     links: m.attachments?.filter((a) => a.kind === "link").map((a) => `${a.name ? `${a.name}: ` : ""}${a.url}${a.start !== undefined || a.end !== undefined ? ` (from ${a.start ?? 0}s${a.end ? ` to ${a.end}s` : ""})` : ""}`),
     tools: m.tools?.length ? m.tools.map((t) => `${t.connector}: ${t.action}`) : undefined,
     attached: m.attachments?.filter((a) => a.kind !== "link").map((a) => `${a.kind}${a.name ? `: ${a.name}` : ""}`),
@@ -560,6 +594,7 @@ export const TOOLS: Tool[] = [
       }
       const title = str(a.title, "title", 80);
       const weeks = Array.isArray(a.weeks) ? a.weeks : [];
+      const refs = new Map<string, string>();
       if (!weeks.length) throw new ToolError("A course needs at least one week");
       const file = {
         title, subtitle: typeof a.subtitle === "string" ? a.subtitle.slice(0, 120) : undefined,
@@ -567,10 +602,13 @@ export const TOOLS: Tool[] = [
           title: String(w?.title ?? `Week ${wi + 1}`).slice(0, 80),
           lessons: (Array.isArray(w?.lessons) && w.lessons.length ? w.lessons : [{ title: "Lesson" }]).slice(0, 40).map((l, li) => ({
             title: String(l?.title ?? `Lesson ${li + 1}`).slice(0, 80), ...(l?.goal ? { goal: String(l.goal).slice(0, 200) } : {}),
-            modules: cardsIn(l?.cards, `Week ${wi + 1}, lesson ${li + 1}`),
+            modules: cardsIn(l?.cards, `Week ${wi + 1}, lesson ${li + 1}`, [], [], refs),
           })),
         })),
       };
+      // The deals, once every lesson's cards are made: a card can deal one in a later lesson by its ref.
+      const all = file.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules));
+      wireDeals(all, refs, new Set(all.map((m) => m.id)), "Course");
       await withFiles(file.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)), ctx);
       const req = actAs(new Request(`${ctx.origin}/api/courses`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ file }) }), ctx.user.id);
       const res = await coursesPOST(req);
@@ -651,8 +689,8 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "update_card", title: "Change a card", annotations: { ...change, title: "Change a card" },
-    description: "Change a card: give only what changes (title, body, criteria, minutes, link, questions, optional, ai_feedback, due). Questions replace the card's questions (a question's deals can point at other cards in the lesson, by id). Students' answers to questions that stay are kept.",
-    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, changes: { type: "object", properties: { ...(CARD_SCHEMA.properties as Schema), due_time: { type: "string", description: "HH:MM, for meetings" } }, additionalProperties: false } }, ["course_id", "card_id", "changes"]),
+    description: "Change a card: give only what changes (title, body, criteria, minutes, link, questions, optional, ai_feedback, teacher_feedback, grade (null: not graded), due). Questions replace the card's questions (a question's deals can point at other cards in the lesson, by id). Students' answers to questions that stay are kept.",
+    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, changes: { type: "object", properties: { ...(CARD_SCHEMA.properties as Schema), grade: { anyOf: [CARD_PROPS.grade, { type: "null" }] }, due_time: { type: "string", description: "HH:MM, for meetings" } }, additionalProperties: false } }, ["course_id", "card_id", "changes"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const { l, m } = cardFor(c, a.card_id);
@@ -666,6 +704,9 @@ export const TOOLS: Tool[] = [
       if (Number.isFinite(ch.minutes)) next.minutes = Math.max(1, Math.min(240, Math.round(ch.minutes!)));
       if (typeof ch.optional === "boolean") next.optional = ch.optional || undefined;
       if (typeof ch.ai_feedback === "boolean") next.aiFeedback = ch.ai_feedback || undefined;
+      if (typeof ch.teacher_feedback === "boolean") next.teacherFeedback = ch.teacher_feedback ? undefined : false;
+      // grade: an object sets it; null takes it away (not graded).
+      if (ch.grade !== undefined) next.grade = ch.grade === null ? undefined : gradeOf(ch.grade, "changes");
       if (ch.due !== undefined) next.due = day(ch.due);
       if (ch.due_time !== undefined) next.dueTime = typeof ch.due_time === "string" && /^\d{2}:\d{2}$/.test(ch.due_time) ? ch.due_time : undefined;
       // A new link (and its clip) replaces the card's link; files are added; the rest replace what the card had.
@@ -730,14 +771,15 @@ export const TOOLS: Tool[] = [
   {
     name: "give_feedback", title: "Give feedback", annotations: { ...reachesStudents, title: "Give feedback" },
     description: "Send your feedback on a student's handed-in work (they see it on the card at once). verdict “good” approves it; “revise” asks them to change it and puts the card back in their hand. Write it as the teacher, warm and specific. Show the teacher the text and get their OK before sending.",
-    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, card_id: { type: "string" }, verdict: { type: "string", enum: ["good", "revise"] }, text: { type: "string" } }, ["course_id", "student_id", "card_id", "verdict", "text"]),
+    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, card_id: { type: "string" }, verdict: { type: "string", enum: ["good", "revise"] }, text: { type: "string" }, grade: { type: "number", description: "On a graded card (get_card shows its grade): the grade, in its terms (points out of its total, or a percentage). Agree it with the teacher." } }, ["course_id", "student_id", "card_id", "verdict", "text"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const { m } = cardFor(c, a.card_id);
       if (!reviewableCard(m)) throw new ToolError("That card has nothing handed in to give feedback on (it's read-only, a quiz or a discussion).");
       const text = str(a.text, "text", 5000);
-      const r = await op(ctx, c.id, { op: "review", studentId: a.student_id, moduleId: m.id, verdict: a.verdict === "revise" ? "revise" : "good", text });
-      return `Sent to ${studentName(c, String(a.student_id))}${Number(r.reviewed) > 1 ? ` and ${Number(r.reviewed) - 1} groupmates` : ""} on “${m.title}”${a.verdict === "revise" ? " (asked to revise)" : ""}.`;
+      if (a.grade !== undefined && !m.grade) throw new ToolError("That card isn't graded; leave out grade, or give the card a grade first (update_card).");
+      const r = await op(ctx, c.id, { op: "review", studentId: a.student_id, moduleId: m.id, verdict: a.verdict === "revise" ? "revise" : "good", text, ...(a.grade !== undefined ? { grade: a.grade } : {}) });
+      return `Sent to ${studentName(c, String(a.student_id))}${a.grade !== undefined ? ` with the grade ${a.grade}` : ""}${Number(r.reviewed) > 1 ? ` and ${Number(r.reviewed) - 1} groupmates` : ""} on “${m.title}”${a.verdict === "revise" ? " (asked to revise)" : ""}.`;
     },
   },
   {
