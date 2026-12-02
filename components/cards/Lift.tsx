@@ -17,8 +17,11 @@ const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / 
  * card's rectangle to the panel's, so text keeps its shape and corners stay round all the way.
  */
 export function Lift({
-  from, open, landing, onGone, children, label, onBackdrop, z = 40, wide = "max-w-5xl", source,
+  from, open, landing, onGone, children, label, onBackdrop, z = 40, wide = "max-w-5xl", source, landingSource,
 }: {
+  /** The card it lands on, when that isn't the one it opened from (opened from Today's big card, it lands in its
+   *  lesson's row): the copy that rides along becomes a copy of that card as it closes, so it lands as that card. */
+  landingSource?: () => HTMLElement | null;
   /** The card it opens from: a copy of it rides along and fades into the panel (and back out on close), so the card
    *  turns into the panel instead of a blank sheet growing out of it. */
   source?: HTMLElement | null;
@@ -45,17 +48,30 @@ export function Lift({
   const edge = useRef<HTMLDivElement>(null);
   // The card's own corner, which the outline starts from.
   const cardRadius = useRef(14);
+  // The card's own size, without what it was doing as it was pressed (lifted, a little bigger under the pointer): its
+  // copy is laid out at this size, so as it lands it is exactly the card, text and all, not a scaled-down copy of a
+  // bigger one.
+  const natural = useRef({ w: from.width, h: from.height });
   // A still copy of the card, made once as it opens.
-  useLayoutEffect(() => {
-    const box = ghostBox.current;
-    if (!box || !source) return;
-    cardRadius.current = parseFloat(getComputedStyle(source).borderTopLeftRadius) || 14;
+  function copyInto(box: HTMLElement, source: HTMLElement) {
+    box.replaceChildren();
     const copy = source.cloneNode(true) as HTMLElement;
     copy.removeAttribute("id");
     copy.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
     copy.style.cssText += ";position:absolute;inset:0;width:100%;height:100%;margin:0;transform:none;transition:none;animation:none;opacity:1;visibility:visible";
+    // Its inner tilt (under the pointer) goes too: the copy is the card at rest.
+    copy.querySelectorAll<HTMLElement>(".card-inner").forEach((x) => { x.style.transform = "none"; });
+    const w = source.offsetWidth || from.width, h = source.offsetHeight || from.height;
+    natural.current = { w, h };
+    Object.assign(box.style, { width: `${w}px`, height: `${h}px`, left: `${from.left + from.width / 2 - w / 2}px`, top: `${from.top + from.height / 2 - h / 2}px` });
     box.appendChild(copy);
-    return () => { copy.remove(); };
+  }
+  useLayoutEffect(() => {
+    const box = ghostBox.current;
+    if (!box || !source) return;
+    cardRadius.current = parseFloat(getComputedStyle(source).borderTopLeftRadius) || 14;
+    copyInto(box, source);
+    return () => { box.replaceChildren(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const spring = useRef(new Spring(0, OPEN.k, OPEN.c));
@@ -117,7 +133,7 @@ export function Lift({
     // The card's copy, kept to its own shape, sits in the middle of the rectangle and fades as the panel comes in.
     const g = ghostBox.current;
     if (g && source) {
-      const k = Math.min(w / from.width, h / from.height);
+      const k = Math.min(w / natural.current.w, h / natural.current.h);
       g.style.transform = `translate3d(${left + w / 2 - (from.left + from.width / 2)}px, ${top + h / 2 - (from.top + from.height / 2)}px, 0) scale(${k})`;
       g.style.opacity = String(1 - smooth(0.12, 0.46, p));
     }
@@ -155,7 +171,12 @@ export function Lift({
   useEffect(() => {
     const s = spring.current;
     // A video or sound playing in it fades out as it closes (stopped at once, it pops).
-    if (!open) { quietUntil.current = performance.now() + quietly(panel.current); target.current = landing() ?? from; }
+    if (!open) {
+      quietUntil.current = performance.now() + quietly(panel.current);
+      target.current = landing() ?? from;
+      const to = landingSource?.();
+      if (to && source && to !== source && ghostBox.current) copyInto(ghostBox.current, to);
+    }
     Object.assign(s, open ? OPEN : CLOSE);
     s.target = open ? 1 : 0;
     if (reducedMotion()) s.snap(open ? 1 : 0);

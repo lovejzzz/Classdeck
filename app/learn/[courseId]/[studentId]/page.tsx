@@ -799,6 +799,7 @@ export default function LearnPage() {
           from={lift.from}
           open={lift.open}
           source={lift.el}
+          landingSource={() => (lift.completed && !handMode ? els.current.get(lift.id) ?? null : null)}
           label={openModule.title}
           onBackdrop={() => close()}
           landing={() => {

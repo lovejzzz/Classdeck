@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.31",
+    date: "2026-12-02",
+    changes: [
+      "Closing a card, it lands as the card exactly: the copy that shrinks back was laid out at the size the card had under the pointer (a little bigger), so at the end its text was smaller and jumped back. Now it's the card's own size, without its tilt.",
+      "A card opened from Today's big card and finished lands in its lesson's row as that small card (before, a shrunken copy of the big one, which jumped as it landed).",
+    ],
+  },
+  {
     version: "0.4.30",
     date: "2026-12-02",
     changes: ["A lesson's row of cards stands straight. Each card had a slight tilt of its own, so a new card dealt next to tilted ones looked put down crooked."],
