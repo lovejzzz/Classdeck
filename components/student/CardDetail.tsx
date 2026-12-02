@@ -884,6 +884,12 @@ function Questions(p: DetailProps) {
           </div>
         );
       })()}
+      {/* Back on a card whose answers opened cards before: they're shown again (no NEW now), and open straight away. */}
+      {(() => {
+        const now = new Set([...Object.values(opened).flat(), ...scoreOpened].map((c) => c.id));
+        const before = [...new Map((m.paths ?? []).filter((x) => x.to && !now.has(x.to)).map((x) => [x.to!, { id: x.to!, title: x.title ?? "" }])).values()];
+        return before.length > 0 && <OpenedCards cards={before} course={p.course} fresh={false} caption={before.length > 1 ? "Cards just for you" : "A card just for you"} />;
+      })()}
       {m.poll && (m.signupView ? m.signupView.mine !== undefined : set.every((q) => progress?.answers?.[q.id] !== undefined)) && (
         // All voted: the card is done (closing it ticks it too); Done just closes it.
         <div className="flex items-center gap-3">

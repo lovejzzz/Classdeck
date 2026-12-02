@@ -156,6 +156,39 @@ export default function LearnPage() {
     return () => window.removeEventListener("questhand:show-card", show);
   }, [state]);
 
+  // A card an answer opened, pressed on the card that opened it: that card closes, the new one lands in its place on the
+  // board (if it has only just been dealt), and then it opens.
+  useEffect(() => {
+    const go = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      const lesson = state?.course.weeks.flatMap((w) => w.lessons).find((l) => l.modules.some((m) => m.id === id));
+      // A whole lesson or week: shown on the board.
+      if (!lesson) { window.dispatchEvent(new CustomEvent("questhand:show-card", { detail: id })); return; }
+      const wk = state?.course.weeks.find((w) => w.lessons.includes(lesson));
+      if (wk) setOpenWeeks((s) => new Set(s).add(wk.id));
+      const dealing = heldNow.current.has(id);
+      setLift((l) => (l ? { ...l, open: false } : l));
+      const t0 = performance.now();
+      let switched = false;
+      const tryOpen = () => {
+        const el = els.current.get(id);
+        const waiting = liftOpen.current || heldNow.current.has(id) || !el;
+        if (waiting && performance.now() - t0 < 5000) {
+          if (!el && !liftOpen.current && !heldNow.current.has(id) && !switched) { switched = true; setHome("all"); }
+          setTimeout(tryOpen, 100);
+          return;
+        }
+        if (!el) return;
+        el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+        // Once it has grown into its place (a card just dealt), or straight away.
+        setTimeout(() => open(lesson.id, id, el), dealing ? 750 : 120);
+      };
+      setTimeout(tryOpen, dealing ? 300 : 120);
+    };
+    window.addEventListener("questhand:open-card", go);
+    return () => window.removeEventListener("questhand:open-card", go);
+  }, [state]);
+
   // Cards an answer just dealt: marked New until opened, and dealt into place on the board with a short flight once
   // the card that dealt them closes (or at once, if no card is open).
   const [fresh, setFresh] = useState<Set<string>>(new Set());
@@ -163,6 +196,8 @@ export default function LearnPage() {
   // Dealt but not on the board yet: they come in with their flight, so nothing shows behind the open card, and nothing
   // is there before it lands.
   const [held, setHeld] = useState<Set<string>>(new Set());
+  const heldNow = useRef(held);
+  useEffect(() => { heldNow.current = held; }, [held]);
   /** Puts the held cards on the board, then deals them in once it has drawn them. */
   const flipFrom = useRef<Map<string, DOMRect> | null>(null);
   // Cards coming in now: they grow into their place themselves (not the table's deal from below, which the row would

@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.35",
+    date: "2026-12-02",
+    changes: [
+      "Pressing a card an answer just opened: the card you're on closes, the new one lands on your board, and then it opens.",
+      "Coming back to a card whose answers opened cards, they're shown on it again (without NEW), and pressing one opens it straight away.",
+    ],
+  },
+  {
     version: "0.4.34",
     date: "2026-12-02",
     changes: [
