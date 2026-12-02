@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.32",
+    date: "2026-12-02",
+    changes: ["Once a question card is answered (or voted on, or scored), Done is at its bottom right, and closes it."],
+  },
+  {
     version: "0.4.31",
     date: "2026-12-02",
     changes: [

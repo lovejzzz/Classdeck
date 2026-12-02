@@ -885,19 +885,24 @@ function Questions(p: DetailProps) {
       {m.poll && (m.signupView ? m.signupView.mine !== undefined : set.every((q) => progress?.answers?.[q.id] !== undefined)) && (
         // All voted: the card is done (closing it ticks it too); Done just closes it.
         <div className="flex items-center gap-3">
-          <button onClick={() => p.onClose(true)} className={`btn btn-dark press ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Done</button>
           <span className="flex items-center gap-1.5 text-[12.5px] text-ink-3"><StatusIcon status="done" size={13} /> {m.signupView ? `You’re in ${m.questions?.[0]?.options[m.signupView.mine!] ?? "a group"}` : "Your vote is in"}</span>
+          <button onClick={() => p.onClose(true)} className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Done</button>
         </div>
       )}
+      {/* Answered: what happened on the left, and Done (it closes the card) at the bottom right. */}
       {!graded && !m.poll && progress?.status === "done" && (
-        <span className="flex items-center gap-1.5 text-[12.5px] text-ink-3"><StatusIcon status="done" size={13} /> {set.every((q) => isVote(m, q)) ? "Your votes are in" : set.length > 1 ? "Your answers are in" : "Your answer is in"}</span>
+        <div className="flex items-center gap-3">
+          <span className="flex items-center gap-1.5 text-[12.5px] text-ink-3"><StatusIcon status="done" size={13} /> {set.every((q) => isVote(m, q)) ? "Your votes are in" : set.length > 1 ? "Your answers are in" : "Your answer is in"}</span>
+          {!p.group && <button onClick={() => p.onClose(true)} className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Done</button>}
+        </div>
       )}
       {graded > 0 && progress?.status === "done" && (
         <div className="pop text-[14px]">
-          <span className="flex items-center gap-2">
+          <span className="flex w-full flex-wrap items-center gap-2">
             {(progress?.score ?? 0) >= graded ? <StatusIcon status="done" size={15} /> : <Icon name="quiz" size={15} className="text-ink-3" />}
             {unchecked(m, progress).length > 0 ? <span>{progress?.score ?? 0} of {graded} right so far<span className="text-ink-3"> · {unchecked(m, progress).length} for your teacher to check</span></span> : <>Score {own?.score !== undefined ? <span className="font-mono">{own.score}%</span> : <span className="font-mono">{progress?.score ?? 0} / {graded}</span>}</>}
             {own && own.attempts > 1 && <span className="whitespace-nowrap text-[12.5px] text-ink-3">· try {own.attempt} of {own.attempts}{own.counted !== undefined && own.attempt > 1 ? `, ${own.average ? "average" : "best"} ${own.counted}%` : ""}</span>}
+            {!p.group && <button onClick={() => p.onClose(true)} className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Done</button>}
           </span>
           {scoreOpened.length > 0 && (
             <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-ink-2"><Icon name="split" size={12} className="mt-[3px] flex-none text-[#4b56a8]" /><span>Your score opened <CardLinks cards={scoreOpened} /> on your board.</span></p>
