@@ -54,12 +54,44 @@ function TiltPreview({ m, onLook, onSave, mini = false, onMini }: { m: Module; o
   // A card whose video or recording plays here holds still, so its controls are easy to hit.
   const still = playableArt(heroOf(m));
   const [menu, setMenu] = useState(false);
+  // Pressing and dragging the picture moves it in the art window (a tall picture in the wide window shows its best part).
+  const moving = useRef(false);
+  const movePicture = (e: React.PointerEvent) => {
+    const img = (e.target as HTMLElement).closest<HTMLImageElement>("img[data-art-img]");
+    if (!onLook || mini || !img || e.button !== 0 || !img.naturalWidth) return;
+    const box = img.getBoundingClientRect();
+    const k = Math.max(box.width / img.naturalWidth, box.height / img.naturalHeight);
+    const spareX = img.naturalWidth * k - box.width, spareY = img.naturalHeight * k - box.height;
+    if (spareX < 1 && spareY < 1) return;
+    e.preventDefault();
+    moving.current = true;
+    if (ref.current) ref.current.style.transform = "";
+    const start = { x: e.clientX, y: e.clientY, pos: m.look?.pos ?? { x: 50, y: 50 } };
+    let pos = start.pos;
+    const clamp = (v: number) => Math.max(0, Math.min(100, Math.round(v * 10) / 10));
+    const move = (ev: PointerEvent) => {
+      // The picture follows the pointer: dragging down shows more of its top.
+      pos = { x: spareX < 1 ? 50 : clamp(start.pos.x - ((ev.clientX - start.x) / spareX) * 100), y: spareY < 1 ? 50 : clamp(start.pos.y - ((ev.clientY - start.y) / spareY) * 100) };
+      img.style.objectPosition = `${pos.x}% ${pos.y}%`;
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      moving.current = false;
+      if (pos !== start.pos) onLook({ ...m.look, pos });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
   return (
     <div
-      className="group/look relative z-10 mx-auto [perspective:900px]"
+      className={`group/look relative z-10 mx-auto [perspective:900px] ${onLook && !mini ? "[&_img[data-art-img]]:cursor-grab [&_img[data-art-img]]:active:cursor-grabbing" : ""}`}
       style={{ width: w, height: h }}
+      onPointerDown={movePicture}
       onPointerMove={(e) => {
-        if (still || mini) return;
+        if (still || mini || moving.current) return;
         const r = e.currentTarget.getBoundingClientRect();
         const x = (e.clientX - r.left) / r.width - 0.5;
         const y = (e.clientY - r.top) / r.height - 0.5;

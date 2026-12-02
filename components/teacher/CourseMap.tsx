@@ -11,7 +11,7 @@ import { MathText, plainMath } from "../MathText";
 import { plainText } from "@/lib/markdown";
 import { isAsked, filledOptions, isVote } from "@/lib/grading";
 import { groupsOf, studentsOf } from "@/lib/profile";
-import { heroOf } from "@/lib/cards";
+import { artPosition, heroOf } from "@/lib/cards";
 import type { Attachment, Lesson, Module, ProgressMap, Question, TrashEntry } from "@/lib/types";
 import { videoEmbed } from "@/lib/media";
 import { MediaLift } from "../cards/MediaLift";
@@ -1895,7 +1895,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               }}
               data-tip={folded.size ? "Unfold all" : "Fold all branches"}
               aria-label={folded.size ? "Unfold all" : "Fold all"}
-              className={`press grid h-7 w-7 place-items-center rounded-lg hover:bg-lane ${folded.size ? "bg-[#eef0fb] text-[#4b56a8]" : "text-ink-2 hover:text-ink"}`}
+              className="press grid h-7 w-7 place-items-center rounded-lg text-ink-2 hover:bg-lane hover:text-ink"
             >
               <Icon name={folded.size ? "unfold" : "fold"} size={14} />
             </button>
@@ -2574,7 +2574,7 @@ function MapArt({ m, tint, h, cover, onMedia }: { m: Module; tint: string; h: nu
   if (first?.kind === "image") return (
     <button type="button" data-art onClick={open} aria-label={`Open the picture on “${m.title}”`} className="absolute inset-0 cursor-zoom-in">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={first.url} alt="" draggable={false} className="h-full w-full object-cover" />
+      <img src={first.url} alt="" draggable={false} className="h-full w-full object-cover" style={{ objectPosition: artPosition(m) }} />
     </button>
   );
   if (first?.kind === "video" || yt) return (

@@ -3,6 +3,19 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.23",
+    date: "2026-12-02",
+    changes: [
+      "Cards in the card editor, Today and All cards look like the ones on the map: no frame inside the edge.",
+      "Press and drag a card's picture in the editor to move it in its window (for a tall picture in the wide window). The map and students see it where you put it.",
+      "Card colours: three more soft colours (Honey, Brick, Slate), so the plain colours fill three rows.",
+      "In the card's picture and colour menu, Picture and Back to the card's own art share the first row.",
+      "The save star in a card's corner is the same white button as the other corners.",
+      "Closing a video fades its sound out more gently, and the video stays until the sound has faded (no pop).",
+      "The map's Unfold all button isn't highlighted.",
+    ],
+  },
+  {
     version: "0.4.22",
     date: "2026-12-02",
     changes: [

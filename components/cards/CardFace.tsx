@@ -1,9 +1,9 @@
-import { heroOf } from "@/lib/cards";
+import { artPosition, heroOf } from "@/lib/cards";
 import { videoEmbed } from "@/lib/media";
 import { cardColor, suitOfCard } from "@/lib/ui";
 import type { Module, Status } from "@/lib/types";
 import { Icon, StatusIcon } from "../Icon";
-import { CardFrame, CardIcon, IconSheet } from "./CardFrame";
+import { IconSheet } from "./CardFrame";
 import { PlayArt, playableArt } from "./PlayArt";
 import { faceMeta } from "@/lib/kinds";
 
@@ -14,7 +14,7 @@ function Art({ m, playable, big }: { m: Module; playable?: boolean; big?: boolea
   if (playable && a && playableArt(a)) return <PlayArt key={a.id} a={a} cover={meta.cover} />;
   if (a?.kind === "image") {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={a.url} alt="" draggable={false} className="h-full w-full object-cover" />;
+    return <img src={a.url} alt="" draggable={false} data-art-img className="h-full w-full object-cover" style={{ objectPosition: artPosition(m) }} />;
   }
   if (a?.kind === "video") {
     return (
@@ -46,12 +46,12 @@ function Art({ m, playable, big }: { m: Module; playable?: boolean; big?: boolea
 }
 /**
  * The face of a card, laid out like a playing card: its upper half a block of its colour with the picture on it, its
- * lower half white with the kind and title centred, a fine frame round both, and its icon in two opposite corners.
+ * lower half white with the kind and title centred (as on the teacher's map: no frame inside its edge).
  */
 export function CardFace({
-  m, status, personal, badge, big = false, footer, due, playable = false, mark = true,
+  m, status, personal, badge, big = false, footer, due, playable = false,
 }: {
-  /** Its icon in the corners: false leaves the top left one out. */
+  /** (Kept for callers: the corners no longer carry the icon.) */
   mark?: boolean;
   /** Let the card's video or recording play right on the face (the editor's preview). */
   playable?: boolean;
@@ -63,7 +63,6 @@ export function CardFace({
   const meta = suitOfCard(m);
   const kind = faceMeta(m);
   const foil = cardColor(m);
-  const top = "50%";
   const pill = status !== "done" && due && due.tone !== "later" ? due : undefined;
   return (
     <div className="@container relative flex h-full w-full flex-col overflow-hidden rounded-[14px] bg-white text-center select-none shadow-[inset_0_0_0_1px_rgba(20,20,18,0.09)]">
@@ -72,7 +71,6 @@ export function CardFace({
         <Art m={m} playable={playable} big={big} />
         {tag && <span className="pill absolute bottom-1.5 left-1/2 z-[3] h-[18px] max-w-[80%] -translate-x-1/2 truncate px-1.5 text-[10px]">{tag}</span>}
       </div>
-      <CardFrame tint={meta.tint} gradient={foil?.frame} top={top} mark={<CardIcon m={m} size={big ? 17 : 14} />} topMark={mark} inset={big ? 8 : 7} />
       {status === "done" && <span className="absolute z-[3] rounded-full bg-white p-[2px]" style={{ right: big ? 5 : 4, top: big ? 5 : 4 }}><StatusIcon status="done" size={big ? 18 : 15} /></span>}
       {/* the kind, then the title */}
       <div className={`relative truncate px-4 font-semibold uppercase tracking-[0.07em] ${big ? "pt-3 text-[11px]" : "pt-2.5 text-[9.5px]"}`} style={{ color: meta.tint }}>{kind.name}</div>

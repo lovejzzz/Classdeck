@@ -49,40 +49,50 @@ export function withParam(src: string, param: string) {
  * cuts the wave mid-swing, which is heard as a click or pop; a short fade doesn't. Where a browser won't set the volume
  * (iPhone), it just pauses.
  */
-export function fadeOut(el: HTMLMediaElement, ms = 160) {
-  if (el.paused || el.muted || el.volume === 0 || (el as HTMLMediaElement & { _fading?: boolean })._fading) { el.pause(); return; }
+export const FADE_MS = 320;
+export function fadeOut(el: HTMLMediaElement, ms = FADE_MS): boolean {
+  if (el.paused || el.muted || el.volume === 0 || (el as HTMLMediaElement & { _fading?: boolean })._fading) { el.pause(); return false; }
   const f = el as HTMLMediaElement & { _fading?: boolean };
   f._fading = true;
   const from = el.volume, t0 = performance.now();
+  // A smooth curve (half a cosine), so the sound eases away rather than dropping in steps.
   const step = (now: number) => {
     const k = Math.min(1, (now - t0) / ms);
-    try { el.volume = from * (1 - k) * (1 - k); } catch {}
+    try { el.volume = from * (0.5 + 0.5 * Math.cos(Math.PI * k)); } catch {}
     if (k < 1 && !el.paused) { requestAnimationFrame(step); return; }
     el.pause();
     try { el.volume = from; } catch {}
     f._fading = false;
   };
   requestAnimationFrame(step);
+  return true;
 }
 
-/** Turns down every video and sound inside this element (an embedded YouTube or Vimeo player too) as it closes. */
-export function quietly(root: HTMLElement | null, ms = 160) {
-  if (!root) return;
-  root.querySelectorAll("video, audio").forEach((m) => fadeOut(m as HTMLMediaElement, ms));
+/**
+ * Turns down every video and sound inside this element (an embedded YouTube or Vimeo player too) as it closes. Returns
+ * how long that takes (0 when nothing was playing): the element has to stay on the page until then, because taking a
+ * playing video off the page stops it at once, which pops.
+ */
+export function quietly(root: HTMLElement | null, ms = FADE_MS): number {
+  if (!root) return 0;
+  let any = false;
+  root.querySelectorAll("video, audio").forEach((m) => { if (fadeOut(m as HTMLMediaElement, ms)) any = true; });
   root.querySelectorAll("iframe").forEach((f) => {
     const w = f.contentWindow;
     if (!w) return;
     const yt = /youtube/.test(f.src), vimeo = /vimeo/.test(f.src);
     if (!yt && !vimeo) return;
+    any = true;
     const send = (msg: object) => { try { w.postMessage(JSON.stringify(msg), "*"); } catch {} };
-    const steps = 6;
+    const steps = 12;
     for (let i = 1; i <= steps; i++) setTimeout(() => {
-      const v = (1 - i / steps) ** 2;
+      const v = 0.5 + 0.5 * Math.cos(Math.PI * (i / steps));
       if (yt) send({ event: "command", func: "setVolume", args: [Math.round(v * 100)] });
       else send({ method: "setVolume", value: v });
       if (i === steps) send(yt ? { event: "command", func: "pauseVideo", args: [] } : { method: "pause" });
     }, (ms / steps) * i);
   });
+  return any ? ms + 40 : 0;
 }
 
 /**

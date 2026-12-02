@@ -49,7 +49,9 @@ export function cleanCard(raw: Module): Module {
   if (m.look) {
     const color = CARD_COLORS.some((c) => c.id === m.look!.color) ? m.look.color : undefined;
     const image = typeof m.look.image === "string" && safeUrl(m.look.image) ? m.look.image.slice(0, 2000) : undefined;
-    m.look = color || image ? { color, image } : undefined;
+    const p = m.look.pos, num = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? Math.round(Math.max(0, Math.min(100, v)) * 10) / 10 : undefined;
+    const pos = p && typeof p === "object" && num(p.x) !== undefined && num(p.y) !== undefined && !(num(p.x) === 50 && num(p.y) === 50) ? { x: num(p.x)!, y: num(p.y)! } : undefined;
+    m.look = color || image || pos ? { color, image, ...(pos ? { pos } : {}) } : undefined;
   }
   // Who gets it: every card has one (a card saved without it made every student's page fail to open).
   if (!m.audience || typeof m.audience !== "object" || !["all", "branch", "student"].includes(m.audience.kind)) m.audience = { kind: "all" };

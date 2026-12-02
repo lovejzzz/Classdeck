@@ -151,10 +151,11 @@ export function Lift({
     return () => window.removeEventListener("keydown", onKey);
   }, [onBackdrop]);
 
+  const quietUntil = useRef(0);
   useEffect(() => {
     const s = spring.current;
     // A video or sound playing in it fades out as it closes (stopped at once, it pops).
-    if (!open) { quietly(panel.current); target.current = landing() ?? from; }
+    if (!open) { quietUntil.current = performance.now() + quietly(panel.current); target.current = landing() ?? from; }
     Object.assign(s, open ? OPEN : CLOSE);
     s.target = open ? 1 : 0;
     if (reducedMotion()) s.snap(open ? 1 : 0);
@@ -187,7 +188,8 @@ export function Lift({
         return;
       }
       draw(s.x, dt * 2);
-      if (!open && s.x < 0.003 && !gone.current) {
+      // (Not before the sound has faded: taken off the page while it plays, it stops with a pop.)
+      if (!open && s.x < 0.003 && !gone.current && performance.now() >= quietUntil.current) {
         gone.current = true;
         onGone();
       }

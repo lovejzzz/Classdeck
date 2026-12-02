@@ -51,15 +51,15 @@ export function SaveStar({ saved, onSave, tint }: { saved: boolean; onSave: () =
   const label = saved ? "In Saved cards. Press to take it out" : "Save to Saved cards";
   return (
     <button disabled={busy} onClick={async (e) => { e.stopPropagation(); setBusy(true); try { await onSave(); } finally { setBusy(false); } }}
-      aria-label={label} title={label} style={{ color: tint }} className={`${corner} bottom-1 left-1 hover:bg-lane ${busy ? "opacity-50" : onHover}`}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.8l2.85 5.9 6.45.9-4.7 4.5 1.15 6.45L12 17.5l-5.75 3.05L7.4 14.1 2.7 9.6l6.45-.9z" /></svg>
+      aria-label={label} title={label} style={{ color: tint }} className={`${corner} bottom-1 left-1 shadow-[0_1px_3px_rgba(20,20,18,0.22)] hover:shadow-[0_2px_6px_rgba(20,20,18,0.34)] ${busy ? "opacity-50" : onHover}`}>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.8l2.85 5.9 6.45.9-4.7 4.5 1.15 6.45L12 17.5l-5.75 3.05L7.4 14.1 2.7 9.6l6.45-.9z" /></svg>
     </button>
   );
 }
 
 /**
  * Beside the card (to its right, or under it where there is no room; never over it), a tall panel: a picture for the card (upload one, or use one of its
- * own), then its colour, three to a row: six soft washes, gold, silver and platinum, and three holographic foils.
+ * own), then its colour, three to a row: nine soft washes, gold, silver and platinum, and three holographic foils.
  */
 export function LookPanel({ m, onLook, onClose }: { m: Module; onLook: (look: Module["look"]) => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -69,7 +69,7 @@ export function LookPanel({ m, onLook, onClose }: { m: Module; onLook: (look: Mo
   const pictures = (m.attachments ?? []).filter((a) => a.kind === "image" && a.url !== look.image);
   const family = suitOfCard({ ...m, look: undefined });
   // A look with nothing in it is no look at all; the family's own colour is no colour of its own.
-  const put = (next: Module["look"]) => onLook(next && (next.color || next.image) ? next : undefined);
+  const put = (next: Module["look"]) => onLook(next && (next.color || next.image || next.pos) ? next : undefined);
 
   // Under the card (a phone), it may open out of sight.
   useEffect(() => { void box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, []);
@@ -87,24 +87,28 @@ export function LookPanel({ m, onLook, onClose }: { m: Module; onLook: (look: Mo
     const r = await uploadFile(f);
     setBusy(false);
     if (!r.ok) return toast(r.error, { icon: "x", tone: "bad" });
-    put({ ...look, image: r.url });
+    put({ ...look, image: r.url, pos: undefined });
   }
 
   return (
     <div ref={box} role="menu" aria-label="Card picture and colour"
       className="pop absolute inset-x-0 top-[calc(100%+12px)] z-20 mx-auto flex w-[132px] scroll-mb-6 after:absolute after:top-full after:h-6 after:w-px after:content-[''] lg:after:hidden flex-col gap-2 rounded-2xl border border-line bg-white p-2 lg:inset-x-auto lg:left-[calc(100%+8px)] lg:top-0 lg:w-[110px] shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]">
-      <button role="menuitem" disabled={busy} onClick={() => file.current?.click()} title={look.image ? "Change the picture" : "Upload a picture"}
-        className="press flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line-strong text-[12px] text-ink-2 hover:border-ink/40 hover:text-ink disabled:opacity-50">
-        <Icon name={busy ? "clock" : "image"} size={13} />{busy ? "…" : "Picture"}
-      </button>
-      {(pictures.length > 0 || look.image) && (
+      {/* Picture, and beside it (once the card has a picture of its own) the way back to its own art. */}
+      <div className="flex gap-1.5">
+        {/* With the way back beside it, Picture is just its icon and the two share the row. */}
+        <button role="menuitem" disabled={busy} onClick={() => file.current?.click()} title={look.image ? "Change the picture" : "Upload a picture"} aria-label={look.image ? "Change the picture" : "Picture"}
+          className="press flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-line-strong text-[12px] text-ink-2 hover:border-ink/40 hover:text-ink disabled:opacity-50">
+          <Icon name={busy ? "clock" : "image"} size={look.image ? 14 : 13} />{look.image ? null : busy ? "…" : "Picture"}
+        </button>
+        {look.image && (
+          <button role="menuitem" onClick={() => put({ ...look, image: undefined, pos: undefined })} aria-label="Back to the card’s own art" title="Back to the card’s own art"
+            className="press grid h-9 min-w-0 flex-1 place-items-center rounded-lg bg-lane text-ink-2 ring-1 ring-line hover:text-ink"><Icon name="reset" size={14} /></button>
+        )}
+      </div>
+      {pictures.length > 0 && (
         <div className="grid grid-cols-3 gap-1.5">
-          {look.image && (
-            <button role="menuitem" onClick={() => put({ ...look, image: undefined })} aria-label="Back to the card’s own art" title="Back to the card’s own art"
-              className="press grid aspect-square place-items-center rounded-md bg-lane text-ink-2 ring-1 ring-line hover:text-ink"><Icon name="reset" size={12} /></button>
-          )}
-          {pictures.slice(0, look.image ? 5 : 6).map((a) => (
-            <button key={a.id} role="menuitem" onClick={() => put({ ...look, image: a.url })} aria-label={`Use ${a.name || "this picture"}`} title={`Use ${a.name || "this picture"}`}
+          {pictures.slice(0, 6).map((a) => (
+            <button key={a.id} role="menuitem" onClick={() => put({ ...look, image: a.url, pos: undefined })} aria-label={`Use ${a.name || "this picture"}`} title={`Use ${a.name || "this picture"}`}
               className="press aspect-square overflow-hidden rounded-md ring-1 ring-line hover:ring-2 hover:ring-[#4b56a8]/50">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={a.url} alt="" className="h-full w-full object-cover" />
