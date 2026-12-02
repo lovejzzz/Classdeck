@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.25",
+    date: "2026-12-02",
+    changes: [
+      "The floating recording controls are square: you on top, bigger, and the buttons under you.",
+      "Pressing Screen a second time (after Cancel or Redo) opens the browser's chooser at once. Before, it could be turned down straight away and say sharing was cancelled, so you had to press Screen again.",
+    ],
+  },
+  {
     version: "0.4.24",
     date: "2026-12-02",
     changes: [

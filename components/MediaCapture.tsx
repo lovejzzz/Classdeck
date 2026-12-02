@@ -336,15 +336,18 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
     setAsking(true);
     // Asked for together, from the same click (as browsers require): what to share, and the floating controls.
     const Ctl = (window as unknown as { CaptureController?: new () => { setFocusBehavior(b: string): void } }).CaptureController;
-    const ctl = Ctl ? new Ctl() : undefined;
-    const asked = navigator.mediaDevices.getDisplayMedia({
+    let ctl = Ctl ? new Ctl() : undefined;
+    const ask = () => navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: 30 }, audio: true,
       ...({ selfBrowserSurface: "include", surfaceSwitching: "include", systemAudio: "include" } as object),
       ...(ctl ? { controller: ctl } : {}),
     } as DisplayMediaStreamOptions);
+    const askedAt = now();
+    const asked = ask();
     const api = floatApi();
     const floating = !barRef.current && api
-      ? api.requestWindow({ width: 380, height: 84 }).then((w) => {
+      // Square: you on top (when the camera is on), the buttons under you.
+      ? api.requestWindow(on.cam ? { width: 260, height: 330 } : { width: 260, height: 150 }).then((w) => {
           copyStyles(w.document);
           w.document.title = "Recording";
           w.addEventListener("pagehide", () => { if (barRef.current === w) { barRef.current = null; setBar(null); } });
@@ -354,7 +357,14 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
         }).catch(() => null)
       : Promise.resolve(barRef.current);
     try {
-      const display = await asked;
+      // Turned down at once, faster than anyone could press Cancel: the browser's chooser and the floating window
+      // opening together can do that (the second time). Ask once more, with the floating window already open.
+      const display = await asked.catch(async (e) => {
+        if (now() - askedAt > 900) throw e;
+        await floating;
+        ctl = Ctl ? new Ctl() : undefined;
+        return ask();
+      });
       dispS.current = display;
       const v = display.getVideoTracks()[0];
       const st = v?.getSettings();
@@ -573,28 +583,25 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
 
   // The floating controls (sharing a tab or a window), in their own small window over everything.
   const floatingBar = bar ? createPortal(
-    <div className="flex h-screen items-center gap-2.5 px-3 text-ink">
+    <div className="flex h-screen flex-col items-center justify-center gap-3 px-4 py-4 text-center text-ink">
       {on.cam && live.cam && phase !== "review" && <FloatCam get={() => camS.current} />}
       {phase === "recording" ? (
-        <>
-          <span className="h-2.5 w-2.5 flex-none animate-pulse rounded-full bg-bad" />
-          <span className="mono flex-none text-[15px] tabular-nums">{mmss}</span>
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-3">Recording{made.cam ? " you and" : ""} {surface === "window" ? "the window" : "the tab"}</span>
-          <button onClick={() => rec.current?.stop()} className="btn btn-dark press h-9 flex-none rounded-full"><span className="h-2.5 w-2.5 rounded-[3px] bg-bad" /> Stop</button>
-        </>
+        <div className="flex w-full items-center justify-center gap-3">
+          <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-bad" /><span className="mono text-[15px] tabular-nums">{mmss}</span></span>
+          <button onClick={() => rec.current?.stop()} className="btn btn-dark press h-9 rounded-full px-4"><span className="h-2.5 w-2.5 rounded-[3px] bg-bad" /> Stop</button>
+        </div>
       ) : phase === "review" ? (
         <>
-          <span className="min-w-0 flex-1 text-[13px] leading-snug">Recorded <span className="mono">{fmtLen(dur ?? secs)}</span>. It’s waiting in Questhand for you to keep.</span>
-          <button onClick={() => { window.focus(); closeBar(); }} className="btn btn-dark press h-9 flex-none rounded-full">Back to Questhand</button>
+          <span className="text-[13px] leading-snug">Recorded <span className="mono">{fmtLen(dur ?? secs)}</span>. It’s waiting in Questhand for you to keep.</span>
+          <button onClick={() => { window.focus(); closeBar(); }} className="btn btn-dark press h-9 rounded-full px-4">Back to Questhand</button>
         </>
       ) : asking || !live.screen ? (
-        <span className="min-w-0 flex-1 text-[13px] text-ink-2">Choose what to share in the browser’s window. These controls stay on top.</span>
+        <span className="text-[12.5px] leading-snug text-ink-2">Choose what to share in the browser’s window.</span>
       ) : (
-        <>
-          <span className="min-w-0 flex-1 text-[13px] leading-snug text-ink-2">Sharing {surface === "window" ? "a window" : "a tab"}{on.cam ? " and your camera" : ""}.</span>
-          <button onClick={() => start()} disabled={!ready} className="btn press h-9 flex-none rounded-full bg-bad px-4 text-white hover:bg-bad/90 disabled:opacity-50"><span className="h-2.5 w-2.5 rounded-full bg-white" /> Record</button>
-          <button onClick={() => screenOff()} className="btn btn-quiet press h-9 flex-none px-2">Cancel</button>
-        </>
+        <div className="flex w-full items-center justify-center gap-2">
+          <button onClick={() => start()} disabled={!ready} className="btn press h-9 rounded-full bg-bad px-4 text-white hover:bg-bad/90 disabled:opacity-50"><span className="h-2.5 w-2.5 rounded-full bg-white" /> Record</button>
+          <button onClick={() => screenOff()} className="btn btn-ghost press h-9 rounded-full px-4">Cancel</button>
+        </div>
       )}
     </div>,
     bar.document.body,
@@ -754,5 +761,5 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
 function FloatCam({ get }: { get: () => MediaStream | null }) {
   const v = useRef<HTMLVideoElement>(null);
   useEffect(() => { const stream = get(); if (v.current && stream && v.current.srcObject !== stream) { v.current.srcObject = stream; v.current.play().catch(() => {}); } });
-  return <video ref={v} muted playsInline autoPlay aria-hidden="true" className="h-14 w-14 flex-none -scale-x-100 rounded-full bg-ink object-cover" />;
+  return <video ref={v} muted playsInline autoPlay aria-hidden="true" className="aspect-square h-[min(200px,calc(100vh-110px))] max-w-full flex-none -scale-x-100 rounded-full bg-ink object-cover" />;
 }
