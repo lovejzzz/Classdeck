@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { BigButton, RecordWindow } from "./RecordWindow";
+import { TakeStrip } from "./TakeStrip";
+import { lengthOf, trimTake } from "@/lib/trim";
+import { toast } from "@/lib/toast";
 
 /** The browser's built-in speech recognition (Chrome, Edge, Safari). Not in TypeScript's DOM types. */
 interface Recognizer {
@@ -34,6 +37,8 @@ function fixLength(e: React.SyntheticEvent<HTMLMediaElement>) {
   m.addEventListener("durationchange", back);
   m.currentTime = 1e101;
 }
+
+const fmtLen = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 
 function pickType(video: boolean) {
   const options = video ? ["video/webm;codecs=vp9,opus", "video/webm", "video/mp4"] : ["audio/webm", "audio/mp4"];
@@ -96,6 +101,11 @@ export function MediaCapture({ video, screen = false, onKeep, onCancel, label, c
     typeof navigator !== "undefined" && !navigator.mediaDevices ? "This browser can’t record. Try uploading a file instead." : null,
   );
   const [secs, setSecs] = useState(0);
+  // The take's real length, and the part of it to keep (seconds); trimming: how far along.
+  const [dur, setDur] = useState<number | null>(null);
+  const [range, setRange] = useState<[number, number]>([0, 0]);
+  const [trimming, setTrimming] = useState<number | null>(null);
+  const take = useRef<HTMLMediaElement | null>(null);
   // The microphone or camera is open. Until then Start waits, and after a few seconds says why.
   const [live, setLive] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -248,6 +258,9 @@ export function MediaCapture({ video, screen = false, onKeep, onCancel, label, c
       const b = new Blob(chunks, { type: r.mimeType || (video ? "video/webm" : "audio/webm") });
       setBlob(b);
       setUrl(URL.createObjectURL(b));
+      setDur(null);
+      const took = (performance.now() - t0.current) / 1000;
+      lengthOf(b).then((d) => (Number.isFinite(d) && d > 0 ? d : took)).catch(() => took).then((d) => { setDur(d); setRange([0, d]); });
       setPhase("review");
       // A finished screen take lets the screen go; the browser's sharing bar disappears.
       if (screen) { release(); setLive(false); }
@@ -259,14 +272,29 @@ export function MediaCapture({ video, screen = false, onKeep, onCancel, label, c
     setPhase("recording");
   }
 
-  function keep() {
-    if (!blob || saving != null) return;
-    const ext = blob.type.includes("mp4") ? (video ? "mp4" : "m4a") : video ? "webm" : "weba";
+  const cut = dur != null && (range[0] > 0.05 || range[1] < dur - 0.05);
+  async function keep() {
+    if (!blob || saving != null || trimming != null) return;
+    let file = blob, length = secs;
+    // Trimmed: only the kept part is saved.
+    if (cut) {
+      setTrimming(0);
+      take.current?.pause();
+      try {
+        file = await trimTake(blob, range[0], range[1], setTrimming);
+        length = range[1] - range[0];
+      } catch {
+        toast("Couldn’t trim this take here, so it’s kept whole.", { icon: "x", tone: "bad" });
+      }
+      setTrimming(null);
+    }
+    const ext = file.type.includes("mp4") ? (video ? "mp4" : "m4a") : video ? "webm" : "weba";
     const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }).replace(":", "");
-    onKeep(new File([blob], `${screen ? "screen" : video ? "video" : "recording"}-${stamp}.${ext}`, { type: blob.type }), said.trim() || undefined, Math.round(secs), closer && close ? 4 : undefined);
+    onKeep(new File([file], `${screen ? "screen" : video ? "video" : "recording"}-${stamp}.${ext}`, { type: file.type }), said.trim() || undefined, Math.round(length), closer && close ? 4 : undefined);
   }
   function redo() {
     setBlob(null);
+    setDur(null);
     setSecs(0);
     setSaid("");
     if (screen) { setPhase("choose"); return; }
@@ -321,7 +349,7 @@ export function MediaCapture({ video, screen = false, onKeep, onCancel, label, c
             {phase !== "review" ? (
               <video key="live" ref={preview} autoPlay muted playsInline className={`h-full w-full ${screen ? "object-contain" : "-scale-x-100 object-cover"}`} />
             ) : (
-              url && <video key="take" src={url} controls playsInline onLoadedMetadata={fixLength} className="h-full w-full object-contain" />
+              url && <video key="take" ref={(v) => { take.current = v; }} src={url} playsInline onLoadedMetadata={fixLength} onClick={(e) => (e.currentTarget.paused ? e.currentTarget.play().catch(() => {}) : e.currentTarget.pause())} className="h-full w-full cursor-pointer object-contain" />
             )}
             {phase === "recording" && (
               <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 font-mono text-[12px] text-white">
@@ -335,7 +363,11 @@ export function MediaCapture({ video, screen = false, onKeep, onCancel, label, c
         {phase !== "choose" && !video && (
           <div className="flex flex-col items-center gap-3 bg-[#fafaf9] px-5 pb-6 pt-7">
             {phase === "review" ? (
-              url && <audio src={url} controls onLoadedMetadata={fixLength} className="h-10 w-full max-w-[22rem]" />
+              url && <>
+                <audio ref={(v) => { take.current = v; }} src={url} preload="auto" onLoadedMetadata={fixLength} className="hidden" />
+                <Icon name="mic" size={22} className="text-ink-3" />
+                <span className="mono text-[22px] tabular-nums text-ink-3">{dur != null ? fmtLen(range[1] - range[0]) : mmss}</span>
+              </>
             ) : (<>
               {bars}
               <span className={`mono text-[22px] tabular-nums ${phase === "recording" ? "text-bad" : "text-ink-3"}`}>{mmss}</span>
@@ -365,6 +397,7 @@ export function MediaCapture({ video, screen = false, onKeep, onCancel, label, c
             )}
             {phase === "review" && url && (
               <div className="space-y-3">
+                {blob && dur != null && dur > 0.6 && <div className="pt-2"><TakeStrip blob={blob} media={take} video={video} duration={dur} range={range} onRange={setRange} /></div>}
                 {closer && (
                   <label className="flex cursor-pointer items-start gap-2 rounded-lg bg-[#fafaf9] px-3 py-2 text-[12.5px] text-ink-2">
                     <input type="checkbox" checked={close} onChange={(e) => setClose(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#1b1b1a]" />
@@ -372,10 +405,10 @@ export function MediaCapture({ video, screen = false, onKeep, onCancel, label, c
                   </label>
                 )}
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="mono mr-auto text-[12.5px] text-ink-3">{mmss}</span>
-                  <button onClick={onCancel} disabled={saving != null} className="btn btn-quiet press">Discard</button>
-                  <button onClick={redo} disabled={saving != null} className="btn btn-ghost press">Redo</button>
-                  <button onClick={keep} disabled={saving != null} className="btn btn-dark press"><Icon name="check" size={13} /> {saving != null ? `Saving…${saving > 0 && saving < 1 ? ` ${Math.round(saving * 100)}%` : ""}` : "Keep this take"}</button>
+                  <span className="mono mr-auto text-[12.5px] text-ink-3">{cut ? <><span className="text-ink">{fmtLen(range[1] - range[0])}</span> of {fmtLen(dur!)}</> : dur != null ? fmtLen(dur) : mmss}</span>
+                  <button onClick={onCancel} disabled={saving != null || trimming != null} className="btn btn-quiet press">Discard</button>
+                  <button onClick={redo} disabled={saving != null || trimming != null} className="btn btn-ghost press">Redo</button>
+                  <button onClick={keep} disabled={saving != null || trimming != null} className="btn btn-dark press"><Icon name="check" size={13} /> {trimming != null ? `Trimming…${trimming > 0 && trimming < 1 ? ` ${Math.round(trimming * 100)}%` : ""}` : saving != null ? `Saving…${saving > 0 && saving < 1 ? ` ${Math.round(saving * 100)}%` : ""}` : cut ? "Keep the trimmed take" : "Keep this take"}</button>
                 </div>
               </div>
             )}

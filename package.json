@@ -22,6 +22,7 @@
     "@tiptap/y-tiptap": "3.0.12",
     "aws4fetch": "1.0.20",
     "katex": "0.16.22",
+    "mediabunny": "1.65.2",
     "next": "16.4.6",
     "qrcode-generator": "^2.0.4",
     "react": "19.3.0",

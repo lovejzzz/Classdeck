@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.05",
+    date: "2026-12-02",
+    changes: ["Trim a take before keeping it: under a video (or a screen recording) is a strip of little frames, under audio the sound’s wave, held by a dark bracket. Pull either side in; play only plays what’s kept, and Keep the trimmed take saves only that part, so the file is smaller too."],
+  },
+  {
     version: "0.4.04",
     date: "2026-12-02",
     changes: ["Fixed: after Stop, a video showed black and Play went back to the camera. It now plays the take, and its timeline shows how long it is so you can scrub."],
