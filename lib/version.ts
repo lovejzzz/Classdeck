@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.27",
+    date: "2026-12-02",
+    changes: ["Recording a tab or a window: the browser's chooser opens on Questhand's tab, and the floating controls a moment after it, so choosing takes you to what you shared (before, the floating window could take the chooser, and you stayed on Questhand)."],
+  },
+  {
     version: "0.4.26",
     date: "2026-12-02",
     changes: ["Recording a tab or a window: after you choose it, the browser takes you there again, with the floating controls on top (since 0.4.25 it could stay on Questhand)."],

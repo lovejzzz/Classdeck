@@ -347,7 +347,9 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
     const api = floatApi();
     const floating = !barRef.current && api
       // Square: you on top (when the camera is on), the buttons under you.
-      ? api.requestWindow(on.cam ? { width: 260, height: 330 } : { width: 260, height: 150 }).then((w) => {
+      // A moment after the chooser: opened at the same time, the floating window takes the focus from this tab, and the
+      // browser then turns the request down (or shows its chooser in the floating window, and stays on this tab after).
+      ? new Promise((r) => setTimeout(r, 600)).then(() => api.requestWindow(on.cam ? { width: 260, height: 330 } : { width: 260, height: 150 })).then((w) => {
           copyStyles(w.document);
           w.document.title = "Recording";
           w.addEventListener("pagehide", () => { if (barRef.current === w) { barRef.current = null; setBar(null); } });
