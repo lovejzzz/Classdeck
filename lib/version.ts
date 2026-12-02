@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.08",
+    date: "2026-12-02",
+    changes: ["Screen goes straight to your browser’s own dialog, where you choose a tab, a window or the whole screen: one chooser instead of ours and then the browser’s. The Record window says the browser is asking, then what you’re sharing."],
+  },
+  {
     version: "0.4.07",
     date: "2026-12-02",
     changes: ["Screen and camera: while the screen records, you see yourself in a small window that floats over everything (Chrome and Edge); move it and resize it like any window. Hover it to hide it; Show me in the bar brings it back. (Not when recording the entire screen, where that window would be recorded too.)", "After recording, you can still move and resize yourself on the screen before keeping the take; you go into the recording when you press Keep.", "The selfie circle has no handle sitting on it: near its edge a handle appears, and dragging there resizes it.", "Record no longer asks you to allow the camera before the browser does. If they’re blocked, it says so with a button to allow them, or where to allow them if the browser won’t ask again."],

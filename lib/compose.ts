@@ -204,13 +204,17 @@ export async function composeTakes(screen: Blob, cam: Blob, b: Bubble, start: nu
         else { ctx.fillStyle = "#1b1b1a"; ctx.fillRect(0, 0, W, H); }
         const frame = sample.toCanvasImageSource() as Drawable;
         paint(ctx, W, H, canvas, frame, b, true);
-        sample.close();
         return canvas;
       },
     },
   });
   if (!c.isValid) throw new Error("This recording can’t be put together here.");
   if (onProgress) c.onProgress = (p) => onProgress(p);
-  await c.execute();
+  try {
+    await c.execute();
+  } finally {
+    // Let go of the screen frames not read yet.
+    await frames.return(undefined).catch(() => {});
+  }
   return new Blob([target.buffer!], { type: (mp4 ? "video/mp4" : "video/webm") });
 }

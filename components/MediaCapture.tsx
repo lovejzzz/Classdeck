@@ -48,39 +48,6 @@ function pickType(video: boolean) {
 }
 
 type Surface = "browser" | "window" | "monitor";
-const SURFACES: { id: Surface; label: string; hint: string }[] = [
-  { id: "browser", label: "This tab", hint: "What you show here on Questhand" },
-  { id: "window", label: "A window", hint: "Another app, like slides or a score" },
-  { id: "monitor", label: "Your entire screen", hint: "Everything you switch between" },
-];
-
-/** Small drawings of the three things you can share. */
-function SurfacePicture({ id }: { id: Surface }) {
-  const s = { fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
-  return (
-    <svg viewBox="0 0 72 48" className="h-12 w-[4.5rem]" aria-hidden="true">
-      {id === "browser" && (<>
-        <rect x="6" y="8" width="60" height="34" rx="4" {...s} />
-        <path d="M6 17h60" {...s} />
-        <rect x="11" y="10.5" width="16" height="6.5" rx="2" className="fill-bad/15" stroke="none" />
-        <path d="M11 17v-4.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2V17" {...s} className="stroke-bad" />
-        <rect x="12" y="22" width="48" height="15" rx="2" className="fill-bad/10" stroke="none" />
-      </>)}
-      {id === "window" && (<>
-        <rect x="6" y="6" width="40" height="27" rx="3.5" {...s} className="stroke-ink-3" />
-        <rect x="24" y="15" width="42" height="28" rx="3.5" className="fill-white" {...s} />
-        <rect x="24" y="15" width="42" height="28" rx="3.5" className="fill-bad/10" stroke="none" />
-        <path d="M24 22h42" {...s} />
-        <rect x="24" y="15" width="42" height="28" rx="3.5" {...s} className="stroke-bad" />
-      </>)}
-      {id === "monitor" && (<>
-        <rect x="9" y="5" width="54" height="32" rx="3.5" className="fill-bad/10" stroke="none" />
-        <rect x="9" y="5" width="54" height="32" rx="3.5" {...s} className="stroke-bad" />
-        <path d="M28 44h16M36 37v7" {...s} />
-      </>)}
-    </svg>
-  );
-}
 /** The time now, in milliseconds (kept outside the component: it only runs in handlers). */
 const now = () => performance.now();
 
@@ -90,12 +57,12 @@ const corner = (aspect: number, r = 0.17): Bubble => ({ x: 1 - (r + 0.045) / asp
 
 /**
  * One window records anything: three switches choose what goes in, Screen, Camera and Mic, alone or
- * together. Camera and mic start on. With the screen and the camera both on, you sit in a circle in the
+ * together. Camera and mic start on. Screen opens the browser's own dialog, where you choose a tab, a
+ * window or the whole screen. With the screen and the camera both on, you sit in a circle in the
  * bottom-right corner of the screen; drag it anywhere, and near its edge a handle appears to resize it.
  * While recording you see yourself in a small window over everything (hide it, and Show me brings it
  * back); screen and camera are recorded apart and put together when you keep the take, so after
- * recording you can still move and resize yourself. The screen asks first what to share (this tab, a window, the whole screen); the browser then
- * asks once more in its own words, which no site can restyle. While the screen records, the window folds
+ * recording you can still move and resize yourself. While the screen records, the window folds
  * into a small bar so the page underneath stays usable. After stopping you can trim the take, play it
  * back, then keep it, redo it, or throw it away.
  */
@@ -114,7 +81,8 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   const [close, setClose] = useState(false);
   const [phase, setPhase] = useState<"ready" | "recording" | "review">("ready");
   const [surface, setSurface] = useState<Surface | null>(null);
-  const [picking, setPicking] = useState(false);
+  // The browser's own "what to share" dialog is open.
+  const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(() =>
     typeof navigator !== "undefined" && !navigator.mediaDevices ? "This browser can’t record. Try uploading a file instead." : null,
   );
@@ -302,20 +270,23 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
     setOn((o) => ({ ...o, screen: false }));
     setLive((l) => ({ ...l, screen: false }));
   }
-  /** Screen: asked straight from the click, as browsers require. */
-  async function share(id: Surface) {
-    setPicking(false);
+  /**
+   * Screen: the browser's own dialog is where you choose a tab, a window or the whole screen (one
+   * chooser, not ours and then the browser's). Asked straight from the click, as browsers require.
+   */
+  async function share() {
     setError(null);
-    setSurface(id);
+    setAsking(true);
     try {
       const display = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 30, displaySurface: id }, audio: true,
-        // Chrome: "This tab" asks with a small "Share this tab?" instead of the whole picker.
-        ...({ preferCurrentTab: id === "browser", selfBrowserSurface: id === "browser" ? "include" : "exclude", surfaceSwitching: "include", systemAudio: "include" } as object),
+        video: { frameRate: 30 }, audio: true,
+        ...({ selfBrowserSurface: "include", surfaceSwitching: "include", systemAudio: "include" } as object),
       } as DisplayMediaStreamOptions);
       dispS.current = display;
       const v = display.getVideoTracks()[0];
       const st = v?.getSettings();
+      // What was chosen: a tab, a window or the whole screen (for the bar's words, and whether you can float over it).
+      setSurface(((st as { displaySurface?: Surface } | undefined)?.displaySurface) ?? "monitor");
       const a = st?.width && st?.height ? st.width / st.height : 16 / 9;
       setAspect(a);
       if (!moved.current) setBubble((b) => corner(a, b.r));
@@ -328,6 +299,8 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
       setLive((l) => ({ ...l, screen: true }));
     } catch {
       setError("Sharing was cancelled. Press Screen again when you’re ready.");
+    } finally {
+      setAsking(false);
     }
   }
 
@@ -582,7 +555,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
           {phase !== "review" && (
             <div className="relative flex flex-wrap justify-center gap-2">
               {([["screen", "screen", "Screen"], ["cam", "video", "Camera"], ["mic", "mic", "Mic"]] as const).filter(([k]) => k !== "screen" || canScreen).map(([k, icon, text]) => (
-                <button key={k} onClick={() => (k === "screen" ? (on.screen ? screenOff() : setPicking((p) => !p)) : flip(k))} aria-pressed={on[k]} disabled={phase !== "ready"}
+                <button key={k} onClick={() => (k === "screen" ? (on.screen ? screenOff() : share()) : flip(k))} aria-pressed={on[k]} disabled={phase !== "ready"}
                   className={`press inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-[13px] font-medium transition-colors disabled:opacity-60 ${on[k] ? "border-ink bg-ink text-white" : "border-line bg-white text-ink-2 hover:border-line-strong"}`}>
                   <Icon name={icon} size={14} />{text}
                   {k === "mic" && on.mic && live.mic && (
@@ -590,21 +563,12 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
                   )}
                 </button>
               ))}
-              {picking && (
-                <div className="pop absolute bottom-full left-1/2 z-10 mb-2 w-[min(30rem,100%)] -translate-x-1/2 rounded-xl border border-line bg-white p-2 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]" role="menu" aria-label="What to share">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {SURFACES.map((o, i) => (
-                      <button key={o.id} role="menuitem" onClick={() => share(o.id)} style={{ "--i": i } as React.CSSProperties}
-                        className="rise press flex flex-col items-center gap-1 rounded-lg px-2 pb-2.5 pt-2 text-center hover:bg-lane">
-                        <span className="text-ink-2"><SurfacePicture id={o.id} /></span>
-                        <span className="text-[12.5px] font-medium text-ink">{o.label}</span>
-                        <span className="text-[11px] leading-snug text-ink-3">{o.hint}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
+          )}
+          {phase === "ready" && (asking || live.screen) && (
+            <p className="mt-3 text-center text-[12.5px] text-ink-2" role="status">
+              {asking ? "Your browser is asking what to share ↑" : `Sharing ${surface === "browser" ? "a tab" : surface === "window" ? "a window" : "your screen"}. Press record when you’re ready.`}
+            </p>
           )}
           {label && phase === "ready" && <p className="mt-3 text-center text-[12.5px] text-ink-3">{label}</p>}
           {(phase === "ready" || phase === "recording") && (
