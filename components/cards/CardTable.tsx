@@ -98,7 +98,8 @@ export function CardTable({
   } else if (mode === "row") {
     ids.forEach((id, i) => {
       const { x, y } = gridPos(i);
-      slots.set(id, { x, y, rot: (hash(id) - 0.5) * 1.4, scale: 1, z: i + 1 });
+      // A row stands straight (a slight tilt on each card read as a card put down crooked).
+      slots.set(id, { x, y, rot: 0, scale: 1, z: i + 1 });
     });
     height = h + 44;
   } else {
