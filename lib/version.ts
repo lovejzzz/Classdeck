@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.06",
+    date: "2026-12-02",
+    changes: ["Record is one window now, with three switches: Screen, Camera and Mic, alone or together. Camera and mic start on; turn the camera off for sound only.", "Screen and camera together: you sit in a circle in the bottom-right corner of your screen. Drag it anywhere, and pull its little handle to make it bigger or smaller; the recording shows you exactly there.", "Photo is gone from Record (Upload still takes pictures)."],
+  },
+  {
     version: "0.4.05",
     date: "2026-12-02",
     changes: ["Trim a take before keeping it: under a video (or a screen recording) is a strip of little frames, under audio the sound’s wave, held by a dark bracket. Pull either side in; play only plays what’s kept, and Keep the trimmed take saves only that part, so the file is smaller too."],

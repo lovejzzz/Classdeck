@@ -1,21 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { uploadFile } from "@/lib/client";
 import { useFileDrop } from "@/lib/filedrop";
 import { toast } from "@/lib/toast";
 import type { Attachment } from "@/lib/types";
 import { Icon } from "./Icon";
 import { MediaCapture } from "./MediaCapture";
-import { PhotoCapture } from "./PhotoCapture";
 import { ImageEditor } from "./ImageEditor";
 
-type Mode = "audio" | "video" | "screen" | "photo" | "draw" | "link";
+type Mode = "record" | "draw" | "link";
 
 /**
  * Every way to add something: record audio, video, or your screen; take a photo; draw; upload a file; or paste a link.
- * Everyone gets Link, Upload, Draw and Record (a choice of audio, video, a photo or the screen; each opens its own window); students see Record
+ * Everyone gets Link, Upload, Draw and Record (one window for the screen, the camera and the mic, alone or together); students see Record
  * first, since that's what they hand in.
  */
 export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pdf,.doc,.docx,.ppt,.pptx,.key,.txt,.csv", compact = false, teacher = false, aiWatches = false, zone }: {
@@ -37,8 +35,6 @@ export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pd
   const file = useRef<HTMLInputElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  // Where the Record menu opens: above its button, on the page itself, so a card or post around it never clips it.
-  const [at, setAt] = useState<{ left: number; bottom: number } | null>(null);
 
   useEffect(() => {
     if (!more) return;
@@ -60,14 +56,6 @@ export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pd
   useFileDrop(zone, async (files) => { for (const f of files) await upload(f, undefined, undefined, undefined, undefined, true); });
 
   const stamp = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  // Everyone records the same four ways, from one Record menu.
-  const options: { mode: Mode; label: string; icon: string }[] = [
-    { mode: "audio", label: "Audio", icon: "mic" },
-    { mode: "video", label: "Video", icon: "video" },
-    { mode: "photo", label: "Photo", icon: "camera" },
-    { mode: "screen", label: "Screen", icon: "screen" },
-  ];
-
   if (mode === "link") {
     return (
       <form
@@ -94,33 +82,16 @@ export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pd
   const linkBtn = <button key="link" onClick={() => setMode("link")} className={btn}><Icon name="link" size={13} /> Link</button>;
   const uploadBtn = <button key="upload" onClick={() => file.current?.click()} disabled={busy} className={btn}><Icon name="upload" size={13} /> {busy ? `Uploading…${progress > 0 && progress < 1 ? ` ${Math.round(progress * 100)}%` : ""}` : "Upload"}</button>;
   const drawBtn = <button key="draw" onClick={() => setMode("draw")} className={btn}><Icon name="practice" size={13} /> Draw</button>;
-  const recordMenu = (
-    <div key="record" ref={menu} className="relative">
-      <button onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setAt({ left: Math.min(b.left, window.innerWidth - 168), bottom: window.innerHeight - b.top + 6 }); setMore((m) => !m); }}
-        aria-expanded={more} aria-haspopup="menu" className={btn}><Icon name="mic" size={13} /> Record <Icon name="chevron" size={12} className={`transition-transform duration-300 ${more ? "rotate-180" : ""}`} /></button>
-      {more && at && createPortal(
-        <div ref={list} className="pop fixed z-[95] w-40 rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]" style={{ left: at.left, bottom: at.bottom }} role="menu">
-          {/* Phones and tablets can't record the screen, so they aren't offered it. */}
-          {options.filter((o) => o.mode !== "screen" || !!navigator.mediaDevices?.getDisplayMedia).map((o, i) => (
-            <button key={o.mode} role="menuitem" onClick={() => { setMore(false); setMode(o.mode); }} style={{ "--i": i } as React.CSSProperties}
-              className="rise press flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-lane">
-              <Icon name={o.icon} size={14} className="text-ink-2" />{o.label}
-            </button>
-          ))}
-        </div>,
-        document.body,
-      )}
-    </div>
-  );
+  // One window records the screen, the camera and the mic, alone or together.
+  const recordMenu = <button key="record" onClick={() => setMode("record")} className={btn}><Icon name="mic" size={13} /> Record</button>;
   return (
     <div className={`flex items-center ${compact ? "flex-wrap gap-1 min-[370px]:flex-nowrap" : "flex-wrap gap-1.5"} ${busy ? "!flex-wrap" : ""}`}>
       {/* The same four buttons for everyone. Students hand work in, so Record comes first for them. */}
       {teacher ? [linkBtn, uploadBtn, drawBtn, recordMenu] : [recordMenu, uploadBtn, drawBtn, linkBtn]}
-      {(mode === "audio" || mode === "video" || mode === "screen") && (
-        <MediaCapture key={mode} video={mode !== "audio"} screen={mode === "screen"} label={label} closer={aiWatches && mode === "video"} saving={busy ? progress : null}
-          onKeep={(f, transcript, duration, fps) => upload(f, `${mode === "screen" ? "Screen recording" : mode === "video" ? "Video" : "Recording"} · ${stamp()}`, transcript, duration, fps)} onCancel={() => setMode(null)} />
+      {mode === "record" && (
+        <MediaCapture label={label} closer={aiWatches} saving={busy ? progress : null}
+          onKeep={(f, what, transcript, duration, fps) => upload(f, `${what} · ${stamp()}`, transcript, duration, fps)} onCancel={() => setMode(null)} />
       )}
-      {mode === "photo" && <PhotoCapture saving={busy ? progress : null} onKeep={(f) => upload(f, `Photo · ${stamp()}`)} onCancel={() => setMode(null)} />}
       {mode === "draw" && <ImageEditor title="Draw" onKeep={(f) => { setMode(null); upload(f, `Drawing · ${stamp()}`); }} onCancel={() => setMode(null)} />}
       <input ref={file} type="file" className="hidden" accept={accept}
         onChange={(e) => {
