@@ -480,6 +480,19 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
     setPhase("ready");
   }
 
+  /**
+   * The picture's real shape, from the video itself (what the browser reports when sharing can differ from
+   * the frames it sends). The stage takes exactly this shape, with no black bands, so where you put
+   * yourself on it is where you are in the recording.
+   */
+  function fitTo(v: HTMLVideoElement) {
+    if (!v.videoWidth || !v.videoHeight) return;
+    const a = v.videoWidth / v.videoHeight;
+    if (Math.abs(a - aspect) < 0.005) return;
+    setAspect(a);
+    setBubble((b) => (moved.current ? { r: b.r, x: Math.max(b.r / a, Math.min(1 - b.r / a, b.x)), y: Math.max(b.r, Math.min(1 - b.r, b.y)) } : corner(a, b.r)));
+  }
+
   const mmss = fmtLen(secs);
   const nothing = !on.screen && !on.cam && !on.mic;
   const ready = !nothing && (!on.screen || live.screen) && (!on.cam || live.cam) && (!on.mic || live.mic);
@@ -511,7 +524,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
           {phase === "review" ? (
             video ? (
               <>
-                {url && <video key="take" ref={(v) => { take.current = v; }} src={url} playsInline onLoadedMetadata={fixLength} onClick={(e) => (e.currentTarget.paused ? e.currentTarget.play().catch(() => {}) : e.currentTarget.pause())} className="h-full w-full cursor-pointer object-contain" />}
+                {url && <video key="take" ref={(v) => { take.current = v; }} src={url} playsInline onLoadedMetadata={(e) => { if (camUrl) fitTo(e.currentTarget); fixLength(e); }} onClick={(e) => (e.currentTarget.paused ? e.currentTarget.play().catch(() => {}) : e.currentTarget.pause())} className="h-full w-full cursor-pointer object-contain" />}
                 {camUrl && (
                   <Selfie bubble={bubble} aspect={aspect} stage={stage} onChange={setBubble}>
                     <video key="cam-take" ref={(v) => { camTake.current = v; }} src={camUrl} muted playsInline onLoadedMetadata={fixLength} className="h-full w-full -scale-x-100 object-cover" />
@@ -527,7 +540,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
             )
           ) : on.screen ? (
             <>
-              <video key="screen" ref={screenView} autoPlay muted playsInline className="h-full w-full object-contain" />
+              <video key="screen" ref={screenView} autoPlay muted playsInline onLoadedMetadata={(e) => fitTo(e.currentTarget)} onResize={(e) => fitTo(e.currentTarget)} className="h-full w-full object-contain" />
               {!live.screen && <span className="absolute inset-0 flex items-center justify-center text-[13px] text-white/70">Waiting for the screen…</span>}
               {on.cam && (
                 <Selfie bubble={bubble} aspect={aspect} stage={stage} onChange={(b) => { moved.current = true; setBubble(b); }}>
@@ -611,7 +624,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
                 <span className="mono mr-auto text-[12.5px] text-ink-3">{cut ? <><span className="text-ink">{fmtLen(range[1] - range[0])}</span> of {fmtLen(dur!)}</> : dur != null ? fmtLen(dur) : mmss}</span>
                 <button onClick={onCancel} disabled={saving != null || trimming != null} className="btn btn-quiet press">Discard</button>
                 <button onClick={redo} disabled={saving != null || trimming != null} className="btn btn-ghost press">Redo</button>
-                <button onClick={keep} disabled={saving != null || trimming != null} className="btn btn-dark press"><Icon name="check" size={13} /> {trimming != null ? `Trimming…${trimming > 0 && trimming < 1 ? ` ${Math.round(trimming * 100)}%` : ""}` : saving != null ? `Saving…${saving > 0 && saving < 1 ? ` ${Math.round(saving * 100)}%` : ""}` : cut ? "Keep the trimmed take" : "Keep this take"}</button>
+                <button onClick={keep} disabled={saving != null || trimming != null} className="btn btn-dark press"><Icon name="check" size={13} /> {trimming != null ? `${camBlob || !cut ? "Preparing" : "Trimming"}…${trimming > 0 && trimming < 1 ? ` ${Math.round(trimming * 100)}%` : ""}` : saving != null ? `Saving…${saving > 0 && saving < 1 ? ` ${Math.round(saving * 100)}%` : ""}` : cut ? "Keep the trimmed take" : "Keep this take"}</button>
               </div>
             </div>
           )}
