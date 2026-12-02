@@ -5,7 +5,7 @@ import { AccountMenu } from "@/components/AccountMenu";
 import { ConnectionBanner } from "@/components/ConnectionBanner";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CardBack, CardFace } from "@/components/cards/CardFace";
 import { CardTable, type TableCard } from "@/components/cards/CardTable";
 import { Burst } from "@/components/cards/Burst";
@@ -158,8 +158,34 @@ export default function LearnPage() {
   // the card that dealt them closes (or at once, if no card is open).
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const toDeal = useRef<string[]>([]);
+  // Dealt but not on the board yet: they come in with their flight, so nothing shows behind the open card, and nothing
+  // is there before it lands.
+  const [held, setHeld] = useState<Set<string>>(new Set());
+  /** Puts the held cards on the board, then deals them in once it has drawn them. */
+  const flipFrom = useRef<{ rects: Map<string, DOMRect>; ids: string[] } | null>(null);
+  function dealHeld(ids: string[], wait: number) {
+    flipFrom.current = { rects: new Map([...els.current].map(([id, el]) => [id, el.getBoundingClientRect()])), ids };
+    setHeld((h) => { const n = new Set(h); ids.forEach((id) => n.delete(id)); return n; });
+    setTimeout(() => deal(ids), wait);
+  }
   const liftOpen = useRef(false);
   useEffect(() => { liftOpen.current = !!lift; }, [lift]);
+  // As the held cards go onto the board (still hidden, until their flight lands), the cards after them slide over to
+  // make room, rather than jumping.
+  useLayoutEffect(() => {
+    const f = flipFrom.current;
+    if (!f) return;
+    flipFrom.current = null;
+    f.ids.forEach((id) => { const el = els.current.get(id); if (el) el.style.visibility = "hidden"; });
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const [id, el] of els.current) {
+      const was = f.rects.get(id);
+      if (!was || f.ids.includes(id)) continue;
+      const now = el.getBoundingClientRect(), dx = was.left - now.left, dy = was.top - now.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    }
+  }, [held]);
   function deal(ids: string[], again = false) {
     // A card dealt into a lesson that isn't on screen (Today shows only today's lesson): to All cards, where it is.
     if (!again && ids.some((id) => !els.current.get(id))) {
@@ -171,17 +197,18 @@ export default function LearnPage() {
     if (!targets.length) return;
     targets[0].el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Until it lands, the card's place stays empty (the card itself is drawn, so nothing moves when it lands).
+    targets.forEach(({ el }) => { el.style.visibility = "hidden"; });
     setTimeout(() => targets.forEach(({ id, el }, i) => {
-      const glow = () => { el.classList.add("dealt-glow"); setTimeout(() => el.classList.remove("dealt-glow"), 3600); };
+      const glow = () => { el.style.visibility = ""; el.classList.add("dealt-glow"); setTimeout(() => el.classList.remove("dealt-glow"), 3600); };
       const m = course?.weeks.flatMap((w) => w.lessons).flatMap((l) => l.modules).find((x) => x.id === id);
       if (still || !m) return glow();
-      // A plain card in the card's colours with its title flies from the middle of the screen into its place.
+      // The card itself (a copy of it, so a scrolling row can't cut it off) flies from the middle of the screen into its place.
       const to = el.getBoundingClientRect();
-      const g = document.createElement("div");
+      const g = el.cloneNode(true) as HTMLElement;
       g.setAttribute("aria-hidden", "true");
-      g.style.cssText = `position:fixed;left:${to.left}px;top:${to.top}px;width:${to.width}px;height:${to.height}px;z-index:80;pointer-events:none;border-radius:14px;background:#fff;border:1px solid rgba(0,0,0,0.08);box-shadow:0 24px 50px -18px rgba(20,20,18,0.55);overflow:hidden;font:600 14px/1.3 var(--font-sans, system-ui);color:#1b1b1a`;
-      g.innerHTML = `<div style="height:6px;background:${suitOfCard(m).tint}"></div><div style="padding:10px 12px"><span style="display:inline-block;margin-bottom:6px;padding:1px 8px;border-radius:99px;background:#eef0fb;color:#4b56a8;font-size:11px">New</span><div></div></div>`;
-      (g.querySelector("div > div > div") as HTMLElement).textContent = m.title;
+      g.removeAttribute("id");
+      g.style.cssText = `position:fixed;left:${to.left}px;top:${to.top}px;width:${to.width}px;height:${to.height}px;margin:0;z-index:80;pointer-events:none;visibility:visible;transform-origin:center;filter:drop-shadow(0 24px 30px rgba(20,20,18,0.28))`;
       document.body.appendChild(g);
       const dx = innerWidth / 2 - (to.left + to.width / 2), dy = innerHeight / 2 - (to.top + to.height / 2);
       const a = g.animate([
@@ -190,15 +217,16 @@ export default function LearnPage() {
         { transform: "none", opacity: 1 },
       ], { duration: 720, delay: i * 140, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" });
       a.onfinish = () => { g.remove(); glow(); };
-      a.oncancel = () => g.remove();
+      a.oncancel = () => { g.remove(); el.style.visibility = ""; };
     }), 420);
   }
   useEffect(() => {
     const on = (e: Event) => {
       const ids = (e as CustomEvent<string[]>).detail ?? [];
       setFresh((f) => new Set([...f, ...ids]));
+      setHeld((h) => new Set([...h, ...ids]));
       if (liftOpen.current) toDeal.current.push(...ids);
-      else setTimeout(() => deal(ids), 300);
+      else dealHeld(ids, 300);
     };
     window.addEventListener("questhand:dealt", on);
     return () => window.removeEventListener("questhand:dealt", on);
@@ -279,6 +307,7 @@ export default function LearnPage() {
     const deckOf = new Map((l.decks ?? []).flatMap((d) => d.members.map((id) => [id, d] as const)));
     const out: { key: string; deck?: NonNullable<Lesson["decks"]>[number]; cards: Module[] }[] = [];
     for (const m of l.modules) {
+      if (held.has(m.id)) continue;
       const d = deckOf.get(m.id);
       const last = out[out.length - 1];
       if (last && last.deck === d) last.cards.push(m);
@@ -792,7 +821,7 @@ export default function LearnPage() {
             setLift(null);
             // Cards this one dealt fly into place now that it's closed (after the board redraws with them).
             const queued = toDeal.current.splice(0);
-            if (queued.length) setTimeout(() => deal(queued), 250);
+            if (queued.length) dealHeld(queued, 250);
           }}
         >
           <CardDetail
