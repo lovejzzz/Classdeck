@@ -15,7 +15,7 @@ type Mode = "audio" | "video" | "screen" | "photo" | "draw" | "link";
 
 /**
  * Every way to add something: record audio, video, or your screen; take a photo; draw; upload a file; or paste a link.
- * Everyone gets Link, Upload, Draw and Record (a choice of audio, video, the screen or a photo); students see Record
+ * Everyone gets Link, Upload, Draw and Record (a choice of audio, video, a photo or the screen; each opens its own window); students see Record
  * first, since that's what they hand in.
  */
 export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pdf,.doc,.docx,.ppt,.pptx,.key,.txt,.csv", compact = false, teacher = false, aiWatches = false, zone }: {
@@ -64,20 +64,10 @@ export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pd
   const options: { mode: Mode; label: string; icon: string }[] = [
     { mode: "audio", label: "Audio", icon: "mic" },
     { mode: "video", label: "Video", icon: "video" },
-    { mode: "screen", label: "Screen", icon: "board" },
     { mode: "photo", label: "Photo", icon: "camera" },
+    { mode: "screen", label: "Screen", icon: "screen" },
   ];
 
-  if (mode === "audio" || mode === "video" || mode === "screen") {
-    return (
-      <div>
-        <MediaCapture video={mode !== "audio"} screen={mode === "screen"} label={label} closer={aiWatches && mode === "video"}
-          onKeep={(f, transcript, duration, fps) => upload(f, `${mode === "screen" ? "Screen recording" : mode === "video" ? "Video" : "Recording"} · ${stamp()}`, transcript, duration, fps)} onCancel={() => setMode(null)} />
-        {busy && <p className="mt-2 text-[12.5px] text-ink-3" role="status">Saving…{progress > 0 && progress < 1 ? ` ${Math.round(progress * 100)}%` : ""}</p>}
-      </div>
-    );
-  }
-  if (mode === "photo") return <PhotoCapture onKeep={(f) => upload(f, `Photo · ${stamp()}`)} onCancel={() => setMode(null)} />;
   if (mode === "link") {
     return (
       <form
@@ -110,7 +100,8 @@ export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pd
         aria-expanded={more} aria-haspopup="menu" className={btn}><Icon name="mic" size={13} /> Record <Icon name="chevron" size={12} className={`transition-transform duration-300 ${more ? "rotate-180" : ""}`} /></button>
       {more && at && createPortal(
         <div ref={list} className="pop fixed z-[95] w-40 rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]" style={{ left: at.left, bottom: at.bottom }} role="menu">
-          {options.map((o, i) => (
+          {/* Phones and tablets can't record the screen, so they aren't offered it. */}
+          {options.filter((o) => o.mode !== "screen" || !!navigator.mediaDevices?.getDisplayMedia).map((o, i) => (
             <button key={o.mode} role="menuitem" onClick={() => { setMore(false); setMode(o.mode); }} style={{ "--i": i } as React.CSSProperties}
               className="rise press flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-lane">
               <Icon name={o.icon} size={14} className="text-ink-2" />{o.label}
@@ -125,6 +116,11 @@ export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pd
     <div className={`flex items-center ${compact ? "flex-wrap gap-1 min-[370px]:flex-nowrap" : "flex-wrap gap-1.5"} ${busy ? "!flex-wrap" : ""}`}>
       {/* The same four buttons for everyone. Students hand work in, so Record comes first for them. */}
       {teacher ? [linkBtn, uploadBtn, drawBtn, recordMenu] : [recordMenu, uploadBtn, drawBtn, linkBtn]}
+      {(mode === "audio" || mode === "video" || mode === "screen") && (
+        <MediaCapture key={mode} video={mode !== "audio"} screen={mode === "screen"} label={label} closer={aiWatches && mode === "video"} saving={busy ? progress : null}
+          onKeep={(f, transcript, duration, fps) => upload(f, `${mode === "screen" ? "Screen recording" : mode === "video" ? "Video" : "Recording"} · ${stamp()}`, transcript, duration, fps)} onCancel={() => setMode(null)} />
+      )}
+      {mode === "photo" && <PhotoCapture saving={busy ? progress : null} onKeep={(f) => upload(f, `Photo · ${stamp()}`)} onCancel={() => setMode(null)} />}
       {mode === "draw" && <ImageEditor title="Draw" onKeep={(f) => { setMode(null); upload(f, `Drawing · ${stamp()}`); }} onCancel={() => setMode(null)} />}
       <input ref={file} type="file" className="hidden" accept={accept}
         onChange={(e) => {
