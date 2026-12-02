@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.14",
+    date: "2026-12-02",
+    changes: ["Students: under each name in the class list, the work they’ve handed in that’s waiting for you (from any lesson). Click it to read it and give feedback right there; Submit opens the next one in the list.", "The class list is sorted with students who handed in work first (newest first); Sort can switch it to A to Z.", "The tab opens on the newest work waiting for you. A name opens that student’s page (progress, scores, your feedback); Whole class is the lesson overview, and anything picked there opens beside the list.", "Handed-in work picked in the Inbox opens the same way."],
+  },
+  {
     version: "0.4.13",
     date: "2026-12-02",
     changes: ["Students opens on Feedback: the lesson’s cards on the left, each saying how many answers wait for you; the work in the middle, with everyone who has the card along the top (a red dot: waiting); your feedback on the right. Submit moves to the next one.", "A card with nothing to give feedback on (a quiz, choices, reading) shows the class on it as faces: who chose which answer (the right one ticked), who got it right, or who has done it. Click a face to see their work.", "Progress, beside Feedback, is the overview as before (numbers, who needs attention, the table); picking anything there opens it in Feedback."],

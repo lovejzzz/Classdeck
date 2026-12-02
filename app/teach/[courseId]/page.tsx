@@ -226,7 +226,8 @@ export default function TeachPage() {
               if (!ev || !found) return;
               setPicked(found.l.id);
               setTab("students");
-              setWho(ev.studentId);
+              // Handed-in work opens in the Students tab's work view, with the class list beside it.
+              setWho("work");
               setSel({ sid: ev.studentId, mid: ev.moduleId });
             }}
           />

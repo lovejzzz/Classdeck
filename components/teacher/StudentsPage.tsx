@@ -4,7 +4,7 @@ import { marked } from "@/lib/numbers";
 import Link from "next/link";
 import { stamp } from "@/lib/time";
 import { previewOf } from "@/lib/code";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { exportGrades, gradeRows, type GradeRow } from "@/lib/gradebook";
 import { isFinished, isLate } from "@/lib/grading";
 import { visibleModules } from "@/lib/profile";
@@ -48,8 +48,48 @@ export function StudentsPage({ courseId, state, connectors, lesson, setLesson, w
   const started = (sid: string) => Object.values(state.progress[sid] ?? {}).some((p) => p.status !== "todo");
   const shown = rows.filter((r) => !find.trim() || r.st.name.toLowerCase().includes(find.trim().toLowerCase()));
   const picked = rows.find((r) => r.st.id === who);
-  const view = picked ? "student" : who === "manage" || !course.students.length ? "manage" : "class";
+  const view = picked ? "student" : who === "manage" || !course.students.length ? "manage" : who === "work" ? "work" : "class";
   const openWork = (sid: string, lessonId: string, mid: string) => { setLesson(lessonId); setSel({ sid, mid }); };
+  // Where each card is, to open work from anywhere (the list, the overview, the Inbox).
+  const lessonOf = useMemo(() => {
+    const at = new Map<string, string>();
+    for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) at.set(m.id, l.id);
+    return at;
+  }, [course.weeks]);
+  // When a piece of work was handed in (for "Handed in first", and to say how long ago).
+  const handed = (sid: string, mid: string) => { const p = state.progress[sid]?.[mid]; return p?.handedAt ?? p?.updatedAt ?? 0; };
+  const [order, setOrder] = useState<"handed" | "name">("handed");
+  // The class list: students who handed in work waiting for you first (newest first), then everyone else; or A to Z.
+  const listed = useMemo(() => {
+    const latest = (r: GradeRow) => Math.max(0, ...r.toReview.map(({ m }) => handed(r.st.id, m.id)));
+    const byName = (a: GradeRow, b: GradeRow) => a.st.name.localeCompare(b.st.name);
+    return [...shown].sort(order === "name" ? byName : (a, b) => (b.waiting > 0 ? 1 : 0) - (a.waiting > 0 ? 1 : 0) || latest(b) - latest(a) || byName(a, b));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, order, state.progress]);
+  /** Every piece of work waiting for you, in the order the list shows it. */
+  const queue = listed.flatMap((r) => r.toReview.map(({ m, lessonId }) => ({ sid: r.st.id, mid: m.id, lessonId })));
+  /** Open a piece of work in the page. */
+  const openHere = (sid: string, mid: string) => {
+    const l = lessonOf.get(mid);
+    if (l) setLesson(l);
+    setSel({ sid, mid });
+    setWho("work");
+  };
+  /** After feedback: the next piece in the list (the one just done drops out), or nothing left. */
+  const next = (done: { sid: string; mid: string }) => {
+    const i = queue.findIndex((q) => q.sid === done.sid && q.mid === done.mid);
+    const rest = [...queue.slice(i + 1), ...queue.slice(0, Math.max(0, i))].filter((q) => !(q.sid === done.sid && q.mid === done.mid));
+    if (rest.length) openHere(rest[0].sid, rest[0].mid);
+    else { setSel(null); toast("All caught up: nothing else is waiting for you", { icon: "check", tone: "ok" }); }
+  };
+  // The tab opens on the newest work waiting for you; with none, on the whole class.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    if (who === "class" && !sel && queue.length) openHere(queue[0].sid, queue[0].mid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // On a phone the list sits above: picking someone brings their page into view.
   const detail = useRef<HTMLDivElement>(null);
   const pick = (w: string) => {
@@ -57,9 +97,9 @@ export function StudentsPage({ courseId, state, connectors, lesson, setLesson, w
     setSel(null);
     if (typeof window !== "undefined" && window.innerWidth < 1024) requestAnimationFrame(() => detail.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
-  const classroom = (drawerOnly: boolean) => (
+  const classroom = (drawerOnly: boolean, workOnly = false) => (
     <Classroom courseId={courseId} state={state} lesson={lesson} connectors={connectors} sel={sel} setSel={setSel} onMessage={onMessage} readOnly={readOnly}
-      drawerOnly={drawerOnly} extraExports={[["Grades, whole course (CSV)", () => exportGrades(state, rows)]]} />
+      drawerOnly={drawerOnly} workOnly={workOnly} onOpen={(x) => openHere(x.sid, x.mid)} onNext={next} extraExports={[["Grades, whole course (CSV)", () => exportGrades(state, rows)]]} />
   );
 
   return (
@@ -80,22 +120,47 @@ export function StudentsPage({ courseId, state, connectors, lesson, setLesson, w
               <span className="mono">{course.students.length}</span>
             </Row>
           )}
-          {shown.map((r) => {
+          {course.students.length > 1 && (
+            <div className="flex items-center gap-1.5 px-2.5 pb-1 pt-2 text-[11.5px] text-ink-3">
+              <span>Sort</span>
+              <span className="relative">
+                <select value={order} onChange={(e) => setOrder(e.target.value as "handed" | "name")} aria-label="Sort the class list" className="cursor-pointer appearance-none rounded-md bg-transparent py-0.5 pl-1 pr-5 text-[11.5px] text-ink-2 hover:bg-lane">
+                  <option value="handed">Handed in first</option>
+                  <option value="name">A to Z</option>
+                </select>
+                <Icon name="chevron" size={10} className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2" />
+              </span>
+            </div>
+          )}
+          {listed.map((r) => {
             const msgs = unread(r.st.id);
             return (
-              <Row key={r.st.id} on={who === r.st.id} onClick={() => pick(r.st.id)}>
+              <div key={r.st.id}>
+              <Row on={who === r.st.id} onClick={() => pick(r.st.id)}>
                 {/* A demo student's photo has a dashed yellow ring (the list stays narrow; their page says Demo). */}
                 <span className={`flex-none rounded-full ${r.st.demo ? "outline outline-[1.5px] outline-offset-1 outline-dashed outline-[#d9a92a]" : ""}`} title={r.st.demo ? "Demo student" : undefined}><Avatar name={r.st.name} size={24} /></span>
                 <span className="min-w-0 flex-1 truncate">{r.st.name}{r.st.demo && <span className="sr-only"> (demo student)</span>}</span>
-                {/* What needs you about them, most pressing first. */}
                 {msgs > 0 && <span title={`${msgs} new message${msgs === 1 ? "" : "s"}`} className="flex h-[18px] flex-none items-center gap-0.5 rounded-full bg-[#eef0fb] px-1.5 text-[10.5px] text-[#4b56a8]"><Icon name="message" size={10} />{msgs}</span>}
-                {r.waiting > 0 && <span title={`${r.waiting} waiting for your feedback`} className="flex h-[18px] min-w-[18px] flex-none items-center justify-center rounded-full bg-[#287670]/12 px-1.5 font-mono text-[10.5px] text-[#287670]">{r.waiting}</span>}
-                {/* Invited but not in the class yet: that's all there is to say about them (not "late"). */}
-                {!joined(r.st) ? <span title="Invited, hasn’t joined yet" className="h-[18px] flex-none rounded-full bg-lane px-1.5 text-[10.5px] leading-[18px] text-ink-3">invited</span> : <>
-                  {r.late > 0 && <span title={`${r.late} overdue`} className="h-[18px] flex-none rounded-full bg-bad/10 px-1.5 text-[10.5px] leading-[18px] text-bad">late</span>}
-                  {!started(r.st.id) && <span title="Hasn’t started" className="h-[18px] flex-none rounded-full bg-lane px-1.5 text-[10.5px] leading-[18px] text-ink-3">new</span>}
-                </>}
+                {/* Invited but not in the class yet: that's all there is to say about them. */}
+                {!joined(r.st) ? <span title="Invited, hasn’t joined yet" className="h-[18px] flex-none rounded-full bg-lane px-1.5 text-[10.5px] leading-[18px] text-ink-3">invited</span>
+                  : !started(r.st.id) && <span title="Hasn’t started" className="h-[18px] flex-none rounded-full bg-lane px-1.5 text-[10.5px] leading-[18px] text-ink-3">new</span>}
               </Row>
+              {/* The work they've handed in that's waiting for you: click to read it and give feedback. */}
+              {r.toReview.length > 0 && (
+                <div className="mb-1 ml-[2.1rem] space-y-px">
+                  {[...r.toReview].sort((a, b) => handed(r.st.id, b.m.id) - handed(r.st.id, a.m.id)).map(({ m }) => {
+                    const on = view === "work" && sel?.sid === r.st.id && sel?.mid === m.id;
+                    return (
+                      <button key={m.id} onClick={() => openHere(r.st.id, m.id)} aria-current={on || undefined} title={`${m.title} · handed in ${stamp(handed(r.st.id, m.id))}`}
+                        className={`press flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] ${on ? "bg-[#eef0fb] text-ink shadow-[inset_0_0_0_1px_rgba(75,86,168,0.25)]" : "text-ink-2 hover:bg-lane hover:text-ink"}`}>
+                        <span className="h-1.5 w-1.5 flex-none rounded-full bg-[#e5484d]" />
+                        <span className="min-w-0 flex-1 truncate">{m.title || "Untitled card"}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              </div>
             );
           })}
           {find && !shown.length && <p className="px-2.5 py-2 text-[12.5px] text-ink-3">No one called that.</p>}
@@ -114,6 +179,13 @@ export function StudentsPage({ courseId, state, connectors, lesson, setLesson, w
       </nav>
 
       <div ref={detail} key={view === "student" ? picked!.st.id : view} className="rise min-w-0 scroll-mt-20">
+        {view === "work" && (sel ? classroom(false, true) : (
+          <div className="card flex flex-col items-center px-6 py-16 text-center">
+            <Icon name="check" size={22} className="text-ok" />
+            <p className="mt-2 text-[15px] font-medium">All caught up</p>
+            <p className="mt-1 text-[13px] text-ink-3">Nothing handed in is waiting for your feedback.</p>
+          </div>
+        ))}
         {view === "class" && (
           <div className="space-y-4">
             <LessonPicker state={state} lesson={lesson} onPick={(id) => { setLesson(id); setSel(null); }} />
