@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.29",
+    date: "2026-12-02",
+    changes: [
+      "A card an answer deals comes in smoothly once the open card closes: the cards after its place slide over while it grows into place, with nothing flashing on the board. (Before, the row could disappear for a moment, and the new card showed for a frame in the wrong corner.)",
+      "While a card is open, the card at the top of Today stays the one it was: answering doesn't swap it for the next card behind the open one.",
+    ],
+  },
+  {
     version: "0.4.28",
     date: "2026-12-02",
     changes: ["A card an answer deals waits until the card you're on closes: nothing appears behind it, then the cards after its place slide over and the new card itself flies in, once. Before, it was already on the board, and a plain stand-in card flew in over it after."],

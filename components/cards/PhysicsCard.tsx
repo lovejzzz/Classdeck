@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clamp, onFrame, reducedMotion, Spring } from "@/lib/spring";
 
 export interface Slot {
@@ -27,6 +27,8 @@ export interface PhysicsCardProps {
   draggable?: boolean;
   /** Mount-time deal: the card flies in from `from`, face down, then flips. */
   deal?: { from: { x: number; y: number }; delay: number } | null;
+  /** Mount-time arrival in place (a card just dealt by an answer): it grows into its slot from a little above, fading in. */
+  enter?: boolean;
   container: React.RefObject<HTMLElement | null>;
   register?: (el: HTMLElement | null) => void;
   onActivate?: (el: HTMLElement) => void;
@@ -55,9 +57,9 @@ export function PhysicsCard(props: PhysicsCardProps) {
 
   const st = useRef({
     x: new Spring(props.deal?.from.x ?? props.slot.x, 220, 22),
-    y: new Spring(props.deal?.from.y ?? props.slot.y, 220, 22),
-    rot: new Spring(props.deal ? -14 : props.slot.rot, 200, 16),
-    scale: new Spring(props.slot.scale, 320, 20),
+    y: new Spring(props.deal?.from.y ?? props.slot.y - (props.enter ? 34 : 0), 220, 22),
+    rot: new Spring(props.deal ? -14 : props.slot.rot + (props.enter ? -4 : 0), 200, 16),
+    scale: new Spring(props.enter ? props.slot.scale * 0.82 : props.slot.scale, 320, 20),
     lift: new Spring(0, 300, 20),
     tx: new Spring(0, 260, 20),
     ty: new Spring(0, 260, 20),
@@ -69,6 +71,15 @@ export function PhysicsCard(props: PhysicsCardProps) {
     drag: { active: false, down: false, sx: 0, sy: 0, ox: 0, oy: 0, px: 0, py: 0, lastX: 0, vx: 0 },
   });
 
+  // Where it starts, in its first paint (before the frame loop has run): without it, a new card shows for a frame at the
+  // table's top left corner.
+  const [startAt] = useState(() => { const s = st.current; return `translate3d(${s.x.x}px, ${s.y.x}px, 0) rotate(${s.rot.x}deg) scale(${s.scale.x})`; });
+  // (Before its first paint, so it never shows at full strength for a frame first.)
+  useLayoutEffect(() => {
+    if (props.enter) outer.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: "ease-out", fill: "backwards" });
+    // arriving only ever runs once, at mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (!props.deal) return;
     const t = setTimeout(() => setDealing(false), props.deal.delay + 260);
@@ -302,7 +313,7 @@ export function PhysicsCard(props: PhysicsCardProps) {
       aria-disabled={props.locked || undefined}
       // Cards that can be dragged take over touch; the rest let a swipe scroll the row or the page.
       className={`absolute left-0 top-0 outline-none [-webkit-tap-highlight-color:transparent] ${props.draggable ? "touch-none" : "touch-pan-x touch-pan-y"}`}
-      style={{ width: props.w, height: props.h, visibility: props.hidden ? "hidden" : "visible", cursor: props.locked ? "not-allowed" : "pointer" }}
+      style={{ width: props.w, height: props.h, transform: startAt, visibility: props.hidden ? "hidden" : "visible", cursor: props.locked ? "not-allowed" : "pointer" }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
 

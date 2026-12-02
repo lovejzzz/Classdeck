@@ -89,6 +89,8 @@ export default function LearnPage() {
   const inbox = useInbox(state?.course, studentId, state?.progress[studentId], state?.nudges, state?.posts, state?.peerWork);
   const [view, setView] = useState<"hand" | "done">("hand");
   const [lift, setLift] = useState<LiftState | null>(null);
+  // What's up next as a card opened: kept until it closes, so answering doesn't swap the card at the top behind it.
+  const [nextKept, setNextKept] = useState<{ open: boolean; next: { l: string; m: string } | null } | null>(null);
   const [local, setLocal] = useState<Record<string, Partial<Progress>>>({});
   const [orderTick, setOrderTick] = useState(0);
   const [bump, setBump] = useState(0);
@@ -162,63 +164,51 @@ export default function LearnPage() {
   // is there before it lands.
   const [held, setHeld] = useState<Set<string>>(new Set());
   /** Puts the held cards on the board, then deals them in once it has drawn them. */
-  const flipFrom = useRef<{ rects: Map<string, DOMRect>; ids: string[] } | null>(null);
+  const flipFrom = useRef<Map<string, DOMRect> | null>(null);
+  // Cards coming in now: they grow into their place themselves (not the table's deal from below, which the row would
+  // cut off until the cards beside had already moved).
+  const [arriving, setArriving] = useState<Set<string>>(new Set());
   function dealHeld(ids: string[], wait: number) {
-    flipFrom.current = { rects: new Map([...els.current].map(([id, el]) => [id, el.getBoundingClientRect()])), ids };
-    setHeld((h) => { const n = new Set(h); ids.forEach((id) => n.delete(id)); return n; });
-    setTimeout(() => deal(ids), wait);
+    setTimeout(() => {
+      // Where each run of cards sits now, so the ones after a new card can slide over (rather than jump).
+      flipFrom.current = new Map([...document.querySelectorAll<HTMLElement>("[data-seg]")].map((el) => [el.dataset.seg!, el.getBoundingClientRect()]));
+      setArriving(new Set(ids));
+      setHeld((h) => { const n = new Set(h); ids.forEach((id) => n.delete(id)); return n; });
+      deal(ids);
+      setTimeout(() => setArriving(new Set()), 1200);
+    }, wait);
   }
   const liftOpen = useRef(false);
   useEffect(() => { liftOpen.current = !!lift; }, [lift]);
   // As the held cards go onto the board (still hidden, until their flight lands), the cards after them slide over to
   // make room, rather than jumping.
   useLayoutEffect(() => {
-    const f = flipFrom.current;
-    if (!f) return;
+    const was = flipFrom.current;
+    if (!was) return;
     flipFrom.current = null;
-    f.ids.forEach((id) => { const el = els.current.get(id); if (el) el.style.visibility = "hidden"; });
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    for (const [id, el] of els.current) {
-      const was = f.rects.get(id);
-      if (!was || f.ids.includes(id)) continue;
-      const now = el.getBoundingClientRect(), dx = was.left - now.left, dy = was.top - now.top;
-      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
-      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
-    }
+    const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+    document.querySelectorAll<HTMLElement>("[data-seg]").forEach((el) => {
+      const a = was.get(el.dataset.seg!);
+      // (A new run of cards: its cards grow into place themselves.)
+      if (!a) return;
+      const b = el.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 560, easing: ease });
+    });
   }, [held]);
   function deal(ids: string[], again = false) {
     // A card dealt into a lesson that isn't on screen (Today shows only today's lesson): to All cards, where it is.
     if (!again && ids.some((id) => !els.current.get(id))) {
-      setHome("all");
-      setTimeout(() => deal(ids, true), 200);
+      setTimeout(() => { if (ids.some((id) => !els.current.get(id))) { setHome("all"); setTimeout(() => deal(ids, true), 200); } else deal(ids, true); }, 60);
       return;
     }
-    const targets = ids.map((id) => ({ id, el: els.current.get(id) })).filter((x): x is { id: string; el: HTMLElement } => !!x.el);
+    const targets = ids.map((id) => els.current.get(id)).filter((x): x is HTMLElement => !!x);
     if (!targets.length) return;
-    targets[0].el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // Until it lands, the card's place stays empty (the card itself is drawn, so nothing moves when it lands).
-    targets.forEach(({ el }) => { el.style.visibility = "hidden"; });
-    setTimeout(() => targets.forEach(({ id, el }, i) => {
-      const glow = () => { el.style.visibility = ""; el.classList.add("dealt-glow"); setTimeout(() => el.classList.remove("dealt-glow"), 3600); };
-      const m = course?.weeks.flatMap((w) => w.lessons).flatMap((l) => l.modules).find((x) => x.id === id);
-      if (still || !m) return glow();
-      // The card itself (a copy of it, so a scrolling row can't cut it off) flies from the middle of the screen into its place.
-      const to = el.getBoundingClientRect();
-      const g = el.cloneNode(true) as HTMLElement;
-      g.setAttribute("aria-hidden", "true");
-      g.removeAttribute("id");
-      g.style.cssText = `position:fixed;left:${to.left}px;top:${to.top}px;width:${to.width}px;height:${to.height}px;margin:0;z-index:80;pointer-events:none;visibility:visible;transform-origin:center;filter:drop-shadow(0 24px 30px rgba(20,20,18,0.28))`;
-      document.body.appendChild(g);
-      const dx = innerWidth / 2 - (to.left + to.width / 2), dy = innerHeight / 2 - (to.top + to.height / 2);
-      const a = g.animate([
-        { transform: `translate(${dx}px, ${dy + 40}px) scale(0.6) rotate(-8deg)`, opacity: 0 },
-        { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 30}px) scale(1.06) rotate(4deg)`, opacity: 1, offset: 0.45 },
-        { transform: "none", opacity: 1 },
-      ], { duration: 720, delay: i * 140, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" });
-      a.onfinish = () => { g.remove(); glow(); };
-      a.oncancel = () => { g.remove(); el.style.visibility = ""; };
-    }), 420);
+    // The table deals each new card in itself (face down from below, then turned over) while the cards after it slide
+    // over; once it has landed, it glows.
+    targets[0].scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+    setTimeout(() => targets.forEach((el) => { el.classList.add("dealt-glow"); setTimeout(() => el.classList.remove("dealt-glow"), 3600); }), 900);
   }
   useEffect(() => {
     const on = (e: Event) => {
@@ -345,7 +335,7 @@ export default function LearnPage() {
     return posts.filter((x) => x.studentId !== studentId).every((x) => x.comments?.some((c) => c.from === studentId));
   };
   const playable = (l: Lesson) => l.modules.filter((m) => statusOf(m.id) !== "done" && !waitingOnClass(m));
-  const upNext = (() => {
+  const liveNext = (() => {
     // A revision the teacher asked for comes first, whichever lesson it's in.
     for (const l of lessons) {
       const r = playable(l).find((x) => revising(x.id));
@@ -366,6 +356,11 @@ export default function LearnPage() {
       const first = playable(l)[0];
       if (first) return { lesson: l, m: first };
     }
+  })();
+  if (!!lift !== !!nextKept?.open) setNextKept(lift ? { open: true, next: liveNext ? { l: liveNext.lesson.id, m: liveNext.m.id } : null } : null);
+  const upNext = (() => {
+    const k = nextKept?.next, l = k && lessons.find((x) => x.id === k.l), m = l && l.modules.find((x) => x.id === k.m);
+    return l && m ? { lesson: l, m } : liveNext;
   })();
 
   const nothingYet = lessons.every((l) => l.modules.length === 0);
@@ -450,15 +445,16 @@ export default function LearnPage() {
                   idle={false}
                   draggable={false}
                   hiddenId={lift?.id}
+                  entering={arriving}
                   register={(id, el) => (el ? els.current.set(id, el) : els.current.delete(id))}
                   onActivate={(id, el) => open(l.id, id, el)}
                   onLockedTap={onLockedTap}
                   ariaLabel={seg.deck ? `${l.title}: ${seg.deck.title}` : l.title}
                 />
               );
-              if (!seg.deck) return <div key={seg.key}>{table}</div>;
+              if (!seg.deck) return <div key={seg.key} data-seg={seg.key}>{table}</div>;
               return (
-                <div key={seg.key} className="rounded-[22px] border border-[#4b56a8]/25 bg-[#eef0fb]/60 px-3 pb-0.5 pt-2.5">
+                <div key={seg.key} data-seg={seg.key} className="rounded-[22px] border border-[#4b56a8]/25 bg-[#eef0fb]/60 px-3 pb-0.5 pt-2.5">
                   <div className="flex items-center gap-2 px-1 text-[12px]">
                     <Icon name="layers" size={12} className="text-[#4b56a8]" />
                     <span className="font-medium text-ink">{seg.deck.title}</span>

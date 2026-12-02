@@ -21,7 +21,7 @@ export interface TableCard {
  * Cards can be dragged to reorder, and (optionally) flicked upward out of the hand to play them.
  */
 export function CardTable({
-  cards, layout, size, gap = 18, idle = true, draggable = true, hiddenId, deal = true,
+  cards, layout, size, gap = 18, idle = true, draggable = true, hiddenId, deal = true, entering,
   onActivate, onLockedTap, onReorder, onPlay, register, after, ariaLabel, onLongPress,
 }: {
   cards: TableCard[];
@@ -32,6 +32,8 @@ export function CardTable({
   draggable?: boolean;
   hiddenId?: string | null;
   deal?: boolean;
+  /** Cards arriving now (dealt by an answer): they grow into their place instead of being dealt from below. */
+  entering?: Set<string>;
   onActivate?: (id: string, el: HTMLElement) => void;
   onLockedTap?: (id: string) => void;
   onReorder?: (ids: string[]) => void;
@@ -151,7 +153,8 @@ export function CardTable({
               idle={idle}
               hidden={hiddenId === id}
               draggable={draggable}
-              deal={deal ? { from: { x: (mode === "row" ? rowWidth : width) / 2 - w / 2, y: height + 160 }, delay: 80 + i * 70 } : null}
+              enter={!!entering?.has(id)}
+              deal={deal && !entering?.has(id) ? { from: { x: (mode === "row" ? rowWidth : width) / 2 - w / 2, y: height + 160 }, delay: 80 + i * 70 } : null}
               container={box}
               register={(el) => {
                 if (el) els.current.set(id, el);
