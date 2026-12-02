@@ -917,6 +917,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   /** Lessons and weeks a port may deal: the ones that come after its own. */
   const unitsFor = (port: Port) => { if (port.q === DONE) { const u = units.get(port.from); return u ? [...units.values()].filter((x) => leadsTo(u, x)) : []; } const x = all.find((c) => c.m.id === port.from); return x ? [...units.values()].filter((u) => u.at > x.at && u.id !== weekIds[x.lessonId]) : []; };
   const nameOf = (id: string) => units.get(id)?.title ?? (all.find((x) => x.m.id === id)?.m.title || "Untitled card");
+  // What an answer deals, for its button's label: "Skies", "“Tip” and “Skies”", "3 cards".
+  const dealsSaid = (ids: string[]) => (ids.length > 2 ? `${ids.length} cards` : ids.map((id) => `“${nameOf(id)}”`).join(" and ") || "a card");
 
   /** Cards a port may deal: in its lesson or a later one, not the card itself, not class-wide, and no loops. */
   function targetsFor(port: Port) {
@@ -1247,7 +1249,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                                 <span className={`flex h-5 w-5 flex-none items-center justify-center rounded-md text-[10.5px] font-semibold transition-colors ${to ? "text-white" : isRight(q, oi) ? "bg-ok/15 text-ok" : "bg-lane text-ink-3"}`} style={to ? { background: pathColor(oi) } : undefined}>{letter(oi)}</span>
                                 <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2">{o.trim() ? <MathText text={o.trim()} /> : `Option ${oi + 1}`}</span>
                                 {wentBadge(c.id, q.id, oi)}
-                                <PortDot color={pathColor(oi)} wired={!!to} readOnly={readOnly} label={to ? `${c.title}: answer ${letter(oi)} deals ${targetsOf(q, oi).length > 1 ? `${targetsOf(q, oi).length} cards` : "a card"}. Add or change` : `${c.title}: deal a card for answer ${letter(oi)}`} onPointerDown={(e) => startDrag(e, { from: c.id, q: q.id, option: oi })} />
+                                <PortDot color={pathColor(oi)} wired={!!to} readOnly={readOnly} label={to ? `${c.title}: answer ${letter(oi)} deals ${dealsSaid(targetsOf(q, oi))}. Add or change` : `${c.title}: deal a card for answer ${letter(oi)}`} onPointerDown={(e) => startDrag(e, { from: c.id, q: q.id, option: oi })} />
                               </div>
                             );
                           }))}
@@ -2278,7 +2280,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                                   ? <span className="min-w-0 flex-1 pr-3">{typeBox("h-6 text-[12.5px]")}</span>
                                   : <span data-rename onDoubleClick={startTyping(m.id, `o:${q.id}:${oi}`, o)} className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2" title={readOnly ? undefined : "Double-click to edit"}>{o.trim() ? <MathText text={o.trim()} /> : `Option ${oi + 1}`}</span>}
                                 {wentBadge(m.id, q.id, oi)}
-                                <PortDot color={pathColor(oi)} wired={!!to} readOnly={readOnly} label={to ? `Answer ${letter(oi)} deals ${targetsOf(q, oi).length > 1 ? `${targetsOf(q, oi).length} cards` : "a card"}. Add or change` : `Deal a card for answer ${letter(oi)}`} onPointerDown={(e) => startDrag(e, { from: m.id, q: q.id, option: oi })} />
+                                <PortDot color={pathColor(oi)} wired={!!to} readOnly={readOnly} label={to ? `Answer ${letter(oi)} deals ${dealsSaid(targetsOf(q, oi))}. Add or change` : `Deal a card for answer ${letter(oi)}`} onPointerDown={(e) => startDrag(e, { from: m.id, q: q.id, option: oi })} />
                               </div>
                             );
                           })}

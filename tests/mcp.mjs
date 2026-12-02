@@ -175,7 +175,7 @@ const rich = await tool(link, "add_lesson", { course_id: courseId, week_id: week
   { kind: "poll", title: "Pick a slot", questions: [{ text: "When can you present?", options: ["Mon", "Tue"] }], signup: { max_per_option: 3 } },
   { kind: "content", title: "Rate yourself", form: { title: "How did it go?", questions: [{ text: "One thing you learned" }, { text: "Confidence", options: ["Low", "OK", "High"] }], finish: true } },
   { kind: "worksheet", title: "Class list of ideas", writers: "class", body: "## Ideas" },
-  { kind: "group", title: "Quick check", attempts: 2, cards: [
+  { kind: "group", title: "Quick check", attempts: 2, scoring: "average", cards: [
     { kind: "quiz", title: "Q1", questions: [{ text: "1+1?", options: ["2", "3"], answer: 0 }] },
     { kind: "quiz", title: "Q2", questions: [{ text: "2+2?", options: ["4", "5"], answer: 0 }] },
   ], score_deals: [{ min: 0, deals: "extra" }, { min: 100, deals: null }] },
@@ -186,6 +186,7 @@ const richId = rich.text.match(/lesson id ([\w-]+)/)?.[1];
 const full2 = await tool(link, "get_lesson", { course_id: courseId, lesson_id: richId });
 check("videos, checklist, clip, picture, prompts, tools, several and one answers, sign-up, form, shared worksheet, a group dealing by score", /Intro: https/.test(full2.text) && /Steps:\\n1\. Watch the intro/.test(full2.text) && /from 30s to 90s/.test(full2.text) && /"ai: ask"/.test(full2.text) && /"attached"/.test(full2.text) && /What was hard/.test(full2.text) && /"type": "multi"/.test(full2.text) && !/"type": "(short|order)"/.test(full2.text) && /max_per_option/.test(full2.text) && /How did it go/.test(full2.text) && /"writers": "class"/.test(full2.text) && /"group_of"/.test(full2.text) && /0\+ → Extra practice/.test(full2.text), full2.text.slice(0, 3000));
 check("…the clip kept", /Just a part/.test(full2.text));
+check("…a group with 2 tries where the average counts", /"tries":\s*\{\s*"tries":\s*2,\s*"counts":\s*"average"/.test(full2.text), full2.text.match(/"tries"[^}]*}/)?.[0]);
 const tools0 = await tool(link, "list_tools");
 check("list_tools", /tool ai/.test(tools0.text) && /ask/.test(tools0.text), tools0.text.slice(0, 300));
 const outl = (await tool(link, "get_course", { course_id: courseId })).text;

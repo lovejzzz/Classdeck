@@ -3,6 +3,20 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.22",
+    date: "2026-12-02",
+    changes: [
+      "Reset sign-in keeps the account out: before, a student invited by email got the place straight back when they next signed in with that address. Now it takes the new invitation link you send.",
+      "On a discussion where you approve posts, a post waiting for approval is in your Inbox with work handed in, and so is a post changed after you approved it. Opening it goes to the lesson's class page with the discussion open.",
+      "Drawing on a phone: the layers sit under the picture, so the picture gets the whole width (before, it was a small box beside them).",
+      "A sign-up option that already says group keeps its words: “Lab group A” stays “Lab group A”, not “Lab A Group”.",
+      "Confirming your email for a shared course: asking for a code again right after one was sent opens the box to type that code in, instead of only saying to wait.",
+      "On the map, an answer that deals a card or a lesson names it (“Answer B deals Skies”).",
+      "The grades CSV's last column is called Feedback from teachers (what it counts).",
+      "MCP: a card group with tries can say whether the best try or the average counts (scoring).",
+    ],
+  },
+  {
     version: "0.4.21",
     date: "2026-12-02",
     changes: [

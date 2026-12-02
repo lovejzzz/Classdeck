@@ -365,9 +365,10 @@ export function ImageEditor({ source, title, onKeep, onCancel }: {
           <button onClick={back} className="btn btn-quiet press h-8 px-2.5 text-[12.5px]" title="Undo (⌘Z)"><Icon name="reset" size={12} /> Undo</button>
         </div>
 
-        <div className="flex min-h-0 flex-1">
+        {/* On a phone the layers go under the picture, so the picture gets the whole width. */}
+        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
           {/* The page. Drop a picture anywhere on it to add it as a layer. */}
-          <div className={`relative flex min-w-0 flex-1 items-center justify-center overflow-hidden p-5 ${over ? "bg-[#eef0fb]" : "bg-[#e9e8e4]"}`}
+          <div className={`relative flex min-w-0 flex-1 items-center justify-center overflow-hidden p-2 sm:p-5 ${over ? "bg-[#eef0fb]" : "bg-[#e9e8e4]"}`}
             onDragOver={(e) => { if ([...e.dataTransfer.items].some((x) => x.type.startsWith("image/"))) { e.preventDefault(); setOver(true); } }}
             onDragLeave={() => setOver(false)}
             onDrop={(e) => { e.preventDefault(); setOver(false); [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/")).forEach(addPicture); }}>
@@ -408,7 +409,7 @@ export function ImageEditor({ source, title, onKeep, onCancel }: {
           </div>
 
           {/* Layers, top first. */}
-          <aside className="flex w-52 flex-none flex-col border-l border-line bg-white" aria-label="Layers">
+          <aside className="flex max-h-32 w-full flex-none flex-col border-t border-line bg-white sm:max-h-none sm:w-52 sm:border-l sm:border-t-0" aria-label="Layers">
             <div className="flex items-center px-3 pb-1.5 pt-3 text-[11.5px] font-medium uppercase tracking-[0.06em] text-ink-3">
               <span className="flex-1">Layers</span>
               <button onClick={() => addPaint()} className="btn btn-quiet press h-7 px-1.5 text-[11.5px] normal-case tracking-normal" title="A new layer to draw on"><Icon name="plus" size={11} /> Layer</button>
@@ -436,7 +437,7 @@ export function ImageEditor({ source, title, onKeep, onCancel }: {
                 );
               })}
             </ul>
-            <p className="border-t border-line px-3 py-2.5 text-[11.5px] leading-snug text-ink-3">
+            <p className="hidden border-t border-line px-3 py-2.5 text-[11.5px] leading-snug text-ink-3 sm:block">
               {tool === "move" ? "Drag a picture or text to move it; drag its corner to resize." : tool === "text" ? "Click to type. Click text again to change it." : tool === "crop" ? "Drag over the part to keep." : "The pen and eraser work on the selected layer."}
             </p>
           </aside>

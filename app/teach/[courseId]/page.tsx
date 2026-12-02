@@ -88,6 +88,10 @@ export default function TeachPage() {
   const [sel, setSel] = useState<{ sid: string; mid: string } | null>(null);
   // Students tab: who is picked in its list ("class" for the whole class, "manage" for the class list and groups).
   const [who, setWho] = useState("class");
+  // Opened from a discussion note: the Students tab shows the class page (where the discussion is), not the newest work.
+  const [classFirst, setClassFirst] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- only for the next time the Students tab opens
+  useEffect(() => { if (tab !== "students") setClassFirst(false); }, [tab]);
   const seenKey = `seen-at:teacher:${courseId}`;
   const [seenAt, setSeenAt] = useState(() => (typeof window === "undefined" ? 0 : readSeen(seenKey)));
   const [inviting, setInviting] = useState(false);
@@ -159,7 +163,7 @@ export default function TeachPage() {
       source: one ? moduleOf(e.moduleId)?.m.title ?? "" : lessonsHit.length === 1 ? lessonsHit[0]! : `${lessonsHit.length} lessons`,
       // Its section: work handed in, a discussion (a mention of you is a message), or progress (answers, quizzes, done).
       // Work handed in is the Handed in section's for the teachers who give feedback on that card (all of them, unless some are picked).
-      cat: r.length === 1 && handIn(e) && reviewsCard(moduleOf(e.moduleId)?.m ?? ({} as Module), state.me?.email) ? "handins" : r.length === 1 && handIn(e) ? "progress" : e.kind === "post" && e.text.startsWith("Mentioned you") ? "mentions" : e.kind === "post" || e.kind === "studio" || e.kind === "feedback" ? "discussion" : "progress",
+      cat: r.length === 1 && handIn(e) && reviewsCard(moduleOf(e.moduleId)?.m ?? ({} as Module), state.me?.email) ? "handins" : r.length === 1 && handIn(e) ? "progress" : e.kind === "post" && e.text.startsWith("Waiting for approval") ? "handins" : e.kind === "post" && e.text.startsWith("Mentioned you") ? "mentions" : e.kind === "post" || e.kind === "studio" || e.kind === "feedback" ? "discussion" : "progress",
       icon: KIND[wrong.length ? "wrong" : e.kind].icon,
       tint: KIND[wrong.length ? "wrong" : e.kind].tint,
       title: studentName(e.studentId),
@@ -226,6 +230,8 @@ export default function TeachPage() {
               if (!ev || !found) return;
               setPicked(found.l.id);
               setTab("students");
+              // A discussion post opens the lesson's class page, where the discussion is (and posts are approved).
+              if (ev.kind === "post") { setWho("class"); setSel(null); setClassFirst(true); return; }
               // Handed-in work opens in the Students tab's work view, with the class list beside it.
               setWho("work");
               setSel({ sid: ev.studentId, mid: ev.moduleId });
@@ -314,7 +320,7 @@ export default function TeachPage() {
           {tab === "map" && <Deck course={course} readOnly={viewer} onRefresh={refresh} progress={state.progress} choices={state.choices} view="map" me={state.me} held={state.held} onSchedule={(id) => { setScheduleAt({ id, at: Date.now() }); setTab("schedule"); }} />}
           {tab === "schedule" && <Schedule course={course} held={state.held} readOnly={viewer} focus={scheduleAt} onChanged={refresh} />}
           {tab === "students" && lesson && (
-            <StudentsPage courseId={courseId} state={state} connectors={connectors} lesson={lesson} setLesson={setPicked} who={who} setWho={setWho} sel={sel} setSel={setSel}
+            <StudentsPage courseId={courseId} state={state} connectors={connectors} lesson={lesson} setLesson={setPicked} who={who} setWho={setWho} sel={sel} setSel={setSel} classFirst={classFirst}
               readOnly={viewer} onMessage={viewer ? undefined : setTalkingTo} onInvite={() => setInviting(true)} onChanged={refresh} />
           )}
           {tab === "settings" && !viewer && <><Settings course={course} me={state.me} onChanged={refresh} /><SiteFooter /></>}

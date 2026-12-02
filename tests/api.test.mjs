@@ -775,6 +775,23 @@ async function main() {
     check("emails not sent to classmates", !courseOf(await S1.state(`${ec}?as=${mia.id}`)).students.some((x) => "email" in x));
   }
 
+  // ---- Invited by email: that address's account gets the place; Reset sign-in keeps it out until a new link
+  {
+    const ec = made["template/writing"];
+    const email = `t-claim-${run}@example.test`;
+    await A.op(ec, { op: "addStudentEmails", emails: [email] });
+    const seat = courseOf(await A.state(ec)).students.find((x) => x.email === email);
+    const c = client();
+    await c.post("/api/auth", { action: "signup", email, name: "Cleo Claim", password: randomBytes(12).toString("hex"), as: "student" });
+    check("signing up with the invited address takes the place", ((await c.get("/api/courses")).studying ?? []).some((x) => x.id === ec) && courseOf(await A.state(ec)).students.find((x) => x.id === seat.id)?.userId);
+    await A.op(ec, { op: "resetPin", studentId: seat.id });
+    check("after Reset sign-in, the same account doesn't get it back by its email", !((await c.get("/api/courses")).studying ?? []).some((x) => x.id === ec) && !courseOf(await A.state(ec)).students.find((x) => x.id === seat.id)?.userId);
+    const link = (await A.op(ec, { op: "setupLinks", studentIds: [seat.id] })).links?.[0]?.link ?? "";
+    const back = await c.post("/api/auth", { action: "invite", courseId: ec, token: link.includes("#") ? link.split("#")[1] : link });
+    check("a new invitation link brings it back", back.ok === true && back.studentId === seat.id, back);
+    await A.op(ec, { op: "removeStudent", studentId: seat.id });
+  }
+
   // ---- Invitation emails: only when the site has a mail key (never in tests), and never to classmates
   {
     const ec = made["template/writing"];
@@ -886,7 +903,7 @@ async function main() {
     {
       const r2 = await A.op(gc, { op: "saveGrouping", grouping: { name: "Naming", groups: [{ name: "Teal group", studentIds: [] }, { name: "Group 2", studentIds: [] }, { name: "", studentIds: [] }, { name: "Review group 1", studentIds: [] }] } });
       const named = (courseOf(await A.state(gc)).groupings ?? []).find((g) => g.id === r2.id)?.groups.map((g) => g.name).join();
-      check("every group is called … Group, never twice; Group 2 and no name become colours", named === "Teal Group,Blue Group,Green Group,Review 1 Group", named);
+      check("every group is called … Group, never twice; Group 2 and no name become colours; a name with group inside keeps its words", named === "Teal Group,Blue Group,Green Group,Review group 1", named);
       await A.op(gc, { op: "deleteGrouping", id: r2.id });
     }
     check("a student is in one group only", gsets[0].groups[1].studentIds.length === 1);
@@ -1029,6 +1046,17 @@ async function main() {
     check("the teacher is told they were mentioned", ev.some((e) => e.text === "Mentioned you: Hey @Ava B, ask @Teacher"), ev.slice(-2));
     await avaS.c.op(nc, { op: "comment", who: avaS.id, postId: mp.post.id, text: `Thanks @[Teacher](@teacher)` });
     check("a reply mentioning the teacher tells them too", ((await A.state(nc)).events ?? []).some((e) => e.text === "Mentioned you: Thanks @Teacher"));
+
+    // A discussion the teacher approves: a post waits, and so does a changed one (and the teacher is told both times).
+    const ap = { ...wl, id: "m-approve", title: "Approve", wall: { ...wl.wall, approval: true } };
+    await A.op(nc, { op: "saveLesson", lesson: { ...courseOf(await A.state(nc)).weeks[0].lessons[0], modules: [{ ...poll, signup: { max: 1, names: true, locked: true } }, wl, ap] } });
+    const p1 = await leo.c.op(nc, { op: "addPost", studentId: leo.id, moduleId: "m-approve", text: "First try" });
+    check("a post waits for approval", p1.ok && ((await A.state(nc)).posts ?? []).find((x) => x.id === p1.post.id)?.approved === false);
+    await A.op(nc, { op: "moderatePost", postId: p1.post.id, approved: true });
+    check("approved", ((await A.state(nc)).posts ?? []).find((x) => x.id === p1.post.id)?.approved !== false);
+    await leo.c.op(nc, { op: "editPost", studentId: leo.id, postId: p1.post.id, text: "Second try" });
+    const after = await A.state(nc);
+    check("a changed post waits again, and the teacher is told", after.posts.find((x) => x.id === p1.post.id)?.approved === false && (after.events ?? []).some((e) => e.text === "Waiting for approval (changed): Second try"), (after.events ?? []).slice(-1));
   }
 
   // ---- Demo students: added by the teacher, tried as in Student View; their work is real

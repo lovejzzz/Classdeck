@@ -52,7 +52,8 @@ export async function GET(request: Request) {
   let claimed = false;
   if (t && t.email && verified(t)) for (const c of Object.values(d.courses)) {
     if (c.id === DEMO || c.sample || c.students.some((x) => x.userId === t.id)) continue;
-    const seat = c.students.find((x) => !x.userId && x.email?.toLowerCase() === t.email!.toLowerCase());
+    // Not a place the teacher unlinked this account from (Reset sign-in): that takes a new invitation link.
+    const seat = c.students.find((x) => !x.userId && x.email?.toLowerCase() === t.email!.toLowerCase() && !x.unlinked?.includes(t.id));
     if (!seat) continue;
     const name = t.name?.trim().toLowerCase();
     if (name && !c.students.some((x) => x !== seat && x.name.trim().toLowerCase() === name)) seat.name = t.name!;

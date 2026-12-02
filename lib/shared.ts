@@ -78,9 +78,12 @@ export function nextDemoName(taken: string[]) {
 
 /** Names for groups made without one: Red Group, Blue Group, … */
 export const GROUP_COLORS = ["Red", "Blue", "Green", "Yellow", "Purple", "Orange", "Pink", "Teal", "Gold", "Silver", "Navy", "Coral", "Lime", "Plum", "Sky", "Amber"];
-/** A group's name without the word "group" in it: what a teacher types and edits ("Red" for "Red Group"). */
+/**
+ * A group's name without the word "group" that ends (or starts) it: what a teacher types and edits ("Red" for "Red
+ * Group"). The word in the middle of a name stays ("Lab group A"), so its words keep their order.
+ */
 export function groupBase(name: string): string {
-  return name.replace(/\bgroups?\b/gi, " ").replace(/\s+/g, " ").replace(/^[\s·:–-]+|[\s·:–-]+$/g, "").trim();
+  return name.replace(/\s+/g, " ").replace(/^[\s·:–-]*groups?\b|\bgroups?[\s·:–-]*$/gi, " ").replace(/^[\s·:–-]+|[\s·:–-]+$/g, "").trim();
 }
 /**
  * Every group is called "… Group" (Red Group, Kelp forest Group): the word is added here, never typed. A name that's
@@ -91,7 +94,8 @@ export function groupName(raw: string, i = 0): string {
   if (!base || /^\d+$/.test(base)) base = GROUP_COLORS[((Number(base) || i + 1) - 1) % GROUP_COLORS.length];
   // A short name reads as a group with “Group” after it (“Bridges Group”); a longer one, like a whole sign-up answer
   // (“Yes: start at 10am”), stays as it is.
-  return base.split(/\s+/).length >= 3 || /[:?!.,;]/.test(base) ? base : `${base} Group`;
+  // (and one that says "group" itself, "Lab group A", is the teacher's own).
+  return base.split(/\s+/).length >= 3 || /[:?!.,;]/.test(base) || /\bgroups?\b/i.test(base) ? base : `${base} Group`;
 }
 /** Every group in a course named that way (old courses had names like "Group 1" or "Review group 2"). */
 export function nameGroups(course: Pick<Course, "groups" | "groupings">) {

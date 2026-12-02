@@ -770,8 +770,8 @@ function WallPanel({ courseId, module: m, state, aiReady, readOnly = false }: { 
   const posts = state.posts.filter((p) => p.moduleId === m.id);
   const name = (id: string) => (id === "teacher" ? "Teacher" : course.students.find((s) => s.id === id)?.name ?? "");
   const pending = posts.filter((p) => p.approved === false).length;
-  // Folded until opened: a discussion's whole feed would push everything else down the page.
-  const [open, setOpen] = useState(false);
+  // Folded until opened (a discussion's whole feed would push everything else down the page), unless posts wait for approval.
+  const [open, setOpen] = useState(pending > 0);
   const replies = posts.reduce((n, p) => n + (p.comments?.length ?? 0), 0);
   const writers = [...new Set(posts.map((p) => p.studentId))].filter((id) => id !== "teacher");
 

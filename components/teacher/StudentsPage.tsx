@@ -29,12 +29,14 @@ type Sel = { sid: string; mid: string } | null;
  * scores, your feedback, week by week); "Class list and groups" is the list itself, demo students and groups. Work opens
  * in a panel at the right from anywhere.
  */
-export function StudentsPage({ courseId, state, connectors, lesson, setLesson, who, setWho, sel, setSel, readOnly, onMessage, onInvite, onChanged }: {
+export function StudentsPage({ courseId, state, connectors, lesson, setLesson, who, setWho, sel, setSel, classFirst, readOnly, onMessage, onInvite, onChanged }: {
   courseId: string; state: CourseState; connectors: ConnectorInfo[];
   lesson: Lesson; setLesson: (id: string) => void;
   /** "class", "manage", or a student's id. */
   who: string; setWho: (w: string) => void;
   sel: Sel; setSel: (s: Sel) => void;
+  /** Open on the class page even when work is waiting (came here from a discussion note). */
+  classFirst?: boolean;
   readOnly: boolean;
   onMessage?: (studentId: string) => void;
   onInvite: () => void;
@@ -87,7 +89,7 @@ export function StudentsPage({ courseId, state, connectors, lesson, setLesson, w
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    if (who === "class" && !sel && queue.length) openHere(queue[0].sid, queue[0].mid);
+    if (who === "class" && !sel && queue.length && !classFirst) openHere(queue[0].sid, queue[0].mid);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // On a phone the list sits above: picking someone brings their page into view.

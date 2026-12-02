@@ -113,8 +113,11 @@ export async function POST(request: Request) {
       if (t.google || t.emailVerified) return Response.json({ ok: true, verified: true });
       // From Settings: an older account asks to confirm its address now (the code screen then opens).
       const sent = await issueCode(t);
-      if (sent.ok && body.start) t.mustVerify = true;
+      // A code sent a moment ago still works: asking again (after a reload, say) opens the screen to type it in.
+      const waiting = !sent.ok && !!t.verify && Date.now() < t.verify.exp;
+      if ((sent.ok || waiting) && body.start) t.mustVerify = true;
       save();
+      if (waiting && body.start) return Response.json({ ok: true, again: true });
       return sent.ok ? Response.json({ ok: true, devCode: sent.devCode }) : fail(sent.error, 429);
     }
     case "verifyCode": {
@@ -206,6 +209,7 @@ export async function POST(request: Request) {
       // The place on the list takes the account's own name (rather than one made from the email), unless a classmate has it.
       else if (u.name && !nameTaken(course, u.name, st.id)) st.name = u.name;
       st.userId = u.id;
+      if (st.unlinked) { st.unlinked = st.unlinked.filter((x) => x !== u.id); if (!st.unlinked.length) st.unlinked = undefined; }
       save();
       return Response.json({ ok: true, courseId: course.id, studentId: st.id });
     }

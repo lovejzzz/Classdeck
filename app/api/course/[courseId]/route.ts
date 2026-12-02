@@ -1549,7 +1549,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // the wrong person) and clears an old PIN. A new invitation then links whoever opens it.
       if (d.pins[courseId]) delete d.pins[courseId][body.studentId];
       const st = course.students.find((s) => s.id === body.studentId);
-      if (st) { revokeInvites(st); st.userId = undefined; }
+      if (st) { revokeInvites(st); if (st.userId) st.unlinked = [...new Set([...(st.unlinked ?? []), st.userId])]; st.userId = undefined; }
       // And whoever is signed in as them now is signed out, so the wrong person doesn't stay in.
       for (const [k, v] of Object.entries(d.sessions)) if (v.kind === "student" && v.courseId === courseId && v.studentId === body.studentId) delete d.sessions[k];
       break;
@@ -1827,7 +1827,10 @@ async function change(request: Request, courseId: string, body: Record<string, a
       post.editedAt = Date.now();
       // On a wall that needs approval, a changed post goes back to the teacher.
       const wm = findModule(course, post.moduleId)?.mod;
-      if (wm && wallOf(wm).approval) post.approved = false;
+      if (wm && wallOf(wm).approval && post.studentId !== "teacher") {
+        post.approved = false;
+        logEvent(courseId, { kind: "post", studentId: post.studentId, moduleId: post.moduleId, text: `Waiting for approval (changed): ${plainText(text).replace(/\s+/g, " ").trim().slice(0, 80)}` });
+      }
       break;
     }
     case "setAccess": {

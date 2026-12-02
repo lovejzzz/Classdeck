@@ -83,7 +83,7 @@ export type GradeRow = ReturnType<typeof gradeRows>[number];
 export function exportGrades(state: CourseState, rows: GradeRow[]) {
   const { course } = state;
   const skills = course.skills ?? [];
-  const head = ["Student", "Group", "Overall grade", "Grade %", "Cards done", "Cards total", "Late", "Quiz average %", ...skills.flatMap((s) => [`${s.name} (teacher)`, `${s.name} (self)`]), "Reviews given"];
+  const head = ["Student", "Group", "Overall grade", "Grade %", "Cards done", "Cards total", "Late", "Quiz average %", ...skills.flatMap((s) => [`${s.name} (teacher)`, `${s.name} (self)`]), "Feedback from teachers"];
   const group = (id: string) => course.groups?.find((g) => g.studentIds.includes(id))?.name ?? "";
   // The demo students are the teacher's own tests: not in the exported grades.
   const body = rows.filter((r) => !r.st.demo).map((r) => [

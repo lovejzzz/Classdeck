@@ -119,6 +119,7 @@ const CARD_PROPS: Record<string, unknown> = {
   tools: { type: "array", items: { type: "object", properties: { tool: { type: "string" }, action: { type: "string" } }, required: ["tool", "action"] }, description: "Tools students use right on the card (from list_tools), e.g. the AI tutor's “ask”" },
   cards: { type: "array", items: { type: "object" }, description: "group: the cards inside it (same shape)" },
   attempts: { type: "integer", description: "group of quiz questions: how many tries (default 1)" },
+  scoring: { type: "string", enum: ["best", "average"], description: "group of quiz questions with more than one try: which score counts in Grades, the best try (default) or the average of the tries" },
   score_deals: { type: "array", items: { type: "object", properties: { min: { type: "integer" }, deals: { type: ["string", "null"] } }, required: ["min"] }, description: "group of quiz questions: by score (% right), the card each band deals (a ref or card id)" },
   optional: { type: "boolean", description: "Doesn’t count toward finishing" },
   ai_feedback: { type: "boolean", description: "page: AI feedback when handed in (uses the teacher’s AI key)" },
@@ -133,7 +134,7 @@ type CardIn = {
   ref?: string; kind?: string; title?: string; body?: string; minutes?: number; criteria?: string; link?: string; clip?: { start?: number; end?: number };
   videos?: { title?: string; url?: string; optional?: boolean }[]; attach?: { url?: string; name?: string }[]; checklist?: string[]; prompts?: string[];
   questions?: QIn[]; signup?: { max_per_option?: number }; form?: { title?: string; questions?: { text?: string; options?: string[] }[]; finish?: boolean };
-  writers?: string; start?: string; feedback?: string; feedback_when?: string; feedback_prompts?: boolean; replies?: number; tools?: { tool?: string; action?: string }[]; cards?: CardIn[]; attempts?: number; score_deals?: { min?: number; deals?: string | null }[];
+  writers?: string; start?: string; feedback?: string; feedback_when?: string; feedback_prompts?: boolean; replies?: number; tools?: { tool?: string; action?: string }[]; cards?: CardIn[]; attempts?: number; scoring?: string; score_deals?: { min?: number; deals?: string | null }[];
   optional?: boolean; ai_feedback?: boolean; due?: string; teacher_feedback?: boolean; groups_from?: string; grade?: { by?: string; out_of?: number };
 };
 /** A card's grading from an AI's card: points out of a whole number, or a percentage. */
@@ -245,7 +246,7 @@ function toModules(x: CardIn, where: string): Module[] {
         return toModules(c ?? {}, `${where}, card ${i + 1}`);
       });
       if (inner.length < 2) throw new ToolError(`${where}: a group needs at least two cards (one card on its own doesn't need a group)`);
-      Object.assign(m, { type: "group", kind: "group", members: inner.map((c) => c.id), ...(Number.isInteger(x.attempts) && x.attempts! > 1 ? { attempts: Math.min(10, x.attempts!) } : {}) });
+      Object.assign(m, { type: "group", kind: "group", members: inner.map((c) => c.id), ...(Number.isInteger(x.attempts) && x.attempts! > 1 ? { attempts: Math.min(10, x.attempts!), ...(x.scoring === "average" ? { scoring: "average" as const } : {}) } : {}) });
       if (Array.isArray(x.score_deals) && x.score_deals.length) (m as Record<string, unknown>).__bands = x.score_deals.map((b) => ({ min: Math.max(0, Math.min(100, Number(b.min) || 0)), next: typeof b.deals === "string" ? b.deals : null }));
       // Refs inside a group are the group's call's refs too.
       return [m as unknown as Module, ...inner];
@@ -383,6 +384,7 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>) {
     prompts: m.prompts?.length ? m.prompts : undefined,
     videos: m.playlist?.length ? m.playlist.map((v) => `${v.title}: ${v.url}${v.optional ? " (optional)" : ""}`) : undefined,
     group_of: m.members?.length && w ? m.members.map((id) => w.title.get(id) ?? id) : undefined,
+    tries: m.attempts && m.attempts > 1 ? { tries: m.attempts, counts: m.scoring === "average" ? "average" : "best" } : undefined,
     score_deals: m.bands?.length && w ? m.bands.map((b) => `${b.min}+ → ${b.next ? w.title.get(b.next) ?? b.next : "nothing"}`) : undefined,
     start: m.start?.trim() ? clip(m.start, 6000) : undefined,
     writers: m.writers && m.writers !== "each" ? m.writers : undefined,
@@ -739,6 +741,8 @@ export const TOOLS: Tool[] = [
       }
       if (ch.signup !== undefined) next.signup = ch.signup ? { ...(Number.isInteger(ch.signup.max_per_option) ? { max: ch.signup.max_per_option } : {}) } : undefined;
       if (Number.isInteger(ch.attempts)) next.attempts = ch.attempts! > 1 ? Math.min(10, ch.attempts!) : undefined;
+      if (ch.scoring !== undefined) next.scoring = ch.scoring === "average" ? "average" : undefined;
+      if (!next.attempts || next.attempts < 2) next.scoring = undefined;
       if (extra[PENDING]) { (next as Module & { [PENDING]?: unknown })[PENDING] = extra[PENDING]; await withFiles([next], ctx); }
       if (Array.isArray(ch.questions)) {
         const units = [...unitsIn(c.weeks).keys()];

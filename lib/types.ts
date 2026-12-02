@@ -439,6 +439,8 @@ export interface Student {
   invitedAt?: number;
   /** The Questhand account that is this student: linked by their invitation link, or by joining with the class code. */
   userId?: string;
+  /** Accounts the teacher unlinked from this place (Reset sign-in): they don't get it back by its email, only by a new invitation link. */
+  unlinked?: string[];
 }
 
 export interface Skill {
