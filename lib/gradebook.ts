@@ -1,7 +1,8 @@
 // The grades: per student over the whole course (used by the Students tab's student view, and its CSV export).
 import { marked } from "./numbers";
 import { download, toCsv } from "./download";
-import { isFinished, isLate } from "./grading";
+import { gradedOf, isFinished, isLate } from "./grading";
+import { fmtGrade, gradeShare } from "./gradeview";
 import { visibleModules } from "./profile";
 import type { CourseState, Module } from "./types";
 import { averaged, countedOf, groupScore, leavesOf, parentOf, scored as isScored, treeView, triesFor } from "./branching";
@@ -60,7 +61,15 @@ export function gradeRows(state: CourseState, now: number) {
     // Self-ratings from any card (a rating poll, a form), latest wins: the same picture the student's own suggestions use.
     const rated = cards.filter(({ m }) => mine[m.id]?.ratings).sort((a, b) => mine[a.m.id].updatedAt - mine[b.m.id].updatedAt);
     for (const { m } of rated) Object.assign(self, mine[m.id].ratings);
-    return { st, total: counted.length, done, late, quizPct, scored, reviews, waiting, toReview, teacher, self };
+    // Graded cards: the grade you gave with your feedback, or (a card that marks itself) their share of right answers.
+    const grades = cards.filter(({ m }) => m.grade).flatMap(({ m, week, lessonId }) => {
+      const p = mine[m.id], g = m.grade!;
+      const n = gradedOf(m).length;
+      const v = p?.review?.grade !== undefined ? p.review.grade : n && p?.status === "done" && typeof p.score === "number" ? (p.score / n) * (g.by === "points" ? g.out : 100) : undefined;
+      return v === undefined ? [] : [{ m, week, lessonId, value: v, label: fmtGrade(g, v), share: gradeShare(g, v) }];
+    });
+    const gradePct = grades.length ? grades.reduce((t, x) => t + x.share, 0) / grades.length : undefined;
+    return { st, total: counted.length, done, late, quizPct, scored, reviews, waiting, toReview, teacher, self, grades, gradePct };
   });
 }
 export type GradeRow = ReturnType<typeof gradeRows>[number];
@@ -69,11 +78,11 @@ export type GradeRow = ReturnType<typeof gradeRows>[number];
 export function exportGrades(state: CourseState, rows: GradeRow[]) {
   const { course } = state;
   const skills = course.skills ?? [];
-  const head = ["Student", "Group", "Cards done", "Cards total", "Late", "Quiz average %", ...skills.flatMap((s) => [`${s.name} (teacher)`, `${s.name} (self)`]), "Reviews given"];
+  const head = ["Student", "Group", "Grade %", "Cards done", "Cards total", "Late", "Quiz average %", ...skills.flatMap((s) => [`${s.name} (teacher)`, `${s.name} (self)`]), "Reviews given"];
   const group = (id: string) => course.groups?.find((g) => g.studentIds.includes(id))?.name ?? "";
   // The demo students are the teacher's own tests: not in the exported grades.
   const body = rows.filter((r) => !r.st.demo).map((r) => [
-    r.st.name, group(r.st.id), r.done, r.total, r.late, r.quizPct === undefined ? "" : Math.round(r.quizPct * 100),
+    r.st.name, group(r.st.id), r.gradePct === undefined ? "" : Math.round(r.gradePct * 100), r.done, r.total, r.late, r.quizPct === undefined ? "" : Math.round(r.quizPct * 100),
     ...skills.flatMap((s) => [r.teacher[s.id] ?? "", r.self[s.id] ?? ""]), r.reviews.length,
   ]);
   download(`${course.title} - gradebook.csv`, toCsv([head, ...body]), "text/csv");

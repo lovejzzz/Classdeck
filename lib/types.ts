@@ -126,6 +126,9 @@ export interface Mark {
 }
 
 /** The teacher's response to a student's work on one card. */
+/** A card's grading: points out of `out`, or a percentage. */
+export type CardGrade = { by: "points"; out: number } | { by: "percent" };
+
 export interface Review {
   verdict: "good" | "revise";
   text: string;
@@ -136,6 +139,8 @@ export interface Review {
   attachments?: Attachment[];
   /** The work as it was when this feedback was given, so the next round can show what changed since. */
   on?: string;
+  /** On a graded card: the grade the teacher gave, in the card's terms (points out of its total, or a percentage). */
+  grade?: number;
 }
 
 /** The parts of a talk, as the speech builder lays them out. */
@@ -305,6 +310,11 @@ export interface Module {
   /** Which of the course's teachers give feedback on this card's work (their emails). Unset: all of them. Their red dot
    *  and the "Handed in" notes are theirs; anyone teaching the course can still answer. */
   reviewers?: string[];
+  /** false: no teacher gives feedback on this card's work (only the AI or classmates, or no one). Nothing waits for a
+   *  teacher: no red dot, no Handed in note; handing it in finishes it. Unset: the teachers do. */
+  teacherFeedback?: false;
+  /** How this card is graded: out of some points, or as a percentage. Unset: not graded (the default). */
+  grade?: CardGrade;
   /** With "comment": how many classmates' work each student comments on before the card counts as done (0 or unset: none). */
   peerReplies?: number;
   aiFeedback?: boolean;

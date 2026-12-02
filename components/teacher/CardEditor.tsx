@@ -16,7 +16,7 @@ import { clearOlder, olderSettings } from "@/lib/cardmodel";
 import { MathPreview } from "../MathText";
 import { RichBodyEditor } from "./RichBodyEditor";
 import { ANSWER_FORMS, FAMILIES, addToGroup, kindMeta, asKind, faceMeta, familyOf, isPoll, kindOf, newCard, type CardKind } from "@/lib/kinds";
-import type { Attachment, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
+import type { Attachment, CardGrade, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
 import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
 import { RichText } from "@/components/RichText";
 import { asked, gradedOf, hasKey } from "@/lib/grading";
@@ -368,7 +368,9 @@ export function CardEditor({
   };
   const groupless = groupsOn.length ? students.filter((s) => haveIt.includes(s.id) && !groupsOn.some((g) => g.studentIds.includes(s.id))) : [];
   const partly = groupsOn.filter((g) => { const n = g.studentIds.filter((id) => haveIt.includes(id)).length; return n > 0 && n < g.studentIds.filter((id) => students.some((s) => s.id === id)).length; });
-  const tab = (tabPicked === "feedback" && !feedbackTab) || (tabPicked === "answers" && kind === "content") ? "details" : tabPicked;
+  // The Grade tab: how the card is graded (any card students hand in or answer), and the work handed in to answer.
+  const gradeTab = kind !== "content" && kind !== "group";
+  const tab = (tabPicked === "feedback" && !feedbackTab && !gradeTab) || (tabPicked === "answers" && kind === "content") ? "details" : tabPicked;
   // The course's teachers who can give feedback: its owner, and teachers it's shared with who can edit.
   const teachers = [
     ...(me?.owner ? [{ email: me.owner.email.toLowerCase(), name: me.owner.name }] : []),
@@ -376,7 +378,9 @@ export function CardEditor({
   ];
   const mine = (e: string) => (me?.email && e === me.email.toLowerCase() ? "You" : teachers.find((t) => t.email === e)?.name ?? e);
   const reviewers = (m.reviewers ?? []).filter((e) => teachers.some((t) => t.email === e));
-  const teachersLabel = teachers.length <= 1 ? "you" : !reviewers.length ? "all" : reviewers.length === 1 ? mine(reviewers[0]) : `${reviewers.length} of ${teachers.length}`;
+  // No teacher at all (only the AI or classmates, or no one); open answers always need a teacher to mark them.
+  const noTeacher = m.teacherFeedback === false && !openAnswers(m);
+  const teachersLabel = noTeacher ? "no one" : teachers.length <= 1 ? "you" : !reviewers.length ? "all" : reviewers.length === 1 ? mine(reviewers[0]) : `${reviewers.length} of ${teachers.length}`;
   const [mini, setMini] = useKept("editor-card-small"), [wide, setWide] = useKept("editor-wide");
   // In Saved cards (the star, and Collect in the ⋯).
   const savedNow = useLibrary(open), starred = !!m.collected && savedNow.some((c) => c.id === m.collected);
@@ -444,8 +448,8 @@ export function CardEditor({
           gives feedback (cards where students hand in something), who gets it and when, and how its front looks. */}
       <div className="flex-none border-b border-line px-4 py-2 sm:px-6">
         <div role="tablist" aria-label="Parts of the card" className="flex rounded-lg bg-lane p-0.5">
-          {([["details", "Details"], ...(kind === "content" ? [] : [["answers", kind === "group" ? "Cards" : "Answers"] as const]), ...(feedbackTab ? [["feedback", "Feedback"] as const] : []), ["access", "Access"]] as const).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} aria-label={id === "feedback" && waiting ? `Feedback, ${waiting} waiting` : undefined}
+          {([["details", "Details"], ...(kind === "content" ? [] : [["answers", kind === "group" ? "Cards" : "Answers"] as const]), ...(feedbackTab || gradeTab ? [["feedback", "Grade"] as const] : []), ["access", "Access"]] as const).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} aria-label={id === "feedback" && waiting ? `Grade, ${waiting} waiting` : undefined}
               className={`press relative h-7 flex-1 rounded-md text-[12.5px] ${tab === id ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>
               {label}
               {/* Work handed in that waits for your feedback. */}
@@ -749,14 +753,14 @@ export function CardEditor({
                 <div style={{ order: 12 }} className="grid grid-cols-3 gap-2 md:grid-cols-1 md:gap-1.5">
                   {/* The course's teachers: just you on a course of your own (nothing to pick); with co-teachers, all of them
                       unless you pick some. */}
-                  {teachers.length > 1 ? (
+                  {!openAnswers(m) ? (
                     <button onClick={() => toggleFlow("teachers")} aria-expanded={flowOpen === "teachers"}
-                      className={`press flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left ${flowOpen === "teachers" ? "border-ink shadow-[0_0_0_3px_rgba(27,27,26,0.08)]" : "border-line hover:border-line-strong"}`}>
+                      className={`press flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left ${flowOpen === "teachers" ? "border-ink shadow-[0_0_0_3px_rgba(27,27,26,0.08)]" : noTeacher ? "border-dashed border-line-strong bg-white/60 hover:border-ink-3" : "border-line bg-white hover:border-line-strong"}`}>
                       <span className="text-[12.5px] font-medium md:flex-1">Teachers</span><span className="max-w-full truncate text-[11px] text-ink-3">{teachersLabel}</span>
                     </button>
                   ) : (
-                    <div className="flex flex-col items-center gap-1 rounded-xl border border-line bg-white px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left" title="You're the course's only teacher">
-                      <span className="text-[12.5px] font-medium md:flex-1">Teachers</span><span className="text-[11px] text-ink-3">you</span>
+                    <div className="flex flex-col items-center gap-1 rounded-xl border border-line bg-white px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left" title="Open answers are marked right or wrong by a teacher">
+                      <span className="text-[12.5px] font-medium md:flex-1">Teachers</span><span className="text-[11px] text-ink-3">{teachers.length > 1 ? teachersLabel : "you"}</span>
                     </div>
                   )}
                   {openAnswers(m) ? null : peerOn ? (
@@ -956,20 +960,24 @@ export function CardEditor({
                       {flowShown === "teachers" && (
                         <div>
                           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Teachers who give feedback on this card">
-                            <button onClick={() => set({ reviewers: undefined })} aria-pressed={!reviewers.length}
-                              className={`press inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12.5px] ${!reviewers.length ? "border-ink bg-ink/[0.04] font-medium" : "border-line text-ink-2 hover:border-line-strong"}`}>All teachers{!reviewers.length && <Icon name="check" size={11} />}</button>
-                            {teachers.map((t) => {
-                              const on = reviewers.includes(t.email);
+                            <button onClick={() => set({ reviewers: undefined, teacherFeedback: undefined })} aria-pressed={!noTeacher && !reviewers.length}
+                              className={`press inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12.5px] ${!noTeacher && !reviewers.length ? "border-ink bg-ink/[0.04] font-medium" : "border-line text-ink-2 hover:border-line-strong"}`}>{teachers.length > 1 ? "All teachers" : "You"}{!noTeacher && !reviewers.length && <Icon name="check" size={11} />}</button>
+                            {(teachers.length > 1 ? teachers : []).map((t) => {
+                              const on = !noTeacher && reviewers.includes(t.email);
                               return (
                                 <button key={t.email} title={t.email} aria-pressed={on}
-                                  onClick={() => { const next = on ? reviewers.filter((x) => x !== t.email) : [...reviewers, t.email]; set({ reviewers: next.length && next.length < teachers.length ? next : undefined }); }}
+                                  onClick={() => { const next = on ? reviewers.filter((x) => x !== t.email) : [...(noTeacher ? [] : reviewers), t.email]; set({ reviewers: next.length && next.length < teachers.length ? next : undefined, teacherFeedback: undefined }); }}
                                   className={`press inline-flex h-7 items-center gap-1.5 rounded-full border pl-1 pr-2.5 text-[12.5px] ${on ? "border-ink bg-ink/[0.04] font-medium" : "border-line text-ink-2 hover:border-line-strong"}`}>
                                   <Avatar name={t.name} size={20} />{mine(t.email)}{on && <Icon name="check" size={11} />}
                                 </button>
                               );
                             })}
+                            <button onClick={() => set({ teacherFeedback: false, reviewers: undefined })} aria-pressed={noTeacher}
+                              className={`press inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12.5px] ${noTeacher ? "border-ink bg-ink/[0.04] font-medium" : "border-line text-ink-2 hover:border-line-strong"}`}>No one{noTeacher && <Icon name="check" size={11} />}</button>
                           </div>
-                          <p className="mt-2 text-[11.5px] text-ink-3">{reviewers.length ? `Only ${reviewers.map(mine).join(" and ")} get${reviewers.length === 1 && mine(reviewers[0]) !== "You" ? "s" : ""} the red dot and the Handed in notes for this card. Any teacher can still answer.` : "Every teacher of the course gets the red dot and the Handed in notes for this card."}</p>
+                          <p className="mt-2 text-[11.5px] text-ink-3">{noTeacher
+                            ? (m.aiFeedback && ai) || (peerOn && m.peers === "comment") ? "No teacher gives feedback here: nothing waits for you, and handing it in finishes the card. You can still answer anything you see." : "No one gives feedback on this card: handing it in finishes it. You can still answer anything you see."
+                            : teachers.length <= 1 ? "You get the red dot and the Handed in notes for this card." : reviewers.length ? `Only ${reviewers.map(mine).join(" and ")} get${reviewers.length === 1 && mine(reviewers[0]) !== "You" ? "s" : ""} the red dot and the Handed in notes for this card. Any teacher can still answer.` : "Every teacher of the course gets the red dot and the Handed in notes for this card."}</p>
                         </div>
                       )}
                       {flowShown === "peers" && peerOn && (
@@ -1019,7 +1027,12 @@ export function CardEditor({
           </section>
           </>}
 
-          {tab === "feedback" && course && progress && <CardFeedback course={course} m={m} progress={progress} />}
+          {tab === "feedback" && (
+            <div className="space-y-6">
+              <GradeSetting grade={m.grade} auto={!!m.questions?.length && !openAnswers(m)} onChange={(g) => set({ grade: g })} />
+              {feedbackTab && course && progress && <CardFeedback course={course} m={m} progress={progress} />}
+            </div>
+          )}
 
           {tab === "access" && older.length > 0 && (
             <p className="px-1 text-[12px] text-ink-3">
@@ -1308,3 +1321,37 @@ function focusNewOption(button: HTMLElement) {
 }
 
 const wallDefaults = { posting: "students" as const, comments: true, reactions: "likes" as const, anonymous: false, approval: false };
+
+/** How a card is graded: not at all (the default), out of some points, or as a percentage. */
+function GradeSetting({ grade, auto, onChange }: { grade?: CardGrade; auto: boolean; onChange: (g: CardGrade | undefined) => void }) {
+  const [out, setOut] = useState(grade?.by === "points" ? String(grade.out) : "10");
+  const by = grade?.by ?? "none";
+  const pts = (v: string) => { const n = Math.round(Number(v)); return n >= 1 && n <= 1000 ? n : undefined; };
+  return (
+    <section aria-label="Grade" className="mx-auto w-full max-w-2xl rounded-2xl border border-line bg-white p-5">
+      <h3 className="text-[12px] font-medium uppercase tracking-[0.08em] text-ink-3">Grade</h3>
+      <div role="radiogroup" aria-label="How this card is graded" className="mt-3 flex flex-wrap gap-1.5">
+        {([["none", "No grade"], ["points", "Points"], ["percent", "Percentage"]] as const).map(([k, label]) => (
+          <button key={k} role="radio" aria-checked={by === k}
+            onClick={() => onChange(k === "none" ? undefined : k === "percent" ? { by: "percent" } : { by: "points", out: pts(out) ?? 10 })}
+            className={`press inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] ${by === k ? "border-ink bg-ink/[0.04] font-medium" : "border-line text-ink-2 hover:border-line-strong"}`}>
+            {label}{by === k && <Icon name="check" size={11} />}
+          </button>
+        ))}
+        {by === "points" && (
+          <label className="ml-1 inline-flex items-center gap-2 text-[13px] text-ink-2">
+            out of
+            <input value={out} inputMode="numeric" aria-label="Points the card is worth"
+              onChange={(e) => { setOut(e.target.value); const n = pts(e.target.value); if (n) onChange({ by: "points", out: n }); }}
+              className="field h-8 w-16 py-0 text-center font-mono" />
+          </label>
+        )}
+      </div>
+      <p className="mt-3 text-[12.5px] leading-relaxed text-ink-3">
+        {by === "none" ? "Not graded: students get feedback, and it doesn’t count toward a grade."
+          : auto ? `Marked by the card: a student’s grade is their share of right answers${by === "points" && grade?.by === "points" ? `, out of ${grade.out}` : ", as a percentage"}.`
+          : `You give the grade${by === "points" && grade?.by === "points" ? ` (out of ${grade.out})` : " (as a percentage)"} when you give feedback. Students see it with your feedback.`}
+      </p>
+    </section>
+  );
+}

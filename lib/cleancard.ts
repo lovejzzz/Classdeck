@@ -60,6 +60,10 @@ export function cleanCard(raw: Module): Module {
   m.aiFeedback = m.aiFeedback === true || undefined;
   m.reviewers = Array.isArray(m.reviewers) ? [...new Set(m.reviewers.map((x) => String(x).trim().toLowerCase()).filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)))].slice(0, 20) : undefined;
   if (!m.reviewers?.length) m.reviewers = undefined;
+  m.teacherFeedback = m.teacherFeedback === false ? false : undefined;
+  // Grading: points out of a whole number from 1 to 1000, or a percentage; anything else is no grade.
+  const gr = m.grade as { by?: unknown; out?: unknown } | undefined;
+  m.grade = gr?.by === "percent" ? { by: "percent" } : gr?.by === "points" && Number.isFinite(Number(gr.out)) && Number(gr.out) >= 1 ? { by: "points", out: Math.min(1000, Math.round(Number(gr.out))) } : undefined;
   m.peers = m.peers === "see" || m.peers === "comment" ? m.peers : undefined;
   m.peerReplies = m.peers === "comment" && Number(m.peerReplies) > 0 ? Math.min(10, Math.round(Number(m.peerReplies))) : undefined;
   m.peersNow = (m.peers === "comment" && m.peersNow === true) || undefined;

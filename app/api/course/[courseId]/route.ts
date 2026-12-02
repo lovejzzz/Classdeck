@@ -1,3 +1,4 @@
+import { readGrade } from "@/lib/gradeview";
 import { certificates } from "@/lib/certificate";
 import { verified } from "@/lib/verify";
 import { startAiFeedback } from "@/lib/aifeedback";
@@ -1595,7 +1596,10 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // Changing feedback already sent (Edit): the same feedback, so it keeps its time and the version it was about.
       const editing = typeof body.edit === "number" ? body.edit : undefined;
       if (editing !== undefined && p.review?.at !== editing) return fail("That feedback has changed since you opened it");
-      const review: NonNullable<Progress["review"]> = { verdict, text: String(body.text ?? "").slice(0, 5000), at: Date.now(), levels: Object.keys(levels).length ? levels : undefined, attachments: attachments.length ? attachments : undefined };
+      // A graded card: the grade given, in its terms (points or a percentage); one out of range isn't kept.
+      const grade = rf.mod.grade ? readGrade(rf.mod.grade, body.grade) : undefined;
+      if (rf.mod.grade && body.grade !== undefined && body.grade !== "" && body.grade !== null && grade === undefined) return fail(rf.mod.grade.by === "points" ? `A grade is from 0 to ${rf.mod.grade.out}` : "A grade is from 0 to 100%");
+      const review: NonNullable<Progress["review"]> = { verdict, text: String(body.text ?? "").slice(0, 5000), at: Date.now(), levels: Object.keys(levels).length ? levels : undefined, attachments: attachments.length ? attachments : undefined, grade };
       for (const x of reviewed) {
         const was = x.review;
         if (editing !== undefined && was && was.verdict === verdict) {

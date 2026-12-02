@@ -19,7 +19,8 @@ import { docKey, givesFeedback, groupFor, groupingOf, roleOn, repliesNeeded, joi
 import { SharedDoc } from "../SharedDoc";
 import { DocReview } from "./DocReview";
 import { STATUS_LABEL, TYPE_META, suitOfCard } from "@/lib/ui";
-import type { Attachment, CourseState, Lesson, Level, Module, Review, Skill } from "@/lib/types";
+import type { Attachment, CardGrade, CourseState, Lesson, Level, Module, Review, Skill } from "@/lib/types";
+import { fmtGrade, gradeMax, readGrade } from "@/lib/gradeview";
 import { download, toCsv } from "@/lib/download";
 import { toast } from "@/lib/toast";
 import { ask as confirm } from "../Confirm";
@@ -463,7 +464,7 @@ export function Classroom({
               {selProgress?.ai && <AiNote ai={selProgress.ai} teacher work={selProgress.work} />}
               <ReviewBox key={`${sel.sid}-${sel.mid}-${selProgress?.review?.at ?? 0}-${awaitingFeedback(selProgress ?? undefined)}`}
                 fresh={awaitingFeedback(selProgress ?? undefined)} note={isNote(selProgress ?? undefined)} more={waitingOn(selModule) > (awaitingFeedback(selProgress ?? undefined) ? 1 : 0)} group={groupOnCard(selModule, sel.sid)} courseId={courseId} studentId={sel.sid} moduleId={sel.mid} name={selStudent.name} review={selProgress?.review} done={selProgress?.status === "done"}
-                skills={selModule.skills?.length ? (course.skills ?? []).filter((sk) => selModule.skills!.includes(sk.id)) : course.skills ?? []} rateOpen={!!selModule.skills?.length} levels={course.levels ?? []} onNext={() => (onNext ? onNext({ sid: sel.sid, mid: sel.mid }) : nextWaiting(sel.sid))} />
+                skills={selModule.skills?.length ? (course.skills ?? []).filter((sk) => selModule.skills!.includes(sk.id)) : course.skills ?? []} rateOpen={!!selModule.skills?.length} levels={course.levels ?? []} grading={selModule.grade} onNext={() => (onNext ? onNext({ sid: sel.sid, mid: sel.mid }) : nextWaiting(sel.sid))} />
               </div>
             )}
             </div>
@@ -886,7 +887,9 @@ const drafts = new Map<string, { text: string; rubric: Record<string, number>; f
  * The teacher's feedback on one piece of work. To write: a note, files, and Submit; tick "Ask for a revision" to send the
  * card back. Once sent it's shown as sent, to change (Edit) or delete; work handed in again starts a new, empty note.
  */
-export function ReviewBox({ courseId, studentId, moduleId, name, review, done, skills, levels, onNext, rateOpen = false, group, fresh = false, note = false, more = false }: {
+export function ReviewBox({ courseId, studentId, moduleId, name, review, done, skills, levels, onNext, rateOpen = false, group, fresh = false, note = false, more = false, grading }: {
+  /** The card is graded: a grade goes with the feedback (points out of its total, or a percentage). */
+  grading?: CardGrade;
   /** What's there was only a note, sent before anything was handed in. */
   note?: boolean;
   /** Other students' work on this card needs feedback. */
@@ -911,6 +914,9 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
   const [zone, setZone] = useState<HTMLElement | null>(null);
   const [files, setFiles] = useState<Attachment[]>(kept?.files ?? start.files);
   const [back, setBack] = useState(kept?.back ?? start.back);
+  // The grade, as typed (a graded card only).
+  const [grade, setGrade] = useState(sent && review.grade !== undefined ? String(review.grade) : "");
+  const badGrade = !!grading && grade.trim() !== "" && readGrade(grading, grade.trim()) === undefined;
   // (What it opened with isn't a draft; only a change to it is.)
   useEffect(() => {
     if (text !== start.text || rubric !== start.rubric || files !== start.files || back !== start.back) drafts.set(draftKey, { text, rubric, files, back });
@@ -919,6 +925,7 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
   // Edit starts from the feedback as it is now (it may have been changed since this opened).
   function edit() {
     const now = { text: review?.text ?? "", rubric: review?.levels ?? {}, files: review?.attachments ?? [], back: review?.verdict === "revise" };
+    setGrade(review?.grade !== undefined ? String(review.grade) : "");
     setStart(now); setText(now.text); setRubric(now.rubric); setFiles(now.files); setBack(now.back); setRating(rateOpen || Object.keys(now.rubric).length > 0); setEditing(true);
   }
   function cancel() { setText(start.text); setRubric(start.rubric); setFiles(start.files); setBack(start.back); setEditing(false); }
@@ -930,13 +937,13 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
   const who = whole ? group!.name : name;
   // Asking for a revision makes sense once there's work (handed in, or already being revised).
   const canReturn = done || (sent && review.verdict === "revise");
-  const empty = !text.trim() && !files.length && !Object.values(rubric).some(Boolean);
-  const blocked = busy || (back ? !text.trim() && !files.length : !done && !sent && empty) || (!done && sent && empty);
+  const empty = !text.trim() && !files.length && !Object.values(rubric).some(Boolean) && !grade.trim();
+  const blocked = busy || badGrade || (back ? !text.trim() && !files.length : !done && !sent && empty) || (!done && sent && empty);
   async function submit() {
     if (blocked) return;
     setBusy(true);
     const verdict = back ? "revise" : "good";
-    const r = await op<{ ok: boolean; error?: string; reviewed?: number }>(courseId, { op: "review", studentId, moduleId, verdict, text, levels: rubric, attachments: files, toGroup: whole || undefined, ...(sent ? { edit: review.at } : {}) });
+    const r = await op<{ ok: boolean; error?: string; reviewed?: number }>(courseId, { op: "review", studentId, moduleId, verdict, text, levels: rubric, attachments: files, toGroup: whole || undefined, ...(grading ? { grade: grade.trim() } : {}), ...(sent ? { edit: review.at } : {}) });
     setBusy(false);
     if (r.ok === false) return toast(r.error ?? "Couldn’t save", { icon: "x", tone: "bad" });
     drafts.delete(draftKey);
@@ -968,6 +975,7 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
             <button onClick={edit} disabled={busy} className="btn btn-quiet press h-7 px-2 text-[12px]">Edit</button>
             <button onClick={remove} disabled={busy} className="btn btn-quiet press h-7 px-2 text-[12px] hover:!text-bad">Delete</button>
           </div>
+          {grading && review.grade !== undefined && <p className="mt-1.5 font-mono text-[15px] font-semibold">{fmtGrade(grading, review.grade)}</p>}
           {review.text ? <p className="mt-1 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed">{review.text}</p> : !review.attachments?.length && !review.levels ? <p className="mt-1 text-[13px] text-ink-3">No words, marked as seen.</p> : null}
           {review.levels && <div className="mt-2 flex flex-wrap gap-1">{Object.entries(review.levels).map(([k, v]) => <span key={k} className="chip h-5 bg-lane text-[11px]">{skills.find((x) => x.id === k)?.name ?? k} · {levels.find((l) => l.n === v)?.name ?? v}</span>)}</div>}
           {review.attachments?.map((a) => <div key={a.id} className="mt-2"><MediaView a={a} /></div>)}
@@ -1013,6 +1021,16 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
             <span>Send the same feedback to everyone in <span className="font-medium text-ink">{group.name}</span> who handed this in <span className="text-ink-3">({group.members.join(", ")})</span></span>
           </label>
         )
+      )}
+      {grading && (
+        // The grade, in the card's terms: points out of its total, or a percentage.
+        <label className="mb-3 flex items-center gap-2 text-[13px]">
+          <span className="text-ink-2">Grade</span>
+          <input value={grade} onChange={(e) => setGrade(e.target.value)} inputMode="decimal" aria-label={grading.by === "points" ? `Grade out of ${grading.out}` : "Grade, as a percentage"} placeholder="–"
+            className={`field h-9 w-20 py-0 text-center font-mono text-[15px] ${badGrade ? "border-bad text-bad" : ""}`} />
+          <span className="font-mono text-[13px] text-ink-3">{grading.by === "points" ? `/ ${grading.out}` : "%"}</span>
+          {badGrade && <span className="text-[12px] text-bad">0 to {gradeMax(grading)}</span>}
+        </label>
       )}
       <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={FEEDBACK_MAX} placeholder={whole ? `What ${who} did well, and one thing to try next` : `What ${name} did well, and one thing to try next`} aria-label={whole ? "Feedback for the group" : "Feedback for the student"} className="field resize-y leading-relaxed"
         onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit(); } }} />

@@ -282,7 +282,7 @@ export function CardDetail(p: DetailProps) {
           </div>
         )}
 
-        {review && !m.choice && <ReviewNote review={review} note={isNote(p.progress)} big={p.big} skills={p.course.skills} levels={p.course.levels} />}
+        {review && !m.choice && <ReviewNote review={review} note={isNote(p.progress)} big={p.big} skills={p.course.skills} levels={p.course.levels} grading={m.grade} />}
         {p.progress?.ai ? <AiNote ai={p.progress.ai} work={p.progress.work} again={handed && m.aiFeedback && p.progress.ai.state !== "working" && p.progress.updatedAt > p.progress.ai.at + 2000 ? () => save("done", true) : undefined} /> : m.aiFeedback && (
           <p className="mt-5 flex items-center gap-1.5 text-[12px] text-ink-3"><Icon name="sparkles" size={11} /> AI feedback when you hand in</p>
         )}

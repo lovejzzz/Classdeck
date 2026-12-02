@@ -76,7 +76,7 @@ const firstMedia = (m: Pick<Module, "attachments">) => (m.attachments ?? [])[0];
 const isRecording = (a?: { kind: string; url: string; name?: string }) => !!a && a.kind === "audio";
 const VIDEO_LINK = /^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|vimeo\.com)/;
 
-type KindFields = Pick<Module, "kind" | "type" | "attachments" | "poll" | "questions"> & Partial<Pick<Module, "writers" | "signup" | "body" | "peers" | "peersNow">>;
+type KindFields = Pick<Module, "kind" | "type" | "attachments" | "poll" | "questions"> & Partial<Pick<Module, "writers" | "signup" | "body" | "peers" | "peersNow" | "teacherFeedback">>;
 export const isKind = (k: unknown): k is CardKind => KINDS.some((x) => x.id === k);
 
 /** A card's kind: the one stored, or (for a card made without one, such as a template) the one its type points to. */
@@ -278,7 +278,8 @@ export const awaitingFeedback = (p?: Handed) =>
 /** Does this work wait for the teacher? A discussion's doesn't (it's talked about there), unless a revision was asked. */
 export const waitsOn = (m: KindFields & Pick<Module, "writers" | "choice" | "peers" | "peersNow">, p?: Handed) =>
   openAnswers(m) ? p?.status === "done" && unchecked(m, p).length > 0 :
-  reviewableCard(m) && awaitingFeedback(p) && (!openPage(m) || p!.review?.verdict === "revise");
+  // A card no teacher gives feedback on: nothing waits for one.
+  m.teacherFeedback !== false && reviewableCard(m) && awaitingFeedback(p) && (!openPage(m) || p!.review?.verdict === "revise");
 
 /** Where a student's work on a card stands, for the teacher: in words, and how it looks. */
 export type WorkState = { key: "needs" | "revising" | "done" | "none" | "started"; label: string };
@@ -286,6 +287,7 @@ export function workState(p?: Handed, m?: Parameters<typeof waitsOn>[0]): WorkSt
   // A discussion's post is just posted: nothing waits for the teacher.
   if (m && openPage(m) && p?.status === "done" && !waitsOn(m, p)) return { key: "done", label: p.review && !awaitingFeedback(p) ? "Feedback given" : "Posted" };
   if (m && openAnswers(m) && p?.status === "done") return unchecked(m, p).length ? { key: "needs", label: p.review?.verdict === "revise" ? "Handed in again" : "To check" } : { key: "done", label: "Checked" };
+  if (m && m.teacherFeedback === false && !openAnswers(m) && p?.status === "done") return { key: "done", label: "Handed in" };
   if (awaitingFeedback(p)) return { key: "needs", label: p!.review && (p!.review.verdict === "revise" || p!.review.on !== undefined) ? "Handed in again" : "Needs feedback" };
   if (p?.status === "done") return { key: "done", label: "Feedback given" };
   if (p?.review?.verdict === "revise") return { key: "revising", label: "Revising" };

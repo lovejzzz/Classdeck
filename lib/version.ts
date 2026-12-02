@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.15",
+    date: "2026-12-02",
+    changes: ["Grading: a card’s Feedback tab is now Grade. Choose No grade (the default), Points (out of how many), or Percentage. Below it, the work handed in, as before.", "On a graded card, a Grade box sits above your feedback: type the points or the percentage, and it’s sent with it. Students see their grade with your feedback; a card that marks itself gives its share of right answers.", "Each student’s page shows their grades card by card and their grade overall; the grades CSV has it too.", "Who gives feedback: Teachers can be No one, for work only the AI or classmates answer, or no one at all. Nothing waits for you then, and handing it in finishes the card."],
+  },
+  {
     version: "0.4.14",
     date: "2026-12-02",
     changes: ["Students: under each name in the class list, the work they’ve handed in that’s waiting for you (from any lesson). Click it to read it and give feedback right there; Submit opens the next one in the list.", "The class list is sorted with students who handed in work first (newest first); Sort can switch it to A to Z.", "The tab opens on the newest work waiting for you. A name opens that student’s page (progress, scores, your feedback); Whole class is the lesson overview, and anything picked there opens beside the list.", "Handed-in work picked in the Inbox opens the same way."],

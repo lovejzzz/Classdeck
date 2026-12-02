@@ -16,7 +16,7 @@ import { AnswersList } from "./AnswersList";
 import { awaitingFeedback, isNote, openAnswers, openPage, sharedDoc, waitsOn, workState, writesOwn } from "@/lib/kinds";
 
 /** Does this teacher give feedback on this card? (No teachers picked: all of them do.) */
-export const reviewsCard = (m: Module, email?: string) => !m.reviewers?.length || (!!email && m.reviewers.includes(email.toLowerCase()));
+export const reviewsCard = (m: Module, email?: string) => m.teacherFeedback !== false && (!m.reviewers?.length || (!!email && m.reviewers.includes(email.toLowerCase())));
 
 /** A worksheet a group writes together is one piece of work: its first member stands for the group. */
 const sharedGroup = (course: Course, m: Module, sid: string) => {
@@ -91,7 +91,7 @@ export function CardFeedback({ course, m, progress, readOnly }: { course: Course
           {!readOnly && (
             <ReviewBox key={`${sel.id}-${m.id}-${p?.review?.at ?? 0}-${awaitingFeedback(p)}`} fresh={awaitingFeedback(p)} note={isNote(p)} more={handed.some((x) => x.id !== sel.id && waitsOn(m, progress[x.id]?.[m.id]))} group={groupOn(course, m, sel.id)}
               courseId={course.id} studentId={sel.id} moduleId={m.id} name={sel.name} review={p?.review} done={p?.status === "done"}
-              skills={m.skills?.length ? (course.skills ?? []).filter((sk) => m.skills!.includes(sk.id)) : course.skills ?? []} rateOpen={!!m.skills?.length} levels={course.levels ?? []} onNext={next} />
+              skills={m.skills?.length ? (course.skills ?? []).filter((sk) => m.skills!.includes(sk.id)) : course.skills ?? []} rateOpen={!!m.skills?.length} levels={course.levels ?? []} onNext={next}  grading={m.grade} />
           )}
         </section>
       )}

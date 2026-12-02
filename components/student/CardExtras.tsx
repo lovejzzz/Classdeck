@@ -6,12 +6,13 @@ import { op } from "@/lib/client";
 import { fmtSec } from "@/lib/grading";
 import { FEEL } from "@/lib/onboarding";
 import { toast } from "@/lib/toast";
-import type { ExternalUpdate, Level, Review, Skill } from "@/lib/types";
+import type { CardGrade, ExternalUpdate, Level, Review, Skill } from "@/lib/types";
+import { fmtGrade } from "@/lib/gradeview";
 import { Icon } from "../Icon";
 import { MediaView } from "../cards/Media";
 
 /** The teacher's note on this work, pinned to the top of the card. */
-export function ReviewNote({ review, big, skills = [], levels = [], note }: { /** Sent before anything was handed in. */ note?: boolean; review: Review; big?: boolean; skills?: Skill[]; levels?: Level[] }) {
+export function ReviewNote({ review, big, skills = [], levels = [], note, grading }: { /** Sent before anything was handed in. */ note?: boolean; review: Review; big?: boolean; skills?: Skill[]; levels?: Level[]; /** How the card is graded, to show the grade given. */ grading?: CardGrade }) {
   const revise = review.verdict === "revise";
   return (
     <div className={`pop mt-5 rounded-xl border px-4 py-3 ${revise ? "border-warn/40 bg-warn/[0.06]" : "border-ok/35 bg-ok/[0.05]"}`} role="note">
@@ -21,6 +22,7 @@ export function ReviewNote({ review, big, skills = [], levels = [], note }: { /*
         <span className="flex-1" />
         <span className="font-normal text-ink-3">{stamp(review.at)}</span>
       </div>
+      {grading && review.grade !== undefined && <p className="mt-1.5 font-mono text-[17px] font-semibold text-ink" aria-label="Your grade">{fmtGrade(grading, review.grade)}</p>}
       {review.text && <p className={`mt-1.5 whitespace-pre-wrap leading-relaxed text-ink ${big ? "text-[16px]" : "text-[14px]"}`}>{review.text}</p>}
       {review.attachments?.map((a) => <div key={a.id} className="mt-2"><MediaView a={a} /></div>)}
       {review.levels && Object.keys(review.levels).length > 0 && (

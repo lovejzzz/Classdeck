@@ -257,7 +257,7 @@ function StudentCourse({ state, row: r, courseId, onOpen, onMessage, now, readOn
         <div className="min-w-0 flex-1 basis-[calc(100%-3.5rem)] sm:basis-0">
           <h2 className="flex items-center gap-2 text-[17px] font-semibold">{r.st.name}{r.st.demo && <span className="chip h-5 bg-[#fff2c7] text-[10.5px] font-medium text-[#7a5a00]">Demo</span>}</h2>
           <p className="text-[12.5px] text-ink-3">
-            {r.done} of {r.total} cards done{r.quizPct !== undefined ? ` · quizzes ${Math.round(r.quizPct * 100)}%` : ""}{r.late ? ` · ${r.late} overdue` : ""}
+            {r.gradePct !== undefined && <span className="font-medium text-ink">Grade {Math.round(r.gradePct * 100)}% · </span>}{r.done} of {r.total} cards done{r.quizPct !== undefined ? ` · quizzes ${Math.round(r.quizPct * 100)}%` : ""}{r.late ? ` · ${r.late} overdue` : ""}
             {groups.length ? ` · in ${groups.join(", ")}` : ""}
           </p>
         </div>
@@ -284,6 +284,21 @@ function StudentCourse({ state, row: r, courseId, onOpen, onMessage, now, readOn
 
       <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="min-w-0 space-y-6">
+          {r.grades.length > 0 && (
+            <section aria-label="Grades">
+              <h3 className={sec}>Grades · {Math.round((r.gradePct ?? 0) * 100)}% overall</h3>
+              <ul className="divide-y divide-line rounded-xl border border-line">
+                {r.grades.map((g) => (
+                  <li key={g.m.id}>
+                    <button onClick={() => onOpen(sid, g.lessonId, g.m.id)} className="press flex w-full items-center gap-3 px-3 py-2 text-left text-[13px] hover:bg-lane">
+                      <span className="min-w-0 flex-1 truncate">{g.m.title}<span className="ml-2 text-[11.5px] text-ink-3">{g.week}</span></span>
+                      <span className="font-mono text-[13px] font-semibold">{g.label}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section>
             <h3 className={sec}>Waiting for your feedback{r.toReview.length ? ` · ${r.toReview.length}` : ""}</h3>
             {r.toReview.length ? (
