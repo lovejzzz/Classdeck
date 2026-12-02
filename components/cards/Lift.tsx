@@ -142,7 +142,10 @@ export function Lift({
   }
 
   /** Settled open: the panel as itself, with its own shadow and edge; the stand-ins go. */
+  // Has been fully open (until it closes): what's on it may grow or shrink, eased.
+  const settled = useRef(false);
   function rested() {
+    settled.current = true;
     const el = panel.current;
     if (el) { el.style.transform = "none"; el.style.clipPath = "none"; el.style.borderRadius = "22px"; el.style.opacity = "1"; }
     for (const b of [sheet.current, edge.current]) if (b) b.style.display = "none";
@@ -168,10 +171,32 @@ export function Lift({
   }, [onBackdrop]);
 
   const quietUntil = useRef(0);
+  // Open, when what's on the card grows or shrinks (the class's votes, a card an answer opened, a note to try again), the
+  // panel eases to its new height instead of jumping to it.
+  const panelH = useRef(0);
+  useEffect(() => {
+    const el = content.current, pn = panel.current;
+    if (!el || !pn) return;
+    let anim: Animation | null = null;
+    const ro = new ResizeObserver(() => {
+      const h = el.offsetHeight + (pn.offsetHeight - pn.clientHeight), was = panelH.current;
+      panelH.current = h;
+      if (!settled.current || !was || Math.abs(h - was) < 2 || reducedMotion()) return;
+      // From where it was drawn: the old height, or (still easing) where the last change had got to. By now the layout
+      // already has the new height.
+      const from = anim?.playState === "running" ? pn.getBoundingClientRect().height : was;
+      anim?.cancel();
+      anim = pn.animate([{ height: `${from}px` }, { height: `${h}px` }], { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    });
+    ro.observe(el);
+    return () => { ro.disconnect(); anim?.cancel(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     const s = spring.current;
     // A video or sound playing in it fades out as it closes (stopped at once, it pops).
     if (!open) {
+      settled.current = false;
       quietUntil.current = performance.now() + quietly(panel.current);
       target.current = landing() ?? from;
       const to = landingSource?.();

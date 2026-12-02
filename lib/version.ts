@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.33",
+    date: "2026-12-02",
+    changes: [
+      "A card an answer (or a score) opens shows on the card itself: a small copy of the real card tilts in with a foil shine and a NEW ribbon, its title under it, centred. Pressing it shows it on your board. (Before: a line of text.) No note pops up as well.",
+      "An open card eases to its new height when what's on it grows or shrinks (the class's votes, a card an answer opened, a note to try again), instead of jumping.",
+    ],
+  },
+  {
     version: "0.4.32",
     date: "2026-12-02",
     changes: ["Once a question card is answered (or voted on, or scored), Done is at its bottom right, and closes it."],

@@ -26,6 +26,7 @@ import { AiNote } from "../AiNote";
 import { CodeRun } from "../CodeBlock";
 import { codeKey, pythonIn } from "@/lib/code";
 import { CardForm } from "./CardForm";
+import { OpenedCards } from "./OpenedCards";
 import { Checklist, HighlightableText, Playlist, Prompts, promptsToText, ReviewNote, UpdatesNote } from "./CardExtras";
 import { RichText } from "../RichText";
 import { isRich, plainText } from "@/lib/markdown";
@@ -586,7 +587,8 @@ function Questions(p: DetailProps) {
   const reveal = progress?.reveal ?? {};
 
   /** Card tree: an answer dealt new cards onto this student's board. */
-  function announceDealt(dealt?: { id: string; title: string; lesson?: string; unit?: string }[]) {
+  /** `shown`: the cards are shown here on this card (OpenedCards), so no note pops up as well. */
+  function announceDealt(dealt?: { id: string; title: string; lesson?: string; unit?: string }[], shown = false) {
     if (!dealt?.length) return;
     const first = dealt[0];
     const text = dealt.some((d) => d.unit) ? `Opened ${dealt.map((d) => (d.unit ? d.title : `“${d.title}”`)).join(" and ")}` : dealt.length === 1 ? `New card${first.lesson ? ` in ${first.lesson}` : ""}: “${first.title}”`
@@ -594,7 +596,7 @@ function Questions(p: DetailProps) {
     const show = () => window.dispatchEvent(new CustomEvent("questhand:show-card", { detail: first.id }));
     // The board deals them into place (flying in once this card closes) and marks them New.
     window.dispatchEvent(new CustomEvent("questhand:dealt", { detail: dealt.map((d) => d.id) }));
-    setTimeout(() => toast(text, { icon: "split", action: { label: "Show", run: show } }), 900);
+    if (!shown) setTimeout(() => toast(text, { icon: "split", action: { label: "Show", run: show } }), 900);
   }
 
   // A card handed in all at once: what's picked and written waits (kept as it goes) for Hand in.
@@ -621,7 +623,7 @@ function Questions(p: DetailProps) {
     const r = await op<{ ok: boolean; error?: string; dealt?: { id: string; title: string; lesson?: string }[]; groupDealt?: { id: string; title: string; lesson?: string }[] }>(p.courseId, { op: "handInAnswers", studentId: p.studentId, moduleId: m.id, answers: Object.fromEntries(left.map((q) => [q.id, valueOf(q)])) });
     if (!r.ok) toast(r.error ?? "Couldn’t hand it in", { icon: "quiz", tone: "plain" });
     else toast(`Handed in “${m.title}”`);
-    announceDealt([...(r.dealt ?? []), ...(r.groupDealt ?? [])]);
+    announceDealt([...(r.dealt ?? []), ...(r.groupDealt ?? [])], !r.dealt?.length && (!r.groupDealt?.length || !!own));
     if (r.groupDealt?.length && own) setScoreOpened(r.groupDealt);
     await p.onChanged();
     setHanding(false);
@@ -636,7 +638,7 @@ function Questions(p: DetailProps) {
     const r = await op<{ ok: boolean; error?: string; dealt?: { id: string; title: string; lesson?: string }[]; groupDealt?: { id: string; title: string; lesson?: string }[] }>(p.courseId, { op: "answer", studentId: p.studentId, moduleId: m.id, qid, ...payload });
     if (!r.ok) toast(r.error ?? "Couldn’t save that answer", { icon: "quiz", tone: "plain" });
     // Cards this answer dealt are said under it; cards the group's score dealt are said with the group's score.
-    announceDealt([...(r.dealt ?? []), ...(r.groupDealt ?? [])]);
+    announceDealt([...(r.dealt ?? []), ...(r.groupDealt ?? [])], !r.groupDealt?.length || !!own);
     if (r.groupDealt?.length && own) setScoreOpened(r.groupDealt);
     if (r.dealt?.length) setOpened((x) => ({ ...x, [qid]: r.dealt! }));
     await p.onChanged();
@@ -844,24 +846,23 @@ function Questions(p: DetailProps) {
             })()}
 
             {showResult && !right && tried && !vote && !keyIn && (
-              <p className="rise mt-1.5 text-[12.5px] text-bad">Not quite. <span className="text-ink-3">The right answers show after your last try.</span>{opened[q.id] ? <> Your answer opened <CardLinks cards={opened[q.id]} />.</> : null}</p>
+              <>
+                <p className="rise mt-1.5 text-[12.5px] text-bad">Not quite. <span className="text-ink-3">The right answers show after your last try.</span></p>
+                {opened[q.id] && <OpenedCards cards={opened[q.id]} course={p.course} caption="This one will help" />}
+              </>
             )}
             {showResult && !right && !tried && !vote && !locked && (!q.kind || q.kind === "choice" || q.kind === "short") && (
               opened[q.id] ? (
-                <p className="rise mt-1.5 text-[12.5px] text-ink-2">
-                  <span className="text-bad">Not quite.</span> Your answer opened <CardLinks cards={opened[q.id]} /> to help. You can also have another go here.
-                </p>
+                <>
+                  <p className="rise mt-1.5 text-[12.5px] text-ink-2"><span className="text-bad">Not quite.</span> You can have another go here too.</p>
+                  <OpenedCards cards={opened[q.id]} course={p.course} caption="This one will help" />
+                </>
               ) : (
                 <p className="rise mt-1.5 text-[12.5px] text-bad">{p.group ? "Not quite. Try again if you like: the group’s score counts your first answer." : own ? "Not quite. Try again if you like: the score counts your first answer." : "Not quite. Have another go."}</p>
               )
             )}
             {/* A vote, or a right answer, that dealt cards: say which, so they're easy to find. */}
-            {opened[q.id] && (vote || free || (showResult && right)) && (
-              <p className="rise mt-1.5 flex items-start gap-1.5 text-[12.5px] text-ink-2">
-                <Icon name="split" size={12} className="mt-[3px] flex-none text-[#4b56a8]" />
-                <span>Your answer opened <CardLinks cards={opened[q.id]} /> on your board.</span>
-              </p>
-            )}
+            {opened[q.id] && (vote || free || (showResult && right)) && <OpenedCards cards={opened[q.id]} course={p.course} caption={opened[q.id].length > 1 ? "Cards just for you, on your board" : "A card just for you, on your board"} />}
             {keyIn && q.kind === "short" && !right && rv?.accept && (
               <p className="rise mt-1.5 text-[12.5px] text-ink-2">Accepted answer: <span className="font-medium text-ok">{rv.accept}</span></p>
             )}
@@ -904,9 +905,7 @@ function Questions(p: DetailProps) {
             {own && own.attempts > 1 && <span className="whitespace-nowrap text-[12.5px] text-ink-3">· try {own.attempt} of {own.attempts}{own.counted !== undefined && own.attempt > 1 ? `, ${own.average ? "average" : "best"} ${own.counted}%` : ""}</span>}
             {!p.group && <button onClick={() => p.onClose(true)} className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Done</button>}
           </span>
-          {scoreOpened.length > 0 && (
-            <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-ink-2"><Icon name="split" size={12} className="mt-[3px] flex-none text-[#4b56a8]" /><span>Your score opened <CardLinks cards={scoreOpened} /> on your board.</span></p>
-          )}
+          {scoreOpened.length > 0 && <OpenedCards cards={scoreOpened} course={p.course} caption="Your score opened this, on your board" />}
           {/* Nothing to try again for once every answer is right. */}
           {own && own.score !== undefined && own.attempt < own.attempts && own.score < 100 && (
             <span className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -927,19 +926,6 @@ function Questions(p: DetailProps) {
   );
 }
 
-/** Cards an answer opened, each a link that shows it on the board: “A”, “B” and “C”. */
-function CardLinks({ cards }: { cards: { id: string; title: string }[] }) {
-  return (
-    <>
-      {cards.map((c, i) => (
-        <span key={c.id}>
-          {i > 0 && (i === cards.length - 1 ? " and " : ", ")}
-          <button onClick={() => window.dispatchEvent(new CustomEvent("questhand:show-card", { detail: c.id }))} className="font-medium text-[#4b56a8] underline underline-offset-2">“{c.title}”</button>
-        </span>
-      ))}
-    </>
-  );
-}
 
 /** On a card done in groups: who's in the student's group, with the roles the teacher gave (theirs first). */
 function GroupLine({ course, m, me }: { course: Course; m: Module; me: string }) {
