@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.11",
+    date: "2026-12-02",
+    changes: ["Storage keeps only what’s in use: an uploaded file that nothing saved points to any more (a recording taken off a card, a replaced photo) is deleted after a week. Used again within the week, it stays."],
+  },
+  {
     version: "0.4.10",
     date: "2026-12-02",
     changes: ["Screen and camera: no more black bands above and below the screen, before or after recording. The picture is exactly the recording’s shape, so where you put yourself is where you are in it.", "Keeping a take you didn’t trim says Preparing…, not Trimming…"],

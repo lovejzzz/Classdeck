@@ -159,7 +159,8 @@ export interface DB {
   sessions: Record<string, Session>;
   customConnectors: Manifest[];
   /** Uploaded files by stored name: who uploaded it and how big it is, for upload limits. */
-  uploads: Record<string, { by: string; size: number; at: number }>;
+  /** `unused`: when the daily sweep first found nothing pointing to it (lib/sweep.ts); gone when it's used again. */
+  uploads: Record<string, { by: string; size: number; at: number; unused?: number }>;
 }
 
 // Storage: SQLite (built into Node), one row per course per collection, written only when it changes.
