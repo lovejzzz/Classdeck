@@ -50,7 +50,7 @@ export function fromCourse(course: Course, name?: string): Template {
  * The site owner's CaPS flows were built into New course. They become two ordinary templates in the owner's account,
  * once (afterwards they can be renamed, changed or deleted like any other). Returns whether anything was added.
  */
-export const CAPS_VERSION = 2;
+export const CAPS_VERSION = 3;
 export function seedCaps(u: User, list: Template[], owner: boolean): boolean {
   const had = u.capsSeeded === true ? 1 : typeof u.capsSeeded === "number" ? u.capsSeeded : 0;
   if (!owner || had >= CAPS_VERSION) return false;

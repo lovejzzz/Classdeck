@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.18",
+    date: "2026-12-02",
+    changes: ["CaPS templates: a Collab session card says only what happens in the session. The Join button and the time appear on the card once the facilitator adds the meeting link and time, so it no longer points to a button that isn’t there yet."],
+  },
+  {
     version: "0.4.17",
     date: "2026-12-02",
     changes: ["The CaPS Flow 1 and Flow 2 templates are updated: cards students write for themselves (the survey, Before leaving, the journals, Camera setup, Create visuals, the debrief) don’t wait for the facilitator’s feedback any more, so only the practice recordings do. Recording cards say to trim the start and end, and Week 6 of Flow 2 records the slides with Screen and Camera.", "The site owner’s two CaPS templates change to the new version in place (same names); one renamed or deleted is left alone."],

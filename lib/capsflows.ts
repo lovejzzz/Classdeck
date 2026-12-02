@@ -31,9 +31,10 @@ const discussion = (id: string, title: string, body: string, opts: { replies?: n
 /** A Page with words to start from. */
 const starter = (id: string, title: string, body: string, start: string, minutes = 20): Card => ({ id, type: "submit", kind: "answer", title, body, start, minutes });
 
-/** The Collab session's card: what happens in it, and where to join (the facilitator adds the date and link). */
+/** The Collab session's card: what happens in it. The facilitator adds the meeting link (it shows as a Join button)
+ *  and the time; the text doesn't mention them, so it never promises a button that isn't there yet. */
 const session = (id: string, title: string, steps: string[]): Card =>
-  content(id, title, `**When:** this lesson’s date, at the time on this card.\n**Join:** with the Join button on this card.\n\n**In the session**\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}`, 60);
+  content(id, title, `**In the session**\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}`, 60);
 const beforeLeaving = (id: string) => note(id, "Before leaving: one thing to work on", "Name one thing you’ll work on before the next session, and how you’ll practise it.", 3);
 
 /** Intro survey (Week 0 in both flows): a card group of a poll and open answers. */
