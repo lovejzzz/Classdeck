@@ -23,6 +23,18 @@ function makeRecognizer(): Recognizer | null {
   return C ? new C() : null;
 }
 
+/**
+ * Chrome's recordings don't say how long they are, so the player shows 0:00 and can't be scrubbed.
+ * Seeking far past the end makes it find out; then it goes back to the start.
+ */
+function fixLength(e: React.SyntheticEvent<HTMLMediaElement>) {
+  const m = e.currentTarget;
+  if (Number.isFinite(m.duration)) return;
+  const back = () => { m.removeEventListener("durationchange", back); m.currentTime = 0; };
+  m.addEventListener("durationchange", back);
+  m.currentTime = 1e101;
+}
+
 function pickType(video: boolean) {
   const options = video ? ["video/webm;codecs=vp9,opus", "video/webm", "video/mp4"] : ["audio/webm", "audio/mp4"];
   return options.find((t) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t)) ?? "";
@@ -307,9 +319,9 @@ export function MediaCapture({ video, screen = false, onKeep, onCancel, label, c
         {phase !== "choose" && video && (
           <div className="relative aspect-video bg-ink">
             {phase !== "review" ? (
-              <video ref={preview} autoPlay muted playsInline className={`h-full w-full ${screen ? "object-contain" : "-scale-x-100 object-cover"}`} />
+              <video key="live" ref={preview} autoPlay muted playsInline className={`h-full w-full ${screen ? "object-contain" : "-scale-x-100 object-cover"}`} />
             ) : (
-              url && <video src={url} controls playsInline className="h-full w-full object-contain" />
+              url && <video key="take" src={url} controls playsInline onLoadedMetadata={fixLength} className="h-full w-full object-contain" />
             )}
             {phase === "recording" && (
               <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 font-mono text-[12px] text-white">
@@ -323,7 +335,7 @@ export function MediaCapture({ video, screen = false, onKeep, onCancel, label, c
         {phase !== "choose" && !video && (
           <div className="flex flex-col items-center gap-3 bg-[#fafaf9] px-5 pb-6 pt-7">
             {phase === "review" ? (
-              url && <audio src={url} controls className="h-10 w-full max-w-[22rem]" />
+              url && <audio src={url} controls onLoadedMetadata={fixLength} className="h-10 w-full max-w-[22rem]" />
             ) : (<>
               {bars}
               <span className={`mono text-[22px] tabular-nums ${phase === "recording" ? "text-bad" : "text-ink-3"}`}>{mmss}</span>

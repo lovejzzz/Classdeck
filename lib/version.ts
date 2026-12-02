@@ -3,6 +3,11 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.04",
+    date: "2026-12-02",
+    changes: ["Fixed: after Stop, a video showed black and Play went back to the camera. It now plays the take, and its timeline shows how long it is so you can scrub."],
+  },
+  {
     version: "0.4.03",
     date: "2026-12-02",
     changes: ["Record opens a window of its own for Audio, Video, Photo and Screen (now in that order), with one big button to start, stop or take the photo. Audio shows the microphone’s level before you start.", "Screen starts by asking what to show: this tab, a window, or your entire screen. While it records, the window folds into a small bar with the time and Stop, so you can use the page. A new screen icon.", "Phones and tablets, which can’t record the screen, no longer offer it."],
