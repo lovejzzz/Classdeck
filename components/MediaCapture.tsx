@@ -52,6 +52,28 @@ type Surface = "browser" | "window" | "monitor";
 const now = () => performance.now();
 
 type On = { screen: boolean; cam: boolean; mic: boolean };
+
+/** Chrome's floating window for a page (Document Picture-in-Picture): stays over every tab and app. */
+type FloatApi = { requestWindow(o: { width: number; height: number }): Promise<Window> };
+const floatApi = (): FloatApi | null => (typeof window !== "undefined" ? (window as unknown as { documentPictureInPicture?: FloatApi }).documentPictureInPicture ?? null : null);
+/** The page's styles, into the floating window (it starts as a blank page). */
+function copyStyles(to: Document) {
+  for (const sheet of [...document.styleSheets]) {
+    try {
+      const el = to.createElement("style");
+      el.textContent = [...sheet.cssRules].map((r) => r.cssText).join("\n");
+      to.head.append(el);
+    } catch {
+      if (!sheet.href) continue;
+      const l = to.createElement("link");
+      l.rel = "stylesheet";
+      l.href = sheet.href;
+      to.head.append(l);
+    }
+  }
+  to.documentElement.className = document.documentElement.className;
+  to.body.className = `${document.body.className} m-0 bg-white`;
+}
 /** The camera circle, until it's moved: bottom right, a little in from the corner. */
 const corner = (aspect: number, r = 0.17): Bubble => ({ x: 1 - (r + 0.045) / aspect, y: 1 - r - 0.045, r });
 
@@ -137,6 +159,20 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   const recog = useRef<Recognizer | null>(null);
   const listening = useRef(false);
   const [captions] = useState(() => !!makeRecognizer());
+  // Sharing a tab or a window: the controls float over it, in a small window of their own (the browser takes you to
+  // what you shared, away from this page and its Record button).
+  const [bar, setBar] = useState<Window | null>(null);
+  const barRef = useRef<Window | null>(null);
+  function closeBar() { barRef.current?.close(); barRef.current = null; setBar(null); }
+  // Back on this page with the take: the floating controls have done their job.
+  useEffect(() => {
+    if (!bar || phase !== "review") return;
+    const back = () => { if (document.visibilityState === "visible" && document.hasFocus()) closeBar(); };
+    back();
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => { window.removeEventListener("focus", back); document.removeEventListener("visibilitychange", back); };
+  }, [bar, phase]);
   const phaseRef = useRef(phase);
   useEffect(() => { phaseRef.current = phase; }, [phase]);
 
@@ -190,6 +226,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
     pipVid.current = null;
   }
   function release() {
+    closeBar();
     hideMe();
     if (camRec.current?.state === "recording") camRec.current.stop();
     listening.current = false;
@@ -284,7 +321,8 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
     }
   }
 
-  function screenOff() {
+  function screenOff(keepBar = false) {
+    if (!keepBar) closeBar();
     stopAll(dispS);
     setOn((o) => ({ ...o, screen: false }));
     setLive((l) => ({ ...l, screen: false }));
@@ -296,16 +334,38 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   async function share() {
     setError(null);
     setAsking(true);
+    // Asked for together, from the same click (as browsers require): what to share, and the floating controls.
+    const Ctl = (window as unknown as { CaptureController?: new () => { setFocusBehavior(b: string): void } }).CaptureController;
+    const ctl = Ctl ? new Ctl() : undefined;
+    const asked = navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 30 }, audio: true,
+      ...({ selfBrowserSurface: "include", surfaceSwitching: "include", systemAudio: "include" } as object),
+      ...(ctl ? { controller: ctl } : {}),
+    } as DisplayMediaStreamOptions);
+    const api = floatApi();
+    const floating = !barRef.current && api
+      ? api.requestWindow({ width: 380, height: 84 }).then((w) => {
+          copyStyles(w.document);
+          w.document.title = "Recording";
+          w.addEventListener("pagehide", () => { if (barRef.current === w) { barRef.current = null; setBar(null); } });
+          barRef.current = w;
+          setBar(w);
+          return w;
+        }).catch(() => null)
+      : Promise.resolve(barRef.current);
     try {
-      const display = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 30 }, audio: true,
-        ...({ selfBrowserSurface: "include", surfaceSwitching: "include", systemAudio: "include" } as object),
-      } as DisplayMediaStreamOptions);
+      const display = await asked;
       dispS.current = display;
       const v = display.getVideoTracks()[0];
       const st = v?.getSettings();
       // What was chosen: a tab, a window or the whole screen (for the bar's words, and whether you can float over it).
-      setSurface(((st as { displaySurface?: Surface } | undefined)?.displaySurface) ?? "monitor");
+      const chosen = ((st as { displaySurface?: Surface } | undefined)?.displaySurface) ?? "monitor";
+      setSurface(chosen);
+      const win = await floating;
+      // The whole screen would record the floating controls too: they stay on this page. Without them (a browser with
+      // no floating window), you stay here, where Record is, instead of being taken to what you shared.
+      if (chosen === "monitor") closeBar();
+      else if (!win) try { ctl?.setFocusBehavior("no-focus-change"); } catch { /* too late, or not a tab or window */ }
       const a = st?.width && st?.height ? st.width / st.height : 16 / 9;
       setAspect(a);
       if (!moved.current) setBubble((b) => corner(a, b.r));
@@ -317,6 +377,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
       setOn((o) => ({ ...o, screen: true }));
       setLive((l) => ({ ...l, screen: true }));
     } catch {
+      void floating.then(() => closeBar());
       setError("Sharing was cancelled. Press Screen again when you’re ready.");
     } finally {
       setAsking(false);
@@ -370,7 +431,7 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
     // (not over the entire screen, where that little window would be recorded too).
     const two = on.screen && on.cam && canComposeLater() && !!camS.current;
     setSeparate(two);
-    if (two && surface !== "monitor") showMe();
+    if (two && surface !== "monitor" && !barRef.current) showMe();
     if (two) {
       const ct = pickType(true);
       // The voice goes with the camera take too: that take sets the pace when the two are put together.
@@ -436,8 +497,9 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
       const took = (now() - t0.current) / 1000;
       lengthOf(b).then((d) => (Number.isFinite(d) && d > 0 ? d : took)).catch(() => took).then((d) => { setDur(d); setRange([0, d]); });
       setPhase("review");
-      // A finished screen take lets the screen go; the browser's sharing bar disappears.
-      if (dispS.current) screenOff();
+      // A finished screen take lets the screen go; the browser's sharing bar disappears. The floating controls stay,
+      // to say the take is waiting here (they close when you come back to this page).
+      if (dispS.current) screenOff(true);
     };
     t0.current = now();
     setSecs(0);
@@ -509,9 +571,38 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   const ready = !nothing && (!on.screen || live.screen) && (!on.cam || live.cam) && (!on.mic || live.mic);
   const recordingWhat = on.screen ? (surface === "browser" ? "this tab" : surface === "window" ? "the window" : "your screen") : "";
 
+  // The floating controls (sharing a tab or a window), in their own small window over everything.
+  const floatingBar = bar ? createPortal(
+    <div className="flex h-screen items-center gap-2.5 px-3 text-ink">
+      {on.cam && live.cam && phase !== "review" && <FloatCam get={() => camS.current} />}
+      {phase === "recording" ? (
+        <>
+          <span className="h-2.5 w-2.5 flex-none animate-pulse rounded-full bg-bad" />
+          <span className="mono flex-none text-[15px] tabular-nums">{mmss}</span>
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-3">Recording{made.cam ? " you and" : ""} {surface === "window" ? "the window" : "the tab"}</span>
+          <button onClick={() => rec.current?.stop()} className="btn btn-dark press h-9 flex-none rounded-full"><span className="h-2.5 w-2.5 rounded-[3px] bg-bad" /> Stop</button>
+        </>
+      ) : phase === "review" ? (
+        <>
+          <span className="min-w-0 flex-1 text-[13px] leading-snug">Recorded <span className="mono">{fmtLen(dur ?? secs)}</span>. It’s waiting in Questhand for you to keep.</span>
+          <button onClick={() => { window.focus(); closeBar(); }} className="btn btn-dark press h-9 flex-none rounded-full">Back to Questhand</button>
+        </>
+      ) : asking || !live.screen ? (
+        <span className="min-w-0 flex-1 text-[13px] text-ink-2">Choose what to share in the browser’s window. These controls stay on top.</span>
+      ) : (
+        <>
+          <span className="min-w-0 flex-1 text-[13px] leading-snug text-ink-2">Sharing {surface === "window" ? "a window" : "a tab"}{on.cam ? " and your camera" : ""}.</span>
+          <button onClick={() => start()} disabled={!ready} className="btn press h-9 flex-none rounded-full bg-bad px-4 text-white hover:bg-bad/90 disabled:opacity-50"><span className="h-2.5 w-2.5 rounded-full bg-white" /> Record</button>
+          <button onClick={() => screenOff()} className="btn btn-quiet press h-9 flex-none px-2">Cancel</button>
+        </>
+      )}
+    </div>,
+    bar.document.body,
+  ) : null;
+
   // The screen is being recorded: only a small bar stays, so you can use the page (or the window you shared).
   if (phase === "recording" && made.screen) {
-    return createPortal(
+    return <>{floatingBar}{createPortal(
       <div role="status" className="pop fixed bottom-5 left-1/2 z-[96] flex -translate-x-1/2 items-center gap-3 rounded-full border border-line bg-white py-1.5 pl-4 pr-1.5 shadow-[0_18px_50px_-18px_rgba(20,20,18,0.45)]">
         <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-bad" />
         <span className="mono w-10 text-[13px] text-ink">{mmss}</span>
@@ -522,11 +613,12 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
         <button onClick={() => rec.current?.stop()} className="btn btn-dark press h-8 rounded-full"><span className="h-2.5 w-2.5 rounded-[3px] bg-bad" /> Stop</button>
       </div>,
       document.body,
-    );
+    )}</>;
   }
 
   return (
     <RecordWindow icon="mic" title="Record" wide locked={phase === "recording" || phase === "review"} onClose={() => { if (rec.current?.state === "recording") rec.current.onstop = null; rec.current?.stop(); onCancel(); }}>
+      {floatingBar}
       <div className="min-h-0 overflow-y-auto">
         {/* The picture: what will be recorded, or the take. */}
         <div className="bg-ink">
@@ -656,4 +748,11 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
       </div>
     </RecordWindow>
   );
+}
+
+/** You, small and round, in the floating controls (as the camera sees you, mirrored like a mirror). */
+function FloatCam({ get }: { get: () => MediaStream | null }) {
+  const v = useRef<HTMLVideoElement>(null);
+  useEffect(() => { const stream = get(); if (v.current && stream && v.current.srcObject !== stream) { v.current.srcObject = stream; v.current.play().catch(() => {}); } });
+  return <video ref={v} muted playsInline autoPlay aria-hidden="true" className="h-14 w-14 flex-none -scale-x-100 rounded-full bg-ink object-cover" />;
 }

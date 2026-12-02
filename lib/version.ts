@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.24",
+    date: "2026-12-02",
+    changes: [
+      "Recording a tab or a window: small controls float over everything (Chrome and Edge), so when the browser takes you to what you're sharing, Record, the time and Stop come with you, and your camera shows in them. When the take is done, they say it's waiting in Questhand. Sharing the whole screen keeps the controls on the page (floating ones would be in the recording); in a browser without floating controls, you stay on the page with the Record button.",
+    ],
+  },
+  {
     version: "0.4.23",
     date: "2026-12-02",
     changes: [
