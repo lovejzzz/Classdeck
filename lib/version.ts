@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.41",
+    date: "2026-12-02",
+    changes: [
+      "In Students, a student's discussion card opens the whole thread (as on the card), with their post marked and scrolled to; you can reply to any post there. If they haven't posted yet, it says so.",
+    ],
+  },
+  {
     version: "0.4.40",
     date: "2026-12-02",
     changes: [

@@ -13,7 +13,7 @@ import { invokeTool, op } from "@/lib/client";
 import { asked, isOpen as openQ, unchecked, dueAt, fmtSec, isLate, wallProgress, gradedOf, isFree, isVote } from "@/lib/grading";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { visibleModules } from "@/lib/profile";
-import { awaitingFeedback, workState, isNote, faceMeta, isPoll, kindOf, reviewableCard, sharedDoc, openPage, waitsOn, writesOwn } from "@/lib/kinds";
+import { awaitingFeedback, workState, isNote, faceMeta, faceOf, isPoll, kindOf, reviewableCard, sharedDoc, openPage, waitsOn, writesOwn } from "@/lib/kinds";
 import { FeedThread, PageView } from "../student/PeerWork";
 import { docKey, givesFeedback, groupFor, groupingOf, roleOn, repliesNeeded, joined, version } from "@/lib/shared";
 import { SharedDoc } from "../SharedDoc";
@@ -35,6 +35,7 @@ import { WallBoard } from "../WallBoard";
 import { RichText } from "../RichText";
 import { Avatar, Icon, StatusIcon } from "../Icon";
 import { FormAnswers, FormFill, FormTable } from "./ActivityForm";
+import { DiscussionThread } from "./DiscussionThread";
 import { averaged, countedOf, groupScore, leavesOf, parentOf, treeView, triedGroup, triesFor, scored } from "@/lib/branching";
 
 /** The longest feedback note (the server keeps the same). */
@@ -374,7 +375,7 @@ export function Classroom({
             {selProgress?.ratings && Object.keys(selProgress.ratings).length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">{course.skills?.map((sk) => selProgress.ratings![sk.id] && <span key={sk.id} className="chip">{sk.name} · {selProgress.ratings![sk.id]}</span>)}</div>
             )}
-            {selProgress?.work?.length ? <div className="mt-3 space-y-4">{selProgress.work.map((a) => <div key={a.id}><div className="mb-1 text-[12px] text-ink-3">{a.name}</div><MarkedMedia a={a} /></div>)}</div> : null}
+            {faceOf(selModule) !== "discussion" && selProgress?.work?.length ? <div className="mt-3 space-y-4">{selProgress.work.map((a) => <div key={a.id}><div className="mb-1 text-[12px] text-ink-3">{a.name}</div><MarkedMedia a={a} /></div>)}</div> : null}
             {!readOnly && selProgress?.status !== "done" && <RemindButton courseId={courseId} ids={[selStudent.id]} names={selStudent.name} moduleId={selModule.id} text={`Reminder: “${selModule.title}”${selModule.due ? " is due soon" : ""}. Open it when you can.`} />}
             {selModule.due && (
               <p className={`mt-2 text-[12.5px] ${isLate(selModule, selProgress ?? undefined, now) ? "text-bad" : "text-ink-3"}`}>
@@ -415,7 +416,10 @@ export function Classroom({
                 </LiveCopy>
               ) : null;
             })()}
-            {selProgress?.output && (writesOwn(selModule) || sharedDoc(selModule)) ? (
+            {faceOf(selModule) === "discussion" ? (
+              // A discussion: the whole thread, as on the card, at this student's post.
+              <div className="mt-4"><DiscussionThread m={selModule} courseId={courseId} students={course.students} progress={progress} focus={sel.sid} readOnly={readOnly} onChanged={() => {}} /></div>
+            ) : selProgress?.output && (writesOwn(selModule) || sharedDoc(selModule)) ? (
               // Their own copy of a Text card: formatted, and open to comments on any passage.
               readOnly ? <div className="mt-3 rounded-lg bg-lane px-3.5 py-3"><RichText text={selProgress.output} className="text-[13.5px] leading-relaxed" /></div> : <DocReview doc={selProgress.output} notes={selProgress.notes ?? []} courseId={courseId} studentId={sel!.sid} moduleId={selModule.id} onChanged={() => {}} names={Object.fromEntries(course.students.map((x) => [x.id, x.name]))} />
             ) : selProgress?.output ? (
@@ -425,7 +429,7 @@ export function Classroom({
               !selModule.questions && kindOf(selModule) !== "content" && <p className="mt-3 text-[13px] text-ink-3">{sharedDoc(selModule) ? "Not handed in yet. Once it is, you can comment on any passage of the copy they hand in." : "Nothing written yet."}</p>
             )}
             {/* Classmates' feedback on this page, and the teacher's among it: any of it can be answered or deleted. */}
-            {selModule.peers === "comment" && selModule.writers !== "class" && (!!selProgress?.peerNotes?.length || handedIn(selModule, sel.sid)) && (
+            {faceOf(selModule) !== "discussion" && selModule.peers === "comment" && selModule.writers !== "class" && (!!selProgress?.peerNotes?.length || handedIn(selModule, sel.sid)) && (
               <FeedThread courseId={courseId} m={selModule} to={sel.sid} name={sharedGroup(selModule, sel.sid)?.name ?? selStudent.name} me="teacher" readOnly={readOnly} canStart={openPage(selModule)} onChanged={() => {}}
                 notes={(selProgress?.peerNotes ?? []).map((n) => ({ ...n, name: course.students.find((x) => x.id === n.by)?.name, stale: (selModule.writers !== "group" && !!n.on && n.on !== version(selProgress?.output ?? "")) || undefined }))} />
             )}
