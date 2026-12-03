@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.48",
+    date: "2026-12-02",
+    changes: [
+      "Aurora and Prism move as softly as Nebula now: Aurora's glows of green, violet and blue drift across one another and slowly change colour; Prism is a soft rainbow beam sweeping to and fro over a pearly sheen.",
+    ],
+  },
+  {
     version: "0.4.47",
     date: "2026-12-02",
     changes: [

@@ -469,11 +469,17 @@ button:disabled { cursor: not-allowed; }
 .holo::before, .holo::after { content: ""; position: absolute; pointer-events: none; z-index: -1; }
 .holo::after { inset: 0; background: radial-gradient(circle at var(--mx, 30%) var(--my, 25%), rgba(255, 255, 255, 0.75), transparent 45%); mix-blend-mode: soft-light; }
 .holo-aurora::before {
-  top: -80%; bottom: -80%; left: -60%; width: 440%; opacity: 0.62;
-  background: linear-gradient(90deg, #ff9ad5, #8fb3ff 20%, #7ef2d4 40%, #ffe27a 60%, #d59bff 80%, #ff9ad5) 0 0 / 25% 100% repeat-x;
-  transform-origin: 25% 50%; transform: rotate(24deg); animation: holo-flow 7s linear infinite;
+  /* Curtains of light: soft green, teal and violet glows drifting across one another, their colours slowly shifting. */
+  inset: -40%; opacity: 0.95; filter: blur(16px);
+  background:
+    radial-gradient(40% 60% at 25% 40%, #2fd3a6, transparent 70%),
+    radial-gradient(35% 55% at 70% 55%, #7b5cff, transparent 70%),
+    radial-gradient(45% 40% at 50% 80%, #3fa8ff, transparent 70%),
+    radial-gradient(30% 45% at 85% 20%, #ff7cc8, transparent 70%);
+  animation: holo-drift 9s ease-in-out infinite alternate, holo-tint 14s linear infinite;
 }
-@keyframes holo-flow { from { transform: rotate(24deg) translateX(0); } to { transform: rotate(24deg) translateX(-25%); } }
+@keyframes holo-drift { 0% { transform: translate(-6%, 4%) rotate(-6deg) scale(1); } 50% { transform: translate(5%, -5%) rotate(5deg) scale(1.08); } 100% { transform: translate(-3%, 6%) rotate(10deg) scale(0.96); } }
+@keyframes holo-tint { from { filter: blur(16px) hue-rotate(-25deg); } 50% { filter: blur(16px) hue-rotate(35deg); } to { filter: blur(16px) hue-rotate(-25deg); } }
 .holo-nebula::before {
   inset: -60%; opacity: 0.7; filter: blur(14px);
   background: conic-gradient(from 0deg, #b46bff, #ff7fb8, #6f9bff, #9d72ff, #ff8fb6, #7fd8ff, #b46bff);
@@ -481,18 +487,17 @@ button:disabled { cursor: not-allowed; }
 }
 @keyframes holo-swirl { from { transform: rotate(0deg); filter: blur(14px) hue-rotate(0deg); } to { transform: rotate(360deg); filter: blur(14px) hue-rotate(360deg); } }
 .holo-prism::before {
-  top: -40%; bottom: -40%; left: -100%; width: 400%; opacity: 0.55; mix-blend-mode: multiply;
-  background: repeating-linear-gradient(90deg, #5fd6ff 0, #9bf27a 6px, #ffd75a 12px, #ff8a8a 18px, #a98bff 24px, #5fd6ff 30px);
-  transform: skewX(-28deg); animation: holo-slide 4s linear infinite;
+  /* Light through a prism: a soft, blurred rainbow beam sweeps across a pearly sheen, and back. */
+  top: -60%; bottom: -60%; left: -120%; width: 340%; opacity: 0.8; filter: blur(10px) saturate(1.2);
+  background: linear-gradient(105deg, transparent 30%, #7fd8ff 40%, #a6f4b4 44%, #ffe58a 48%, #ffa8a8 52%, #c9a6ff 56%, transparent 66%);
+  animation: holo-beam 6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
 }
-@keyframes holo-slide { from { transform: skewX(-28deg) translateX(0); } to { transform: skewX(-28deg) translateX(-60px); } }
+@keyframes holo-beam { from { transform: translateX(-18%) rotate(-4deg); } to { transform: translateX(18%) rotate(4deg); } }
 .holo-prism::after {
   background:
-    radial-gradient(circle at var(--mx, 30%) var(--my, 25%), rgba(255, 255, 255, 0.8), transparent 42%),
-    radial-gradient(1.5px 1.5px at 18% 30%, #fff, transparent), radial-gradient(1.5px 1.5px at 72% 22%, #fff, transparent),
-    radial-gradient(2px 2px at 40% 70%, #fff, transparent), radial-gradient(1.5px 1.5px at 85% 64%, #fff, transparent),
-    radial-gradient(2px 2px at 58% 40%, #fff, transparent), radial-gradient(1.5px 1.5px at 10% 80%, #fff, transparent);
-  mix-blend-mode: normal; animation: holo-glitter 1.6s ease-in-out infinite alternate;
+    radial-gradient(circle at var(--mx, 30%) var(--my, 25%), rgba(255, 255, 255, 0.7), transparent 45%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.35), transparent 40%, rgba(255, 255, 255, 0.25) 70%, transparent);
+  mix-blend-mode: soft-light; animation: holo-pearl 7s ease-in-out infinite alternate;
 }
-@keyframes holo-glitter { from { opacity: 0.45; } to { opacity: 1; } }
+@keyframes holo-pearl { from { opacity: 0.6; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .holo::before, .holo::after { animation: none !important; } }
