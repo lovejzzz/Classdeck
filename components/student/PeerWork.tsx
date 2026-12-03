@@ -15,8 +15,10 @@ import { Composer, focusBox, Reply, type Draft, type ThreadCtx } from "../WallBo
  * The feedback on one page (a student's, or a group's), with the answers under each, and a box to add to it. The same
  * for a student and for the teacher, who may also delete any of it.
  */
-export function FeedThread({ courseId, m, to, name, notes, me, canStart, onChanged, readOnly }: {
+export function FeedThread({ courseId, m, to, name, notes, me, canStart, onChanged, readOnly, indent }: {
   courseId: string; m: Module;
+  /** In a discussion's thread: the replies sit indented under the post, with a line down their left. */
+  indent?: boolean;
   /** Whose page it is (any student who writes it), and what it's called. */
   to: string; name: string;
   notes: PeerNote[];
@@ -59,12 +61,12 @@ export function FeedThread({ courseId, m, to, name, notes, me, canStart, onChang
   };
   if (!top.length && (!canStart || readOnly)) return null;
   return (
-    <div className="mt-3 border-t border-line pt-3" role="group" aria-label={`Feedback on ${name}’s page`}>
+    <div className={indent ? (top.length ? "ml-[34px] mt-2 border-l-2 border-line pl-3" : "ml-[34px] mt-1.5") : "mt-3 border-t border-line pt-3"} role="group" aria-label={indent ? `Replies to ${name}` : `Feedback on ${name}’s page`}>
       {top.map((c) => <Reply key={c.id} c={c} all={comments} depth={0} ctx={ctx} />)}
       {canStart && !readOnly && (writing
         ? <div ref={focusBox}><Composer compact structured={!!m.peerPrompts && !teacher} placeholder={`Feedback for ${name}…`} autoFocusLabel={`Feedback for ${name}`} onCancel={() => setWriting(false)}
             onSend={async (text, work) => { const ok = await send(text, work); if (ok) setWriting(false); return ok; }} /></div>
-        : <button onClick={() => setWriting(true)} className="btn btn-ghost press h-8 px-3 text-[12.5px]"><Icon name="message" size={12} /> {teacher ? "Reply in the discussion" : "Give feedback"}</button>)}
+        : <button onClick={() => setWriting(true)} className="btn btn-ghost press h-8 px-3 text-[12.5px]"><Icon name="message" size={12} /> {indent ? "Reply" : teacher ? "Reply in the discussion" : "Give feedback"}</button>)}
     </div>
   );
 }
@@ -82,12 +84,14 @@ export function PageView({ output, work, rich, edited }: { output?: string; work
 }
 
 /** Classmates' pages on this card, each with the feedback on it and a way to add yours. */
-export function PeerWork({ courseId, studentId, m, peers, left, onChanged }: { courseId: string; studentId: string; m: Module; peers: PeerWorkT[]; left?: number; onChanged: () => void }) {
+export function PeerWork({ courseId, studentId, m, peers, left, onChanged, thread }: { courseId: string; studentId: string; m: Module; peers: PeerWorkT[]; left?: number; onChanged: () => void;
+  /** A discussion: the pages read as posts in a thread, replies indented under each. */
+  thread?: boolean }) {
   const comment = m.peers === "comment";
   return (
-    <section className="mt-7 border-t border-line pt-5" aria-label="Your classmates’ pages">
+    <section className="mt-7 border-t border-line pt-5" aria-label={thread ? "Posts" : "Your classmates’ pages"}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h3 className="text-[14px] font-medium">{m.writers === "group" ? "Other groups" : m.peersIn === "group" ? "Your group" : "Your classmates"}</h3>
+        <h3 className="text-[14px] font-medium">{thread ? <>Posts <span className="font-normal text-ink-3">· {peers.length}</span></> : m.writers === "group" ? "Other groups" : m.peersIn === "group" ? "Your group" : "Your classmates"}</h3>
         {comment && !!m.peerReplies && left !== undefined && (
           <span className={`text-[12.5px] ${left ? "text-[#a0561f]" : "text-ok"}`}>
             {left ? `Give feedback to ${left} more to finish this card` : <><Icon name="check" size={12} className="inline" /> You’ve given enough feedback</>}
@@ -95,15 +99,57 @@ export function PeerWork({ courseId, studentId, m, peers, left, onChanged }: { c
         )}
       </div>
       {!peers.length && <p className="mt-2 text-[13px] text-ink-3">{m.peersNow ? "No one else has posted yet. What they post shows here." : "No one else has handed in yet. Their work shows here when they do."}</p>}
-      <ul className="mt-3 space-y-3">
+      <ul className={thread ? "mt-1 divide-y divide-line" : "mt-3 space-y-3"}>
         {peers.map((w) => (
-          <li key={w.studentId} className="rounded-xl border border-line px-4 py-3">
+          <li key={w.studentId} className={thread ? "py-4" : "rounded-xl border border-line px-4 py-3"}>
             <div className="flex items-center gap-2"><Avatar name={w.name} size={24} /><span className="text-[13.5px] font-medium">{w.name}</span><Stamp at={w.at} /></div>
-            <PageView output={w.output} work={w.work} rich={w.rich} edited={w.edited} />
-            {comment && <FeedThread courseId={courseId} m={m} to={w.studentId} name={w.name} notes={w.notes} me={studentId} canStart onChanged={onChanged} />}
+            <div className={thread ? "pl-[34px]" : ""}><PageView output={w.output} work={w.work} rich={w.rich} edited={w.edited} /></div>
+            {comment && <FeedThread courseId={courseId} m={m} to={w.studentId} name={w.name} notes={w.notes} me={studentId} canStart onChanged={onChanged} indent={thread} />}
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** A discussion's opening: what the teacher wrote, pinned at the top of the thread. */
+export function OpeningPost({ text, big }: { text: string; big?: boolean }) {
+  return (
+    <section className="mt-6 rounded-xl bg-[#f4f2fb] px-4 py-3.5" aria-label="The question">
+      <div className="flex items-center gap-2">
+        <span className="grid h-6 w-6 flex-none place-items-center rounded-full bg-ink text-white"><Icon name="graduation" size={12} /></span>
+        <span className="text-[13.5px] font-medium">Your teacher</span>
+        <span className="chip h-5 bg-white text-[11px] text-[#4b56a8]">Pinned</span>
+      </div>
+      <RichText text={text} className={`mt-1.5 pl-[32px] leading-relaxed ${big ? "text-[16px]" : "text-[14px]"}`} />
+    </section>
+  );
+}
+
+/**
+ * A discussion where you post first: the others are there, but not shown (only how many, and who) until yours is in, so
+ * no one just follows the first answer.
+ */
+export function PostFirst({ waiting }: { waiting?: { n: number; names: string[] } }) {
+  const n = waiting?.n ?? 0;
+  return (
+    <section className="mt-7 border-t border-line pt-5" aria-label="Posts">
+      <h3 className="text-[14px] font-medium">Posts {n > 0 && <span className="font-normal text-ink-3">· {n}</span>}</h3>
+      <div className="relative mt-2 overflow-hidden rounded-xl">
+        <div aria-hidden="true" className="space-y-4 px-1 py-3 opacity-60 blur-[3px]">
+          {[78, 92, 64].map((w, i) => (
+            <div key={i} className="flex gap-2.5">
+              <span className="h-6 w-6 flex-none rounded-full bg-line-strong" />
+              <span className="flex-1 space-y-1.5 pt-1"><span className="block h-2.5 w-24 rounded bg-line-strong" /><span className="block h-2.5 rounded bg-line" style={{ width: `${w}%` }} /><span className="block h-2.5 w-1/2 rounded bg-line" /></span>
+            </div>
+          ))}
+        </div>
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-white/40 text-center">
+          {n > 0 && <span className="flex">{waiting!.names.map((x, i) => <span key={i} className={i ? "-ml-1.5 rounded-full ring-2 ring-white" : "rounded-full ring-2 ring-white"}><Avatar name={x} size={26} /></span>)}</span>}
+          <span className="text-[14px] font-medium">{n === 0 ? "No one has posted yet" : n === 1 ? "1 classmate has posted" : `${n} classmates have posted`}</span>
+          <span className="text-[12.5px] text-ink-3">{n === 0 ? "Post yours: you’ll see theirs as they come in." : "Post yours to see what they wrote."}</span>
+        </div>
+      </div>
     </section>
   );
 }

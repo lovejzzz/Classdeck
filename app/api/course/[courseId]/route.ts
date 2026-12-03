@@ -17,7 +17,7 @@ import { hasOpen, isCorrect, isFree, isOpen, asked, gradedOf, isVote, unchecked,
 import { lessonNumbers, marked, nextNumber, numberIn } from "@/lib/numbers";
 import { addDays, breaks, daysBetween, lessonDates, weekStarts } from "@/lib/dates";
 import { foldWeeks } from "@/lib/cardmodel";
-import { familyOf, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
+import { faceOf, familyOf, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
 import { quizWeeks, quizzesToGroups } from "@/lib/quizgroups";
 import { markFinished } from "@/lib/flow";
 import { leadsTo, keepBack, portsInto, unitsIn, canBranch, countedOf, averaged, cardsOf, cleanCourseWiring, deals, wiresOf, dealsByScore, groupScore, groupsAbove, leavesOf, orphansOf, parentOf, pathsFor, SCORE, scoreCount, scored, scoresIn, triedGroup, triesFor } from "@/lib/branching";
@@ -333,9 +333,18 @@ function view(request: Request, courseId: string): Response {
   }
   // Classmates' pages on cards that share them: right away, or once this student has handed in their own.
   let peerWork: CourseState["peerWork"];
+  let peersWaiting: CourseState["peersWaiting"];
   if (as) {
     for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) {
-      if (!givesFeedback(m, as) || !seesPages(m, all[as]?.[m.id]) || !onBoard(course, as, m.id)) continue;
+      if (!givesFeedback(m, as) || !onBoard(course, as, m.id)) continue;
+      // A discussion where you post first: only how many have posted (and who), not what, until yours is in.
+      if (!seesPages(m, all[as]?.[m.id])) {
+        if (m.peers === "comment" && faceOf(m) === "discussion") {
+          const them = othersPages(course, m, as);
+          (peersWaiting ??= {})[m.id] = { n: them.length, names: them.slice(0, 3).map((x) => course.students.find((st) => st.id === x.sid)?.name ?? "A classmate") };
+        }
+        continue;
+      }
       (peerWork ??= {})[m.id] = peerWorkFor(course, m, as);
     }
   }
@@ -366,6 +375,7 @@ function view(request: Request, courseId: string): Response {
     uptake: as ? { [as]: d.uptake[courseId]?.[as] ?? {} } : (d.uptake[courseId] ?? {}),
     nudges: (d.nudges[courseId] ?? []).filter((n) => !as || n.studentId === as),
     ...(peerWork ? { peerWork } : {}),
+    ...(peersWaiting ? { peersWaiting } : {}),
   };
   if (!as) {
     const owner = course.ownerId ? d.users[course.ownerId] : undefined;

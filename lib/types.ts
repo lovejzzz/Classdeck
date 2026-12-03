@@ -732,6 +732,8 @@ export interface CourseState {
   choices: Record<string, Record<string, string>>;
   /** For a student: classmates' handed-in work on cards that share it, by card (only once they've handed in their own). */
   peerWork?: Record<string, PeerWork[]>;
+  /** For a student, on a discussion where they post first: how many classmates have posted, and the first few names. */
+  peersWaiting?: Record<string, { n: number; names: string[] }>;
   /** Timestamped notes on recordings this viewer can see. */
   marks: Mark[];
   /** Feedback a student marked as tried: student → feedback key → when. */

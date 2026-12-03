@@ -11,7 +11,7 @@ import { useShortcuts } from "@/lib/shortcuts";
 import { asked, dueOf, isOpen, optionOrder, gradedOf, isFree, isVote, unchecked } from "@/lib/grading";
 import { toast } from "@/lib/toast";
 import { TYPE_META, suitOfCard } from "@/lib/ui";
-import { isNote, faceMeta, familyOf, isPoll, kindOf, openPage, sharedDoc, writesOwn } from "@/lib/kinds";
+import { isNote, faceMeta, faceOf, familyOf, isPoll, kindOf, openPage, sharedDoc, writesOwn } from "@/lib/kinds";
 import { docKey, groupingOf, roleOn } from "@/lib/shared";
 import { SharedDoc } from "../SharedDoc";
 import { RichBodyEditor } from "../teacher/RichBodyEditor";
@@ -32,7 +32,7 @@ import { Checklist, HighlightableText, Playlist, Prompts, promptsToText, ReviewN
 import { RichText } from "../RichText";
 import { isRich, plainText } from "@/lib/markdown";
 import { WorkComposer } from "./WorkComposer";
-import { FeedThread, PageView, PeerWork } from "./PeerWork";
+import { FeedThread, OpeningPost, PageView, PeerWork, PostFirst } from "./PeerWork";
 
 const WORK_TYPES = new Set(["explore", "practice", "submit", "reflect", "selfcheck"]);
 
@@ -44,6 +44,8 @@ export interface DetailProps {
   progress?: Progress;
   /** Classmates' handed-in work on this card (when the card shares it and this student has handed in). */
   peerWork?: PeerWorkT[];
+  /** A discussion where you post first: how many have posted, before yours is in. */
+  peersWaiting?: { n: number; names: string[] };
   posts: Post[];
   students: Student[];
   connectors: ConnectorInfo[];
@@ -71,12 +73,14 @@ const shown = (a: Attachment) => a.kind === "image" || a.kind === "video" || (a.
 export function CardDetail(p: DetailProps) {
   const { module: m } = p;
   const meta = TYPE_META[m.type];
+  // A discussion: a thread. What the teacher wrote is its opening post (not words on yours), each page is a post.
+  const discussion = faceOf(m) === "discussion";
   // A Page with words to start from: their own, written as formatted text.
-  const personal = writesOwn(m);
+  const personal = writesOwn(m) && !discussion;
   // A Page a group (or the class) writes together, live.
   const shared = sharedDoc(m);
-  // A discussion: classmates' pages show from the start, and yours is posted among them.
-  const open = openPage(m) && !shared;
+  // A discussion: yours is posted among the others (right away, or once you've posted if you post first).
+  const open = (openPage(m) || discussion) && !shared;
   const start = m.start ?? "";
   const sendNow = useRef<(() => Promise<unknown>) | null>(null);
   const [rewriting, setRewriting] = useState(false);
@@ -281,7 +285,7 @@ export function CardDetail(p: DetailProps) {
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.1em]" style={{ color: suitOfCard(m).tint }}>
-              <Icon name={faceMeta(m).icon} size={13} strokeWidth={2} /> {suitOfCard(m).name}<span className="font-normal normal-case tracking-normal text-ink-3">· {faceMeta(m).name}</span>
+              <Icon name={faceMeta(m).icon} size={13} strokeWidth={2} /> {discussion ? faceMeta(m).name : <>{suitOfCard(m).name}<span className="font-normal normal-case tracking-normal text-ink-3">· {faceMeta(m).name}</span></>}
               {m.personal && <span className="chip ml-1 h-5 normal-case tracking-normal">For you</span>}
             </div>
             <h2 className={`mt-2 font-semibold tracking-tight ${p.big ? "text-[28px]" : "text-[22px]"}`}>{m.title}</h2>
@@ -437,6 +441,8 @@ export function CardDetail(p: DetailProps) {
 
         {m.peersIn === "group" && !shared && !m.choice && <div className="mt-6 -mb-3"><GroupLine course={p.course} m={m} me={p.studentId} /></div>}
 
+        {discussion && start.trim() && <OpeningPost text={start} big={p.big} />}
+
         {/* In a discussion, what you posted reads like everyone else's, until you change it. */}
         {posted && (
           <section className="mt-7 rounded-xl border border-ink/25 px-4 py-3" aria-label="Your post">
@@ -463,7 +469,7 @@ export function CardDetail(p: DetailProps) {
                 onChange={(i, v) => setResponses((r) => { const n = [...r]; n[i] = v; return n; })} onBlur={() => save()} />
             ) : (
               <>
-                <label className="eyebrow mb-1.5 block" htmlFor="output">{open ? "Your page" : meta.outputLabel}</label>
+                <label className="eyebrow mb-1.5 block" htmlFor="output">{discussion ? "Your post" : open ? "Your page" : meta.outputLabel}</label>
                 <textarea
                   id="output"
                   autoFocus={rewriting}
@@ -479,7 +485,7 @@ export function CardDetail(p: DetailProps) {
                     requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = a + 4; });
                   }}
                   rows={p.big ? 4 : code ? 8 : open ? 3 : 5}
-                  placeholder="Write here. It saves as you go."
+                  placeholder={discussion ? "Write your post. It saves as you go." : "Write here. It saves as you go."}
                   spellCheck={!code}
                   className={`field resize-y leading-relaxed ${code ? "font-mono text-[13px]" : ""} ${nudge && !output.trim() ? "border-warn/60" : ""} ${p.big ? "text-[16px]" : ""}`}
                 />
@@ -508,7 +514,8 @@ export function CardDetail(p: DetailProps) {
             <FeedThread courseId={p.courseId} m={m} to={p.studentId} name="your" notes={p.progress.peerNotes} me={p.studentId} canStart={false} onChanged={p.onChanged} />
           </section>
         )}
-        {m.peers && p.peerWork && <PeerWork courseId={p.courseId} studentId={p.studentId} m={m} peers={p.peerWork} left={p.progress?.peerLeft} onChanged={p.onChanged} />}
+        {m.peers && p.peerWork && <PeerWork courseId={p.courseId} studentId={p.studentId} m={m} peers={p.peerWork} left={p.progress?.peerLeft} onChanged={p.onChanged} thread={discussion} />}
+        {discussion && !p.peerWork && !shared && <PostFirst waiting={p.peersWaiting} />}
 
         {(hasOutput || doneOnly || shared) && !m.choice && !(sharedKey?.includes(":g:solo-") && pollFor) && (
           // Stays in view at the bottom of the card while you scroll through long content.

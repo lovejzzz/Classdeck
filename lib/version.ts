@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.40",
+    date: "2026-12-02",
+    changes: [
+      "A discussion card is a thread now. What the teacher writes is the opening post, pinned at the top; each student writes their own post under it, and replies sit indented under each post.",
+      "When a discussion is set to show pages after students post (Access: “after they hand in”), the others' posts stay hidden until yours is in: you see how many have posted, and who, but not what.",
+      "For the teacher, a discussion's Answers tab is the thread: your opening post, then every post with its replies, where you can reply too.",
+      "A discussion card says just “Discussion” at its top, not “Question · Discussion”.",
+    ],
+  },
+  {
     version: "0.4.39",
     date: "2026-12-02",
     changes: [

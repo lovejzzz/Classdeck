@@ -21,7 +21,8 @@ import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
 import { RichText } from "@/components/RichText";
 import { asked, gradedOf, hasKey } from "@/lib/grading";
 import { WordMenu } from "./WordMenu";
-import { openAnswers } from "@/lib/kinds";
+import { faceOf, openAnswers } from "@/lib/kinds";
+import { DiscussionThread } from "./DiscussionThread";
 import { GroupingPicker, SignupGroups } from "./Groupings";
 import { bandLabel, bandsOf, canBranch, deals, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, flowsOf, unitsIn, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
@@ -651,7 +652,12 @@ export function CardEditor({
               ))}
             </div>
             <div className="mt-3 border-t border-line pt-3">
-              {page && (
+              {page && faceOf(m) === "discussion" && (
+                // A discussion: the thread itself, with the teacher's opening post at the top.
+                <DiscussionThread m={m} courseId={course?.id} students={students} progress={progress} onChanged={() => onCourseChanged?.()}
+                  onStart={(start) => set({ start: start.trim() || m.start !== undefined ? start : undefined })} />
+              )}
+              {page && faceOf(m) !== "discussion" && (
                 // What's already on the page when students open it. (Who writes it, and who gives feedback, is on Access.)
                 <div>
                   <p className="mb-1.5 text-[12.5px] font-medium text-ink-2">The page students start from</p>

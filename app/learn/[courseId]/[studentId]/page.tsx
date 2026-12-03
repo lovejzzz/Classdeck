@@ -945,6 +945,7 @@ export default function LearnPage() {
             module={openModule}
             progress={mine[openModule.id]}
             peerWork={state.peerWork?.[openModule.id]}
+            peersWaiting={state.peersWaiting?.[openModule.id]}
             posts={state.posts}
             students={course.students}
             connectors={connectors}
