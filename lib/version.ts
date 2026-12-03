@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.62",
+    date: "2026-12-03",
+    changes: [
+      "A new mark: the card the others fly out of is green and see-through like them, a hand of four colours (on the site, the tab icon, the phone icon and in emails).",
+    ],
+  },
+  {
     version: "0.4.61",
     date: "2026-12-03",
     changes: [

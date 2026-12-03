@@ -9,7 +9,7 @@ const CARDS = [
   { from: "#ffc07a", to: "#f0872e", trail: "M44 118L120 104 130 140 50 134Z", x: 126, y: 122, w: 40, r: 76 },
 ];
 
-/** Questhand's mark: one card, and three see-through cards flying out of it. size is its height in pixels. */
+/** Questhand's mark: a green card, and three see-through cards flying out of it (a hand of four colours). size is its height in pixels. */
 export function LogoMark({ size = 16, className = "" }: { size?: number; className?: string }) {
   const id = useId();
   return (
@@ -20,10 +20,12 @@ export function LogoMark({ size = 16, className = "" }: { size?: number; classNa
             <stop offset="0" stopColor={c.to} /><stop offset="1" stopColor={c.from} />
           </linearGradient>
         ))}
+        <linearGradient id={`${id}-g`} gradientUnits="userSpaceOnUse" x1="20" y1="150" x2="60" y2="90"><stop offset="0" stopColor="#2e9e6a" /><stop offset="1" stopColor="#7dd3a8" /></linearGradient>
       </defs>
       {CARDS.map((c, i) => <path key={i} d={c.trail} fill={`url(#${id}-${i})`} opacity={0.45} style={{ mixBlendMode: "multiply" }} />)}
       {CARDS.map((c, i) => <rect key={i} x={c.x - c.w / 2} y={c.y - c.w * 0.7} width={c.w} height={c.w * 1.4} rx={c.w * 0.17} transform={`rotate(${c.r} ${c.x} ${c.y})`} fill={`url(#${id}-${i})`} opacity={0.92} style={{ mixBlendMode: "multiply" }} />)}
-      <rect x={15} y={90.6} width={42} height={58.8} rx={7.1} fill="#1b1b1a" />
+      {/* The fourth card, the one they're dealt from: green, see-through like the others. */}
+      <rect x={15} y={90.6} width={42} height={58.8} rx={7.1} fill={`url(#${id}-g)`} opacity={0.92} style={{ mixBlendMode: "multiply" }} />
     </svg>
   );
 }
