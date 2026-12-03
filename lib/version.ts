@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.56",
+    date: "2026-12-03",
+    changes: [
+      "On the Map, lines are drawn over cards, so a line is never hidden behind a card it passes.",
+      "A follow-up still called by the answer that first dealt it (If “Yes”) takes the new answer's words when you connect it to another answer instead (If “No”). A title you wrote yourself stays.",
+      "The Map's zoom bar sits at the bottom right.",
+    ],
+  },
+  {
     version: "0.4.55",
     date: "2026-12-03",
     changes: [

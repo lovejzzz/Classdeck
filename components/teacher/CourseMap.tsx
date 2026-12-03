@@ -980,8 +980,29 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     }
     // The card it now deals shows (a folded card would hide it).
     fold(nodeOf(port.from), false);
-    onChangeCard(withWire(lessonWith(port.from), port, to), port.from, to && units.has(to) ? null : to);
+    onChangeCard(retitled(withWire(lessonWith(port.from), port, to), port, to), port.from, to && units.has(to) ? null : to);
   };
+  /**
+   * A follow-up still called by the answer that first dealt it ("If “Yes”"), now dealt by another answer and no longer by
+   * that one, takes the new answer's words. A title the teacher wrote themselves is theirs, and stays.
+   */
+  function retitled(l: Lesson, port: Port, to: string | null): Lesson {
+    const src = l.modules.find((m) => m.id === port.from);
+    const card = to ? l.modules.find((m) => m.id === to) : undefined;
+    if (!src || !card || port.q === DONE) return l;
+    const now = portWords(src, port.q, port.option);
+    if (!now || card.title === autoTitle(now)) return l;
+    // Which of the card's answers (and score ranges) its title quotes, and whether that one still deals it.
+    const ports: { q: string; option: number }[] = [
+      ...(src.questions ?? []).flatMap((q) => q.options.map((_, option) => ({ q: q.id, option }))),
+      ...bandsOf(src).map((_, option) => ({ q: SCORE, option })),
+    ];
+    const was = ports.find((x) => autoTitle(portWords(src, x.q, x.option)) === card.title);
+    if (!was) return l;
+    const stillDeals = was.q === SCORE ? bandsOf(src)[was.option]?.next === to : targetsOf(src.questions!.find((q) => q.id === was.q)!, was.option).includes(to!);
+    if (stillDeals) return l;
+    return { ...l, modules: l.modules.map((m) => (m.id === to ? { ...m, title: autoTitle(now) } : m)) };
+  }
   /** Take one card (null: every card) off what a port deals; it goes back to everyone unless another answer deals it. */
   const unwire = (port: Port, to: string | null) => onChangeCard(withWire(lessonWith(port.from), port, to, true), port.from, null);
   /** Finishing one lesson (or week) opens another. Anyone who gets it now and hasn't finished that one loses it, so say so first. */
@@ -1052,11 +1073,15 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     }) as Module);
   };
 
+  /** What an answer (or a score range) says, as a follow-up's first title quotes it. */
+  const portWords = (src: Module, q: string, option: number) => (q === SCORE ? `Score ${bandLabel(bandsOf(src)[option])}` : plainMath(src.questions?.find((x) => x.id === q)?.options[option]?.trim() ?? ""));
+  const autoTitle = (what: string) => `If “${what.slice(0, 40)}”`;
+
   async function newCard(port: Port, type: CardKind, into: string, from?: SavedCard) {
     const lesson = lessonWith(port.from);
     const src = lesson.modules.find((m) => m.id === port.from)!;
-    const what = port.q === SCORE ? `Score ${bandLabel(bandsOf(src)[port.option])}` : plainMath(src.questions?.find((x) => x.id === port.q)?.options[port.option]?.trim() ?? "");
-    const card = from ? copyOf(from) : blank(type, what ? `If “${what.slice(0, 40)}”` : `New ${familyName(type)} card`);
+    const what = portWords(src, port.q, port.option);
+    const card = from ? copyOf(from) : blank(type, what ? autoTitle(what) : `New ${familyName(type)} card`);
     setMenu(null);
     onAdding?.();
     fold(nodeOf(port.from), false);
@@ -1868,7 +1893,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       )}
       {/* The map's tools, as one small bar of icons (each says its name on hover). Grouping is done by dragging a box
           around cards, or by holding a card; students' paths is the course's setting. */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-20">
+      <div className="pointer-events-none absolute bottom-3 right-3 z-20">
         <div className="pointer-events-auto flex items-center gap-0.5 rounded-xl border border-line bg-white/95 p-0.5 shadow-[0_1px_2px_rgba(20,20,18,0.05),0_8px_20px_-12px_rgba(20,20,18,0.3)] backdrop-blur">
           <button onClick={() => zoomTo(zoom - 0.15)} className="btn btn-quiet press h-7 w-7 justify-center px-0" aria-label="Zoom out" data-tip="Zoom out">−</button>
           <button onClick={fitAll} className="mono h-7 w-11 rounded-lg text-center text-[12px] text-ink-2 hover:bg-lane" aria-label="Fit the map" data-tip="Fit the map">{Math.round(zoom * 100)}%</button>
@@ -2022,7 +2047,15 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               return <AddSign key={f.id} id={f.id} x={f.x + SIGN_X} y={f.y} far={level === "far"} lesson={`Add a lesson to ${u}`} week={`Add a week after ${u}`} onLesson={() => onAddLesson(f.id)} onWeek={f === foots[foots.length - 1] ? () => onAddWeek(f.id) : undefined} />;
             })}
 
-            <svg width={canvasW} height={height} className="pointer-events-none absolute inset-0 overflow-visible" aria-hidden="true">
+            {/* Where a line is pressed (double-click deletes it): under the cards, so their clicks and ports win. */}
+            {!readOnly && (
+              <svg width={canvasW} height={height} className="pointer-events-none absolute inset-0 overflow-visible" aria-hidden="true">
+                {drawn.map((w) => <g key={`hit-${w.from}-${w.q}-${w.option}-${w.to}`}>{hit(w, route(w).d, level === "far" ? 2 : 1)}</g>)}
+                {flows.map((w, k) => { const d = flowPath(w, k); return d ? <g key={`hitf-${w.from}-${w.to}`}>{hit(w, d, level === "far" ? 2 : 1)}</g> : null; })}
+              </svg>
+            )}
+            {/* The lines themselves, drawn over the cards (a line is never hidden behind a card it passes). */}
+            <svg width={canvasW} height={height} className="pointer-events-none absolute inset-0 z-[3] overflow-visible" aria-hidden="true">
               <defs>
                 <marker id="map-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill={INK} /></marker>
               </defs>
@@ -2040,7 +2073,6 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     <path d={d} fill="none" stroke={c} strokeOpacity={on ? 0.2 : 0.09} strokeWidth={(on ? 11 : 8) * k} strokeLinecap="round" style={{ transition: "stroke-opacity 0.25s, stroke-width 0.25s" }} />
                     <path d={d} fill="none" stroke={c} strokeWidth={(on ? 2.6 : 1.9) * k} strokeLinecap="round" strokeDasharray={cross ? "7 6" : undefined} pathLength={cross ? undefined : 1} className={cross ? "" : "tree-wire"} />
                     {n > 0 && live && <path d={d} fill="none" stroke={c} strokeWidth={2.6 * k} strokeLinecap="round" className="tree-flow" />}
-                    {!readOnly && hit(w, d, k)}
                   </g>
                 );
               })}
@@ -2052,7 +2084,6 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   <g key={`flow-${w.from}-${w.to}`} data-flow={`${w.from}>${w.to}`} style={{ opacity: dim ? 0.3 : 1, transition: "opacity 0.25s" }}>
                     <path d={d} fill="none" stroke={FLOW} strokeOpacity={on ? 0.2 : 0.08} strokeWidth={(on ? 11 : 8) * m} strokeLinecap="round" />
                     <path d={d} fill="none" stroke={FLOW} strokeWidth={(on ? 2.6 : 1.9) * m} strokeLinecap="round" />
-                    {!readOnly && hit(w, d, m)}
                   </g>
                 );
               })}
