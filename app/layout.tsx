@@ -5,6 +5,7 @@ import { Toaster } from "@/components/Toaster";
 import { ConfirmHost } from "@/components/Confirm";
 import { NameGate } from "@/components/NameGate";
 import { VerifyGate } from "@/components/VerifyGate";
+import { AssistantShowLayer } from "@/components/teacher/AssistantShow";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <NameGate />
         <VerifyGate />
         <ConfirmHost />
+        <AssistantShowLayer />
       </body>
     </html>
   );

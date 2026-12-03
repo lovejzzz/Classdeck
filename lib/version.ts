@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.64",
+    date: "2026-12-03",
+    changes: [
+      "AI feedback looks at what students hand in, not only what they write: photos of their work, drawings and PDFs.",
+      "Your assistant reads the pictures and scans you give her (a photographed rubric, a scanned worksheet), word for word.",
+      "Files she makes download as Word, print or save as PDF, or play as slides: Present shows one slide at a time.",
+      "She knows the newest parts of Questhand, points to more places (the answer dot, a card's weight, Export, AI Thinking…), and can take you to the right page or card first, then show you the spot.",
+    ],
+  },
+  {
     version: "0.4.63",
     date: "2026-12-03",
     changes: [

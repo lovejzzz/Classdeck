@@ -2,7 +2,7 @@
 // is, which page it's on, and how the page finds it (by its role and accessible name, the way a person reads it).
 // Shared by the server (told to the AI) and the page (the spotlight finds it).
 
-export type Spot = { id: string; what: string; page: "home" | "course" | "editor" | "any"; role?: string; name: RegExp };
+export type Spot = { id: string; what: string; page: "home" | "course" | "editor" | "settings" | "inbox" | "any"; role?: string; name: RegExp };
 
 export const SPOTS: Spot[] = [
   { id: "inbox", what: "the Inbox: messages, notifications and your teaching assistants", page: "any", role: "button", name: /^Inbox/ },
@@ -32,6 +32,16 @@ export const SPOTS: Spot[] = [
   { id: "who-gives-feedback", what: "on Access: teachers, classmates and AI giving feedback on the card", page: "editor", role: "group", name: /^Who gives feedback$/ },
   { id: "deal", what: "Deal: give the card to students", page: "editor", role: "button", name: /^Deal$/ },
   { id: "hold", what: "Hold: keep the card back from students for now", page: "editor", role: "button", name: /^(Hold|Holding)$/ },
+  { id: "answer-dot", what: "an answer's dot on a question card: press it to deal a new card, or one already made, to students who pick that answer", page: "course", role: "button", name: /^(Deal a card for answer A|Answer A deals)/ },
+  { id: "grade-weight", what: "on a card's Grade tab: how much of the course grade the card counts for", page: "editor", role: "field", name: /^Percent of the course grade/ },
+  { id: "export", what: "Export the grades (a spreadsheet) on the Students tab", page: "course", role: "button", name: /^Export$/ },
+  { id: "inbox-talk", what: "in the Inbox, with your assistant: the conversation", page: "inbox", role: "tab", name: /^Talk$/ },
+  { id: "inbox-keeps", what: "in the Inbox, with your assistant: what they keep (what they know about you, know-how, schedule, what they may do, files)", page: "inbox", role: "tab", name: /^What they keep$/ },
+  { id: "new-assistant", what: "make another teaching assistant (in the Inbox)", page: "inbox", role: "button", name: /^New assistant$/ },
+  { id: "ai-service", what: "Settings → AI: which AI service you use (your own key)", page: "settings", role: "group", name: /^AI service$/ },
+  { id: "ai-thinking", what: "Settings → AI: how hard the AI thinks (Gemini)", page: "settings", role: "field", name: /^How hard the AI thinks$/ },
+  { id: "new-message", what: "write a new message to a student or a teacher (in the Inbox)", page: "inbox", role: "button", name: /^New message$/ },
+  { id: "schedule-dates", what: "set the dates for a week (on the map, next to the week's name)", page: "course", role: "button", name: /^(Set dates|Open the Schedule)/ },
 ];
 
 /** A card on the map, by its title: "card:Quick check 1". */
@@ -39,4 +49,19 @@ export const cardSpot = (title: string): Spot => ({ id: `card:${title}`, what: `
 export const spotOf = (id: string): Spot | undefined => (id.startsWith("card:") ? cardSpot(id.slice(5)) : SPOTS.find((s) => s.id === id));
 
 /** The spots, as the AI is told about them. */
-export const SPOTS_PROMPT = SPOTS.map((s) => `- ${s.id} (${s.page === "any" ? "every page" : s.page === "editor" ? "in an open card" : `on the ${s.page} page`}): ${s.what}`).join("\n") + "\n- card:<exact card title> (on the course page): a card on the map";
+export const SPOTS_PROMPT = SPOTS.map((s) => `- ${s.id} (${s.page === "any" ? "every page" : s.page === "editor" ? "in an open card" : s.page === "inbox" ? "in the Inbox, once it's open" : `on the ${s.page} page`}): ${s.what}`).join("\n") + "\n- card:<exact card title> (on the course page): a card on the map";
+
+/** Where an assistant can take its teacher first (then show a spot there). */
+export type Go = { page: "home" } | { page: "settings"; section?: "ai" } | { page: "course"; course: string; tab?: "map" | "students" | "schedule" | "settings" } | { page: "card"; course: string; card: string };
+export function cleanGo(v: unknown): Go | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const g = v as Record<string, unknown>;
+  const id = (x: unknown) => (typeof x === "string" && /^[\w-]{1,80}$/.test(x) ? x : undefined);
+  if (g.page === "home") return { page: "home" };
+  if (g.page === "settings") return { page: "settings", ...(g.section === "ai" ? { section: "ai" as const } : {}) };
+  if (g.page === "course" && id(g.course)) return { page: "course", course: id(g.course)!, ...(["map", "students", "schedule", "settings"].includes(String(g.tab)) ? { tab: g.tab as "map" } : {}) };
+  if (g.page === "card" && id(g.course) && id(g.card)) return { page: "card", course: id(g.course)!, card: id(g.card)! };
+  return undefined;
+}
+/** Its address on the site. */
+export const goUrl = (g: Go) => g.page === "home" ? "/" : g.page === "settings" ? `/settings${g.section ? `#${g.section}` : ""}` : g.page === "course" ? `/teach/${g.course}${g.tab && g.tab !== "map" ? `?tab=${g.tab}` : ""}` : `/teach/${g.course}?card=${g.card}`;

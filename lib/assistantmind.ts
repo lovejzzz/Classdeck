@@ -113,13 +113,16 @@ async function guide(question: string): Promise<string> {
     const g = (await import("./questhand101.json")).default as { weeks: { title: string; lessons: { title: string; modules: { title: string; body?: string }[] }[] }[] };
     const plain = (s: string) => s.replace(/\{[^}]*\}/g, " ").replace(/<[^>]+>/g, " ").replace(/[#*_>|]+/g, " ").replace(/\s+/g, " ").trim();
     guideCards = g.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.filter((m) => m.body).map((m) => ({ title: m.title, where: `${w.title} › ${l.title}`, text: plain(m.body ?? "") }))));
+    // And what's newer than the course (lib/guidenew), first: where the two differ, it's the newer that's right.
+    const { GUIDE_NEW } = await import("./guidenew");
+    guideCards = [...GUIDE_NEW, ...guideCards];
   }
   const words = question.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w));
   if (!words.length) return "Ask a question.";
   const best = guideCards.map((c) => {
     const title = c.title.toLowerCase(), text = c.text.toLowerCase();
     return { c, n: words.reduce((s, w) => s + (title.includes(w) ? 3 : 0) + Math.min(3, text.split(w).length - 1), 0) };
-  }).filter((x) => x.n > 0).sort((x, y) => y.n - x.n).slice(0, 4);
+  }).filter((x) => x.n > 0).sort((x, y) => y.n - x.n || 0).slice(0, 4);
   return best.length ? best.map(({ c }) => `## ${c.title} (${c.where})\n${c.text.slice(0, 2500)}`).join("\n\n") : "Nothing in the guide about that.";
 }
 const STOP = new Set(["the", "and", "how", "what", "where", "can", "does", "for", "with", "this", "that", "you", "your", "are", "about", "into", "from", "when", "why", "who", "which", "make", "use"]);

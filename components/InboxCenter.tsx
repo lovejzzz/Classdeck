@@ -7,7 +7,6 @@ import { Avatar, Icon } from "./Icon";
 import { ConversationBody, PeoplePicker, emptyTrash, refOf, type ConversationRef, type InboxData, type Thread } from "./MessageThread";
 import { AllDone, Empty } from "./EmptyDone";
 import { AssistantRail, AssistantRoom, refreshAssistants, useAssistants } from "./teacher/AiAssistant";
-import { AssistantShowLayer } from "./teacher/AssistantShow";
 import type { Note, Section } from "./NotificationCenter";
 
 /** The sections someone chose not to be told about, kept in this browser. */
@@ -152,7 +151,6 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
         <span className="max-sm:hidden">Inbox</span>
         {count > 0 && <span key={count} className="pop mono flex h-4 min-w-4 items-center justify-center rounded-full bg-[#4f7cf2] px-1 text-[10px] font-medium text-white">{count > 99 ? "99" : count}</span>}
       </button>
-      {assistants && <AssistantShowLayer />}
       {open && createPortal(
         <div className="fixed inset-0 z-[70] flex justify-end bg-black/20" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
           <section role="dialog" aria-label="Inbox" className="flex h-full w-full max-w-[44rem] bg-white shadow-[-20px_0_60px_-30px_rgba(20,20,18,0.5)] max-sm:flex-col" style={{ animation: "panel-in 0.3s var(--ease-out) both" }}>

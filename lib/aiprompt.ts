@@ -29,6 +29,8 @@ export type FeedbackPrompt = {
   text: string;
   /** The video to send along (the last one uploaded), when the service watches video. */
   film?: Attachment;
+  /** Pictures and PDFs to send along (any service looks at them). */
+  looked: Attachment[];
   /** Nothing to give feedback on (no words, no recording). */
   empty: boolean;
   /** What should change the answer: the same fingerprint means the same work, so the feedback it has stands. */
@@ -100,7 +102,9 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
   const said = work.filter((w) => w.transcript).map((w) => `${w.name ?? "Recording"}${w.duration ? ` (${w.duration}s)` : ""}: ${w.transcript}`);
   const film = x.watchesVideo ? work.filter((w) => w.kind === "video" && /^\/api\/upload\//.test(w.url)).pop() : undefined;
   // What's attached that the AI can't open (a file, a picture, a link, a video it can't watch): it shouldn't pretend.
-  const unseen = work.filter((w) => w !== film && !w.transcript);
+  // Pictures (a drawing, a photo) and PDFs go along for any AI to look at; what's left it can't open.
+  const looked = work.filter((w) => /^\/api\/upload\//.test(w.url) && (w.kind === "image" || /\.pdf$/i.test(w.url))).slice(0, 5);
+  const unseen = work.filter((w) => w !== film && !w.transcript && !looked.includes(w));
   const heardOnly = !film && work.some((w) => w.kind === "video" && w.transcript);
   const kind = cardKind(m);
   // Python in the answer, and (when it's of this very code) what it did when the student ran it in the browser.
@@ -129,6 +133,7 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
     said.length ? `What they said in their recordings (a browser transcript, may have small errors):\n${said.join("\n").slice(0, 12000)}` : "",
     ran ? `When they ran their code in the browser, ${ran.error ? `it stopped with an error:\n${ran.error.slice(0, 1500)}${ran.output ? `\nafter printing:\n${ran.output.slice(0, 1500)}` : ""}` : ran.output.trim() ? `it printed:\n${ran.output.slice(0, 2500)}` : "it ran and printed nothing."}` : code ? "They haven't run this code (or changed it since): judge it by reading." : "",
     film ? "Their video is attached." : "",
+    looked.length ? `Attached for you to look at: ${looked.map(label).join(", ")}. Look closely and say what you actually see in ${looked.length > 1 ? "them" : "it"} (a drawing, a photo, a page).` : "",
     heardOnly ? "You can read what they said in their video but can't watch it: don't comment on how they look, move, or where they look." : "",
     unseen.length ? `Also attached, which you can't open: ${unseen.map(label).join(", ")}. Don't pretend you've seen ${unseen.length > 1 ? "them" : "it"}; if it matters for the card, say you couldn't look at it.` : "",
     "</student_work>",
@@ -142,8 +147,8 @@ ${g.map((x) => `${x.label}: ${x.hint?.trim() || "as its name says"}.`).join("\n"
 Never invent a problem to fill a part.` : BASE;
   const video = g ? VIDEO.replace('Add a part before "Your next step":', "Add a part at the end:").replace("make it one of the changes in Try next", "make it the first change you suggest") : VIDEO;
   const system = [base, KINDS[kind], code ? CODE : "", film ? video : "", `Length: under ${film ? 260 : 170} words. If there's no real work (empty, a word or two, or off-topic), say so kindly and what the card asks for${g ? "" : ", in Works well and Try next"}.`].filter(Boolean).join("\n\n");
-  const fingerprint = JSON.stringify([words, said, film?.url ?? "", film?.fps ?? 1, unseen.map((w) => w.url), revision?.text ?? "", ran ? [ran.output, ran.error ?? ""] : ""]);
-  return { system, text: parts.join("\n\n"), film, empty: !words && !said.length && !film && !unseen.length, fingerprint };
+  const fingerprint = JSON.stringify([words, said, film?.url ?? "", film?.fps ?? 1, unseen.map((w) => w.url), looked.map((w) => w.url), revision?.text ?? "", ran ? [ran.output, ran.error ?? ""] : ""]);
+  return { system, text: parts.join("\n\n"), film, looked, empty: !words && !said.length && !film && !unseen.length && !looked.length, fingerprint };
 }
 
 /** Feedback as the AI wrote it, with each part's label in one form (models write "**Works well**", "## Works well:" …). */

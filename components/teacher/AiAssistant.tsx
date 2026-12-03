@@ -281,7 +281,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
       </div>
       {/* One quiet box at the bottom: + gives it a file to read; Enter sends (Shift+Enter, a new line). */}
       <form className="mt-3 flex flex-none items-end gap-1 rounded-[18px] border border-line bg-white p-1.5 shadow-[0_4px_14px_-10px_rgba(20,20,18,0.35)] transition-colors focus-within:border-line-strong" onSubmit={(e) => { e.preventDefault(); void say(text); }}>
-        <input ref={pickFile} type="file" accept=".pdf,.docx,.md,.markdown,.txt,.csv" className="hidden" aria-label="A file to read" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void read(f); }} />
+        <input ref={pickFile} type="file" accept=".pdf,.docx,.md,.markdown,.txt,.csv,.png,.jpg,.jpeg,.webp,.gif" className="hidden" aria-label="A file to read" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void read(f); }} />
         <button type="button" onClick={() => pickFile.current?.click()} disabled={reading || !connected} aria-label={`Give ${a.name} a file to read`} title={reading ? "Reading…" : "Give a file to read"}
           className="press grid h-8 w-8 flex-none place-items-center rounded-full text-ink-3 hover:bg-lane hover:text-ink disabled:opacity-50">{reading ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-line-strong border-t-ink" /> : <Icon name="plus" size={16} />}</button>
         <textarea ref={box} rows={1} value={text} onChange={(e) => { setText(e.target.value); setListening(a.id, !!e.target.value.trim()); }} onBlur={() => setListening(a.id, false)} disabled={!connected}
@@ -412,7 +412,7 @@ export function AssistantKnows({ a, onFile }: { a: Assistant; onFile: (f: Assist
             ))}
           </ul>
         )}
-        <input ref={pickFile} type="file" accept=".pdf,.docx,.md,.markdown,.txt,.csv" className="hidden" aria-label="A file to read" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addFile(f); }} />
+        <input ref={pickFile} type="file" accept=".pdf,.docx,.md,.markdown,.txt,.csv,.png,.jpg,.jpeg,.webp,.gif" className="hidden" aria-label="A file to read" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addFile(f); }} />
         <button type="button" disabled={adding} onClick={() => pickFile.current?.click()} className="press flex h-9 items-center gap-1.5 rounded-lg border-[1.5px] border-dashed border-line-strong bg-white/60 px-3 text-[12.5px] text-ink-2 hover:border-ink-3 hover:text-ink disabled:opacity-60">
           <Icon name="upload" size={13} /> {adding ? `${a.name} is reading it…` : "Give a file to read (a rubric, a model answer, notes)"}
         </button>
@@ -422,18 +422,91 @@ export function AssistantKnows({ a, onFile }: { a: Assistant; onFile: (f: Assist
 }
 
 /** A file, to read and save: what it says, as the assistant reads it. */
+/** Its slides: the text between lines of just "---". */
+const slidesOf = (text: string) => text.split(/\n\s*---\s*\n/).map((x) => x.trim()).filter(Boolean);
+const baseName = (f: AssistantFile) => f.name.replace(/\.(md|markdown|txt|csv|pdf|docx)$/i, "");
+
+/** Save a file to the teacher's computer. */
+function saveAs(data: BlobPart, type: string, name: string) {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const l = document.createElement("a"); l.href = url; l.download = name; l.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * A file an assistant has: to read, download as a Word document (or the Markdown it is), print or save as a PDF, and,
+ * when it's slides, present full screen.
+ */
 export function FileView({ f, by, onClose }: { f: AssistantFile; by?: string; onClose: () => void }) {
+  const printable = useRef<HTMLDivElement>(null);
+  const [presenting, setPresenting] = useState(false);
+  const slides = f.slides ? slidesOf(f.text) : null;
+  async function word() {
+    const { markdownToDocx } = await import("@/lib/docx");
+    saveAs(markdownToDocx(f.text, !!slides) as BlobPart, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", `${baseName(f)}.docx`);
+  }
+  // Print (or save as PDF): the file as it shows here, in a page of its own; slides one to a landscape page.
+  function print() {
+    const w = window.open("", "_blank");
+    if (!w || !printable.current) return;
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${baseName(f).replace(/</g, "&lt;")}</title><style>
+      body{font:15px/1.6 -apple-system,"Segoe UI",sans-serif;color:#1b1b1a;margin:40px auto;max-width:720px;padding:0 24px}
+      h1{font-size:26px;margin:0 0 12px}h2{font-size:20px;margin:22px 0 8px}h3{font-size:16px}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f4f4f1}
+      .slide{min-height:80vh;display:flex;flex-direction:column;justify-content:center;page-break-after:always;font-size:22px}.slide h1{font-size:40px}
+      @page{margin:18mm}${slides ? "@page{size:A4 landscape}body{max-width:none}" : ""}
+    </style></head><body>${printable.current.innerHTML}</body></html>`);
+    w.document.close();
+    setTimeout(() => { w.focus(); w.print(); }, 300);
+  }
   return (
     <div className="fixed inset-0 z-[90] grid place-items-center bg-ink/30 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} role="dialog" aria-label={f.name}>
-      <div className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-2xl bg-white shadow-2xl">
-        <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-          <Icon name={f.kind === "made" ? "sparkles" : "file"} size={14} />
+      <div className="flex max-h-[84vh] w-full max-w-2xl flex-col rounded-2xl bg-white shadow-2xl">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-4 py-3">
+          <Icon name={f.kind === "made" ? "sparkles" : f.looked ? "image" : "file"} size={14} />
           <span className="min-w-0 flex-1 truncate font-medium">{f.name}</span>
-          {f.kind === "made" && by && <span className="text-[11.5px] text-ink-3">written by {by}</span>}
-          <button type="button" onClick={() => { const url = URL.createObjectURL(new Blob([f.text], { type: "text/markdown" })); const l = document.createElement("a"); l.href = url; l.download = /\.(md|txt|csv)$/i.test(f.name) ? f.name : `${f.name.replace(/\.(pdf|docx)$/i, "")}.md`; l.click(); URL.revokeObjectURL(url); }} className="btn btn-ghost press h-8 px-3 text-[12.5px]"><Icon name="download" size={12} /> Download</button>
+          {f.kind === "made" && by && <span className="mr-1 text-[11.5px] text-ink-3">written by {by}</span>}
+          {f.looked && <span className="mr-1 text-[11.5px] text-ink-3">what’s in it, as the AI read it</span>}
+          {slides && <button type="button" onClick={() => setPresenting(true)} className="btn btn-dark press h-8 px-3 text-[12.5px]"><Icon name="play" size={11} /> Present</button>}
+          <button type="button" onClick={() => void word()} className="btn btn-ghost press h-8 px-3 text-[12.5px]" title="Download as a Word document"><Icon name="download" size={12} /> Word</button>
+          <button type="button" onClick={print} className="btn btn-ghost press h-8 px-3 text-[12.5px]" title="Print, or save as a PDF">PDF</button>
+          <button type="button" onClick={() => saveAs(f.text, "text/markdown", `${baseName(f)}.md`)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]" title="Download the Markdown">.md</button>
           <button type="button" onClick={onClose} aria-label="Close" className="press grid h-8 w-8 place-items-center rounded-lg text-ink-3 hover:bg-lane"><Icon name="x" size={14} /></button>
         </div>
-        <div className="overflow-y-auto px-5 py-4"><RichText text={f.text} className="text-[13.5px] leading-relaxed" /></div>
+        <div ref={printable} className="overflow-y-auto px-5 py-4">
+          {slides
+            ? slides.map((x, i) => <section key={i} className="slide mb-3 rounded-xl border border-line p-4"><RichText text={x} className="text-[13.5px] leading-relaxed" /></section>)
+            : <RichText text={f.text} className="text-[13.5px] leading-relaxed" />}
+        </div>
+      </div>
+      {presenting && slides && <Present slides={slides} onClose={() => setPresenting(false)} />}
+    </div>
+  );
+}
+
+/** Slides, full screen: arrows (or a click) for the next, Esc to stop. */
+function Present({ slides, onClose }: { slides: string[]; onClose: () => void }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.stopPropagation(); onClose(); }
+      else if (["ArrowRight", "ArrowDown", " ", "PageDown"].includes(e.key)) setI((x) => Math.min(slides.length - 1, x + 1));
+      else if (["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key)) setI((x) => Math.max(0, x - 1));
+    };
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  }, [slides.length, onClose]);
+  return (
+    <div className="fixed inset-0 z-[100] flex flex-col bg-white" role="dialog" aria-label="Slides" onClick={() => setI((x) => Math.min(slides.length - 1, x + 1))}>
+      <div className="flex flex-1 items-center justify-center overflow-hidden p-[6vw]">
+        <div className="w-full max-w-5xl text-[clamp(18px,2.4vw,30px)] leading-snug [&_h1]:mb-[0.6em] [&_h1]:text-[clamp(30px,4.4vw,58px)] [&_h1]:leading-tight"><RichText text={slides[i]} /></div>
+      </div>
+      <div className="flex items-center justify-between px-6 pb-4 text-[13px] text-ink-3" onClick={(e) => e.stopPropagation()}>
+        <button type="button" onClick={onClose} className="press rounded-md px-2 py-1 hover:bg-lane">Esc to stop</button>
+        <span className="flex items-center gap-2">
+          <button type="button" onClick={() => setI((x) => Math.max(0, x - 1))} disabled={i === 0} aria-label="Previous slide" className="press grid h-8 w-8 place-items-center rounded-full hover:bg-lane disabled:opacity-30"><Icon name="back" size={14} /></button>
+          {i + 1} / {slides.length}
+          <button type="button" onClick={() => setI((x) => Math.min(slides.length - 1, x + 1))} disabled={i === slides.length - 1} aria-label="Next slide" className="press grid h-8 w-8 rotate-180 place-items-center rounded-full hover:bg-lane disabled:opacity-30"><Icon name="back" size={14} /></button>
+        </span>
       </div>
     </div>
   );
@@ -533,7 +606,7 @@ export function AiAssistant({ m, set, connected }: { m: Module; set: (patch: Par
                 <button type="button" onClick={() => void drop(f.id)} aria-label={`Remove “${f.name}”`} title="Remove" className="press grid h-5 w-5 place-items-center rounded text-ink-3 hover:bg-lane hover:text-ink"><Icon name="x" size={11} /></button>
               </span>
             ))}
-            <input ref={pickFile} type="file" accept=".pdf,.docx,.md,.markdown,.txt,.csv" className="hidden" aria-label="A file for this card" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addFile(f); }} />
+            <input ref={pickFile} type="file" accept=".pdf,.docx,.md,.markdown,.txt,.csv,.png,.jpg,.jpeg,.webp,.gif" className="hidden" aria-label="A file for this card" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addFile(f); }} />
             <button type="button" disabled={adding || files.length >= 5} onClick={() => pickFile.current?.click()}
               className="press inline-flex h-8 items-center gap-1.5 rounded-lg border-[1.5px] border-dashed border-line-strong bg-white/60 px-2.5 text-[12.5px] text-ink-2 hover:border-ink-3 hover:text-ink disabled:opacity-60">
               <Icon name="plus" size={12} /> {adding ? `${a.name} is reading it…` : files.length ? "Give another" : "Give a file (a rubric, a model answer)"}

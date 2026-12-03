@@ -98,10 +98,18 @@ const CLI_MODELS: AiModel[] = [
   { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5 (local CLI)" },
   { id: "claude-haiku-5-5", name: "Claude Haiku 5.5 (local CLI)" },
 ];
-function cliAsk(model: string, system: string, text: string): Promise<string> {
+/** Pictures and PDFs as Claude's content blocks. */
+function anthropicMedia(media: Media[]) {
+  return media.map((m) => isPdf(m)
+    ? { type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: m.bytes.toString("base64") } }
+    : { type: "image" as const, source: { type: "base64" as const, media_type: m.mime as "image/png" | "image/jpeg" | "image/webp" | "image/gif", data: m.bytes.toString("base64") } });
+}
+function cliAsk(model: string, system: string, text: string, media: Media[] = []): Promise<string> {
   return new Promise((resolve, reject) => {
+    // With pictures or PDFs, the message goes in as one stream-json line (text and blocks); its answer is the "result" line.
+    const rich = media.length > 0;
     const args = ["-p", "--model", model, "--system-prompt", system, "--tools", "", "--strict-mcp-config", "--setting-sources", "",
-      "--disable-slash-commands", "--no-session-persistence", "--output-format", "json"];
+      "--disable-slash-commands", "--no-session-persistence", ...(rich ? ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] : ["--output-format", "json"])];
     const child = spawn(process.env.CLAUDE_CLI || "claude", args, { cwd: os.tmpdir(), stdio: ["pipe", "pipe", "pipe"] });
     let out = "", err = "";
     const timer = setTimeout(() => { child.kill(); reject(new AiError("The local Claude CLI didn’t answer in time.")); }, 240_000);
@@ -111,12 +119,13 @@ function cliAsk(model: string, system: string, text: string): Promise<string> {
     child.on("close", () => {
       clearTimeout(timer);
       try {
-        const j = JSON.parse(out) as { result?: string; is_error?: boolean };
+        const line = rich ? out.split("\n").filter((l) => l.includes('"type":"result"')).pop() ?? "" : out;
+        const j = JSON.parse(line) as { result?: string; is_error?: boolean };
         if (j.is_error) return reject(new AiError(`The local Claude CLI had an error: ${String(j.result ?? "").slice(0, 200)}`));
         resolve(String(j.result ?? "").trim());
       } catch { reject(new AiError(`The local Claude CLI had an error: ${(err || out).slice(0, 200)}`)); }
     });
-    child.stdin.end(text);
+    child.stdin.end(rich ? JSON.stringify({ type: "user", message: { role: "user", content: [...anthropicMedia(media), { type: "text", text }] } }) + "\n" : text);
   });
 }
 
@@ -195,13 +204,18 @@ export async function probe(provider: AiProvider, key: string, model: string): P
 // ——— One request: instructions, the student's words, and (Gemini) their video. ———
 
 type Video = { bytes: Buffer; mime: string; fps: number };
+/** A picture or a PDF to send with the words: every service reads both (and the local CLI too). */
+export type Media = { bytes: Buffer; mime: string; name?: string };
+export const IMAGE_MIMES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const isPdf = (m: Media) => m.mime === "application/pdf";
 
-export async function ask(provider: AiProvider, key: string, model: string, system: string, text: string, video?: Video, thinking?: Thinking): Promise<string> {
-  if (isLocalCli(provider, key)) return cliAsk(model, system, text);
+export async function ask(provider: AiProvider, key: string, model: string, system: string, text: string, video?: Video, thinking?: Thinking, media: Media[] = []): Promise<string> {
+  if (isLocalCli(provider, key)) return cliAsk(model, system, text, media);
   if (provider === "anthropic") {
     const client = new Anthropic({ apiKey: key, timeout: 180_000, maxRetries: 2 });
     try {
-      const res = await client.messages.create({ model, max_tokens: 2000, system, messages: [{ role: "user", content: text }] });
+      const content = media.length ? [...anthropicMedia(media), { type: "text" as const, text }] : text;
+      const res = await client.messages.create({ model, max_tokens: 4000, system, messages: [{ role: "user", content }] });
       if (res.stop_reason === "refusal") throw new AiError("The AI declined to give feedback on this one.");
       return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
     } catch (e) {
@@ -213,7 +227,10 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
   if (provider === "openai") {
     const r = await send("https://api.openai.com/v1/chat/completions", {
       method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, messages: [{ role: "system", content: system }, { role: "user", content: text }] }),
+      body: JSON.stringify({ model, messages: [{ role: "system", content: system }, { role: "user", content: media.length ? [
+        ...media.map((m) => (isPdf(m) ? { type: "file", file: { filename: m.name || "file.pdf", file_data: `data:application/pdf;base64,${m.bytes.toString("base64")}` } } : { type: "image_url", image_url: { url: `data:${m.mime};base64,${m.bytes.toString("base64")}` } })),
+        { type: "text", text },
+      ] : text }] }),
     }).catch(() => null);
     if (!r) throw new AiError("Couldn’t reach OpenAI.");
     if (!r.ok) throw await refusal(r, "OpenAI");
@@ -246,6 +263,7 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
     if (file.state && file.state !== "ACTIVE") throw new AiError("Google couldn’t process the video.");
     parts.push({ file_data: { mime_type: file.mimeType ?? video.mime, file_uri: file.uri }, video_metadata: { fps: video.fps } });
   }
+  for (const m of media) parts.push({ inline_data: { mime_type: m.mime, data: m.bytes.toString("base64") } });
   parts.push({ text });
   try {
     // How hard it thinks, when the teacher has set it; a model that doesn't take that level is asked again without it.
@@ -269,6 +287,8 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
 }
 
 
+/** An uploaded file's bytes (from this computer's disk, or the storage bucket). */
+export const uploadBytes = (a: Attachment) => videoBytes(a);
 async function videoBytes(a: Attachment): Promise<Buffer | null> {
   const name = a.url.match(/^\/api\/upload\/([a-z0-9]+\.[a-z0-9]{1,5})$/)?.[1];
   if (!name) return null;
@@ -373,7 +393,16 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
       // The video couldn't be read: the AI works from the words and transcript, and knows it can't see the video.
       const told = film && !video ? voiced(feedbackPrompt({ ...facts, watchesVideo: false })) : prompt;
       const labels = labelsFor(m);
-      const out = tidyFeedback(await ask(setup.provider, setup.key, setup.model, told.system, told.text, video, setup.thinking), labels);
+      // The student's pictures and PDFs, for it to look at (a file that can't be fetched is left out).
+      const media: Media[] = [];
+      for (const a of prompt.looked) {
+        const bytes = await uploadBytes(a);
+        if (!bytes || bytes.length > 15 * 1024 * 1024) continue;
+        const ext = a.url.split(".").pop()?.toLowerCase() ?? "";
+        const mime = ext === "pdf" ? "application/pdf" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "webp" ? "image/webp" : ext === "gif" ? "image/gif" : "image/png";
+        media.push({ bytes, mime, name: a.name });
+      }
+      const out = tidyFeedback(await ask(setup.provider, setup.key, setup.model, told.system, told.text, video, setup.thinking, media), labels);
       result = out ? { state: "done", at, model: setup.model, text: out.slice(0, 6000), watched: !!video, video: video ? film!.url : undefined, input, ...(aiPartsOf(m) ? { labels } : {}), ...(helper ? { by: { name: helper.name, face: helper.face } } : {}) } : { state: "error", at, model: setup.model, error: "The AI gave no feedback. Hand it in again to retry." };
       if (out) markOwner(course, setup.provider, undefined, true);
     } catch (e) {

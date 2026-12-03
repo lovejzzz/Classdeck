@@ -3,7 +3,7 @@
 // what it's told: remember or forget something, change its name, or draw itself a new face.
 import crypto from "crypto";
 import { aiOf, ask, AiError } from "./aifeedback";
-import { SPOTS_PROMPT, spotOf } from "./spots";
+import { cleanGo, SPOTS_PROMPT, spotOf } from "./spots";
 import { save, type User } from "./store";
 
 export type AssistantFace = { emoji?: string; svg?: string; color: string };
@@ -11,7 +11,7 @@ export type Memory = { id: string; text: string; at: number; /** Told on this ca
 export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** It asks to do something (a Proposal's id): Do it / Not now. */ proposal?: string; /** Said on a card (its title): it was about that card. */ card?: string; /** Replies the teacher can press (the AI offers them). */ choices?: string[]; /** A file it made, said here. */ file?: string;
   /** Something it noticed and asks to keep doing (from the teacher's own feedback): Always / Just on this card / No. */ suggest?: Suggestion;
   /** Said by a scheduled task (its title), or work it did in the background, not in answer to the teacher just now. */ job?: string;
-  /** A place on the site it shows the teacher (lib/spots): highlighted, maybe looked at closer, or pressed for them. */ show?: { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean };
+  /** A place on the site it shows the teacher (lib/spots): highlighted, maybe looked at closer, or pressed for them; first taking them to another page when it's there. */ show?: { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean; go?: import("./spots").Go };
   /** A picture it took of that place, kept in the conversation. */ shot?: string };
 /** A rule it noticed, waiting for the teacher to say whether to keep it. */
 export type Suggestion = { id: string; rule: string; card?: string; state: "waiting" | "always" | "card" | "no" };
@@ -26,7 +26,7 @@ export type Correction = { id: string; courseId: string; card: string; ai: strin
 /** Something an assistant reads: a file the teacher gave it (its words, taken out), or one it wrote itself. */
 /** Something it would do that needs the teacher's OK: the tool and what it'd send, until they answer. */
 export type Proposal = { id: string; name: string; args: Record<string, unknown>; title: string; at: number; state: "waiting" | "done" | "declined" };
-export type AssistantFile = { id: string; name: string; kind: "upload" | "made"; text: string; at: number; /** An uploaded PDF's pages. */ pages?: number; /** Given on a card, for that card only: its id and title. */ card?: { id: string; title: string } };
+export type AssistantFile = { id: string; name: string; kind: "upload" | "made"; text: string; at: number; /** An uploaded PDF's pages. */ pages?: number; /** A picture or a scan: what's in it, as the AI read it. */ looked?: boolean; /** Written as slides ("---" between them). */ slides?: boolean; /** Given on a card, for that card only: its id and title. */ card?: { id: string; title: string } };
 export interface Assistant {
   id: string;
   name: string;
@@ -132,8 +132,8 @@ const ACTS = `You are talking with your teacher, who is setting you up to give f
 - role: a new few-word description of who you are, if it changes.
 - style: a new description of how you talk and give feedback, when they change your personality.
 - choices: only when they'd really help the teacher answer you, up to three short replies they might give (each under 6 words, in their voice), shown as buttons. Most of the time, none.
-- file: when they ask you to make a document (a rubric, a model answer, a checklist, guidelines for feedback…), write it in Markdown: {"name": "Colour wheel rubric.md", "text": "…"}. It's kept in your files and you'll use it. Say in your reply that you made it.
-- show: when your teacher asks how to do something in Questhand or where something is, show them on the page: {"spot": "…", "say": "one short line, what to do there", "magnify": true if it's small and a closer look helps, "shot": true to keep a picture of it in your conversation (when they might want it later, or ask for one), "press": true to press it for them (only tabs and the map's zoom: never anything that changes their course)}. One place per reply; for a few steps, show the first and say the rest in words. Show something on the page they're on when you can: if what they need is inside a card and no card is open, show the card to open on the map (card:<its title>) and say what to do once it's open. In your words, call things what the page calls them ("Fit the map", "the Access tab"), never by these ids. Spots you can show:
+- file: when they ask you to make a document (a rubric, a model answer, a checklist, a handout, guidelines for feedback…) or slides, write it in Markdown: {"name": "Colour wheel rubric", "text": "…", "slides": false}. Headings, lists, **bold** and tables all work. For slides, set "slides": true and put a line with just --- between slides, each starting with "# its title", a few short lines each. It's kept in your files and you'll use it; your teacher can download it as a Word document, print it or save it as a PDF, or present the slides. Say in your reply that you made it.
+- show: when your teacher asks how to do something in Questhand or where something is, show them on the page: {"spot": "…", "say": "one short line, what to do there", "magnify": true if it's small and a closer look helps, "shot": true to keep a picture of it in your conversation (when they might want it later, or ask for one), "press": true to press it for them (only tabs and the map's zoom: never anything that changes their course)}. One place per reply; for a few steps, show the first and say the rest in words. If the place is on another page, take them there first with "go" in show: {"page": "course", "course": "<course id>", "tab": "students"} (tab: map, students, schedule or settings), {"page": "card", "course": "<course id>", "card": "<card id>"} (opens that card; then "press" a tab of it, like access-tab, to open it), {"page": "settings", "section": "ai"} or {"page": "home"}. Ids come from your tools (list_courses, get_course). Without "go", show something on the page they're on: if what they need is inside a card and no card is open, show the card to open on the map (card:<its title>). In your words, call things what the page calls them ("Fit the map", "the Access tab"), never by these ids. Spots you can show:
 ${SPOTS_PROMPT}
 - face: a new look when they ask you to change how you look or draw yourself: {"svg": "<svg viewBox=\\"0 0 100 100\\" xmlns=\\"http://www.w3.org/2000/svg\\">…</svg>", "color": "#rrggbb"}. Draw a simple, friendly, flat portrait of yourself filling a 100 by 100 square (shapes and paths only: no text, images, scripts or styles). Or {"emoji": "🦉", "color": "#rrggbb"}.
 Reply with JSON only, no other text: {"reply": "…", "tools": [], "choices": [], "show": null, "remember": [], "forget": [], "name": null, "role": null, "style": null, "face": null, "file": null}`;
@@ -163,10 +163,10 @@ function apply(a: Assistant, out: Said, did: string[], now: number): string | un
   if (typeof out.role === "string" && out.role.trim()) a.role = out.role.trim().slice(0, 60);
   if (typeof out.style === "string" && out.style.trim()) { a.style = out.style.trim().slice(0, 600); did.push("New way of talking"); }
   let made: string | undefined;
-  const f = out.file as { name?: unknown; text?: unknown } | null | undefined;
+  const f = out.file as { name?: unknown; text?: unknown; slides?: unknown } | null | undefined;
   if (f && typeof f === "object" && typeof f.text === "string" && f.text.trim()) {
-    const name = (typeof f.name === "string" && f.name.trim() ? f.name.trim() : "Notes.md").replace(/[\\/:*?"<>|]/g, "-").slice(0, 80);
-    (a.files ??= []).push({ id: uid("af-"), name, kind: "made", text: f.text.slice(0, 40_000), at: now });
+    const name = (typeof f.name === "string" && f.name.trim() ? f.name.trim() : "Notes").replace(/[\\/:*?"<>|]/g, "-").replace(/\.(md|markdown|txt|docx|pdf)$/i, "").slice(0, 80);
+    (a.files ??= []).push({ id: uid("af-"), name, kind: "made", text: f.text.slice(0, 40_000), at: now, ...(f.slides === true ? { slides: true } : {}) });
     a.files = a.files.slice(-20);
     made = name;
     did.push(`Made ${name}`);
@@ -269,7 +269,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   if (!(out.show && typeof out.show === "object") && show_) out.show = show_;
   // A place to show them: one it knows, with a short line.
   const sh = !opt.job && out.show && typeof out.show === "object" ? out.show as Record<string, unknown> : undefined;
-  const show = sh && typeof sh.spot === "string" && spotOf(sh.spot) ? { spot: sh.spot.slice(0, 140), ...(typeof sh.say === "string" && sh.say.trim() ? { say: sh.say.trim().slice(0, 200) } : {}), ...(sh.magnify === true ? { magnify: true } : {}), ...(sh.shot === true ? { shot: true } : {}), ...(sh.press === true ? { press: true } : {}) } : undefined;
+  const show = sh && typeof sh.spot === "string" && spotOf(sh.spot) ? { spot: sh.spot.slice(0, 140), ...(typeof sh.say === "string" && sh.say.trim() ? { say: sh.say.trim().slice(0, 200) } : {}), ...(sh.magnify === true ? { magnify: true } : {}), ...(sh.shot === true ? { shot: true } : {}), ...(sh.press === true ? { press: true } : {}), ...(cleanGo(sh.go) ? { go: cleanGo(sh.go) } : {}) } : undefined;
   const choices = !asking && Array.isArray(out.choices) ? out.choices.filter((c): c is string => typeof c === "string" && !!c.trim()).map((c) => c.trim().slice(0, 60)).slice(0, 3) : [];
   a.chat.push({ from: "ai", text: reply, at: Date.now(), ...on, ...(choices.length && !opt.job ? { choices } : {}), ...(made ? { file: made } : {}), ...(asking ? { proposal: asking.id } : {}), ...(opt.job ? { job: opt.job } : {}), ...(show ? { show } : {}) });
   if (opt.job) a.unread = (a.unread ?? 0) + 1;

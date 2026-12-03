@@ -6,17 +6,20 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { Assistant } from "@/lib/assistants";
-import { spotOf, type Spot } from "@/lib/spots";
+import { goUrl, spotOf, type Go, type Spot } from "@/lib/spots";
 import { AssistantFace } from "../AssistantFace";
 
-export type Show = { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean };
+export type Show = { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean; go?: Go };
+/** Who's showing: enough to draw them in the bubble. */
+type Who = Pick<Assistant, "name" | "face">;
 /** Places it may press for the teacher: moving around, never changing anything. */
 const PRESSABLE = new Set(["map-tab", "students-tab", "schedule-tab", "settings-tab", "zoom-in", "zoom-out", "fit-map", "search-cards", "details-tab", "answers-tab", "grade-tab", "access-tab"]);
 
 /** The place on the page, read the way a person reads it (its role and name), never inside the Inbox. */
 export function findSpot(s: Spot): HTMLElement | undefined {
-  const sel = s.role === "tab" ? "[role=tab]" : s.role === "group" ? "[role=group],[role=region]" : "button,[role=button],a";
-  const inbox = document.querySelector("[role=dialog][aria-label=Inbox]");
+  const sel = s.role === "tab" ? "[role=tab]" : s.role === "group" ? "[role=group],[role=region],[role=radiogroup]" : s.role === "field" ? "input,select,textarea" : "button,[role=button],a";
+  // (Places in the Inbox are looked for in it; others never are.)
+  const inbox = s.page === "inbox" ? null : document.querySelector("[role=dialog][aria-label=Inbox]");
   for (const el of document.querySelectorAll<HTMLElement>(sel)) {
     if (inbox?.contains(el) || el.closest("[data-assistant-show]")) continue;
     const name = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim();
@@ -26,15 +29,27 @@ export function findSpot(s: Spot): HTMLElement | undefined {
   return undefined;
 }
 
-type Showing = { a: Assistant; show: Show; onShot?: (blob: Blob) => void };
+type Showing = { a: Who; show: Show; onShot?: (blob: Blob) => void };
 let current: Showing | null = null;
 const subs = new Set<() => void>();
 const set = (x: Showing | null) => { current = x; subs.forEach((f) => f()); };
 /** Show the teacher a place (the Inbox, if open, steps aside until they press Got it). */
-export function showSpot(a: Assistant, show: Show, onShot?: (blob: Blob) => void) {
-  window.dispatchEvent(new CustomEvent("questhand:inbox-aside", { detail: true }));
+export function showSpot(a: Who, show: Show, onShot?: (blob: Blob) => void) {
+  // On another page: go there first, and show it once that page is up (the page carries it across in this tab).
+  if (show.go) {
+    const url = goUrl(show.go), here = location.pathname + location.search + location.hash;
+    const there = new URL(url, location.origin);
+    if (there.pathname + there.search + there.hash !== here && !(there.pathname === location.pathname && !there.search && !there.hash)) {
+      try { sessionStorage.setItem(PENDING, JSON.stringify({ a: { name: a.name, face: a.face }, show: { ...show, go: undefined }, at: Date.now() })); } catch { /* shows nothing after, then */ }
+      location.assign(url);
+      return;
+    }
+  }
+  // (A place in the Inbox is shown with the Inbox open.)
+  if (spotOf(show.spot)?.page !== "inbox") window.dispatchEvent(new CustomEvent("questhand:inbox-aside", { detail: true }));
   set({ a, show, onShot });
 }
+const PENDING = "questhand:show";
 const useShowing = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => current, () => null);
 
 /** In place of a picture the page can't copy (one from another site): a plain grey dot. */
@@ -70,6 +85,17 @@ async function capture(el: HTMLElement): Promise<{ blob: Blob; url: string } | u
 /** The spotlight, wherever it's asked for (mounted once with the Inbox). */
 export function AssistantShowLayer() {
   const showing = useShowing();
+  // Something to show that was asked for on the page before (it took the teacher here): shown once this page is up.
+  useEffect(() => {
+    let raw: string | null = null;
+    try { raw = sessionStorage.getItem(PENDING); } catch { /* none */ }
+    if (!raw) return;
+    const p = JSON.parse(raw) as { a: Who; show: Show; at: number };
+    if (Date.now() - p.at > 60_000) { try { sessionStorage.removeItem(PENDING); } catch { /* fine */ } return; }
+    // Taken only when it's shown (an effect run twice must not lose it).
+    const t = setTimeout(() => { try { sessionStorage.removeItem(PENDING); } catch { /* fine */ } set({ a: p.a, show: p.show }); }, 1800);
+    return () => clearTimeout(t);
+  }, []);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [missing, setMissing] = useState(false);
   const [closer, setCloser] = useState<string | null>(null);
