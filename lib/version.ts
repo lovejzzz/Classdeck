@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.63",
+    date: "2026-12-03",
+    changes: [
+      "The title typed on the card's picture in the editor has its own name (“Title, on the card”), so screen readers tell it from the title box; the new answer menu's Content and Question are named like everywhere else.",
+      "Importing a course plan says what it does: the weeks go after yours, and nothing you've made is replaced.",
+      "Your assistant doesn't suggest dropping a card's feedback parts when your own feedback is written freely.",
+    ],
+  },
+  {
     version: "0.4.62",
     date: "2026-12-03",
     changes: [

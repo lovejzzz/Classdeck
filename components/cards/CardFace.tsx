@@ -102,7 +102,7 @@ export function CardFace({
             onChange={(e) => { const v = e.target.value; edit.onLabel(!v.trim() || v.toLowerCase() === kind.name.toLowerCase() ? "" : v); }}
             className={`face-edit relative mx-2.5 mt-1.5 w-[calc(100%-1.25rem)] rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold uppercase tracking-[0.07em] outline-none placeholder:opacity-100 ${big ? "text-[11px]" : "text-[9.5px]"}`}
             style={{ color: ink, "--ph": ink } as React.CSSProperties} />
-          <textarea value={m.title} onFocus={caretToEnd} onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title" rows={2} spellCheck={false}
+          <textarea value={m.title} onFocus={caretToEnd} onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title, on the card" rows={2} spellCheck={false}
             className={`face-edit relative mx-2.5 w-[calc(100%-1.25rem)] resize-none rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold leading-[1.25] text-ink outline-none ${big ? "text-[17px]" : "text-[13.5px]"}`} />
         </>
       ) : (

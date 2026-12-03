@@ -2989,7 +2989,7 @@ function PortPicker({ into, intos, onInto, onKind, saved, existing, lessons, who
       )}
       <div className="flex snap-x gap-1.5 overflow-x-auto px-1 pb-1.5 pt-0.5 [scrollbar-width:thin]" role="group" aria-label="Add a new card">
         {FAMILIES.map((f) => (
-          <button key={f.id} onClick={() => onKind(f.start)} className={tile} title={f.hint}>
+          <button key={f.id} onClick={() => onKind(f.start)} className={tile} title={f.hint} aria-label={`New ${f.name} card`}>
             <span className="grid h-10 w-10 place-items-center rounded-lg text-white" style={{ background: suitOfKind(f.start).tint }}><Icon name={f.id === "content" ? "read" : "quiz"} size={18} /></span>{f.name}
           </button>
         ))}

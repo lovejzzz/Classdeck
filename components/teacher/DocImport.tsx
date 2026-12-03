@@ -110,7 +110,7 @@ export function DocImport({ courseId, onDone, label = "Import from a document…
                   </div>
                   <div className="mt-4 flex items-center gap-3">
                     <button onClick={add} disabled={busy || cards === 0} className="btn btn-dark press h-9 px-4">{busy ? "Adding…" : `Add ${weeks.length - skip.size} week${weeks.length - skip.size === 1 ? "" : "s"} (${cards} card${cards === 1 ? "" : "s"})`}</button>
-                    <span className="text-[12px] text-ink-3">They go after your current weeks. Nothing is replaced.</span>
+                    <span className="text-[12px] text-ink-3">They go after your current weeks; nothing you’ve made is replaced.</span>
                   </div>
                 </div>
               )}
