@@ -2216,7 +2216,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     return (
                       <>
                         {/* The coloured top, with the card's picture: dragging it moves the card, like its head. */}
-                        <div onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("button, a, input, audio, video, [role=slider]")) startMove(e, m.id); }} className={`relative flex-none select-none overflow-hidden rounded-t-[17px] ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
+                        <div onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("button, a, input, audio, video, [role=slider]")) startMove(e, m.id); }} className={`relative flex-none select-none overflow-hidden rounded-t-[17px] ${own?.foil === "holo" ? `holo holo-${own.id}` : ""} ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
                           style={{ height: top, background: own?.foil ? own.cover : blend ?? suit.tint, ...(inbound.length ? { clipPath: (() => { const n = level === "far" ? 19 : 12, x = W / 2 - 1; return `path(evenodd, "M0 0H${W}V${top}H0ZM${x - n} -1L${x - 2.5} ${n - 3.5}Q${x} ${n - 1} ${x + 2.5} ${n - 3.5}L${x + n} -1Z")`; })() } : {}) }}>
                           <MapArt m={m} tint={suit.tint} h={level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />
                         </div>

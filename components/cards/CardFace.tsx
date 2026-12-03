@@ -83,7 +83,7 @@ export function CardFace({
   return (
     <div className="@container relative flex h-full w-full flex-col overflow-hidden rounded-[14px] bg-white text-center select-none shadow-[inset_0_0_0_1px_rgba(20,20,18,0.09)]">
       {/* the picture, on the card's colour (or its metal or foil) */}
-      <div className={`relative h-1/2 flex-none overflow-hidden transition-[filter] duration-500 ${status === "done" ? "saturate-[0.55]" : ""}`} style={{ background: foil?.foil ? foil.cover : meta.tint }}>
+      <div className={`relative h-1/2 flex-none overflow-hidden transition-[filter] duration-500 ${foil?.foil === "holo" ? `holo holo-${foil.id}` : ""} ${status === "done" ? "saturate-[0.55]" : ""}`} style={{ background: foil?.foil ? foil.cover : meta.tint }}>
         <Art m={m} playable={playable} big={big} pick={edit?.pick} />
         {tag && <span className="pill absolute bottom-1.5 left-1/2 z-[3] h-[18px] max-w-[80%] -translate-x-1/2 truncate px-1.5 text-[10px]">{tag}</span>}
       </div>

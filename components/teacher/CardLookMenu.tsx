@@ -9,8 +9,9 @@ import type { Module } from "@/lib/types";
 
 /** A button set into a corner of the card, on white and in the card's dark colour, so it reads on any colour, foil or photo.
  *  With a mouse it shows while the pointer is on the card (or it has the focus); a touch screen has no hover, so it's always there. */
-const corner = "press absolute z-10 grid h-7 w-7 place-items-center rounded-lg bg-white before:absolute before:-inset-1.5 before:content-['']";
-const onHover = "transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:not-focus-visible:opacity-0 [@media(hover:hover)]:group-hover/look:opacity-100!";
+// Small until pointed at: then the one under the pointer grows. (The ::before is a bigger target round it.)
+const corner = "press absolute z-10 grid h-6 w-6 place-items-center rounded-[7px] bg-white transition-[transform,opacity,box-shadow] duration-200 ease-[var(--ease-spring)] hover:scale-[1.28] focus-visible:scale-[1.28] before:absolute before:-inset-1.5 before:content-['']";
+const onHover = "focus-visible:opacity-100 [@media(hover:hover)]:not-focus-visible:opacity-0 [@media(hover:hover)]:group-hover/look:opacity-100!";
 
 /** The ⋮ in a card's top right corner: opens its picture and colour. It's on the card, so it tilts with it. */
 export function LookTrigger({ open, onToggle, tint }: { open: boolean; onToggle: () => void; tint: string }) {
@@ -18,7 +19,7 @@ export function LookTrigger({ open, onToggle, tint }: { open: boolean; onToggle:
     <button onClick={(e) => { e.stopPropagation(); onToggle(); }} aria-label="Card picture and colour" aria-expanded={open} title="Picture and colour"
       data-look-trigger style={{ color: tint }}
       className={`${corner} right-1 top-1 shadow-[0_1px_3px_rgba(20,20,18,0.22)] hover:shadow-[0_2px_6px_rgba(20,20,18,0.34)] ${open ? "ring-2 ring-current" : onHover}`}>
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.5" r="2.3" /><circle cx="12" cy="12" r="2.3" /><circle cx="12" cy="19.5" r="2.3" /></svg>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.5" r="2.3" /><circle cx="12" cy="12" r="2.3" /><circle cx="12" cy="19.5" r="2.3" /></svg>
     </button>
   );
 }
@@ -33,7 +34,7 @@ export const Corners = ({ in: inward = false, size = 16, weight = 2 }: { in?: bo
 export function MiniTrigger({ onMini, tint }: { onMini: () => void; tint: string }) {
   return (
     <button onClick={(e) => { e.stopPropagation(); onMini(); }} aria-label="Minimize the card" title="Minimize" style={{ color: tint }}
-      className={`${corner} left-1 top-1 hidden shadow-[0_1px_3px_rgba(20,20,18,0.22)] hover:shadow-[0_2px_6px_rgba(20,20,18,0.34)] md:grid ${onHover}`}><Corners in size={16} weight={2.4} /></button>
+      className={`${corner} left-1 top-1 hidden shadow-[0_1px_3px_rgba(20,20,18,0.22)] hover:shadow-[0_2px_6px_rgba(20,20,18,0.34)] md:grid ${onHover}`}><Corners in size={13} weight={2.6} /></button>
   );
 }
 /** Over a card that's folded away: the whole of it brings it back. */
@@ -52,7 +53,7 @@ export function SaveStar({ saved, onSave, tint }: { saved: boolean; onSave: () =
   return (
     <button disabled={busy} onClick={async (e) => { e.stopPropagation(); setBusy(true); try { await onSave(); } finally { setBusy(false); } }}
       aria-label={label} title={label} style={{ color: tint }} className={`${corner} bottom-1 left-1 shadow-[0_1px_3px_rgba(20,20,18,0.22)] hover:shadow-[0_2px_6px_rgba(20,20,18,0.34)] ${busy ? "opacity-50" : onHover}`}>
-      <svg width="19" height="19" viewBox="0 0 24 24" fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.8l2.85 5.9 6.45.9-4.7 4.5 1.15 6.45L12 17.5l-5.75 3.05L7.4 14.1 2.7 9.6l6.45-.9z" /></svg>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.8l2.85 5.9 6.45.9-4.7 4.5 1.15 6.45L12 17.5l-5.75 3.05L7.4 14.1 2.7 9.6l6.45-.9z" /></svg>
     </button>
   );
 }

@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.47",
+    date: "2026-12-02",
+    changes: [
+      "The three holographic colours move: Aurora's bands of colour flow across the card, Nebula's clouds of colour turn and change hue, and Prism's fine rainbow stripes slide while it glitters. A shine follows the pointer on the card being edited. (Still, for anyone who has asked their computer for less motion.)",
+      "The buttons in a card's corners in the editor (fold away, picture and colour, save) are smaller, and the one under the pointer grows.",
+    ],
+  },
+  {
     version: "0.4.46",
     date: "2026-12-02",
     changes: [

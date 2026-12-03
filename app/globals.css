@@ -461,3 +461,38 @@ button:disabled { cursor: not-allowed; }
 .art-pick[aria-expanded="true"] > span { outline: 2px solid #fff; outline-offset: 3px; }
 .icon-pick { animation: icon-pick 0.28s cubic-bezier(0.3, 1.4, 0.5, 1); }
 @keyframes icon-pick { from { opacity: 0; transform: translate(-50%, -6px) scale(0.97); } }
+
+/* —— Holographic cards: their colour moves. Aurora: bands of colour flow across it. Nebula: soft clouds of colour turn
+   and change hue. Prism: fine rainbow stripes slide and it glitters. A shine follows the pointer (--mx, --my) where the
+   card sets them. Under the picture (z-index -1 in the block's own layer), so the card's tile keeps its colours. —— */
+.holo { isolation: isolate; }
+.holo::before, .holo::after { content: ""; position: absolute; pointer-events: none; z-index: -1; }
+.holo::after { inset: 0; background: radial-gradient(circle at var(--mx, 30%) var(--my, 25%), rgba(255, 255, 255, 0.75), transparent 45%); mix-blend-mode: soft-light; }
+.holo-aurora::before {
+  top: -80%; bottom: -80%; left: -60%; width: 440%; opacity: 0.62;
+  background: linear-gradient(90deg, #ff9ad5, #8fb3ff 20%, #7ef2d4 40%, #ffe27a 60%, #d59bff 80%, #ff9ad5) 0 0 / 25% 100% repeat-x;
+  transform-origin: 25% 50%; transform: rotate(24deg); animation: holo-flow 7s linear infinite;
+}
+@keyframes holo-flow { from { transform: rotate(24deg) translateX(0); } to { transform: rotate(24deg) translateX(-25%); } }
+.holo-nebula::before {
+  inset: -60%; opacity: 0.7; filter: blur(14px);
+  background: conic-gradient(from 0deg, #b46bff, #ff7fb8, #6f9bff, #9d72ff, #ff8fb6, #7fd8ff, #b46bff);
+  animation: holo-swirl 11s linear infinite;
+}
+@keyframes holo-swirl { from { transform: rotate(0deg); filter: blur(14px) hue-rotate(0deg); } to { transform: rotate(360deg); filter: blur(14px) hue-rotate(360deg); } }
+.holo-prism::before {
+  top: -40%; bottom: -40%; left: -100%; width: 400%; opacity: 0.55; mix-blend-mode: multiply;
+  background: repeating-linear-gradient(90deg, #5fd6ff 0, #9bf27a 6px, #ffd75a 12px, #ff8a8a 18px, #a98bff 24px, #5fd6ff 30px);
+  transform: skewX(-28deg); animation: holo-slide 4s linear infinite;
+}
+@keyframes holo-slide { from { transform: skewX(-28deg) translateX(0); } to { transform: skewX(-28deg) translateX(-60px); } }
+.holo-prism::after {
+  background:
+    radial-gradient(circle at var(--mx, 30%) var(--my, 25%), rgba(255, 255, 255, 0.8), transparent 42%),
+    radial-gradient(1.5px 1.5px at 18% 30%, #fff, transparent), radial-gradient(1.5px 1.5px at 72% 22%, #fff, transparent),
+    radial-gradient(2px 2px at 40% 70%, #fff, transparent), radial-gradient(1.5px 1.5px at 85% 64%, #fff, transparent),
+    radial-gradient(2px 2px at 58% 40%, #fff, transparent), radial-gradient(1.5px 1.5px at 10% 80%, #fff, transparent);
+  mix-blend-mode: normal; animation: holo-glitter 1.6s ease-in-out infinite alternate;
+}
+@keyframes holo-glitter { from { opacity: 0.45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .holo::before, .holo::after { animation: none !important; } }

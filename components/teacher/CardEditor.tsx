@@ -108,6 +108,9 @@ function TiltPreview({ m, onLook, onTitle, onSave, mini = false, onMini }: { m: 
         const x = (e.clientX - r.left) / r.width - 0.5;
         const y = (e.clientY - r.top) / r.height - 0.5;
         if (ref.current) ref.current.style.transform = `rotateX(${-y * 18}deg) rotateY(${x * 18}deg) translateY(-6px) scale(1.03)`;
+        // (A holographic card's shine follows the pointer.)
+        ref.current?.style.setProperty("--mx", `${Math.round((x + 0.5) * 100)}%`);
+        ref.current?.style.setProperty("--my", `${Math.round((y + 0.5) * 100)}%`);
       }}
       onPointerLeave={() => {
         if (ref.current) ref.current.style.transform = "";
