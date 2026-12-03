@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.61",
+    date: "2026-12-03",
+    changes: [
+      "A graded card can count for a share of the course grade: Grade → Counts for __% of the course grade. The Grade tab says what the graded cards add up to (and what's left of 100%). With weights, a student's course grade is the weighted average of what's been graded so far, and the Students page says how much of it is in.",
+    ],
+  },
+  {
     version: "0.4.60",
     date: "2026-12-03",
     changes: [

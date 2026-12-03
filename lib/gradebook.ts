@@ -71,10 +71,17 @@ export function gradeRows(state: CourseState, now: number) {
     // All in points: points earned out of points possible (a 10-point task counts five times a 2-point quiz). With
     // any card in percentages, each card counts the same.
     const pts = grades.every((x) => x.m.grade!.by === "points");
-    const gradePct = !grades.length ? undefined
+    // With weights (a card that counts for some % of the course grade), the grade is those cards' weighted average,
+    // over what's been graded so far; cards without a weight don't count then. How much of it is in: weightIn.
+    const weightOf = (m: Module) => m.grade?.weight ?? 0;
+    const weightTotal = cards.reduce((t, { m }) => t + (m.grade ? weightOf(m) : 0), 0);
+    const weighted = grades.filter((x) => weightOf(x.m) > 0);
+    const weightIn = weighted.reduce((t, x) => t + weightOf(x.m), 0);
+    const gradePct = weightTotal > 0 ? (weightIn ? weighted.reduce((t, x) => t + weightOf(x.m) * x.share, 0) / weightIn : undefined)
+      : !grades.length ? undefined
       : pts ? grades.reduce((t, x) => t + x.value, 0) / grades.reduce((t, x) => t + (x.m.grade as { out: number }).out, 0)
       : grades.reduce((t, x) => t + x.share, 0) / grades.length;
-    return { st, total: counted.length, done, late, quizPct, scored, reviews, waiting, toReview, teacher, self, grades, gradePct };
+    return { st, total: counted.length, done, late, quizPct, scored, reviews, waiting, toReview, teacher, self, grades, gradePct, weightIn, weightTotal };
   });
 }
 export type GradeRow = ReturnType<typeof gradeRows>[number];

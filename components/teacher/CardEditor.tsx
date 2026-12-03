@@ -1136,7 +1136,8 @@ export function CardEditor({
 
           {tab === "feedback" && (
             <div className="space-y-6">
-              <GradeSetting grade={m.grade} auto={!!m.questions?.length && !openAnswers(m)} onChange={(g) => set({ grade: g })} />
+              <GradeSetting grade={m.grade} auto={!!m.questions?.length && !openAnswers(m)} onChange={(g) => set({ grade: g })}
+                others={everyCard.reduce((t, c) => t + (c.id !== m.id && c.grade?.weight ? c.grade.weight : 0), 0)} />
               {feedbackTab && course && progress && <CardFeedback course={course} m={m} progress={progress} />}
             </div>
           )}
@@ -1458,8 +1459,12 @@ function focusNewOption(button: HTMLElement) {
 const wallDefaults = { posting: "students" as const, comments: true, reactions: "likes" as const, anonymous: false, approval: false };
 
 /** How a card is graded: not at all (the default), out of some points, or as a percentage. */
-function GradeSetting({ grade, auto, onChange }: { grade?: CardGrade; auto: boolean; onChange: (g: CardGrade | undefined) => void }) {
+function GradeSetting({ grade, auto, onChange, others = 0 }: { grade?: CardGrade; auto: boolean; onChange: (g: CardGrade | undefined) => void; /** The weights of the course's other graded cards, added up. */ others?: number }) {
   const [out, setOut] = useState(grade?.by === "points" ? String(grade.out) : "10");
+  const [wt, setWt] = useState(grade?.weight ? String(grade.weight) : "");
+  // Its weight goes with it when it changes from points to a percentage (or back).
+  const keep = (g: CardGrade): CardGrade => (grade?.weight ? { ...g, weight: grade.weight } : g);
+  const all = others + (grade?.weight ?? 0);
   const by = grade?.by ?? "none";
   const pts = (v: string) => { const n = Math.round(Number(v)); return n >= 1 && n <= 1000 ? n : undefined; };
   return (
@@ -1468,7 +1473,7 @@ function GradeSetting({ grade, auto, onChange }: { grade?: CardGrade; auto: bool
       <div role="radiogroup" aria-label="How this card is graded" className="mt-3 flex flex-wrap gap-1.5">
         {([["none", "No grade"], ["points", "Points"], ["percent", "Percentage"]] as const).map(([k, label]) => (
           <button key={k} role="radio" aria-checked={by === k}
-            onClick={() => onChange(k === "none" ? undefined : k === "percent" ? { by: "percent" } : { by: "points", out: pts(out) ?? 10 })}
+            onClick={() => onChange(k === "none" ? undefined : keep(k === "percent" ? { by: "percent" } : { by: "points", out: pts(out) ?? 10 }))}
             className={`press inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] ${by === k ? "border-ink bg-ink/[0.04] font-medium" : "border-line text-ink-2 hover:border-line-strong"}`}>
             {label}{by === k && <Icon name="check" size={11} />}
           </button>
@@ -1477,7 +1482,7 @@ function GradeSetting({ grade, auto, onChange }: { grade?: CardGrade; auto: bool
           <label className="ml-1 inline-flex items-center gap-2 text-[13px] text-ink-2">
             out of
             <input value={out} inputMode="numeric" aria-label="Points the card is worth"
-              onChange={(e) => { setOut(e.target.value); const n = pts(e.target.value); if (n) onChange({ by: "points", out: n }); }}
+              onChange={(e) => { setOut(e.target.value); const n = pts(e.target.value); if (n) onChange(keep({ by: "points", out: n })); }}
               className="field h-8 w-16 py-0 text-center font-mono" />
           </label>
         )}
@@ -1487,6 +1492,28 @@ function GradeSetting({ grade, auto, onChange }: { grade?: CardGrade; auto: bool
           : auto ? `Marked by the card: a student’s grade is their share of right answers${by === "points" && grade?.by === "points" ? `, out of ${grade.out}` : ", as a percentage"}.`
           : `You give the grade${by === "points" && grade?.by === "points" ? ` (out of ${grade.out})` : " (as a percentage)"} when you give feedback. Students see it with your feedback.`}
       </p>
+      {grade && (
+        <div className="mt-4 border-t border-line pt-4">
+          <label className="flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
+            Counts for
+            <input value={wt} inputMode="numeric" placeholder="–" aria-label="Percent of the course grade this card counts for"
+              onChange={(e) => {
+                setWt(e.target.value);
+                const n = Math.round(Number(e.target.value));
+                const { weight: _w, ...rest } = grade;
+                void _w;
+                if (!e.target.value.trim()) onChange(rest as CardGrade);
+                else if (n >= 1 && n <= 100) onChange({ ...rest, weight: n } as CardGrade);
+              }}
+              className="field h-8 w-16 py-0 text-center font-mono" />
+            % of the course grade
+          </label>
+          <p className="mt-2 text-[12px] leading-relaxed text-ink-3">
+            {all === 0 ? "Leave it empty and every graded card counts the same."
+              : `Graded cards with a weight add up to ${all}%${all === 100 ? "." : all < 100 ? `: ${100 - all}% still to give.` : `, more than 100%: each counts for its share.`} Once any card has a weight, only cards with one count toward the course grade.`}
+          </p>
+        </div>
+      )}
     </section>
   );
 }

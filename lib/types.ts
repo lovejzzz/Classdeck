@@ -127,7 +127,8 @@ export interface Mark {
 
 /** The teacher's response to a student's work on one card. */
 /** A card's grading: points out of `out`, or a percentage. */
-export type CardGrade = { by: "points"; out: number } | { by: "percent" };
+/** How a card is graded, and (optional) how much of the course grade it counts for, as a percentage. */
+export type CardGrade = ({ by: "points"; out: number } | { by: "percent" }) & { weight?: number };
 
 export interface Review {
   verdict: "good" | "revise";

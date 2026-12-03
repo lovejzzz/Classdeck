@@ -72,6 +72,9 @@ export function cleanCard(raw: Module): Module {
   // Grading: points out of a whole number from 1 to 1000, or a percentage; anything else is no grade.
   const gr = m.grade as { by?: unknown; out?: unknown } | undefined;
   m.grade = gr?.by === "percent" ? { by: "percent" } : gr?.by === "points" && Number.isFinite(Number(gr.out)) && Number(gr.out) >= 1 ? { by: "points", out: Math.min(1000, Math.round(Number(gr.out))) } : undefined;
+  // How much of the course grade it counts for: a whole percentage from 1 to 100, or nothing.
+  const wt = Math.round(Number((gr as { weight?: unknown } | undefined)?.weight));
+  if (m.grade && wt >= 1 && wt <= 100) m.grade.weight = wt;
   m.peers = m.peers === "see" || m.peers === "comment" ? m.peers : undefined;
   m.peerReplies = m.peers === "comment" && Number(m.peerReplies) > 0 ? Math.min(10, Math.round(Number(m.peerReplies))) : undefined;
   m.peersNow = (m.peers === "comment" && m.peersNow === true) || undefined;
