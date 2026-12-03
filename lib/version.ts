@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.54",
+    date: "2026-12-03",
+    changes: [
+      "Your assistant answers sooner: once it has what it needs it says so, rather than looking things up again.",
+      "When it shows you something inside a card and no card is open, it shows you the card to open first. It no longer tells you to connect your AI (it's already connected).",
+      "Its closer look works on any part of the page (the header too), with pictures from other sites drawn as grey; if a closer look can't be taken, it doesn't keep saying it's taking one.",
+    ],
+  },
+  {
     version: "0.4.53",
     date: "2026-12-03",
     changes: [

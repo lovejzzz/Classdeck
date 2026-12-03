@@ -37,16 +37,20 @@ export function showSpot(a: Assistant, show: Show, onShot?: (blob: Blob) => void
 }
 const useShowing = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => current, () => null);
 
+/** In place of a picture the page can't copy (one from another site): a plain grey dot. */
+const BLANK = "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#d9d8d2"/></svg>');
 /** A picture of the place, with a ring drawn round it (and a little room around), as a PNG. */
 async function capture(el: HTMLElement): Promise<{ blob: Blob; url: string } | undefined> {
   const { toCanvas } = await import("html-to-image");
-  const box = (el.closest("[role=dialog]") as HTMLElement | null) ?? (document.querySelector("main") as HTMLElement | null) ?? document.body;
+  // What the picture is taken of: the open window it's in, or the page's main part, or (in the header, say) the whole page.
+  const main = document.querySelector("main") as HTMLElement | null;
+  const box = (el.closest("[role=dialog]") as HTMLElement | null) ?? (main?.contains(el) ? main : document.body);
   const ratio = Math.min(2, window.devicePixelRatio || 1);
   // The ring is drawn on the place itself while the picture is taken, so it's exactly round it in the picture.
   const was = { outline: el.style.outline, offset: el.style.outlineOffset };
   el.style.outline = "3px solid #4b56a8"; el.style.outlineOffset = "4px";
   let canvas: HTMLCanvasElement;
-  try { canvas = await toCanvas(box, { pixelRatio: ratio, cacheBust: false, filter: (n) => !(n instanceof HTMLElement && n.dataset?.assistantShow !== undefined) }); }
+  try { canvas = await toCanvas(box, { pixelRatio: ratio, cacheBust: false, imagePlaceholder: BLANK, filter: (n) => !(n instanceof HTMLElement && n.dataset?.assistantShow !== undefined) }); }
   finally { el.style.outline = was.outline; el.style.outlineOffset = was.offset; }
   const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
   // Where the place is in the picture, and a crop around it.
@@ -69,13 +73,15 @@ export function AssistantShowLayer() {
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [missing, setMissing] = useState(false);
   const [closer, setCloser] = useState<string | null>(null);
+  // The closer look couldn't be taken: no promise of one.
+  const [noPic, setNoPic] = useState(false);
   useEffect(() => {
     if (!showing) return;
     const spot = spotOf(showing.show.spot);
     let gone = false;
     const el = spot && findSpot(spot);
     void (async () => {
-      setRect(null); setMissing(false); setCloser(null);
+      setRect(null); setMissing(false); setCloser(null); setNoPic(false);
       if (!el) { setMissing(true); return; }
       el.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
       await new Promise((r) => setTimeout(r, 450));
@@ -84,7 +90,8 @@ export function AssistantShowLayer() {
       if (showing.show.press && PRESSABLE.has(showing.show.spot)) { await new Promise((r) => setTimeout(r, 700)); el.click(); await new Promise((r) => setTimeout(r, 300)); if (!gone) setRect(el.getBoundingClientRect()); }
       if (showing.show.magnify || showing.show.shot) {
         const pic = await capture(el).catch(() => undefined);
-        if (gone || !pic) return;
+        if (gone) return;
+        if (!pic) { setNoPic(true); return; }
         if (showing.show.magnify) setCloser(pic.url);
         if (showing.show.shot) showing.onShot?.(pic.blob);
       }
@@ -127,7 +134,7 @@ export function AssistantShowLayer() {
           </div>
         </div>
         {closer && <img src={closer} alt={`A closer look at ${spot?.what ?? "it"}`} className="mt-2.5 max-h-56 w-full rounded-xl border border-line object-contain" />}
-        {show.magnify && !closer && !missing && <p className="mt-2 text-[11.5px] text-ink-3">Taking a closer look…</p>}
+        {show.magnify && !closer && !missing && !noPic && <p className="mt-2 text-[11.5px] text-ink-3">Taking a closer look…</p>}
         <div className="mt-2.5 flex justify-end"><button type="button" onClick={done} className="btn btn-dark press h-8 px-3.5 text-[12.5px]" autoFocus>Got it</button></div>
       </div>
     </div>,
