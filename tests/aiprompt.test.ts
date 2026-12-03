@@ -31,7 +31,7 @@ const good = feedbackPrompt(base({ before: { review: { verdict: "good", text: "N
 check("a review that asks for nothing isn't a revision", !/This is a revision/.test(good.text), good.text);
 
 const slides = feedbackPrompt(base({ card: card({ title: "Create visuals" }), progress: { status: "done", output: "My slides.", updatedAt: 1, work: [{ id: "f", kind: "file", url: "/api/upload/s.pdf", name: "slides.pdf" }] } as Progress }));
-check("a file it can't open is named, and it's told not to pretend", /can't open: slides\.pdf \(file\)/.test(slides.text) && /Don't pretend/.test(slides.text), slides.text);
+check("a PDF goes along to be looked at, and it's told to say what it actually sees", /Attached for you to look at: slides\.pdf \(file\)/.test(slides.text) && /say what you actually see/.test(slides.text), slides.text);
 check("a file alone is something to answer", !feedbackPrompt(base({ progress: { status: "done", updatedAt: 1, work: [{ id: "f", kind: "file", url: "/api/upload/s.pdf", name: "s.pdf" }] } as Progress })).empty, null);
 
 const vid = { status: "done", updatedAt: 1, work: [{ id: "v", kind: "video", url: "/api/upload/v.webm", name: "Video", transcript: "um hi", duration: 20 }] } as Progress;

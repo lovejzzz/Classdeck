@@ -196,7 +196,8 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
   const editor = useEditor({
     extensions: [
       // Writing together, undo is the shared doc's own (each writer undoes only their own changes).
-      StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: false, underline: false, link: { openOnClick: false, autolink: true, protocols: ["mailto"] }, ...(collab ? { undoRedo: false } : {}) }),
+      // Code blocks (```python): a Python card or a student's program keeps its code, and Run works on it.
+      StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: { enableTabIndentation: true, tabSize: 4 }, underline: false, link: { openOnClick: false, autolink: true, protocols: ["mailto"] }, ...(collab ? { undoRedo: false } : {}) }),
       ...RichTable,
       TextStyle,
       MathInline,

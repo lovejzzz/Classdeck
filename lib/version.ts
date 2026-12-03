@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.65",
+    date: "2026-12-03",
+    changes: [
+      "Code blocks in pages: students can write code on their page (Tab indents), and a Run button under it runs their Python.",
+      "AI feedback reads code and maths exactly as written, so `>=` stays `>=`.",
+      "Your own discussion post shows formatted, the way classmates see it; `code` in your teacher's feedback shows as code.",
+      "Check course no longer flags the Spanish word “todo” as a placeholder, or two code questions as the same question when their code differs.",
+    ],
+  },
+  {
     version: "0.4.64",
     date: "2026-12-03",
     changes: [

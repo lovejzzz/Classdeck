@@ -48,6 +48,9 @@ export function labelsFor(m: Module): string[] {
   return g ? ["Your question", ...g.map((x) => x.label), "Delivery"] : [...AI_LABELS];
 }
 
+/** A student's work (or the card's text) as written: only style tags out. Code keeps its #, >, * and |. */
+export const asWritten = (s: string) => unstyled(s).trim();
+
 export const plain = (s: string) => unstyled(s).replace(/<[^>]+>/g, " ").replace(/[#*_>|]+/g, " ").replace(/\s+/g, " ").trim();
 
 const BASE = `You are the feedback coach inside Questhand, an online course where students work through cards (short tasks) and their teacher also sees their work. A student has just handed in one card. Your feedback appears on the card right away, so the student reads it on their own.
@@ -98,7 +101,7 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
     const mark = m.poll || q.poll ? "" : p.results?.[q.id] === undefined ? "" : p.results[q.id] ? " (right)" : " (not right)";
     return `Q${i + 1}: ${q.text}\nTheir answer: ${given}${mark}`;
   });
-  const words = [plain(p.output ?? ""), ...(p.responses ?? []).map(plain).filter(Boolean), ...answered, ...x.posts.map((post) => `Their post: ${plain(post.text)}`)].filter(Boolean).join("\n\n");
+  const words = [asWritten(p.output ?? ""), ...(p.responses ?? []).map(asWritten).filter(Boolean), ...answered, ...x.posts.map((post) => `Their post: ${asWritten(post.text)}`)].filter(Boolean).join("\n\n");
   const said = work.filter((w) => w.transcript).map((w) => `${w.name ?? "Recording"}${w.duration ? ` (${w.duration}s)` : ""}: ${w.transcript}`);
   const film = x.watchesVideo ? work.filter((w) => w.kind === "video" && /^\/api\/upload\//.test(w.url)).pop() : undefined;
   // What's attached that the AI can't open (a file, a picture, a link, a video it can't watch): it shouldn't pretend.
@@ -117,8 +120,8 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
     `Course: ${x.course.title}`,
     x.lesson ? `Lesson: ${x.lesson.week ? `${x.lesson.week} · ` : ""}${x.lesson.title}${x.lesson.goal ? ` (goal: ${x.lesson.goal})` : ""}` : "",
     `Card: “${m.title}”`,
-    plain(m.body ?? "").slice(0, 3000),
-    m.start?.trim() ? `The starting page:\n${plain(m.start).slice(0, 2000)}` : "",
+    asWritten(m.body ?? "").slice(0, 3000),
+    m.start?.trim() ? `The starting page:\n${asWritten(m.start).slice(0, 2000)}` : "",
     m.criteria ? `Done when: ${m.criteria}` : "",
   ].filter(Boolean).join("\n");
   const ahead = (x.upcoming ?? []).slice(0, 4).map((u) => `- ${u}`).join("\n");

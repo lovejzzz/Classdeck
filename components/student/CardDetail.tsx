@@ -111,6 +111,8 @@ export function CardDetail(p: DetailProps) {
   const hasOutput = (!!meta.outputLabel && kind === "answer" && !shared) || personal;
   // Python in the answer (found, not marked): the box turns into a code box and gets a Run button.
   const code = hasOutput && !personal ? pythonIn(output) : "";
+  // The Python on their own page (a ```python block, or lines that read as Python): run it under the page.
+  const pageCode = personal && !m.choice ? pythonIn(output) : "";
   const doneOnly = familyOf(kind) === "content" && !personal && !shared;
   // A vote or a multiple-choice answer is the whole response: no recording or file box under it.
   const showWork = WORK_TYPES.has(m.type) && !m.choice && kind !== "choice" && !shared;
@@ -455,7 +457,8 @@ export function CardDetail(p: DetailProps) {
           <section className="mt-7 rounded-xl border border-ink/25 px-4 py-3" aria-label="Your post">
             <div className="flex items-center gap-2"><span className="flex-1 text-[13.5px] font-medium">You <Stamp at={p.progress?.handedAt} className="ml-1" /></span>
               <button onClick={() => setRewriting(true)} className="btn btn-quiet press h-8 px-2.5 text-[12.5px]"><Icon name="pencil" size={12} /> Edit</button></div>
-            <PageView output={output} work={p.progress?.work} rich={personal} edited={p.progress?.editedAt} />
+            {/* Rich like classmates see it (lib/pages.ts): a post written in the editor keeps its bold and lists. */}
+            <PageView output={output} work={p.progress?.work} rich={writesOwn(m)} edited={p.progress?.editedAt} />
             {m.peers === "comment" && <FeedThread courseId={p.courseId} m={m} to={p.studentId} name="your" notes={p.progress?.peerNotes ?? []} me={p.studentId} canStart={false} onChanged={p.onChanged} />}
             <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />
           </section>
@@ -465,6 +468,8 @@ export function CardDetail(p: DetailProps) {
           <div className="mt-6">
             <div className="eyebrow mb-1.5">Your page · it saves as you go</div>
             <RichBodyEditor value={output} onChange={setOutput} placeholder="Write here." label={`Your page: ${m.title}`} />
+            {pageCode && <div className="mt-3"><CodeRun code={pageCode} label="Run your code"
+              onRan={(r) => void op(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, run: { key: codeKey(pageCode), output: r.output, error: r.error } })} /></div>}
             <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />
           </div>
         )}

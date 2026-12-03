@@ -140,7 +140,10 @@ async function doCard(ctx: Ctx, c: Course, sid: string, shown: Module, how: { pi
 
 // ——— A check of the whole course ———
 
-const PLACEHOLDER = /\((?:add|insert|paste)\b[^)]*\)|\badd the (?:zoom|meet|teams|meeting) link\b|\badd the time here\b|\b(?:TODO|TBD|lorem ipsum)\b/i;
+const PLACEHOLDER = /\((?:add|insert|paste)\b[^)]*\)|\badd the (?:zoom|meet|teams|meeting) link\b|\badd the time here\b|\blorem ipsum\b/i;
+/** TODO and TBD only in capitals: “todo” is a Spanish word (todo recto), and a course may well teach it. */
+const PLACEHOLDER_CAPS = /\b(?:TODO|TBD)\b/;
+const placeholderIn = (s: string) => s.match(PLACEHOLDER)?.[0] ?? s.match(PLACEHOLDER_CAPS)?.[0];
 async function linkOk(u: string): Promise<string | null> {
   try {
     if (/youtu\.?be/.test(u)) {
@@ -159,6 +162,9 @@ const STOP = new Set("a an the of to in on for and or is are be it its this that
 const words = (t: string) => new Set(t.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
 /** Two questions asking the same thing (most of their words shared). */
 function sameQuestion(a: string, b: string): boolean {
+  // Two “What does this print?” questions about different code aren't the same question.
+  const code = (t: string) => (t.match(/```[\s\S]*?```|`[^`]+`/g) ?? []).join("\n").replace(/\s+/g, " ").trim();
+  if (code(a) !== code(b)) return false;
   const x = words(a), y = words(b);
   if (x.size < 3 || y.size < 3) return false;
   const both = [...x].filter((w) => y.has(w)).length;
@@ -463,7 +469,7 @@ export const MORE_TOOLS: Tool[] = [
         for (const m of l.modules) {
           const where = at(w, l, m);
           const k = kindOf(m);
-          if (PLACEHOLDER.test(`${m.body ?? ""}`)) found.push(`${where}: placeholder text left in (“${(m.body ?? "").match(PLACEHOLDER)?.[0]}”)`);
+          { const ph = placeholderIn(m.body ?? ""); if (ph) found.push(`${where}: placeholder text left in (“${ph}”)`); }
           const hasVideo = (m.attachments ?? []).some((x) => x.kind === "video" || (x.kind === "link" && /youtu|vimeo|loom|\.mp4/.test(x.url))) || !!m.playlist?.length;
           if (/^video\b/i.test(m.title) && !hasVideo) found.push(`${where}: a video card with no video on it`);
           for (const q of m.questions ?? []) {
