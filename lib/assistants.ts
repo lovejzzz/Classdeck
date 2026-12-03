@@ -215,7 +215,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     : `Teacher: ${said}`].filter(Boolean).join("\n\n");
   const did: string[] = [];
   const askAi = (sys: string, txt: string) => ask(setup.provider, setup.key, setup.model, sys, txt, undefined, setup.thinking);
-  let work = "", out: Said = {}, made: string | undefined, asking: Proposal | undefined;
+  let work = "", out: Said = {}, made: string | undefined, asking: Proposal | undefined, said_: string | undefined, show_: unknown;
+  const ran = new Set<string>();
   // What it's doing, as it does it (the page asks every second while it works).
   if (!opt.job) a.live = { at: now, steps: [] };
   const doing = (text: string) => { if (opt.job) return; a.live?.steps.forEach((x) => { x.done = true; }); a.live?.steps.push({ text, done: false }); };
@@ -226,9 +227,14 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     doing(step ? "Thinking about what's next" : "Thinking");
     out = parse(await askAi(system, work ? `${opening}\n\nWhat you've done so far this turn:\n${work}\n\nGo on: use more tools if the job isn't done, or answer the teacher.` : opening));
     made = apply(a, out, did, now) ?? made;
-    const calls = tools && Array.isArray(out.tools) ? (out.tools as { name?: unknown; args?: unknown }[]).filter((c) => typeof c?.name === "string").slice(0, 4) : [];
+    // What it said along the way (some models answer and call a tool in the same step) is kept, and so is a place to show.
+    if (typeof out.reply === "string" && out.reply.trim()) said_ = out.reply.trim();
+    if (out.show && typeof out.show === "object") show_ = out.show;
+    // A call it already made this turn isn't made again (it has the answer above): only new ones run.
+    const calls = tools && Array.isArray(out.tools) ? (out.tools as { name?: unknown; args?: unknown }[]).filter((c) => typeof c?.name === "string" && !ran.has(JSON.stringify([c.name, c.args ?? {}]))).slice(0, 4) : [];
     if (!calls.length || !tools || !may) break;
     for (const c of calls) {
+      ran.add(JSON.stringify([c.name, c.args ?? {}]));
       const name = c.name as string, args = (c.args && typeof c.args === "object" ? c.args : {}) as Record<string, unknown>;
       // Its own tools (know-how, the conversation, schedules) first; then Questhand's.
       const own = mind?.ownTool(user, a, name, args, { origin, background: !!opt.job });
@@ -251,9 +257,16 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     }
     if (asking) break;
   }
+    // Out of steps (or done with tools) and still nothing said: one more ask, for the answer alone.
+    if (!asking && !(typeof out.reply === "string" && out.reply.trim()) && !said_) {
+      doing("Writing to you");
+      out = parse(await askAi(system, `${opening}\n\nWhat you've done so far this turn:\n${work || "(nothing)"}\n\nNow answer your teacher, using what you found. No more tools: put your answer in "reply" (and a place in "show" if it helps).`));
+      made = apply(a, out, did, now) ?? made;
+    }
   } catch (e) { if (mine) a.chat = a.chat.filter((l) => l !== mine); throw e; }
   finally { if (!opt.job) a.live = undefined; }
-  const reply = (typeof out.reply === "string" && out.reply.trim() ? out.reply.trim() : asking ? `I'd like to: ${asking.title}.` : "Done.").slice(0, 1500);
+  const reply = (typeof out.reply === "string" && out.reply.trim() ? out.reply.trim() : said_ ?? (asking ? `I'd like to: ${asking.title}.` : "Done.")).slice(0, 1500);
+  if (!(out.show && typeof out.show === "object") && show_) out.show = show_;
   // A place to show them: one it knows, with a short line.
   const sh = !opt.job && out.show && typeof out.show === "object" ? out.show as Record<string, unknown> : undefined;
   const show = sh && typeof sh.spot === "string" && spotOf(sh.spot) ? { spot: sh.spot.slice(0, 140), ...(typeof sh.say === "string" && sh.say.trim() ? { say: sh.say.trim().slice(0, 200) } : {}), ...(sh.magnify === true ? { magnify: true } : {}), ...(sh.shot === true ? { shot: true } : {}), ...(sh.press === true ? { press: true } : {}) } : undefined;

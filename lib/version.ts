@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.53",
+    date: "2026-12-03",
+    changes: [
+      "Fixed: with some AIs (Gemini), your assistant could keep looking things up and end with only “Done.”. It now keeps what it said along the way, doesn't look the same thing up twice, and always ends with an answer.",
+    ],
+  },
+  {
     version: "0.4.52",
     date: "2026-12-02",
     changes: [
