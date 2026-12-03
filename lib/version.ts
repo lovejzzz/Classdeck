@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.67",
+    date: "2026-12-03",
+    changes: [
+      "Questhand 101's eight how-to clips are recorded again on today's screens: the new answer menu, the Grade tab, Olive in Access, card groups and Student View.",
+    ],
+  },
+  {
     version: "0.4.66",
     date: "2026-12-03",
     changes: [
