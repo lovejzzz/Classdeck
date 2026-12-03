@@ -279,7 +279,7 @@ export function CardEditor({
   const put = (next: Module) => onChange({ ...lessonRef.current, modules: lessonRef.current.modules.map((x) => (x.id === next.id ? next : x)) });
 
   // Changes go through the course's own undo and history (in the bar above the map), like every other edit.
-  const set = (patch: Partial<Module>) => put({ ...m, ...patch });
+  const set = (patch: Partial<Module>) => put(patch.attachments ? videoTitled({ ...m, ...patch }) : { ...m, ...patch });
   const attachments = m.attachments ?? [];
   // A card group: which of its cards is picked in the hand (and edited under it).
   const [handSel, setHandSel] = useState<string | null>(null);
@@ -313,7 +313,7 @@ export function CardEditor({
   const addAttachment = (a: Omit<Attachment, "id">) => {
     const cur = lessonRef.current.modules.find((x) => x.id === m.id);
     if (!cur || !here.current) { toast(`The card was closed before ${a.name ?? "the file"} was ready`, { icon: "x", tone: "bad" }); return; }
-    put({ ...cur, attachments: [...(cur.attachments ?? []), { ...a, id: uid("a-") }] });
+    put(videoTitled({ ...cur, attachments: [...(cur.attachments ?? []), { ...a, id: uid("a-") }] }));
     toast(`Added ${a.name ?? a.kind}`, { icon: "upload" });
   };
   // Files dropped anywhere on the window go on the card (from Details, or from Answers).
@@ -1264,6 +1264,18 @@ function PeekDetails({ cond, said, on, question, body, onEdit }: { cond: string;
 }
 
 /** How a card's window was left: its tab, the Access step or small card open. */
+/**
+ * A card still called what it was called when it was made ("New Content card"), or nothing, that now has a video: it
+ * takes the video's name (a YouTube video's title, an uploaded file's name without its ending). A title the teacher
+ * wrote is theirs.
+ */
+export function videoTitled(m: Module): Module {
+  if (m.title.trim() && !/^New [\w ]+ card$/i.test(m.title.trim())) return m;
+  const v = (m.attachments ?? []).find((a) => a.kind === "video" || (a.kind === "link" && !!videoEmbed(a.url)));
+  const name = v?.name?.replace(/\.(mp4|mov|webm|m4v|mkv|avi)$/i, "").trim();
+  return name ? { ...m, title: name.slice(0, 120) } : m;
+}
+
 export type EditorView = { tab: "details" | "answers" | "feedback" | "access"; flow: null | "who" | "when" | "peers" | "teachers" | "from" | "next" | "ai"; nextSel: string | null; fromPeek: number };
 
 /** One part of a card. */

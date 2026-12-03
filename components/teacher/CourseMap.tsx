@@ -511,6 +511,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const [typing, setTyping] = useState<{ id: string; field: string; value: string } | null>(null);
   // A card being dragged to another lesson, and where the pointer is.
   const [dragged, setDragged] = useState(false);
+  // The same, read at once (a click right after letting go comes before the page has drawn the state above).
+  const justMoved = useRef(false);
   // Cards picked to put in a card group: shift-click a card, or shift-drag a box around several.
   const [picks, setPicks] = useState<Set<string>>(new Set());
   // "Group cards" from the toolbar: tapping a card picks it (shift-click does the same at any time).
@@ -1582,6 +1584,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       window.removeEventListener("pointercancel", up);
       clearTimeout(hold);
       clearTimeout(dwell);
+      // Held or moved: letting go doesn't also press what's under the pointer (a card's picture or video).
+      if (held || on) { justMoved.current = true; setTimeout(() => { justMoved.current = false; }, 0); }
       if (held && !on) { setMoving(null); setDragged(true); setTimeout(() => setDragged(false), 0); return; }
       if (!on) return setMoving(null);
       setDragged(true);
@@ -2247,9 +2251,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     return (
                       <>
                         {/* The coloured top, with the card's picture: dragging it moves the card, like its head. */}
-                        <div onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("button, a, input, audio, video, [role=slider]")) startMove(e, m.id); }} className={`relative flex-none select-none overflow-hidden rounded-t-[17px] ${own?.foil === "holo" ? `holo holo-${own.id}` : ""} ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
+                        <div onPointerDown={(e) => { const t = e.target as HTMLElement; const own = t.closest("button, a, input, audio, video, [role=slider]"); if (!own || (own.tagName === "BUTTON" && (own as HTMLElement).dataset.art !== undefined)) startMove(e, m.id); }} className={`relative flex-none select-none overflow-hidden rounded-t-[17px] ${own?.foil === "holo" ? `holo holo-${own.id}` : ""} ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
                           style={{ height: top, background: own?.foil ? own.cover : blend ?? suit.tint, ...(inbound.length ? { clipPath: (() => { const n = level === "far" ? 19 : 12, x = W / 2 - 1; return `path(evenodd, "M0 0H${W}V${top}H0ZM${x - n} -1L${x - 2.5} ${n - 3.5}Q${x} ${n - 1} ${x + 2.5} ${n - 3.5}L${x + n} -1Z")`; })() } : {}) }}>
-                          <MapArt m={m} tint={suit.tint} h={level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />
+                          <MapArt m={m} tint={suit.tint} h={level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged || justMoved.current) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />
                         </div>
                       </>
                     );

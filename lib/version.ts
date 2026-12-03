@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.57",
+    date: "2026-12-03",
+    changes: [
+      "Holding a card on the Map works on its picture or video too, not only on its head: the delete buttons come, and letting go doesn't also open the picture or play the video. Dragging a card by its picture works the same way.",
+      "A card still called “New Content card” (or untitled) takes its video's name when you add one (a YouTube or Vimeo title, or an uploaded video's file name). A title you wrote stays.",
+    ],
+  },
+  {
     version: "0.4.56",
     date: "2026-12-03",
     changes: [
