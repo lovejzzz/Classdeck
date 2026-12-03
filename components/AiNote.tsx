@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Icon } from "./Icon";
 import { RichText } from "./RichText";
 import { momentsIn, tidyFeedback } from "@/lib/aiprompt";
+import { AssistantFace } from "./AssistantFace";
 import type { Attachment, Progress } from "@/lib/types";
 
 const LABELS = /^(Your question|Works well|Try next|Delivery|Your next step):/gm;
@@ -59,8 +60,8 @@ export function AiNote({ ai: given, teacher = false, work, again }: { ai: NonNul
   return (
     <section aria-label="AI feedback" className="mt-6 rounded-2xl border border-[#d9dcf1] bg-[#f6f7fd] px-4 py-3.5">
       <div className="flex items-center gap-2 text-[12px] font-medium uppercase tracking-[0.08em] text-[#4b56a8]">
-        <Icon name="sparkles" size={13} />
-        <span className="flex-1">AI feedback</span>
+        {ai.by ? <AssistantFace face={ai.by.face} size={22} /> : <Icon name="sparkles" size={13} />}
+        <span className="flex-1">{ai.by ? <span className="normal-case tracking-normal text-[13px] text-ink">{ai.by.name} <span className="font-normal text-ink-3">· AI feedback</span></span> : "AI feedback"}</span>
         {/* Which model wrote it matters to the teacher (their key, their choice), not to the student. */}
         {teacher && ai.model && <span className="font-mono text-[10.5px] normal-case tracking-normal text-ink-3">{ai.model}{ai.watched ? " · watched the video" : ""}</span>}
       </div>

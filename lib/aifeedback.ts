@@ -12,6 +12,7 @@ import { UPLOAD_DIR, TYPES } from "./uploads";
 import type { AiModel, AiProvider, AiStatus } from "./aimeta";
 import { feedbackPrompt, tidyFeedback, type FeedbackInput } from "./aiprompt";
 import { enrich } from "./catalog";
+import { assistantFor, personaOf, reminderOf } from "./assistants";
 import type { Attachment, Course, Module, Progress } from "./types";
 
 // ——— Keys at rest: encrypted with the server's own secret (AI_KEY_SECRET, or a file made once in .data). ———
@@ -337,10 +338,17 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
   const setup = aiFor(course, m);
   if (!setup) return;
   const facts = feedbackInput(course, m, studentId, p, setup.provider === "gemini");
-  const prompt = feedbackPrompt(facts);
+  // In the voice of the card's assistant: its persona, what it's been told to remember, and the card's own note.
+  const owner = course.ownerId ? db().users[course.ownerId] : undefined;
+  const helper = assistantFor(owner, m.aiAssistant);
+  const persona = helper ? personaOf(helper, { title: m.title, note: m.aiNote }) : "";
+  const remind = helper ? reminderOf(helper, { title: m.title, note: m.aiNote }) : "";
+  // After the house rules, so where the teacher has said otherwise (shorter, a question at the end…) the teacher wins.
+  const voiced = (x: ReturnType<typeof feedbackPrompt>) => (persona ? { ...x, system: `${x.system}\n\n${persona}\n\nYour teacher's instructions come before the general rules above. Where they differ (length, which parts to include, how to end), follow your teacher: keep within any word limit they set, even if that means one short sentence per part or leaving a part out.`, text: remind ? `${x.text}\n\n${remind}` : x.text } : x);
+  const prompt = voiced(feedbackPrompt(facts));
   if (prompt.empty) return;
   // The same work handed in again (nothing changed) keeps the feedback it has: no second request.
-  const input = crypto.createHash("sha256").update(JSON.stringify([setup.provider, setup.model, prompt.fingerprint])).digest("base64url").slice(0, 16);
+  const input = crypto.createHash("sha256").update(JSON.stringify([setup.provider, setup.model, prompt.fingerprint, persona])).digest("base64url").slice(0, 16);
   if (p.ai?.state === "done" && p.ai.input === input) return;
   const film = prompt.film;
   const at = Date.now();
@@ -356,9 +364,9 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
         if (bytes) video = { bytes, mime: TYPES[ext] ?? "video/webm", fps: film.fps && film.fps > 1 ? film.fps : 1 };
       }
       // The video couldn't be read: the AI works from the words and transcript, and knows it can't see the video.
-      const told = film && !video ? feedbackPrompt({ ...facts, watchesVideo: false }) : prompt;
+      const told = film && !video ? voiced(feedbackPrompt({ ...facts, watchesVideo: false })) : prompt;
       const out = tidyFeedback(await ask(setup.provider, setup.key, setup.model, told.system, told.text, video));
-      result = out ? { state: "done", at, model: setup.model, text: out.slice(0, 6000), watched: !!video, video: video ? film!.url : undefined, input } : { state: "error", at, model: setup.model, error: "The AI gave no feedback. Hand it in again to retry." };
+      result = out ? { state: "done", at, model: setup.model, text: out.slice(0, 6000), watched: !!video, video: video ? film!.url : undefined, input, ...(helper ? { by: { name: helper.name, face: helper.face } } : {}) } : { state: "error", at, model: setup.model, error: "The AI gave no feedback. Hand it in again to retry." };
       if (out) markOwner(course, setup.provider, undefined, true);
     } catch (e) {
       result = { state: "error", at, model: setup.model, error: e instanceof AiError ? e.message : "The AI feedback didn’t work this time." };

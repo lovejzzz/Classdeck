@@ -322,6 +322,10 @@ export interface Module {
   /** With "comment": how many classmates' work each student comments on before the card counts as done (0 or unset: none). */
   peerReplies?: number;
   aiFeedback?: boolean;
+  /** Which of the teacher's AI assistants gives the feedback (lib/assistants); unset: their first. */
+  aiAssistant?: string;
+  /** What the assistant is told for this card only. */
+  aiNote?: string;
   /** Optional: there for students who want it, but it doesn't count toward finishing (lesson progress, catching up,
    *  the certificate). */
   optional?: boolean;
@@ -583,7 +587,7 @@ export interface Progress {
   /** The teacher's feedback on this work. */
   review?: Review;
   /** AI feedback on the latest hand-in (cards with AI feedback on): working on it, the feedback, or why it failed. */
-  ai?: { state: "working" | "done" | "error"; at: number; model?: string; text?: string; error?: string; watched?: boolean; /** The video it watched, so the moments it names can show as stills. */ video?: string; /** What it looked at (a fingerprint): the same work handed in again keeps its feedback. */ input?: string };
+  ai?: { state: "working" | "done" | "error"; at: number; model?: string; text?: string; error?: string; watched?: boolean; /** The video it watched, so the moments it names can show as stills. */ video?: string; /** What it looked at (a fingerprint): the same work handed in again keeps its feedback. */ input?: string; /** The assistant who wrote it, as it looked then. */ by?: { name: string; face: { emoji?: string; svg?: string; color: string } } };
   /** Answers begun and not handed in yet, by question: an open answer, or every answer on a card handed in all at once. */
   drafts?: Record<string, AnswerValue>;
   /** When the teacher had checked the last of its open answers. */

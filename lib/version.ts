@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.50",
+    date: "2026-12-02",
+    changes: [
+      "AI feedback comes from assistants of your own, each with a name, a face and a way of talking. You start with three: Olive the wise owl (warm, asks one question), Rex the sharp editor (direct and specific) and Bea the cheerleader (upbeat, one small next step).",
+      "On a card's Access, the AI row says who gives the feedback and whether it's on. Pressed, the assistant opens below: talk to it, and it remembers what you tell it on every card (each thing can be forgotten); add a note for this card only.",
+      "Press an assistant's face to pick another, make a new one, or let one go. Assistants can change themselves when you ask: a new name, a new way of talking, or a new face they draw.",
+      "Students see whose feedback it is: the assistant's face and name, and it keeps to what you told it.",
+    ],
+  },
+  {
     version: "0.4.49",
     date: "2026-12-02",
     changes: [

@@ -24,6 +24,8 @@ import { WordMenu } from "./WordMenu";
 import { cardIconOf, faceOf, openAnswers } from "@/lib/kinds";
 import { DiscussionThread } from "./DiscussionThread";
 import { PeerFeedback } from "./PeerFeedback";
+import { AiAssistant, assistantOn, useAssistants } from "./AiAssistant";
+import { AssistantFace } from "../AssistantFace";
 import { GroupingPicker, SignupGroups } from "./Groupings";
 import { bandLabel, bandsOf, canBranch, deals, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, flowsOf, unitsIn, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
@@ -335,6 +337,8 @@ export function CardEditor({
   const [calendar, setCalendar] = useState(false);
   const kind = kindOf(m);
   const ai = useAiSetup();
+  // The card's AI assistant (its own pick, or the teacher's first).
+  const helper = assistantOn(useAssistants(), m);
   // A card with a meeting link on it: its due date is the meeting, with a time.
   const meeting = (m.attachments ?? []).map((x) => (x.kind === "link" ? meetingOf(x.url) : undefined)).find(Boolean);
   const older = olderSettings(m);
@@ -387,17 +391,17 @@ export function CardEditor({
   // Access: which step's settings are open (one at a time). Who opens by itself when it needs picking; when the
   // settings close, they stay drawn until they've slid shut.
   const whoWarn = a.kind === "student" && !chosen.length && !chosenGroups.length;
-  const [flowPicked, setFlowPicked] = useState<null | "who" | "when" | "peers" | "teachers" | "from" | "next">(initialView?.flow ?? null);
+  const [flowPicked, setFlowPicked] = useState<null | "who" | "when" | "peers" | "teachers" | "from" | "next" | "ai">(initialView?.flow ?? null);
   // Tell the course how this card is left, so Back can bring it back the same way.
   useEffect(() => { onView?.({ tab: tabPicked, flow: flowPicked, nextSel, fromPeek }); }, [onView, tabPicked, flowPicked, nextSel, fromPeek]);
   const flowOpen = whoWarn || a.kind === "branch" ? "who" : flowPicked;
-  const [flowShownState, setFlowShown] = useState<null | "who" | "when" | "peers" | "teachers" | "from" | "next">(initialView?.flow ?? null);
+  const [flowShownState, setFlowShown] = useState<null | "who" | "when" | "peers" | "teachers" | "from" | "next" | "ai">(initialView?.flow ?? null);
   const flowShown = flowOpen ?? flowShownState;
   const [flowSettled, setFlowSettled] = useState(!!initialView?.flow);
   // Another card: its Access starts closed.
   const [flowFor, setFlowFor] = useState(m.id);
   if (flowFor !== m.id) { setFlowFor(m.id); setFlowPicked(null); setFlowShown(null); setNextSel(null); }
-  const toggleFlow = (k: "who" | "when" | "peers" | "teachers" | "from" | "next") => {
+  const toggleFlow = (k: "who" | "when" | "peers" | "teachers" | "from" | "next" | "ai") => {
     setFlowSettled(false);
     if (flowPicked === k) { setFlowShown(k); setFlowPicked(null); return; }
     setFlowPicked(k); setFlowShown(k);
@@ -867,13 +871,12 @@ export function CardEditor({
                       <span className="text-[12.5px] font-medium md:flex-1">Classmates</span><span className="text-[11px] text-ink-3">{kind === "discussion" ? "reply" : "write it too"}</span>
                     </div>
                   )}
-                  {/* AI feedback: a switch once an AI is connected; until then, a button to connect one in Settings. */}
-                  <div className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left ${m.aiFeedback && ai ? "border-line bg-white" : "border-dashed border-line-strong bg-white/60"}`}>
-                    <span className="text-[12.5px] font-medium md:flex-1">AI</span>
-                    {ai === null
-                      ? <a href="/settings#ai" target="_blank" rel="noreferrer" title="Connect your AI in Settings (opens in a new tab)" className="btn btn-ghost press h-6 px-2 text-[11.5px]">Connect</a>
-                      : <Switch on={!!m.aiFeedback} label="AI feedback" disabled={!ai} onChange={(v) => set({ aiFeedback: v || undefined })} />}
-                  </div>
+                  {/* AI feedback: who gives it (the card's assistant) and whether it's on; pressed, its assistant opens below. */}
+                  <button onClick={() => toggleFlow("ai")} aria-expanded={flowOpen === "ai"}
+                    className={`press flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left ${flowOpen === "ai" ? "border-ink shadow-[0_0_0_3px_rgba(27,27,26,0.08)]" : m.aiFeedback && ai ? "border-line bg-white hover:border-line-strong" : "border-dashed border-line-strong bg-white/60 hover:border-ink-3"}`}>
+                    <span className="flex items-center gap-1.5 text-[12.5px] font-medium md:flex-1">{helper ? <><AssistantFace face={helper.face} size={20} />{helper.name}</> : "AI"}</span>
+                    <span className={`text-[11px] ${m.aiFeedback && ai ? "font-semibold text-ok" : "text-ink-3"}`}>{ai === null ? "Connect" : m.aiFeedback ? "On" : "Off"}</span>
+                  </button>
                 </div>
                     </div>
                   )}
@@ -914,10 +917,10 @@ export function CardEditor({
                 onTransitionEnd={(e) => { if (e.target === e.currentTarget && !flowOpen) setFlowShown(null); }}>
                 <div className={flowOpen && flowSettled ? "min-h-0" : "min-h-0 overflow-hidden"} onTransitionEnd={(e) => e.stopPropagation()}>
                   {flowShown && (
-                    <div className="rounded-xl border border-line bg-[#fafaf9] px-3.5 py-3 text-[13px]" role="group" aria-label={flowShown === "next" ? "Next card" : flowShown === "from" ? "Comes from" : flowShown === "who" ? (page ? "Who writes" : "Who gets this card") : flowShown === "when" ? "When" : flowShown === "teachers" ? "Teachers" : "Classmates"}>
+                    <div className="rounded-xl border border-line bg-[#fafaf9] px-3.5 py-3 text-[13px]" role="group" aria-label={flowShown === "ai" ? "AI feedback" : flowShown === "next" ? "Next card" : flowShown === "from" ? "Comes from" : flowShown === "who" ? (page ? "Who writes" : "Who gets this card") : flowShown === "when" ? "When" : flowShown === "teachers" ? "Teachers" : "Classmates"}>
                       {/* As tall with its ✕ as without, so nothing under it moves when the ✕ comes. */}
                       <div className="mb-2 flex min-h-6 items-center gap-2">
-                        <span className="flex-1 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{flowShown === "next" ? "What’s next" : flowShown === "from" ? "Comes from" : flowShown === "who" ? (page ? "Who writes" : "Who gets this card") : flowShown === "when" ? (meeting ? "Required, and the meeting’s date" : "Required, and the due date") : flowShown === "teachers" ? "Teachers who give feedback" : "Classmates who give feedback"}</span>
+                        <span className="flex-1 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-3">{flowShown === "ai" ? "AI feedback" : flowShown === "next" ? "What’s next" : flowShown === "from" ? "Comes from" : flowShown === "who" ? (page ? "Who writes" : "Who gets this card") : flowShown === "when" ? (meeting ? "Required, and the meeting’s date" : "Required, and the due date") : flowShown === "teachers" ? "Teachers who give feedback" : "Classmates who give feedback"}</span>
                         {!(flowShown === "who" && (whoWarn || a.kind === "branch")) && <button onClick={() => toggleFlow(flowShown)} aria-label="Close" className="press flex h-6 w-6 items-center justify-center rounded-md text-ink-3 hover:bg-lane hover:text-ink"><Icon name="x" size={12} /></button>}
                       </div>
                       {flowShown === "next" && (() => {
@@ -1073,6 +1076,7 @@ export function CardEditor({
                             : teachers.length <= 1 ? "You get the red dot and the Handed in notes for this card." : reviewers.length ? `Only ${reviewers.map(mine).join(" and ")} get${reviewers.length === 1 && mine(reviewers[0]) !== "You" ? "s" : ""} the red dot and the Handed in notes for this card. Any teacher can still answer.` : "Every teacher of the course gets the red dot and the Handed in notes for this card."}</p>
                         </div>
                       )}
+                      {flowShown === "ai" && <AiAssistant m={m} set={set} connected={!!ai} />}
                       {flowShown === "peers" && peerOn && (
                         <div className="text-[12.5px] text-ink-2">
                           {/* Which classmates, first; then one sentence says when they see pages and what each gives. */}
@@ -1260,7 +1264,7 @@ function PeekDetails({ cond, said, on, question, body, onEdit }: { cond: string;
 }
 
 /** How a card's window was left: its tab, the Access step or small card open. */
-export type EditorView = { tab: "details" | "answers" | "feedback" | "access"; flow: null | "who" | "when" | "peers" | "teachers" | "from" | "next"; nextSel: string | null; fromPeek: number };
+export type EditorView = { tab: "details" | "answers" | "feedback" | "access"; flow: null | "who" | "when" | "peers" | "teachers" | "from" | "next" | "ai"; nextSel: string | null; fromPeek: number };
 
 /** One part of a card. */
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
@@ -1272,15 +1276,6 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-/** An on/off switch. */
-function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
-      className={`press relative h-[18px] w-8 flex-none rounded-full transition-colors disabled:opacity-40 ${on ? "bg-[#247b46]" : "bg-[#d6d2ca]"}`}>
-      <span className={`absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white shadow-sm transition-[left] ${on ? "left-[16px]" : "left-[2px]"}`} />
-    </button>
-  );
-}
 
 /** "2026-12-04" as "Fri, Dec 4". */
 function shortDay(day: string): string {

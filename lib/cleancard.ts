@@ -64,6 +64,8 @@ export function cleanCard(raw: Module): Module {
   if (m.dueTime !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(m.dueTime))) m.dueTime = undefined;
   if (!m.due) m.dueTime = undefined;
   m.aiFeedback = m.aiFeedback === true || undefined;
+  m.aiAssistant = typeof m.aiAssistant === "string" && /^as-[0-9a-f]{10}$/.test(m.aiAssistant) ? m.aiAssistant : undefined;
+  m.aiNote = typeof m.aiNote === "string" && m.aiNote.trim() ? m.aiNote.slice(0, 1000) : undefined;
   m.reviewers = Array.isArray(m.reviewers) ? [...new Set(m.reviewers.map((x) => String(x).trim().toLowerCase()).filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)))].slice(0, 20) : undefined;
   if (!m.reviewers?.length) m.reviewers = undefined;
   m.teacherFeedback = m.teacherFeedback === false ? false : undefined;
