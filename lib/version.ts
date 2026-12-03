@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.49",
+    date: "2026-12-02",
+    changes: [
+      "Feedback between classmates is set in two plain settings: Feedback to classmates (Optional, or Required with − and + for how many, any number) and Shape of feedback (Free or Guided).",
+      "Guided feedback's parts are drawn as the boxes students get, and you type their names and what to write straight into them: rename any part, remove it, or add more with + Add a part. Students give feedback in the card's own parts.",
+    ],
+  },
+  {
     version: "0.4.48",
     date: "2026-12-02",
     changes: [

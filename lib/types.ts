@@ -309,6 +309,8 @@ export interface Module {
   peersBy?: string[];
   /** A classmate's feedback comes in three parts: what I noticed, the effect it had, one thing to try next. */
   peerPrompts?: boolean;
+  /** Guided feedback's parts, as the teacher named them (lib/peerparts); unset: the three it starts with. */
+  peerParts?: { label: string; hint?: string }[];
   /** Which of the course's teachers give feedback on this card's work (their emails). Unset: all of them. Their red dot
    *  and the "Handed in" notes are theirs; anyone teaching the course can still answer. */
   reviewers?: string[];

@@ -11,6 +11,7 @@ import { MediaView } from "./cards/Media";
 import { Stamp } from "./Stamp";
 import { Avatar, Icon } from "./Icon";
 import { RichText } from "./RichText";
+import { DEFAULT_PEER_PARTS, type PeerPart } from "@/lib/peerparts";
 import { MentionPeople, RichBodyEditor } from "./teacher/RichBodyEditor";
 
 type Who = string; // a student id, or "teacher"
@@ -54,16 +55,9 @@ function usePromptSelection() {
  * Write a post or a reply: the same text box as a card (formatting, lists, tables, math), and media (record audio,
  * video or the screen, a photo, upload, draw, a link). It can quote the words selected in the card's prompt.
  */
-/** The three parts of structured feedback on a classmate's post, in order. */
-const PARTS = [
-  { key: "noticed", label: "What I noticed", hint: "Something specific in their work", required: true },
-  { key: "effect", label: "The effect it had on me", hint: "How it landed for you (optional)", required: false },
-  { key: "next", label: "One thing to try next", hint: "One concrete suggestion", required: true },
-] as const;
-
-export function Composer({ placeholder, onSend, compact, topics, onCancel, autoFocusLabel, structured = false }: {
-  /** Feedback on a classmate's post, in three parts (the discussion asks for structured feedback). */
-  structured?: boolean;
+export function Composer({ placeholder, onSend, compact, topics, onCancel, autoFocusLabel, parts: guide }: {
+  /** Guided feedback on a classmate's post: one box for each part (the card's own, or the three it starts with). */
+  parts?: PeerPart[];
   placeholder: string;
   onSend: (text: string, work: Draft[], topic?: string) => Promise<boolean>;
   compact?: boolean;
@@ -78,12 +72,14 @@ export function Composer({ placeholder, onSend, compact, topics, onCancel, autoF
   const [busy, setBusy] = useState(false);
   const [quote, setQuote] = usePromptSelection();
   const [parts, setParts] = useState<Record<string, string>>({});
-  const empty = structured ? PARTS.some((x) => x.required && !parts[x.key]?.trim()) : !text.trim() && !work.length;
+  const structured = !!guide?.length;
+  // Each part is written in before it's sent.
+  const empty = structured ? guide!.some((_, i) => !parts[i]?.trim()) : !text.trim() && !work.length;
   async function send() {
     if (empty || busy) return;
     setBusy(true);
     // Structured feedback goes in as one reply, its parts as labelled paragraphs.
-    const body = structured ? PARTS.filter((x) => parts[x.key]?.trim()).map((x) => `**${x.label}:** ${parts[x.key].trim()}`).join("\n\n") : text;
+    const body = structured ? guide!.map((x, i) => `**${x.label}:** ${parts[i].trim()}`).join("\n\n") : text;
     const ok = await onSend(body, work, topic);
     setBusy(false);
     if (ok) { setText(""); setWork([]); setParts({}); }
@@ -92,10 +88,10 @@ export function Composer({ placeholder, onSend, compact, topics, onCancel, autoF
     <div ref={setZone} className={`relative ${compact ? "" : "rounded-xl border border-line bg-white p-2.5"}`}>
       {structured ? (
         <div className="space-y-2 rounded-xl border border-line bg-[#fafaf9] p-2.5">
-          {PARTS.map((x, i) => (
-            <label key={x.key} className="block">
-              <span className="text-[12px] font-medium text-ink-2">{x.label}{x.required ? "" : <span className="font-normal text-ink-3"> (optional)</span>}</span>
-              <textarea autoFocus={i === 0} value={parts[x.key] ?? ""} onChange={(e) => setParts((p) => ({ ...p, [x.key]: e.target.value }))} rows={2} placeholder={x.hint}
+          {guide!.map((x, i) => (
+            <label key={i} className="block">
+              <span className="text-[12px] font-medium text-ink-2">{x.label}</span>
+              <textarea autoFocus={i === 0} value={parts[i] ?? ""} onChange={(e) => setParts((p) => ({ ...p, [i]: e.target.value }))} rows={2} placeholder={x.hint}
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }}
                 className="field mt-1 resize-y bg-white text-[13.5px] leading-relaxed" />
             </label>
@@ -346,7 +342,7 @@ function PostCard({ post, me, teacher, readOnly = false, module: m, students, co
           </div>
           {replying && (
             <div className="mt-2">
-              <Composer compact structured={!!w.structured && !own && !teacher} placeholder={`Reply to ${author === "You" ? "your post" : author}…`} autoFocusLabel="Write a reply" onCancel={() => setReplying(false)}
+              <Composer compact parts={w.structured && !own && !teacher ? DEFAULT_PEER_PARTS : undefined} placeholder={`Reply to ${author === "You" ? "your post" : author}…`} autoFocusLabel="Write a reply" onCancel={() => setReplying(false)}
                 onSend={async (text, work) => { const ok = await ctx.send(text, work); if (ok) setReplying(false); return ok; }} />
             </div>
           )}

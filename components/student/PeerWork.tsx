@@ -10,6 +10,7 @@ import { MediaView } from "../cards/Media";
 import { RichText } from "../RichText";
 import { WorkText } from "../CodeBlock";
 import { Composer, focusBox, Reply, type Draft, type ThreadCtx } from "../WallBoard";
+import { peerPartsToWrite } from "@/lib/peerparts";
 
 /**
  * The feedback on one page (a student's, or a group's), with the answers under each, and a box to add to it. The same
@@ -64,7 +65,7 @@ export function FeedThread({ courseId, m, to, name, notes, me, canStart, onChang
     <div className={indent ? (top.length ? "ml-[34px] mt-2 border-l-2 border-line pl-3" : "ml-[34px] mt-1.5") : "mt-3 border-t border-line pt-3"} role="group" aria-label={indent ? `Replies to ${name}` : `Feedback on ${name}’s page`}>
       {top.map((c) => <Reply key={c.id} c={c} all={comments} depth={0} ctx={ctx} />)}
       {canStart && !readOnly && (writing
-        ? <div ref={focusBox}><Composer compact structured={!!m.peerPrompts && !teacher} placeholder={`Feedback for ${name}…`} autoFocusLabel={`Feedback for ${name}`} onCancel={() => setWriting(false)}
+        ? <div ref={focusBox}><Composer compact parts={m.peerPrompts && !teacher ? peerPartsToWrite(m) : undefined} placeholder={`Feedback for ${name}…`} autoFocusLabel={`Feedback for ${name}`} onCancel={() => setWriting(false)}
             onSend={async (text, work) => { const ok = await send(text, work); if (ok) setWriting(false); return ok; }} /></div>
         : <button onClick={() => setWriting(true)} className="btn btn-ghost press h-8 px-3 text-[12.5px]"><Icon name="message" size={12} /> {indent ? "Reply" : teacher ? "Reply in the discussion" : "Give feedback"}</button>)}
     </div>

@@ -5,6 +5,7 @@ import { withKind } from "./kinds";
 import { uid } from "./profile";
 import { CARD_COLORS } from "./ui";
 import { CARD_ICONS } from "./cards";
+import { cleanPeerParts } from "./peerparts";
 import { safeUrl } from "./uploads";
 import type { ActivityForm, Attachment, FormPart, Module } from "./types";
 
@@ -75,6 +76,7 @@ export function cleanCard(raw: Module): Module {
   m.peersIn = m.peers && (m.peersIn === "group" || m.peersIn === "some") ? m.peersIn : undefined;
   m.peersBy = m.peersIn === "some" ? [...new Set((Array.isArray(m.peersBy) ? m.peersBy : []).map(String).filter((x) => x.length <= 80))].slice(0, 500) : undefined;
   m.peerPrompts = (m.peers === "comment" && m.peerPrompts === true) || undefined;
+  m.peerParts = m.peers === "comment" ? cleanPeerParts(m.peerParts) : undefined;
   if (m.writers !== "group" && m.writers !== "class") m.writers = undefined;
   if (m.start !== undefined) m.start = typeof m.start === "string" ? m.start.slice(0, 12000) : undefined;
   m.showAt = m.showAt === "end" && m.type === "practice" && !m.poll ? "end" : undefined;
