@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.66",
+    date: "2026-12-03",
+    changes: [
+      "Questhand 101, rewritten: friendlier, funnier and more detailed, step by step with screenshots, and up to date with everything new (Hold and Deal, the answer menu, open answers, grade weights, the Schedule tab, importing a plan, AI feedback that sees pictures, code on pages, and Olive, your assistant).",
+      "Its quick checks are small cases to think through, not names to remember, and “Two short readings” became “Two habits worth stealing”.",
+      "The open demo (How to use Questhand) plays the new course.",
+      "The Inbox no longer mixes up two courses with the same name.",
+    ],
+  },
+  {
     version: "0.4.65",
     date: "2026-12-03",
     changes: [

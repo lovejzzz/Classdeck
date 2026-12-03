@@ -133,7 +133,7 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
   const railItem = (v: View, label: string, n: number, icon?: string) => {
     const on = JSON.stringify(v) === JSON.stringify(view) && !talking && !picking;
     return (
-      <button key={label} onClick={() => { setView(v); setTalking(null); setPicking(false); }} aria-current={on ? "page" : undefined}
+      <button key={JSON.stringify(v)} onClick={() => { setView(v); setTalking(null); setPicking(false); }} aria-current={on ? "page" : undefined}
         className={`press flex w-full flex-none items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-[13px] max-sm:w-auto ${on ? "bg-white font-medium text-ink shadow-[0_0_0_1px_var(--color-line,#e6e6e3)]" : "text-ink-2 hover:bg-black/[0.04] hover:text-ink"}`}>
         {icon && <Icon name={icon} size={13} className="flex-none text-ink-3" />}
         <span className="min-w-0 flex-1 truncate">{label}</span>

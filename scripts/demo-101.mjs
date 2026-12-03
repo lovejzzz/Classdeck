@@ -72,10 +72,13 @@ async function play(name) {
       const s = src.get(m.id), base = { studentId: sid, moduleId: m.id };
       const q = made.find((x) => x.id === m.id).questions?.[0];
       if (q) {
-        const say = SAY[name][s.id], wrong = WRONG[name]?.has(s.id), full = (await course()).weeks.flatMap((w) => w.lessons.flatMap((x) => x.modules)).find((x) => x.id === m.id).questions[0];
-        const ans = full.kind === "multi" ? { multi: wrong ? [0] : full.answerSet } : full.kind === "order" ? { order: wrong ? [...full.options].reverse() : full.options } : full.kind === "short" ? { text: wrong ? "Settings" : full.accept[0] } : { choice: s.poll ? say ?? 1 : wrong ? (full.answer + 1) % full.options.length : full.answer };
-        await op({ op: "answer", ...base, qid: full.id, ...ans });
-        if ((await board(sid)).p[m.id]?.status !== "done") { await op({ op: "answer", ...base, qid: full.id, ...(full.kind === "multi" ? { multi: full.answerSet } : full.kind === "order" ? { order: full.options } : full.kind === "short" ? { text: full.accept[0] } : { choice: full.answer ?? 0 }) }); }
+        // Every question on the card (a quiz can hold several); open ones wait for the teacher, so they're left.
+        const say = SAY[name][s.id], wrong = WRONG[name]?.has(s.id), qs = (await course()).weeks.flatMap((w) => w.lessons.flatMap((x) => x.modules)).find((x) => x.id === m.id).questions.filter((x) => x.kind !== "open");
+        for (const full of qs) {
+          const ans = full.kind === "multi" ? { multi: wrong ? [0] : full.answerSet } : full.kind === "order" ? { order: wrong ? [...full.options].reverse() : full.options } : full.kind === "short" ? { text: wrong ? "Settings" : full.accept[0] } : { choice: s.poll ? say ?? 1 : full.answer === undefined ? 0 : wrong ? (full.answer + 1) % full.options.length : full.answer };
+          await op({ op: "answer", ...base, qid: full.id, ...ans });
+        }
+        if ((await board(sid)).p[m.id]?.status !== "done") for (const full of qs) await op({ op: "answer", ...base, qid: full.id, ...(full.kind === "multi" ? { multi: full.answerSet } : full.kind === "order" ? { order: full.options } : full.kind === "short" ? { text: full.accept[0] } : { choice: full.answer ?? 0 }) });
         if ((await board(sid)).p[m.id]?.status !== "done") break;
       } else if (m.writers) {
         view2 = await course();
