@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.42",
+    date: "2026-12-02",
+    changes: [
+      "A discussion's opening post is the card itself: its title and words (on Details) are pinned at the top of the thread, shown once. Details says so.",
+      "A discussion's Answers tab is just the thread now (no separate opening post to write there).",
+    ],
+  },
+  {
     version: "0.4.41",
     date: "2026-12-02",
     changes: [

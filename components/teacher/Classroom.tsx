@@ -418,7 +418,7 @@ export function Classroom({
             })()}
             {faceOf(selModule) === "discussion" ? (
               // A discussion: the whole thread, as on the card, at this student's post.
-              <div className="mt-4"><DiscussionThread m={selModule} courseId={courseId} students={course.students} progress={progress} focus={sel.sid} readOnly={readOnly} onChanged={() => {}} /></div>
+              <div className="mt-4"><DiscussionThread m={selModule} courseId={courseId} students={course.students} progress={progress} focus={sel.sid} showOpening readOnly={readOnly} onChanged={() => {}} /></div>
             ) : selProgress?.output && (writesOwn(selModule) || sharedDoc(selModule)) ? (
               // Their own copy of a Text card: formatted, and open to comments on any passage.
               readOnly ? <div className="mt-3 rounded-lg bg-lane px-3.5 py-3"><RichText text={selProgress.output} className="text-[13.5px] leading-relaxed" /></div> : <DocReview doc={selProgress.output} notes={selProgress.notes ?? []} courseId={courseId} studentId={sel!.sid} moduleId={selModule.id} onChanged={() => {}} names={Object.fromEntries(course.students.map((x) => [x.id, x.name]))} />

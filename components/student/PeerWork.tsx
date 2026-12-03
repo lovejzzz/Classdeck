@@ -112,8 +112,8 @@ export function PeerWork({ courseId, studentId, m, peers, left, onChanged, threa
   );
 }
 
-/** A discussion's opening: what the teacher wrote, pinned at the top of the thread. */
-export function OpeningPost({ text, big }: { text: string; big?: boolean }) {
+/** A discussion's opening: what the card says (its Details), pinned at the top of the thread as the teacher's post. */
+export function OpeningPost({ children, big }: { children: React.ReactNode; big?: boolean }) {
   return (
     <section className="mt-6 rounded-xl bg-[#f4f2fb] px-4 py-3.5" aria-label="The question">
       <div className="flex items-center gap-2">
@@ -121,7 +121,7 @@ export function OpeningPost({ text, big }: { text: string; big?: boolean }) {
         <span className="text-[13.5px] font-medium">Your teacher</span>
         <span className="chip h-5 bg-white text-[11px] text-[#4b56a8]">Pinned</span>
       </div>
-      <RichText text={text} className={`mt-1.5 pl-[32px] leading-relaxed ${big ? "text-[16px]" : "text-[14px]"}`} />
+      <div className={`pl-[32px] [&>*:first-child]:mt-1.5 ${big ? "text-[16px]" : "text-[14px]"}`}>{children}</div>
     </section>
   );
 }

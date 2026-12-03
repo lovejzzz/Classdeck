@@ -6,16 +6,16 @@ import { RichText } from "../RichText";
 import { Avatar, Icon } from "../Icon";
 import { Stamp } from "../Stamp";
 import { FeedThread, PageView } from "../student/PeerWork";
-import { RichBodyEditor } from "./RichBodyEditor";
 
 /**
- * A discussion card's Answers, for the teacher: the thread as the class sees it. Their opening post (pinned at the top
- * for everyone), then each student's post with its replies, where they can answer too.
+ * A discussion card's thread, for the teacher: each student's post with its replies, where they can answer too (on the
+ * card's Answers, and in Students, where its opening post, the card's own words, shows above it).
  */
-export function DiscussionThread({ m, courseId, students, progress, onStart, onChanged, focus, readOnly }: {
+export function DiscussionThread({ m, courseId, students, progress, showOpening, onChanged, focus, readOnly }: {
   m: Module; courseId?: string; students: Student[]; progress?: ProgressMap;
-  /** Editing the opening post (on the card); without it, the opening post is shown as students see it. */
-  onStart?: (start: string) => void; onChanged: () => unknown;
+  /** Show the opening post (what the card says, on Details) above the posts, as students see it. */
+  showOpening?: boolean;
+  onChanged: () => unknown;
   /** Opened from one student's work (Students): their post is marked, and scrolled to. */
   focus?: string;
   readOnly?: boolean;
@@ -29,19 +29,20 @@ export function DiscussionThread({ m, courseId, students, progress, onStart, onC
     .sort((a, b) => (a.p!.handedAt ?? 0) - (b.p!.handedAt ?? 0));
   return (
     <div>
-      {(onStart || m.start?.trim()) && (
+      {showOpening && m.body.trim() && (
         <div className="rounded-xl bg-[#f4f2fb] px-3.5 pb-3 pt-3">
-          <div className="mb-2 flex items-center gap-2">
+          <div className="mb-1 flex items-center gap-2">
             <span className="grid h-6 w-6 flex-none place-items-center rounded-full bg-ink text-white"><Icon name="graduation" size={12} /></span>
-            <span className="text-[13px] font-medium">Your opening post</span>
-            <span className="text-[12px] text-ink-3">· pinned at the top for everyone</span>
+            <span className="text-[13px] font-medium">{m.title || "Your opening post"}</span>
+            <span className="text-[12px] text-ink-3">· your opening post</span>
           </div>
-          {onStart
-            ? <RichBodyEditor key={`${m.id}-start`} value={m.start ?? ""} onChange={onStart} placeholder="The question everyone answers, or how to begin. Students write their own posts under it." label="Your opening post" />
-            : <RichText text={m.start ?? ""} className="pl-[32px] text-[14px] leading-relaxed" />}
+          <RichText text={m.body} className="pl-[32px] text-[14px] leading-relaxed" />
         </div>
       )}
-      <div className="mt-5 flex items-baseline gap-2">
+      {!showOpening && (
+        <p className="text-[12.5px] text-ink-3">The card’s title and words (on Details) are your opening post, pinned at the top. Students post under it.</p>
+      )}
+      <div className={`${showOpening ? "mt-5" : "mt-4"} flex items-baseline gap-2`}>
         <h4 className="text-[13.5px] font-medium">Posts</h4>
         <span className="text-[12.5px] text-ink-3">{posts.length} of {students.length} {students.length === 1 ? "student has" : "students have"} posted{m.peersNow ? "" : " · each sees the others once theirs is in"}</span>
       </div>

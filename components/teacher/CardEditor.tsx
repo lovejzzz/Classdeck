@@ -506,8 +506,9 @@ export function CardEditor({
         <div className={`mx-auto space-y-2.5 px-4 pb-8 pt-3 sm:px-6 sm:pt-5 ${tab === "access" ? "max-w-none" : "editor-page"}`}>
           {tab === "details" && <div className={`grid items-start gap-3 ${mini ? "md:grid-cols-[minmax(0,1fr)_4rem]" : "md:grid-cols-[minmax(0,1fr)_15rem]"} editor-cols`}>
           <Panel title="">
+            {faceOf(m) === "discussion" && <p className="mb-2 flex items-center gap-1.5 text-[12.5px] text-ink-2"><Icon name="discuss" size={13} /> Your opening post: pinned at the top of the discussion. Students post under it.</p>}
             <Clearable><input value={m.title} onChange={(e) => set({ title: e.target.value })} placeholder="Title" aria-label="Title" className="field text-[14px] font-medium" /></Clearable>
-            <div className="mt-2"><RichBodyEditor key={m.id} tall={attachments.length ? "short" : true} value={m.body} onChange={(body) => set({ body })} placeholder="What students should read, watch or do" /></div>
+            <div className="mt-2"><RichBodyEditor key={m.id} tall={attachments.length ? "short" : true} value={m.body} onChange={(body) => set({ body })} placeholder={faceOf(m) === "discussion" ? "The question everyone answers, or how to begin" : "What students should read, watch or do"} /></div>
             <MathPreview text={m.body} />
             <div className="mt-3">
           {attachments.length > 0 && <div className="mb-1.5 px-0.5 text-[11.5px] font-medium uppercase tracking-[0.06em] text-ink-3">Attachments</div>}
@@ -654,8 +655,7 @@ export function CardEditor({
             <div className="mt-3 border-t border-line pt-3">
               {page && faceOf(m) === "discussion" && (
                 // A discussion: the thread itself, with the teacher's opening post at the top.
-                <DiscussionThread m={m} courseId={course?.id} students={students} progress={progress} onChanged={() => onCourseChanged?.()}
-                  onStart={(start) => set({ start: start.trim() || m.start !== undefined ? start : undefined })} />
+                <DiscussionThread m={m} courseId={course?.id} students={students} progress={progress} onChanged={() => onCourseChanged?.()} />
               )}
               {page && faceOf(m) !== "discussion" && (
                 // What's already on the page when students open it. (Who writes it, and who gives feedback, is on Access.)

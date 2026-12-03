@@ -352,6 +352,9 @@ export function CardDetail(p: DetailProps) {
           </section>
         )}
 
+        {(() => {
+          const lead = (
+            <>
         {!m.choice && (m.attachments ?? []).filter(shown).map((a) => (
           <div key={a.id} className="mt-5"><MediaView a={a} /></div>
         ))}
@@ -370,6 +373,12 @@ export function CardDetail(p: DetailProps) {
             </div>
           </>
         )}
+            </>
+          );
+          // A discussion: what the card says is its opening post, pinned at the top of the thread.
+          if (!discussion) return lead;
+          return m.body || (m.attachments ?? []).some(shown) ? <OpeningPost big={p.big}>{lead}</OpeningPost> : null;
+        })()}
 
         {!m.choice && (m.attachments ?? []).some((a) => !shown(a)) && (
           <div className="mt-5 space-y-2">
@@ -440,8 +449,6 @@ export function CardDetail(p: DetailProps) {
         ))}
 
         {m.peersIn === "group" && !shared && !m.choice && <div className="mt-6 -mb-3"><GroupLine course={p.course} m={m} me={p.studentId} /></div>}
-
-        {discussion && start.trim() && <OpeningPost text={start} big={p.big} />}
 
         {/* In a discussion, what you posted reads like everyone else's, until you change it. */}
         {posted && (
