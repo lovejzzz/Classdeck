@@ -50,6 +50,18 @@ function useKept(key: string): [boolean, (v: boolean) => void] {
 }
 
 /** A card preview that tilts toward the pointer, so teachers see exactly what students will hold. */
+/** A card with nothing of its own yet: its first title (or none), no words, no files, and only blank questions. */
+export function blankCard(m: Module): boolean {
+  if (m.type === "group") return false;
+  if (m.title.trim() && !/^(New [\w ]+ card|If “.*”)$/i.test(m.title.trim())) return false;
+  if ((m.body ?? "").replace(/<[^>]+>|\{[^}]*\}/g, "").trim()) return false;
+  if (m.attachments?.length || m.start?.trim()) return false;
+  return !(m.questions ?? []).some((q) => q.text.trim() || q.options.some((o) => o.trim() && !/^Option \d+$/i.test(o.trim())));
+}
+
+/** A kind's own picture that looks like one of the pictures to pick from (so it isn't offered twice). */
+const TWIN: Record<string, string> = { read: "edu-book" };
+
 function TiltPreview({ m, group, onLook, onTitle, onSave, mini = false, onMini }: { m: Module; /** A card group's cards: it wears their colours. */ group?: Module[]; onLook?: (look: Module["look"]) => void; /** Typing the title straight onto the card. */ onTitle?: (title: string) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
   const library = useLibrary();
   const looks = group && !cardColor(m) ? { tints: group.map((c) => suitOfCard(c).tint), count: group.length } : group ? { tints: [], count: group.length } : undefined;
@@ -136,7 +148,7 @@ function TiltPreview({ m, group, onLook, onTitle, onSave, mini = false, onMini }
         <div role="listbox" aria-label="Pictures" style={{ width: w, height: h }} className="icon-pick absolute left-1/2 top-[calc(100%+14px)] z-30 flex -translate-x-1/2 rounded-[14px] bg-white p-2.5 shadow-[0_12px_30px_-12px_rgba(20,20,18,0.35),inset_0_0_0_1px_#e6e5e0]">
           <span aria-hidden="true" className="absolute -top-[6px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 bg-white shadow-[-1px_-1px_0_#e6e5e0]" />
           <div className="relative grid flex-1 grid-cols-3 grid-rows-4 gap-2">
-            {[[faceMeta(m).icon, faceMeta(m).name] as [string, string], ...CARD_ICONS].map(([id, name], i) => {
+            {[[faceMeta(m).icon, faceMeta(m).name] as [string, string], ...CARD_ICONS.filter(([id]) => id !== TWIN[faceMeta(m).icon])].map(([id, name], i) => {
               const on = cardIconOf(m) === id;
               return (
                 <button key={id} type="button" role="option" aria-selected={on} title={name} aria-label={name}
@@ -930,13 +942,13 @@ export function CardEditor({
                         const t = nextTiles.find((x) => `${x.ri}:${x.id}` === nextSel && x.id);
                         const c = t ? cardOf(t.id) : undefined;
                         if (!t || !c) return null;
-                        return <PeekDetails cond={t.r.cond} said={t.r.said} on={m.title} body={c.body} onEdit={() => (onGo ? onGo(t.id) : onTree?.())} />;
+                        return <PeekDetails cond={t.r.cond} said={t.r.said} on={m.title} card={c} onEdit={() => (onGo ? onGo(t.id) : onTree?.())} />;
                       })()}
                       {flowShown === "from" && comesFrom[fromPeek] && (() => {
                         const f = comesFrom[fromPeek];
                         const src = cardOf(f.from);
                         const q = src?.questions?.find((x) => (x.next ?? []).some((_, i) => targetsOf(x, i).includes(m.id) || (!!inGroup && targetsOf(x, i).includes(inGroup))));
-                        return <PeekDetails cond={f.cond} said={f.said} on={src?.title || f.title} question={q?.text?.trim()} body={src?.body} onEdit={() => (onGo ? onGo(f.from) : onTree?.())} />;
+                        return <PeekDetails cond={f.cond} said={f.said} on={src?.title || f.title} question={q?.text?.trim()} card={src} onEdit={() => (onGo ? onGo(f.from) : onTree?.())} />;
                       })()}
                       {flowShown === "who" && <div>
             {/* Who gets it: set on the map (answers deal cards), so said here rather than picked; some students is the exception. */}
@@ -1140,7 +1152,9 @@ export function CardEditor({
       <div className="flex flex-none items-center justify-end gap-2 border-t border-line bg-white px-4 py-2.5 sm:px-6">
         {fresh && <button onClick={onKeep} disabled={!heldNow} aria-pressed={holding} title={holding ? "Students don’t have this. It’s kept until you deal it." : undefined}
           className={`btn press h-9 min-w-[5.5rem] justify-center px-4 disabled:opacity-40 ${holding ? "bg-[#a0561f]/10 font-medium text-[#8a4818]" : "btn-ghost"}`}>{holding ? "Holding" : "Hold"}</button>}
-        <button onClick={() => {
+        <button onClick={async () => {
+            // A new card with nothing on it yet: dealt by mistake, more likely than not. Ask first.
+            if (fresh && blankCard(m) && !(await ask({ title: `Deal ${!m.title ? "this card" : /[“”"]/.test(m.title) ? m.title : `“${m.title}”`} with nothing on it?`, body: "It has no words, pictures or questions of its own yet. Students would get an empty card.", confirm: "Deal it anyway" }))) return;
             // Dealt to no one, it would only look dealt: pick who gets it first.
             if (!whoWarn) return onDeal();
             setTab("access");
@@ -1216,22 +1230,23 @@ function FlowArrow({ order }: { order: number }) {
   );
 }
 
-/** An opened small card on Access, in two columns: when it's dealt (the score or answer, on which card) and what
- *  the card says, formatted: in full while it fits the window, faded out at the window's end when it doesn't. */
-function PeekDetails({ cond, said, on, question, body, onEdit }: { cond: string; said?: string; on: string; question?: string; body?: string; onEdit: () => void }) {
+/** An opened small card on Access, in two columns: when it's dealt (the answer's words, on which card) and what's on
+ *  the card: its words, its video (to play right here), a picture, its questions. In full while it fits the window,
+ *  faded out at the window's end when it doesn't. */
+function PeekDetails({ cond, said, on, question, card, onEdit }: { cond: string; said?: string; on: string; question?: string; card?: Module; onEdit: () => void }) {
   const score = /^\d/.test(cond);
   const box = useRef<HTMLDivElement>(null);
   const words = useRef<HTMLDivElement>(null);
-  const [max, setMax] = useState(240);
+  const [max, setMax] = useState(260);
   const [cut, setCut] = useState(false);
+  const body = card?.body;
   useLayoutEffect(() => {
     const el = box.current, inner = words.current, scroll = el?.closest<HTMLElement>("[data-editor-scroll]");
     if (!el || !inner || !scroll) return;
     const measure = () => {
       const top = el.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop;
-      // Room left for the button and the paddings under it.
-      // A phone's window scrolls anyway: there, up to most of a screen.
-      const room = Math.max(140, Math.floor(scroll.clientWidth < 640 ? scroll.clientHeight - 200 : scroll.clientHeight - top - 120));
+      // Room left for the paddings under it. A phone's window scrolls anyway: there, up to most of a screen.
+      const room = Math.max(160, Math.floor(scroll.clientWidth < 640 ? scroll.clientHeight - 200 : scroll.clientHeight - top - 80));
       setMax(room);
       setCut(inner.offsetHeight > room + 1);
     };
@@ -1239,28 +1254,50 @@ function PeekDetails({ cond, said, on, question, body, onEdit }: { cond: string;
     const ro = new ResizeObserver(measure);
     ro.observe(scroll); ro.observe(inner);
     return () => ro.disconnect();
-  }, [body, question]);
+  }, [body, question, card]);
+  // What's on it: a video or picture first (the card's own, as students see it), then its words, then its questions.
+  const media = (card?.attachments ?? []).find((a) => a.kind === "video" || a.kind === "image" || (a.kind === "link" && !!videoEmbed(a.url)));
+  const embed = media?.kind === "link" ? videoEmbed(media.url, media.start, media.end) : null;
+  const qs = (card?.questions ?? []).filter((q) => q.text.trim() || q.options.some((o) => o.trim()));
+  const empty = !media && !body?.replace(/<[^>]+>/g, "").trim() && !qs.length && !question;
   return (
     <div className="grid gap-3">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-5">
         <div className="min-w-0">
           <div className="mb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-ink-3">When</div>
-          <div className="text-[15px] font-semibold leading-snug">{score ? `Score ${cond}` : `Answer ${cond}`}</div>
-          {said && <div className="mt-0.5 text-[13px] leading-snug text-ink-2">“{said}”</div>}
-          <div className="mt-1 truncate text-[12px] text-ink-3">on {on || "Untitled card"}</div>
+          {/* What the answer says is what matters; which letter, and on which card, come under it. */}
+          <div className="text-[15px] font-medium leading-snug">{score ? `A score of ${cond}` : said ? `“${said}”` : `Answer ${cond}`}</div>
+          <div className="mt-1 truncate text-[12px] text-ink-3">{score ? "" : `Answer ${cond} · `}on {on || "Untitled card"}</div>
         </div>
         <div className="min-w-0 sm:border-l sm:border-line sm:pl-5">
           <div className="mb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-ink-3">On the card</div>
-          {question && <div className="mb-1 text-[13px] font-medium leading-snug">{question}</div>}
-          {body?.trim() ? (
-            <div ref={box} style={{ maxHeight: max }} className="relative overflow-hidden text-[12.5px] leading-relaxed text-ink-2" data-peek-body>
-              <div ref={words}><RichText text={body} className="[&>*]:!my-0 space-y-1.5" /></div>
-              {cut && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#fafaf9] to-transparent" />}
+          <div ref={box} style={{ maxHeight: max }} className="relative overflow-hidden" data-peek-body>
+            <div ref={words} className="grid gap-2">
+              {media?.kind === "video" && <video src={media.url} controls playsInline preload="metadata" className="max-h-52 w-full rounded-lg bg-black" />}
+              {embed && <iframe src={embed.src} title={media?.name || "Video"} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="aspect-video w-full rounded-lg bg-black" />}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {media?.kind === "image" && <img src={media.url} alt={media.name ?? ""} className="max-h-52 w-full rounded-lg object-cover" />}
+              {question && !qs.length && <div className="text-[13px] font-medium leading-snug">{question}</div>}
+              {body?.trim() && <div className="text-[12.5px] leading-relaxed text-ink-2"><RichText text={body} className="[&>*]:!my-0 space-y-1.5" /></div>}
+              {qs.map((q) => (
+                <div key={q.id} className="text-[12.5px]">
+                  {q.text.trim() && <div className="mb-1 font-medium leading-snug text-ink">{q.text}</div>}
+                  <ul className="grid gap-0.5">
+                    {q.options.map((o, i) => (
+                      <li key={i} className={`flex items-center gap-1.5 ${o.trim() === said ? "font-medium text-ink" : "text-ink-2"}`}>
+                        <span className="grid h-4 w-4 flex-none place-items-center rounded bg-lane font-mono text-[9.5px] text-ink-3">{String.fromCharCode(65 + i)}</span>{o || "…"}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+              {empty && <div className="text-[12.5px] text-ink-3">Nothing on this card yet.</div>}
             </div>
-          ) : !question && <div className="text-[12.5px] text-ink-3">Nothing written on this card yet.</div>}
+            {cut && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#fafaf9] to-transparent" />}
+          </div>
         </div>
       </div>
-      <span className="flex flex-wrap gap-1.5"><button onClick={onEdit} className="btn btn-dark press h-7 px-2.5 text-[12px]">Edit this card</button></span>
+      <span className="flex justify-end"><button onClick={onEdit} className="btn btn-dark press h-7 px-2.5 text-[12px]">Edit this card</button></span>
     </div>
   );
 }

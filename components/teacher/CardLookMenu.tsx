@@ -70,7 +70,8 @@ export function LookPanel({ m, onLook, onClose }: { m: Module; onLook: (look: Mo
   const pictures = (m.attachments ?? []).filter((a) => a.kind === "image" && a.url !== look.image);
   const family = suitOfCard({ ...m, look: undefined });
   // A look with nothing in it is no look at all; the family's own colour is no colour of its own.
-  const put = (next: Module["look"]) => onLook(next && (next.color || next.image || next.pos) ? next : undefined);
+  // (Its picture tile and the word above its title are part of its look too, and stay.)
+  const put = (next: Module["look"]) => onLook(next && Object.values(next).some((v) => v !== undefined) ? next : undefined);
 
   // Under the card (a phone), it may open out of sight.
   useEffect(() => { void box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, []);

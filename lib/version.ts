@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.60",
+    date: "2026-12-03",
+    changes: [
+      "An answer's dot opens a simpler menu: add a new card (Content, Question or a saved card) in a short row, or choose a card already made from a row of small cards, by week and lesson, with a search at the bottom. (A new lesson or week: drag the line.)",
+      "Access, What's next: what the answer says comes first (“Mine”), with its letter and card under it; what's on the card shows for real (its video plays right there, its picture, its words, its questions); Edit this card sits at the right.",
+      "Dealing a new card with nothing on it asks first.",
+      "Hand in (and Post) show a paper plane.",
+      "The card's picture picker doesn't offer the same book twice; changing a card's colour keeps the picture and the word you gave it.",
+    ],
+  },
+  {
     version: "0.4.59",
     date: "2026-12-03",
     changes: [

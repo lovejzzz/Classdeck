@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups, scored, deals, DONE, leadsTo, type Unit } from "@/lib/branching";
-import { bandTone, cardColor, pathColor, suitOfCard } from "@/lib/ui";
+import { bandTone, cardColor, pathColor, suitOfCard, suitOfKind } from "@/lib/ui";
 import { FAMILIES, faceLabel, faceMeta, kindOf, newCard as makeCard, unfinished, blankContent, type CardKind } from "@/lib/kinds";
 import { CardPaper, AddSign, CardPile, Diamond, NOTCH, SignPoint, SignPost, signH } from "./MapShapes";
 import { CardIcon, IconSheet } from "../cards/CardFrame";
@@ -2559,24 +2559,6 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   <div className="px-2 pb-1.5 pt-0.5 text-[12px] font-medium text-ink">
                     {isScore ? `Score ${band ? bandLabel(band) : ""}` : `Answer ${letter(menu.port.option)}${q?.options[menu.port.option]?.trim() ? ` · “${plainMath(q.options[menu.port.option].trim())}”` : ""}`}
                   </div>
-                  <div className="px-2 pb-1 pt-1 text-[11px] font-medium uppercase tracking-[0.06em] text-ink-3">New card in</div>
-                  <div className="mb-1.5 flex flex-wrap gap-1 px-1">
-                    {later.map((l, k) => (
-                      <button key={l.id} onClick={() => setMenuLesson(l.id)} aria-pressed={into === l.id}
-                        className={`press h-6 rounded-full px-2.5 text-[11.5px] transition-colors ${into === l.id ? "bg-ink text-white" : "bg-lane text-ink-2 hover:bg-line"}`}>
-                        {k === 0 ? "This lesson" : `${weekOf[l.id] ? `${weekOf[l.id]}: ` : ""}${l.title}`}
-                      </button>
-                    ))}
-                  </div>
-                  {kindPicker((t) => newCard(menu.port, t, into), (sc) => newCard(menu.port, "content", into, sc), true)}
-                  {/* Or everything in a lesson or a week, for a path of its own through the course. */}
-                  <div className="mb-1 flex gap-1.5 px-1">
-                    {(["lesson", "week"] as const).map((k) => (
-                      <button key={k} onClick={() => void newUnit(menu.port, k)} className="press flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-white text-[12.5px] text-ink-2 hover:border-line-strong hover:text-ink">
-                        <Icon name={k === "week" ? "calendar" : "layers"} size={12} /> New {k}
-                      </button>
-                    ))}
-                  </div>
                   {menu.mode === "port" && dealt.length > 0 && (
                     <>
                       <div className="px-2 pb-1 pt-1 text-[11px] font-medium uppercase tracking-[0.06em] text-ink-3">{isScore ? "Deals" : dealt.length > 1 ? `Deals ${dealt.length}` : "Deals"}</div>
@@ -2593,35 +2575,15 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       })}
                     </>
                   )}
-                  {menu.mode === "port" && unitsFor(menu.port).some((u) => !dealt.includes(u.id)) && (
-                    <>
-                      <div className="px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.06em] text-ink-3">Deal a whole lesson or week</div>
-                      <div className="max-h-36 overflow-auto">
-                        {unitsFor(menu.port).filter((u) => !dealt.includes(u.id)).map((u) => (
-                          <button key={u.id} onClick={() => { void wire(menu.port, u.id); setMenu(null); }} className={`press flex w-full items-center gap-2 truncate rounded-lg py-1.5 pr-2 text-left text-[12.5px] hover:bg-lane ${u.kind === "week" ? "pl-2 font-medium" : "pl-5"}`}>
-                            <Icon name={u.kind === "week" ? "calendar" : "layers"} size={12} className="flex-none text-ink-3" /><span className="truncate">{u.title}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                  {menu.mode === "port" && groups.length > 0 && (
-                    <>
-                      <div className="px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.06em] text-ink-3">{isScore ? "Deal a card already made" : dealt.length ? "Also deal a card already made" : "Deal a card already made"}</div>
-                      <div className="max-h-44 overflow-auto">
-                        {groups.map((g) => (
-                          <div key={g.l.id}>
-                            <div className="px-2 pt-1 text-[11px] text-ink-3">{g.l.title}</div>
-                            {g.cards.map((x) => (
-                              <button key={x.m.id} onClick={() => { wire(menu.port, x.m.id); setMenu(null); }} className="press flex w-full items-center gap-2 truncate rounded-lg px-2 py-1.5 text-left text-[12.5px] hover:bg-lane">
-                                <span className="h-3 w-2 flex-none rounded-[3px]" style={{ background: suitOfCard(x.m).tint }} /><span className="truncate">{x.m.title || "Untitled card"}</span>
-                              </button>
-                            ))}
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
+                  <PortPicker key={`${menu.port.from}-${menu.port.q}-${menu.port.option}`}
+                    into={into} intos={later.map((l, k) => ({ id: l.id, label: k === 0 ? "This lesson" : `${weekOf[l.id] ? `${weekOf[l.id]}: ` : ""}${l.title}` }))} onInto={setMenuLesson}
+                    onKind={(t) => newCard(menu.port, t, into)}
+                    saved={(onClose) => kindPicker((t) => { onClose(); void newCard(menu.port, t, into); }, (sc) => newCard(menu.port, "content", into, sc), true)}
+                    existing={menu.mode === "port" ? others.map((x) => ({ m: x.m, lessonId: x.lessonId })) : []}
+                    lessons={groups.map((g) => ({ id: g.l.id, label: `${weekOf[g.l.id] ? `${weekOf[g.l.id]} · ` : ""}${g.l.title}` }))}
+                    wholes={menu.mode === "port" ? unitsFor(menu.port).filter((u) => !dealt.includes(u.id)).map((u) => ({ id: u.id, title: u.title, kind: u.kind })) : []}
+                    also={dealt.length > 0}
+                    onPick={(id) => { void wire(menu.port, id); setMenu(null); }} />
                   {menu.mode === "port" && dealt.length > 1 && (
                     <button onClick={() => { unwire(menu.port, null); setMenu(null); }} className="press mt-1 block w-full rounded-lg border-t border-line px-2 py-1.5 text-left text-[12.5px] text-bad hover:bg-lane">
                       Disconnect all (they go to everyone)
@@ -2989,5 +2951,89 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
       {drag?.out && <span className="pointer-events-none absolute left-1/2 top-[-34px] z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 text-[11px] font-medium text-white">Let go to take it out of the group</span>}
       {!adding && members.length > n && <span className="pointer-events-none absolute -top-2 right-6 rounded-full bg-ink px-1.5 text-[10px] font-semibold text-white">+{members.length - n}</span>}
     </span>
+  );
+}
+
+/**
+ * What an answer's dot opens: a new card (Content, Question, or one of the saved cards; a new lesson or week is made by
+ * dragging the line), or a card already made (a carousel of the course's cards, by week and lesson, with a search).
+ */
+function PortPicker({ into, intos, onInto, onKind, saved, existing, lessons, wholes, also, onPick }: {
+  into: string; intos: { id: string; label: string }[]; onInto: (id: string) => void;
+  onKind: (t: CardKind) => void;
+  /** The saved cards (and kinds) to start from, opened under the carousel. */
+  saved: (onClose: () => void) => React.ReactNode;
+  existing: { m: Module; lessonId: string }[]; lessons: { id: string; label: string }[];
+  wholes: { id: string; title: string; kind: "lesson" | "week" }[];
+  /** It deals something already: what's picked is dealt too. */
+  also: boolean;
+  onPick: (id: string) => void;
+}) {
+  const [savedOpen, setSavedOpen] = useState(false);
+  const [filter, setFilter] = useState<string>("all");
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const shown = q ? existing.filter((x) => (x.m.title || "Untitled card").toLowerCase().includes(q)) : filter === "all" ? existing : existing.filter((x) => x.lessonId === filter);
+  const wholesShown = q ? wholes.filter((u) => u.title.toLowerCase().includes(q)) : filter === "wholes" ? wholes : [];
+  const tile = "press flex h-[104px] w-[86px] flex-none snap-start flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-1 text-center text-[11.5px] font-medium text-ink-2 hover:-translate-y-px hover:border-line-strong hover:text-ink";
+  const chip = (on: boolean) => `press h-6 flex-none rounded-full px-2.5 text-[11.5px] transition-colors ${on ? "bg-ink text-white" : "bg-lane text-ink-2 hover:bg-line"}`;
+  return (
+    <div className="grid gap-1">
+      <div className="flex items-center gap-2 px-2 pt-1">
+        <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-ink-3">Add a new card</span>
+      </div>
+      {intos.length > 1 && (
+        <div className="flex gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
+          {intos.map((l) => <button key={l.id} onClick={() => onInto(l.id)} aria-pressed={into === l.id} className={chip(into === l.id)}>{l.label}</button>)}
+        </div>
+      )}
+      <div className="flex snap-x gap-1.5 overflow-x-auto px-1 pb-1.5 pt-0.5 [scrollbar-width:thin]" role="group" aria-label="Add a new card">
+        {FAMILIES.map((f) => (
+          <button key={f.id} onClick={() => onKind(f.start)} className={tile} title={f.hint}>
+            <span className="grid h-10 w-10 place-items-center rounded-lg text-white" style={{ background: suitOfKind(f.start).tint }}><Icon name={f.id === "content" ? "read" : "quiz"} size={18} /></span>{f.name}
+          </button>
+        ))}
+        <button onClick={() => setSavedOpen((v) => !v)} aria-expanded={savedOpen} className={`${tile} ${savedOpen ? "!border-ink !text-ink" : ""}`}>
+          <span className="grid h-10 w-10 place-items-center rounded-lg bg-lane text-ink-2"><Icon name="star" size={17} /></span>Saved cards
+        </button>
+      </div>
+      {savedOpen && <div className="mx-1 mb-1 rounded-xl border border-line p-1">{saved(() => setSavedOpen(false))}</div>}
+      {(existing.length > 0 || wholes.length > 0) && (
+        <>
+          <div className="mt-1 border-t border-line px-2 pt-2 text-[11px] font-medium uppercase tracking-[0.06em] text-ink-3">{also ? "Also deal one already made" : "Choose one already made"}</div>
+          {!q && (
+            <div className="flex gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
+              <button onClick={() => setFilter("all")} aria-pressed={filter === "all"} className={chip(filter === "all")}>All cards</button>
+              {lessons.map((l) => <button key={l.id} onClick={() => setFilter(l.id)} aria-pressed={filter === l.id} className={chip(filter === l.id)}>{l.label}</button>)}
+              {wholes.length > 0 && <button onClick={() => setFilter("wholes")} aria-pressed={filter === "wholes"} className={chip(filter === "wholes")}>Whole lessons & weeks</button>}
+            </div>
+          )}
+          <div className="flex min-h-[118px] snap-x gap-1.5 overflow-x-auto px-1 pb-1.5 pt-0.5 [scrollbar-width:thin]" role="group" aria-label="Cards already made">
+            {wholesShown.map((u) => (
+              <button key={u.id} onClick={() => onPick(u.id)} className={tile} title={u.title}>
+                <span className="grid h-10 w-10 place-items-center rounded-lg bg-[#eef0fb] text-[#4b56a8]"><Icon name={u.kind === "week" ? "calendar" : "layers"} size={17} /></span>
+                <span className="line-clamp-2 leading-tight">{u.title}</span>
+              </button>
+            ))}
+            {(filter === "wholes" && !q ? [] : shown).map((x) => {
+              const suit = suitOfCard(x.m);
+              return (
+                <button key={x.m.id} onClick={() => onPick(x.m.id)} title={x.m.title || "Untitled card"}
+                  className="press flex h-[112px] w-[82px] flex-none snap-start flex-col overflow-hidden rounded-[10px] border border-line bg-white text-left shadow-[0_4px_10px_-8px_rgba(20,20,18,0.45)] hover:-translate-y-px hover:border-line-strong">
+                  <span className="flex h-[42px] flex-none items-center justify-center" style={{ background: cardColor(x.m)?.foil ? cardColor(x.m)!.cover : suit.tint }}><IconSheet m={x.m} tint={suit.tint} h={28} /></span>
+                  <span className="truncate px-1.5 pt-1 text-center text-[7px] font-semibold uppercase tracking-[0.05em]" style={{ color: suit.tint }}>{faceMeta(x.m).name}</span>
+                  <span className="line-clamp-3 px-1.5 text-center text-[10px] font-semibold leading-tight text-ink">{x.m.title || "Untitled card"}</span>
+                </button>
+              );
+            })}
+            {!wholesShown.length && !(filter === "wholes" && !q ? [] : shown).length && <span className="self-center px-2 text-[12px] text-ink-3">{q ? "No card by that name." : "Nothing here."}</span>}
+          </div>
+          <label className="mx-1 mb-1 flex h-8 items-center gap-2 rounded-lg border border-line bg-white px-2.5 focus-within:border-line-strong">
+            <Icon name="search" size={13} className="text-ink-3" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search cards, lessons and weeks" aria-label="Search cards already made" className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:text-ink-3" />
+          </label>
+        </>
+      )}
+    </div>
   );
 }

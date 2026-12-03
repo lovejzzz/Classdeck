@@ -533,7 +533,7 @@ export function CardDetail(p: DetailProps) {
             {open && handed && rewriting && <button onClick={() => { if (dirty) save(); setRewriting(false); }} className="btn btn-dark press order-4 h-9 px-4"><Icon name="check" size={14} /> Done editing</button>}
             {(!(handed && !doneOnly) || !!fill) && (
               <button onClick={() => (shared ? void handInShared() : save("done"))} disabled={finishing || !!fill} data-fill={fill || undefined} className={`btn btn-dark press order-4 ${handsIn ? "handin disabled:opacity-100" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>
-                {fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> Handed in</> : <><Icon name="check" size={14} /> {doneText}</>}
+                {fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> Handed in</> : <><Icon name={/^(Hand in|Post)/.test(doneText) ? "send" : "check"} size={14} /> {doneText}</>}
               </button>
             )}
             {!handed && (
