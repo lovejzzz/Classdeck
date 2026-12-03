@@ -17,6 +17,7 @@ import { TemplatePreview } from "@/components/TemplatePreview";
 import type { TemplateInfo } from "@/lib/mytemplates";
 import { PeoplePicker, type Contact } from "@/components/MessageThread";
 import { splitName } from "@/lib/namesplit";
+import { lastPage } from "@/components/LastPage";
 
 const EXAMPLE = `{
   "id": "holidays",
@@ -59,8 +60,11 @@ export default function SettingsPage() {
   const [open, setOpen] = useState<Open>(null);
   const [studying, setStudying] = useState<Studying[] | null | undefined>(undefined);
   const [out, setOut] = useState(false);
+  const [back, setBack] = useState<string | null>(null);
   // A row named in the address (#ai, #mcp, #tools) opens, so a link can lead straight to it.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once, from this tab's history
+    setBack(lastPage());
     const h = window.location.hash.slice(1);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address
     if (h === "ai" || h === "mcp" || h === "templates" || h === "tools") setOpen(h);
@@ -80,8 +84,8 @@ export default function SettingsPage() {
   );
   return (
     <main className={`mx-auto min-h-screen w-full flex-1 px-4 py-8 ${student ? "max-w-2xl" : "max-w-3xl"}`}>
-      <Link href="/" className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
-        <Icon name="back" size={13} /> {student ? "Your classes" : "Your courses"}
+      <Link href={back ?? "/"} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
+        <Icon name="back" size={13} /> {back ? "Back" : student ? "Your classes" : "Your courses"}
       </Link>
       <h1 className="rise mt-4 text-[24px] font-semibold tracking-tight">Settings</h1>
       {studying === undefined ? <div className="card skeleton mt-6 h-64" aria-busy="true" />

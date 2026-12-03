@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.69",
+    date: "2026-12-03",
+    changes: [
+      "Settings’ back link takes you to the page you came from (a course, a card), not always to your courses.",
+      "Olive builds courses on every AI: an answer wrapped in a code block, with a stray comma, or with its tool’s details under another name is read; one cut off partway is asked for again in smaller pieces instead of ending in “I wasn’t able to create the course”.",
+    ],
+  },
+  {
     version: "0.4.68",
     date: "2026-12-03",
     changes: [

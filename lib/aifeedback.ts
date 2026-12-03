@@ -215,7 +215,7 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
     const client = new Anthropic({ apiKey: key, timeout: 180_000, maxRetries: 2 });
     try {
       const content = media.length ? [...anthropicMedia(media), { type: "text" as const, text }] : text;
-      const res = await client.messages.create({ model, max_tokens: 4000, system, messages: [{ role: "user", content }] });
+      const res = await client.messages.create({ model, max_tokens: 8000, system, messages: [{ role: "user", content }] });
       if (res.stop_reason === "refusal") throw new AiError("The AI declined to give feedback on this one.");
       return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
     } catch (e) {

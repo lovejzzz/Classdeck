@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { LastPage } from "@/components/LastPage";
 import { SkipLink } from "@/components/SkipLink";
 import { Toaster } from "@/components/Toaster";
 import { ConfirmHost } from "@/components/Confirm";
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <VerifyGate />
         <ConfirmHost />
         <AssistantShowLayer />
+        <LastPage />
       </body>
     </html>
   );

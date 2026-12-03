@@ -179,10 +179,35 @@ function apply(a: Assistant, out: Said, did: string[], now: number): string | un
   }
   return made;
 }
-const parse = (raw: string): Said => {
-  const json = raw.match(/\{[\s\S]*\}/)?.[0];
-  try { return json ? JSON.parse(json) : { reply: raw }; } catch { return { reply: raw.replace(/```[\s\S]*?```/g, "").trim() }; }
+/**
+ * Its answer, read. Models differ: some wrap the JSON in a code fence, leave a comma before a closing bracket, or name a
+ * tool's arguments "arguments" or "input"; all of that is read. An answer that was meant as JSON but can't be read (cut
+ * off, usually: too much in one go) comes back as broken, so it's asked again rather than dropped without a word.
+ */
+export const parse = (raw: string): Said & { broken?: boolean } => {
+  const text = raw.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
+  const json = text.match(/\{[\s\S]*\}/)?.[0] ?? (text.trim().startsWith("{") ? text.trim() : undefined);
+  if (!json) return { reply: raw.trim() };
+  for (const t of [json, json.replace(/,(\s*[}\]])/g, "$1")]) {
+    try { const o = JSON.parse(t) as Said; return o && typeof o === "object" ? { ...o, tools: toolCalls(o.tools) } : { reply: raw.trim() }; } catch { /* next */ }
+  }
+  // Not JSON after all (a plain answer with a brace in it) or JSON cut off.
+  const plain = raw.replace(/```[\s\S]*?(```|$)/g, "").trim();
+  return /^\s*(```(json)?\s*)?\{\s*"/i.test(raw) || !plain ? { broken: true } : { reply: plain };
 };
+
+/** Its tool calls, whatever it called the parts. */
+function toolCalls(v: unknown): { name: string; args: Record<string, unknown> }[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((c) => {
+    if (!c || typeof c !== "object") return [];
+    const x = c as Record<string, unknown>, fn = x.function && typeof x.function === "object" ? x.function as Record<string, unknown> : undefined;
+    const name = [x.name, x.tool, fn?.name, typeof x.function === "string" ? x.function : undefined].find((n): n is string => typeof n === "string" && !!n);
+    let args = x.args ?? x.arguments ?? x.input ?? x.parameters ?? fn?.arguments ?? {};
+    if (typeof args === "string") { try { args = JSON.parse(args); } catch { args = {}; } }
+    return name ? [{ name, args: args && typeof args === "object" ? args as Record<string, unknown> : {} }] : [];
+  });
+}
 
 /**
  * Something said to an assistant: it answers, does what it was asked (remember, forget, rename, a new face, a file),
@@ -217,6 +242,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const askAi = (sys: string, txt: string) => ask(setup.provider, setup.key, setup.model, sys, txt, undefined, setup.thinking);
   let work = "", out: Said = {}, made: string | undefined, asking: Proposal | undefined, said_: string | undefined, show_: unknown;
   const ran = new Set<string>();
+  let broken = 0;
   // What it's doing, as it does it (the page asks every second while it works).
   if (!opt.job) a.live = { at: now, steps: [] };
   const doing = (text: string) => { if (opt.job) return; a.live?.steps.forEach((x) => { x.done = true; }); a.live?.steps.push({ text, done: false }); };
@@ -225,7 +251,13 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   try {
   for (let step = 0; step < (opt.steps ?? 6); step++) {
     doing(step ? "Thinking about what's next" : "Thinking");
-    out = parse(await askAi(system, work ? `${opening}\n\nWhat you've done so far this turn:\n${work}\n\nGo on. If you have what you need, answer your teacher now, with "tools" empty. Use more tools only for something you still don't know or haven't done; never look up the same thing again.` : opening));
+    const got = parse(await askAi(system, work ? `${opening}\n\nWhat you've done so far this turn:\n${work}\n\nGo on. If you have what you need, answer your teacher now, with "tools" empty. Use more tools only for something you still don't know or haven't done; never look up the same thing again.` : opening));
+    // An answer that couldn't be read (cut off, usually, from putting a whole course in one call): asked again, smaller.
+    if (got.broken) {
+      if (broken++ < 2) { work += `\n(Your last answer couldn't be read: it was cut off or wasn't valid JSON, so nothing was done. Answer again with valid JSON only, and keep each tool call small: for a new course, create_course with every week and lesson but at most two short cards per lesson, then fill lessons in with add_cards.)`; continue; }
+      break;
+    }
+    out = got;
     made = apply(a, out, did, now) ?? made;
     // What it said along the way (some models answer and call a tool in the same step) is kept, and so is a place to show.
     if (typeof out.reply === "string" && out.reply.trim()) said_ = out.reply.trim();
