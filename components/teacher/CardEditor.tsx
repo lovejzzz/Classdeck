@@ -506,9 +506,16 @@ export function CardEditor({
         <div className={`mx-auto space-y-2.5 px-4 pb-8 pt-3 sm:px-6 sm:pt-5 ${tab === "access" ? "max-w-none" : "editor-page"}`}>
           {tab === "details" && <div className={`grid items-start gap-3 ${mini ? "md:grid-cols-[minmax(0,1fr)_4rem]" : "md:grid-cols-[minmax(0,1fr)_15rem]"} editor-cols`}>
           <Panel title="">
-            {faceOf(m) === "discussion" && <p className="mb-2 flex items-center gap-1.5 text-[12.5px] text-ink-2"><Icon name="discuss" size={13} /> Your opening post: pinned at the top of the discussion. Students post under it.</p>}
+            {faceOf(m) === "discussion" && (
+              // A discussion: what's written here is the teacher's opening post, pinned at the top of the thread.
+              <div className="mb-3 flex items-center gap-2">
+                <span className="grid h-6 w-6 flex-none place-items-center rounded-full bg-ink text-white"><Icon name="graduation" size={12} /></span>
+                <span className="text-[13.5px] font-medium">Your opening post</span>
+                <span className="chip h-5 bg-[#f4f2fb] text-[11px] text-[#4b56a8]">Pinned</span>
+              </div>
+            )}
             <Clearable><input value={m.title} onChange={(e) => set({ title: e.target.value })} placeholder="Title" aria-label="Title" className="field text-[14px] font-medium" /></Clearable>
-            <div className="mt-2"><RichBodyEditor key={m.id} tall={attachments.length ? "short" : true} value={m.body} onChange={(body) => set({ body })} placeholder={faceOf(m) === "discussion" ? "The question everyone answers, or how to begin" : "What students should read, watch or do"} /></div>
+            <div className="mt-2"><RichBodyEditor key={m.id} tall={attachments.length || faceOf(m) === "discussion" ? "short" : true} value={m.body} onChange={(body) => set({ body })} placeholder={faceOf(m) === "discussion" ? "The question everyone answers, or how to begin" : "What students should read, watch or do"} /></div>
             <MathPreview text={m.body} />
             <div className="mt-3">
           {attachments.length > 0 && <div className="mb-1.5 px-0.5 text-[11.5px] font-medium uppercase tracking-[0.06em] text-ink-3">Attachments</div>}
@@ -568,6 +575,18 @@ export function CardEditor({
             <AttachMenu compact teacher zone={zone} onAdd={addAttachment} />
           </div>
             </div>
+            {faceOf(m) === "discussion" && (
+              // Where it goes: the start of the thread, students' posts waiting under the opening post.
+              <div className="mt-5" aria-hidden="true">
+                <p className="text-[12px] text-ink-3">Students’ posts go here</p>
+                {[[64, 88, 58], [76, 70, 46]].map((w, i) => (
+                  <div key={i} className="flex gap-2.5 border-t border-dashed border-line-strong/70 py-3 opacity-60">
+                    <span className="h-[22px] w-[22px] flex-none rounded-full bg-line-strong/70" />
+                    <span className="flex-1 space-y-1.5 pt-0.5">{w.map((x, j) => <span key={j} className="block h-[7px] rounded bg-line" style={{ width: j ? `${x}%` : `${x}px` }} />)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </Panel>
           {/* The card itself beside what's on it, as students see it in their hand; its look can be changed here. */}
           <div className={`editor-side py-2 md:sticky md:top-0 ${mini ? "is-mini" : ""}`}><div className="editor-mini"><TiltPreview m={m} mini={mini} onMini={() => setMini(!mini)} onLook={(look) => set({ look })} onSave={onSaveToLibrary} /></div></div>

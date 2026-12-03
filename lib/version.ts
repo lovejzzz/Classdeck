@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.43",
+    date: "2026-12-02",
+    changes: [
+      "A discussion's Details reads as the opening post: “Your opening post · Pinned” above the title, a shorter box for the words, and under them the start of the thread, where students' posts will go.",
+    ],
+  },
+  {
     version: "0.4.42",
     date: "2026-12-02",
     changes: [
