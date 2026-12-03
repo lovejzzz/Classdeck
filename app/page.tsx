@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { SiteFooter } from "@/components/SiteFooter";
 import { useEffect, useRef, useState } from "react";
 import { AccountMenu } from "@/components/AccountMenu";
+import { InboxCenter } from "@/components/InboxCenter";
 import { CourseGrid } from "@/components/CourseGrid";
 import { DeleteCourseDialog } from "@/components/teacher/DeleteCourse";
 import { toast } from "@/lib/toast";
@@ -42,6 +43,9 @@ export default function Home() {
   const creating = creatingAsked || (!!newFrom && !newClosed);
   const [joining, setJoining] = useState(false);
   const [me, setMe] = useState<{ kind: string | null; name?: string; courseId?: string; studentId?: string; courseTitle?: string } | null>(null);
+  // A teacher's AI is connected (Settings → AI): their assistants in the Inbox can answer.
+  const [aiReady, setAiReady] = useState(false);
+  useEffect(() => { if (me?.kind === "teacher") fetch("/api/ai").then((r) => (r.ok ? r.json() : null)).then((j) => setAiReady(!!j?.ai?.active)).catch(() => {}); }, [me?.kind]);
   // Hold a course and they come loose: drag them into order, × deletes one (after typing its name).
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState<CourseTile | null>(null);
@@ -151,7 +155,9 @@ export default function Home() {
       <header className="flex items-center gap-3">
         <span className="flex items-center gap-2 text-[13px] font-medium text-ink-2"><LogoMark size={20} />Questhand</span>
         <span className="flex-1" />
-        <AccountMenu />
+        {/* The same Inbox as in a course: messages from every course, and (for a teacher) their assistants. */}
+        {me?.kind && <InboxCenter notes={[]} sections={[]} muteKey="notify-off:home" courseId="" courseTitle="" onClear={() => {}} assistants={me.kind === "teacher"} aiConnected={aiReady} emptyText="No messages yet" />}
+        <AccountMenu inboxElsewhere={!!me?.kind} />
       </header>
       <div className="mt-8 flex items-center gap-3">
         <h1 className="flex-1 text-[26px] font-semibold tracking-tight">Your courses</h1>

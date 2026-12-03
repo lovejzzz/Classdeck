@@ -25,6 +25,7 @@ import { reviewsCard } from "@/components/teacher/CardFeedback";
 import { reviewableCard } from "@/lib/kinds";
 import { StudentViewButton } from "@/components/teacher/StudentViewButton";
 import { SiteFooter } from "@/components/SiteFooter";
+import { useAiSetup } from "@/components/teacher/AiSettings";
 import { Conversation } from "@/components/MessageThread";
 
 // Map (the course as a card tree) is the default; List is the same cards in rows of weeks.
@@ -62,6 +63,8 @@ export default function TeachPage() {
   // Back from Student View: this is the teacher again, not the student they were testing as.
   if (typeof window !== "undefined") setPreview(null);
   const { state, error, refresh, needAuth, authDetail } = useCourse(courseId, undefined, 3000);
+  // Their AI (Settings → AI): their assistants in the Inbox answer with it.
+  const aiSetup = useAiSetup();
   const { connectors } = useConnectors(courseId);
   // A note left by the page that made this course (what a course file made), said once the course is on screen.
   const loaded = !!state;
@@ -209,6 +212,8 @@ export default function TeachPage() {
           {/* The Inbox: messages (from every course) and this course's notifications. Messages show as conversations, so
               the notes about new messages aren't listed twice. */}
           <InboxCenter
+            assistants={!viewer}
+            aiConnected={!!aiSetup}
             courseId={courseId}
             courseTitle={state.course.title}
             notes={notes.filter((n) => !n.id.startsWith("msg:"))}

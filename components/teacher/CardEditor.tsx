@@ -1076,7 +1076,7 @@ export function CardEditor({
                             : teachers.length <= 1 ? "You get the red dot and the Handed in notes for this card." : reviewers.length ? `Only ${reviewers.map(mine).join(" and ")} get${reviewers.length === 1 && mine(reviewers[0]) !== "You" ? "s" : ""} the red dot and the Handed in notes for this card. Any teacher can still answer.` : "Every teacher of the course gets the red dot and the Handed in notes for this card."}</p>
                         </div>
                       )}
-                      {flowShown === "ai" && <AiAssistant m={m} set={set} connected={!!ai} />}
+                      {flowShown === "ai" && <AiAssistant m={m} set={set} connected={!!ai} course={course?.title} />}
                       {flowShown === "peers" && peerOn && (
                         <div className="text-[12.5px] text-ink-2">
                           {/* Which classmates, first; then one sentence says when they see pages and what each gives. */}

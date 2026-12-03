@@ -12,7 +12,7 @@ import { UPLOAD_DIR, TYPES } from "./uploads";
 import type { AiModel, AiProvider, AiStatus } from "./aimeta";
 import { feedbackPrompt, tidyFeedback, type FeedbackInput } from "./aiprompt";
 import { enrich } from "./catalog";
-import { assistantFor, personaOf, reminderOf } from "./assistants";
+import { assistantFor, knowledgeOf, personaOf, reminderOf } from "./assistants";
 import type { Attachment, Course, Module, Progress } from "./types";
 
 // ——— Keys at rest: encrypted with the server's own secret (AI_KEY_SECRET, or a file made once in .data). ———
@@ -341,7 +341,7 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
   // In the voice of the card's assistant: its persona, what it's been told to remember, and the card's own note.
   const owner = course.ownerId ? db().users[course.ownerId] : undefined;
   const helper = assistantFor(owner, m.aiAssistant);
-  const persona = helper ? personaOf(helper, { title: m.title, note: m.aiNote }) : "";
+  const persona = helper ? [personaOf(helper, { title: m.title, note: m.aiNote }), knowledgeOf(helper)].filter(Boolean).join("\n\n") : "";
   const remind = helper ? reminderOf(helper, { title: m.title, note: m.aiNote }) : "";
   // After the house rules, so where the teacher has said otherwise (shorter, a question at the end…) the teacher wins.
   const voiced = (x: ReturnType<typeof feedbackPrompt>) => (persona ? { ...x, system: `${x.system}\n\n${persona}\n\nYour teacher's instructions come before the general rules above. Where they differ (length, which parts to include, how to end), follow your teacher: keep within any word limit they set, even if that means one short sentence per part or leaving a part out.`, text: remind ? `${x.text}\n\n${remind}` : x.text } : x);

@@ -6,6 +6,7 @@ import { ago } from "@/lib/time";
 import { Avatar, Icon } from "./Icon";
 import { ConversationBody, PeoplePicker, emptyTrash, refOf, type ConversationRef, type InboxData, type Thread } from "./MessageThread";
 import { AllDone, Empty } from "./EmptyDone";
+import { AssistantRail, AssistantRoom } from "./teacher/AiAssistant";
 import type { Note, Section } from "./NotificationCenter";
 
 /** The sections someone chose not to be told about, kept in this browser. */
@@ -19,7 +20,7 @@ function readMuted(key: string, fallback: string[]): Set<string> {
 /** A note's text as words: an @mention ("@[Name](id)") reads as @Name, and markdown (headings, tables, bold) drops away. */
 const plain = (s: string) => s.replace(/@\[([^\]]+)\]\([^)]*\)/g, "@$1").replace(/\|?\s*:?-{3,}:?\s*/g, " ").replace(/[#*_`>|]+/g, " ").replace(/\s+/g, " ").trim();
 
-type View = { kind: "all" } | { kind: "messages" } | { kind: "section"; id: string } | { kind: "course"; id: string } | { kind: "settings" } | { kind: "trash" };
+type View = { kind: "all" } | { kind: "messages" } | { kind: "section"; id: string } | { kind: "course"; id: string } | { kind: "settings" } | { kind: "trash" } | { kind: "assistant"; id: string };
 
 /**
  * The Inbox: one button in a course's top bar (in place of the bell), with everything that's new in one count. It
@@ -27,7 +28,11 @@ type View = { kind: "all" } | { kind: "messages" } | { kind: "section"; id: stri
  * have conversations in, and what to be told about), and the list, or one conversation, beside it. Messages are the
  * account's conversations across all its courses; the notifications are this course's.
  */
-export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, courseTitle, onClear, onPick, emptyText = "You’re all caught up", noMessages = false, defaultOn }: {
+export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, courseTitle, onClear, onPick, emptyText = "You’re all caught up", noMessages = false, defaultOn, assistants = false, aiConnected = false }: {
+  /** A teacher's Inbox: their AI assistants are here too, to talk with. */
+  assistants?: boolean;
+  /** Their AI is connected (Settings → AI), so the assistants can answer. */
+  aiConnected?: boolean;
   /** The kinds of notification that are on until someone chooses (the rest start off). Unset: all on. */
   defaultOn?: string[];
   /** Student View: the account's messages aren't this student's, so only the notifications show. */
@@ -137,6 +142,7 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
               {railItem({ kind: "all" }, "All", count, "submit")}
               {!noMessages && railItem({ kind: "messages" }, "Messages", unreadMsgs, "message")}
               {live.map((x) => railItem({ kind: "section", id: x.id }, x.label, fresh.filter((n) => n.cat === x.id).length))}
+              {assistants && <AssistantRail current={view.kind === "assistant" && !talking && !picking ? view.id : undefined} onPick={(id) => { setView({ kind: "assistant", id }); setTalking(null); setPicking(false); }} />}
               {courses.length > 1 && <div className="px-2.5 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-3 max-sm:hidden">Courses</div>}
               {courses.length > 1 && courses.map(([id, name]) => railItem({ kind: "course", id }, name, threads.filter((t) => inCourse(t, id)).reduce((s, t) => s + t.unread, 0) + (id === courseId ? fresh.length : 0)))}
               <span className="flex-1 max-sm:hidden" />
@@ -145,7 +151,9 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
             </nav>
 
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              {talking ? (
+              {view.kind === "assistant" && !talking && !picking ? (
+                <AssistantRoom id={view.id} connected={aiConnected} onClose={close} onGone={() => setView({ kind: "all" })} />
+              ) : talking ? (
                 <ConversationBody c={talking} onBack={() => { setTalking(null); load(); }} onChanged={load} />
               ) : (
                 <>

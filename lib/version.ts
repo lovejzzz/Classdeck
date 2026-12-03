@@ -3,6 +3,18 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.51",
+    date: "2026-12-02",
+    changes: [
+      "Your teaching assistant lives in the Inbox now, under Teaching assistants, and the Inbox on Your courses is the same Inbox as in a course. You start with one assistant, Olive; talk with her on a card or in the Inbox, it's one conversation, and on a card she knows which card.",
+      "Olive says a short hello when you first meet, and doesn't ask what she can see: she looks at your courses first. She gets to know you from what you say (What they keep → Knows about you), and now and then offers a few replies you can press, as a numbered list (or press 1, 2, 3).",
+      "Give her files to read (PDF, Word, Markdown, text, CSV) with the + in the box, and she uses them; she can make files too (a rubric, a checklist), to open and download.",
+      "She can work in Questhand for you: make courses, lessons and cards, read your students' work, give feedback and send reminders. What she may do is yours to set (What they keep → Olive may): building, Do it; anything that reaches students, Ask me (she asks, you press Do it); or Never. She never deletes anything.",
+      "Watch her work: each step shows as she takes it, her face bobs inside a turning halo with a line saying what she's doing, she leans in while you type, and gives a little bounce when she's done.",
+      "Fixed: what you send no longer blinks away while she answers.",
+    ],
+  },
+  {
     version: "0.4.50",
     date: "2026-12-02",
     changes: [

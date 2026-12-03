@@ -501,3 +501,29 @@ button:disabled { cursor: not-allowed; }
 }
 @keyframes holo-pearl { from { opacity: 0.6; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .holo::before, .holo::after { animation: none !important; } }
+
+/* An AI assistant at work: its face bobs gently in a breathing ring, and "…" goes round after what it's doing. */
+.assistant-working .assistant-bob { animation: as-bob 1.6s cubic-bezier(.45,0,.35,1) infinite; transform-origin: 50% 90%; }
+@keyframes as-bob { 0%, 100% { transform: translateY(0) rotate(0) scale(1); } 20% { transform: translateY(-3px) rotate(-5deg) scale(1.03, .98); } 45% { transform: translateY(0) rotate(0) scale(.98, 1.03); } 70% { transform: translateY(-2px) rotate(4deg) scale(1.02, .99); } }
+.assistant-halo { inset: -4px; background: conic-gradient(from 0deg, transparent 0 15%, var(--as-c) 35%, transparent 50% 65%, var(--as-c) 85%, transparent); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); animation: as-spin 1.4s linear infinite, as-halo-in .3s ease-out; }
+@keyframes as-spin { to { transform: rotate(360deg); } }
+@keyframes as-halo-in { from { opacity: 0; transform: scale(.85); } }
+.assistant-orbit { animation: as-spin 3.2s linear infinite; }
+.assistant-orbit i { position: absolute; left: 50%; top: 0; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--as-c); box-shadow: 0 0 6px var(--as-c); animation: as-twinkle 1.2s ease-in-out infinite; }
+.assistant-orbit i:nth-child(2) { top: auto; bottom: 8%; left: 8%; width: 4px; height: 4px; animation-delay: .4s; }
+.assistant-orbit i:nth-child(3) { top: 30%; left: auto; right: -1px; width: 3px; height: 3px; animation-delay: .8s; }
+@keyframes as-twinkle { 0%, 100% { opacity: .2; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.2); } }
+.assistant-listening .assistant-bob { animation: as-lean 2.4s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes as-lean { 0%, 100% { transform: rotate(-7deg) translateX(-1px); } 25% { transform: rotate(-9deg) translate(-1px, 1px); } 50% { transform: rotate(-5deg) translateX(-1px); } 75% { transform: rotate(-8deg) translate(-1px, 1px); } }
+.assistant-glow { box-shadow: 0 0 0 2px color-mix(in srgb, var(--as-c) 25%, transparent), 0 0 14px color-mix(in srgb, var(--as-c) 35%, transparent); animation: as-breathe 2.4s ease-in-out infinite; }
+@keyframes as-breathe { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+.assistant-think { top: -6px; right: -10px; display: flex; gap: 2px; padding: 3px 5px; border-radius: 10px; background: #fff; box-shadow: 0 2px 6px -2px rgba(20,20,18,.3); animation: as-pop .25s cubic-bezier(.3,1.6,.5,1); }
+.assistant-think i { width: 3px; height: 3px; border-radius: 50%; background: var(--as-c); animation: as-dot 1s ease-in-out infinite; }
+.assistant-think i:nth-child(2) { animation-delay: .15s; } .assistant-think i:nth-child(3) { animation-delay: .3s; }
+@keyframes as-pop { from { opacity: 0; transform: scale(.4) translate(-6px, 6px); } }
+.assistant-done .assistant-bob { animation: as-done .8s cubic-bezier(.3,1.6,.5,1); }
+@keyframes as-done { 0% { transform: scale(1); } 30% { transform: scale(1.14) rotate(-6deg); } 60% { transform: scale(.96) rotate(3deg); } 100% { transform: scale(1); } }
+.assistant-dots { display: inline-flex; gap: 2px; } .assistant-dots i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; animation: as-dot 1.2s ease-in-out infinite; }
+.assistant-dots i:nth-child(2) { animation-delay: 0.15s; } .assistant-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes as-dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .assistant-bob, .assistant-halo, .assistant-orbit, .assistant-orbit i, .assistant-glow, .assistant-think, .assistant-think i, .assistant-dots i { animation: none !important; } }
