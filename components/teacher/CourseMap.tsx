@@ -1176,6 +1176,18 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     setFresh(gid);
     toast(`Added “${card.title || "the card"}” to ${g.title || "the group"}`, { icon: "layers" });
   }
+  /** One card out of its group, back among the lesson's cards (right after the group); the group and its other cards stay. */
+  function takeOut(gid: string, card: Module) {
+    const l = lessonWith(gid);
+    if (!l) return;
+    const g = l.modules.find((m) => m.id === gid);
+    if (!g) return;
+    onChange(tidy({ ...l, modules: l.modules.map((m) => (m.id === gid ? { ...m, members: (m.members ?? []).filter((x) => x !== card.id) } : m)) }));
+    setFresh(card.id);
+    // A group needs two cards: with one left, it goes (that card stays in the lesson too).
+    const left = (g.members ?? []).filter((x) => x !== card.id).length;
+    toast(left < 2 ? `Took “${card.title || "the card"}” out. ${g.title || "The group"} had one card left, so it’s not a group any more.` : `Took “${card.title || "the card"}” out of ${g.title || "the group"}`, { icon: "layers" });
+  }
   /** Why a card can't be dragged into the group being made (or added to), or null if it can. */
   function whyNoJoin(id: string): string | null {
     if (!gather || id === gather) return "";
@@ -2199,6 +2211,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   onOpen: (id) => onEdit(nd.lessonId, id),
                   onReorder: (ids) => { const l = lessonWith(nd.m.id); if (l) onChange(tidy({ ...l, modules: l.modules.map((x) => (x.id === nd.m.id ? { ...x, members: ids } : x)) })); },
                   onDelete,
+                  onTakeOut: (c) => takeOut(nd.m.id, c),
                   onHot: (on) => setHot((h) => (on ? nd.m.id : h === nd.m.id ? null : h)),
                 }} />;
             })}
@@ -2290,7 +2303,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     ) : (
                       <>
                         <span className={`flex items-center justify-center gap-1 pt-[10px] text-[10px] font-semibold uppercase tracking-[0.05em] px-4`} style={{ color: suit.tint }}>
-                          <span className="flex-none whitespace-nowrap">{m.type === "group" ? (() => { const gs = (nd.members ?? []).filter((c) => c.type === "group").length, n = leavesOf(m, lessonCards).length; return gs ? `${gs} group${gs === 1 ? "" : "s"} · ${n} cards` : `${n} cards`; })() : faceLabel(m)}</span>
+                          <span className="flex-none whitespace-nowrap">{m.type === "group" ? (() => { const gs = (nd.members ?? []).filter((c) => c.type === "group").length, n = leavesOf(m, lessonCards).length; const cards = `${n} card${n === 1 ? "" : "s"}`; return gs ? `${gs} group${gs === 1 ? "" : "s"} · ${cards}` : cards; })() : faceLabel(m)}</span>
                           <span className="truncate font-medium normal-case tracking-normal text-ink-3">
                             · {unfinished(m) ? <span className="text-[#a0561f]">{blankContent(m) ? "hidden until it has something in it" : "hidden until it has a question"}</span> : fromElsewhere ? `dealt in ${fromLesson?.title}` : inbound.length ? (inbound.some((w) => w.q !== SCORE) ? "dealt by an answer" : "dealt by a score") : m.audience.kind === "student" ? someOf(m) : gateOf(nd.lessonId) ?? "everyone"}{m.optional ? " · optional" : ""}
                           </span>
@@ -2316,7 +2329,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                           <button onClick={() => onEdit(nd.lessonId, c.id)} className="flex w-full items-center gap-2 px-3.5 text-left hover:bg-lane" style={{ height: SEC }} title="Edit this group">
                             <span className="flex h-5 w-5 flex-none items-center justify-center rounded-md bg-[#eef0fb] text-[#4b56a8]"><Icon name="layers" size={11} /></span>
                             <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">{c.title || "Card group"}</span>
-                            <span className="text-[10.5px] text-ink-3">{c.members?.length ?? 0} cards</span>
+                            <span className="text-[10.5px] text-ink-3">{c.members?.length ?? 0} card{(c.members?.length ?? 0) === 1 ? "" : "s"}</span>
                           </button>
                           {(c.members ?? []).map((id) => lessonCards.find((x) => x.id === id)).filter((x): x is Module => !!x).map((ic) => memberRow(ic, nd.lessonId))}
                           {isQuiz(c, lessonCards) && scoreRows(c, scoreCount(c, lessonCards))}
@@ -2860,11 +2873,14 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
     onOpen: (id: string) => void;
     onReorder: (ids: string[]) => void;
     onDelete?: (m: Module) => void;
+    /** Take one card out of the group (back into the lesson). */
+    onTakeOut?: (m: Module) => void;
     onHot: (on: boolean) => void;
   };
 }) {
   // A card being dragged along the fan: which, and the place it would go.
-  const [drag, setDrag] = useState<{ id: string; to: number } | null>(null);
+  // A card dragged along the fan (to its new place), or away from it (out of the group).
+  const [drag, setDrag] = useState<{ id: string; to: number; out?: boolean } | null>(null);
   // Held: this fan's cards wiggle, each with a delete button, until a press anywhere else.
   const [jiggle, setJiggle] = useState(false);
   const fanRef = useRef<HTMLSpanElement>(null);
@@ -2896,7 +2912,7 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
     const list = members.slice(0, 7);
     const from = list.findIndex((c) => c.id === id);
     const start = { x: e.clientX, y: e.clientY };
-    let moved = false, held = false, to = from;
+    let moved = false, held = false, to = from, out = false;
     const hold = act.onDelete ? window.setTimeout(() => { held = true; setJiggle(true); navigator.vibrate?.(10); }, 520) : 0;
     // The cards turn about a point well below the fan (2.3 card heights under their tops), so the pointer's side
     // of the fan says which place it's over.
@@ -2906,6 +2922,9 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
       clearTimeout(hold);
       moved = true;
       const p = act.toCanvas(ev.clientX, ev.clientY);
+      // Far from the fan: let go, and the card comes out of the group.
+      out = !!act.onTakeOut && Math.hypot(p.x - (x + W / 2), p.y - (y - FAN / 2)) > 190;
+      if (out) { to = from; setDrag({ id, to, out }); return; }
       const a = (Math.asin(Math.max(-1, Math.min(1, (p.x - (x + W / 2)) / R))) * 180) / Math.PI;
       let best = 0, gap = Infinity;
       for (let k = 0; k < list.length; k++) { const g = Math.abs(angle(k) - a); if (g < gap) { gap = g; best = k; } }
@@ -2920,6 +2939,7 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
       setDrag(null);
       if (ev.type !== "pointerup") return;
       if (moved) {
+        if (out) { act.onTakeOut?.(list[from]); return; }
         if (to !== from) {
           const ids = members.map((c) => c.id).filter((x) => x !== id);
           ids.splice(to, 0, id);
@@ -2944,13 +2964,19 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
         return (
           <span key={c.id} role={live ? "button" : undefined} aria-label={live ? `Open ${c.title || "this card"} (drag to move it in the group)` : undefined} aria-hidden={live ? undefined : true}
             data-fan-card={live ? c.id : undefined} onPointerDown={live ? (e) => press(e, c.id) : undefined}
-            className={`fan-card absolute left-1/2 top-0 block rounded-[10px] border bg-white transition-opacity duration-200 ${live ? "cursor-pointer touch-none" : ""} ${dragged ? "!border-[#4b56a8] ring-2 ring-[#4b56a8]/25" : ""} ${adding ? (c === adding ? `${bad ? "!border-bad" : "!border-[#4b56a8] ring-2 ring-[#4b56a8]/25"}` : "opacity-30") : ""} ${c.type === "group" ? "border-[#c9cdee] shadow-[3px_-3px_0_-1px_#fff,3px_-3px_0_0_#d9dcf1,6px_-6px_0_-1px_#fff,6px_-6px_0_0_#e3e5f5,0_6px_14px_-8px_rgba(20,20,18,0.45)]" : "border-line shadow-[0_6px_14px_-8px_rgba(20,20,18,0.45)]"}`}
+            className={`fan-card absolute left-1/2 top-0 block rounded-[10px] border bg-white transition-opacity duration-200 ${live ? "cursor-pointer touch-none" : ""} ${dragged ? (drag?.out ? "!border-dashed !border-[#4b56a8] opacity-60" : "!border-[#4b56a8] ring-2 ring-[#4b56a8]/25") : ""} ${adding ? (c === adding ? `${bad ? "!border-bad" : "!border-[#4b56a8] ring-2 ring-[#4b56a8]/25"}` : "opacity-30") : ""} ${c.type === "group" ? "border-[#c9cdee] shadow-[3px_-3px_0_-1px_#fff,3px_-3px_0_0_#d9dcf1,6px_-6px_0_-1px_#fff,6px_-6px_0_0_#e3e5f5,0_6px_14px_-8px_rgba(20,20,18,0.45)]" : "border-line shadow-[0_6px_14px_-8px_rgba(20,20,18,0.45)]"}`}
             style={{ width: 92, height: 128, marginLeft: -46, "--a": `${a}deg`, "--d": `${i * 55}ms`, zIndex: dragged ? 20 : i } as React.CSSProperties}>
             <span data-fan-face className="relative block h-full overflow-hidden rounded-[9px] bg-white">
               <span className="flex h-[46px] items-center justify-center" style={{ background: cardColor(c)?.foil ? cardColor(c)!.cover : c.type === "group" ? "#4b56a8" : suit.tint }}><IconSheet m={c} tint={c.type === "group" ? "#4b56a8" : suit.tint} h={32} /></span>
               <span className="block truncate px-2.5 pt-1 text-center text-[7px] font-semibold uppercase tracking-[0.05em]" style={{ color: c.type === "group" ? "#4b56a8" : suit.tint }}>{c.type === "group" ? `Group · ${c.members?.length ?? 0}` : faceMeta(c).name}</span>
               <span className="block truncate px-2.5 text-center text-[9.5px] font-semibold leading-tight text-ink">{c.title || "Untitled card"}</span>
             </span>
+            {live && jiggle && act.onTakeOut && (
+              <button type="button" data-fan-delete onClick={(e) => { e.stopPropagation(); setJiggle(false); act.onTakeOut!(c); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Take ${c.title || "this card"} out of the group`} title="Take out of the group"
+                className="pop absolute -right-2 -top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#4b56a8] text-white shadow-md hover:bg-[#3a4491]">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M9 7h8v8" /></svg>
+              </button>
+            )}
             {live && jiggle && act.onDelete && (
               <button type="button" data-fan-delete onClick={(e) => { e.stopPropagation(); act.onDelete!(c); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Delete ${c.title || "this card"}`}
                 className="pop absolute -left-2 -top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#6f6f6c] text-white shadow-md hover:bg-bad">
@@ -2960,6 +2986,7 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
           </span>
         );
       })}
+      {drag?.out && <span className="pointer-events-none absolute left-1/2 top-[-34px] z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 text-[11px] font-medium text-white">Let go to take it out of the group</span>}
       {!adding && members.length > n && <span className="pointer-events-none absolute -top-2 right-6 rounded-full bg-ink px-1.5 text-[10px] font-semibold text-white">+{members.length - n}</span>}
     </span>
   );

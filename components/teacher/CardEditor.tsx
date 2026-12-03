@@ -39,7 +39,7 @@ import { Avatar, Icon } from "../Icon";
 import { AttachMenu } from "../AttachMenu";
 import { GroupHand } from "./GroupHand";
 import { KindPick, copyOfSaved } from "./KindPick";
-import { suitOfCard } from "@/lib/ui";
+import { cardColor, suitOfCard } from "@/lib/ui";
 import { useLibrary } from "./NewCardFan";
 import { DEFAULT_GROUPING, groupingOf, groupingsOf, signupGroupId, signupGroupingId } from "@/lib/shared";
 
@@ -50,9 +50,10 @@ function useKept(key: string): [boolean, (v: boolean) => void] {
 }
 
 /** A card preview that tilts toward the pointer, so teachers see exactly what students will hold. */
-function TiltPreview({ m, onLook, onTitle, onSave, mini = false, onMini }: { m: Module; onLook?: (look: Module["look"]) => void; /** Typing the title straight onto the card. */ onTitle?: (title: string) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
+function TiltPreview({ m, group, onLook, onTitle, onSave, mini = false, onMini }: { m: Module; /** A card group's cards: it wears their colours. */ group?: Module[]; onLook?: (look: Module["look"]) => void; /** Typing the title straight onto the card. */ onTitle?: (title: string) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
   const library = useLibrary();
-  const tint = suitOfCard(m).tint;
+  const looks = group && !cardColor(m) ? { tints: group.map((c) => suitOfCard(c).tint), count: group.length } : group ? { tints: [], count: group.length } : undefined;
+  const tint = looks?.tints[0] ?? suitOfCard(m).tint;
   const ref = useRef<HTMLDivElement>(null);
   const { w, h } = CARD_SIZE.deck;
   // A card whose video or recording plays here holds still, so its controls are easy to hit.
@@ -120,7 +121,7 @@ function TiltPreview({ m, onLook, onTitle, onSave, mini = false, onMini }: { m: 
       }}
     >
       <div ref={ref} className="relative h-full w-full rounded-[14px] shadow-[0_18px_36px_-16px_rgba(20,20,18,0.35)] transition-transform duration-300 ease-[var(--ease-spring)]">
-        <CardFace m={m} index={0} playable mark={!onMini}
+        <CardFace m={m} index={0} playable mark={!onMini} group={looks}
           edit={onLook && onTitle && !mini ? { onTitle, onLabel: (label) => onLook({ ...m.look, label: label || undefined }),
             pick: { open: icons, onToggle: () => { setMenu(false); if (ref.current) ref.current.style.transform = ""; setIcons((v) => !v); } } } : undefined} />
         {onMini && !mini && <MiniTrigger tint={tint} onMini={() => { setMenu(false); onMini(); }} />}
@@ -629,7 +630,7 @@ export function CardEditor({
             )}
           </Panel>
           {/* The card itself beside what's on it, as students see it in their hand; its look can be changed here. */}
-          <div className={`editor-side py-2 md:sticky md:top-0 ${mini ? "is-mini" : ""}`}><div className="editor-mini"><TiltPreview m={m} mini={mini} onMini={() => setMini(!mini)} onLook={(look) => set({ look })} onTitle={(title) => set({ title })} onSave={onSaveToLibrary} /></div></div>
+          <div className={`editor-side py-2 md:sticky md:top-0 ${mini ? "is-mini" : ""}`}><div className="editor-mini"><TiltPreview m={m} group={m.type === "group" ? (m.members ?? []).map((id) => lesson.modules.find((x) => x.id === id)).filter((x): x is Module => !!x) : undefined} mini={mini} onMini={() => setMini(!mini)} onLook={(look) => set({ look })} onTitle={(title) => set({ title })} onSave={onSaveToLibrary} /></div></div>
           </div>}
 
           {tab === "answers" && kind !== "group" && <div className="hidden"><AttachMenu teacher zone={zone} onAdd={addAttachment} /></div>}
@@ -652,7 +653,8 @@ export function CardEditor({
                   <GroupHand cards={members} selected={adding ? null : cur?.id ?? null} onSelect={(id) => { setAdding(false); setHandSel(id); }} adding={adding}
                     onAdd={() => setAdding((a) => !a)}
                     onReorder={(ids) => set({ members: ids })}
-                    onDelete={onDeleteCard} />
+                    onDelete={onDeleteCard}
+                    onTakeOut={(id) => { set({ members: members.map((c) => c.id).filter((x) => x !== id) }); setHandSel(null); }} />
                   {adding ? (
                     <div ref={(el) => { el?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }} className="hand-edit mt-1 rounded-xl border border-line bg-[#fbfbfa] p-3">
                       <p className="mb-2.5 text-[12.5px] text-ink-2">Add a card to the group:</p>

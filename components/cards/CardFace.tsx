@@ -63,8 +63,10 @@ const caretToEnd = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>)
  * lower half white with the kind and title centred (as on the teacher's map: no frame inside its edge).
  */
 export function CardFace({
-  m, status, personal, badge, big = false, footer, due, playable = false, edit,
+  m, status, personal, badge, big = false, footer, due, playable = false, edit, group,
 }: {
+  /** A card group: its cards' colours (it wears them, as on the map) and how many there are. */
+  group?: { tints: string[]; count: number };
   /** The editor's preview: the word above the title and the title are typed straight onto the card (one click). */
   edit?: { onLabel: (label: string) => void; onTitle: (title: string) => void; /** Its picture tile: pressed, the pictures open under the card. */ pick?: { open: boolean; onToggle: () => void } };
   /** (Kept for callers: the corners no longer carry the icon.) */
@@ -80,10 +82,14 @@ export function CardFace({
   const kind = faceMeta(m);
   const foil = cardColor(m);
   const pill = status !== "done" && due && due.tone !== "later" ? due : undefined;
+  // A group with no colour of its own wears its cards' colours, and says how many it holds (as on the map).
+  const blend = group && !foil && group.tints.length ? `linear-gradient(90deg, ${[...group.tints, group.tints[group.tints.length - 1]].join(", ")})` : undefined;
+  const ink = blend ? group!.tints[0] : meta.tint;
+  const word = group && !m.look?.label ? `${group.count} ${group.count === 1 ? "card" : "cards"}` : undefined;
   return (
     <div className="@container relative flex h-full w-full flex-col overflow-hidden rounded-[14px] bg-white text-center select-none shadow-[inset_0_0_0_1px_rgba(20,20,18,0.09)]">
       {/* the picture, on the card's colour (or its metal or foil) */}
-      <div className={`relative h-1/2 flex-none overflow-hidden transition-[filter] duration-500 ${foil?.foil === "holo" ? `holo holo-${foil.id}` : ""} ${status === "done" ? "saturate-[0.55]" : ""}`} style={{ background: foil?.foil ? foil.cover : meta.tint }}>
+      <div className={`relative h-1/2 flex-none overflow-hidden transition-[filter] duration-500 ${foil?.foil === "holo" ? `holo holo-${foil.id}` : ""} ${status === "done" ? "saturate-[0.55]" : ""}`} style={{ background: foil?.foil ? foil.cover : blend ?? meta.tint }}>
         <Art m={m} playable={playable} big={big} pick={edit?.pick} />
         {tag && <span className="pill absolute bottom-1.5 left-1/2 z-[3] h-[18px] max-w-[80%] -translate-x-1/2 truncate px-1.5 text-[10px]">{tag}</span>}
       </div>
@@ -92,16 +98,16 @@ export function CardFace({
       {edit ? (
         <>
           {/* It says what the card says (its kind until changed); emptied, or set back to its kind, it's its kind again. */}
-          <input value={m.look?.label ?? kind.name} onFocus={caretToEnd} aria-label="The word above the title" maxLength={40} spellCheck={false}
+          <input value={m.look?.label ?? word ?? kind.name} onFocus={caretToEnd} aria-label="The word above the title" maxLength={40} spellCheck={false}
             onChange={(e) => { const v = e.target.value; edit.onLabel(!v.trim() || v.toLowerCase() === kind.name.toLowerCase() ? "" : v); }}
             className={`face-edit relative mx-2.5 mt-1.5 w-[calc(100%-1.25rem)] rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold uppercase tracking-[0.07em] outline-none placeholder:opacity-100 ${big ? "text-[11px]" : "text-[9.5px]"}`}
-            style={{ color: meta.tint, "--ph": meta.tint } as React.CSSProperties} />
+            style={{ color: ink, "--ph": ink } as React.CSSProperties} />
           <textarea value={m.title} onFocus={caretToEnd} onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title" rows={2} spellCheck={false}
             className={`face-edit relative mx-2.5 w-[calc(100%-1.25rem)] resize-none rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold leading-[1.25] text-ink outline-none ${big ? "text-[17px]" : "text-[13.5px]"}`} />
         </>
       ) : (
         <>
-          <div className={`relative truncate px-4 font-semibold uppercase tracking-[0.07em] ${big ? "pt-3 text-[11px]" : "pt-2.5 text-[9.5px]"}`} style={{ color: meta.tint }}>{faceLabel(m)}</div>
+          <div className={`relative truncate px-4 font-semibold uppercase tracking-[0.07em] ${big ? "pt-3 text-[11px]" : "pt-2.5 text-[9.5px]"}`} style={{ color: ink }}>{word ?? faceLabel(m)}</div>
           <div className={`relative px-4 pt-0.5 font-semibold leading-[1.25] ${big ? "text-[17px]" : "text-[13.5px]"} ${footer || pill ? "line-clamp-2" : "line-clamp-3"}`}>{m.title}</div>
         </>
       )}

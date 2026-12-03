@@ -15,7 +15,7 @@ const W = 96, H = 126;
  * put it somewhere else. Hold one and the cards jiggle, each with a button to delete it; Delete (or Backspace) on a
  * card deletes it too. The dashed card at the end adds one. Arrow keys move between the cards.
  */
-export function GroupHand({ cards, selected, onSelect, onAdd, onReorder, onDelete, adding = false }: {
+export function GroupHand({ cards, selected, onSelect, onAdd, onReorder, onDelete, onTakeOut, adding = false }: {
   cards: Module[];
   selected: string | null;
   onSelect: (id: string) => void;
@@ -23,6 +23,8 @@ export function GroupHand({ cards, selected, onSelect, onAdd, onReorder, onDelet
   onAdd: () => void;
   onReorder?: (ids: string[]) => void;
   onDelete?: (id: string) => void;
+  /** Take a card out of the group (it stays in the lesson). */
+  onTakeOut?: (id: string) => void;
   /** The add card is open (its picker shows). */
   adding?: boolean;
 }) {
@@ -186,6 +188,12 @@ export function GroupHand({ cards, selected, onSelect, onAdd, onReorder, onDelet
               <span className="absolute bottom-2 left-2.5 font-mono text-[10px] text-ink-3">{i + 1}</span>
               <span className={`absolute right-2 top-2 z-[3] h-[7px] w-[7px] shadow-[0_0_0_2px_#fff] rounded-full ${ok ? "bg-ok" : "bg-warn"}`} title={ok ? "Ready" : "Not finished yet"} />
             </span>
+            {jiggle && onTakeOut && (
+              <button type="button" data-hand-delete onClick={(e) => { e.stopPropagation(); setJiggle(false); onTakeOut(c.id); }} aria-label={`Take ${c.title || "this card"} out of the group`} title="Take out of the group"
+                className="pop absolute -right-2.5 -top-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#4b56a8] text-white shadow-md hover:bg-[#3a4491]">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M9 7h8v8" /></svg>
+              </button>
+            )}
             {jiggle && onDelete && cards.length > 0 && (
               <button type="button" data-hand-delete onClick={(e) => { e.stopPropagation(); onDelete(c.id); }} aria-label={`Delete ${c.title || "this card"}`}
                 className="pop absolute -left-2.5 -top-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#6f6f6c] text-white shadow-md hover:bg-bad">

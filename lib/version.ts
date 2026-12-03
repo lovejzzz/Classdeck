@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.59",
+    date: "2026-12-03",
+    changes: [
+      "Take one card out of a card group: hold the group's cards (on the Map, or in the group's Cards tab) and press the arrow at a card's top right, or on the Map drag the card away from its group. It goes back among the lesson's cards; the group and its other cards stay (a group left with one card stops being a group).",
+      "A card group looks the same in its editor as on the Map: its cards' colours, and how many cards it holds.",
+      "“1 card”, not “1 cards”.",
+    ],
+  },
+  {
     version: "0.4.58",
     date: "2026-12-03",
     changes: [
