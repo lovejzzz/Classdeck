@@ -39,10 +39,7 @@ export function DiscussionThread({ m, courseId, students, progress, showOpening,
           <RichText text={m.body} className="pl-[32px] text-[14px] leading-relaxed" />
         </div>
       )}
-      {!showOpening && (
-        <p className="text-[12.5px] text-ink-3">The card’s title and words (on Details) are your opening post, pinned at the top. Students post under it.</p>
-      )}
-      <div className={`${showOpening ? "mt-5" : "mt-4"} flex items-baseline gap-2`}>
+      <div className={`${showOpening ? "mt-5" : ""} flex items-baseline gap-2`}>
         <h4 className="text-[13.5px] font-medium">Posts</h4>
         <span className="text-[12.5px] text-ink-3">{posts.length} of {students.length} {students.length === 1 ? "student has" : "students have"} posted{m.peersNow ? "" : " · each sees the others once theirs is in"}</span>
       </div>

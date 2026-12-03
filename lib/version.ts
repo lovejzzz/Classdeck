@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.70",
+    date: "2026-12-03",
+    changes: [
+      "A discussion with posts: Details shows who has posted and the newest line, with Read posts to open them; Answers shows how many, and the thread starts right away (no repeated note; the answer type folds into one line with Change).",
+      "A card group on Hold: hold one of its small cards to delete it or take it out of the group, as on a dealt group.",
+      "Saved cards show each card as itself (its colour, picture and title), small; the back arrow in the list is just an arrow.",
+    ],
+  },
+  {
     version: "0.4.69",
     date: "2026-12-03",
     changes: [

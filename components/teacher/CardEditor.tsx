@@ -15,6 +15,7 @@ import { Clearable } from "../Clearable";
 import { clearOlder, olderSettings } from "@/lib/cardmodel";
 import { MathPreview } from "../MathText";
 import { RichBodyEditor } from "./RichBodyEditor";
+import { plainText } from "@/lib/markdown";
 import { ANSWER_FORMS, FAMILIES, addToGroup, kindMeta, asKind, faceMeta, familyOf, isPoll, kindOf, newCard, type CardKind } from "@/lib/kinds";
 import type { Attachment, CardGrade, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
 import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
@@ -457,6 +458,9 @@ export function CardEditor({
   // The Grade tab: how the card is graded (any card students hand in or answer), and the work handed in to answer.
   // A card group is graded too: its score over its questions (a quiz of several cards).
   const gradeTab = kind !== "content";
+  // A discussion's posts so far (newest first): Details shows who has posted, Answers has the thread.
+  const posts = faceOf(m) === "discussion" ? students.map((st) => ({ st, p: progress?.[st.id]?.[m.id] })).filter((x) => x.p?.status === "done").sort((a, b) => (b.p!.handedAt ?? 0) - (a.p!.handedAt ?? 0)) : [];
+  const [pickKind, setPickKind] = useState(false);
   const tab = (tabPicked === "feedback" && !feedbackTab && !gradeTab) || (tabPicked === "answers" && kind === "content") ? "details" : tabPicked;
   // The course's teachers who can give feedback: its owner, and teachers it's shared with who can edit.
   const teachers = [
@@ -539,6 +543,7 @@ export function CardEditor({
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} aria-label={id === "feedback" && waiting ? `Grade, ${waiting} waiting` : undefined}
               className={`press relative h-7 flex-1 rounded-md text-[12.5px] ${tab === id ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>
               {label}
+              {id === "answers" && posts.length > 0 && <span className="ml-1.5 inline-grid h-4 min-w-4 -translate-y-px place-items-center rounded-full bg-[#4b56a8] px-1 align-middle text-[10px] font-semibold text-white">{posts.length}</span>}
               {/* Work handed in that waits for your feedback. */}
               {id === "feedback" && waiting > 0 && <span className="ml-1.5 inline-block h-2 w-2 -translate-y-px rounded-full bg-[#e5484d] align-middle" />}
             </button>
@@ -629,7 +634,18 @@ export function CardEditor({
             <AttachMenu compact teacher zone={zone} onAdd={addAttachment} />
           </div>
             </div>
-            {faceOf(m) === "discussion" && (
+            {faceOf(m) === "discussion" && posts.length > 0 && (
+              // Who has posted, and the newest post's first words: the thread itself is on Answers.
+              <div className="mt-5 flex items-center gap-3 rounded-xl border border-line bg-white px-3 py-2.5">
+                <span className="flex flex-none">{posts.slice(0, 4).map(({ st }, i) => <span key={st.id} className={`rounded-full ring-2 ring-white ${i ? "-ml-1.5" : ""}`}><Avatar name={st.name} size={22} /></span>)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-medium">{posts.length} of {students.length} {students.length === 1 ? "student" : "students"} posted</span>
+                  <span className="block truncate text-[12px] text-ink-3">{posts[0].st.name}: “{plainText(posts[0].p!.output ?? "").replace(/\s+/g, " ").trim() || (posts[0].p!.work?.length ? "sent a file" : "…")}”</span>
+                </span>
+                <button onClick={() => setTab("answers")} className="btn btn-ghost press h-8 flex-none px-3 text-[12.5px]">Read {posts.length === 1 ? "1 post" : `${posts.length} posts`} <Icon name="arrow" size={12} /></button>
+              </div>
+            )}
+            {faceOf(m) === "discussion" && !posts.length && (
               // Where it goes: the start of the thread, students' posts waiting under the opening post.
               <div className="mt-5" aria-hidden="true">
                 <p className="text-[12px] text-ink-3">Students’ posts go here</p>
@@ -717,15 +733,17 @@ export function CardEditor({
             </div>
           </Panel>
           ) : (
-          <Panel title="How students answer">
-            <div className={`grid ${kind === "discussion" ? "grid-cols-3" : "grid-cols-2"} gap-1.5`} role="radiogroup" aria-label="How students answer">
+          <Panel title={posts.length && !pickKind ? undefined : "How students answer"}>
+            {posts.length > 0 && !pickKind ? (
+              <p className="text-[12.5px] text-ink-3">Students answer with a discussion post · <button onClick={() => setPickKind(true)} className="text-[#4b56a8] hover:underline">Change</button></p>
+            ) : <div className={`grid ${kind === "discussion" ? "grid-cols-3" : "grid-cols-2"} gap-1.5`} role="radiogroup" aria-label="How students answer">
               {[...ANSWER_FORMS, ...(kind === "discussion" ? [kindMeta("discussion")] : [])].map((k) => (
                 <button key={k.id} role="radio" aria-checked={kind === k.id} onClick={() => toKind(k.id)}
                   className={`press flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-[12.5px] transition-colors ${kind === k.id ? "border-[#a0561f] bg-[#a0561f]/[0.06] font-medium text-ink shadow-[inset_0_0_0_1.5px_#a0561f]" : "border-line bg-white text-ink-2 hover:border-line-strong"}`}>
                   <Icon name={k.icon} size={16} />{k.name}{k.id !== "discussion" && <span className="text-[11.5px] font-normal text-ink-3">{k.id === "choice" ? "They answer" : "They make"}</span>}
                 </button>
               ))}
-            </div>
+            </div>}
             <div className="mt-3 border-t border-line pt-3">
               {page && faceOf(m) === "discussion" && (
                 // A discussion: the thread itself, with the teacher's opening post at the top.
@@ -1320,7 +1338,7 @@ export function videoTitled(m: Module): Module {
 export type EditorView = { tab: "details" | "answers" | "feedback" | "access"; flow: null | "who" | "when" | "peers" | "teachers" | "from" | "next" | "ai"; nextSel: string | null; fromPeek: number };
 
 /** One part of a card. */
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+function Panel({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
     <section data-sec={title} className="rounded-xl border border-line bg-white px-4 py-3.5">
       {title && <h3 className="mb-2.5 text-[13px] font-medium">{title}</h3>}

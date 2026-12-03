@@ -2915,9 +2915,10 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   }
-  const live = !!act && !adding && !faded;
+  // A held group (not dealt yet) is only paler: its cards still open, move, and can be held to delete or take out.
+  const live = !!act && !adding;
   return (
-    <span ref={fanRef} className={`absolute z-0 transition-opacity ${live ? "" : "pointer-events-none"} ${open || drag ? "fan-open" : ""} ${faded ? "opacity-35" : ""}`} style={{ left: x, top: y - FAN + 4, width: W, height: FAN + 70 }}
+    <span ref={fanRef} className={`absolute z-0 transition-opacity ${live ? "" : "pointer-events-none"} ${open || drag ? "fan-open" : ""} ${faded ? `opacity-35 ${live ? "hover:opacity-100" : ""}` : ""}`} style={{ left: x, top: y - FAN + 4, width: W, height: FAN + 70 }}
       onPointerEnter={() => act?.onHot(true)} onPointerLeave={() => act?.onHot(false)}>
       {shown.map((c, i) => {
         const a = angle(i);

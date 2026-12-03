@@ -4,8 +4,19 @@ import { useState } from "react";
 import { FAMILIES, faceMeta, kindOf, newCard as makeCard, type CardKind } from "@/lib/kinds";
 import type { Module } from "@/lib/types";
 import type { SavedCard } from "@/lib/store";
-import { suitOfCard } from "@/lib/ui";
 import { KindCard } from "../cards/KindCard";
+import { CardFace } from "../cards/CardFace";
+import { CARD_SIZE } from "@/lib/cards";
+
+/** A saved card as itself, small: its colour, picture and title, as it looks on the map. */
+function SavedThumb({ m, w = 40 }: { m: Module; w?: number }) {
+  const { w: W, h: H } = CARD_SIZE.deck, k = w / W;
+  return (
+    <span className="relative block flex-none overflow-hidden rounded-[6px] shadow-[0_2px_6px_-2px_rgba(20,20,18,0.35)]" style={{ width: w, height: Math.round(H * k) }}>
+      <span className="pointer-events-none absolute left-0 top-0 origin-top-left" style={{ width: W, height: H, transform: `scale(${k})` }}><CardFace m={m} /></span>
+    </span>
+  );
+}
 import { Icon } from "../Icon";
 
 export const NEW_KINDS: CardKind[] = FAMILIES.map((f) => f.start);
@@ -27,15 +38,15 @@ export function KindPick({ saved, onKind, onSaved, onForget }: {
   const [list, setList] = useState(false);
   if (list) return (
     <div>
-      <button onClick={() => setList(false)} className="press flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[12.5px] font-medium text-ink hover:bg-lane">
-        <Icon name="chevron" size={12} className="rotate-90" /> Saved cards
+      <button onClick={() => setList(false)} aria-label="Back" title="Back" className="press flex h-8 w-8 items-center justify-center rounded-lg text-ink-2 hover:bg-lane hover:text-ink">
+        <Icon name="chevron" size={14} className="rotate-90" />
       </button>
       {saved.length ? (
-        <div className="max-h-56 overflow-y-auto">
+        <div className="max-h-72 overflow-y-auto">
           {saved.map((sc) => (
             <div key={sc.id} className="group/saved flex items-center rounded-lg hover:bg-lane">
               <button onClick={() => onSaved(sc)} className="press flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-[12.5px]">
-                <span className="h-3 w-2 flex-none rounded-[3px]" style={{ background: suitOfCard(sc.module as Module).tint }} />
+                <SavedThumb m={sc.module as Module} />
                 <span className="min-w-0 flex-1 truncate">{sc.name}</span>
                 <span className="flex-none text-[11px] text-ink-3">{sc.set ? `${sc.set.kind === "group" ? "Card group" : "Lesson"} · ${sc.set.modules.filter((m) => m.type !== "group").length} cards` : faceMeta(sc.module as Module).name}</span>
               </button>
@@ -60,15 +71,13 @@ export function KindPick({ saved, onKind, onSaved, onForget }: {
       </div>
       <button onClick={() => setList(true)} className="press mt-3 flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-lane">
         <span className="relative h-[44px] w-[44px] flex-none" aria-hidden="true">
-          {(saved.length ? saved.slice(0, 3) : [null, null, null]).map((sc, i, all) => {
-            const suit = sc ? suitOfCard(sc.module as Module) : null;
-            return (
-              <span key={i} className={`absolute top-0 h-[42px] w-[30px] rounded-[6px] border bg-white shadow-sm ${suit ? "" : "border-dashed border-line-strong"}`}
-                style={{ left: 4 + i * 5, transform: `rotate(${(i - (all.length - 1) / 2) * 7}deg)`, borderColor: suit ? `${suit.tint}55` : undefined }}>
-                {suit && <span className="mx-[3px] mt-[5px] block h-[16px] rounded-[3px]" style={{ background: suit.cover }} />}
-              </span>
-            );
-          })}
+          {(saved.length ? saved.slice(0, 3) : [null, null, null]).map((sc, i, all) => (
+            sc ? (
+              <span key={i} className="absolute top-0" style={{ left: 4 + i * 5, transform: `rotate(${(i - (all.length - 1) / 2) * 7}deg)` }}><SavedThumb m={sc.module as Module} w={30} /></span>
+            ) : (
+              <span key={i} className="absolute top-0 h-[42px] w-[30px] rounded-[6px] border border-dashed border-line-strong bg-white" style={{ left: 4 + i * 5, transform: `rotate(${(i - (all.length - 1) / 2) * 7}deg)` }} />
+            )
+          ))}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[14px] font-medium text-ink">Saved cards</span>
