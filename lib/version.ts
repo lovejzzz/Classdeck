@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.58",
+    date: "2026-12-03",
+    changes: [
+      "Hold (or drag) a card on the Map anywhere on it, not only its top half; its answer dots and buttons still do their own thing.",
+      "A card an answer deals can start a card group: hold it, press its group button, and drag cards in. The answer then deals the whole group.",
+    ],
+  },
+  {
     version: "0.4.57",
     date: "2026-12-03",
     changes: [

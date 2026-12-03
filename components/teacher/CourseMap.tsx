@@ -327,6 +327,9 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
  * lesson or into a later one). Zoomed out, cards shrink to their titles; zoomed in, they show what to do. Drag from a
  * port onto a card to deal it, or into empty space for a new card. Click a card to edit it in the panel.
  */
+/** Presses that already started a card's move (the head's, then the card's around it, hear the same one). */
+const started = new WeakSet<Event>();
+
 export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, onAddWeek, onMoveLesson, copied, onDelete, trash = [], onRestore, onForget, lessonBar, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {} }: {
   /** Finishing a lesson or week opens another (or no longer does). */
   onLink: (from: string, to: string, on: boolean) => void | Promise<void>;
@@ -1143,11 +1146,16 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     return null;
   }
   /** Why one card can't go into a card group, or null if it can. */
-  function whyNotInGroup(m: Module): string | null {
+  function whyNotInGroup(m: Module, first = false): string | null {
     if (groupOf.has(m.id)) return `“${m.title}” is already in a card group.`;
     // Two levels at most: a group with groups in it can't go inside another.
     if (m.type === "group" && holdsGroups(m, all.map((x) => x.m))) return `“${m.title}” already has groups in it, so it can’t go inside another group.`;
-    if (wires.some((w) => w.to === m.id)) return `“${m.title}” is dealt by an answer. Group the cards first, then deal the group.`;
+    // A card an answer deals can start a group (the answer then deals the group); it can't join someone else's.
+    const dealtBy = wires.filter((w) => w.to === m.id);
+    if (dealtBy.length) {
+      if (!first) return `“${m.title}” is dealt by an answer. Start the group from it instead: hold it and press its group button.`;
+      if (dealtBy.some((w) => lessonWith(w.from)?.id !== lessonWith(m.id)?.id)) return `“${m.title}” is dealt by an answer in another lesson. Group the cards first, then deal the group.`;
+    }
     // Everyone answers every card in a group, or its score never comes.
     if (m.audience.kind === "student") return `“${m.title}” is only for some students, so it can’t join a card group everyone answers.`;
     return null;
@@ -1178,7 +1186,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const tidy = (l: Lesson): Lesson => { const copy = structuredClone(l); cleanGroups([{ lessons: [copy] }]); return copy; };
   /** Start grouping by hand: the card gets a frame with an empty place beside it, and other cards are dragged in. */
   function startGather(m: Module) {
-    const why = m.type === "group" ? null : whyNotInGroup(m);
+    const why = m.type === "group" ? null : whyNotInGroup(m, true);
     if (why) { toast(why, { icon: "layers", tone: "plain" }); return; }
     setJiggle(false);
     setPicks(new Set());
@@ -1229,7 +1237,15 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const g: Module = { ...makeCard("content", "Card group"), type: "group", kind: "group", suit: "question", members: ordered, title: nextGroupName(l) };
     // The group goes where its first member was; tidying puts its members (and theirs) right after it.
     const at = l.modules.findIndex((m) => m.id === ordered[0]);
-    onChange(tidy({ ...l, modules: [...l.modules.slice(0, at), g, ...l.modules.slice(at)] }));
+    // An answer (or score range) that dealt the first card now deals the group, with the card in it.
+    const first = ordered[0];
+    const to = (x: string) => (x === first ? g.id : x);
+    const rewired = l.modules.map((m) => ({
+      ...m,
+      ...(m.questions?.some((q) => q.next) ? { questions: m.questions.map((q) => (q.next ? { ...q, next: q.next.map((slot) => mapSlot(slot, to)) } : q)) } : {}),
+      ...(m.bands?.some((b) => b.next === first) ? { bands: m.bands.map((b) => (b.next === first ? { ...b, next: g.id } : b)) } : {}),
+    }));
+    onChange(tidy({ ...l, modules: [...rewired.slice(0, at), g, ...rewired.slice(at)] }));
     return g;
   }
   // Cards flying into a group (a picture of each, from where it was to the group): the grouping, seen.
@@ -1539,7 +1555,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   }
   /** Press on a card's head and move: drag it along its row to reorder, to another lesson, or into the trash. A press without moving is a click (opens it). */
   function startMove(e: React.PointerEvent, id: string) {
-    if (readOnly || e.button !== 0) return;
+    if (readOnly || e.button !== 0 || started.has(e.nativeEvent)) return;
+    // (One press starts one move: the card around the head hears it too.)
+    started.add(e.nativeEvent);
     // A name being typed (a new group's, say) is kept, and the drag goes ahead.
     if (typing) commitTyping();
     const start = { x: e.clientX, y: e.clientY };
@@ -2205,6 +2223,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 <div
                   key={m.id}
                   data-node={m.id}
+                  // The rest of the card holds and drags like its head and picture (they start it themselves): not its
+                  // own buttons, answer dots or boxes.
+                  onPointerDown={(e) => {
+                    if (started.has(e.nativeEvent)) return;
+                    const t = e.target as HTMLElement;
+                    if (t.closest("button, a, input, textarea, select, label, [contenteditable=true], [role=button], [role=slider], audio, video")) return;
+                    startMove(e, m.id);
+                  }}
                   onPointerEnter={() => setHot(m.id)}
                   onPointerLeave={() => setHot((h) => (h === m.id ? null : h))}
                   // A click anywhere on the card opens it (the head's button too); its own buttons and boxes keep their clicks.
