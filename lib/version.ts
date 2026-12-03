@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.46",
+    date: "2026-12-02",
+    changes: [
+      "The word above a card's title shows its real word in the editor (“Discussion”), not a faint hint: clicking it puts the cursor at the end, and you change it letter by letter. Emptied, it goes back to the card's kind. The title's cursor goes to the end too.",
+      "A card's pictures open as a 3 by 4 grid the same size as the card.",
+    ],
+  },
+  {
     version: "0.4.45",
     date: "2026-12-02",
     changes: [

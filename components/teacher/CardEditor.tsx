@@ -126,17 +126,17 @@ function TiltPreview({ m, onLook, onTitle, onSave, mini = false, onMini }: { m: 
       {onLook && menu && !mini && <LookPanel m={m} onLook={onLook} onClose={() => setMenu(false)} />}
       {onLook && icons && !mini && (
         // The card's own picture first (picked until another is), then the others.
-        <div role="listbox" aria-label="Pictures" className="icon-pick absolute left-1/2 top-[calc(100%+14px)] z-30 w-max -translate-x-1/2 rounded-[14px] bg-white p-2.5 shadow-[0_12px_30px_-12px_rgba(20,20,18,0.35),inset_0_0_0_1px_#e6e5e0]">
+        <div role="listbox" aria-label="Pictures" style={{ width: w, height: h }} className="icon-pick absolute left-1/2 top-[calc(100%+14px)] z-30 flex -translate-x-1/2 rounded-[14px] bg-white p-2.5 shadow-[0_12px_30px_-12px_rgba(20,20,18,0.35),inset_0_0_0_1px_#e6e5e0]">
           <span aria-hidden="true" className="absolute -top-[6px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 bg-white shadow-[-1px_-1px_0_#e6e5e0]" />
-          <div className="relative grid grid-cols-[repeat(4,2.75rem)] gap-1.5">
+          <div className="relative grid flex-1 grid-cols-3 grid-rows-4 gap-2">
             {[[faceMeta(m).icon, faceMeta(m).name] as [string, string], ...CARD_ICONS].map(([id, name], i) => {
               const on = cardIconOf(m) === id;
               return (
                 <button key={id} type="button" role="option" aria-selected={on} title={name} aria-label={name}
                   onClick={() => onLook({ ...m.look, icon: i === 0 ? undefined : id })}
-                  className={`press grid h-11 w-11 place-items-center rounded-[11px] transition-[background-color,color,transform] duration-150 ${on ? "bg-white shadow-[inset_0_0_0_2px_currentColor]" : "bg-lane text-ink-2 hover:-translate-y-px hover:bg-[#f4ebe2]"}`}
+                  className={`press grid place-items-center rounded-[11px] transition-[background-color,color,transform] duration-150 ${on ? "bg-white shadow-[inset_0_0_0_2px_currentColor]" : "bg-lane text-ink-2 hover:-translate-y-px hover:bg-[#f4ebe2]"}`}
                   style={on ? { color: tint } : undefined}>
-                  <Icon name={id} size={21} />
+                  <Icon name={id} size={24} />
                 </button>
               );
             })}

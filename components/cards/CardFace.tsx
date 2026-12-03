@@ -52,6 +52,12 @@ function Art({ m, playable, big, pick }: { m: Module; playable?: boolean; big?: 
     </span>
   );
 }
+/** Clicked into from outside: the caret goes to the end of what's there (not wherever the click landed, or all of it). */
+const caretToEnd = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const el = e.currentTarget;
+  requestAnimationFrame(() => { const n = el.value.length; el.setSelectionRange(n, n); });
+};
+
 /**
  * The face of a card, laid out like a playing card: its upper half a block of its colour with the picture on it, its
  * lower half white with the kind and title centred (as on the teacher's map: no frame inside its edge).
@@ -85,10 +91,12 @@ export function CardFace({
       {/* the kind, then the title */}
       {edit ? (
         <>
-          <input value={m.look?.label ?? ""} onChange={(e) => edit.onLabel(e.target.value)} placeholder={kind.name} aria-label="The word above the title" maxLength={40} spellCheck={false}
+          {/* It says what the card says (its kind until changed); emptied, or set back to its kind, it's its kind again. */}
+          <input value={m.look?.label ?? kind.name} onFocus={caretToEnd} aria-label="The word above the title" maxLength={40} spellCheck={false}
+            onChange={(e) => { const v = e.target.value; edit.onLabel(!v.trim() || v.toLowerCase() === kind.name.toLowerCase() ? "" : v); }}
             className={`face-edit relative mx-2.5 mt-1.5 w-[calc(100%-1.25rem)] rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold uppercase tracking-[0.07em] outline-none placeholder:opacity-100 ${big ? "text-[11px]" : "text-[9.5px]"}`}
             style={{ color: meta.tint, "--ph": meta.tint } as React.CSSProperties} />
-          <textarea value={m.title} onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title" rows={2} spellCheck={false}
+          <textarea value={m.title} onFocus={caretToEnd} onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title" rows={2} spellCheck={false}
             className={`face-edit relative mx-2.5 w-[calc(100%-1.25rem)] resize-none rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold leading-[1.25] text-ink outline-none ${big ? "text-[17px]" : "text-[13.5px]"}`} />
         </>
       ) : (
