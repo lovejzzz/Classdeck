@@ -78,7 +78,7 @@ export function AssistantShowLayer() {
   useEffect(() => {
     if (!showing) return;
     const spot = spotOf(showing.show.spot);
-    let gone = false;
+    let gone = false, placed = false;
     const el = spot && findSpot(spot);
     void (async () => {
       setRect(null); setMissing(false); setCloser(null); setNoPic(false);
@@ -86,6 +86,7 @@ export function AssistantShowLayer() {
       el.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
       await new Promise((r) => setTimeout(r, 450));
       if (gone) return;
+      placed = true;
       setRect(el.getBoundingClientRect());
       if (showing.show.press && PRESSABLE.has(showing.show.spot)) { await new Promise((r) => setTimeout(r, 700)); el.click(); await new Promise((r) => setTimeout(r, 300)); if (!gone) setRect(el.getBoundingClientRect()); }
       if (showing.show.magnify || showing.show.shot) {
@@ -96,10 +97,19 @@ export function AssistantShowLayer() {
         if (showing.show.shot) showing.onShot?.(pic.blob);
       }
     })();
-    const move = () => { if (el) setRect(el.getBoundingClientRect()); };
-    window.addEventListener("resize", move);
-    window.addEventListener("scroll", move, true);
-    return () => { gone = true; window.removeEventListener("resize", move); window.removeEventListener("scroll", move, true); };
+    // The ring follows the place while it's shown (the map pans and zooms on its own, so there's no scroll to hear).
+    let frame = 0, last = "";
+    const follow = () => {
+      if (gone || !el) return;
+      if (placed) {
+        const r = el.getBoundingClientRect();
+        const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`;
+        if (key !== last) { last = key; setRect(r); }
+      }
+      frame = requestAnimationFrame(follow);
+    };
+    frame = requestAnimationFrame(follow);
+    return () => { gone = true; cancelAnimationFrame(frame); };
   }, [showing]);
   useEffect(() => {
     if (!showing) return;
