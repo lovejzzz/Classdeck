@@ -1,6 +1,7 @@
 "use client";
 
 import { AccountMenu } from "@/components/AccountMenu";
+import { plainText } from "@/lib/markdown";
 import { ConnectionBanner } from "@/components/ConnectionBanner";
 import { MarksContext } from "@/components/Marks";
 import { SignInNeeded } from "@/components/SignInNeeded";
@@ -173,7 +174,8 @@ export default function TeachPage() {
       text: r.length === 1 && handIn(e) ? (() => {
           // What they wrote, so a question to the teacher is read here, not found later.
           const pr = state.progress[e.studentId]?.[e.moduleId];
-          const said = pr?.output?.trim();
+          // As words: markdown marks and a code block's ```python line left out.
+          const said = pr?.output ? plainText(pr.output.replace(/^```[\w+-]*[ \t]*$/gm, "")).replace(/\s+/g, " ").trim() : "";
           const files = pr?.work?.length ?? 0;
           return `${again(e) ? "Handed in again" : "Handed in"}${said ? `: “${said.length > 140 ? `${said.slice(0, 140)}…` : said}”` : ""}${files ? `${said ? " ·" : ""} ${files} file${files === 1 ? "" : "s"}` : said ? "" : " their work"}`;
         })()

@@ -27,7 +27,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
   // With an AI key, let the model read the plan; fall back to headings if it can't.
   if (form?.get("mode") !== "outline" && ai.configured()) {
     try {
-      const text = lines.map((l) => (l.level ? `${"#".repeat(Math.ceil(l.level))} ${l.text}` : l.bullet ? `- ${l.text}` : l.text)).join("\n").slice(0, 60000);
+      const text = lines.map((l) => (l.level ? `${"#".repeat(Math.ceil(l.level))} ${l.text}` : l.bullet ? `${"  ".repeat(l.depth ?? 0)}- ${l.text}` : l.text)).join("\n").slice(0, 60000);
       const weeks = weeksFromAI(await complete(IMPORT_PROMPT, text));
       if (weeks.length) return Response.json({ ok: true, method: "ai", weeks });
     } catch {}

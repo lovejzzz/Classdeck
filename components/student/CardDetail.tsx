@@ -818,7 +818,7 @@ function Questions(p: DetailProps) {
                       {showResult && <span className={`pop flex items-center gap-1 text-[13px] ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={14} strokeWidth={2.2} /></span>}
                     </div>
                   )}
-                  {locked && showResult && !right && <p className="pop mt-1.5 flex items-center gap-1 text-[13px] text-bad"><Icon name="x" size={14} strokeWidth={2.2} /> Not right</p>}
+                  {locked && showResult && <p className={`pop mt-1.5 flex items-center gap-1 text-[13px] ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={14} strokeWidth={2.2} /> {right ? "Right" : "Not right"}</p>}
                   {correct && !right && <p className="rise mt-1.5 text-[12.5px] text-ink-2">Correct order: {correct.join(" → ")}</p>}
                 </div>
               );
@@ -920,7 +920,7 @@ function Questions(p: DetailProps) {
             {showResult && !right && !tried && !vote && !locked && (!q.kind || q.kind === "choice" || q.kind === "short") && (
               opened[q.id] ? (
                 <>
-                  <p className="rise mt-1.5 text-[12.5px] text-ink-2"><span className="text-bad">Not quite.</span> You can have another go here too.</p>
+                  <p className="rise mt-1.5 text-[12.5px] text-ink-2"><span className="text-bad">Not quite.</span> Look at the card below, then have another go here.</p>
                   <OpenedCards cards={opened[q.id]} course={p.course} caption="This one will help" />
                 </>
               ) : (

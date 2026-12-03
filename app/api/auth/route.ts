@@ -1,6 +1,6 @@
 import { isAvatar } from "@/lib/avatars";
 import { clientIp } from "@/lib/origin";
-import { canTeach, checkSecret, endSession, getSession, hashSecret, roleOf, startSession, teacherOf, throttled } from "@/lib/auth";
+import { canTeach, DEMO, checkSecret, endSession, getSession, hashSecret, roleOf, startSession, teacherOf, throttled } from "@/lib/auth";
 import { uid } from "@/lib/profile";
 import { verifyGoogle } from "@/lib/google";
 import { findInvite } from "@/lib/hooks";
@@ -130,11 +130,46 @@ export async function POST(request: Request) {
       save();
       return Response.json({ ok: true });
     }
+    case "forgot": {
+      // A forgotten password: a code to the account's address. The answer is the same whether or not there's an account.
+      const email = String(body.email ?? "").trim().toLowerCase();
+      if (!EMAIL.test(email)) return fail("Enter the email you signed up with");
+      if (throttled(`forgot:${ip}`, 20)) return fail("Too many attempts. Try again in a few minutes.", 429);
+      const u = Object.values(d.users).find((x) => x.email === email);
+      if (u && !u.hash && u.google) return fail("This account signs in with Google. Use “Continue with Google”.", 400);
+      let devCode: string | undefined;
+      if (u) {
+        const sent = await issueCode(u);
+        save();
+        if (!sent.ok && /just sent|enough codes/.test(sent.error)) return fail(sent.error, 429);
+        devCode = sent.ok ? sent.devCode : undefined;
+      }
+      return Response.json({ ok: true, devCode });
+    }
+    case "reset": {
+      // The code from "forgot", and a new password: signed in, and signed out everywhere else.
+      const email = String(body.email ?? "").trim().toLowerCase();
+      const password = String(body.password ?? "");
+      if (throttled(`reset:${ip}`, 30)) return fail("Too many attempts. Try again in a few minutes.", 429);
+      if (password.length < 8) return fail("Use a password of at least 8 characters");
+      const u = Object.values(d.users).find((x) => x.email === email);
+      if (!u || !u.verify) return fail("That code has run out. Send a new one.");
+      const ok = checkCode(u, String(body.code ?? ""));
+      if (!ok.ok) { save(); return fail(ok.error); }
+      const h = hashSecret(password);
+      u.hash = h.hash; u.salt = h.salt;
+      // Reading the code proves the address is theirs.
+      u.emailVerified = true; u.mustVerify = undefined; u.verify = undefined;
+      for (const [k, s] of Object.entries(d.sessions)) if (s.userId === u.id) delete d.sessions[k];
+      save();
+      return Response.json({ ok: true }, { headers: { "Set-Cookie": startSession({ kind: "teacher", userId: u.id }) } });
+    }
     case "login": {
       const email = String(body.email ?? "").trim().toLowerCase();
       if (throttled(`login:${ip}:${email}`, 8)) return fail("Too many attempts. Try again in a few minutes.", 429);
       const u = Object.values(d.users).find((x) => x.email === email);
-      if (u && !u.hash) return fail("This account signs in with Google. Use “Sign in with Google”.", 401);
+      if (!email || !body.password) return fail("Enter your email and password", 400);
+      if (u && !u.hash) return fail("This account signs in with Google. Use “Continue with Google”.", 401);
       if (!u || !checkSecret(String(body.password ?? ""), u.salt, u.hash)) return fail("That email and password don’t match", 401);
       return Response.json({ ok: true }, { headers: { "Set-Cookie": startSession({ kind: "teacher", userId: u.id }) } });
     }
@@ -149,7 +184,7 @@ export async function POST(request: Request) {
       if (!u) return fail("Sign in first", 401);
       if (throttled(`code:${u.id}`, 20)) return fail("Too many attempts. Try again in a few minutes.", 429);
       const code = String(body.code ?? "").trim().toUpperCase();
-      const course = code ? Object.values(d.courses).find((c) => c.joinCode === code && !c.sample) : undefined;
+      const course = code ? Object.values(d.courses).find((c) => c.joinCode === code && !c.sample && c.id !== DEMO) : undefined;
       if (!course) return fail("That class code doesn’t match a class", 404);
       const session = getSession(request);
       if (roleOf(session, course)) return fail("You teach this course. To see it as a student, use Student View.", 409);

@@ -1,4 +1,5 @@
 "use client";
+import { InlineText } from "@/components/RichText";
 
 import { AnswersList } from "./AnswersList";
 import { ClassPicture } from "./ClassPicture";
@@ -74,7 +75,10 @@ export function Classroom({
     const hasGroups = !!(m.grouping || course.groups?.length || course.groupings?.length);
     const g = hasGroups ? groupFor(course, m, sid) : undefined;
     if (!g || g.id === "all" || g.studentIds.length < 2) return undefined;
-    return { name: g.name, members: g.studentIds.map((id) => course.students.find((x) => x.id === id)?.name).filter((x): x is string => !!x), shared };
+    // Feedback to the whole group goes to those who handed it in (the server sends it to them alone): list just them.
+    const ids = shared ? g.studentIds : g.studentIds.filter((id) => id === sid || progress[id]?.[m.id]?.status === "done");
+    if (!shared && ids.length < 2) return undefined;
+    return { name: g.name, members: ids.map((id) => course.students.find((x) => x.id === id)?.name).filter((x): x is string => !!x), shared };
   };
   // A student's group is worth showing only once the course has a discussion run in groups (or several groups).
   const usesGroups = course.weeks.some((w) => w.lessons.some((l) => l.modules.some((m) => !!m.wall?.byGroup))) || (course.groups?.length ?? 0) > 1;
@@ -980,7 +984,7 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
             <button onClick={remove} disabled={busy} className="btn btn-quiet press h-7 px-2 text-[12px] hover:!text-bad">Delete</button>
           </div>
           {grading && review.grade !== undefined && <p className="mt-1.5 font-mono text-[15px] font-semibold">{fmtGrade(grading, review.grade)}</p>}
-          {review.text ? <p className="mt-1 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed">{review.text}</p> : !review.attachments?.length && !review.levels ? <p className="mt-1 text-[13px] text-ink-3">No words, marked as seen.</p> : null}
+          {review.text ? <p className="mt-1 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed"><InlineText text={review.text} /></p> : !review.attachments?.length && !review.levels ? <p className="mt-1 text-[13px] text-ink-3">No words, marked as seen.</p> : null}
           {review.levels && <div className="mt-2 flex flex-wrap gap-1">{Object.entries(review.levels).map(([k, v]) => <span key={k} className="chip h-5 bg-lane text-[11px]">{skills.find((x) => x.id === k)?.name ?? k} · {levels.find((l) => l.n === v)?.name ?? v}</span>)}</div>}
           {review.attachments?.map((a) => <div key={a.id} className="mt-2"><MediaView a={a} /></div>)}
         </div>

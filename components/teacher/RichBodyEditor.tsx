@@ -119,7 +119,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       h2: e.isActive("heading", { level: 2 }), h3: e.isActive("heading", { level: 3 }),
       b: e.isActive("bold"), i: e.isActive("italic"), s: e.isActive("strike"),
       ul: e.isActive("bulletList"), ol: e.isActive("orderedList"), q: e.isActive("blockquote"),
-      table: e.isActive("table"),
+      table: e.isActive("table"), code: e.isActive("codeBlock"),
     }),
   });
   const c = () => editor.chain().focus();
@@ -135,6 +135,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       <Tool label="Numbered list" on={st.ol} onClick={() => c().toggleOrderedList().run()}><span className="font-mono text-[11px]">1.</span></Tool>
       <Tool label="Callout" title="Callout: a highlighted box, for a tip or a key idea" on={st.q} onClick={() => c().toggleBlockquote().run()}><Icon name="sparkles" size={13} /></Tool>
       <Tool label="Divider" onClick={() => c().setHorizontalRule().run()}><span className="font-mono">—</span></Tool>
+      <Tool label="Code" title="Code: kept exactly as typed, Tab indents (or type ``` and a space)" on={st.code} onClick={() => c().toggleCodeBlock({ language: "python" }).run()}><span className="font-mono text-[11px]">{"</>"}</span></Tool>
       <Tool label="Table" title="Add a table" on={st.table} onClick={() => (st.table ? undefined : c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}><Icon name="addtable" size={15} /></Tool>
     </div>
   );

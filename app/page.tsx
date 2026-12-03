@@ -316,10 +316,19 @@ function NewCourse({ onClose, from }: { onClose: () => void; from?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // A course file picked to make the course from: its contents, and a line saying what's in it.
-  const [file, setFile] = useState<{ data: unknown; name: string; summary: string } | null>(null);
+  const [file, setFile] = useState<{ data: unknown; name: string; summary: string; plan?: File } | null>(null);
   async function pick(f: File | undefined) {
     setError("");
     if (!f) return;
+    // A course plan (Word, Markdown or text): read into weeks once the course is made.
+    if (/\.(docx|md|markdown|txt)$/i.test(f.name)) {
+      if (f.size > 8 * 1024 * 1024) { setFile(null); setError("Use a plan under 8 MB."); return; }
+      setFile({ data: null, name: f.name, summary: "A course plan: its weeks and lessons become cards, on Hold until you Deal them.", plan: f });
+      // Its name: a Markdown plan's "# Title", else the file's name.
+      const head = /\.(md|markdown)$/i.test(f.name) ? (await f.text().catch(() => "")).match(/^#\s+(.+)$/m)?.[1].replace(/[*_`]/g, "").trim() : "";
+      if (!title.trim()) setTitle((head || f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ")).slice(0, 80));
+      return;
+    }
     if (f.size > 20 * 1024 * 1024) { setFile(null); setError("That file is too big for a course file (20 MB at most)."); return; }
     try {
       const data = JSON.parse(await f.text());
@@ -332,7 +341,7 @@ function NewCourse({ onClose, from }: { onClose: () => void; from?: string }) {
       if (!subtitle.trim() && typeof data.subtitle === "string") setSubtitle(data.subtitle.slice(0, 120));
     } catch {
       setFile(null);
-      setError("That file isn’t a Questhand course file. Export one from a course’s Settings → Export course.");
+      setError("That file isn’t a Questhand course file (Settings → Files → Export · Questhand) or a course plan (.docx, .md, .txt).");
     }
   }
   useEffect(() => {
@@ -344,11 +353,32 @@ function NewCourse({ onClose, from }: { onClose: () => void; from?: string }) {
     e.preventDefault();
     if (!title.trim() || (start === "file" && !file)) return;
     setBusy(true);
+    if (start === "file" && file?.plan) return void fromPlan(file.plan);
     const r = await fetch("/api/courses", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(start === "file" ? { title, subtitle, file: file!.data } : picked ? { title, subtitle, template: picked.id } : { title, subtitle, start }) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Can’t reach the server" }));
     // What a file made, and anything that had to change on the way in, said once the course opens.
     if (r.ok && start === "file") { try { sessionStorage.setItem(`questhand:made:${r.id}`, [`Made “${title.trim()}” from ${file!.name}: ${r.cards} card${r.cards === 1 ? "" : "s"}.`, ...(r.notes ?? [])].join(" ")); } catch { /* storage blocked */ } }
     if (r.ok) router.push(`/teach/${r.id}`);
     else { setBusy(false); setError(r.error ?? "That didn’t work"); }
+  }
+  /** A blank course, then the plan read into it (the same reading as Settings → Files → Import from a document). */
+  async function fromPlan(plan: File) {
+    const fail = (msg: string) => { setBusy(false); setError(msg); };
+    const r = await fetch("/api/courses", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, subtitle, start: "blank" }) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Can’t reach the server" }));
+    if (!r.ok) return fail(r.error ?? "That didn’t work");
+    const fd = new FormData();
+    fd.append("file", plan);
+    const read = await fetch(`/api/course/${r.id}/import`, { method: "POST", body: fd }).then((x) => x.json()).catch(() => ({ ok: false, error: "Couldn’t reach the server" }));
+    let n = 0;
+    if (read.ok) for (const w of read.weeks as { lessons: { modules: unknown[] }[] }[]) {
+      const x = await fetch(`/api/course/${r.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "insertWeek", week: w, hold: true }) }).then((y) => y.json()).catch(() => ({ ok: false }));
+      if (x.ok) n += w.lessons.reduce((k, l) => k + l.modules.length, 0);
+    }
+    try {
+      sessionStorage.setItem(`questhand:made:${r.id}`, read.ok
+        ? `Made “${title.trim()}” from ${plan.name}: ${n} card${n === 1 ? "" : "s"}, on Hold. Look them over, then Deal.`
+        : `Made “${title.trim()}”, but ${plan.name} couldn’t be read: ${read.error ?? "try Settings → Files → Import from a document"}.`);
+    } catch { /* storage blocked */ }
+    router.push(`/teach/${r.id}`);
   }
   if (!ready) return null;
   return (
@@ -377,8 +407,8 @@ function NewCourse({ onClose, from }: { onClose: () => void; from?: string }) {
           {start === "file" && (
             <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-dashed border-line-strong px-3 py-2.5 text-[13px] hover:border-ink-3">
               <Icon name="upload" size={14} className="flex-none text-ink-2" />
-              <span className="min-w-0 flex-1">{file ? <><span className="block truncate font-medium">{file.name}</span><span className="block text-[12px] text-ink-3">{file.summary}</span></> : <span className="text-ink-2">Choose a course file…</span>}</span>
-              <input type="file" accept="application/json,.json" aria-label="Course file" className="hidden" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
+              <span className="min-w-0 flex-1">{file ? <><span className="block truncate font-medium">{file.name}</span><span className="block text-[12px] text-ink-3">{file.summary}</span></> : <span className="text-ink-2">Choose a course file, or a plan (.docx, .md, .txt)…</span>}</span>
+              <input type="file" accept="application/json,.json,.docx,.md,.markdown,.txt" aria-label="Course file or plan" className="hidden" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
           )}
         </div>

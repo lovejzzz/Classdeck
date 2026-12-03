@@ -24,7 +24,7 @@ function statusOf(status: AiStatus | undefined, busy: boolean, connected: boolea
  * its key (checked and saved as soon as it's pasted), pick a model (saved as soon as it's picked). The light says
  * whether the key has credit.
  */
-export function AiSettings({ bare }: { bare?: boolean } = {}) {
+export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which service is in use, whenever that changes (for the row's status). */ onChange?: (active: AiProvider | null) => void } = {}) {
   const [setup, setSetup] = useState<AiSetup | null | undefined>(undefined);
   const [teacher, setTeacher] = useState(true);
   const [provider, setProvider] = useState<AiProvider>("gemini");
@@ -35,6 +35,8 @@ export function AiSettings({ bare }: { bare?: boolean } = {}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const active = setup === undefined ? undefined : setup?.active ?? null;
+  useEffect(() => { if (active !== undefined) onChange?.(active); }, [active, onChange]);
 
   useEffect(() => {
     fetch("/api/ai").then((r) => { if (r.status === 401 || r.status === 403) setTeacher(false); return r.json(); }).then((j) => {

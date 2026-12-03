@@ -191,18 +191,22 @@ export async function GET(request: Request) {
   const person = (id: string): Thread | undefined => {
     if (!me || id === me.id || !d.users[id]) return undefined;
     let t = people.get(id);
-    if (!t) { t = { key: `p:${id}`, kind: "person", person: id, name: nameOf(d.users[id]), email: d.users[id].email, context: "", courses: [], unread: 0 }; people.set(id, t); }
+    // Their email is shown only to someone who has it anyway (their teacher, their student, someone they've written to
+    // by email), never to a classmate.
+    if (!t) { t = { key: `p:${id}`, kind: "person", person: id, name: nameOf(d.users[id]), context: "", courses: [], unread: 0 }; people.set(id, t); }
     return t;
   };
+  const showEmail = (t: Thread) => { if (t.person && d.users[t.person]) t.email = d.users[t.person].email; };
   for (const p of coursePairs(session)) {
     const ms = courseMessages(p.c, p.me, p.other);
     const t = p.account ? person(p.account) : undefined;
     if (t) {
+      if (p.role !== "Classmate") showEmail(t);
       if (!t.courses.some((x) => x.id === p.c.id)) t.courses.push({ id: p.c.id, title: p.c.title });
       if (!t.context) t.context = `${p.role} · ${p.c.title}`;
       else if (!t.context.includes(p.c.title)) t.context = `${t.context.split(" · ")[0]} · ${t.courses.length} courses`;
       add(t.key, ms.map((m) => ({ ...m, course: { id: p.c.id, title: p.c.title } })));
-      if (p.canWrite && !contacts.some((x) => x.person === t.person)) contacts.push({ key: t.key, kind: "person", person: t.person, name: t.name, email: t.email, context: "", courses: [] });
+      if (p.canWrite && !contacts.some((x) => x.person === t.person)) contacts.push({ key: t.key, kind: "person", person: t.person, name: t.name, context: "", courses: [] });
     } else {
       // No account on the other side yet (a student added by name): the course conversation, as before.
       const base = { key: `c:${p.c.id}:${p.me}:${p.other}`, kind: "course" as const, course: p.c.id, me: p.me, with: p.other, name: p.name, context: `${p.role} · ${p.c.title}`, courses: [{ id: p.c.id, title: p.c.title }] };
@@ -216,11 +220,12 @@ export async function GET(request: Request) {
       if (a !== me.id && b !== me.id) continue;
       const t = person(a === me.id ? b : a);
       if (!t) continue;
+      showEmail(t);
       add(t.key, letterMsgs(me.id, t.person!, true));
     }
   }
   // Contacts carry the same context line as their thread.
-  for (const c of contacts) { const t = c.person ? people.get(c.person) : undefined; if (t) { c.context = t.context; c.courses = t.courses; } }
+  for (const c of contacts) { const t = c.person ? people.get(c.person) : undefined; if (t) { c.context = t.context; c.courses = t.courses; if (t.email) c.email = t.email; } }
   // In the inbox: what came after it was deleted. In the trash: what was deleted (not for good), newest first.
   const threads: Thread[] = [], trash: Thread[] = [];
   for (const t of [...people.values(), ...legacy]) {

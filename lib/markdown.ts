@@ -12,6 +12,7 @@ export type Block =
   | { k: "ul" | "ol"; items: { t: string; d: number }[]; start?: number }
   | { k: "quote"; lines: string[] }
   | { k: "hr" }
+  | { k: "code"; lang: string; text: string }
   | { k: "table"; head: string[]; rows: string[][]; align: ("left" | "center" | "right" | null)[]; shape?: TableShape }
   | { k: "chart"; kind: "bar" | "line" | "pie"; table: Extract<Block, { k: "table" }> };
 
@@ -50,6 +51,16 @@ export function blocks(src: string): Block[] {
     // How the table under it is laid out (lib/tableshape).
     if (SHAPE_LINE.test(line) && tableAt(i + 1)) { shape = readShape(line) ?? undefined; i++; continue; }
     if (!line.trim()) { i++; continue; }
+    // A code block: ```python … ```, kept exactly as written (indentation and all).
+    const fence = line.match(/^\s*```\s*([\w+#.-]*)\s*$/);
+    if (fence) {
+      const code: string[] = [];
+      i++;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) code.push(lines[i++]);
+      i++;
+      out.push({ k: "code", lang: fence[1].toLowerCase(), text: code.join("\n") });
+      continue;
+    }
     const h = line.match(/^(#{1,3})\s+(.*)$/);
     if (h) { out.push({ k: "h", level: h[1].length as 1 | 2 | 3, text: h[2].trim() }); i++; continue; }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { out.push({ k: "hr" }); i++; continue; }
@@ -250,6 +261,7 @@ export function plainText(src: string, { tables = true }: { tables?: boolean } =
       case "ul": case "ol": { let n = (b.start ?? 1) - 1; return b.items.map((x) => `${"  ".repeat(x.d)}${b.k === "ol" && !x.d ? `${++n}.` : "•"} ${flat(x.t)}`).join("\n"); }
       case "quote": return b.lines.map(flat).join("\n");
       case "hr": return "";
+      case "code": return b.text;
       case "table": if (!tables) return ""; return [b.head, ...computed(b).rows].map((r) => r.map(flat).join(" · ")).join("\n");
       case "chart": return "";
     }

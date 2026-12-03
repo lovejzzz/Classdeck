@@ -10,7 +10,9 @@ export const norm = (s: string) =>
 export function isCorrect(q: Question, given: AnswerValue): boolean {
   if (q.kind === "short") {
     const g = norm(String(given));
-    return !!g && (q.accept ?? []).some((a) => norm(a) === g);
+    // "the Thames" for "Thames": a leading the/a/an doesn't matter either.
+    const bare = (x: string) => x.replace(/^(the|a|an) /, "");
+    return !!g && (q.accept ?? []).some((a) => norm(a) === g || bare(norm(a)) === bare(g));
   }
   if (q.kind === "multi") {
     const want = [...(q.answerSet ?? [])].sort().join(",");

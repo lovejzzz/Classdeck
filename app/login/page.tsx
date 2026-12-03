@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SignInPanel } from "@/components/SignInPanel";
 import { LogoMark } from "@/components/Logo";
@@ -12,13 +13,15 @@ export default function Login() {
   const query = useQuery();
   const next = query?.get("next");
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  const [mode, setMode] = useState<"login" | "signup" | null>(null);
+  const signup = (mode ?? (query?.get("mode") === "signup" ? "signup" : "login")) === "signup";
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center px-4 py-16">
       <Link href="/" className="rise flex items-center gap-2 text-[13px] font-medium text-ink-2"><LogoMark size={20} />Questhand</Link>
-      <h1 className="rise mt-6 text-[24px] font-semibold tracking-tight">Sign in</h1>
+      <h1 className="rise mt-6 text-[24px] font-semibold tracking-tight">{signup ? "Create your account" : "Sign in"}</h1>
       <p className="rise mt-1.5 text-[13.5px] text-ink-2">One account for everything: the courses you teach and the ones you’re a student in.</p>
       <div className="rise" style={{ "--i": 1 } as React.CSSProperties}>
-        <SignInPanel as={query?.get("as") === "student" ? "student" : undefined} startMode={query?.get("mode") === "signup" ? "signup" : "login"} onDone={() => router.push(safeNext)} />
+        <SignInPanel as={query?.get("as") === "student" ? "student" : undefined} startMode={query?.get("mode") === "signup" ? "signup" : "login"} onDone={() => router.push(safeNext)} onMode={setMode} />
       </div>
     </main>
   );

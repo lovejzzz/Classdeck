@@ -3,6 +3,20 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.68",
+    date: "2026-12-03",
+    changes: [
+      "Forgot your password? Sign in has a link: a code goes to your email, then you set a new password. The create-account page says so in its heading.",
+      "The open demo never shows anyone’s email, and can’t be joined with its class code; its class list can’t be changed there.",
+      "A card group with a grade weight counts in the course grade (its score over its questions), and has a Grade tab of its own.",
+      "New course from a plan: a .docx, .md or .txt outline becomes weeks, lessons and cards (quizzes with their answers, videos, discussions, tasks), on Hold until you Deal.",
+      "Code blocks: a Code button in the editor, code shown as written on student pages and in feedback; feedback shows its bold, italics and links.",
+      "Students: classmates’ emails stay private in the Inbox; an Order question shows Right or Not right; the certificate fits a phone; a classmate’s board link takes you to your own; short answers ignore a leading “the” or “a”.",
+      "Teachers: Start over on a demo student asks first; the invitation toast says when no email went out; group feedback lists only who handed in; the grades CSV of a demo-only class isn’t empty; Settings shows the AI as connected as soon as a key is saved; Olive waits when she’s busy and only jumps to a page when you ask where.",
+      "Fixes: the Trash and Find boxes stay on screen on a phone; course links and export names lose stray dashes and spaces; “An” before vowel names.",
+    ],
+  },
+  {
     version: "0.4.67",
     date: "2026-12-03",
     changes: [

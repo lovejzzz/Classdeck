@@ -39,7 +39,7 @@ export default function CertificatePage() {
         </div>
       </div>
       <main className="mx-auto max-w-4xl px-4 py-8 print:max-w-none print:p-0">
-        <article className="rise relative mx-auto flex aspect-[1.414] w-full flex-col items-center justify-center overflow-hidden rounded-[6px] bg-white p-[6%] text-center shadow-[0_30px_80px_-40px_rgba(20,20,18,0.5)] print:h-screen print:rounded-none print:shadow-none">
+        <article className="rise relative mx-auto flex aspect-[1/1.3] w-full flex-col sm:aspect-[1.414] items-center justify-center overflow-hidden rounded-[6px] bg-white p-[6%] text-center shadow-[0_30px_80px_-40px_rgba(20,20,18,0.5)] print:h-screen print:rounded-none print:shadow-none">
           <div className="pointer-events-none absolute inset-[3%] rounded-[4px] border-2 border-[#c9a54a]" />
           <div className="pointer-events-none absolute inset-[4%] rounded-[2px] border border-[#c9a54a]/50" />
           <div className="text-[11px] font-medium uppercase tracking-[0.32em] text-[#8c6a10]">Certificate of completion</div>

@@ -17,6 +17,9 @@ import { AI_USUAL_PARTS, aiPartsFrom, peerPartsToWrite, peersGuided } from "@/li
 // Inbox, so a conversation shows the same wherever it's had.
 let cache: Assistant[] | null = null;
 const listeners = new Set<(a: Assistant[]) => void>();
+/** A question that wants to be taken somewhere: how to do something, where it is, show me. */
+const ASKS_WHERE = /\b(how|where|show|find|take me|go to|open|which (?:tab|button|menu))\b/i;
+
 export const publish = (a: Assistant[]) => { cache = a; listeners.forEach((f) => f(a)); };
 /** Ask again (the Inbox does, now and then: a scheduled task may have reported back). */
 export const refreshAssistants = () => load();
@@ -158,7 +161,8 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
 
   useEffect(() => { setWorking(a.id, busy); }, [busy, a.id]);
   async function say(words: string) {
-    if (!words.trim() || busy) return;
+    if (!words.trim()) return;
+    if (busy) return void toast(`${a.name} is still writing. Send it when she’s done.`, { icon: "clock" });
     setListening(a.id, false);
     setBusy(true); setDid([]); setText("");
     // What was said shows at once; the answer comes when it's ready.
@@ -171,9 +175,10 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     if (!r.ok) { replace(a); setText(words); return toast(r.error ?? "Your assistant couldn’t answer just now.", { icon: "x", tone: "bad" }); }
     replace(r.assistant);
     setDid(r.did ?? []);
-    // It wants to show them something: it does, now.
+    // It wants to show them something: when they asked how or where, it does, now; otherwise the answer stays on
+    // screen to be read, with Show me under it.
     const last = (r.assistant as Assistant).chat.at(-1);
-    if (last?.from === "ai" && last.show) show(r.assistant, last);
+    if (last?.from === "ai" && last.show && ASKS_WHERE.test(words)) show(r.assistant, last);
   }
   /** Show the place a line points to (and keep the picture, if it took one). */
   function show(x: Assistant, l: Assistant["chat"][number]) {

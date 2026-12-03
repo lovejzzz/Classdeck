@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineText } from "@/components/RichText";
 import { BackCloses } from "@/components/BackCloses";
 import { AccountMenu } from "@/components/AccountMenu";
 import { ConnectionBanner } from "@/components/ConnectionBanner";
@@ -791,7 +792,7 @@ export default function LearnPage() {
                                       </span>
                                       {play}
                                     </div>
-                                    {revising(upNext.m.id) && mine[upNext.m.id]?.review?.text && <p className="mt-2 pl-[30px] text-[13px] leading-relaxed text-ink-2">Your teacher: “{mine[upNext.m.id]!.review!.text}”</p>}
+                                    {revising(upNext.m.id) && mine[upNext.m.id]?.review?.text && <p className="mt-2 pl-[30px] text-[13px] leading-relaxed text-ink-2">Your teacher: “<InlineText text={mine[upNext.m.id]!.review!.text!} />”</p>}
                                   </div>
                                 )}
                                 {!upNext && <p className="px-4 py-3 text-[13px] text-ink-2">Every card is done. Your work is on My board.</p>}

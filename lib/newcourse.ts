@@ -16,7 +16,7 @@ import starter from "./questhand101.json";
  */
 export function makeCourse(ownerId: string, title: string, weeks: Week[], extra: Partial<Course> = {}): Course {
   const d = db();
-  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "course";
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24).replace(/-+$/, "") || "course";
   let id = slug;
   while (d.courses[id]) id = `${slug}-${randomCode(4).toLowerCase()}`;
   const codes = new Set(Object.values(d.courses).map((c) => c.joinCode));

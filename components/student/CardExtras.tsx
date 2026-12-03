@@ -10,9 +10,8 @@ import type { CardGrade, ExternalUpdate, Level, Review, Skill } from "@/lib/type
 import { fmtGrade } from "@/lib/gradeview";
 import { Icon } from "../Icon";
 import { MediaView } from "../cards/Media";
+import { InlineText } from "../RichText";
 
-/** Plain text with `code` shown as code, the way teachers often type it. */
-const withCode = (t: string) => t.split(/(`[^`\n]+`)/).map((x, i) => (i % 2 ? <code key={i} className="rounded bg-black/[0.06] px-1 font-mono text-[0.9em]">{x.slice(1, -1)}</code> : x));
 
 /** The teacher's note on this work, pinned to the top of the card. */
 export function ReviewNote({ review, big, skills = [], levels = [], note, grading }: { /** Sent before anything was handed in. */ note?: boolean; review: Review; big?: boolean; skills?: Skill[]; levels?: Level[]; /** How the card is graded, to show the grade given. */ grading?: CardGrade }) {
@@ -38,7 +37,7 @@ export function ReviewNote({ review, big, skills = [], levels = [], note, gradin
         <span className="font-normal text-ink-3">{stamp(review.at)}</span>
       </div>
       {grading && review.grade !== undefined && <p className="mt-1.5 font-mono text-[17px] font-semibold text-ink" aria-label="Your grade">{fmtGrade(grading, review.grade)}</p>}
-      {review.text && <p className={`mt-1.5 whitespace-pre-wrap leading-relaxed text-ink ${big ? "text-[16px]" : "text-[14px]"}`}>{withCode(review.text)}</p>}
+      {review.text && <p className={`mt-1.5 whitespace-pre-wrap leading-relaxed text-ink ${big ? "text-[16px]" : "text-[14px]"}`}><InlineText text={review.text} /></p>}
       {review.attachments?.map((a) => <div key={a.id} className="mt-2"><MediaView a={a} /></div>)}
       {review.levels && Object.keys(review.levels).length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">

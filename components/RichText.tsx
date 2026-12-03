@@ -1,5 +1,6 @@
 "use client";
 
+import { CodeBlock } from "./CodeBlock";
 import { createContext, Fragment, useContext, useMemo } from "react";
 import { blocks, computed, inline, type Block } from "@/lib/markdown";
 import { TableChart } from "./TableChart";
@@ -44,11 +45,15 @@ function Line({ text }: { text: string }) {
 }
 
 /** Lines kept as written (a single line break stays a line break, as in a plain-text card). */
+/** A short text (a note, a line of feedback) with its **bold**, _italic_, `code` and links shown, line breaks kept. */
+export const InlineText = ({ text }: { text: string }) => <Lines lines={text.split("\n")} />;
+
 const Lines = ({ lines }: { lines: string[] }) => <>{lines.map((l, i) => <Fragment key={i}>{i > 0 && <br />}<Line text={l} /></Fragment>)}</>;
 
 function BlockView({ b }: { b: Block }) {
   switch (b.k) {
     case "p": return <p><Lines lines={b.lines} /></p>;
+    case "code": return <CodeBlock code={b.text} lang={/^py/.test(b.lang) ? "python" : "other"} />;
     case "h": {
       const cls = b.level === 1 ? "text-[1.35em] font-semibold tracking-tight" : b.level === 2 ? "text-[1.18em] font-semibold tracking-tight" : "text-[1.05em] font-semibold";
       return b.level === 1 ? <h3 className={`${cls} text-ink`}><Line text={b.text} /></h3> : b.level === 2 ? <h4 className={`${cls} text-ink`}><Line text={b.text} /></h4> : <h5 className={`${cls} text-ink`}><Line text={b.text} /></h5>;

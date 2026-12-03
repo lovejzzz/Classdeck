@@ -455,7 +455,8 @@ export function CardEditor({
   const groupless = groupsOn.length ? students.filter((s) => haveIt.includes(s.id) && !groupsOn.some((g) => g.studentIds.includes(s.id))) : [];
   const partly = groupsOn.filter((g) => { const n = g.studentIds.filter((id) => haveIt.includes(id)).length; return n > 0 && n < g.studentIds.filter((id) => students.some((s) => s.id === id)).length; });
   // The Grade tab: how the card is graded (any card students hand in or answer), and the work handed in to answer.
-  const gradeTab = kind !== "content" && kind !== "group";
+  // A card group is graded too: its score over its questions (a quiz of several cards).
+  const gradeTab = kind !== "content";
   const tab = (tabPicked === "feedback" && !feedbackTab && !gradeTab) || (tabPicked === "answers" && kind === "content") ? "details" : tabPicked;
   // The course's teachers who can give feedback: its owner, and teachers it's shared with who can edit.
   const teachers = [
@@ -681,7 +682,7 @@ export function CardEditor({
                           <QuestionsEditor m={cur} cards={[...everyCard, ...unitCards]} onTree={onTree} onGo={onGo} onChange={(patch) => putMember(cur.id, patch)} />
                         </div>
                       ) : (
-                        <p className="mt-2 text-[12.5px] text-ink-3">A {faceMeta(cur).name.toLowerCase()} card: open it to change what’s on it.</p>
+                        <p className="mt-2 text-[12.5px] text-ink-3">{/^[aeiou]/i.test(faceMeta(cur).name) ? "An" : "A"} {faceMeta(cur).name.toLowerCase()} card: open it to change what’s on it.</p>
                       )}
                       <div className="mt-2.5 flex flex-wrap items-center gap-1 text-[12.5px]">
                         {onOpen && <button onClick={() => onOpen(cur.id)} className="mr-auto text-[#4b56a8] hover:underline">Edit this card</button>}
@@ -1136,7 +1137,7 @@ export function CardEditor({
 
           {tab === "feedback" && (
             <div className="space-y-6">
-              <GradeSetting grade={m.grade} auto={!!m.questions?.length && !openAnswers(m)} onChange={(g) => set({ grade: g })}
+              <GradeSetting grade={m.grade} auto={kind === "group" || (!!m.questions?.length && !openAnswers(m))} onChange={(g) => set({ grade: g })}
                 others={everyCard.reduce((t, c) => t + (c.id !== m.id && c.grade?.weight ? c.grade.weight : 0), 0)} />
               {feedbackTab && course && progress && <CardFeedback course={course} m={m} progress={progress} />}
             </div>

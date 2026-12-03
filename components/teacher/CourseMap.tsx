@@ -2726,7 +2726,7 @@ function TrashBin({ entries, hot, dragging, onRestore, onForget }: { entries: Tr
         <Icon name="trash" size={14} />
       </button>
       {open && (
-        <div className="pop absolute bottom-10 left-0 z-30 w-80 rounded-2xl border border-line bg-white p-2 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]">
+        <div className="pop absolute bottom-10 right-0 z-30 w-80 max-w-[calc(100vw-24px)] rounded-2xl border border-line bg-white p-2 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]">
           <div className="px-2 pb-1.5 pt-0.5 text-[12px] font-medium text-ink">Deleted cards</div>
           {!list.length && <div className="px-2 pb-2 text-[12px] text-ink-3">Nothing here. Drag a card onto the trash to delete it; it waits here in case you want it back.</div>}
           <div className="max-h-72 overflow-auto">
@@ -2797,7 +2797,7 @@ function MapSearch({ cards, lessons, open, onOpen, onPick }: {
         <button onClick={() => { setQ(""); onOpen(false); }} aria-label="Close search" className="text-ink-3 hover:text-ink"><Icon name="x" size={11} /></button>
       </div>
       {words.length > 0 && (
-        <div className="pop absolute bottom-10 left-0 w-80 rounded-2xl border border-line bg-white p-1.5 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]">
+        <div className="pop absolute bottom-10 right-0 w-80 max-w-[calc(100vw-24px)] rounded-2xl border border-line bg-white p-1.5 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]">
           {hits.length ? hits.map((h) => (
             <button key={h.m.id} onMouseDown={(e) => e.preventDefault()} onClick={() => { onPick(h.lessonId, h.m.id); setQ(""); }}
               className="press flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-lane">

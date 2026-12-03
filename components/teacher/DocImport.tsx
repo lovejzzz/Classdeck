@@ -57,7 +57,7 @@ export function DocImport({ courseId, onDone, label = "Import from a document…
     toast(`Added ${chosen.length} week${chosen.length === 1 ? "" : "s"} from ${name}, on Hold`, { icon: "upload" });
   }
 
-  const cards = weeks?.filter((w) => !skip.has(w.id)).reduce((n, w) => n + w.lessons[0].modules.length, 0) ?? 0;
+  const cards = weeks?.filter((w) => !skip.has(w.id)).reduce((n, w) => n + w.lessons.reduce((k, l) => k + l.modules.length, 0), 0) ?? 0;
 
   return (
     <>
@@ -81,29 +81,35 @@ export function DocImport({ courseId, onDone, label = "Import from a document…
               {weeks && (
                 <div className="rise mt-5">
                   <p className="mb-2 text-[12.5px] text-ink-3">
-                    {method === "ai" ? "Read by the AI." : "Read from the document’s headings."} {weeks.length} weeks found. Untick any you don’t want; you can edit every card after.
+                    {method === "ai" ? "Read by the AI." : "Read from the document’s headings."} {weeks.length} week{weeks.length === 1 ? "" : "s"} found. Untick any you don’t want; you can edit every card after.
                   </p>
                   <div className="max-h-[50vh] space-y-2 overflow-y-auto pr-1">
                     {weeks.map((w) => {
-                      const l = w.lessons[0];
                       const on = !skip.has(w.id);
+                      const n = w.lessons.reduce((k, l) => k + l.modules.length, 0);
+                      const one = w.lessons.length === 1 ? w.lessons[0] : null;
                       return (
                         <div key={w.id} className={`rounded-xl border p-3 transition-opacity ${on ? "border-line" : "border-line opacity-45"}`}>
                           <label className="flex cursor-pointer items-start gap-2.5">
-                            <input type="checkbox" checked={on} onChange={() => setSkip((s) => { const n = new Set(s); if (on) n.add(w.id); else n.delete(w.id); return n; })} className="mt-1 accent-[#1b1b1a]" />
+                            <input type="checkbox" checked={on} onChange={() => setSkip((s) => { const x = new Set(s); if (on) x.add(w.id); else x.delete(w.id); return x; })} className="mt-1 accent-[#1b1b1a]" />
                             <span className="min-w-0 flex-1">
-                              <span className="text-[13.5px] font-medium">{w.title} · {l.title}</span>
-                              {l.goal && <span className="block truncate text-[12px] text-ink-3">{l.goal}</span>}
+                              <span className="text-[13.5px] font-medium">{one ? `${w.title} · ${one.title}` : w.title}</span>
+                              {one?.goal && <span className="block truncate text-[12px] text-ink-3">{one.goal}</span>}
                             </span>
-                            <span className="mono">{l.modules.length} cards</span>
+                            <span className="mono">{one ? "" : `${w.lessons.length} lessons · `}{n} card{n === 1 ? "" : "s"}</span>
                           </label>
-                          <div className="mt-2 flex flex-wrap gap-1 pl-6">
-                            {l.modules.map((m) => (
-                              <span key={m.id} className="inline-flex items-center gap-1 rounded-md bg-lane px-1.5 py-0.5 text-[11.5px]" title={m.body.slice(0, 200)}>
-                                <span style={{ color: TYPE_META[m.type].tint }}><Icon name={m.type} size={11} /></span>{m.title}
-                              </span>
-                            ))}
-                          </div>
+                          {w.lessons.map((l) => (
+                            <div key={l.id} className="mt-2 pl-6">
+                              {!one && <p className="mb-1 text-[12.5px] font-medium text-ink-2">{l.title}</p>}
+                              <div className="flex flex-wrap gap-1">
+                                {l.modules.map((m) => (
+                                  <span key={m.id} className="inline-flex items-center gap-1 rounded-md bg-lane px-1.5 py-0.5 text-[11.5px]" title={m.body.slice(0, 200)}>
+                                    <span style={{ color: TYPE_META[m.type].tint }}><Icon name={m.type} size={11} /></span>{m.title}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       );
                     })}

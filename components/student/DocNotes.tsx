@@ -1,4 +1,5 @@
 "use client";
+import { InlineText } from "@/components/RichText";
 
 import { stamp } from "@/lib/time";
 import { useState } from "react";
@@ -57,7 +58,7 @@ export function DocNotes({ notes, me, courseId, studentId, moduleId, onChanged, 
             <p className="mt-0.5 text-[11px] text-ink-3">{me === "teacher" ? "You" : "Your teacher"} · {when(n.at)}</p>
             {replies.map((r) => (
               <div key={r.id} className="mt-2 border-t border-[#f0cf62]/50 pt-2">
-                <p className="whitespace-pre-wrap leading-snug">{r.text}</p>
+                <p className="whitespace-pre-wrap leading-snug"><InlineText text={r.text} /></p>
                 <p className="mt-0.5 text-[11px] text-ink-3">{r.by === "teacher" ? (me === "teacher" ? "You" : "Your teacher") : me === "student" && (!r.from || r.from === studentId) ? "You" : (r.from && names[r.from]) || "The student"} · {when(r.at)}</p>
               </div>
             ))}

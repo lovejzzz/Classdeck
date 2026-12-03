@@ -9,7 +9,7 @@ import type { Module, ModuleType, Week } from "./types";
 //    paragraph; any other section becomes one card.
 // The AI path (when a key is set) does the same job with more judgment; this one needs nothing.
 
-export interface Line { level: number; text: string; bullet?: boolean }
+export interface Line { level: number; text: string; bullet?: boolean; /** A bullet's nesting: 0 at the left, 1 one step in… */ depth?: number }
 
 // —— reading files ——
 
@@ -51,7 +51,8 @@ function docxOutline(buf: Buffer): Line[] {
     const style = p.match(/<w:pStyle w:val="([^"]+)"/)?.[1] ?? "";
     const h = style.match(/^Heading(\d)$/i);
     const level = h ? Number(h[1]) : /^Title$/i.test(style) ? 0.5 : 0;
-    lines.push({ level, text, bullet: p.includes("<w:numPr>") || undefined });
+    const ilvl = Number(p.match(/<w:ilvl w:val="(\d+)"/)?.[1] ?? 0);
+    lines.push({ level, text, bullet: p.includes("<w:numPr>") || undefined, ...(ilvl ? { depth: ilvl } : {}) });
   }
   return lines;
 }
@@ -65,12 +66,13 @@ function textOutline(text: string, markdown: boolean): Line[] {
   };
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
+    const indent = (raw.match(/^[ \t]*/)?.[0] ?? "").replace(/\t/g, "    ").length;
     if (!line) { flush(); continue; }
     const md = markdown && line.match(/^(#{1,4})\s+(.*)$/);
     const bullet = line.match(/^([-*•]|\d+[.)])\s+(.*)$/);
     if (md) { flush(); lines.push({ level: md[1].length, text: md[2].replace(/[*_`]/g, "").trim() }); }
     else if (!markdown && WEEK.test(line) && line.length < 90) { flush(); lines.push({ level: 1, text: line }); }
-    else if (bullet) { flush(); lines.push({ level: 0, text: bullet[2].replace(/[*_`]/g, ""), bullet: true }); }
+    else if (bullet) { flush(); lines.push({ level: 0, text: bullet[2].replace(/[*_`]/g, ""), bullet: true, ...(indent >= 2 ? { depth: Math.min(3, Math.floor(indent / 2)) } : {}) }); }
     else {
       para.push(line.replace(/[*_`]/g, ""));
       // A line that ends a sentence ends its paragraph: many plans put one activity per line.
@@ -142,93 +144,192 @@ function titled(text: string): [string, string] | null {
   return [m[1], m[2]];
 }
 
+// "Read: …", "Video: …", "Quiz: …": a plan's activity lines, each one card. The word before the colon says which kind.
+const LABEL = /^([A-Za-z][A-Za-z /&-]{1,24}?)\s*[:–—]\s+(.+)$/;
+const ASK = /^(quiz|quick check|knowledge check|check|question|questions|test|poll|vote|exit ticket)$/i;
+const WATCH = /^(video|watch|clip|film|listen|podcast|audio)$/i;
+const READ = /^(read|reading|notes|intro|introduction|overview|explain|explanation|key idea|learn|background|demo|demonstration)$/i;
+const TALK = /^(discussion|discuss|forum|debate|share|class board|think[- ]pair[- ]share|reply)$/i;
+const MAKE = /^(lab report|report|essay|write|writing|assignment|project|homework|practical|lab|experiment|worksheet|task|activity|exercise|practice|draft|presentation|reflection|reflect|journal|investigation|research|make|build|design|create)$/i;
+const URL_IN = /https?:\/\/[^\s)>\]]+/;
+const RIGHT = /\s*(\((?:correct|right|answer)\)|\[(?:x|correct)\]|✓|✔|\*)\s*$/i;
+const short = (t: string) => t.replace(/[.:]\s*$/, "").trim();
+
+/** One activity line (and the lines indented under it) as a card, or null when it isn't one. */
+function activity(text: string, kids: string[]): Module | null {
+  const m = text.match(LABEL);
+  if (!m) return null;
+  const label = m[1].trim(), rest = m[2].trim();
+  const url = rest.match(URL_IN)?.[0];
+  const words = rest.replace(URL_IN, "").replace(/\s+/g, " ").trim();
+  const t = titled(words);
+  const name = (fallback: string) => short(t ? t[0] : words.length && words.length <= 70 ? words : fallback).slice(0, 90);
+  const base = { id: uid("m-"), audience: { kind: "all" as const }, tools: [] as Module["tools"] };
+  if (ASK.test(label)) {
+    const opts = kids.map((k) => k.replace(RIGHT, "").trim()).filter(Boolean).slice(0, 8);
+    const answer = kids.findIndex((k) => RIGHT.test(k));
+    const poll = /^(poll|vote)$/i.test(label) || (opts.length > 0 && answer < 0);
+    if (opts.length >= 2) return {
+      ...base, type: "practice", kind: "choice", ...(poll ? { poll: true } : {}), title: label[0].toUpperCase() + label.slice(1).toLowerCase(), body: "",
+      questions: [{ id: uid("q-"), text: words.slice(0, 400), options: opts, ...(answer >= 0 && !poll ? { answer } : {}) }],
+    } as Module;
+    // A question without options: students write the answer.
+    return { ...base, type: "submit", kind: "answer", title: name(label), body: words.slice(0, 4000), submitTo: "personal" } as Module;
+  }
+  const body = [t ? t[1] : words, ...kids.map((k) => `• ${k}`)].filter(Boolean).join("\n\n").slice(0, 4000);
+  const atts = url ? [{ id: uid("a-"), kind: "link" as const, url }] : undefined;
+  if (WATCH.test(label)) return { ...base, type: "read", title: name(label[0].toUpperCase() + label.slice(1).toLowerCase()), body: t ? body : kids.map((k) => `• ${k}`).join("\n\n"), ...(atts ? { attachments: atts } : {}) } as Module;
+  if (READ.test(label)) return { ...base, type: "read", title: name(label), body, ...(atts ? { attachments: atts } : {}) } as Module;
+  if (TALK.test(label)) return { ...base, type: "wall", title: name(label), body, ...(atts ? { attachments: atts } : {}) } as Module;
+  if (MAKE.test(label)) return { ...base, type: "submit", kind: "answer", title: t ? short(t[0]).slice(0, 90) : label[0].toUpperCase() + label.slice(1), body: t ? body : [words, ...kids.map((k) => `• ${k}`)].join("\n\n").slice(0, 4000), submitTo: "personal", ...(atts ? { attachments: atts } : {}) } as Module;
+  return null;
+}
+
+/** The cards in one lesson's lines (paragraphs, bullets and sub-headings), and its goal. */
+function lessonCards(body: Line[], fallbackTitle: string): { goal?: string; modules: Module[] } {
+  const firstHead = body.findIndex((l) => l.level > 0);
+  const intro = body.slice(0, firstHead < 0 ? body.length : firstHead);
+  // The goal is the opening sentence, never an activity line.
+  const goal = intro.find((l) => !l.bullet && !LABEL.test(l.text))?.text.slice(0, 240);
+  const modules: Module[] = [];
+  const sections: { title: string; paras: Line[] }[] = [{ title: fallbackTitle, paras: intro.filter((l) => l.text.slice(0, 240) !== goal) }];
+  for (const l of body.slice(firstHead < 0 ? body.length : firstHead)) {
+    if (l.level > 0) sections.push({ title: l.text, paras: [] });
+    else sections[sections.length - 1].paras.push(l);
+  }
+  for (const [si, s] of sections.entries()) {
+    if (SKIP.test(s.title) || !s.paras.length) continue;
+    // Activity lines first: each top line with the lines indented under it.
+    const groups: { text: string; kids: string[] }[] = [];
+    for (const p of s.paras) {
+      if (p.bullet && (p.depth ?? 0) > 0 && groups.length) groups[groups.length - 1].kids.push(p.text);
+      else groups.push({ text: p.text, kids: [] });
+    }
+    const acts = groups.map((g) => activity(g.text, g.kids));
+    if (acts.some(Boolean) && acts.filter(Boolean).length >= Math.ceil(groups.length * 0.5)) {
+      // The lines that aren't activities go with the card before them (or the first one).
+      groups.forEach((g, i) => {
+        const a = acts[i];
+        if (a) modules.push(a);
+        else { const to = modules[modules.length - 1] ?? acts.find(Boolean); if (to) to.body = [to.body, g.text, ...g.kids.map((k) => `• ${k}`)].filter(Boolean).join("\n\n").slice(0, 4000); }
+      });
+      continue;
+    }
+    // Words before the first sub-heading describe the lesson; with no sub-headings they are its card.
+    if (si === 0 && sections.length > 1 && !s.paras.some((p) => p.bullet)) continue;
+    const split = s.paras.map((p) => titled(p.text));
+    // A list of "Title. Description." items: one card each.
+    if (s.paras.length >= 2 && split.filter(Boolean).length >= Math.ceil(s.paras.length * 0.6)) {
+      s.paras.forEach((p, i) => {
+        const t = split[i];
+        modules.push(t ? card(t[0], t[1]) : card(p.text.slice(0, 60), p.text));
+      });
+    } else if (/criteria|completion|done when|assessment/i.test(s.title)) {
+      // Completion criteria belong on the cards, not as a card of their own.
+      const text = s.paras.map((p) => p.text).join(" ");
+      modules.forEach((mod) => { mod.criteria ??= text.slice(0, 300); });
+    } else {
+      const text = s.paras.map((p) => (p.bullet ? `${"  ".repeat(p.depth ?? 0)}• ${p.text}` : p.text)).join("\n\n");
+      modules.push(card(s.title, text));
+    }
+  }
+  return { goal, modules };
+}
+
 export function outlineToWeeks(lines: Line[]): Week[] {
-  const starts = lines.map((l, i) => (l.level > 0 && l.level < 5 && WEEK.test(l.text) ? i : -1)).filter((i) => i >= 0);
+  const named = (l: Line) => l.level > 0 && l.level < 5 && WEEK.test(l.text);
+  // Weeks are the shallowest "Week 1 / Unit 2 / Lesson 3…" headings; the same kind of heading deeper in is a lesson.
+  const weekLevel = Math.min(...lines.filter(named).map((l) => l.level), 9);
+  const starts = lines.map((l, i) => (named(l) && l.level === weekLevel ? i : -1)).filter((i) => i >= 0);
   // No "Week N" headings: treat each top-level heading as a week.
   const top = Math.min(...lines.filter((l) => l.level >= 1).map((l) => l.level), 9);
   const weekIdx = starts.length ? starts : lines.map((l, i) => (l.level === top ? i : -1)).filter((i) => i >= 0);
   if (!weekIdx.length) weekIdx.push(-1);
 
-  return weekIdx.map((at, w) => {
+  return weekIdx.map((at0, w) => {
+    let at = at0;
+    // No headings at all: a short opening line (the document's own title) names its lesson and card.
+    const named0 = at < 0 && lines[0] && !lines[0].bullet && lines[0].text.length <= 80 && lines.length > 1 && !LABEL.test(lines[0].text);
+    if (named0) at = 0;
     const head = at >= 0 ? lines[at] : { level: 0, text: "Week 1" };
     const level = head.level || 1;
     let end = weekIdx[w + 1] ?? lines.length;
-    for (let i = at + 1; i < end; i++) if (lines[i].level > 0 && lines[i].level <= level && !WEEK.test(lines[i].text)) { end = i; break; }
+    for (let i = at + 1; i < end; i++) if (lines[i].level > 0 && lines[i].level <= level) { end = i; break; }
     const body = lines.slice(at + 1, end);
     const m = head.text.match(WEEK);
     const weekTitle = m ? `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${m[2]}` : `Week ${w + 1}`;
-    const lessonTitle = (m ? m[3] : head.text).trim() || weekTitle;
+    const weekName = (m ? m[3] : head.text).trim() || weekTitle;
 
-    // The first paragraphs before any sub-heading describe the week.
-    const firstHead = body.findIndex((l) => l.level > 0);
-    const intro = body.slice(0, firstHead < 0 ? body.length : firstHead).map((l) => l.text);
-    const goal = intro[0]?.slice(0, 240);
-
-    const modules: Module[] = [];
-    const sections: { title: string; paras: Line[] }[] = [];
-    for (const l of body.slice(firstHead < 0 ? body.length : firstHead)) {
-      if (l.level > 0) sections.push({ title: l.text, paras: [] });
-      else sections[sections.length - 1]?.paras.push(l);
-    }
-    if (!sections.length && intro.length > 1) sections.push({ title: lessonTitle, paras: body.slice(1) });
-    for (const s of sections) {
-      if (SKIP.test(s.title) || !s.paras.length) continue;
-      const split = s.paras.map((p) => titled(p.text));
-      // A list of "Title. Description." items: one card each.
-      if (s.paras.length >= 2 && split.filter(Boolean).length >= Math.ceil(s.paras.length * 0.6)) {
-        s.paras.forEach((p, i) => {
-          const t = split[i];
-          modules.push(t ? card(t[0], t[1]) : card(p.text.slice(0, 60), p.text));
-        });
-      } else if (/criteria|completion|done when|assessment/i.test(s.title)) {
-        // Completion criteria belong on the cards, not as a card of their own.
-        const text = s.paras.map((p) => p.text).join(" ");
-        modules.forEach((mod) => { mod.criteria ??= text.slice(0, 300); });
-      } else {
-        const text = s.paras.map((p) => (p.bullet ? `• ${p.text}` : p.text)).join("\n\n");
-        modules.push(card(s.title, text));
-      }
-    }
-    return {
-      id: uid("w-"),
-      title: weekTitle,
-      lessons: [{ id: uid("l-"), title: lessonTitle.slice(0, 90), goal, modules, branches: {} }],
-    };
-  }).filter((w) => w.lessons[0].modules.length > 0 || w.lessons[0].goal);
+    // Lessons: the "Lesson 2 / Session 3 / Day 1" headings inside the week, when it has them.
+    const lessonLevel = Math.min(...body.filter(named).map((l) => l.level), 9);
+    const lessonAt = body.map((l, i) => (named(l) && l.level === lessonLevel ? i : -1)).filter((i) => i >= 0);
+    const parts = lessonAt.length
+      ? [
+          ...(lessonAt[0] > 0 && body.slice(0, lessonAt[0]).some((l) => l.bullet || l.level > 0) ? [{ title: weekName, lines: body.slice(0, lessonAt[0]) }] : []),
+          ...lessonAt.map((li, k) => {
+            const lm = body[li].text.match(WEEK);
+            return { title: (lm?.[3] || body[li].text).trim(), lines: body.slice(li + 1, lessonAt[k + 1] ?? body.length) };
+          }),
+        ]
+      : [{ title: weekName, lines: body }];
+    const lessons = parts.map((part) => {
+      const { goal, modules } = lessonCards(part.lines, part.title);
+      return { id: uid("l-"), title: part.title.slice(0, 90), ...(goal ? { goal } : {}), modules, branches: {} };
+    }).filter((l) => l.modules.length || l.goal);
+    return { id: uid("w-"), title: lessonAt.length && weekName !== weekTitle ? `${weekTitle} · ${weekName}`.slice(0, 60) : weekTitle, lessons };
+  }).filter((w) => w.lessons.some((l) => l.modules.length));
 }
 
 // —— the AI path ——
 
-export const IMPORT_PROMPT = `You turn a teacher's course plan into weeks of activity cards for a learning platform.
+export const IMPORT_PROMPT = `You turn a teacher's course plan into weeks of lessons of activity cards for a learning platform.
 Return only JSON, no prose, in this shape:
-{"weeks":[{"title":"Week 1","lessonTitle":"…","goal":"one sentence","cards":[{"type":"read|explore|practice|submit|quiz|reflect|wall|selfcheck|studio","title":"short title","body":"what students read or do, in second person","minutes":10,"criteria":"what counts as done"}]}]}
+{"weeks":[{"title":"Week 1 · topic","lessons":[{"title":"…","goal":"one sentence","cards":[{"type":"read|practice|submit|quiz|reflect|wall|selfcheck|studio","title":"short title","body":"what students read or do, in second person","link":"https://… (a video or page the plan names, else leave out)","questions":[{"text":"…","options":["…","…"],"answer":0}],"minutes":10,"criteria":"what counts as done"}]}]}]}
 Rules:
-- One entry per week or unit in the plan, in order. Keep the plan's own wording where it's student-facing.
-- Cards are what students do. Leave out notes meant only for teachers (rationale, implementation, sources).
-- "wall" is a shared class board, "studio" a small-group feedback session (each student posts their work and gives structured feedback to two groupmates), "selfcheck" a skills self-rating, "reflect" a private reflection.
-- Don't use "quiz" unless the plan has actual questions. Keep each body under 120 words. minutes and criteria are optional.`;
+- One entry per week or unit in the plan, in order; inside it, one lesson per lesson, session or day the plan names (a week with none is one lesson). Keep the plan's own wording where it's student-facing.
+- Cards are what students do, one card per activity, in the plan's order. Leave out notes meant only for teachers (rationale, implementation, sources).
+- "wall" is a class discussion, "studio" a small-group feedback session (each student posts their work and gives structured feedback to two groupmates), "selfcheck" a skills self-rating, "reflect" a private reflection, "submit" work students make and hand in.
+- "quiz" only when the plan has actual questions: put them in "questions" with their options, and "answer" as the index of the right option when the plan marks one (leave it out for a poll). A question with no options is a "submit" card.
+- Keep each body under 120 words. link, questions, minutes and criteria are optional.`;
+
+type AiCard = { type?: string; title?: string; body?: string; link?: string; questions?: { text?: string; options?: unknown[]; answer?: number }[]; minutes?: number; criteria?: string };
+type AiLesson = { title?: string; goal?: string; cards?: AiCard[] };
 
 /** Validate what the AI returned and turn it into weeks. Anything malformed is dropped. */
 export function weeksFromAI(raw: string): Week[] {
   const json = raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1);
-  const data = JSON.parse(json) as { weeks?: { title?: string; lessonTitle?: string; goal?: string; cards?: { type?: string; title?: string; body?: string; minutes?: number; criteria?: string }[] }[] };
+  const data = JSON.parse(json) as { weeks?: ({ title?: string; lessonTitle?: string; goal?: string; cards?: AiCard[]; lessons?: AiLesson[] })[] };
   const types = new Set(["read", "explore", "practice", "submit", "quiz", "reflect", "wall", "selfcheck", "studio"]);
-  return (data.weeks ?? []).slice(0, 30).map((w, i) => ({
-    id: uid("w-"),
-    title: String(w.title ?? `Week ${i + 1}`).slice(0, 40),
-    lessons: [{
-      id: uid("l-"),
-      title: String(w.lessonTitle ?? w.title ?? `Week ${i + 1}`).slice(0, 90),
-      goal: w.goal ? String(w.goal).slice(0, 240) : undefined,
-      branches: {},
-      modules: (w.cards ?? []).slice(0, 20).filter((c) => c.title).map((c) => {
-        // A "quiz" without questions would be empty; make it practice instead.
-        const type = (types.has(String(c.type)) && c.type !== "quiz" ? c.type : "practice") as ModuleType;
-        const m = card(String(c.title), String(c.body ?? ""), type);
-        if (Number(c.minutes) > 0 && Number(c.minutes) <= 180) m.minutes = Math.round(Number(c.minutes));
-        if (c.criteria) m.criteria = String(c.criteria).slice(0, 300);
-        return m;
-      }),
-    }],
-  })).filter((w) => w.lessons[0].modules.length);
+  const cardOf = (c: AiCard): Module => {
+    const qs = (c.questions ?? []).map((q) => ({ text: String(q.text ?? "").slice(0, 400), options: (q.options ?? []).map((o) => String(o).slice(0, 200)).filter(Boolean).slice(0, 8), answer: q.answer })).filter((q) => q.text && q.options.length >= 2).slice(0, 10);
+    const link = typeof c.link === "string" && /^https?:\/\/\S+$/.test(c.link) ? c.link : undefined;
+    let m: Module;
+    if (qs.length) {
+      const poll = qs.every((q) => !Number.isInteger(q.answer) || q.answer! < 0 || q.answer! >= q.options.length);
+      m = { id: uid("m-"), type: "practice", kind: "choice", ...(poll ? { poll: true } : {}), title: String(c.title).slice(0, 90), body: String(c.body ?? "").slice(0, 4000), audience: { kind: "all" }, tools: [],
+        questions: qs.map((q) => ({ id: uid("q-"), text: q.text, options: q.options, ...(!poll && Number.isInteger(q.answer) && q.answer! >= 0 && q.answer! < q.options.length ? { answer: q.answer } : {}) })) } as Module;
+    } else {
+      // A "quiz" without questions would be empty; make it practice instead.
+      const type = (types.has(String(c.type)) && c.type !== "quiz" ? c.type : "practice") as ModuleType;
+      m = card(String(c.title), String(c.body ?? ""), type);
+    }
+    if (link) m.attachments = [{ id: uid("a-"), kind: "link", url: link }];
+    if (Number(c.minutes) > 0 && Number(c.minutes) <= 180) m.minutes = Math.round(Number(c.minutes));
+    if (c.criteria) m.criteria = String(c.criteria).slice(0, 300);
+    return m;
+  };
+  return (data.weeks ?? []).slice(0, 30).map((w, i) => {
+    const lessons: AiLesson[] = w.lessons?.length ? w.lessons : [{ title: w.lessonTitle ?? w.title, goal: w.goal, cards: w.cards }];
+    return {
+      id: uid("w-"),
+      title: String(w.title ?? `Week ${i + 1}`).slice(0, 60),
+      lessons: lessons.slice(0, 12).map((l, k) => ({
+        id: uid("l-"),
+        title: String(l.title ?? `Lesson ${k + 1}`).slice(0, 90),
+        goal: l.goal ? String(l.goal).slice(0, 240) : undefined,
+        branches: {},
+        modules: (l.cards ?? []).slice(0, 20).filter((c) => c.title).map(cardOf),
+      })).filter((l) => l.modules.length),
+    };
+  }).filter((w) => w.lessons.length);
 }

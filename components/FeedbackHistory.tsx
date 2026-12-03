@@ -1,4 +1,5 @@
 "use client";
+import { InlineText } from "@/components/RichText";
 
 import { stamp } from "@/lib/time";
 import { useState } from "react";
@@ -59,7 +60,7 @@ export function EarlierFeedback({ earlier, teacher = false, edit }: { earlier?: 
           const body = (
             <>
               <span className="block text-[11.5px] text-ink-3">{r.verdict === "revise" ? (teacher ? "You asked for a revision" : "Asked for a revision") : "Feedback"} · {day(r.at)}</span>
-              {r.text && <span className="block whitespace-pre-wrap leading-snug">{r.text}</span>}
+              {r.text && <span className="block whitespace-pre-wrap leading-snug"><InlineText text={r.text} /></span>}
             </>
           );
           return (

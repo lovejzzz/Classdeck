@@ -1,4 +1,5 @@
 "use client";
+import { InlineText } from "@/components/RichText";
 
 import { MathText } from "@/components/MathText";
 import { asked, isOpen } from "@/lib/grading";
@@ -188,7 +189,7 @@ export default function BoardPage() {
                     <>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[14px] font-medium">{r.title}</span>
-                        <span className="block text-[12.5px] leading-snug text-ink-2">{r.text}</span>
+                        <span className="block text-[12.5px] leading-snug text-ink-2"><InlineText text={r.text} /></span>
                       </span>
                       {r.moduleId && <Icon name="arrow" size={13} className="flex-none text-ink-3" />}
                     </>
@@ -259,7 +260,7 @@ export default function BoardPage() {
                         {(p?.review?.text || p?.review?.attachments?.length) && (
                           // The teacher's feedback: their words, and anything they attached (a voice note, a drawing, a file).
                           <div className="mt-2 rounded-lg bg-[#287670]/[0.06] px-3 py-2 text-[13px] leading-relaxed">
-                            <p className="flex gap-2"><span className="flex-none font-medium text-[#287670]">{p.review!.verdict === "revise" ? "Teacher asked for a revision:" : "Teacher:"}</span><span>{p.review!.text}</span></p>
+                            <p className="flex gap-2"><span className="flex-none font-medium text-[#287670]">{p.review!.verdict === "revise" ? "Teacher asked for a revision:" : "Teacher:"}</span><span><InlineText text={p.review!.text ?? ""} /></span></p>
                             {p.review!.attachments?.map((a) => <div key={a.id} className="mt-2"><MediaView a={a} /></div>)}
                           </div>
                         )}

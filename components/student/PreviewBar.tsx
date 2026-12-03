@@ -1,5 +1,6 @@
 "use client";
 
+import { ask } from "../Confirm";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "../Icon";
@@ -51,6 +52,8 @@ export function PreviewBar({ courseId, studentId, students, onReset, board = fal
         <span className="flex-1" />
         <button
           onClick={async () => {
+            // A demo student on the class list: their work (and the feedback on it) is really cleared, so ask first.
+            if (isDemoStudent(studentId) && !(await ask({ title: "Start this demo student over?", body: "All their work, and the feedback on it, is cleared. This can’t be undone.", confirm: "Start over", danger: true }))) return;
             const r = await op(courseId, { op: "endPreview", as: studentId });
             if (!r.ok) return toast(String(r.error ?? "Couldn’t start over"), { icon: "x", tone: "bad" });
             onReset();

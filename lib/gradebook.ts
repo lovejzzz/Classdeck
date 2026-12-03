@@ -34,10 +34,11 @@ export function gradeRows(state: CourseState, now: number) {
     // counts while the student is on another try too).
     const shown = new Set(cards.map(({ m }) => m.id));
     // A group inside a group is listed under it, but only the outer group counts in the average: its score already holds those answers.
-    const groups = all.flatMap(({ w, l }) => {
+    const onBoard = all.flatMap(({ w, l }) => {
       const up = parentOf(l.modules);
-      return l.modules.filter((g) => (g.type === "group" ? leavesOf(g, l.modules).some((c) => shown.has(c.id)) : isScored(g) && shown.has(g.id))).map((g) => ({ g, week: w.title, s: groupScore(g, l.modules, mine), inside: l.modules.find((x) => x.id === up.get(g.id))?.title }));
-    }).filter((x) => x.s.done || !!mine[x.g.id]?.tries?.length);
+      return l.modules.filter((g) => (g.type === "group" ? leavesOf(g, l.modules).some((c) => shown.has(c.id)) : isScored(g) && shown.has(g.id))).map((g) => ({ g, week: w.title, lessonId: l.id, s: groupScore(g, l.modules, mine), inside: l.modules.find((x) => x.id === up.get(g.id))?.title }));
+    });
+    const groups = onBoard.filter((x) => x.s.done || !!mine[x.g.id]?.tries?.length);
     // Each score, to list under the student: the card group, its week, right of total (its best try), and tries used.
     const scored = groups.map(({ g, week, s: x, inside }) => {
       const c = countedOf(mine[g.id], g);
@@ -68,13 +69,21 @@ export function gradeRows(state: CourseState, now: number) {
       const v = p?.review?.grade !== undefined ? p.review.grade : n && p?.status === "done" && typeof p.score === "number" ? (p.score / n) * (g.by === "points" ? g.out : 100) : undefined;
       return v === undefined ? [] : [{ m, week, lessonId, value: v, label: fmtGrade(g, v), share: gradeShare(g, v) }];
     });
+    // A graded card group (a quiz of several cards): its score, once all its questions are answered.
+    const gradedGroups = onBoard.filter((x) => x.g.type === "group" && x.g.grade && !x.inside);
+    for (const x of gradedGroups) {
+      const sc = scored.find((y) => y.id === x.g.id);
+      if (!x.s.done || !sc) continue;
+      const g = x.g.grade!, share = sc.right / sc.total, v = g.by === "points" ? share * g.out : share * 100;
+      grades.push({ m: x.g, week: x.week, lessonId: x.lessonId, value: v, label: fmtGrade(g, v), share: gradeShare(g, v) });
+    }
     // All in points: points earned out of points possible (a 10-point task counts five times a 2-point quiz). With
     // any card in percentages, each card counts the same.
     const pts = grades.every((x) => x.m.grade!.by === "points");
     // With weights (a card that counts for some % of the course grade), the grade is those cards' weighted average,
     // over what's been graded so far; cards without a weight don't count then. How much of it is in: weightIn.
     const weightOf = (m: Module) => m.grade?.weight ?? 0;
-    const weightTotal = cards.reduce((t, { m }) => t + (m.grade ? weightOf(m) : 0), 0);
+    const weightTotal = cards.reduce((t, { m }) => t + (m.grade ? weightOf(m) : 0), 0) + gradedGroups.reduce((t, x) => t + weightOf(x.g), 0);
     const weighted = grades.filter((x) => weightOf(x.m) > 0);
     const weightIn = weighted.reduce((t, x) => t + weightOf(x.m), 0);
     const gradePct = weightTotal > 0 ? (weightIn ? weighted.reduce((t, x) => t + weightOf(x.m) * x.share, 0) / weightIn : undefined)
@@ -93,7 +102,9 @@ export function exportGrades(state: CourseState, rows: GradeRow[]) {
   const head = ["Student", "Group", "Overall grade", "Grade %", "Cards done", "Cards total", "Late", "Quiz average %", ...skills.flatMap((s) => [`${s.name} (teacher)`, `${s.name} (self)`]), "Feedback from teachers"];
   const group = (id: string) => course.groups?.find((g) => g.studentIds.includes(id))?.name ?? "";
   // The demo students are the teacher's own tests: not in the exported grades.
-  const body = rows.filter((r) => !r.st.demo).map((r) => [
+  // (A class of demo students alone, like a sample course, keeps them: otherwise the file would be empty.)
+  const real = rows.filter((r) => !r.st.demo);
+  const body = (real.length ? real : rows).map((r) => [
     r.st.name, group(r.st.id), r.st.grade ?? "", r.gradePct === undefined ? "" : Math.round(r.gradePct * 100), r.done, r.total, r.late, r.quizPct === undefined ? "" : Math.round(r.quizPct * 100),
     ...skills.flatMap((s) => [r.teacher[s.id] ?? "", r.self[s.id] ?? ""]), r.reviews.length,
   ]);

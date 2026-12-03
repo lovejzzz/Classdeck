@@ -10,7 +10,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ cour
   const course = db().courses[courseId];
   if (!course) return new Response("No such course", { status: 404 });
   if (!canSeeTeacher(getSession(request), course)) return unauthorized("teacher");
-  const name = `${course.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "course"}.questhand.json`;
+  const name = `${course.title.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() || "course"}.questhand.json`;
   return new Response(JSON.stringify(toCourseFile(canTeach(getSession(request), course) ? withHeld(course, db().held[courseId]) : course), null, 2), {
     headers: { "Content-Type": "application/json; charset=utf-8", "Content-Disposition": `attachment; filename="${name.replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(name)}` },
   });

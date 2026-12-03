@@ -364,8 +364,10 @@ function view(request: Request, courseId: string): Response {
         .filter((p) => (p.approved !== false || p.studentId === as) && has(p.moduleId) && inMyFeed(p))
         .map((p) => ({ ...p, mine: p.studentId === as, studentId: p.anonymous && p.studentId !== as && p.studentId !== "teacher" ? "" : p.studentId }))
     : allPosts;
+  // The open demo shows no one's address, and no one waiting (its class list is made up).
+  const shown = course.id === DEMO && !as ? { ...course, waiting: undefined, students: course.students.map(({ email: _e, ...x }) => x) } : course;
   const state: CourseState = {
-    course: as ? forStudent(course, as, choices[as] ?? {}) : course,
+    course: as ? forStudent(course, as, choices[as] ?? {}) : shown,
     progress,
     posts,
     toolUse,
@@ -538,6 +540,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
   try {
   // Managing who else can see or edit the course is for its owner alone.
   if (body.op === "setPeople" && roleOf(session, course) !== "owner") return Response.json({ ok: false, error: "Only the course’s owner can change who has access" }, { status: 403 });
+  // The open demo is shared by every visitor: its class list is made up, and no one's real address goes on it.
+  if (course.id === DEMO && /^(letIn|addStudentEmails|emailInvites|setAccess|newJoinCode|setPeople)$/.test(String(body.op))) return Response.json({ ok: false, error: "The demo’s class is made up, so this is off here. In your own course it works." }, { status: 403 });
   switch (body.op) {
     case "setPeople": {
       const raw = Array.isArray(body.people) ? body.people : [];

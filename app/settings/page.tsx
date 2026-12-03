@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { PhotoButton } from "@/components/PhotoPicker";
 import { Avatar, CONNECTOR_ICON, Icon } from "@/components/Icon";
 import { ToolRunner } from "@/components/ToolTray";
@@ -190,6 +190,7 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
     if (open === "templates") return;
     fetch("/api/templates").then((r) => (r.ok ? r.json() : null)).then((j) => setTplCount(j?.templates?.length ?? 0)).catch(() => {});
   }, [open]);
+  const onAi = useCallback((active: AiProvider | null) => setAi({ active }), []);
   const aiText = ai === undefined ? "" : ai?.active ? `${providerMeta(ai.active).name} · Ready` : "Not connected";
   const mcpText = mcp === undefined ? "" : mcp?.used ? "Connected" : mcp?.link ? "Link made" : "Off";
   const row = (id: Exclude<Open, null>, label: string, value: string, body: React.ReactNode, ok?: boolean) => (
@@ -204,7 +205,7 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
   );
   return (
     <section className="card rise mt-4 overflow-hidden">
-      {row("ai", "AI", aiText, <AiSettings bare />, !!ai?.active)}
+      {row("ai", "AI", aiText, <AiSettings bare onChange={onAi} />, !!ai?.active)}
       {row("mcp", "MCP", mcpText, <McpSettings bare />, !!mcp?.used)}
       {row("templates", "Templates", tplCount === undefined ? "" : tplCount ? `${tplCount} template${tplCount === 1 ? "" : "s"}` : "None yet", <Templates />)}
       {canAdd && row("tools", "Tools and APIs · site owner", "", <ToolsList />)}
@@ -283,8 +284,9 @@ function ShareTemplate({ t, onClose }: { t: TemplateInfo; onClose: () => void })
     setBusy(false);
     const sent = results.filter((r) => r.ok).length, failed = results.find((r) => !r.ok);
     if (sent) toast(`Sent “${t.name}” to ${sent === 1 ? picked[results.findIndex((r) => r.ok)].name : `${sent} people`}`, { icon: "send" });
-    const invited = picked.filter((c, i) => !c.person && results[i].ok && results[i].waiting).length;
-    if (invited) toast(`${invited === 1 ? "They’re" : `${invited} people are`} not on Questhand yet: we emailed an invitation, and the template waits for them.`, { icon: "message" });
+    const waitingIdx = picked.map((c, i) => (!c.person && results[i].ok && results[i].waiting ? i : -1)).filter((i) => i >= 0);
+    const invited = waitingIdx.length, emailed = waitingIdx.every((i) => results[i].emailed);
+    if (invited) toast(`${invited === 1 ? "They’re" : `${invited} people are`} not on Questhand yet: ${emailed ? "we emailed an invitation, and " : ""}the template waits for them${emailed ? "" : " once they sign up with that address"}.`, { icon: "message" });
     if (failed) toast(failed.error ?? "Some couldn’t be sent", { icon: "x", tone: "bad" });
     if (!failed) onClose();
   }
