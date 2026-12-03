@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups, scored, deals, DONE, leadsTo, type Unit } from "@/lib/branching";
 import { bandTone, cardColor, pathColor, suitOfCard } from "@/lib/ui";
-import { FAMILIES, faceMeta, kindOf, newCard as makeCard, unfinished, blankContent, type CardKind } from "@/lib/kinds";
+import { FAMILIES, faceLabel, faceMeta, kindOf, newCard as makeCard, unfinished, blankContent, type CardKind } from "@/lib/kinds";
 import { CardPaper, AddSign, CardPile, Diamond, NOTCH, SignPoint, SignPost, signH } from "./MapShapes";
 import { CardIcon, IconSheet } from "../cards/CardFrame";
 import { MathText, plainMath } from "../MathText";
@@ -2229,7 +2229,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     ) : (
                       <>
                         <span className={`flex items-center justify-center gap-1 pt-[10px] text-[10px] font-semibold uppercase tracking-[0.05em] px-4`} style={{ color: suit.tint }}>
-                          <span className="flex-none whitespace-nowrap">{m.type === "group" ? (() => { const gs = (nd.members ?? []).filter((c) => c.type === "group").length, n = leavesOf(m, lessonCards).length; return gs ? `${gs} group${gs === 1 ? "" : "s"} · ${n} cards` : `${n} cards`; })() : faceMeta(m).name}</span>
+                          <span className="flex-none whitespace-nowrap">{m.type === "group" ? (() => { const gs = (nd.members ?? []).filter((c) => c.type === "group").length, n = leavesOf(m, lessonCards).length; return gs ? `${gs} group${gs === 1 ? "" : "s"} · ${n} cards` : `${n} cards`; })() : faceLabel(m)}</span>
                           <span className="truncate font-medium normal-case tracking-normal text-ink-3">
                             · {unfinished(m) ? <span className="text-[#a0561f]">{blankContent(m) ? "hidden until it has something in it" : "hidden until it has a question"}</span> : fromElsewhere ? `dealt in ${fromLesson?.title}` : inbound.length ? (inbound.some((w) => w.q !== SCORE) ? "dealt by an answer" : "dealt by a score") : m.audience.kind === "student" ? someOf(m) : gateOf(nd.lessonId) ?? "everyone"}{m.optional ? " · optional" : ""}
                           </span>

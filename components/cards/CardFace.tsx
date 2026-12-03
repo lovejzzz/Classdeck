@@ -5,7 +5,7 @@ import type { Module, Status } from "@/lib/types";
 import { Icon, StatusIcon } from "../Icon";
 import { IconSheet } from "./CardFrame";
 import { PlayArt, playableArt } from "./PlayArt";
-import { faceMeta } from "@/lib/kinds";
+import { faceLabel, faceMeta } from "@/lib/kinds";
 
 /** The artwork window: the card's picture or video, or else a small paper card printed with its kind's icon. */
 function Art({ m, playable, big }: { m: Module; playable?: boolean; big?: boolean }) {
@@ -49,8 +49,10 @@ function Art({ m, playable, big }: { m: Module; playable?: boolean; big?: boolea
  * lower half white with the kind and title centred (as on the teacher's map: no frame inside its edge).
  */
 export function CardFace({
-  m, status, personal, badge, big = false, footer, due, playable = false,
+  m, status, personal, badge, big = false, footer, due, playable = false, edit,
 }: {
+  /** The editor's preview: the word above the title and the title are typed straight onto the card (one click). */
+  edit?: { onLabel: (label: string) => void; onTitle: (title: string) => void };
   /** (Kept for callers: the corners no longer carry the icon.) */
   mark?: boolean;
   /** Let the card's video or recording play right on the face (the editor's preview). */
@@ -73,8 +75,20 @@ export function CardFace({
       </div>
       {status === "done" && <span className="absolute z-[3] rounded-full bg-white p-[2px]" style={{ right: big ? 5 : 4, top: big ? 5 : 4 }}><StatusIcon status="done" size={big ? 18 : 15} /></span>}
       {/* the kind, then the title */}
-      <div className={`relative truncate px-4 font-semibold uppercase tracking-[0.07em] ${big ? "pt-3 text-[11px]" : "pt-2.5 text-[9.5px]"}`} style={{ color: meta.tint }}>{kind.name}</div>
-      <div className={`relative px-4 pt-0.5 font-semibold leading-[1.25] ${big ? "text-[17px]" : "text-[13.5px]"} ${footer || pill ? "line-clamp-2" : "line-clamp-3"}`}>{m.title}</div>
+      {edit ? (
+        <>
+          <input value={m.look?.label ?? ""} onChange={(e) => edit.onLabel(e.target.value)} placeholder={kind.name} aria-label="The word above the title" maxLength={40} spellCheck={false}
+            className={`face-edit relative mx-2.5 mt-1.5 w-[calc(100%-1.25rem)] rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold uppercase tracking-[0.07em] outline-none placeholder:opacity-100 ${big ? "text-[11px]" : "text-[9.5px]"}`}
+            style={{ color: meta.tint, "--ph": meta.tint } as React.CSSProperties} />
+          <textarea value={m.title} onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title" rows={2} spellCheck={false}
+            className={`face-edit relative mx-2.5 w-[calc(100%-1.25rem)] resize-none rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold leading-[1.25] text-ink outline-none ${big ? "text-[17px]" : "text-[13.5px]"}`} />
+        </>
+      ) : (
+        <>
+          <div className={`relative truncate px-4 font-semibold uppercase tracking-[0.07em] ${big ? "pt-3 text-[11px]" : "pt-2.5 text-[9.5px]"}`} style={{ color: meta.tint }}>{faceLabel(m)}</div>
+          <div className={`relative px-4 pt-0.5 font-semibold leading-[1.25] ${big ? "text-[17px]" : "text-[13.5px]"} ${footer || pill ? "line-clamp-2" : "line-clamp-3"}`}>{m.title}</div>
+        </>
+      )}
       <div className="flex-1" />
       {footer && <div className="relative flex items-center justify-center gap-1.5 px-7 text-ink-3">{footer}</div>}
       {/* when it's due, if that's close or past: in the foot, left of the corner */}

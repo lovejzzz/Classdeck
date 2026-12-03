@@ -446,3 +446,9 @@ button:disabled { cursor: not-allowed; }
 .name-hop { animation: name-hop 0.75s cubic-bezier(0.45, 0, 0.3, 1.2) backwards; }
 @keyframes name-hop { 0% { opacity: 0; transform: translate(-40px, 60px) scale(0.9); } 20% { opacity: 1; } 60% { transform: translate(6px, -18px) scale(1.08); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .cert-unroll, .cert-unroll > *, .sparks i, .note-drop, .deal-in, .name-hop, .gather-in { animation: none; } .handin::before { animation: none !important; } }
+
+/* The editor's card preview: its words are typed straight onto it. A faint outline under the pointer, a clear one while typing. */
+.face-edit { transition: box-shadow 0.15s ease, background-color 0.15s ease; cursor: text; }
+.face-edit:hover { box-shadow: inset 0 0 0 1px rgba(20, 20, 18, 0.14); }
+.face-edit:focus { box-shadow: inset 0 0 0 1.5px var(--color-ink); background: rgba(255, 255, 255, 0.9); }
+.face-edit::placeholder { color: var(--ph, #8a8a82); }

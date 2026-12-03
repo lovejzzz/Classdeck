@@ -11,7 +11,7 @@ import { useShortcuts } from "@/lib/shortcuts";
 import { asked, dueOf, isOpen, optionOrder, gradedOf, isFree, isVote, unchecked } from "@/lib/grading";
 import { toast } from "@/lib/toast";
 import { TYPE_META, suitOfCard } from "@/lib/ui";
-import { isNote, faceMeta, faceOf, familyOf, isPoll, kindOf, openPage, sharedDoc, writesOwn } from "@/lib/kinds";
+import { isNote, faceLabel, faceMeta, faceOf, familyOf, isPoll, kindOf, openPage, sharedDoc, writesOwn } from "@/lib/kinds";
 import { docKey, groupingOf, roleOn } from "@/lib/shared";
 import { SharedDoc } from "../SharedDoc";
 import { RichBodyEditor } from "../teacher/RichBodyEditor";
@@ -285,7 +285,7 @@ export function CardDetail(p: DetailProps) {
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.1em]" style={{ color: suitOfCard(m).tint }}>
-              <Icon name={faceMeta(m).icon} size={13} strokeWidth={2} /> {discussion ? faceMeta(m).name : <>{suitOfCard(m).name}<span className="font-normal normal-case tracking-normal text-ink-3">· {faceMeta(m).name}</span></>}
+              <Icon name={faceMeta(m).icon} size={13} strokeWidth={2} /> {discussion || m.look?.label ? faceLabel(m) : <>{suitOfCard(m).name}<span className="font-normal normal-case tracking-normal text-ink-3">· {faceMeta(m).name}</span></>}
               {m.personal && <span className="chip ml-1 h-5 normal-case tracking-normal">For you</span>}
             </div>
             <h2 className={`mt-2 font-semibold tracking-tight ${p.big ? "text-[28px]" : "text-[22px]"}`}>{m.title}</h2>

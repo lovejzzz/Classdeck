@@ -47,7 +47,7 @@ function useKept(key: string): [boolean, (v: boolean) => void] {
 }
 
 /** A card preview that tilts toward the pointer, so teachers see exactly what students will hold. */
-function TiltPreview({ m, onLook, onSave, mini = false, onMini }: { m: Module; onLook?: (look: Module["look"]) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
+function TiltPreview({ m, onLook, onTitle, onSave, mini = false, onMini }: { m: Module; onLook?: (look: Module["look"]) => void; /** Typing the title straight onto the card. */ onTitle?: (title: string) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
   const library = useLibrary();
   const tint = suitOfCard(m).tint;
   const ref = useRef<HTMLDivElement>(null);
@@ -92,7 +92,8 @@ function TiltPreview({ m, onLook, onSave, mini = false, onMini }: { m: Module; o
       style={{ width: w, height: h }}
       onPointerDown={movePicture}
       onPointerMove={(e) => {
-        if (still || mini || moving.current) return;
+        // (Not while its words are being typed: the card holds still.)
+        if (still || mini || moving.current || ref.current?.contains(document.activeElement)) return;
         const r = e.currentTarget.getBoundingClientRect();
         const x = (e.clientX - r.left) / r.width - 0.5;
         const y = (e.clientY - r.top) / r.height - 0.5;
@@ -103,7 +104,8 @@ function TiltPreview({ m, onLook, onSave, mini = false, onMini }: { m: Module; o
       }}
     >
       <div ref={ref} className="relative h-full w-full rounded-[14px] shadow-[0_18px_36px_-16px_rgba(20,20,18,0.35)] transition-transform duration-300 ease-[var(--ease-spring)]">
-        <CardFace m={m} index={0} playable mark={!onMini} />
+        <CardFace m={m} index={0} playable mark={!onMini}
+          edit={onLook && onTitle && !mini ? { onTitle, onLabel: (label) => onLook({ ...m.look, label: label || undefined }) } : undefined} />
         {onMini && !mini && <MiniTrigger tint={tint} onMini={() => { setMenu(false); onMini(); }} />}
         {/* The ⋮ and the star are on the card, so they tilt with it. */}
         {onSave && !mini && <SaveStar saved={!!m.collected && library.some((c) => c.id === m.collected)} onSave={onSave} tint={tint} />}
@@ -589,7 +591,7 @@ export function CardEditor({
             )}
           </Panel>
           {/* The card itself beside what's on it, as students see it in their hand; its look can be changed here. */}
-          <div className={`editor-side py-2 md:sticky md:top-0 ${mini ? "is-mini" : ""}`}><div className="editor-mini"><TiltPreview m={m} mini={mini} onMini={() => setMini(!mini)} onLook={(look) => set({ look })} onSave={onSaveToLibrary} /></div></div>
+          <div className={`editor-side py-2 md:sticky md:top-0 ${mini ? "is-mini" : ""}`}><div className="editor-mini"><TiltPreview m={m} mini={mini} onMini={() => setMini(!mini)} onLook={(look) => set({ look })} onTitle={(title) => set({ title })} onSave={onSaveToLibrary} /></div></div>
           </div>}
 
           {tab === "answers" && kind !== "group" && <div className="hidden"><AttachMenu teacher zone={zone} onAdd={addAttachment} /></div>}

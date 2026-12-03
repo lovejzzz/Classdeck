@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.44",
+    date: "2026-12-02",
+    changes: [
+      "In a card's editor, the card on the right can be typed on: click the word above the title (“Discussion”, “Poll”…) to put your own, or click the title to change it. The map shows it as you type, and the title on the left changes with it.",
+      "A card's own word shows wherever the card does: on the map, on students' boards, and at the top of the open card. Clear it to go back to the card's kind.",
+    ],
+  },
+  {
     version: "0.4.43",
     date: "2026-12-02",
     changes: [

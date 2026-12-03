@@ -306,3 +306,6 @@ export const blankContent = (m: KindFields & Pick<Module, "title" | "body">) =>
   kindOf(m) === "content" && !(m.body ?? "").trim() && !(m.attachments ?? []).length && (!m.title.trim() || /^New .* card$/.test(m.title.trim()));
 /** A card students don't see yet: a question not written, or a Content card left blank. */
 export const unfinished = (m: KindFields & Pick<Module, "title" | "body">) => unasked(m) || blankContent(m);
+
+/** The word on a card above its title: the teacher's own, or the card's kind (“Discussion”, “Poll”…). */
+export const faceLabel = (m: Parameters<typeof faceMeta>[0] & { look?: { label?: string } }) => m.look?.label?.trim() || faceMeta(m).name;
