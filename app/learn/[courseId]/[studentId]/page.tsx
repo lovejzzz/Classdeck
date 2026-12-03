@@ -34,6 +34,8 @@ import { suitOfCard } from "@/lib/ui";
 import type { Lesson, Module, Profile, Progress, Status } from "@/lib/types";
 
 const narrowQuery = "(max-width: 639px)";
+/** The time now (for how long ago a lesson was finished). */
+const clock = () => Date.now();
 function useNarrow() {
   return useSyncExternalStore(
     (cb) => {
@@ -110,6 +112,8 @@ export default function LearnPage() {
   const [burst, setBurst] = useState<{ x: number; y: number; colors: string[]; key: number } | null>(null);
   /** The lesson whose last card just landed: its count turns over into a tick (its cards hop as it does). */
   const [rowDone, setRowDone] = useState<string | null>(null);
+  const rowDoneAt = useRef<{ id: string; at: number } | null>(null);
+  const hopped = useRef(new Set<string>());
   const [now] = useState(() => Date.now());
 
   const course = state && {
@@ -176,6 +180,26 @@ export default function LearnPage() {
   // Cards coming in now: they grow into their place themselves (not the table's deal from below, which the row would
   // cut off until the cards beside had already moved).
   const [arriving, setArriving] = useState<Set<string>>(new Set());
+  // The lesson just finished: once its row is on screen (Today, or All cards), its cards hop one after another, like a
+  // hand being squared up, as its count turns over into a tick.
+  useEffect(() => {
+    if (!rowDone || hopped.current.has(`${rowDone}:${home}`)) return;
+    const t = setTimeout(() => {
+      const l = course?.weeks.flatMap((w) => w.lessons).find((x) => x.id === rowDone);
+      const cards = l ? l.modules.filter((m) => !m.optional).map((m) => els.current.get(m.id)).filter((el): el is HTMLElement => !!el?.isConnected) : [];
+      if (!cards.length) return;
+      hopped.current.add(`${rowDone}:${home}`);
+      // Out of sight (All cards opens at the top): brought into view first.
+      const seen = cards.some((el) => { const r = el.getBoundingClientRect(); return r.top > 60 && r.bottom < innerHeight; });
+      if (!seen) cards[0].scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      cards.forEach((el, i) => el.animate(
+        [{ transform: "translateY(0)" }, { transform: `translateY(-12px) rotate(${i % 2 ? 2 : -2}deg)`, offset: 0.4 }, { transform: "translateY(0)" }],
+        { duration: 480, delay: (seen ? 0 : 450) + i * 90, easing: "ease-in-out", composite: "add" }));
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowDone, home]);
   function dealHeld(ids: string[], wait: number) {
     setTimeout(() => {
       // Where each run of cards sits now, so the ones after a new card can slide over (rather than jump).
@@ -895,10 +919,8 @@ export default function LearnPage() {
             const l = lessons.find((x) => x.id === lift.lessonId);
             const ids = l && !handMode ? countable(l).map((m) => m.id) : [];
             if (ids.length && ids.every((id) => id === lift.id || statusOf(id) === "done")) {
+              rowDoneAt.current = { id: l!.id, at: clock() };
               setRowDone(l!.id);
-              if (!matchMedia("(prefers-reduced-motion: reduce)").matches) ids.forEach((id, i) => els.current.get(id)?.animate(
-                [{ transform: "translateY(0)" }, { transform: `translateY(-12px) rotate(${(i % 2 ? 2 : -2)}deg)`, offset: 0.4 }, { transform: "translateY(0)" }],
-                { duration: 480, delay: 300 + i * 90, easing: "ease-in-out", composite: "add" }));
             }
           }}
           onGone={() => {
@@ -906,7 +928,12 @@ export default function LearnPage() {
             setLift(null);
             // Cards this one dealt fly into place now that it's closed (after the board redraws with them).
             const queued = toDeal.current.splice(0);
-            if (queued.length) dealHeld(queued, 250);
+            if (queued.length) {
+              // A lesson just finished: its row has its moment first (it hops, its count turns into a tick), then the
+              // cards it opened are dealt.
+              const just = !!rowDoneAt.current && clock() - rowDoneAt.current.at < 3000;
+              dealHeld(queued, just ? 1500 : 250);
+            }
           }}
         >
           <CardDetail

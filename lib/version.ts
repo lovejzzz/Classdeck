@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.39",
+    date: "2026-12-02",
+    changes: [
+      "Finishing the last card of a lesson: its row now has its moment (the cards hop, the count turns into a tick) before the next lesson's cards are dealt, instead of both at once.",
+      "Handed in: the tick on the green button is white, so it shows, and the button stays a moment longer before the card closes.",
+      "The turning tick draws a little sooner after it turns over.",
+      "The teacher's note drops on once the card has opened, so you see it land.",
+      "A course you're let into is dealt in without a blank moment first. The certificate unrolls a little sooner.",
+    ],
+  },
+  {
     version: "0.4.38",
     date: "2026-12-02",
     changes: [

@@ -180,7 +180,7 @@ export function CardDetail(p: DetailProps) {
   const startFill = (always = false) => { if (!handsIn && !always) return false; fillFrom.current = clock(); setFill("go"); return true; };
   /** Once it's in: wait for the green to reach the end, show Handed in, then go on. */
   const endFill = (then: () => void) => {
-    setTimeout(() => { setFill("done"); setTimeout(then, 650); }, Math.max(0, 700 - (clock() - fillFrom.current)));
+    setTimeout(() => { setFill("done"); setTimeout(then, 950); }, Math.max(0, 700 - (clock() - fillFrom.current)));
   };
   function save(status?: "done", stay = false) {
     if (status === "done" && mustWatch.some((x) => !watched.includes(x.id))) {
@@ -519,7 +519,7 @@ export function CardDetail(p: DetailProps) {
             {open && handed && rewriting && <button onClick={() => { if (dirty) save(); setRewriting(false); }} className="btn btn-dark press order-4 h-9 px-4"><Icon name="check" size={14} /> Done editing</button>}
             {(!(handed && !doneOnly) || !!fill) && (
               <button onClick={() => (shared ? void handInShared() : save("done"))} disabled={finishing || !!fill} data-fill={fill || undefined} className={`btn btn-dark press order-4 ${handsIn ? "handin disabled:opacity-100" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>
-                {fill === "done" ? <><AllSetCheck size={15} delay={0} /> Handed in</> : <><Icon name="check" size={14} /> {doneText}</>}
+                {fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> Handed in</> : <><Icon name="check" size={14} /> {doneText}</>}
               </button>
             )}
             {!handed && (
@@ -648,7 +648,7 @@ function Questions(p: DetailProps) {
   const fillFrom = useRef(0);
   const startFill = (always = true) => { fillFrom.current = clock(); setFill("go"); return always; };
   const endFill = (then: () => void) => {
-    setTimeout(() => { setFill("done"); setTimeout(then, 650); }, Math.max(0, 700 - (clock() - fillFrom.current)));
+    setTimeout(() => { setFill("done"); setTimeout(then, 950); }, Math.max(0, 700 - (clock() - fillFrom.current)));
   };
   async function handIn() {
     for (const { t } of Object.values(saving.current)) clearTimeout(t);
@@ -925,7 +925,7 @@ function Questions(p: DetailProps) {
         const empty = left.filter((q) => !given(q));
         return (
           <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
-            <button onClick={() => void handIn()} disabled={empty.length > 0 || handing} data-fill={fill || undefined} className={`btn btn-dark press handin ${handing ? "disabled:opacity-100" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>{fill === "done" ? <><AllSetCheck size={15} delay={0} /> Handed in</> : "Hand in"}</button>
+            <button onClick={() => void handIn()} disabled={empty.length > 0 || handing} data-fill={fill || undefined} className={`btn btn-dark press handin ${handing ? "disabled:opacity-100" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>{fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> Handed in</> : "Hand in"}</button>
             <span className="text-[12.5px] text-ink-3">{empty.length ? `${left.length - empty.length} of ${left.length} answered` : "You can change your answers until you hand in."}</span>
           </div>
         );
