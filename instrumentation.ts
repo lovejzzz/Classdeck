@@ -4,5 +4,8 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { startSweeps } = await import("./lib/sweep");
     startSweeps();
+    // Assistants' scheduled tasks, and looking back at the teacher's feedback to learn from it.
+    const { startAssistants } = await import("./lib/assistantmind");
+    startAssistants();
   }
 }

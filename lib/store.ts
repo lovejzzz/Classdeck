@@ -62,6 +62,8 @@ export interface User {
   ai?: {
     /** The service in use now, its model and key (encrypted): what cards with AI feedback use. */
     provider: import("./aimeta").AiProvider; model: string; key: string; tail: string;
+    /** How hard it thinks (Gemini's thinking level); unset, the model's own default. */
+    thinking?: import("./aimeta").Thinking;
     /** Every service they've saved a key for, so switching back and forth never loses one; and whether it has credit. */
     saved?: Partial<Record<import("./aimeta").AiProvider, { key: string; tail: string; model?: string; status?: import("./aimeta").AiStatus }>>;
   };

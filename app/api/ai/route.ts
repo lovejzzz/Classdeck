@@ -3,7 +3,7 @@
 // its last four characters). Pasting a key checks and saves it; picking a model saves it and checks the key has credit.
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { AiError, listModels, openKey, probe, sealKey } from "@/lib/aifeedback";
-import { isProvider, rankModels, type AiProvider, type AiSetup } from "@/lib/aimeta";
+import { isProvider, rankModels, THINKING, type AiProvider, type AiSetup } from "@/lib/aimeta";
 import type { User } from "@/lib/store";
 import { save } from "@/lib/store";
 
@@ -19,13 +19,14 @@ function setupOf(t: User): AiSetup {
   return {
     active: t.ai?.provider ?? null,
     providers: Object.fromEntries(Object.entries(s).map(([p, v]) => [p, { keyTail: v!.tail, model: v!.model, status: v!.status }])),
+    ...(t.ai?.thinking ? { thinking: t.ai.thinking } : {}),
   };
 }
 /** Put a service in use (its saved key and model), keeping every saved key. */
 function putInUse(t: User, saved: Saved, p: AiProvider) {
   const v = saved[p];
   if (!v?.model) { if (t.ai) t.ai.saved = saved; return; }
-  t.ai = { provider: p, model: v.model, key: v.key, tail: v.tail, saved };
+  t.ai = { provider: p, model: v.model, key: v.key, tail: v.tail, saved, ...(t.ai?.thinking ? { thinking: t.ai.thinking } : {}) };
 }
 
 export async function GET(request: Request) {
@@ -43,6 +44,15 @@ export async function POST(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
   const body = await request.json().catch(() => ({}));
+  // How hard it thinks: a level, or "default" (the model's own).
+  if ("thinking" in body && !body.provider) {
+    if (!t.ai) return Response.json({ ok: false, error: "Set up your AI first" }, { status: 400 });
+    if (body.thinking === "default") delete t.ai.thinking;
+    else if ((THINKING as readonly string[]).includes(body.thinking)) t.ai.thinking = body.thinking;
+    else return Response.json({ ok: false, error: "Unknown level" }, { status: 400 });
+    save();
+    return Response.json({ ok: true, ai: setupOf(t) });
+  }
   const p = body.provider;
   if (!isProvider(p)) return Response.json({ ok: false, error: "Pick an AI service" }, { status: 400 });
   const saved = savedOf(t);

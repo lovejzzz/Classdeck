@@ -3,11 +3,13 @@
 import { useState } from "react";
 import { Icon } from "./Icon";
 import { RichText } from "./RichText";
-import { momentsIn, tidyFeedback } from "@/lib/aiprompt";
+import { AI_LABELS, momentsIn, tidyFeedback } from "@/lib/aiprompt";
 import { AssistantFace } from "./AssistantFace";
 import type { Attachment, Progress } from "@/lib/types";
 
-const LABELS = /^(Your question|Works well|Try next|Delivery|Your next step):/gm;
+const esc = (l: string) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The labels at the start of a part, made bold: the usual ones, or a guided card's own. */
+const labelsRe = (labels: readonly string[]) => new RegExp(`^(${labels.map(esc).join("|")}):`, "gm");
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 
 /**
@@ -15,16 +17,17 @@ const clock = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2,
  * that moment under its part; clicking one plays the video from there. The stills come from the video itself in the
  * browser (a media fragment), so nothing is stored and a file kept elsewhere still works.
  */
-function Feedback({ text, video }: { text: string; video?: string }) {
+function Feedback({ text, video, labels }: { text: string; video?: string; labels?: string[] }) {
   const [at, setAt] = useState<number | null>(null);
-  const parts = tidyFeedback(text).split(/\n{2,}/);
+  const names = labels?.length ? labels : AI_LABELS;
+  const parts = tidyFeedback(text, names).split(/\n{2,}/);
   return (
     <div className="mt-2 space-y-2.5 text-[14px] leading-relaxed text-ink">
       {parts.map((part, i) => {
         const times = video ? momentsIn(part) : [];
         return (
           <div key={i}>
-            <RichText text={part.replace(LABELS, "**$1:**")} />
+            <RichText text={part.replace(labelsRe(names), "**$1:**")} />
             {times.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {times.map((t) => (
@@ -71,7 +74,7 @@ export function AiNote({ ai: given, teacher = false, work, again }: { ai: NonNul
           {ai.watched ? "Watching your video…" : "Reading your work…"}
         </p>
       ) : ai.state === "done" && ai.text ? (
-        <Feedback text={ai.text} video={ai.watched ? video : undefined} />
+        <Feedback text={ai.text} video={ai.watched ? video : undefined} labels={ai.labels} />
       ) : (
         <p className="mt-2 text-[13px] text-ink-3">{teacher ? ai.error ?? "The AI couldn’t give feedback." : "The AI couldn’t give feedback this time. Your teacher will still see your work."}</p>
       )}

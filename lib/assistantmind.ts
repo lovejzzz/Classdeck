@@ -1,0 +1,353 @@
+// An assistant's learning and its work on its own: what makes it better at its job over time, and able to do things
+// when the teacher isn't there. (After Hermes Agent's learning loop, made for a teacher and their classes.)
+//
+// - Looking back: every few turns (and when there's feedback of the teacher's to learn from) it reads back over what
+//   was said, in the background, and keeps what's worth keeping: facts about its teacher (only what they said or did,
+//   never guesses), and know-how: how this teacher wants a kind of task done, fixed in place when it was wrong. What it
+//   keeps has a size, so it's tidied rather than piled up.
+// - Learning from the teacher's feedback: where the teacher gave a student feedback after it did, and said it
+//   differently, the difference is the best lesson there is. It doesn't change itself from that: it asks first
+//   (Always / Just on this card / No).
+// - Its own tools: read its know-how, search the whole conversation, set up tasks it does on a schedule (a summary
+//   every Friday, a reminder before a due date) or once in the background (a long job), and report back.
+import { aiOf, ask } from "./aifeedback";
+import { assistantsOf, talk, uid, type Assistant, type Correction, type Job, type JobRule, type KnowHow, type Memory } from "./assistants";
+import { db, save, type User } from "./store";
+
+/** How much it keeps about its teacher and of what it's been told, in characters (tidied, not piled up). */
+export const ABOUT_LIMIT = 1400;
+export const MEMORY_LIMIT = 2200;
+const KNOW_MAX = 12, KNOW_CHARS = 2500;
+/** Every so many turns, it looks back. */
+const REVIEW_EVERY = 5;
+
+const size = (list?: Memory[]) => (list ?? []).reduce((n, x) => n + x.text.length + 1, 0);
+const clock = () => Date.now();
+
+// —— Its own tools ——
+
+export const OWN_TOOLS = `Your own tools (use them like the others, in "tools"):
+- how_questhand_works: Questhand's own guide (the Questhand 101 course): how to do things on the site, what a feature is for. Use it whenever your teacher asks how something works or how to do something, before you answer, and answer from it (then show them where, with "show"). args: {"question": "…"}
+- read_know_how: one of your know-how notes in full, before doing that kind of task. args: {"id": "…"}
+- search_conversation: find what you and your teacher said before (the last few lines are above; this searches all of it). args: {"query": "words to look for"}
+- schedule: set up a task you'll do on your own and report back on, when your teacher asks for something regular or later ("every Friday, tell me who hasn't handed in", "remind me tomorrow at 8"). Write the prompt so it makes sense on its own, later, with no conversation. args: {"title": "Friday hand-in check", "prompt": "…", "when": {"every": "week", "day": "fri", "time": "16:00"}}. "when" is one of: {"every": "once", "date": "2026-12-05", "time": "09:00"} · {"every": "once", "in": 120} (minutes from now) · {"every": "day", "time": "08:00"} · {"every": "weekday", "time": "08:00"} · {"every": "week", "day": "mon", "time": "09:00"} · {"every": "hours", "hours": 6}. Times are your teacher's.
+- list_schedule: your scheduled tasks (id, when, next run). args: {}
+- unschedule: stop one. args: {"id": "…"}
+- work_in_background: a long job (feedback on all the work waiting, building a whole unit): you do it on your own, now, with more steps, and report here when it's done, so your teacher doesn't wait. Say so in your reply. args: {"title": "…", "prompt": "everything you'll need to know to do it"}`;
+
+type Own = { doing: string; did?: string; run: () => Promise<string> };
+
+/** One of its own tools, if that's what was called. */
+export function ownTool(user: User, a: Assistant, name: string, args: Record<string, unknown>, ctx: { origin: string; background: boolean }): Own | undefined {
+  const str = (v: unknown, n = 2000) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+  switch (name) {
+    case "read_know_how": {
+      const k = a.know?.find((x) => x.id === args.id || x.title === args.id);
+      return { doing: `Reading my notes${k ? ` on ${k.title.toLowerCase()}` : ""}`, run: async () => (k ? `${k.title}\n${k.text}` : "There's no know-how with that id.") };
+    }
+    case "how_questhand_works":
+      return { doing: "Looking it up in the Questhand guide", run: async () => guide(str(args.question, 300)) };
+    case "search_conversation":
+      return { doing: "Looking back through what we said", run: async () => searchTalk(a, str(args.query, 200)) };
+    case "schedule": {
+      const title = str(args.title, 80) || "A task", prompt = str(args.prompt, 3000);
+      return {
+        doing: `Scheduling “${title}”`, did: `Scheduled: ${title}`,
+        run: async () => {
+          if (!prompt) return "That didn't work: a schedule needs a prompt.";
+          const rule = cleanRule(args.when);
+          if (!rule) return `That didn't work: "when" isn't one I can use. ${JSON.stringify(args.when)}`;
+          const next = nextRun(rule, a.tz, clock());
+          if (!next) return "That didn't work: that time has passed.";
+          const job: Job = { id: uid("job-"), title, prompt, rule, next, at: clock() };
+          a.jobs = [...(a.jobs ?? []), job].slice(-20);
+          save();
+          return `Scheduled (id ${job.id}): ${describeRule(rule)}. First run ${when(next, a.tz)}.`;
+        },
+      };
+    }
+    case "list_schedule":
+      return { doing: "Looking at my schedule", run: async () => (a.jobs?.length ? a.jobs.map((j) => `- ${j.id} · ${j.title} · ${describeRule(j.rule)}${j.paused ? " · paused" : ` · next ${when(j.next, a.tz)}`}`).join("\n") : "Nothing scheduled.") };
+    case "unschedule": {
+      const j = a.jobs?.find((x) => x.id === args.id);
+      return { doing: "Changing my schedule", did: j ? `Stopped: ${j.title}` : undefined, run: async () => {
+        if (!j) return "There's no scheduled task with that id.";
+        a.jobs = a.jobs!.filter((x) => x !== j);
+        save();
+        return `Stopped “${j.title}”.`;
+      } };
+    }
+    case "work_in_background": {
+      const title = str(args.title, 80) || "A job", prompt = str(args.prompt, 4000);
+      if (ctx.background) return { doing: "", run: async () => "You're already working on your own: do it here." };
+      return { doing: `Starting “${title}” in the background`, did: `Working on: ${title}`, run: async () => {
+        if (!prompt) return "That didn't work: say what to do.";
+        const job: Job = { id: uid("job-"), title, prompt, rule: { every: "once" }, next: clock(), at: clock() };
+        a.jobs = [...(a.jobs ?? []), job].slice(-20);
+        save();
+        void runJob(user, a, job);
+        return "Started. You'll write your report in the conversation when it's done.";
+      } };
+    }
+  }
+  return undefined;
+}
+
+/** What was said before, found by its words: the best few lines, each with the one before it, and when. */
+export function searchTalk(a: Assistant, query: string): string {
+  const words = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
+  if (!words.length) return "Say what to look for.";
+  const scored = a.chat.map((l, i) => {
+    const t = l.text.toLowerCase();
+    return { i, n: words.reduce((s, w) => s + (t.includes(w) ? 1 : 0), 0) };
+  }).filter((x) => x.n > 0).sort((x, y) => y.n - x.n || y.i - x.i).slice(0, 6).sort((x, y) => x.i - y.i);
+  if (!scored.length) return "Nothing found.";
+  const line = (i: number) => { const l = a.chat[i]; return `[${new Date(l.at).toISOString().slice(0, 10)}] ${l.from === "me" ? "Teacher" : a.name}${l.card ? ` (on “${l.card}”)` : ""}: ${l.text.slice(0, 600)}`; };
+  return scored.map((x) => [x.i > 0 && !scored.some((y) => y.i === x.i - 1) ? line(x.i - 1) : "", line(x.i)].filter(Boolean).join("\n")).join("\n…\n");
+}
+
+/** Questhand's guide (the Questhand 101 course), searched by its words: the best few cards, in full. */
+let guideCards: { title: string; where: string; text: string }[] | null = null;
+async function guide(question: string): Promise<string> {
+  if (!guideCards) {
+    const g = (await import("./questhand101.json")).default as { weeks: { title: string; lessons: { title: string; modules: { title: string; body?: string }[] }[] }[] };
+    const plain = (s: string) => s.replace(/\{[^}]*\}/g, " ").replace(/<[^>]+>/g, " ").replace(/[#*_>|]+/g, " ").replace(/\s+/g, " ").trim();
+    guideCards = g.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.filter((m) => m.body).map((m) => ({ title: m.title, where: `${w.title} › ${l.title}`, text: plain(m.body ?? "") }))));
+  }
+  const words = question.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w));
+  if (!words.length) return "Ask a question.";
+  const best = guideCards.map((c) => {
+    const title = c.title.toLowerCase(), text = c.text.toLowerCase();
+    return { c, n: words.reduce((s, w) => s + (title.includes(w) ? 3 : 0) + Math.min(3, text.split(w).length - 1), 0) };
+  }).filter((x) => x.n > 0).sort((x, y) => y.n - x.n).slice(0, 4);
+  return best.length ? best.map(({ c }) => `## ${c.title} (${c.where})\n${c.text.slice(0, 2500)}`).join("\n\n") : "Nothing in the guide about that.";
+}
+const STOP = new Set(["the", "and", "how", "what", "where", "can", "does", "for", "with", "this", "that", "you", "your", "are", "about", "into", "from", "when", "why", "who", "which", "make", "use"]);
+
+// —— Schedules (in the teacher's time zone) ——
+
+const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const hhmm = (v: unknown) => (typeof v === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(v.trim()) ? v.trim().padStart(5, "0") : undefined);
+
+export function cleanRule(v: unknown): JobRule | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const r = v as Record<string, unknown>;
+  const every = String(r.every ?? "");
+  const time = hhmm(r.time);
+  if (every === "once") {
+    const mins = Number(r.in);
+    if (mins > 0) return { every, in: Math.min(60 * 24 * 60, Math.round(mins)) };
+    const date = typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : undefined;
+    return date ? { every, date, time: time ?? "09:00" } : undefined;
+  }
+  if (every === "day" || every === "weekday") return { every, time: time ?? "09:00" };
+  if (every === "week") { const day = String(r.day ?? "").toLowerCase().slice(0, 3); return DAYS.includes(day) ? { every, day, time: time ?? "09:00" } : undefined; }
+  if (every === "hours") { const h = Number(r.hours); return h >= 1 && h <= 168 ? { every, hours: Math.round(h) } : undefined; }
+  return undefined;
+}
+
+/** A moment's date and time on the wall in a time zone. */
+function wall(t: number, tz = "UTC") {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(t).map((x) => [x.type, x.value]));
+  return { y: +p.year, m: +p.month, d: +p.day, h: +p.hour, min: +p.minute, dow: DAYS.indexOf(String(p.weekday).toLowerCase().slice(0, 3)) };
+}
+/** The moment a wall date and time happens in a time zone. */
+function at(y: number, m: number, d: number, h: number, min: number, tz = "UTC"): number {
+  let t = Date.UTC(y, m - 1, d, h, min);
+  for (let i = 0; i < 2; i++) { const w = wall(t, tz); t -= Date.UTC(w.y, w.m - 1, w.d, w.h, w.min) - Date.UTC(y, m - 1, d, h, min); }
+  return t;
+}
+const safeTz = (tz?: string) => { try { if (tz) { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return tz; } } catch {} return "UTC"; };
+
+/** When a task next runs, after a moment (undefined: never again). */
+export function nextRun(r: JobRule, tzIn: string | undefined, from: number): number | undefined {
+  const tz = safeTz(tzIn);
+  if (r.every === "hours") return from + (r.hours ?? 1) * 3600_000;
+  if (r.every === "once") {
+    if (r.in) return from + r.in * 60_000;
+    const [y, m, d] = (r.date ?? "").split("-").map(Number), [h, min] = (r.time ?? "09:00").split(":").map(Number);
+    const t = at(y, m, d, h, min, tz);
+    return t > from ? t : undefined;
+  }
+  const [h, min] = (r.time ?? "09:00").split(":").map(Number);
+  const w = wall(from, tz);
+  for (let i = 0; i < 8; i++) {
+    const day = new Date(Date.UTC(w.y, w.m - 1, w.d + i));
+    const dow = day.getUTCDay();
+    if (r.every === "weekday" && (dow === 0 || dow === 6)) continue;
+    if (r.every === "week" && DAYS[dow] !== r.day) continue;
+    const t = at(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), h, min, tz);
+    if (t > from) return t;
+  }
+  return undefined;
+}
+
+const DAY_NAMES: Record<string, string> = { sun: "Sunday", mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday" };
+export function describeRule(r: JobRule): string {
+  switch (r.every) {
+    case "once": return r.in ? `once, ${r.in < 120 ? `${r.in} minutes` : `${Math.round(r.in / 60)} hours`} after it was set` : `once, on ${r.date} at ${r.time}`;
+    case "day": return `every day at ${r.time}`;
+    case "weekday": return `every weekday at ${r.time}`;
+    case "week": return `every ${DAY_NAMES[r.day ?? "mon"]} at ${r.time}`;
+    case "hours": return `every ${r.hours} hours`;
+  }
+}
+export const when = (t: number, tz?: string) => new Intl.DateTimeFormat("en-GB", { timeZone: safeTz(tz), weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(t);
+
+/** Run one task now, on its own: it does it, and its report goes in the conversation. Then the next run is set. */
+export async function runJob(user: User, a: Assistant, job: Job): Promise<void> {
+  if (job.running) return;
+  job.running = true;
+  try {
+    await talk(user, a, job.prompt, undefined, false, a.origin ?? "http://localhost:3000", { job: job.title, steps: 16 });
+  } catch (e) {
+    a.chat.push({ from: "ai", text: `I couldn't do “${job.title}” just now (${e instanceof Error ? e.message.slice(0, 160) : "something went wrong"}). I'll try again next time.`, at: clock(), job: job.title });
+    a.unread = (a.unread ?? 0) + 1;
+  } finally {
+    job.running = false;
+    job.last = clock();
+    const next = job.rule.every === "once" ? undefined : nextRun(job.rule, a.tz, clock());
+    if (next) job.next = next; else a.jobs = (a.jobs ?? []).filter((x) => x !== job);
+    save();
+  }
+}
+
+// —— Looking back ——
+
+/** After each turn: every few turns, it looks back (in the background). */
+export function afterTurn(user: User, a: Assistant) {
+  a.review = { at: a.review?.at ?? 0, turns: (a.review?.turns ?? 0) + 1, running: a.review?.running };
+  if (a.review.turns >= REVIEW_EVERY && !a.review.running) void lookBack(user, a);
+}
+
+/** The teacher gave feedback on work it gave feedback on too: kept, to learn from (when it says something different). */
+export function noteCorrection(owner: User, assistantId: string | undefined, courseId: string, card: string, ai: string, teacher: string) {
+  const all = assistantsOf(owner);
+  const a = all.find((x) => x.id === assistantId) ?? all[0];
+  if (!a || !ai.trim() || teacher.trim().length < 20) return;
+  a.corrections = [...(a.corrections ?? []), { id: uid("co-"), courseId, card, ai: ai.slice(0, 2500), teacher: teacher.slice(0, 2500), at: clock() } satisfies Correction].slice(-12);
+  save();
+}
+
+const REVIEW = `You are looking back over your recent work with your teacher, on your own, to get better at your job. Nobody sees this; what you keep changes how you work from now on. Reply with JSON only.
+
+Three things you can keep, each in its own place. One fact goes in ONE place, never two.
+1. "about": who your teacher is: what and whom they teach, how they like to work and be talked to, what they care about. Short facts. Budget: ${ABOUT_LIMIT} characters in all.
+2. "know": your know-how: how this teacher wants a KIND of task done (writing feedback, making a rubric, building a unit, a quiz, a weekly check…): the steps in order and their preferences for how it should come out, so next time it's right the first time. Each note is for a class of task, never one day's task: titled like "Writing a rubric", not "Rubric for the colour wheel card". When the teacher corrected how you did something, the note for that kind of task must carry it. Fix a note in place when it was wrong (patch it); don't add a second note on the same kind of task. Mark forFeedback: true on a note about how to give students feedback. Up to ${KNOW_MAX} notes, each under ${KNOW_CHARS} characters.
+3. "suggest": a rule you'd follow from now on, noticed in how your teacher's own feedback to students differed from yours (below, if any). You don't change yourself from that: you ask them. Write the rule as an instruction to yourself ("Name the bar where the voice leading slips"), and the card it came from. Only a real, repeatable difference (what they look at, how long, how they end, their tone), not one student's details. At most one or two.
+
+What your teacher told you to always do stays as it is, with one exception: an entry that's really about how to do one KIND of task (how they like rubrics laid out, how a unit should be built) belongs in that task's know-how, where it's read when it's needed rather than every time. Move it: add or patch the know-how note to carry it, and remove the entry in "move" (its id). Rules about how you talk and give feedback stay where they are.
+
+Keep only what's GROUNDED in what you can see below: something your teacher said or did. Never guess their traits, level, mood or preferences from the topic or tone, and never turn a one-off request into a standing preference unless they said "always", "from now on" or "remember", or plainly said what they like or dislike. If unsure, leave it out: a wrong fact misleads every conversation after this.
+Don't keep: what's easy to look up again (their courses, students, what's waiting: you can always read those), what was done today (that's in the conversation), or that something didn't work.
+When a place is near its budget, shorten or remove old entries in the same reply.
+
+Shape: {"about": [ops], "know": [ops], "move": ["id of an always-entry now carried by know-how"], "suggest": [{"rule": "…", "card": "card title or null"}]}
+An op: {"op": "add", "text": "…"} · {"op": "patch", "id": "…", "text": "the whole new text"} · {"op": "remove", "id": "…"}. For "know", add and patch also take "title", "when" (one short line: when to use it) and "forFeedback".
+Nothing worth keeping is a fine answer: {"about": [], "know": [], "move": [], "suggest": []}.`;
+
+type Op = { op?: unknown; id?: unknown; text?: unknown; title?: unknown; when?: unknown; forFeedback?: unknown };
+
+/** Look back over the conversation since last time (and the teacher's feedback that differed), and keep what's worth it. */
+export async function lookBack(user: User, a: Assistant): Promise<{ about: number; know: number; suggest: number } | undefined> {
+  const setup = aiOf(user);
+  if (!setup || a.review?.running) return undefined;
+  const since = a.review?.at ?? 0;
+  const lines = a.chat.filter((l) => l.at > since && !l.job).slice(-60);
+  const fixes = (a.corrections ?? []).slice(-6);
+  if (!lines.length && !fixes.length) return undefined;
+  a.review = { at: a.review?.at ?? 0, turns: a.review?.turns ?? 0, running: true };
+  const startedAt = clock();
+  try {
+    const talkText = lines.map((l) => `${l.from === "me" ? "Teacher" : a.name}${l.card ? ` (on “${l.card}”)` : ""}: ${l.text.slice(0, 1200)}`).join("\n");
+    const fixText = fixes.map((c) => `On the card “${c.card}”:\nYou wrote: ${c.ai}\nYour teacher then wrote: ${c.teacher}`).join("\n\n");
+    const now = [
+      `What you know about your teacher (${size(a.about)} of ${ABOUT_LIMIT} characters):\n${(a.about ?? []).map((x) => `${x.id}: ${x.text}`).join("\n") || "(nothing yet)"}`,
+      `What your teacher has told you to always do (id: text):\n${a.memory.map((x) => `${x.id}: ${x.text}${x.card ? ` (on “${x.card}”)` : ""}`).join("\n") || "(nothing)"}`,
+      `Your know-how:\n${(a.know ?? []).map((k) => `${k.id} · ${k.title} (${k.when})${k.forFeedback ? " [forFeedback]" : ""}:\n${k.text}`).join("\n\n") || "(none yet)"}`,
+      talkText ? `What was said since you last looked back:\n${talkText}` : "",
+      fixText ? `Your teacher's own feedback to students, after yours:\n${fixText}` : "",
+    ].filter(Boolean).join("\n\n");
+    const raw = await ask(setup.provider, setup.key, setup.model, REVIEW, now, undefined, setup.thinking);
+    const out = (() => { try { return JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? "{}"); } catch { return {}; } })() as { about?: Op[]; know?: Op[]; move?: unknown[]; suggest?: { rule?: unknown; card?: unknown }[] };
+    const did = { about: 0, know: 0, suggest: 0 };
+    // About the teacher: add, patch, remove; then kept to its budget (the oldest go first).
+    for (const o of Array.isArray(out.about) ? out.about.slice(0, 8) : []) {
+      const text = typeof o.text === "string" ? o.text.trim().slice(0, 240) : "";
+      if (o.op === "add" && text && !(a.about ?? []).some((x) => x.text === text)) { (a.about ??= []).push({ id: uid("ab-"), text, at: startedAt }); did.about++; }
+      else if (o.op === "patch" && text) { const x = a.about?.find((y) => y.id === o.id); if (x) { x.text = text; did.about++; } }
+      else if (o.op === "remove") { const n = a.about?.length ?? 0; a.about = a.about?.filter((y) => y.id !== o.id); if ((a.about?.length ?? 0) < n) did.about++; }
+    }
+    while (a.about && size(a.about) > ABOUT_LIMIT) a.about.shift();
+    // Know-how.
+    for (const o of Array.isArray(out.know) ? out.know.slice(0, 4) : []) {
+      const text = typeof o.text === "string" ? o.text.trim().slice(0, KNOW_CHARS) : "";
+      const title = typeof o.title === "string" ? o.title.trim().slice(0, 60) : "";
+      const whenLine = typeof o.when === "string" ? o.when.trim().slice(0, 140) : "";
+      if (o.op === "add" && text && title) {
+        const same = a.know?.find((k) => k.title.toLowerCase() === title.toLowerCase());
+        if (same) { same.text = text; if (whenLine) same.when = whenLine; same.at = startedAt; }
+        else (a.know ??= []).push({ id: uid("kh-"), title, when: whenLine || title, text, at: startedAt, ...(o.forFeedback === true ? { forFeedback: true } : {}) } satisfies KnowHow);
+        did.know++;
+      } else if (o.op === "patch") {
+        const k = a.know?.find((x) => x.id === o.id);
+        if (k && (text || title)) { if (text) k.text = text; if (title) k.title = title; if (whenLine) k.when = whenLine; if (typeof o.forFeedback === "boolean") k.forFeedback = o.forFeedback || undefined; k.at = startedAt; did.know++; }
+      } else if (o.op === "remove") { const n = a.know?.length ?? 0; a.know = a.know?.filter((k) => k.id !== o.id); if ((a.know?.length ?? 0) < n) did.know++; }
+    }
+    if (a.know && a.know.length > KNOW_MAX) a.know = a.know.slice(-KNOW_MAX);
+    // Always-entries now carried by know-how (only when this look back wrote some know-how to carry them).
+    if (did.know && Array.isArray(out.move)) { const gone = new Set(out.move.filter((x): x is string => typeof x === "string")); a.memory = a.memory.filter((m) => !gone.has(m.id) || m.card); }
+    // Rules it noticed in the teacher's feedback: asked, not kept.
+    for (const s of Array.isArray(out.suggest) ? out.suggest.slice(0, 2) : []) {
+      const rule = typeof s.rule === "string" ? s.rule.trim().slice(0, 300) : "";
+      if (!rule || a.memory.some((m) => m.text === rule)) continue;
+      const card = typeof s.card === "string" && s.card.trim() ? s.card.trim().slice(0, 120) : undefined;
+      a.chat.push({ from: "ai", text: `I noticed something in your feedback${card ? ` on “${card}”` : ""}. Should I do this from now on?\n“${rule}”`, at: clock(), suggest: { id: uid("sg-"), rule, card, state: "waiting" } });
+      a.unread = (a.unread ?? 0) + 1;
+      did.suggest++;
+    }
+    // What it looked at is done with.
+    a.corrections = (a.corrections ?? []).filter((c) => !fixes.includes(c));
+    a.review = { at: startedAt, turns: 0 };
+    save();
+    return did;
+  } catch (e) {
+    console.error("[assistant] looking back", e instanceof Error ? e.message : e);
+    a.review = { at: a.review?.at ?? 0, turns: a.review?.turns ?? 0 };
+    return undefined;
+  }
+}
+
+/** The teacher's answer to a rule it noticed: kept for everything, just for that card, or not. */
+export function answerSuggestion(a: Assistant, id: string, answer: "always" | "card" | "no"): string {
+  const line = a.chat.find((l) => l.suggest?.id === id);
+  const s = line?.suggest;
+  if (!s || s.state !== "waiting") return "That's been answered already.";
+  s.state = answer === "card" && !s.card ? "always" : answer;
+  if (s.state !== "no") a.memory.push({ id: uid("mem-"), text: s.rule, at: clock(), ...(s.state === "card" && s.card ? { card: s.card } : {}) });
+  while (size(a.memory) > MEMORY_LIMIT) a.memory.shift();
+  const text = s.state === "no" ? "OK, I'll leave it." : s.state === "card" ? `Got it: on “${s.card}” from now on.` : "Got it: from now on.";
+  a.chat.push({ from: "ai", text, at: clock() });
+  save();
+  return text;
+}
+
+// —— Running on its own ——
+
+/** Every minute: tasks that are due run, and assistants with the teacher's feedback to learn from look back. */
+export function startAssistants() {
+  const g = globalThis as unknown as { __qhAssistants?: boolean };
+  if (g.__qhAssistants) return;
+  g.__qhAssistants = true;
+  const tick = () => {
+    const now = clock();
+    for (const u of Object.values(db().users)) {
+      for (const a of u.assistants ?? []) {
+        for (const j of a.jobs ?? []) if (!j.paused && !j.running && j.next <= now) void runJob(u, a, j);
+        // Feedback of the teacher's waiting, and it hasn't looked back for ten minutes: it does now.
+        if (a.corrections?.length && !a.review?.running && now - (a.review?.at ?? 0) > 10 * 60_000) void lookBack(u, a);
+      }
+    }
+  };
+  setInterval(tick, 60_000).unref?.();
+}

@@ -170,6 +170,20 @@ export function AiSettings({ bare }: { bare?: boolean } = {}) {
         </label>
       </div>
       {picked?.note && <p className="mt-1.5 text-[12px] text-ink-3 md:ml-[calc(50%+5px)]">{picked.note}</p>}
+      {/* How hard Gemini thinks before it answers (its thinking level): more is slower and costs more. */}
+      {provider === "gemini" && saved && setup?.active === "gemini" && (
+        <label className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="text-[12px] text-ink-3">Thinking</span>
+          <select value={setup.thinking ?? "default"} onChange={(e) => void post({ thinking: e.target.value }).then((r) => { if (r.ai) setSetup(r.ai); else if (r.error) setError(r.error); })} className="field h-8 py-0 text-[13px]" aria-label="How hard the AI thinks">
+            <option value="default">The model’s own</option>
+            <option value="low">Low: quick and cheap</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="xhigh">Extra high: slowest, most careful</option>
+          </select>
+          <span className="text-[11.5px] text-ink-3">More thinking is slower and costs more. A model that can’t do a level uses its own.</span>
+        </label>
+      )}
 
       {(error || st.more || (!saved && meta.keyNote)) && (
         <div className="mt-3 space-y-1">

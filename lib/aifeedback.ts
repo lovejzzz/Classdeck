@@ -9,8 +9,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { presignGet, r2Ready } from "./blob";
 import { db, save } from "./store";
 import { UPLOAD_DIR, TYPES } from "./uploads";
-import type { AiModel, AiProvider, AiStatus } from "./aimeta";
-import { feedbackPrompt, tidyFeedback, type FeedbackInput } from "./aiprompt";
+import type { AiModel, AiProvider, AiStatus, Thinking } from "./aimeta";
+import { feedbackPrompt, labelsFor, tidyFeedback, type FeedbackInput } from "./aiprompt";
+import { aiPartsOf } from "./peerparts";
 import { enrich } from "./catalog";
 import { assistantFor, knowledgeOf, personaOf, reminderOf } from "./assistants";
 import type { Attachment, Course, Module, Progress } from "./types";
@@ -195,7 +196,7 @@ export async function probe(provider: AiProvider, key: string, model: string): P
 
 type Video = { bytes: Buffer; mime: string; fps: number };
 
-export async function ask(provider: AiProvider, key: string, model: string, system: string, text: string, video?: Video): Promise<string> {
+export async function ask(provider: AiProvider, key: string, model: string, system: string, text: string, video?: Video, thinking?: Thinking): Promise<string> {
   if (isLocalCli(provider, key)) return cliAsk(model, system, text);
   if (provider === "anthropic") {
     const client = new Anthropic({ apiKey: key, timeout: 180_000, maxRetries: 2 });
@@ -247,10 +248,16 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
   }
   parts.push({ text });
   try {
-    const r = await send(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    // How hard it thinks, when the teacher has set it; a model that doesn't take that level is asked again without it.
+    const call = (level?: Thinking) => send(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-      body: JSON.stringify({ system_instruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }] }),
+      body: JSON.stringify({ system_instruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], ...(level ? { generationConfig: { thinkingConfig: { thinkingLevel: level } } } : {}) }),
     });
+    let r = await call(thinking);
+    if (thinking && r && r.status === 400) {
+      const said = await r.clone().text().catch(() => "");
+      if (/thinking/i.test(said)) r = await call();
+    }
     if (!r) throw new AiError("Google didn’t answer in time. Hand it in again to retry.");
     if (!r.ok) throw await refusal(r, "Google");
     const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
@@ -274,12 +281,12 @@ async function videoBytes(a: Attachment): Promise<Buffer | null> {
 }
 
 /** Whether a card gives AI feedback right now: switched on for the card, and the course's owner has set up AI. */
-export type AiUse = { provider: AiProvider; key: string; model: string };
+export type AiUse = { provider: AiProvider; key: string; model: string; thinking?: Thinking };
 /** The AI a person has in use (Settings → AI), with its key opened, or null. */
-export function aiOf(user: { ai?: { provider: AiProvider; key: string; model: string } } | undefined): AiUse | null {
+export function aiOf(user: { ai?: { provider: AiProvider; key: string; model: string; thinking?: Thinking } } | undefined): AiUse | null {
   const ai = user?.ai;
   const key = ai ? openKey(ai.key) : null;
-  return ai && key ? { provider: ai.provider, key, model: ai.model } : null;
+  return ai && key ? { provider: ai.provider, key, model: ai.model, ...(ai.thinking ? { thinking: ai.thinking } : {}) } : null;
 }
 /** The AI a course uses: its owner's. */
 export const courseAi = (course: Course): AiUse | null => aiOf(course.ownerId ? db().users[course.ownerId] : undefined);
@@ -341,7 +348,7 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
   // In the voice of the card's assistant: its persona, what it's been told to remember, and the card's own note.
   const owner = course.ownerId ? db().users[course.ownerId] : undefined;
   const helper = assistantFor(owner, m.aiAssistant);
-  const persona = helper ? [personaOf(helper, { title: m.title, note: m.aiNote }), knowledgeOf(helper)].filter(Boolean).join("\n\n") : "";
+  const persona = helper ? [personaOf(helper, { title: m.title, note: m.aiNote }), knowledgeOf(helper, m.id)].filter(Boolean).join("\n\n") : "";
   const remind = helper ? reminderOf(helper, { title: m.title, note: m.aiNote }) : "";
   // After the house rules, so where the teacher has said otherwise (shorter, a question at the end…) the teacher wins.
   const voiced = (x: ReturnType<typeof feedbackPrompt>) => (persona ? { ...x, system: `${x.system}\n\n${persona}\n\nYour teacher's instructions come before the general rules above. Where they differ (length, which parts to include, how to end), follow your teacher: keep within any word limit they set, even if that means one short sentence per part or leaving a part out.`, text: remind ? `${x.text}\n\n${remind}` : x.text } : x);
@@ -365,8 +372,9 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
       }
       // The video couldn't be read: the AI works from the words and transcript, and knows it can't see the video.
       const told = film && !video ? voiced(feedbackPrompt({ ...facts, watchesVideo: false })) : prompt;
-      const out = tidyFeedback(await ask(setup.provider, setup.key, setup.model, told.system, told.text, video));
-      result = out ? { state: "done", at, model: setup.model, text: out.slice(0, 6000), watched: !!video, video: video ? film!.url : undefined, input, ...(helper ? { by: { name: helper.name, face: helper.face } } : {}) } : { state: "error", at, model: setup.model, error: "The AI gave no feedback. Hand it in again to retry." };
+      const labels = labelsFor(m);
+      const out = tidyFeedback(await ask(setup.provider, setup.key, setup.model, told.system, told.text, video, setup.thinking), labels);
+      result = out ? { state: "done", at, model: setup.model, text: out.slice(0, 6000), watched: !!video, video: video ? film!.url : undefined, input, ...(aiPartsOf(m) ? { labels } : {}), ...(helper ? { by: { name: helper.name, face: helper.face } } : {}) } : { state: "error", at, model: setup.model, error: "The AI gave no feedback. Hand it in again to retry." };
       if (out) markOwner(course, setup.provider, undefined, true);
     } catch (e) {
       result = { state: "error", at, model: setup.model, error: e instanceof AiError ? e.message : "The AI feedback didn’t work this time." };

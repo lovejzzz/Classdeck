@@ -5,7 +5,7 @@ import { peerPartsOf, type PeerPart } from "@/lib/peerparts";
 import { Icon } from "../Icon";
 
 /** Two or three choices side by side, the picked one raised. */
-function Seg<T extends string>({ value, options, onPick, label }: { value: T; options: [T, string][]; onPick: (v: T) => void; label: string }) {
+export function Seg<T extends string>({ value, options, onPick, label }: { value: T; options: [T, string][]; onPick: (v: T) => void; label: string }) {
   return (
     <span className="inline-flex rounded-[9px] bg-lane p-[3px]" role="radiogroup" aria-label={label}>
       {options.map(([v, name]) => (
@@ -23,8 +23,6 @@ function Seg<T extends string>({ value, options, onPick, label }: { value: T; op
 export function PeerFeedback({ m, set }: { m: Module; set: (patch: Partial<Module>) => void }) {
   const n = m.peerReplies ?? 0;
   const parts = peerPartsOf(m);
-  const put = (next: PeerPart[]) => set({ peerParts: next });
-  const edit = (i: number, patch: Partial<PeerPart>) => put(parts.map((p, k) => (k === i ? { ...p, ...patch } : p)));
   return (
     <div className="mt-3 space-y-3 border-t border-line pt-3 text-[13px]">
       <div className="grid items-center gap-x-3 gap-y-1.5 sm:grid-cols-[10rem_1fr]">
@@ -48,27 +46,36 @@ export function PeerFeedback({ m, set }: { m: Module; set: (patch: Partial<Modul
       {m.peerPrompts && (
         <div className="grid gap-x-3 gap-y-1.5 sm:grid-cols-[10rem_1fr]">
           <span className="pt-2 text-ink-2">Its parts<span className="block text-[11.5px] text-ink-3">as students see them</span></span>
-          <div className="space-y-[7px] rounded-xl bg-lane p-2.5" role="list" aria-label="Parts of the feedback">
-            {parts.map((p, i) => (
-              <div key={i} role="listitem" className="group/part rounded-[9px] border border-line bg-white px-2.5 py-2">
-                <div className="flex items-center gap-1.5">
-                  <input value={p.label} onChange={(e) => edit(i, { label: e.target.value })} placeholder="Name of the part" aria-label={`Part ${i + 1}: its name`} maxLength={60}
-                    className="min-w-0 flex-1 bg-transparent text-[13px] font-medium text-ink outline-none placeholder:text-ink-3" />
-                  {parts.length > 1 && (
-                    <button type="button" onClick={() => put(parts.filter((_, k) => k !== i))} aria-label={`Remove “${p.label || `part ${i + 1}`}”`} title="Remove"
-                      className="press grid h-6 w-6 flex-none place-items-center rounded-md text-ink-3 opacity-0 hover:bg-lane hover:text-ink focus-visible:opacity-100 group-hover/part:opacity-100 pointer-coarse:opacity-100"><Icon name="x" size={12} /></button>
-                  )}
-                </div>
-                <input value={p.hint ?? ""} onChange={(e) => edit(i, { hint: e.target.value || undefined })} placeholder="What to write here…" aria-label={`Part ${i + 1}: what to write`} maxLength={140}
-                  className="mt-0.5 w-full bg-transparent text-[12px] text-ink-3 outline-none placeholder:text-[#b3b2ab]" />
-              </div>
-            ))}
-            {parts.length < 8 && (
-              <button type="button" onClick={() => put([...parts, { label: "" }])}
-                className="press flex h-10 w-full items-center justify-center gap-1.5 rounded-[9px] border-[1.5px] border-dashed border-line-strong bg-white/60 text-[12.5px] text-ink-2 hover:border-ink-3 hover:text-ink"><Icon name="plus" size={12} /> Add a part</button>
+          <PartsEditor parts={parts} onChange={(next) => set({ peerParts: next })} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A feedback's parts, drawn as the boxes a student gets: names and hints typed straight into them; + adds one. */
+export function PartsEditor({ parts, onChange, label = "Parts of the feedback" }: { parts: PeerPart[]; onChange: (next: PeerPart[]) => void; label?: string }) {
+  const put = onChange;
+  const edit = (i: number, patch: Partial<PeerPart>) => put(parts.map((p, k) => (k === i ? { ...p, ...patch } : p)));
+  return (
+    <div className="space-y-[7px] rounded-xl bg-lane p-2.5" role="list" aria-label={label}>
+      {parts.map((p, i) => (
+        <div key={i} role="listitem" className="group/part rounded-[9px] border border-line bg-white px-2.5 py-2">
+          <div className="flex items-center gap-1.5">
+            <input value={p.label} onChange={(e) => edit(i, { label: e.target.value })} placeholder="Name of the part" aria-label={`Part ${i + 1}: its name`} maxLength={60}
+              className="min-w-0 flex-1 bg-transparent text-[13px] font-medium text-ink outline-none placeholder:text-ink-3" />
+            {parts.length > 1 && (
+              <button type="button" onClick={() => put(parts.filter((_, k) => k !== i))} aria-label={`Remove “${p.label || `part ${i + 1}`}”`} title="Remove"
+                className="press grid h-6 w-6 flex-none place-items-center rounded-md text-ink-3 opacity-0 hover:bg-lane hover:text-ink focus-visible:opacity-100 group-hover/part:opacity-100 pointer-coarse:opacity-100"><Icon name="x" size={12} /></button>
             )}
           </div>
+          <input value={p.hint ?? ""} onChange={(e) => edit(i, { hint: e.target.value || undefined })} placeholder="What to write here…" aria-label={`Part ${i + 1}: what to write`} maxLength={140}
+            className="mt-0.5 w-full bg-transparent text-[12px] text-ink-3 outline-none placeholder:text-[#b3b2ab]" />
         </div>
+      ))}
+      {parts.length < 8 && (
+        <button type="button" onClick={() => put([...parts, { label: "" }])}
+          className="press flex h-10 w-full items-center justify-center gap-1.5 rounded-[9px] border-[1.5px] border-dashed border-line-strong bg-white/60 text-[12.5px] text-ink-2 hover:border-ink-3 hover:text-ink"><Icon name="plus" size={12} /> Add a part</button>
       )}
     </div>
   );

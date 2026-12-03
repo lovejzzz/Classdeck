@@ -3,15 +3,30 @@
 // what it's told: remember or forget something, change its name, or draw itself a new face.
 import crypto from "crypto";
 import { aiOf, ask, AiError } from "./aifeedback";
+import { SPOTS_PROMPT, spotOf } from "./spots";
 import { save, type User } from "./store";
 
 export type AssistantFace = { emoji?: string; svg?: string; color: string };
 export type Memory = { id: string; text: string; at: number; /** Told on this card (its title), or about everything. */ card?: string };
-export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** It asks to do something (a Proposal's id): Do it / Not now. */ proposal?: string; /** Said on a card (its title): it was about that card. */ card?: string; /** Replies the teacher can press (the AI offers them). */ choices?: string[]; /** A file it made, said here. */ file?: string };
+export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** It asks to do something (a Proposal's id): Do it / Not now. */ proposal?: string; /** Said on a card (its title): it was about that card. */ card?: string; /** Replies the teacher can press (the AI offers them). */ choices?: string[]; /** A file it made, said here. */ file?: string;
+  /** Something it noticed and asks to keep doing (from the teacher's own feedback): Always / Just on this card / No. */ suggest?: Suggestion;
+  /** Said by a scheduled task (its title), or work it did in the background, not in answer to the teacher just now. */ job?: string;
+  /** A place on the site it shows the teacher (lib/spots): highlighted, maybe looked at closer, or pressed for them. */ show?: { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean };
+  /** A picture it took of that place, kept in the conversation. */ shot?: string };
+/** A rule it noticed, waiting for the teacher to say whether to keep it. */
+export type Suggestion = { id: string; rule: string; card?: string; state: "waiting" | "always" | "card" | "no" };
+/** How it does a kind of task for this teacher (its know-how): what it's for, and the steps and preferences. */
+export type KnowHow = { id: string; title: string; when: string; text: string; at: number; /** Used when it writes feedback to students. */ forFeedback?: boolean };
+/** When a scheduled task runs: once (at a date and time, or so many minutes from now), every day, weekday or week (at a time), or every so many hours. */
+export type JobRule = { every: "once" | "day" | "weekday" | "week" | "hours"; time?: string; day?: string; date?: string; in?: number; hours?: number };
+/** A task it does on its own, on a schedule (or once, in the background), reporting back in the conversation. */
+export type Job = { id: string; title: string; prompt: string; rule: JobRule; next: number; last?: number; paused?: boolean; running?: boolean; at: number };
+/** The teacher's own feedback on work it gave feedback on too: what it said, and what the teacher said. */
+export type Correction = { id: string; courseId: string; card: string; ai: string; teacher: string; at: number };
 /** Something an assistant reads: a file the teacher gave it (its words, taken out), or one it wrote itself. */
 /** Something it would do that needs the teacher's OK: the tool and what it'd send, until they answer. */
 export type Proposal = { id: string; name: string; args: Record<string, unknown>; title: string; at: number; state: "waiting" | "done" | "declined" };
-export type AssistantFile = { id: string; name: string; kind: "upload" | "made"; text: string; at: number; /** An uploaded PDF's pages. */ pages?: number };
+export type AssistantFile = { id: string; name: string; kind: "upload" | "made"; text: string; at: number; /** An uploaded PDF's pages. */ pages?: number; /** Given on a card, for that card only: its id and title. */ card?: { id: string; title: string } };
 export interface Assistant {
   id: string;
   name: string;
@@ -31,10 +46,25 @@ export interface Assistant {
   pending?: Proposal[];
   /** What it's doing right now (while it works on a reply), step by step, for the teacher to watch. */
   live?: { at: number; steps: { text: string; done: boolean }[] };
+  /** How it does kinds of tasks for this teacher, learned as they work together (lib/assistantmind). */
+  know?: KnowHow[];
+  /** Tasks it does on its own, on a schedule. */
+  jobs?: Job[];
+  /** The teacher's feedback where it differed from its own, waiting to be looked at. */
+  corrections?: Correction[];
+  /** When it last looked back over the conversation to learn from it, and how many turns since. */
+  review?: { at: number; turns: number; running?: boolean };
+  /** The teacher's time zone and the site's address (for schedules, and links in what it writes on its own). */
+  tz?: string;
+  origin?: string;
+  /** Lines it said on its own (a scheduled task, a suggestion) that the teacher hasn't seen yet. */
+  unread?: number;
   createdAt: number;
 }
 
-const uid = (p: string) => `${p}${crypto.randomBytes(5).toString("hex")}`;
+/** How much of the conversation is kept (searchable with search_conversation; the last few go in every request). */
+export const CHAT_KEPT = 1500;
+export const uid = (p: string) => `${p}${crypto.randomBytes(5).toString("hex")}`;
 
 /** The one every teacher starts with (they can make more, and change this one into anyone). */
 const STARTERS: Omit<Assistant, "id" | "createdAt" | "memory" | "chat">[] = [
@@ -72,11 +102,12 @@ export function cleanSvg(svg: unknown): string | undefined {
 const cleanColor = (c: unknown) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : undefined);
 
 /** What its files say, for it to use (the longest cut short, so all of them fit). */
-export function knowledgeOf(a: Assistant): string {
-  const files = a.files ?? [];
+export function knowledgeOf(a: Assistant, cardId?: string, all = false): string {
+  // Its own files, and those given on this card (a card's files are for that card only; talking, it knows them all).
+  const files = (a.files ?? []).filter((f) => all || !f.card || f.card.id === cardId);
   if (!files.length) return "";
   const each = Math.max(2000, Math.floor(36_000 / files.length));
-  return `Your files (from your teacher, or ones you wrote; use what's in them, and say which when it helps):\n${files.map((f) => `<file name="${f.name.replace(/"/g, "'")}">\n${f.text.slice(0, each)}\n</file>`).join("\n")}`;
+  return `Your files (from your teacher, or ones you wrote; use what's in them, and say which when it helps):\n${files.map((f) => `<file name="${f.name.replace(/"/g, "'")}"${f.card ? ` for-card="${f.card.title.replace(/"/g, "'")}"` : ""}>\n${f.text.slice(0, each)}\n</file>`).join("\n")}`;
 }
 
 /** The persona, for whatever it's asked to do: who it is, how it talks, and what it's been told to remember. */
@@ -88,38 +119,42 @@ export function personaOf(a: Assistant, card?: { title: string; note?: string })
     mems.length ? `What your teacher has asked you to remember (always follow these):\n${mems.map((x) => `- ${x.text}`).join("\n")}` : "",
     a.about?.length ? `What you know about your teacher (from talking with them):\n${a.about.map((x) => `- ${x.text}`).join("\n")}` : "",
     card?.note?.trim() ? `For this card (“${card.title}”) only, your teacher says: ${card.note.trim()}` : "",
+    ...(a.know ?? []).filter((k) => k.forFeedback).map((k) => `How your teacher wants feedback given (${k.title}):\n${k.text}`),
   ].filter(Boolean).join("\n\n");
 }
+/** Its know-how, listed (each read in full with read_know_how when it's about to do that kind of task). */
+const knowIndex = (a: Assistant) => (a.know?.length ? `Your know-how (how your teacher wants these done; before doing one of these, read it with the read_know_how tool and follow it):\n${a.know.map((k) => `- ${k.id} · ${k.title}: ${k.when}`).join("\n")}` : "");
 
 const ACTS = `You are talking with your teacher, who is setting you up to give feedback to their students. Answer as yourself, in your own voice, briefly (usually one to three sentences); calm, never pushy. Never ask what you can see or look up yourself (what they teach, who their students are, what's in a course, what's waiting): read it, with your tools if needed. Don't ask questions to get to know them; you learn about them from what they say and do. Ask only when you truly can't go on without their answer. You can also act on what they say, and you should when they ask:
-- remember: things to keep doing from now on (short instructions in your own words, one per item), when they tell you how to give feedback.
+- remember: only when your teacher tells you to keep doing something from now on (they say "always", "from now on", "remember", or "never" / "stop doing"): short instructions in your own words, one per item. A one-off request for today is not something to remember. (What you learn about them otherwise, you'll note later on your own.)
 - forget: the ids of things you remember that they want dropped.
 - name: a new name, if they give you one or ask you to pick one.
 - role: a new few-word description of who you are, if it changes.
 - style: a new description of how you talk and give feedback, when they change your personality.
-- learn: new things you've learned about your teacher from what they said (who they teach, their subject, their students, how they like to work, what they care about), each a short fact in your own words. Not instructions (those go in remember), and nothing you already know.
 - choices: only when they'd really help the teacher answer you, up to three short replies they might give (each under 6 words, in their voice), shown as buttons. Most of the time, none.
 - file: when they ask you to make a document (a rubric, a model answer, a checklist, guidelines for feedback…), write it in Markdown: {"name": "Colour wheel rubric.md", "text": "…"}. It's kept in your files and you'll use it. Say in your reply that you made it.
+- show: when your teacher asks how to do something in Questhand or where something is, show them on the page: {"spot": "…", "say": "one short line, what to do there", "magnify": true if it's small and a closer look helps, "shot": true to keep a picture of it in your conversation (when they might want it later, or ask for one), "press": true to press it for them (only tabs and the map's zoom: never anything that changes their course)}. One place per reply; for a few steps, show the first and say the rest in words. In your words, call things what the page calls them ("Fit the map", "the Access tab"), never by these ids. Spots you can show:
+${SPOTS_PROMPT}
 - face: a new look when they ask you to change how you look or draw yourself: {"svg": "<svg viewBox=\\"0 0 100 100\\" xmlns=\\"http://www.w3.org/2000/svg\\">…</svg>", "color": "#rrggbb"}. Draw a simple, friendly, flat portrait of yourself filling a 100 by 100 square (shapes and paths only: no text, images, scripts or styles). Or {"emoji": "🦉", "color": "#rrggbb"}.
-Reply with JSON only, no other text: {"reply": "…", "tools": [], "choices": [], "learn": [], "remember": [], "forget": [], "name": null, "role": null, "style": null, "face": null, "file": null}`;
+Reply with JSON only, no other text: {"reply": "…", "tools": [], "choices": [], "show": null, "remember": [], "forget": [], "name": null, "role": null, "style": null, "face": null, "file": null}`;
 
 /** Something said to an assistant: it answers, and does what it was asked (remember, forget, rename, a new face). */
 export type CardContext = { title: string; text?: string; course?: string };
+/** Where the teacher is on the site right now (the page, and whether a card is open), for showing them things. */
+export type Where = { path?: string; editor?: boolean; tab?: string };
+const whereLine = (w?: Where) => (w?.path ? `(Your teacher is on ${w.path === "/" ? "Your courses (the home page)" : /^\/teach\//.test(w.path) ? `a course page (${w.path})` : w.path}${w.editor ? `, with a card open${w.tab ? ` on its ${w.tab} tab` : ""}` : ""}.)` : "");
 const cardLine = (card?: CardContext) => card ? `(They're talking to you from the card “${card.title}”${card.course ? ` in the course “${card.course}”` : ""}${card.text ? `, which says:\n${card.text.slice(0, 1500)}` : ""})` : "";
 
-type Said = { reply?: unknown; choices?: unknown; learn?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
+type Said = { reply?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
 
-/** What one answer asked for, done: remember, learn, forget, a new name or way of talking, a file, a new face. */
+/** What one answer asked for, done: remember, forget, a new name or way of talking, a file, a new face. */
 function apply(a: Assistant, out: Said, did: string[], now: number): string | undefined {
   if (Array.isArray(out.remember)) for (const r of out.remember.slice(0, 6)) {
     const t = typeof r === "string" ? r.trim().slice(0, 300) : "";
     if (t && !a.memory.some((x) => x.text === t)) { a.memory.push({ id: uid("mem-"), text: t, at: now }); did.push(`Remembered: ${t}`); }
   }
-  if (Array.isArray(out.learn)) for (const r of out.learn.slice(0, 4)) {
-    const t = typeof r === "string" ? r.trim().slice(0, 240) : "";
-    if (t && !(a.about ?? []).some((x) => x.text === t)) { (a.about ??= []).push({ id: uid("ab-"), text: t, at: now }); did.push(`Learned: ${t}`); }
-  }
-  if (a.about && a.about.length > 40) a.about = a.about.slice(-40);
+  // What it's told to always do has a size (lib/assistantmind MEMORY_LIMIT): the oldest go first.
+  while (a.memory.reduce((n, x) => n + x.text.length + 1, 0) > 2200) a.memory.shift();
   if (Array.isArray(out.forget)) for (const id of out.forget) {
     const i = a.memory.findIndex((x) => x.id === id);
     if (i >= 0) { did.push(`Forgot: ${a.memory[i].text}`); a.memory.splice(i, 1); }
@@ -154,14 +189,15 @@ const parse = (raw: string): Said => {
  * and acts in Questhand with its tools, a few steps at a time: reading, building where it may, and stopping to ask
  * the teacher before anything that needs their OK (a Do it button under its answer).
  */
-export async function talk(user: User, a: Assistant, text: string, card?: CardContext, hello = false, origin = "http://localhost"): Promise<{ reply: string; did: string[] }> {
+export type TalkOptions = { /** A task running on its own (scheduled, or in the background): its title. No one's waiting. */ job?: string; steps?: number; where?: Where };
+export async function talk(user: User, a: Assistant, text: string, card?: CardContext, hello = false, origin = "http://localhost", opt: TalkOptions = {}): Promise<{ reply: string; did: string[] }> {
   const setup = aiOf(user);
   if (!setup) throw new AiError("Connect your AI in Settings first: your assistants use it.");
   const now = Date.now();
   const said = text.trim().slice(0, 2000);
   // What the teacher said goes in at once, so it stays on screen while the page asks how it's going.
   const on = card ? { card: card.title } : {};
-  const mine: ChatLine | undefined = hello ? undefined : { from: "me", text: said, at: now, ...on };
+  const mine: ChatLine | undefined = hello || opt.job ? undefined : { from: "me", text: said, at: now, ...on };
   const before = a.chat.slice();
   if (mine) a.chat.push(mine);
   const kit = await import("./assistanttools");
@@ -170,25 +206,33 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const theirs = await kit.runTool(user, origin, "list_courses", {}).catch(() => "");
   const may = tools?.mayOf(a.may);
   const recent = before.slice(-12).map((l) => `${l.from === "me" ? "Teacher" : a.name}${l.card ? ` (on “${l.card}”)` : ""}: ${l.text}`).join("\n");
-  const system = [personaOf(a), `What you remember now (id: text):\n${a.memory.map((x) => `${x.id}: ${x.text}${x.card ? ` (on “${x.card}”)` : ""}`).join("\n") || "(nothing yet)"}`, knowledgeOf(a), ACTS, tools && may ? tools.toolsPrompt(may) : ""].filter(Boolean).join("\n\n");
-  const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", recent ? `Your conversation so far:\n${recent}` : "", cardLine(card), hello
+  const mind = hello ? null : await import("./assistantmind");
+  if (!opt.job) a.origin = origin;
+  const system = [personaOf(a), `What you remember now (id: text):\n${a.memory.map((x) => `${x.id}: ${x.text}${x.card ? ` (on “${x.card}”)` : ""}`).join("\n") || "(nothing yet)"}`, knowIndex(a), knowledgeOf(a, undefined, true), ACTS, tools && may ? tools.toolsPrompt(may) : "", mind ? mind.OWN_TOOLS : ""].filter(Boolean).join("\n\n");
+  const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", recent ? `Your conversation so far:\n${recent}` : "", cardLine(card), whereLine(opt.where), hello
     ? `This is the first time you meet your teacher${card ? `, on the card “${card.title}”` : ""}. Say hello in one or two short sentences, easy and natural, like a new colleague: who you are, and that you're here when they want you. No list of what you can do, no sales pitch, and no questions: just hello. No choices.`
+    : opt.job ? `This is “${opt.job}”, a task your teacher asked you to do on your own. It's running now and your teacher isn't here, so don't ask them anything. Do it with your tools, then write your teacher a short report (that's your reply): what you found or did, plainly. Anything that needs their OK: call it anyway, it will wait for them. What to do:\n${said}`
     : `Teacher: ${said}`].filter(Boolean).join("\n\n");
   const did: string[] = [];
+  const askAi = (sys: string, txt: string) => ask(setup.provider, setup.key, setup.model, sys, txt, undefined, setup.thinking);
   let work = "", out: Said = {}, made: string | undefined, asking: Proposal | undefined;
   // What it's doing, as it does it (the page asks every second while it works).
-  a.live = { at: now, steps: [] };
-  const doing = (text: string) => { a.live?.steps.forEach((x) => { x.done = true; }); a.live?.steps.push({ text, done: false }); };
-  // Up to six steps: it reads, builds, reads what it built… and answers when it's done (or something needs an OK).
+  if (!opt.job) a.live = { at: now, steps: [] };
+  const doing = (text: string) => { if (opt.job) return; a.live?.steps.forEach((x) => { x.done = true; }); a.live?.steps.push({ text, done: false }); };
+  // Up to six steps (more on its own): it reads, builds, reads what it built… and answers when it's done (or something
+  // needs an OK).
   try {
-  for (let step = 0; step < 6; step++) {
+  for (let step = 0; step < (opt.steps ?? 6); step++) {
     doing(step ? "Thinking about what's next" : "Thinking");
-    out = parse(await ask(setup.provider, setup.key, setup.model, system, work ? `${opening}\n\nWhat you've done so far this turn:\n${work}\n\nGo on: use more tools if the job isn't done, or answer the teacher.` : opening));
+    out = parse(await askAi(system, work ? `${opening}\n\nWhat you've done so far this turn:\n${work}\n\nGo on: use more tools if the job isn't done, or answer the teacher.` : opening));
     made = apply(a, out, did, now) ?? made;
     const calls = tools && Array.isArray(out.tools) ? (out.tools as { name?: unknown; args?: unknown }[]).filter((c) => typeof c?.name === "string").slice(0, 4) : [];
     if (!calls.length || !tools || !may) break;
     for (const c of calls) {
       const name = c.name as string, args = (c.args && typeof c.args === "object" ? c.args : {}) as Record<string, unknown>;
+      // Its own tools (know-how, the conversation, schedules) first; then Questhand's.
+      const own = mind?.ownTool(user, a, name, args, { origin, background: !!opt.job });
+      if (own) { doing(own.doing); const result = await own.run(); work += `\n${name}(${JSON.stringify(args).slice(0, 300)}):\n${result.slice(0, 6000)}`; if (own.did) did.push(own.did); continue; }
       const t = tools.toolNamed(name);
       if (!t) { work += `\n${name}: there's no such tool.`; continue; }
       const area = tools.areaOf(t, args);
@@ -208,12 +252,18 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     if (asking) break;
   }
   } catch (e) { if (mine) a.chat = a.chat.filter((l) => l !== mine); throw e; }
-  finally { a.live = undefined; }
+  finally { if (!opt.job) a.live = undefined; }
   const reply = (typeof out.reply === "string" && out.reply.trim() ? out.reply.trim() : asking ? `I'd like to: ${asking.title}.` : "Done.").slice(0, 1500);
+  // A place to show them: one it knows, with a short line.
+  const sh = !opt.job && out.show && typeof out.show === "object" ? out.show as Record<string, unknown> : undefined;
+  const show = sh && typeof sh.spot === "string" && spotOf(sh.spot) ? { spot: sh.spot.slice(0, 140), ...(typeof sh.say === "string" && sh.say.trim() ? { say: sh.say.trim().slice(0, 200) } : {}), ...(sh.magnify === true ? { magnify: true } : {}), ...(sh.shot === true ? { shot: true } : {}), ...(sh.press === true ? { press: true } : {}) } : undefined;
   const choices = !asking && Array.isArray(out.choices) ? out.choices.filter((c): c is string => typeof c === "string" && !!c.trim()).map((c) => c.trim().slice(0, 60)).slice(0, 3) : [];
-  a.chat.push({ from: "ai", text: reply, at: now + 1, ...on, ...(choices.length ? { choices } : {}), ...(made ? { file: made } : {}), ...(asking ? { proposal: asking.id } : {}) });
-  a.chat = a.chat.slice(-60);
+  a.chat.push({ from: "ai", text: reply, at: Date.now(), ...on, ...(choices.length && !opt.job ? { choices } : {}), ...(made ? { file: made } : {}), ...(asking ? { proposal: asking.id } : {}), ...(opt.job ? { job: opt.job } : {}), ...(show ? { show } : {}) });
+  if (opt.job) a.unread = (a.unread ?? 0) + 1;
+  a.chat = a.chat.slice(-CHAT_KEPT);
   save();
+  // Now and then, it looks back over what was said to learn from it (in the background: the teacher doesn't wait).
+  if (mind && !opt.job) mind.afterTurn(user, a);
   return { reply, did };
 }
 
@@ -230,7 +280,7 @@ export async function answerProposal(user: User, a: Assistant, id: string, yes: 
   pr.state = /^That didn't work/.test(result) ? "declined" : "done";
   const text = pr.state === "done" ? `Done: ${pr.title}.` : result;
   a.chat.push({ from: "ai", text, at: Date.now() });
-  a.chat = a.chat.slice(-60);
+  a.chat = a.chat.slice(-CHAT_KEPT);
   save();
   return text;
 }

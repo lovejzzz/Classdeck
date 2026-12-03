@@ -6,7 +6,8 @@ import { ago } from "@/lib/time";
 import { Avatar, Icon } from "./Icon";
 import { ConversationBody, PeoplePicker, emptyTrash, refOf, type ConversationRef, type InboxData, type Thread } from "./MessageThread";
 import { AllDone, Empty } from "./EmptyDone";
-import { AssistantRail, AssistantRoom } from "./teacher/AiAssistant";
+import { AssistantRail, AssistantRoom, refreshAssistants, useAssistants } from "./teacher/AiAssistant";
+import { AssistantShowLayer } from "./teacher/AssistantShow";
 import type { Note, Section } from "./NotificationCenter";
 
 /** The sections someone chose not to be told about, kept in this browser. */
@@ -72,15 +73,17 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
   useEffect(() => {
     if (noMessages) return;
     const first = setTimeout(load, 0);
-    const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 30_000);
+    const t = setInterval(() => { if (document.visibilityState === "visible") { load(); if (assistants) void refreshAssistants(); } }, 30_000);
     return () => { clearTimeout(first); clearInterval(t); };
-  }, [load, noMessages]);
+  }, [load, noMessages, assistants]);
 
   const notes = allNotes.filter((n) => !n.cat || !muted.has(n.cat)).sort((a, b) => b.at - a.at);
   const threads = data?.threads ?? [];
   const unreadMsgs = threads.reduce((s, t) => s + t.unread, 0);
   const fresh = notes.filter((n) => !read.has(n.id));
-  const count = fresh.length + unreadMsgs;
+  // What assistants said on their own (a scheduled task's report, something they noticed) counts as new too.
+  const helpers = useAssistants(!!assistants);
+  const count = fresh.length + unreadMsgs + (helpers ?? []).reduce((n, x) => n + (x.unread ?? 0), 0);
   const live = sections.filter((x) => !muted.has(x.id));
   const courses = [...new Map(threads.flatMap((t) => t.courses.map((c) => [c.id, c.title] as const))).entries()];
   if (courseId && !courses.some(([id]) => id === courseId)) courses.unshift([courseId, courseTitle]);
@@ -105,6 +108,21 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
     try { localStorage.setItem(muteKey, JSON.stringify([...next])); } catch {}
   }
   const close = () => { setOpen(false); setTalking(null); setPicking(false); load(); };
+  // An assistant showing something on the page: the Inbox steps aside, and comes back after.
+  const [, setAside] = useState(false);
+  useEffect(() => {
+    if (!assistants) return;
+    const go = (e: Event) => { const on = (e as CustomEvent<boolean>).detail; if (on) { setAside((was) => was || open); setOpen(false); } else setAside((was) => { if (was) setOpen(true); return false; }); };
+    window.addEventListener("questhand:inbox-aside", go);
+    return () => window.removeEventListener("questhand:inbox-aside", go);
+  }, [assistants, open]);
+  // Asked from elsewhere (a card's "Talk with Olive in the Inbox"): open at that assistant.
+  useEffect(() => {
+    if (!assistants) return;
+    const go = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (!id) return; setView({ kind: "assistant", id }); setTalking(null); setPicking(false); setOpen(true); };
+    window.addEventListener("questhand:assistant", go);
+    return () => window.removeEventListener("questhand:assistant", go);
+  }, [assistants]);
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); if (talking || picking) { setTalking(null); setPicking(false); load(); } else close(); } };
@@ -134,6 +152,7 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
         <span className="max-sm:hidden">Inbox</span>
         {count > 0 && <span key={count} className="pop mono flex h-4 min-w-4 items-center justify-center rounded-full bg-[#4f7cf2] px-1 text-[10px] font-medium text-white">{count > 99 ? "99" : count}</span>}
       </button>
+      {assistants && <AssistantShowLayer />}
       {open && createPortal(
         <div className="fixed inset-0 z-[70] flex justify-end bg-black/20" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
           <section role="dialog" aria-label="Inbox" className="flex h-full w-full max-w-[44rem] bg-white shadow-[-20px_0_60px_-30px_rgba(20,20,18,0.5)] max-sm:flex-col" style={{ animation: "panel-in 0.3s var(--ease-out) both" }}>

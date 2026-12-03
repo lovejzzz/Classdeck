@@ -2,30 +2,37 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Module } from "@/lib/types";
-import type { Assistant, AssistantFile } from "@/lib/assistants";
+import type { Assistant, AssistantFile, JobRule } from "@/lib/assistants";
 import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
 import { ask as confirm } from "../Confirm";
 import { RichText } from "../RichText";
+import { showSpot } from "./AssistantShow";
+import { uploadFile } from "@/lib/client";
+import { PartsEditor, Seg } from "./PeerFeedback";
+import { AI_USUAL_PARTS, aiPartsFrom, peerPartsToWrite, peersGuided } from "@/lib/peerparts";
 
 // The teacher's assistants, loaded once and shared by every card's panel, the row that says who's on a card, and the
 // Inbox, so a conversation shows the same wherever it's had.
 let cache: Assistant[] | null = null;
 const listeners = new Set<(a: Assistant[]) => void>();
 export const publish = (a: Assistant[]) => { cache = a; listeners.forEach((f) => f(a)); };
+/** Ask again (the Inbox does, now and then: a scheduled task may have reported back). */
+export const refreshAssistants = () => load();
 async function load() {
   const r = await fetch("/api/assistants").then((x) => x.json()).catch(() => null);
   if (r?.ok) publish(r.assistants);
 }
-export function useAssistants(): Assistant[] | null {
+export function useAssistants(enabled = true): Assistant[] | null {
   const [list, setList] = useState(cache);
   useEffect(() => {
+    if (!enabled) return;
     listeners.add(setList);
     void load();
     return () => { listeners.delete(setList); };
-  }, []);
-  return list;
+  }, [enabled]);
+  return enabled ? list : null;
 }
 export const post = (body: object) => fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Couldn’t reach Questhand." }));
 const replace = (a: Assistant) => publish((cache ?? []).map((x) => (x.id === a.id ? a : x)));
@@ -156,13 +163,36 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     setBusy(true); setDid([]); setText("");
     // What was said shows at once; the answer comes when it's ready.
     replace({ ...a, chat: [...a.chat, { from: "me", text: words.trim(), at: clock(), ...(card ? { card: card.title } : {}) }] });
-    const r = await post({ op: "talk", id: a.id, text: words, card });
+    // Where they are on the site, so it can show them things there.
+    const editor = document.querySelector("[data-editor-window]");
+    const where = { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim() };
+    const r = await post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where });
     setBusy(false);
     if (!r.ok) { replace(a); setText(words); return toast(r.error ?? "Your assistant couldn’t answer just now.", { icon: "x", tone: "bad" }); }
     replace(r.assistant);
     setDid(r.did ?? []);
+    // It wants to show them something: it does, now.
+    const last = (r.assistant as Assistant).chat.at(-1);
+    if (last?.from === "ai" && last.show) show(r.assistant, last);
+  }
+  /** Show the place a line points to (and keep the picture, if it took one). */
+  function show(x: Assistant, l: Assistant["chat"][number]) {
+    if (!l.show) return;
+    showSpot(x, l.show, async (blob) => {
+      const up = await uploadFile(new File([blob], "olive-shows.png", { type: "image/png" })).catch(() => null);
+      if (!up || !("url" in up) || !up.url) return;
+      const k = await post({ op: "shot", id: x.id, at: l.at, url: up.url });
+      if (k.ok) replace(k.assistant);
+    });
   }
   const shown = a.chat.slice(tall ? -40 : -12);
+  async function suggest(id: string, answer: "always" | "card" | "no") {
+    const r = await post({ op: "suggest", id: a.id, suggest: id, answer });
+    if (r.ok) replace(r.assistant); else toast(r.error ?? "Couldn’t do that", { icon: "x", tone: "bad" });
+  }
+  // What it said on its own is seen once it's on screen.
+  const unread = a.unread ?? 0;
+  useEffect(() => { if (unread > 0) void post({ op: "seen", id: a.id }).then((r) => { if (r.ok) replace(r.assistant); }); }, [unread, a.id]);
   async function answer(id: string, yes: boolean) {
     setBusy(true);
     const r = await post({ op: "answer", id: a.id, proposal: id, yes });
@@ -184,11 +214,25 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
           <div key={`${l.at}-${i}`}>
             {/* Said on another card (or, here in the Inbox, on any card): which. */}
             {l.card && l.card !== card?.title && (shown[i - 1]?.card !== l.card) && <p className={`mb-1 text-[11px] text-ink-3 ${l.from === "me" ? "text-right" : ""}`}>on “{l.card}”</p>}
-            <p className={`w-fit max-w-[92%] whitespace-pre-wrap px-3 py-2 leading-relaxed ${l.from === "me" ? "ml-auto rounded-[14px_4px_14px_14px] bg-ink text-white" : "rounded-[4px_14px_14px_14px] bg-[#eef0fb]"}`}>{l.text}</p>
+            {l.job && <p className="mb-1 flex items-center gap-1 text-[11px] text-ink-3"><Icon name="clock" size={11} /> {l.job} · {new Date(l.at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}</p>}
+            {l.from === "me"
+              ? <p className="ml-auto w-fit max-w-[92%] whitespace-pre-wrap rounded-[14px_4px_14px_14px] bg-ink px-3 py-2 leading-relaxed text-white">{l.text}</p>
+              : <div className="w-fit max-w-[92%] rounded-[4px_14px_14px_14px] bg-[#eef0fb] px-3 py-2 leading-relaxed [&_p+p]:mt-1.5"><RichText text={l.text} /></div>}
+            {/* A place it showed: shown again on a press, and the picture it kept. */}
+            {l.show && <button type="button" onClick={() => show(a, l)} className="press mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-[#4b56a8] hover:bg-[#eef0fb]"><Icon name="eye" size={12} /> Show me{l.shot ? " again" : ""}</button>}
+            {l.shot && <a href={l.shot} target="_blank" rel="noreferrer" className="mt-1.5 block w-fit"><img src={l.shot} alt="Where it is, on the page" className="max-h-60 max-w-full rounded-xl border border-line" /></a>}
             {l.file && (() => { const f = a.files?.find((x) => x.name === l.file); return f ? (
               <button type="button" onClick={() => onFile(f)} className="press mt-1.5 flex items-center gap-2 rounded-lg border border-line bg-white px-2.5 py-1.5 text-left hover:border-line-strong">
                 <Icon name="file" size={14} className="text-[#4b56a8]" /><span className="font-medium">{f.name}</span><span className="text-[11.5px] text-ink-3">Open</span>
               </button>) : null; })()}
+            {/* A rule it noticed in the teacher's own feedback: keep it for everything, just on that card, or not. */}
+            {l.suggest && (l.suggest.state === "waiting" ? (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={`${a.name} asks: keep doing this?`}>
+                <button type="button" onClick={() => void suggest(l.suggest!.id, "always")} className="btn btn-dark press h-8 px-3.5 text-[12.5px]">Always</button>
+                {l.suggest.card && <button type="button" onClick={() => void suggest(l.suggest!.id, "card")} className="btn btn-ghost press h-8 px-3 text-[12.5px]">Just on “{l.suggest.card}”</button>}
+                <button type="button" onClick={() => void suggest(l.suggest!.id, "no")} className="btn btn-ghost press h-8 px-3 text-[12.5px]">No</button>
+              </div>
+            ) : <p className="mt-1 text-[11.5px] text-ink-3">{l.suggest.state === "no" ? "Not kept" : l.suggest.state === "card" ? `✓ Kept for “${l.suggest.card}”` : "✓ Kept"}</p>)}
             {/* It asks to do something: Do it, or Not now (answered: what came of it). */}
             {l.proposal && (() => {
               const pr = a.pending?.find((x) => x.id === l.proposal);
@@ -254,9 +298,10 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
 }
 
 /** Give an assistant a file to read: its words are taken out and kept with it. */
-async function giveFile(a: Assistant, f: File): Promise<boolean> {
+async function giveFile(a: Assistant, f: File, card?: { id: string; title: string }): Promise<boolean> {
   const fd = new FormData();
   fd.set("id", a.id); fd.set("file", f);
+  if (card) { fd.set("card", card.id); fd.set("cardTitle", card.title); }
   const r = await fetch("/api/assistants/file", { method: "POST", body: fd }).then((x) => x.json()).catch(() => ({ ok: false }));
   if (!r.ok) { toast(r.error ?? "Couldn’t add that file", { icon: "x", tone: "bad" }); return false; }
   replace(r.assistant);
@@ -264,8 +309,12 @@ async function giveFile(a: Assistant, f: File): Promise<boolean> {
 }
 
 /** What an assistant keeps: what it was told to remember, what it knows about its teacher, and its files. */
+/** When a scheduled task runs, in words. */
+const DAY_NAMES: Record<string, string> = { sun: "Sunday", mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday" };
+const ruleText = (r: JobRule) => r.every === "once" ? "Once" : r.every === "day" ? `Every day at ${r.time}` : r.every === "weekday" ? `Weekdays at ${r.time}` : r.every === "week" ? `Every ${DAY_NAMES[r.day ?? "mon"]} at ${r.time}` : `Every ${r.hours} hours`;
 export function AssistantKnows({ a, onFile }: { a: Assistant; onFile: (f: AssistantFile) => void }) {
   const [all, setAll] = useState<"mem" | "about" | null>(null);
+  const [knowOpen, setKnowOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const pickFile = useRef<HTMLInputElement>(null);
   async function addFile(f: File) {
@@ -295,6 +344,42 @@ export function AssistantKnows({ a, onFile }: { a: Assistant; onFile: (f: Assist
       <div>{list(a.memory, "mem", `Nothing yet. What you tell ${a.name} to keep doing shows here.`, (id) => void drop({ op: "forget", memory: id }), "Forget this")}</div>
       <span className="pt-1.5 text-ink-2">Knows about you</span>
       <div>{list(a.about ?? [], "about", `${a.name} gets to know you as you talk: who you teach, and how.`, (id) => void drop({ op: "unlearn", about: id }), "Take this back")}</div>
+      <span className="pt-1.5 text-ink-2">Know-how<span className="block text-[11.5px] text-ink-3">how you like things done</span></span>
+      <div>
+        {!a.know?.length ? <p className="pt-1.5 text-[12.5px] text-ink-3">{a.name} writes down how you like things done (feedback, rubrics, a unit…) as you work together, and fixes it when you correct them.</p> : (
+          <ul className="space-y-1">
+            {a.know.map((k) => (
+              <li key={k.id} className="group/kh rounded-lg border border-line bg-white">
+                <div className="flex items-start gap-2 px-2.5 py-1.5">
+                  <button type="button" onClick={() => setKnowOpen((v) => (v === k.id ? null : k.id))} aria-expanded={knowOpen === k.id} className="min-w-0 flex-1 text-left">
+                    <span className="block font-medium">{k.title}{k.forFeedback && <span className="ml-1.5 rounded bg-[#eef0fb] px-1.5 py-px text-[10.5px] font-normal text-[#4b56a8]">feedback</span>}</span>
+                    <span className="block text-[11.5px] text-ink-3">{k.when}</span>
+                  </button>
+                  <button type="button" onClick={() => void drop({ op: "forgetKnow", know: k.id })} aria-label={`Forget “${k.title}”`} title="Forget this" className="press grid h-5 w-5 flex-none place-items-center rounded text-ink-3 opacity-0 hover:text-ink focus-visible:opacity-100 group-hover/kh:opacity-100 pointer-coarse:opacity-100"><Icon name="x" size={11} /></button>
+                </div>
+                {knowOpen === k.id && <div className="border-t border-line px-2.5 py-2 text-[12.5px] leading-relaxed"><RichText text={k.text} /></div>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <span className="pt-1.5 text-ink-2">On a schedule</span>
+      <div>
+        {!a.jobs?.length ? <p className="pt-1.5 text-[12.5px] text-ink-3">Ask {a.name} for something regular (“every Friday, tell me who hasn’t handed in”) and it shows here.</p> : (
+          <ul className="space-y-1">
+            {a.jobs.map((j) => (
+              <li key={j.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-line bg-white px-2.5 py-1.5">
+                <Icon name="clock" size={13} className="text-ink-3" />
+                <span className="min-w-0 flex-1"><span className="block font-medium">{j.title}</span>
+                  <span className="block text-[11.5px] text-ink-3">{ruleText(j.rule)}{j.running ? " · working on it now" : j.paused ? " · paused" : ` · next ${new Date(j.next).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`}</span></span>
+                <button type="button" onClick={() => void drop({ op: "job", job: j.id, do: "run" })} disabled={j.running} className="press rounded-md px-1.5 py-0.5 text-[11.5px] text-ink-2 hover:bg-lane hover:text-ink disabled:opacity-40">Run now</button>
+                <button type="button" onClick={() => void drop({ op: "job", job: j.id, do: j.paused ? "resume" : "pause" })} className="press rounded-md px-1.5 py-0.5 text-[11.5px] text-ink-2 hover:bg-lane hover:text-ink">{j.paused ? "Resume" : "Pause"}</button>
+                <button type="button" onClick={() => void drop({ op: "job", job: j.id, do: "remove" })} aria-label={`Stop “${j.title}”`} title="Stop" className="press grid h-5 w-5 place-items-center rounded text-ink-3 hover:text-ink"><Icon name="x" size={11} /></button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       <span className="pt-1.5 text-ink-2">{a.name} may</span>
       <div className="grid gap-2">
         {([["build", "Build", "Make and change courses, lessons and cards (where no student is yet)", "do"], ["students", "Reach students", "Deal and change cards students have, give feedback, send reminders, make videos", "ask"]] as const).map(([area, name, what, start]) => {
@@ -320,7 +405,7 @@ export function AssistantKnows({ a, onFile }: { a: Assistant; onFile: (f: Assist
             {a.files.map((f) => (
               <li key={f.id} className="group/file flex items-center gap-2 rounded-lg border border-line bg-white px-2.5 py-1.5">
                 <Icon name={f.kind === "made" ? "sparkles" : "file"} size={13} className={f.kind === "made" ? "text-[#4b56a8]" : "text-ink-3"} />
-                <button type="button" onClick={() => onFile(f)} className="min-w-0 flex-1 truncate text-left hover:underline">{f.name}</button>
+                <button type="button" onClick={() => onFile(f)} className="min-w-0 flex-1 truncate text-left hover:underline">{f.name}{f.card && <span className="text-ink-3"> · on “{f.card.title}”</span>}</button>
                 <span className="flex-none text-[11px] text-ink-3">{f.kind === "made" ? `by ${a.name}` : f.pages ? `${f.pages} page${f.pages === 1 ? "" : "s"}` : `${Math.max(1, Math.round(f.text.length / 1000))}k characters`}</span>
                 <button type="button" onClick={() => void drop({ op: "removeFile", file: f.id })} aria-label={`Remove “${f.name}”`} title="Remove" className="press grid h-5 w-5 flex-none place-items-center rounded text-ink-3 opacity-0 hover:text-ink focus-visible:opacity-100 group-hover/file:opacity-100 pointer-coarse:opacity-100"><Icon name="x" size={11} /></button>
               </li>
@@ -359,13 +444,31 @@ export function FileView({ f, by, onClose }: { f: AssistantFile; by?: string; on
  * conversation with it, which it knows is about this card. What it keeps is listed under, and a note says what it
  * should know for this card only.
  */
-export function AiAssistant({ m, set, connected, course }: { m: Module; set: (patch: Partial<Module>) => void; connected: boolean; /** The course's title, for it to know where it is. */ course?: string }) {
+/** Open the Inbox at an assistant (wherever the Inbox is on this page). */
+export const openAssistant = (id: string) => window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: id }));
+
+/**
+ * AI feedback on one card: on or off, who gives it, anything to tell them for this card only, and files for this card
+ * (a rubric, a model answer). The feedback's shape (Free, or the card's guided parts) is set once for the card, under
+ * Who gives feedback, and the AI writes in it like classmates do. Who the assistant is, what they remember and may do,
+ * and their own files are in the Inbox.
+ */
+export function AiAssistant({ m, set, connected }: { m: Module; set: (patch: Partial<Module>) => void; connected: boolean; course?: string }) {
   const list = useAssistants();
   const a = assistantOn(list, m);
   const [pick, setPick] = useState(false);
   const [open, setOpen] = useState<AssistantFile | null>(null);
+  const [adding, setAdding] = useState(false);
+  const pickFile = useRef<HTMLInputElement>(null);
   if (!list) return <p className="text-[12.5px] text-ink-3">Loading your assistants…</p>;
-  const card: TalkCard = { title: m.title, text: m.body?.slice(0, 1500), course };
+  const files = a?.files?.filter((f) => f.card?.id === m.id) ?? [];
+  async function addFile(f: File) {
+    if (!a) return;
+    setAdding(true);
+    if (await giveFile(a, f, { id: m.id, title: m.title || "Untitled card" })) toast(`${a.name} has read “${f.name}”`, { icon: "check" });
+    setAdding(false);
+  }
+  const drop = async (id: string) => { if (!a) return; const r = await post({ op: "removeFile", id: a.id, file: id }); if (r.ok) replace(r.assistant); };
   return (
     <div className="grid gap-3 text-[13px]">
       <div className="flex items-center gap-2">
@@ -380,35 +483,69 @@ export function AiAssistant({ m, set, connected, course }: { m: Module; set: (pa
       {!a ? (
         <button type="button" onClick={async () => { const x = await makeAssistant(); if (x) set({ aiAssistant: x.id }); }} className="press w-fit rounded-xl border-[1.5px] border-dashed border-line-strong px-4 py-3 text-ink-2 hover:text-ink">+ Make an assistant</button>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-[7.5rem_1fr]">
-          <div className="relative flex flex-col items-center text-center">
-            <button type="button" onClick={() => setPick((v) => !v)} aria-expanded={pick} aria-label={`${a.name}. Change assistant`} title="Change assistant"
-              className="press rounded-full transition-transform duration-200 ease-[var(--ease-spring)] hover:scale-105"><LiveFace a={a} size={76} /></button>
-            <span className="mt-2 text-[14.5px] font-semibold">{a.name}</span>
-            <LiveStatus a={a} className="text-[11.5px]" />
+        <div className="grid items-start gap-x-3 gap-y-2.5 sm:grid-cols-[8.5rem_1fr]">
+          <span className="pt-1.5 text-ink-2">Who gives it</span>
+          <div className="relative">
+            <button type="button" onClick={() => setPick((v) => !v)} aria-expanded={pick} aria-label={`${a.name}. Change assistant`}
+              className="press inline-flex items-center gap-2 rounded-full border border-line bg-white py-[3px] pl-[3px] pr-3 hover:border-line-strong">
+              <LiveFace a={a} size={26} /><span className="font-medium">{a.name}</span><LiveStatus a={a} className="text-[11.5px]" />
+              {list.length > 1 && <Icon name="chevron" size={11} className="text-ink-3" />}
+            </button>
             {pick && (
-              <div role="listbox" aria-label="Your assistants" className="absolute left-0 top-[86px] z-20 w-60 rounded-xl bg-white p-1.5 text-left shadow-[0_16px_34px_-14px_rgba(20,20,18,0.35),inset_0_0_0_1px_#e6e5e0]">
+              <div role="listbox" aria-label="Your assistants" className="absolute left-0 top-[40px] z-20 w-60 rounded-xl bg-white p-1.5 text-left shadow-[0_16px_34px_-14px_rgba(20,20,18,0.35),inset_0_0_0_1px_#e6e5e0]">
                 {list.map((x) => (
-                  <div key={x.id} className={`group/as flex items-center gap-2 rounded-lg px-1.5 py-1.5 ${x.id === a.id ? "bg-lane" : "hover:bg-lane"}`}>
-                    <button type="button" role="option" aria-selected={x.id === a.id} onClick={() => { set({ aiAssistant: x.id }); setPick(false); }} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                      <AssistantFace face={x.face} size={28} />
-                      <span className="min-w-0"><span className="block truncate font-medium">{x.name}</span><span className="block truncate text-[11.5px] text-ink-3">{x.role}</span></span>
-                    </button>
-                    <button type="button" onClick={async () => { if (await letGo(x) && m.aiAssistant === x.id) set({ aiAssistant: undefined }); }} aria-label={`Let ${x.name} go`} title={`Let ${x.name} go`} className="press grid h-6 w-6 flex-none place-items-center rounded-md text-ink-3 opacity-0 hover:bg-white hover:text-bad focus-visible:opacity-100 group-hover/as:opacity-100"><Icon name="trash" size={12} /></button>
-                  </div>
+                  <button key={x.id} type="button" role="option" aria-selected={x.id === a.id} onClick={() => { set({ aiAssistant: x.id }); setPick(false); }}
+                    className={`flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left ${x.id === a.id ? "bg-lane" : "hover:bg-lane"}`}>
+                    <AssistantFace face={x.face} size={28} />
+                    <span className="min-w-0"><span className="block truncate font-medium">{x.name}</span><span className="block truncate text-[11.5px] text-ink-3">{x.role}</span></span>
+                  </button>
                 ))}
                 <button type="button" onClick={async () => { setPick(false); const x = await makeAssistant(); if (x) set({ aiAssistant: x.id }); }} className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-ink-2 hover:bg-lane hover:text-ink"><Icon name="plus" size={13} /> New assistant</button>
               </div>
             )}
           </div>
-          <AssistantTalk key={a.id} a={a} card={card} connected={connected} onFile={setOpen} />
+          <span className="pt-1.5 text-ink-2">Parts<span className="block text-[11.5px] text-ink-3">as students see them</span></span>
+          <div className="space-y-2">
+            {(() => {
+              // Classmates' guided parts by default; or its own (starting from what it had).
+              const from = aiPartsFrom(m);
+              const other = peersGuided(m) ? "classmates" : "usual";
+              const shown = from === "classmates" ? peerPartsToWrite(m) : AI_USUAL_PARTS;
+              return <>
+                <Seg label={`${a.name}'s parts`} value={from === "own" ? "own" : other} options={[[other, other === "classmates" ? "Same as classmates" : "Usual"], ["own", `${a.name}'s own`]]}
+                  onPick={(v) => set({ aiParts: v === "own" ? (m.aiParts?.length ? m.aiParts : shown.map((p) => ({ ...p }))) : undefined })} />
+                {from === "own"
+                  ? <PartsEditor parts={m.aiParts!} onChange={(next) => set({ aiParts: next.length ? next : undefined })} label={`${a.name}'s parts`} />
+                  : <div className="flex flex-wrap gap-1.5" aria-label={`${a.name} writes in`}>{shown.map((p) => <span key={p.label} title={p.hint} className="rounded-[8px] border border-line bg-white px-2.5 py-1 text-[12.5px] font-medium">{p.label}</span>)}</div>}
+              </>;
+            })()}
+          </div>
+          <span className="pt-1.5 text-ink-2">Also tell {a.name}<span className="block text-[11.5px] text-ink-3">for this card only</span></span>
+          <textarea value={m.aiNote ?? ""} onChange={(e) => set({ aiNote: e.target.value || undefined })} rows={2}
+            placeholder="For example: Don't mark rhythm on this one. Two sentences a part." aria-label={`Also tell ${a.name}, for this card only`} className="field resize-y text-[13px]" />
+          <span className="pt-1.5 text-ink-2">{a.name} reads<span className="block text-[11.5px] text-ink-3">for this card only</span></span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {files.map((f) => (
+              <span key={f.id} className="group/file inline-flex items-center gap-1.5 rounded-lg border border-line bg-white py-1 pl-2 pr-1 text-[12.5px]">
+                <Icon name="file" size={13} className="text-ink-3" />
+                <button type="button" onClick={() => setOpen(f)} className="max-w-[14rem] truncate hover:underline">{f.name}</button>
+                {f.pages ? <span className="text-[11px] text-ink-3">{f.pages} p.</span> : null}
+                <button type="button" onClick={() => void drop(f.id)} aria-label={`Remove “${f.name}”`} title="Remove" className="press grid h-5 w-5 place-items-center rounded text-ink-3 hover:bg-lane hover:text-ink"><Icon name="x" size={11} /></button>
+              </span>
+            ))}
+            <input ref={pickFile} type="file" accept=".pdf,.docx,.md,.markdown,.txt,.csv" className="hidden" aria-label="A file for this card" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addFile(f); }} />
+            <button type="button" disabled={adding || files.length >= 5} onClick={() => pickFile.current?.click()}
+              className="press inline-flex h-8 items-center gap-1.5 rounded-lg border-[1.5px] border-dashed border-line-strong bg-white/60 px-2.5 text-[12.5px] text-ink-2 hover:border-ink-3 hover:text-ink disabled:opacity-60">
+              <Icon name="plus" size={12} /> {adding ? `${a.name} is reading it…` : files.length ? "Give another" : "Give a file (a rubric, a model answer)"}
+            </button>
+          </div>
         </div>
       )}
       {a && (
-        <div className="grid gap-x-3 gap-y-2 border-t border-line pt-3 sm:grid-cols-[7.5rem_1fr]">
-          <AssistantKnows a={a} onFile={setOpen} />
-          <span className="pt-1.5 text-ink-2">Just on this card</span>
-          <textarea value={m.aiNote ?? ""} onChange={(e) => set({ aiNote: e.target.value || undefined })} rows={2} placeholder={`Anything ${a.name} should know for “${m.title}” only`} aria-label="Just on this card" className="field resize-y text-[13px]" />
+        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2.5 text-[12px] text-ink-3">
+          <AssistantFace face={a.face} size={18} />
+          <span className="flex-1">{a.name}’s memory, own files and what {a.name} may do are in the Inbox.</span>
+          <button type="button" onClick={() => openAssistant(a.id)} className="press text-[#4b56a8] hover:underline">Talk with {a.name} in the Inbox →</button>
         </div>
       )}
       {open && <FileView f={open} by={a?.name} onClose={() => setOpen(null)} />}
@@ -427,6 +564,7 @@ export function AssistantRail({ current, onPick }: { current?: string; onPick: (
           className={`press flex w-full flex-none items-center gap-2 whitespace-nowrap rounded-lg px-2 py-1.5 text-left text-[13px] max-sm:w-auto ${current === x.id ? "bg-white font-medium text-ink shadow-[0_0_0_1px_var(--color-line,#e6e6e3)]" : "text-ink-2 hover:bg-black/[0.04]"}`}>
           <AssistantFace face={x.face} size={20} />
           <span className="min-w-0 flex-1 truncate">{x.name}</span>
+          {!!x.unread && current !== x.id && <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#4b56a8] px-1 text-[10.5px] font-semibold text-white" aria-label={`${x.unread} new`}>{x.unread}</span>}
         </button>
       ))}
       <button type="button" onClick={async () => { const x = await makeAssistant(); if (x) onPick(x.id); }} className="press flex w-full flex-none items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-ink-3 hover:bg-black/[0.04] hover:text-ink max-sm:w-auto">

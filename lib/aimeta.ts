@@ -40,7 +40,10 @@ export const isProvider = (p: unknown): p is AiProvider => AI_PROVIDERS.some((x)
 export type AiStatus = { state: "ready" | "no_credit" | "bad_key" | "error"; at: number; message?: string };
 
 /** What a teacher's AI setup looks like to the browser: never a key itself, only its last characters. */
-export type AiSetup = { active: AiProvider | null; providers: Partial<Record<AiProvider, { keyTail: string; model?: string; status?: AiStatus }>> };
+export type AiSetup = { active: AiProvider | null; providers: Partial<Record<AiProvider, { keyTail: string; model?: string; status?: AiStatus }>>; thinking?: Thinking };
+/** How hard the AI thinks before it answers (Gemini's thinking level): more is slower and costs more. */
+export const THINKING = ["low", "medium", "high", "xhigh"] as const;
+export type Thinking = (typeof THINKING)[number];
 
 /** A model as the service lists it: its id and name, and (when the service says) a description and release date. */
 export type AiModel = {

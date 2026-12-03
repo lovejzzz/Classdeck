@@ -36,8 +36,15 @@ export async function POST(request: Request) {
   catch (e) { return Response.json({ ok: false, error: e instanceof Error && /^Use /.test(e.message) ? e.message : "Couldn’t read that file" }, { status: 400 }); }
   if (!read.text.trim()) return Response.json({ ok: false, error: "There are no words in that file to read (a scan, maybe?)" }, { status: 400 });
   const name = file.name.replace(/[\\/:*?"<>|]/g, "-").slice(0, 80);
-  (a.files ??= []).push({ id: `af-${crypto.randomBytes(5).toString("hex")}`, name, kind: "upload", text: read.text.slice(0, 40_000), at: Date.now(), ...(read.pages ? { pages: read.pages } : {}) });
-  a.files = a.files.slice(-20);
+  // Given on a card: for that card only.
+  const cardId = String(form?.get("card") ?? "").slice(0, 40), cardTitle = String(form?.get("cardTitle") ?? "").slice(0, 120);
+  const card = cardId ? { id: cardId, title: cardTitle || "a card" } : undefined;
+  (a.files ??= []).push({ id: `af-${crypto.randomBytes(5).toString("hex")}`, name, kind: "upload", text: read.text.slice(0, 40_000), at: Date.now(), ...(read.pages ? { pages: read.pages } : {}), ...(card ? { card } : {}) });
+  // Up to 20 of its own, and 5 for each card.
+  const own = a.files.filter((f) => !f.card).slice(-20);
+  const perCard = new Map<string, number>();
+  const onCards = a.files.filter((f) => f.card).reverse().filter((f) => { const n = (perCard.get(f.card!.id) ?? 0) + 1; perCard.set(f.card!.id, n); return n <= 5; }).reverse();
+  a.files = a.files.filter((f) => own.includes(f) || onCards.includes(f));
   save();
   return Response.json({ ok: true, assistant: a });
 }

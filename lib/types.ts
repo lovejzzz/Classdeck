@@ -311,6 +311,8 @@ export interface Module {
   peerPrompts?: boolean;
   /** Guided feedback's parts, as the teacher named them (lib/peerparts); unset: the three it starts with. */
   peerParts?: { label: string; hint?: string }[];
+  /** The AI's own parts for its feedback on this card; unset, it writes in classmates' guided parts, or its usual ones. */
+  aiParts?: { label: string; hint?: string }[];
   /** Which of the course's teachers give feedback on this card's work (their emails). Unset: all of them. Their red dot
    *  and the "Handed in" notes are theirs; anyone teaching the course can still answer. */
   reviewers?: string[];
@@ -587,7 +589,7 @@ export interface Progress {
   /** The teacher's feedback on this work. */
   review?: Review;
   /** AI feedback on the latest hand-in (cards with AI feedback on): working on it, the feedback, or why it failed. */
-  ai?: { state: "working" | "done" | "error"; at: number; model?: string; text?: string; error?: string; watched?: boolean; /** The video it watched, so the moments it names can show as stills. */ video?: string; /** What it looked at (a fingerprint): the same work handed in again keeps its feedback. */ input?: string; /** The assistant who wrote it, as it looked then. */ by?: { name: string; face: { emoji?: string; svg?: string; color: string } } };
+  ai?: { state: "working" | "done" | "error"; at: number; model?: string; text?: string; error?: string; watched?: boolean; /** The video it watched, so the moments it names can show as stills. */ video?: string; /** What it looked at (a fingerprint): the same work handed in again keeps its feedback. */ input?: string; /** A guided card's part names, as they were (the page shows them in bold). */ labels?: string[]; /** The assistant who wrote it, as it looked then. */ by?: { name: string; face: { emoji?: string; svg?: string; color: string } } };
   /** Answers begun and not handed in yet, by question: an open answer, or every answer on a card handed in all at once. */
   drafts?: Record<string, AnswerValue>;
   /** When the teacher had checked the last of its open answers. */

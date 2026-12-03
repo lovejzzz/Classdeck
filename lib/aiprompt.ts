@@ -4,6 +4,7 @@
 import { unstyled } from "@/lib/fonts";
 import { codeKey, pythonIn } from "./code";
 import { kindOf, openPage, writesOwn } from "./kinds";
+import { aiPartsOf } from "./peerparts";
 import type { Attachment, Module, Progress, Review } from "./types";
 
 export type FeedbackInput = {
@@ -36,6 +37,14 @@ export type FeedbackPrompt = {
 
 /** The labels the feedback uses, in order; the page shows them in bold. */
 export const AI_LABELS = ["Your question", "Works well", "Try next", "Delivery", "Your next step"] as const;
+
+/** The parts the AI writes in on this card (its own, or classmates' guided ones), or none: then its usual ones. */
+const guidedParts = (m: Module) => aiPartsOf(m);
+/** The labels a card's feedback uses, in order: a guided card's parts (with a question first and Delivery last), or the usual. */
+export function labelsFor(m: Module): string[] {
+  const g = guidedParts(m);
+  return g ? ["Your question", ...g.map((x) => x.label), "Delivery"] : [...AI_LABELS];
+}
 
 export const plain = (s: string) => unstyled(s).replace(/<[^>]+>/g, " ").replace(/[#*_>|]+/g, " ").replace(/\s+/g, " ").trim();
 
@@ -114,7 +123,7 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
     context,
     ahead ? `Coming up next in the course (mention it when it helps, e.g. where they'll practise what you suggest):\n${ahead}` : "",
     picks ? `What the student picked earlier in the course (their own goals and focus; use it when it's relevant, don't list it back):\n${picks}` : "",
-    revision ? `This is a revision. The teacher asked for changes: “${plain(revision.text).slice(0, 1500)}”${x.before?.ai ? `\nYour feedback last time: “${plain(x.before.ai).slice(0, 1500)}”` : ""}\nStart Works well with what improved since then, if anything, and keep to what the teacher asked.` : "",
+    revision ? `This is a revision. The teacher asked for changes: “${plain(revision.text).slice(0, 1500)}”${x.before?.ai ? `\nYour feedback last time: “${plain(x.before.ai).slice(0, 1500)}”` : ""}\nStart ${guidedParts(m)?.[0]?.label ?? "Works well"} with what improved since then, if anything, and keep to what the teacher asked.` : "",
     "<student_work>",
     words ? `Written:\n${words.slice(0, 8000)}` : "",
     said.length ? `What they said in their recordings (a browser transcript, may have small errors):\n${said.join("\n").slice(0, 12000)}` : "",
@@ -125,16 +134,23 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
     "</student_work>",
   ].filter(Boolean);
 
-  const system = [BASE, KINDS[kind], code ? CODE : "", film ? VIDEO : "", `Length: under ${film ? 260 : 170} words. If there's no real work (empty, a word or two, or off-topic), say so kindly and what the card asks for, in Works well and Try next.`].filter(Boolean).join("\n\n");
+  // A guided card: the AI writes in the card's own parts (the same ones classmates write in), each as its hint says.
+  const g = guidedParts(m);
+  const base = g ? `${BASE.slice(0, BASE.indexOf("Use these labelled parts"))}Use these labelled parts (the teacher set them for this card), each starting its own paragraph with the label exactly as written here, followed by a colon (no bold, no headings, no bullets):
+Your question: only when the student asks for feedback on something specific. Answer it first and directly, in one to three sentences.
+${g.map((x) => `${x.label}: ${x.hint?.trim() || "as its name says"}.`).join("\n")}
+Never invent a problem to fill a part.` : BASE;
+  const video = g ? VIDEO.replace('Add a part before "Your next step":', "Add a part at the end:").replace("make it one of the changes in Try next", "make it the first change you suggest") : VIDEO;
+  const system = [base, KINDS[kind], code ? CODE : "", film ? video : "", `Length: under ${film ? 260 : 170} words. If there's no real work (empty, a word or two, or off-topic), say so kindly and what the card asks for${g ? "" : ", in Works well and Try next"}.`].filter(Boolean).join("\n\n");
   const fingerprint = JSON.stringify([words, said, film?.url ?? "", film?.fps ?? 1, unseen.map((w) => w.url), revision?.text ?? "", ran ? [ran.output, ran.error ?? ""] : ""]);
   return { system, text: parts.join("\n\n"), film, empty: !words && !said.length && !film && !unseen.length, fingerprint };
 }
 
 /** Feedback as the AI wrote it, with each part's label in one form (models write "**Works well**", "## Works well:" …). */
-export function tidyFeedback(text: string): string {
-  const names = AI_LABELS.join("|");
+export function tidyFeedback(text: string, labels: readonly string[] = AI_LABELS): string {
+  const names = labels.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
   return text
-    .replace(new RegExp(`^[ \\t]*(?:#{1,6}[ \\t]*)?(?:[-*][ \\t]+)?\\**[ \\t]*(${names})[ \\t]*\\**[ \\t]*:?[ \\t]*\\**[ \\t]*:?[ \\t]*`, "gim"), (_, l: string) => `${AI_LABELS.find((x) => x.toLowerCase() === l.toLowerCase())}: `)
+    .replace(new RegExp(`^[ \\t]*(?:#{1,6}[ \\t]*)?(?:[-*][ \\t]+)?\\**[ \\t]*(${names})[ \\t]*\\**[ \\t]*:?[ \\t]*\\**[ \\t]*:?[ \\t]*`, "gim"), (_, l: string) => `${labels.find((x) => x.toLowerCase() === l.toLowerCase())}: `)
     // A label on a line of its own: the part's text joins it.
     .replace(new RegExp(`^(${names}): *\\n+`, "gim"), "$1: ")
     .replace(/\n{3,}/g, "\n\n")

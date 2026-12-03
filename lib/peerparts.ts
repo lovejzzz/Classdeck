@@ -28,3 +28,21 @@ export function cleanPeerParts(v: unknown): PeerPart[] | undefined {
   }).slice(0, 8);
   return out.length ? out : undefined;
 }
+
+/** The AI's usual parts (when a card doesn't set any), as a teacher would start their own from. */
+export const AI_USUAL_PARTS: PeerPart[] = [
+  { label: "Works well", hint: "One concrete strength" },
+  { label: "Try next", hint: "At most two changes that would help most" },
+  { label: "Your next step", hint: "One small thing to practise" },
+];
+/** Classmates write in guided parts on this card. */
+export const peersGuided = (m: Pick<Module, "peers" | "peerPrompts">) => m.peers === "comment" && !!m.peerPrompts;
+/** Where the AI's parts come from on a card: its own, classmates' (the default when they're guided), or its usual. */
+export const aiPartsFrom = (m: Pick<Module, "aiParts" | "peers" | "peerPrompts">): "own" | "classmates" | "usual" =>
+  m.aiParts?.length ? "own" : peersGuided(m) ? "classmates" : "usual";
+/** The parts the AI writes in on a card, or null for its usual ones. */
+export function aiPartsOf(m: Pick<Module, "aiParts" | "peers" | "peerPrompts" | "peerParts">): PeerPart[] | null {
+  const from = aiPartsFrom(m);
+  if (from === "own") { const named = m.aiParts!.filter((p) => p.label.trim()); return named.length ? named : null; }
+  return from === "classmates" ? peerPartsToWrite(m) : null;
+}

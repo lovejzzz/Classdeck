@@ -1637,6 +1637,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
         // version (a typo, a second thought) just replaces it.
         if (was && editing === undefined && (was.on ?? "") !== (on ?? "")) x.earlier = [was, ...(x.earlier ?? [])].slice(0, 10);
         x.review = { ...review, on };
+        // The teacher's own feedback where the AI gave some first: something for the assistant to learn from.
+        if (rf.mod.aiFeedback && x.ai?.state === "done" && x.ai.text && review.text.trim() && course.ownerId) {
+          const owner = db().users[course.ownerId];
+          if (owner) void import("@/lib/assistantmind").then((mind) => mind.noteCorrection(owner, rf.mod.aiAssistant, course.id, rf.mod.title, x.ai!.text!, review.text));
+        }
         // Asking for a revision puts the card back in the student's hand; approving it (or taking the request back)
         // without another hand-in finishes it again.
         if (verdict === "revise" && x.status === "done") { x.status = "doing"; x.reopened = true; if (hasOpen(rf.mod)) reopen(rf, ids[reviewed.indexOf(x)]); }

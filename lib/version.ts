@@ -3,6 +3,20 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.52",
+    date: "2026-12-02",
+    changes: [
+      "A card's AI feedback is about that card now: who gives it, its parts (the same as classmates' by default, or its own, written the way students see them), anything to tell it for this card only, and files for this card only (a rubric, a model answer). What the assistant remembers and may do, and its own files, are in the Inbox, a press away.",
+      "The AI writes its feedback in the card's parts, and students see their names in bold.",
+      "Your assistant learns as you work together. Every few conversations it looks back, on its own, and notes what you said about yourself (never guesses) and how you like things done (its know-how: rubrics, feedback, a unit…), fixing a note when you correct it. See it all in the Inbox, under What they keep.",
+      "When you write a student feedback after the AI did, and say it differently, your assistant notices, and asks whether to do it your way from now on: Always, Just on this card, or No.",
+      "It can do things on a schedule (every Friday, tell me who hasn't handed in) or a long job in the background, and reports back in your conversation; these count as new in your Inbox. It searches everything you've said before, too.",
+      "Ask it how Questhand works: it answers from Questhand 101, and shows you on the page, the place ringed and its line beside it, with a closer look or a picture kept in the conversation. It can press a tab or zoom the map for you.",
+      "Settings → AI: with Gemini, choose how hard it thinks (Low to Extra high, or the model's own).",
+      "Its replies show bold and lists properly.",
+    ],
+  },
+  {
     version: "0.4.51",
     date: "2026-12-02",
     changes: [

@@ -1,0 +1,141 @@
+"use client";
+
+// An assistant showing its teacher where something is on the site: the Inbox steps aside, the page dims around the
+// place it means (a ring that breathes, its face and a line beside it), and, when it helps, a closer look (the place
+// drawn bigger) or a picture of it kept in the conversation. It can also press a tab or a zoom button for them.
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import type { Assistant } from "@/lib/assistants";
+import { spotOf, type Spot } from "@/lib/spots";
+import { AssistantFace } from "../AssistantFace";
+
+export type Show = { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean };
+/** Places it may press for the teacher: moving around, never changing anything. */
+const PRESSABLE = new Set(["map-tab", "students-tab", "schedule-tab", "settings-tab", "zoom-in", "zoom-out", "fit-map", "search-cards", "details-tab", "answers-tab", "grade-tab", "access-tab"]);
+
+/** The place on the page, read the way a person reads it (its role and name), never inside the Inbox. */
+export function findSpot(s: Spot): HTMLElement | undefined {
+  const sel = s.role === "tab" ? "[role=tab]" : s.role === "group" ? "[role=group],[role=region]" : "button,[role=button],a";
+  const inbox = document.querySelector("[role=dialog][aria-label=Inbox]");
+  for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+    if (inbox?.contains(el) || el.closest("[data-assistant-show]")) continue;
+    const name = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim();
+    const r = el.getBoundingClientRect();
+    if (s.name.test(name) && r.width > 0 && r.height > 0) return el;
+  }
+  return undefined;
+}
+
+type Showing = { a: Assistant; show: Show; onShot?: (blob: Blob) => void };
+let current: Showing | null = null;
+const subs = new Set<() => void>();
+const set = (x: Showing | null) => { current = x; subs.forEach((f) => f()); };
+/** Show the teacher a place (the Inbox, if open, steps aside until they press Got it). */
+export function showSpot(a: Assistant, show: Show, onShot?: (blob: Blob) => void) {
+  window.dispatchEvent(new CustomEvent("questhand:inbox-aside", { detail: true }));
+  set({ a, show, onShot });
+}
+const useShowing = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => current, () => null);
+
+/** A picture of the place, with a ring drawn round it (and a little room around), as a PNG. */
+async function capture(el: HTMLElement): Promise<{ blob: Blob; url: string } | undefined> {
+  const { toCanvas } = await import("html-to-image");
+  const box = (el.closest("[role=dialog]") as HTMLElement | null) ?? (document.querySelector("main") as HTMLElement | null) ?? document.body;
+  const ratio = Math.min(2, window.devicePixelRatio || 1);
+  // The ring is drawn on the place itself while the picture is taken, so it's exactly round it in the picture.
+  const was = { outline: el.style.outline, offset: el.style.outlineOffset };
+  el.style.outline = "3px solid #4b56a8"; el.style.outlineOffset = "4px";
+  let canvas: HTMLCanvasElement;
+  try { canvas = await toCanvas(box, { pixelRatio: ratio, cacheBust: false, filter: (n) => !(n instanceof HTMLElement && n.dataset?.assistantShow !== undefined) }); }
+  finally { el.style.outline = was.outline; el.style.outlineOffset = was.offset; }
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  // Where the place is in the picture, and a crop around it.
+  const x = (r.left - b.left) * ratio, y = (r.top - b.top) * ratio, w = r.width * ratio, h = r.height * ratio;
+  const pad = 220 * ratio;
+  const cx = Math.max(0, x - pad), cy = Math.max(0, y - pad * 0.6);
+  const cw = Math.min(canvas.width - cx, w + pad * 2), ch = Math.min(canvas.height - cy, h + pad * 1.2);
+  const out = document.createElement("canvas");
+  out.width = cw; out.height = ch;
+  const g = out.getContext("2d");
+  if (!g) return undefined;
+  g.drawImage(canvas, cx, cy, cw, ch, 0, 0, cw, ch);
+  const blob = await new Promise<Blob | null>((res) => out.toBlob(res, "image/png"));
+  return blob ? { blob, url: out.toDataURL("image/png") } : undefined;
+}
+
+/** The spotlight, wherever it's asked for (mounted once with the Inbox). */
+export function AssistantShowLayer() {
+  const showing = useShowing();
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [closer, setCloser] = useState<string | null>(null);
+  useEffect(() => {
+    if (!showing) return;
+    const spot = spotOf(showing.show.spot);
+    let gone = false;
+    const el = spot && findSpot(spot);
+    void (async () => {
+      setRect(null); setMissing(false); setCloser(null);
+      if (!el) { setMissing(true); return; }
+      el.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
+      await new Promise((r) => setTimeout(r, 450));
+      if (gone) return;
+      setRect(el.getBoundingClientRect());
+      if (showing.show.press && PRESSABLE.has(showing.show.spot)) { await new Promise((r) => setTimeout(r, 700)); el.click(); await new Promise((r) => setTimeout(r, 300)); if (!gone) setRect(el.getBoundingClientRect()); }
+      if (showing.show.magnify || showing.show.shot) {
+        const pic = await capture(el).catch(() => undefined);
+        if (gone || !pic) return;
+        if (showing.show.magnify) setCloser(pic.url);
+        if (showing.show.shot) showing.onShot?.(pic.blob);
+      }
+    })();
+    const move = () => { if (el) setRect(el.getBoundingClientRect()); };
+    window.addEventListener("resize", move);
+    window.addEventListener("scroll", move, true);
+    return () => { gone = true; window.removeEventListener("resize", move); window.removeEventListener("scroll", move, true); };
+  }, [showing]);
+  useEffect(() => {
+    if (!showing) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); done(); } };
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  }, [showing]);
+  if (!showing || typeof document === "undefined") return null;
+  const { a, show } = showing;
+  const spot = spotOf(show.spot);
+  const pad = 8;
+  const hole = rect ? { left: rect.left - pad, top: rect.top - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 } : null;
+  // The bubble goes below the place, or above it near the bottom of the screen; kept on screen.
+  const vw = window.innerWidth, vh = window.innerHeight, bw = Math.min(340, vw - 24);
+  const below = !hole || hole.top + hole.height + 220 < vh;
+  const left = hole ? Math.max(12, Math.min(vw - bw - 12, hole.left + hole.width / 2 - bw / 2)) : (vw - bw) / 2;
+  const top = hole ? (below ? hole.top + hole.height + 14 : undefined) : vh / 2 - 80;
+  const bottom = hole && !below ? vh - hole.top + 14 : undefined;
+  const where = spot?.page === "editor" ? "in a card (open one on the Map)" : spot?.page === "course" ? "in a course (open one from Your courses)" : spot?.page === "home" ? "on Your courses" : "";
+  return createPortal(
+    <div data-assistant-show="" className="fixed inset-0 z-[95]" role="dialog" aria-modal="true" aria-label={`${a.name} shows you`}>
+      {hole
+        ? <div className="assistant-spot pointer-events-none fixed rounded-[14px]" style={{ ...hole, boxShadow: "0 0 0 9999px rgba(20,20,18,0.45)" }} />
+        : <div className="fixed inset-0 bg-[rgba(20,20,18,0.45)]" />}
+      <div className="absolute inset-0" onClick={done} />
+      <div className="assistant-bubble fixed rounded-2xl bg-white p-3 text-[13px] shadow-[0_18px_40px_-16px_rgba(20,20,18,0.55)]" style={{ left, top, bottom, width: bw }}>
+        <div className="flex items-start gap-2.5">
+          <AssistantFace face={a.face} size={30} />
+          <div className="min-w-0 flex-1">
+            <p className="text-[11.5px] font-medium text-ink-3">{a.name}</p>
+            <p className="leading-relaxed text-ink">{missing ? `${show.say ? `${show.say} ` : ""}It isn’t on this page: it’s ${where || "on another page"}.` : show.say || spot?.what}</p>
+          </div>
+        </div>
+        {closer && <img src={closer} alt={`A closer look at ${spot?.what ?? "it"}`} className="mt-2.5 max-h-56 w-full rounded-xl border border-line object-contain" />}
+        {show.magnify && !closer && !missing && <p className="mt-2 text-[11.5px] text-ink-3">Taking a closer look…</p>}
+        <div className="mt-2.5 flex justify-end"><button type="button" onClick={done} className="btn btn-dark press h-8 px-3.5 text-[12.5px]" autoFocus>Got it</button></div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+/** Finished looking: the Inbox comes back where it was. */
+function done() {
+  set(null);
+  window.dispatchEvent(new CustomEvent("questhand:inbox-aside", { detail: false }));
+}

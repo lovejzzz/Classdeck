@@ -527,3 +527,10 @@ button:disabled { cursor: not-allowed; }
 .assistant-dots i:nth-child(2) { animation-delay: 0.15s; } .assistant-dots i:nth-child(3) { animation-delay: 0.3s; }
 @keyframes as-dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .assistant-bob, .assistant-halo, .assistant-orbit, .assistant-orbit i, .assistant-glow, .assistant-think, .assistant-think i, .assistant-dots i { animation: none !important; } }
+
+/* An assistant showing a place on the page: a breathing ring, and its bubble popping in. */
+.assistant-spot { outline: 2px solid #4b56a8; outline-offset: 2px; animation: as-spot 1.6s ease-in-out infinite; transition: left .25s, top .25s, width .25s, height .25s; }
+@keyframes as-spot { 0%, 100% { outline-color: rgba(75, 86, 168, 0.95); outline-offset: 2px; } 50% { outline-color: rgba(75, 86, 168, 0.45); outline-offset: 6px; } }
+.assistant-bubble { animation: as-bubble .28s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes as-bubble { from { opacity: 0; transform: translateY(6px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .assistant-spot, .assistant-bubble { animation: none; } }
