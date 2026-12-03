@@ -309,3 +309,6 @@ export const unfinished = (m: KindFields & Pick<Module, "title" | "body">) => un
 
 /** The word on a card above its title: the teacher's own, or the card's kind (“Discussion”, “Poll”…). */
 export const faceLabel = (m: Parameters<typeof faceMeta>[0] & { look?: { label?: string } }) => m.look?.label?.trim() || faceMeta(m).name;
+
+/** The picture on a card's tile: the one the teacher picked, or its kind's own. */
+export const cardIconOf = (m: Parameters<typeof faceMeta>[0] & { look?: { icon?: string } }) => (m.look?.icon?.startsWith("edu-") ? m.look.icon : faceMeta(m).icon);

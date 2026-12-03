@@ -1,6 +1,18 @@
 // 单色线性图标（24 网格，描边），取代原来的表情符号。
 
 const P: Record<string, React.ReactNode> = {
+  // A card's own picture, picked in the editor (lib/cards CARD_ICONS).
+  "edu-book": <><path d="M2 4.5h6a4 4 0 0 1 4 4V21a3 3 0 0 0-3-3H2z" /><path d="M22 4.5h-6a4 4 0 0 0-4 4V21a3 3 0 0 1 3-3h7z" /></>,
+  "edu-writing": <><path d="M16.5 3.5a2.6 2.6 0 0 1 3.7 3.7L7.5 20 3 21l1-4.5z" /><path d="m14.5 5.5 3.7 3.7" /></>,
+  "edu-idea": <><path d="M9 18h6" /><path d="M10 21.5h4" /><path d="M15 14.5c.2-1 .8-1.8 1.6-2.6A6 6 0 1 0 6 8c0 1.5.5 2.9 1.4 3.9.8.8 1.4 1.6 1.6 2.6" /></>,
+  "edu-science": <><path d="M9 3h6" /><path d="M10 3v6.5L4.6 18.8A1.5 1.5 0 0 0 5.9 21h12.2a1.5 1.5 0 0 0 1.3-2.2L14 9.5V3" /><path d="M7.2 15h9.6" /></>,
+  "edu-world": <><circle cx="12" cy="12" r="9.5" /><path d="M2.5 12h19" /><path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19" /></>,
+  "edu-music": <><path d="M9 18V5.5l11-2.5v13" /><circle cx="6.5" cy="18" r="2.8" /><circle cx="17.5" cy="16" r="2.8" /></>,
+  "edu-maths": <><rect x="4.5" y="2.5" width="15" height="19" rx="2.5" /><path d="M8 7h8" /><path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01M8 15h.01M12 15h.01M16 15h.01M8 18.5h.01M12 18.5h.01M16 18.5h.01" /></>,
+  "edu-art": <><path d="M12 21.5a9.5 9.5 0 1 1 9.5-9.5c0 2.6-2 3.8-3.8 3.8h-1.6a1.9 1.9 0 0 0-1.4 3.2 1.6 1.6 0 0 1-1.2 2.5z" /><circle cx="7.5" cy="11" r=".9" fill="currentColor" /><circle cx="10" cy="7" r=".9" fill="currentColor" /><circle cx="14.5" cy="7" r=".9" fill="currentColor" /><circle cx="17" cy="11" r=".9" fill="currentColor" /></>,
+  "edu-grad": <><path d="M22 9.5 12 4.5 2 9.5l10 5z" /><path d="M6 11.5v5c3.3 2.6 8.7 2.6 12 0v-5" /><path d="M22 9.5V15" /></>,
+  "edu-language": <><path d="M3 5h10" /><path d="M8 3v2" /><path d="M11 5c-.8 4-3.4 7-7 8.5" /><path d="M5.5 8.5c1.2 2.2 3 3.8 5.5 4.8" /><path d="m12.5 21 4-9 4 9" /><path d="M14 17.5h5" /></>,
+  "edu-history": <><path d="M3 9 12 4l9 5" /><path d="M5 10v7.5M9.7 10v7.5M14.3 10v7.5M19 10v7.5" /><path d="M3.5 18h17" /><path d="M2.5 21h19" /></>,
   selfcheck: <><path d="M20 7h-9" /><path d="M14 17H5" /><circle cx="17" cy="17" r="3" /><circle cx="7" cy="7" r="3" /></>,
   studio: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.9" /><path d="M16 3.1a4 4 0 0 1 0 7.8" /></>,
   clock: <><circle cx="12" cy="12" r="9.5" /><path d="M12 7v5l3 2" /></>,

@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.45",
+    date: "2026-12-02",
+    changes: [
+      "In a card's editor, the picture tile in the middle of the card grows under the pointer; click it to pick its picture from twelve, under the card: the card's own (picked until you change it), Book, Writing, Idea, Science, World, Music, Maths, Art, Graduation, Language and History.",
+      "The picture shows wherever the card does (the map, students' boards) as soon as you pick it.",
+    ],
+  },
+  {
     version: "0.4.44",
     date: "2026-12-02",
     changes: [

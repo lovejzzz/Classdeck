@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CARD_SIZE, formatSize, heroOf, hostOf } from "@/lib/cards";
+import { CARD_ICONS, CARD_SIZE, formatSize, heroOf, hostOf } from "@/lib/cards";
 import { Corners, LookPanel, LookTrigger, MiniCover, MiniTrigger, SaveStar } from "./CardLookMenu";
 import { audienceStudents, groupByRef, groupsOf, studentsOf, uid } from "@/lib/profile";
 import { fmtTime, meetingOf, parseTime, videoEmbed } from "@/lib/media";
@@ -21,7 +21,7 @@ import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
 import { RichText } from "@/components/RichText";
 import { asked, gradedOf, hasKey } from "@/lib/grading";
 import { WordMenu } from "./WordMenu";
-import { faceOf, openAnswers } from "@/lib/kinds";
+import { cardIconOf, faceOf, openAnswers } from "@/lib/kinds";
 import { DiscussionThread } from "./DiscussionThread";
 import { GroupingPicker, SignupGroups } from "./Groupings";
 import { bandLabel, bandsOf, canBranch, deals, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, flowsOf, unitsIn, wiresOf } from "@/lib/branching";
@@ -55,6 +55,16 @@ function TiltPreview({ m, onLook, onTitle, onSave, mini = false, onMini }: { m: 
   // A card whose video or recording plays here holds still, so its controls are easy to hit.
   const still = playableArt(heroOf(m));
   const [menu, setMenu] = useState(false);
+  // The pictures for its tile, open under the card (pressing the tile); a press elsewhere or Esc closes them.
+  const [icons, setIcons] = useState(false);
+  useEffect(() => {
+    if (!icons) return;
+    const away = (e: PointerEvent) => { if (!ref.current?.parentElement?.contains(e.target as Node)) setIcons(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setIcons(false); } };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc, true);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc, true); };
+  }, [icons]);
   // Pressing and dragging the picture moves it in the art window (a tall picture in the wide window shows its best part).
   const moving = useRef(false);
   const movePicture = (e: React.PointerEvent) => {
@@ -93,7 +103,7 @@ function TiltPreview({ m, onLook, onTitle, onSave, mini = false, onMini }: { m: 
       onPointerDown={movePicture}
       onPointerMove={(e) => {
         // (Not while its words are being typed: the card holds still.)
-        if (still || mini || moving.current || ref.current?.contains(document.activeElement)) return;
+        if (still || mini || icons || moving.current || ref.current?.contains(document.activeElement)) return;
         const r = e.currentTarget.getBoundingClientRect();
         const x = (e.clientX - r.left) / r.width - 0.5;
         const y = (e.clientY - r.top) / r.height - 0.5;
@@ -105,7 +115,8 @@ function TiltPreview({ m, onLook, onTitle, onSave, mini = false, onMini }: { m: 
     >
       <div ref={ref} className="relative h-full w-full rounded-[14px] shadow-[0_18px_36px_-16px_rgba(20,20,18,0.35)] transition-transform duration-300 ease-[var(--ease-spring)]">
         <CardFace m={m} index={0} playable mark={!onMini}
-          edit={onLook && onTitle && !mini ? { onTitle, onLabel: (label) => onLook({ ...m.look, label: label || undefined }) } : undefined} />
+          edit={onLook && onTitle && !mini ? { onTitle, onLabel: (label) => onLook({ ...m.look, label: label || undefined }),
+            pick: { open: icons, onToggle: () => { setMenu(false); if (ref.current) ref.current.style.transform = ""; setIcons((v) => !v); } } } : undefined} />
         {onMini && !mini && <MiniTrigger tint={tint} onMini={() => { setMenu(false); onMini(); }} />}
         {/* The ⋮ and the star are on the card, so they tilt with it. */}
         {onSave && !mini && <SaveStar saved={!!m.collected && library.some((c) => c.id === m.collected)} onSave={onSave} tint={tint} />}
@@ -113,6 +124,25 @@ function TiltPreview({ m, onLook, onTitle, onSave, mini = false, onMini }: { m: 
       </div>
       {mini && <MiniCover tint={tint} onBig={() => { if (ref.current) ref.current.style.transform = ""; onMini?.(); }} />}
       {onLook && menu && !mini && <LookPanel m={m} onLook={onLook} onClose={() => setMenu(false)} />}
+      {onLook && icons && !mini && (
+        // The card's own picture first (picked until another is), then the others.
+        <div role="listbox" aria-label="Pictures" className="icon-pick absolute left-1/2 top-[calc(100%+14px)] z-30 w-max -translate-x-1/2 rounded-[14px] bg-white p-2.5 shadow-[0_12px_30px_-12px_rgba(20,20,18,0.35),inset_0_0_0_1px_#e6e5e0]">
+          <span aria-hidden="true" className="absolute -top-[6px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 bg-white shadow-[-1px_-1px_0_#e6e5e0]" />
+          <div className="relative grid grid-cols-[repeat(4,2.75rem)] gap-1.5">
+            {[[faceMeta(m).icon, faceMeta(m).name] as [string, string], ...CARD_ICONS].map(([id, name], i) => {
+              const on = cardIconOf(m) === id;
+              return (
+                <button key={id} type="button" role="option" aria-selected={on} title={name} aria-label={name}
+                  onClick={() => onLook({ ...m.look, icon: i === 0 ? undefined : id })}
+                  className={`press grid h-11 w-11 place-items-center rounded-[11px] transition-[background-color,color,transform] duration-150 ${on ? "bg-white shadow-[inset_0_0_0_2px_currentColor]" : "bg-lane text-ink-2 hover:-translate-y-px hover:bg-[#f4ebe2]"}`}
+                  style={on ? { color: tint } : undefined}>
+                  <Icon name={id} size={21} />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

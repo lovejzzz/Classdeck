@@ -452,3 +452,12 @@ button:disabled { cursor: not-allowed; }
 .face-edit:hover { box-shadow: inset 0 0 0 1px rgba(20, 20, 18, 0.14); }
 .face-edit:focus { box-shadow: inset 0 0 0 1.5px var(--color-ink); background: rgba(255, 255, 255, 0.9); }
 .face-edit::placeholder { color: var(--ph, #8a8a82); }
+
+/* The editor's card: its picture tile grows under the pointer, and stays up while its pictures are open. */
+.art-pick { cursor: pointer; transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.art-pick > span { transition: box-shadow 0.25s ease; }
+.art-pick:hover, .art-pick[aria-expanded="true"] { transform: scale(1.14) translateY(-2px); }
+.art-pick:hover > span, .art-pick[aria-expanded="true"] > span { box-shadow: 0 10px 20px -6px rgba(0, 0, 0, 0.4) !important; }
+.art-pick[aria-expanded="true"] > span { outline: 2px solid #fff; outline-offset: 3px; }
+.icon-pick { animation: icon-pick 0.28s cubic-bezier(0.3, 1.4, 0.5, 1); }
+@keyframes icon-pick { from { opacity: 0; transform: translate(-50%, -6px) scale(0.97); } }

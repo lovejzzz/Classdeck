@@ -8,7 +8,7 @@ import { PlayArt, playableArt } from "./PlayArt";
 import { faceLabel, faceMeta } from "@/lib/kinds";
 
 /** The artwork window: the card's picture or video, or else a small paper card printed with its kind's icon. */
-function Art({ m, playable, big }: { m: Module; playable?: boolean; big?: boolean }) {
+function Art({ m, playable, big, pick }: { m: Module; playable?: boolean; big?: boolean; /** The editor: its tile is pressed to change its picture. */ pick?: { open: boolean; onToggle: () => void } }) {
   const meta = suitOfCard(m);
   const a = heroOf(m);
   if (playable && a && playableArt(a)) return <PlayArt key={a.id} a={a} cover={meta.cover} />;
@@ -42,7 +42,15 @@ function Art({ m, playable, big }: { m: Module; playable?: boolean; big?: boolea
       </div>
     );
   }
-  return <span className="flex h-full w-full items-center justify-center pt-1"><IconSheet m={m} tint={meta.tint} h={big ? 92 : 64} /></span>;
+  return (
+    <span className="flex h-full w-full items-center justify-center pt-1">
+      {pick ? (
+        <button type="button" onClick={pick.onToggle} aria-label="Change the picture" aria-expanded={pick.open} title="Change the picture" className="art-pick rounded-[6px]">
+          <IconSheet m={m} tint={meta.tint} h={big ? 92 : 64} />
+        </button>
+      ) : <IconSheet m={m} tint={meta.tint} h={big ? 92 : 64} />}
+    </span>
+  );
 }
 /**
  * The face of a card, laid out like a playing card: its upper half a block of its colour with the picture on it, its
@@ -52,7 +60,7 @@ export function CardFace({
   m, status, personal, badge, big = false, footer, due, playable = false, edit,
 }: {
   /** The editor's preview: the word above the title and the title are typed straight onto the card (one click). */
-  edit?: { onLabel: (label: string) => void; onTitle: (title: string) => void };
+  edit?: { onLabel: (label: string) => void; onTitle: (title: string) => void; /** Its picture tile: pressed, the pictures open under the card. */ pick?: { open: boolean; onToggle: () => void } };
   /** (Kept for callers: the corners no longer carry the icon.) */
   mark?: boolean;
   /** Let the card's video or recording play right on the face (the editor's preview). */
@@ -70,7 +78,7 @@ export function CardFace({
     <div className="@container relative flex h-full w-full flex-col overflow-hidden rounded-[14px] bg-white text-center select-none shadow-[inset_0_0_0_1px_rgba(20,20,18,0.09)]">
       {/* the picture, on the card's colour (or its metal or foil) */}
       <div className={`relative h-1/2 flex-none overflow-hidden transition-[filter] duration-500 ${status === "done" ? "saturate-[0.55]" : ""}`} style={{ background: foil?.foil ? foil.cover : meta.tint }}>
-        <Art m={m} playable={playable} big={big} />
+        <Art m={m} playable={playable} big={big} pick={edit?.pick} />
         {tag && <span className="pill absolute bottom-1.5 left-1/2 z-[3] h-[18px] max-w-[80%] -translate-x-1/2 truncate px-1.5 text-[10px]">{tag}</span>}
       </div>
       {status === "done" && <span className="absolute z-[3] rounded-full bg-white p-[2px]" style={{ right: big ? 5 : 4, top: big ? 5 : 4 }}><StatusIcon status="done" size={big ? 18 : 15} /></span>}

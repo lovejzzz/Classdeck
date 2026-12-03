@@ -1,10 +1,10 @@
-import { faceMeta } from "@/lib/kinds";
+import { cardIconOf } from "@/lib/kinds";
 import type { Module } from "@/lib/types";
 import { Icon } from "../Icon";
 
 /** A card's icon: its kind (what's in it, or how it's answered), the same wherever the card is shown. */
 export function CardIcon({ m, size, strokeWidth = 2, className = "" }: { m: Module; size: number; strokeWidth?: number; className?: string }) {
-  return <Icon name={faceMeta(m).icon} size={size} strokeWidth={strokeWidth} className={className} />;
+  return <Icon name={cardIconOf(m)} size={size} strokeWidth={strokeWidth} className={className} />;
 }
 
 /**

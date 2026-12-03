@@ -234,7 +234,7 @@ export interface Module {
   /** How the card looks, set from the ⋮ on its picture: a colour of its own (a CARD_COLORS id) and a picture for its art. */
   /** The card's own look: a colour, a picture, and where the picture sits in the art window (percent across and down;
    *  unset is the middle), for a tall picture in the wide window. */
-  look?: { color?: string; image?: string; pos?: { x: number; y: number }; /** The word on the card above its title, in place of its kind (“Discussion”). */ label?: string };
+  look?: { color?: string; image?: string; pos?: { x: number; y: number }; /** The word on the card above its title, in place of its kind (“Discussion”). */ label?: string; /** Its tile’s picture, in place of its kind’s (lib/cards CARD_ICONS). */ icon?: string };
   /** The card in the teacher's My cards it was collected as, or put down from: changing it asks to update that one too. */
   collected?: string;
   audience: Audience;

@@ -49,3 +49,9 @@ export function formatSize(n?: number) {
   if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
+
+/** Pictures a card can have in place of its kind's own (picked in the editor, on the card's tile): the Icon names. */
+export const CARD_ICONS: [id: string, name: string][] = [
+  ["edu-book", "Book"], ["edu-writing", "Writing"], ["edu-idea", "Idea"], ["edu-science", "Science"], ["edu-world", "World"], ["edu-music", "Music"],
+  ["edu-maths", "Maths"], ["edu-art", "Art"], ["edu-grad", "Graduation"], ["edu-language", "Language"], ["edu-history", "History"],
+];
