@@ -145,3 +145,45 @@ html.olive-look::view-transition-new(root) { z-index: 2; }
 .olive-here[data-doing] .olive-here-say > span::after { content: "…"; }
 .olive-here-say > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .olive-here-glow, .olive-door-swirl, .olive-door-glow { animation: none; } }
+
+/* ——— On a call: the bars are the teacher's voice; the ring round her face is hers (green), or her at work. ——— */
+.olive-voice-ring { position: absolute; inset: -3px; border-radius: 50%; pointer-events: none;
+  box-shadow: 0 0 0 calc(1.5px + var(--lv, 0) * 3.5px) rgba(52, 199, 89, calc(.2 + var(--lv, 0) * .8)), 0 0 calc(var(--lv, 0) * 14px) rgba(52, 199, 89, calc(var(--lv, 0) * .7)); }
+.olive-voice-working { inset: -4px; box-shadow: none; padding: 2.5px; background: conic-gradient(from 0deg, #5b63c9, #b9c0ff, #7b87e6, #2f3590, #5b63c9);
+  -webkit-mask: radial-gradient(circle, transparent 0 calc(50% - 3px), #000 calc(50% - 2.5px)); mask: radial-gradient(circle, transparent 0 calc(50% - 3px), #000 calc(50% - 2.5px));
+  animation: olive-surge 1.6s linear infinite; filter: drop-shadow(0 0 4px rgba(110, 120, 230, .7)); }
+@keyframes olive-surge { to { transform: rotate(360deg); } }
+
+/* ——— Her bed: asleep under a quilt; it slides off when she wakes or works; hung up, she's tucked back in. ——— */
+.olive-bed { position: relative; display: flex; border-radius: 50%; overflow: hidden; }
+.olive-quilt { position: absolute; left: -12%; right: -12%; bottom: -3px; height: 40%; border-radius: 50% 50% 0 0 / 70% 70% 0 0;
+  background: repeating-linear-gradient(135deg, #5b63c9 0 3px, #6f78db 3px 6px); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.45), 0 -1px 3px rgba(20,20,60,.25);
+  transition: transform .45s cubic-bezier(.3,.8,.3,1); }
+.olive-bed-up .olive-quilt { transform: translateY(115%); }
+.olive-bed[data-tuck] { animation: olive-home .55s cubic-bezier(.3,.8,.3,1) both; }
+.olive-bed[data-tuck] > :first-child { animation: olive-snuggle 1.5s ease both; }
+.olive-bed[data-tuck] .olive-quilt { animation: olive-quilt-up .9s .45s cubic-bezier(.3,.9,.3,1.2) both; }
+@keyframes olive-home { from { transform: translateX(-30px); } }
+@keyframes olive-snuggle { 0%, 30% { transform: none; } 50% { transform: translateY(1px) rotate(-7deg); } 70% { transform: translateY(2px) rotate(5deg); } 100% { transform: translateY(1.5px); } }
+@keyframes olive-quilt-up { from { transform: translateY(115%); } }
+@media (prefers-reduced-motion: reduce) { .olive-voice-working, .olive-bed[data-tuck], .olive-bed[data-tuck] > :first-child, .olive-bed[data-tuck] .olive-quilt { animation: none; } }
+
+/* ——— Her press: a ring closes on the button she presses for them. ——— */
+.olive-press { position: fixed; z-index: 2147482500; pointer-events: none; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; border: 2.5px solid #5b63c9; box-shadow: 0 0 18px rgba(110,120,230,.6); animation: olive-press 1.1s cubic-bezier(.3,.8,.3,1) forwards; }
+@keyframes olive-press { 0% { transform: scale(1.6); opacity: 0; } 45% { transform: scale(.55); opacity: 1; } 60% { transform: scale(.7); opacity: 1; } 100% { transform: scale(1.3); opacity: 0; } }
+
+/* ——— Her mouse: her own pointer, out of her face, to press a thing or point at it. ——— */
+.olive-mouse { position: fixed; left: 0; top: 0; z-index: 2147482600; pointer-events: none; animation: olive-mouse-in .3s ease both; }
+.olive-mouse b { display: block; width: 22px; height: 26px; transform-origin: 2px 2px; transition: transform .12s ease; filter: drop-shadow(0 3px 5px rgba(0,0,0,.35)) drop-shadow(0 0 6px color-mix(in srgb, var(--c) 55%, transparent)); }
+.olive-mouse svg { display: block; overflow: visible; }
+.olive-mouse path { fill: var(--c); stroke: #fff; stroke-width: 1.6px; stroke-linejoin: round; }
+.olive-mouse span { position: absolute; left: 17px; top: 21px; padding: 1px 7px; border-radius: 3px 8px 8px 8px; background: var(--c); color: #fff; font: 600 10.5px/1.6 system-ui, sans-serif; white-space: nowrap; box-shadow: 0 4px 10px -4px rgba(0,0,0,.45); }
+.olive-mouse-down b { transform: scale(.8); }
+.olive-mouse-point b { animation: olive-mouse-nudge 1s ease-in-out infinite; }
+.olive-mouse-out { animation: olive-mouse-out .3s ease both; }
+@keyframes olive-mouse-in { from { opacity: 0; } }
+@keyframes olive-mouse-out { to { opacity: 0; } }
+@keyframes olive-mouse-nudge { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(5px, 6px); } }
+.olive-click { position: fixed; z-index: 2147482550; pointer-events: none; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 2.5px solid var(--c); animation: olive-click .6s cubic-bezier(.2,.8,.3,1) forwards; }
+@keyframes olive-click { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .olive-mouse-point b, .olive-click { animation: none !important; } }

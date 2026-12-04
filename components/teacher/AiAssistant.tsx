@@ -13,7 +13,7 @@ import { DraftCards } from "./CardDraft";
 import { LivePiece } from "../LivePiece";
 import { startCall, useCall, VoiceBar } from "./VoiceTalk";
 import { CourseCardById, coursesChanged } from "../CourseCard";
-import { applyLook, noteAssistants, oliveDoes, sendPage } from "./OliveHand";
+import { applyLook, noteAssistants, oliveDoes, oliveStarts, openCardNow, sendPage, startOn } from "./OliveHand";
 import { useRouter } from "next/navigation";
 import { readA11y } from "@/lib/prefs";
 import { goUrl } from "@/lib/spots";
@@ -376,7 +376,9 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     replace({ ...a, chat: [...a.chat, { from: "me", text: words.trim(), at: clock(), ...(card ? { card: card.title } : {}) }] });
     // Where they are on the site, so it can show them things there.
     const editor = document.querySelector("[data-editor-window]");
-    const where = { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), look: readA11y() };
+    const where = { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), look: readA11y(), ...(openCardNow() ? { open: openCardNow() } : {}) };
+    // She's at the open card at once.
+    oliveStarts(startOn());
     const r = await post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where });
     // (What they're looking at, for her to see if she needs to.)
     if (r.ok) void sendPage();
@@ -401,7 +403,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     // (How the site looks, changed from her face; and a door to a page for what she can't do from here, unless she's
     // taking them there now.)
     if (lastLine.show && ASKS_WHERE.test(q.words)) { show(a, lastLine); if (lastLine.look) applyLook(lastLine.look); }
-    else oliveDoes(lastLine);
+    else oliveDoes(lastLine, { who: a });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a.chat.length, working]);
   const stop = (job?: string) => void post({ op: "stop", id: a.id, ...(job ? { job } : {}) });

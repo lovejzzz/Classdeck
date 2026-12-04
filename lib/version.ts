@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.24",
+    date: "2026-12-04",
+    changes: [
+      "Olive has her own mouse: a pointer in her colour with her name on it. It comes out of her face, glides to a button and presses it for you (Update, a tab, the map's zoom), or points at the thing she's showing you, then goes back.",
+      "Olive asks after she writes on a card: how does it look, and shall she update it for students? Say yes and she presses Update herself.",
+      "On a call: the bars beside you move with your voice, the ring round her face pulses green as she speaks and swirls while she works, and when you hang up she snuggles back under her quilt to sleep.",
+      "Her working frame appears the moment she says she's on it, not seconds later; and she only says she's done once her typing has finished.",
+    ],
+  },
+  {
     version: "0.5.23",
     date: "2026-12-04",
     changes: [

@@ -30,9 +30,9 @@ async function sumUpCall(t: NonNullable<ReturnType<typeof teacherOf>>, name: str
 }
 
 /** The card open on the teacher's screen (its ids, as the page sent them). */
-function openOf(v: unknown): { course: string; card: string } | undefined {
+function openOf(v: unknown): { course: string; card: string; waiting?: "update" | "deal" } | undefined {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, ok = (x: unknown) => typeof x === "string" && /^[\w-]{1,80}$/.test(x);
-  return ok(o.course) && ok(o.card) ? { course: o.course as string, card: o.card as string } : undefined;
+  return ok(o.course) && ok(o.card) ? { course: o.course as string, card: o.card as string, ...(o.waiting === "update" || o.waiting === "deal" ? { waiting: o.waiting } : {}) } : undefined;
 }
 
 /** The box the teacher is writing in (as the page sent it). */

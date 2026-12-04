@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import type { Assistant } from "@/lib/assistants";
 import { goUrl, spotOf, type Go, type Spot } from "@/lib/spots";
 import { AssistantFace } from "../AssistantFace";
+import { clickOn, handIs, mouseHome, pointAt } from "./OliveHand";
 
 export type Show = { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean; go?: Go };
 /** Who's showing: enough to draw them in the bubble. */
@@ -115,7 +116,10 @@ export function AssistantShowLayer() {
       if (gone) return;
       placed = true;
       setRect(el.getBoundingClientRect());
-      if (showing.show.press && PRESSABLE.has(showing.show.spot)) { await new Promise((r) => setTimeout(r, 700)); el.click(); await new Promise((r) => setTimeout(r, 300)); if (!gone) setRect(el.getBoundingClientRect()); }
+      // Her pointer goes to it: it presses it for them, or points at it.
+      handIs(showing.a);
+      if (showing.show.press && PRESSABLE.has(showing.show.spot)) { await new Promise((r) => setTimeout(r, 300)); if (gone) return; await clickOn(el); await new Promise((r) => setTimeout(r, 300)); if (!gone) setRect(el.getBoundingClientRect()); }
+      else void pointAt(el, 6000);
       if (showing.show.magnify || showing.show.shot) {
         const pic = await capture(el).catch(() => undefined);
         if (gone) return;
@@ -136,7 +140,7 @@ export function AssistantShowLayer() {
       frame = requestAnimationFrame(follow);
     };
     frame = requestAnimationFrame(follow);
-    return () => { gone = true; cancelAnimationFrame(frame); };
+    return () => { gone = true; cancelAnimationFrame(frame); if (placed) mouseHome(200); };
   }, [showing]);
   useEffect(() => {
     if (!showing) return;

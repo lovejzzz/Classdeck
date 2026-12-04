@@ -25,7 +25,33 @@ export function noteAssistants(list: Seen[]) {
 }
 export const oliveBusy = () => Date.now() < busyUntil;
 /** Something of hers is about to change on the page (a request handed on): watch for it from now. */
-export const oliveStarts = () => { busyUntil = Math.max(busyUntil, Date.now() + 60_000); };
+export type On = { course?: string; lesson?: string; card?: string };
+/** Where she's starting, known on the page before the server says (the card open, the one pointed at): she's there at once. */
+let early: { on: On; at: number } | null = null;
+export const oliveStarts = (on?: On | null) => {
+  busyUntil = Math.max(busyUntil, Date.now() + 60_000);
+  early = on && (on.card || on.lesson || on.course) ? { on, at: Date.now() } : null;
+  window.dispatchEvent(new Event("olive-starts"));
+};
+/** The card open on screen, by its ids, and whether what's changed in it waits for Update (or, new, for Deal). */
+export function openCardNow(): { course: string; card: string; waiting?: "update" | "deal" } | undefined {
+  const course = location.pathname.match(/^\/teach\/([\w-]+)/)?.[1], card = new URLSearchParams(location.search).get("card");
+  const win = document.querySelector("[data-editor-window]");
+  if (!course || !card || !win) return undefined;
+  const w = win.querySelector<HTMLButtonElement>("[data-card-update]:not(:disabled)")?.dataset.cardUpdate;
+  return { course, card, ...(w === "update" || w === "deal" ? { waiting: w } : {}) };
+}
+/** What's on screen to start on: the open card, or the card (or cover) under this element. */
+export function startOn(el?: Element | null): On | null {
+  const course = location.pathname.match(/^\/teach\/([\w-]+)/)?.[1];
+  const open = new URLSearchParams(location.search).get("card");
+  if (course && open && document.querySelector("[data-editor-window]")) return { course, card: open };
+  const node = el?.closest<HTMLElement>("[data-node]");
+  if (course && node?.dataset.node) return { course, card: node.dataset.node };
+  const cover = el?.closest<HTMLElement>("[data-magic^='cover:']");
+  if (cover) return { course: cover.dataset.magic!.slice(6) };
+  return null;
+}
 
 // ——— The boxes she can write in. ———
 const TEXTY = /^(text|search|email|url|tel|)$/;
@@ -82,9 +108,12 @@ let writing: (() => void) | null = null;
 
 /** Type this into the box (by its id): her cursor goes from where the words now stop, taking back what's to change,
  *  then writing the rest, at a pace you can read along with. */
-export function typeInto(id: string, text: string, who: { name: string; color: string }): boolean {
+export function typeInto(id: string, text: string, who: { name: string; color: string }): Promise<void> | false {
   const b = boxes.get(id)?.deref();
   if (!b || !b.isConnected) return false;
+  handIs(who);
+  let typed: () => void = () => {};
+  const over = new Promise<void>((res) => { typed = res; });
   writing?.();
   const rich = richOf(b);
   const plain = b instanceof HTMLInputElement || b instanceof HTMLTextAreaElement;
@@ -134,6 +163,8 @@ export function typeInto(id: string, text: string, who: { name: string; color: s
       frame.classList.add("olive-writing-done");
       caret.classList.add("olive-caret-out");
       setTimeout(() => { frame.remove(); caret.remove(); }, 1300);
+      // (Done when the flash has been seen.)
+      setTimeout(typed, 500);
     });
   };
   writing = finish;
@@ -154,7 +185,7 @@ export function typeInto(id: string, text: string, who: { name: string; color: s
     place();
   }, tick);
   place();
-  return true;
+  return over;
 }
 
 // ——— What she changes, through the mirror. ———
@@ -239,11 +270,101 @@ export const openDoor = (url: string, say: string) => putDoor({ url, say, key: +
 export const closeDoor = () => putDoor(null);
 export const useDoor = () => useSyncExternalStore((f) => { doorSubs.add(f); return () => doorSubs.delete(f); }, () => door, () => null);
 
-type Line = { look?: Look; portal?: { go: Go; say: string }; show?: { go?: Go; say?: string } };
+// ——— Her mouse: her own pointer (her colour, her name on it). It comes out of her face, glides to a thing and presses
+// it for them, or points at it to show them where; then it goes back into her face. (Typing keeps her text cursor.) ———
+type Hand = { name: string; color: string };
+let hand: Hand = { name: "Olive", color: "#4b56a8" };
+/** Whose hand it is (her name and colour on the pointer). */
+export const handIs = (who?: { name: string; color?: string; face?: { color?: string } } | null) => {
+  if (who) hand = { name: who.name, color: who.color || who.face?.color || "#4b56a8" };
+};
+let mouse: HTMLDivElement | null = null, mouseXY = { x: 0, y: 0 }, mouseRest = 0, mouseRun: Animation | null = null;
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const at = (p: { x: number; y: number }) => `translate(${p.x}px, ${p.y}px)`;
+function mouseNow(): HTMLDivElement {
+  if (!mouse || !mouse.isConnected) {
+    mouse = document.createElement("div");
+    mouse.className = "olive-mouse";
+    // The tip of the arrow is the element's top-left corner, so where it is is exactly where it points.
+    mouse.innerHTML = `<b><svg viewBox="0 0 22 26" width="22" height="26" aria-hidden="true"><path d="M2 1.6v19.6l5.3-5 3.4 7.6 3.6-1.6-3.3-7.4 7.4-.3z"/></svg></b><span></span>`;
+    mouseXY = faceAt();
+    mouse.style.transform = at(mouseXY);
+    document.body.appendChild(mouse);
+  }
+  mouse.style.setProperty("--c", hand.color);
+  mouse.querySelector("span")!.textContent = hand.name;
+  mouse.classList.remove("olive-mouse-out", "olive-mouse-point");
+  clearTimeout(mouseRest);
+  return mouse;
+}
+/** The pointer glides there (on a slight curve, quicker for short ways). */
+async function glide(to: { x: number; y: number }) {
+  const m = mouseNow(), from = mouseXY;
+  mouseRun?.cancel();
+  const d = Math.hypot(to.x - from.x, to.y - from.y);
+  const ms = still() ? 0 : Math.min(950, Math.max(380, 260 + d * 0.7));
+  const bend = Math.min(80, d * 0.18), mid = { x: (from.x + to.x) / 2 + ((to.y - from.y) / (d || 1)) * bend, y: (from.y + to.y) / 2 - ((to.x - from.x) / (d || 1)) * bend };
+  mouseXY = to;
+  mouseRun = m.animate([{ transform: at(from) }, { transform: at(mid) }, { transform: at(to) }], { duration: ms, easing: "cubic-bezier(.5,0,.2,1)" });
+  m.style.transform = at(to);
+  // (Not waiting on the animation alone: a page in the background may not draw it, and her press mustn't wait for ever.)
+  await Promise.race([mouseRun.finished.catch(() => {}), wait(ms + 60)]);
+}
+/** In a while, the pointer goes back into her face. */
+export function mouseHome(after = 1600) {
+  clearTimeout(mouseRest);
+  mouseRest = window.setTimeout(async () => {
+    if (!mouse) return;
+    const m = mouse;
+    m.classList.remove("olive-mouse-point");
+    await glide(faceAt());
+    if (m !== mouse) return;
+    m.classList.add("olive-mouse-out");
+    setTimeout(() => { if (m.classList.contains("olive-mouse-out")) { m.remove(); if (mouse === m) mouse = null; } }, 350);
+  }, after);
+}
+/** Where on a thing the pointer goes: a little in from its middle, so the thing stays readable around it. */
+const spotIn = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + Math.min(r.width * 0.55, r.width - 6), y: r.top + Math.min(r.height * 0.62, r.height - 4) }; };
+/** Her pointer goes to it and presses it (a press you can see: it dips, a ring goes out), then goes home. */
+export async function clickOn(el: HTMLElement) {
+  el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  await wait(still() ? 0 : 120);
+  await glide(spotIn(el));
+  const m = mouseNow();
+  await wait(still() ? 0 : 160);
+  m.classList.add("olive-mouse-down");
+  const p = spotIn(el), ring = document.createElement("div");
+  ring.className = "olive-click";
+  ring.style.setProperty("--c", hand.color);
+  Object.assign(ring.style, { left: `${p.x}px`, top: `${p.y}px` });
+  document.body.appendChild(ring);
+  setTimeout(() => ring.remove(), 700);
+  await wait(still() ? 0 : 130);
+  el.click();
+  m.classList.remove("olive-mouse-down");
+  mouseHome(1100);
+}
+/** Her pointer goes to it and points (a little nudge toward it, again and again), and stays while it's being shown. */
+export async function pointAt(el: Element, ms = 5000) {
+  await glide(spotIn(el));
+  mouseNow().classList.add("olive-mouse-point");
+  mouseHome(ms);
+}
+
+type Line = { look?: Look; portal?: { go: Go; say: string }; show?: { go?: Go; say?: string }; update?: boolean };
+/** The open card's Update (or Deal) button, pressed for them as they watch: her pointer goes to it and presses it. */
+export function pressUpdate(): boolean {
+  const b = document.querySelector<HTMLButtonElement>("[data-editor-window] [data-card-update]:not(:disabled)");
+  if (!b) return false;
+  void clickOn(b);
+  return true;
+}
 /** Her answer just came: what it does on the page, now (how the site looks; a door to another page: one she opened, or
  *  the page she'd show them something on, unless she's already taking them there). */
-export function oliveDoes(l: Line, opt: { shown?: boolean } = {}) {
+export function oliveDoes(l: Line, opt: { shown?: boolean; who?: Parameters<typeof handIs>[0] } = {}) {
+  handIs(opt.who);
   if (l.look) applyLook(l.look);
+  if (l.update) pressUpdate();
   const to = l.portal ?? (l.show?.go && !opt.shown ? { go: l.show.go, say: l.show.say ?? "Go there" } : undefined);
   if (!to) return;
   const url = goUrl(to.go);
@@ -305,13 +426,17 @@ function targetOf(on: NonNullable<LiveStep["on"]>): Element | null {
 /** Her face and what she's doing, by what she's working on (on any page: come to where she's working and she's there);
  *  a glow round the thing itself. `onWork` says whether she's working at all (the dock's face shows it). */
 export function Presence({ id, face, onWork }: { id: string; face: React.ReactNode; onWork?: (on: boolean) => void }) {
-  const [step, setStep] = useState<LiveStep | null>(null);
+  // (Starting just now, before this was on the page: there already.)
+  const [step, setStep] = useState<LiveStep | null>(() => (early && Date.now() - early.at < 8000 ? { text: "On it", done: false, on: early.on } : null));
   const tag = useRef<HTMLDivElement>(null), glow = useRef<HTMLDivElement>(null);
   const work = useRef(onWork);
   useEffect(() => { work.current = onWork; }, [onWork]);
   // What she's doing: asked every second while she may be at work, now and then otherwise.
   useEffect(() => {
-    let off = false, last = 0, t: ReturnType<typeof setTimeout>;
+    let off = false, last = 0, t: ReturnType<typeof setTimeout>, seen = false;
+    // Handed a request just now: she's at what was open or pointed at, at once, while the server catches up.
+    const start = () => { seen = false; if (early) setStep({ text: "On it", done: false, on: early.on }); clearTimeout(t); last = 0; void tick(); };
+    window.addEventListener("olive-starts", start);
     const tick = async () => {
       if (off) return;
       if (oliveBusy() || Date.now() - last > 12_000) {
@@ -322,12 +447,19 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
         if (at) busyUntil = Math.max(busyUntil, Date.now() + 8_000);
         work.current?.(at);
         const steps: LiveStep[] = [...(w?.live?.steps ?? []), ...((w?.jobs ?? []) as { live?: { steps?: LiveStep[] } }[]).flatMap((j) => j.live?.steps ?? [])];
-        setStep(at ? [...steps].reverse().find((x) => x.on && !x.done) ?? [...steps].reverse().find((x) => x.on) ?? null : null);
+        const found = at ? [...steps].reverse().find((x) => x.on && !x.done) ?? [...steps].reverse().find((x) => x.on) ?? null : null;
+        const wasSeen = seen;
+        if (at) seen = true;
+        // (Until the server has her at something: where she started; gone once she's done, or if nothing comes.)
+        const age = early ? Date.now() - early.at : Infinity;
+        if (found) { early = null; setStep(found); }
+        else if (early && !(wasSeen && !at) && age < 90_000 && (at || age < 8000)) setStep({ text: steps.at(-1)?.text ?? "On it", done: false, on: early.on });
+        else { early = null; setStep(null); }
       }
       t = setTimeout(tick, oliveBusy() ? 1000 : 4000);
     };
     void tick();
-    return () => { off = true; clearTimeout(t); };
+    return () => { off = true; clearTimeout(t); window.removeEventListener("olive-starts", start); };
   }, [id]);
   // It follows the thing as the page moves (scrolling, the map zooming).
   useEffect(() => {
@@ -397,3 +529,6 @@ export async function sendPage(what?: string) {
     await fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "page", data, what: what ?? document.title }) });
   } catch { /* (No picture: she reads it instead.) */ } finally { snapping = false; }
 }
+
+// (On a computer running Questhand to try it out: her pointer, by hand.)
+if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") (window as unknown as { qhHand: unknown }).qhHand = { pointAt, clickOn, mouseHome };

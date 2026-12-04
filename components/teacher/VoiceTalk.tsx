@@ -10,7 +10,8 @@ import type { Assistant } from "@/lib/assistants";
 import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
-import { MagicLayer, PortalDoor, Presence, boxOf, fieldFrom, oliveDoes, oliveStarts, sendPage, typeInto } from "./OliveHand";
+import { showSpot } from "./AssistantShow";
+import { MagicLayer, PortalDoor, Presence, boxOf, fieldFrom, oliveDoes, oliveStarts, openCardNow, sendPage, startOn, typeInto } from "./OliveHand";
 import { readA11y } from "@/lib/prefs";
 import { Mirror, summoning, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
@@ -26,6 +27,36 @@ const set = (c: Partial<Call>) => { call = { ...call, ...c }; subs.forEach((f) =
 export const useCall = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => call, () => call);
 
 let pc: RTCPeerConnection | null = null, dc: RTCDataChannel | null = null, mic: MediaStream | null = null, out: HTMLAudioElement | null = null;
+
+// ——— How loud each of them is, now: the bars follow the teacher's voice, the ring round her face follows hers. ———
+// (Written straight onto the elements that show it, as --lv from 0 to 1, many times a second: no re-render.)
+let ac: AudioContext | null = null, metering = 0;
+const meters: { me?: AnalyserNode; ai?: AnalyserNode } = {}, lv = { me: 0, ai: 0 };
+function meter(stream: MediaStream, who: "me" | "ai") {
+  try {
+    ac ??= new AudioContext();
+    void ac.resume();
+    const an = ac.createAnalyser();
+    an.fftSize = 512;
+    ac.createMediaStreamSource(stream).connect(an);
+    meters[who] = an;
+  } catch { return; }
+  if (metering) return;
+  const buf = new Uint8Array(512);
+  const loop = () => {
+    for (const who of ["me", "ai"] as const) {
+      const an = meters[who];
+      let v = 0;
+      if (an) { an.getByteTimeDomainData(buf); let sum = 0; for (let i = 0; i < an.fftSize; i++) { const x = (buf[i] - 128) / 128; sum += x * x; } v = Math.min(1, Math.sqrt(sum / an.fftSize) * 5); }
+      // Up at once, down gently.
+      lv[who] = v > lv[who] ? v : lv[who] * 0.86 + v * 0.14;
+      document.querySelectorAll<HTMLElement>(`[data-level="${who}"]`).forEach((el) => el.style.setProperty("--lv", lv[who].toFixed(3)));
+    }
+    metering = requestAnimationFrame(loop);
+  };
+  metering = requestAnimationFrame(loop);
+}
+function unmeter() { cancelAnimationFrame(metering); metering = 0; delete meters.me; delete meters.ai; lv.me = lv.ai = 0; void ac?.close().catch(() => {}); ac = null; }
 let heard = "", pointed = "";
 /** Where the mouse is, on the screen; and the empty place on the course map it was on as they began speaking. */
 let mx = -1, my = -1, slotThen: MapSlot | null = null;
@@ -92,10 +123,7 @@ function pageNow(): string {
   return `${location.pathname}${h ? ` (“${h}”)` : ""}${cardTitle ? `, with the card “${cardTitle}” open${tab ? ` on its ${tab} tab` : ""}` : ""}`;
 }
 /** The card open on the course page (its window is open, and the address names it). */
-function openCard() {
-  const course = location.pathname.match(/^\/teach\/([\w-]+)/)?.[1], card = new URLSearchParams(location.search).get("card");
-  return course && card && document.querySelector("[data-editor-window]") ? { course, card } : undefined;
-}
+const openCard = openCardNow;
 function startPointing() {
   const move = (e: PointerEvent) => { hovered = e.target as Element; mx = e.clientX; my = e.clientY; };
   window.addEventListener("pointermove", move, { passive: true });
@@ -122,6 +150,7 @@ function cleanup() {
   mic?.getTracks().forEach((t) => t.stop());
   pc?.close();
   if (out) { out.srcObject = null; out.remove(); }
+  unmeter();
   unpoint?.();
   pc = dc = mic = out = null; unpoint = null;
   heard = pointed = "";
@@ -138,19 +167,27 @@ function beganSpeaking() {
 }
 
 async function handOn(id: string, a: { id: string; name: string }) {
+  // She's at the card open or pointed at the moment she says "on it" (writing in a box, or a card from the mirror, show
+  // themselves).
+  const here = boxThen || slotThen ? null : startOn(hovered);
+  oliveStarts(here);
   // The last words of the request can arrive just after the voice decides to hand it on.
   await new Promise((r) => setTimeout(r, 700));
   const words = heard.trim();
   // Where they point: an empty place on the map now (the mouse may still be on it), or where it was as they began.
   const slot = (mx >= 0 ? slotAt(mx, my) : null) ?? slotThen;
   const pointing = slot && !slotThen ? slotWords(slot) : pointed;
-  const field = fieldFrom(boxOf(boxThen) ?? boxOf(document.activeElement) ?? boxOf(hovered));
+  const fieldBox = boxOf(boxThen) ?? boxOf(document.activeElement) ?? boxOf(hovered);
+  const field = fieldFrom(fieldBox);
   heard = ""; slotThen = null; boxThen = null;
   if (!words) return tell(id, "Nothing was heard to pass on: ask the teacher to say it again.");
   const card = document.querySelector("[data-editor-window]");
   const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y() };
+  // (Words she writes into the open card's boxes are changes that will wait for Update, like the teacher's own.)
+  const inCard = field && fieldBox?.closest("[data-editor-window]");
+  if (where.open && !where.open.waiting && inCard) where.open = { ...where.open, waiting: "update" };
   // From now, what changes on the page is hers (through the mirror).
-  oliveStarts();
+  oliveStarts(slot || field ? null : here);
   // A card asked for at a place on the map: a mirror opens there, and it comes out of it as it's made.
   const summon = slot ? beginSummon(slot, a.name) : 0;
   const { publish, refreshAssistants, assistantsNow } = await shared();
@@ -177,9 +214,13 @@ async function handOn(id: string, a: { id: string; name: string }) {
     if (summon) summonAnswered(summon, !!last?.proposals?.length);
     if (!last || last.from !== "ai") return;
     // Words for the box they're in: typed in now, as they watch.
-    if (last.write) typeInto(last.write.field, last.write.text, { name: a.name, color: call.face?.color ?? "#4b56a8" });
+    // (Said once it's all typed in: not "done" while it's still being written.)
+    if (last.write) { const typing = typeInto(last.write.field, last.write.text, { name: a.name, color: call.face?.color ?? "#4b56a8" }); if (typing) await typing; }
     // How the site looks, changed from her face; a door to a page for what she can't do from here.
-    oliveDoes(last);
+    const her = { name: a.name, face: call.face ?? { color: "#4b56a8" } as Assistant["face"] };
+    oliveDoes(last, { who: her });
+    // Something to show on this page: her pointer goes to it (another page is the door's).
+    if (last.show && !last.show.go) showSpot(her, last.show);
     const ok = last.proposals?.length ? ` (${last.proposals.length === 1 ? "One thing waits" : "Some things wait"} for the teacher's OK: Do it, in the Inbox.)` : "";
     return tell(id, `${a.name}'s answer: ${speakable(last.text)}${ok}`);
   }
@@ -200,8 +241,9 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
     out = document.createElement("audio");
     out.autoplay = true;
     document.body.appendChild(out);
-    peer.ontrack = (e) => { if (out) out.srcObject = e.streams[0]; };
+    peer.ontrack = (e) => { if (out) out.srcObject = e.streams[0]; meter(e.streams[0], "ai"); };
     stream.getTracks().forEach((t) => peer.addTrack(t, stream));
+    meter(stream, "me");
     const ch = peer.createDataChannel("oai-events");
     dc = ch;
     startPointing();
@@ -244,9 +286,10 @@ export function endCall() {
 // Leaving the site (or reloading) hangs up too.
 if (typeof window !== "undefined") window.addEventListener("pagehide", () => { if (dc?.readyState === "open") send({ type: "session.close" }); });
 
-const Bars = ({ on }: { on: boolean }) => (
-  <span className="flex h-4 items-end gap-[3px]" aria-hidden="true">
-    {[0, 1, 2, 3].map((k) => <i key={k} className="voice-bar block w-[3px] rounded-full bg-[#4b56a8]" style={{ animationDelay: `${k * 120}ms`, animationPlayState: on ? "running" : "paused" }} />)}
+/** The teacher's voice: four bars that rise as they speak, still when they don't. */
+const Bars = () => (
+  <span data-level="me" className="flex h-4 items-center gap-[3px]" aria-hidden="true">
+    {[0.55, 1, 0.8, 0.45].map((k, i) => <i key={i} className="block h-4 w-[3px] rounded-full bg-[#4b56a8] transition-transform duration-75" style={{ transform: `scaleY(calc(0.2 + var(--lv, 0) * ${k * 0.8}))` }} />)}
   </span>
 );
 
@@ -255,7 +298,7 @@ export function VoiceBar() {
   const c = useCall();
   return (
     <div className="mt-3 flex flex-none items-center gap-2 rounded-[18px] border border-line bg-white p-1.5 pl-3 shadow-[0_4px_14px_-10px_rgba(20,20,18,0.35)]" role="status">
-      <Bars on={c.state === "on"} />
+      <Bars />
       <p className="min-w-0 flex-1 truncate text-[13px] text-ink-2">
         {c.state === "starting" ? "Connecting…" : c.caption ? <>{c.caption.who === "me" ? "You: " : `${c.name}: `}{c.caption.text}</> : `Talking with ${c.name}. Just speak; point at things with the mouse.`}
       </p>
@@ -290,6 +333,14 @@ export function OliveDock() {
   const d = useSyncExternalStore((f) => { dockSubs.add(f); return () => dockSubs.delete(f); }, () => dock, () => null);
   const [awake, setAwake] = useState<false | "waking" | true>(false);
   const [working, setWorking] = useState(false);
+  // Hung up: she goes back to bed (tucked in, a moment), rather than the call chip just going.
+  const [tuck, setTuck] = useState(false);
+  const wasOn = useRef(false);
+  const onNow = c.state !== "off" && !!c.face;
+  useEffect(() => {
+    if (wasOn.current && !onNow) { setTuck(true); const t = setTimeout(() => setTuck(false), 1800); wasOn.current = false; return () => clearTimeout(t); }
+    wasOn.current = onNow;
+  }, [onNow]);
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   // (Asked again when they come back to the tab: a key added in Settings shows at once.)
@@ -315,9 +366,10 @@ export function OliveDock() {
         className="press group relative flex h-9 items-center gap-1.5 rounded-full border border-line bg-white py-1 pl-1 pr-2.5 shadow-[0_4px_14px_-10px_rgba(20,20,18,0.35)] hover:border-[#c4462f]">
         <span className="relative flex">
           <AssistantFace face={c.face!} size={28} mood={c.waiting ? "working" : c.caption?.who === "me" ? "listening" : "idle"} />
-          <span className="absolute -inset-0.5 animate-pulse rounded-full ring-2 ring-[#4b56a8]/40" aria-hidden="true" />
+          {/* Round her face: green, moving with her voice as she speaks; while she works, the swirl of the frame she works in. */}
+          <span data-level="ai" className={`olive-voice-ring ${c.waiting ? "olive-voice-working" : ""}`} aria-hidden="true" />
         </span>
-        <span className="group-hover:hidden"><Bars on={c.state === "on"} /></span>
+        <span className="group-hover:hidden"><Bars /></span>
         <span className="hidden items-center text-[#c4462f] group-hover:flex"><Icon name="x" size={13} /></span>
       </button>
       {hers}
@@ -330,7 +382,10 @@ export function OliveDock() {
       <button type="button" onClick={() => setAwake((x) => (x ? false : "waking"))} aria-expanded={!!awake} aria-haspopup="menu"
         aria-label={awake ? `${a!.name}` : working ? `${a!.name} is working` : `${a!.name} is asleep: press to wake her`} data-tip={awake ? undefined : working ? `${a!.name} is working` : `${a!.name} · press to wake her`}
         className="press relative flex h-9 w-9 items-center justify-center rounded-full">
-        <AssistantFace face={a!.face} size={32} mood={awake === "waking" ? "wake" : awake ? "wave" : working ? "working" : "sleep"} />
+        <span className={`olive-bed ${awake || working ? "olive-bed-up" : ""}`} data-tuck={tuck || undefined}>
+          <AssistantFace face={a!.face} size={32} mood={awake === "waking" ? "wake" : awake ? "wave" : working ? "working" : "sleep"} />
+          <span className="olive-quilt" aria-hidden="true" />
+        </span>
         {!awake && !working && <span className="olive-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>}
       </button>
       {awake && (

@@ -1207,7 +1207,7 @@ export function CardEditor({
             setTab("access");
             if (flowPicked !== "who") toggleFlow("who");
             toast("Pick who gets this card first", { icon: "users", tone: "plain" });
-          }} disabled={!heldNow} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5 disabled:opacity-40">{fresh ? "Deal" : heldNow ? "Update" : "Dealt"}</button>
+          }} disabled={!heldNow} data-card-update={fresh ? "deal" : heldNow ? "update" : undefined} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5 disabled:opacity-40">{fresh ? "Deal" : heldNow ? "Update" : "Dealt"}</button>
         </>}
       </div>
       {editing && <ImageEditor source={editing.url} title={`Edit ${editing.name || "picture"}`} onKeep={(f) => saveEdited(editing, f)} onCancel={() => setEditing(null)} />}
