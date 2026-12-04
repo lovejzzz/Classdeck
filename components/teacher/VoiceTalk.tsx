@@ -140,7 +140,44 @@ const send = (e: object) => { if (dc?.readyState === "open") dc.send(JSON.string
 const tell = (id: string | null, content: string) => send({ type: "session.commentary.append", delegation_id: id, content });
 const note = (content: string) => send({ type: "session.thinking.append", delegation_id: null, content });
 
+// ——— The two sounds of a call: a soft chord breathing in and out while it rings, and "hel-lo" (up a fifth) as she
+// picks up. Made here, not files; their own little audio context, started by the press on Call (so it may play). ———
+let sfx: AudioContext | null = null, ringing: ReturnType<typeof setTimeout> | null = null, ringOut: GainNode | null = null;
+function sfxOut(level: number) {
+  sfx ??= new AudioContext();
+  void sfx.resume();
+  const g = sfx.createGain();
+  g.gain.value = level;
+  g.connect(sfx.destination);
+  return g;
+}
+function note1(o: GainNode, t: number, f: number, dur: number, peak: number, rise: number) {
+  const x = sfx!.createOscillator(), g = sfx!.createGain();
+  x.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + rise); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  x.connect(g); g.connect(o); x.start(t); x.stop(t + dur + 0.05);
+}
+function ring() {
+  stopRing();
+  try {
+    const o = sfxOut(0.3);
+    ringOut = o;
+    const round = () => { if (!sfx || ringOut !== o) return; const t = sfx.currentTime + 0.02; for (const f of [262, 330, 392]) note1(o, t, f, 2.2, 0.09, 1); ringing = setTimeout(round, 2400); };
+    round();
+  } catch { /* no sound: the dots still show it ringing */ }
+}
+function stopRing() {
+  if (ringing) clearTimeout(ringing);
+  ringing = null;
+  if (ringOut && sfx) ringOut.gain.setTargetAtTime(0, sfx.currentTime, 0.06);
+  ringOut = null;
+}
+function chime() {
+  try { const o = sfxOut(0.3), t = sfx!.currentTime + 0.02; note1(o, t, 523, 0.35, 0.4, 0.008); note1(o, t + 0.12, 784, 0.6, 0.4, 0.008); } catch { /* fine without */ }
+}
+
 function cleanup() {
+  stopRing();
   // What was said goes in the conversation, as one line she sums up (once).
   const whole = said.filter((l) => l.text.trim()), who = call.id, took = Date.now() - began;
   said = []; aiSpoke = false; slotThen = null;
@@ -247,6 +284,7 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
   if (call.state !== "off") return;
   said = []; began = Date.now(); aiSpoke = false;
   set({ state: "starting", id: a.id, name: a.name, face: a.face, caption: undefined, since: undefined, step: undefined, ending: false, ended: undefined });
+  ring();
   try {
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     const stream = mic;
@@ -265,7 +303,7 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
     ch.onmessage = (m) => {
       let e: Event;
       try { e = JSON.parse(m.data); } catch { return; }
-      if (e.type === "session.started") { set({ state: "on", since: Date.now() }); note(`The teacher is on ${pageNow()}.`); }
+      if (e.type === "session.started") { stopRing(); chime(); set({ state: "on", since: Date.now() }); note(`The teacher is on ${pageNow()}.`); }
       else if (e.type === "session.input_transcript.delta" && e.delta) {
         // Something new after the voice has answered: what was heard before was dealt with (small talk it answered).
         if (aiSpoke && Date.now() > grace) { heard = ""; aiSpoke = false; }
@@ -471,5 +509,9 @@ if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") {
     set({ state: "off" });
   };
   // (And any moment of a call, to look at it: qhCall({ state: "on", since: Date.now(), … }), or qhCall(null) to end.)
-  (window as unknown as { qhCall: unknown }).qhCall = (c: Partial<Call> | null) => (c ? set(c) : cleanup());
+  (window as unknown as { qhCall: unknown }).qhCall = (c: Partial<Call> | null) => {
+    if (c?.state === "starting") ring();
+    if (c?.since) { stopRing(); chime(); }
+    return c ? set(c) : cleanup();
+  };
 }
