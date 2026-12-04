@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.32",
+    date: "2026-12-04",
+    changes: [
+      "Hanging up, Olive goes back to bed smoothly: no more jump to the side before she settles, her face eases back to its size, and her eyes close slowly as she's tucked in (after any blink she was in the middle of).",
+      "Called while she's asleep, she gets up as it rings, instead of her eyes snapping open.",
+    ],
+  },
+  {
     version: "0.5.31",
     date: "2026-12-04",
     changes: [

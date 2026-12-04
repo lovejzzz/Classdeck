@@ -62,9 +62,10 @@ export function OwlLens({ color, size, mood, className = "" }: { color: string; 
     };
     const next = () => play(plays[Math.floor(Math.random() * plays.length)], 0);
     t = setTimeout(next, mood === "done" ? 0 : 500 + Math.random() * 1500);
-    return () => { over = true; clearTimeout(t); };
+    return () => { over = true; clearTimeout(t); setTimeout(() => setNow((n) => (n?.beat[0] === "blink" ? n : null)), 0); setTimeout(() => setNow((n) => (n?.beat[0] === "blink" ? null : n)), 460); };
   }, [mood, small]);
-  const beat = now && now.mood === mood ? now.beat : null;
+  // (A blink is let finish when its mood changes, so eyes never snap shut or open mid-blink.)
+  const beat = now && (now.mood === mood || now.beat[0] === "blink") ? now.beat : null;
   const home: Depth = mood === "listening" ? "near" : mood === "speaking" ? "close" : small || mood === "wave" || mood === "sleep" || mood === "wake" ? "close" : mood === "working" ? "desk" : "mid";
   const brown = "#8a5a3c", dark = "#6c4229", cream = "#f6e8d2", gold = "#f2a03d";
   return (

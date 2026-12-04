@@ -155,18 +155,16 @@ html.olive-look::view-transition-new(root) { z-index: 2; }
 @keyframes olive-surge { to { transform: rotate(360deg); } }
 
 /* ——— Her bed: asleep under a quilt; it slides off when she wakes or works; hung up, she's tucked back in. ——— */
-.olive-bed { position: relative; display: flex; border-radius: 50%; overflow: hidden; }
+.olive-bed { position: relative; display: flex; border-radius: 50%; overflow: hidden; transition: transform .35s cubic-bezier(.3, .8, .3, 1); }
 .olive-quilt { position: absolute; left: -12%; right: -12%; bottom: -3px; height: 40%; border-radius: 50% 50% 0 0 / 70% 70% 0 0;
   background: repeating-linear-gradient(135deg, #5b63c9 0 3px, #6f78db 3px 6px); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.45), 0 -1px 3px rgba(20,20,60,.25);
   transition: transform .45s cubic-bezier(.3,.8,.3,1); }
 .olive-bed-up .olive-quilt { transform: translateY(115%); }
-.olive-bed[data-tuck] { animation: olive-home .55s cubic-bezier(.3,.8,.3,1) both; }
 .olive-bed[data-tuck] > :first-child { animation: olive-snuggle 1.5s ease both; }
 .olive-bed[data-tuck] .olive-quilt { animation: olive-quilt-up .9s .45s cubic-bezier(.3,.9,.3,1.2) both; }
-@keyframes olive-home { from { transform: translateX(-30px); } }
-@keyframes olive-snuggle { 0%, 30% { transform: none; } 50% { transform: translateY(1px) rotate(-7deg); } 70% { transform: translateY(2px) rotate(5deg); } 100% { transform: translateY(1.5px); } }
+@keyframes olive-snuggle { 0%, 30% { transform: none; } 50% { transform: translateY(1px) rotate(-7deg); } 70% { transform: translateY(2px) rotate(5deg); } 85% { transform: translateY(1.5px); } 100% { transform: none; } }
 @keyframes olive-quilt-up { from { transform: translateY(115%); } }
-@media (prefers-reduced-motion: reduce) { .olive-voice-working, .olive-bed[data-tuck], .olive-bed[data-tuck] > :first-child, .olive-bed[data-tuck] .olive-quilt { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .olive-voice-working, .olive-bed[data-tuck] > :first-child, .olive-bed[data-tuck] .olive-quilt { animation: none; } }
 
 /* ——— Her press: a ring closes on the button she presses for them. ——— */
 .olive-press { position: fixed; z-index: 2147482500; pointer-events: none; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; border: 2.5px solid #5b63c9; box-shadow: 0 0 18px rgba(110,120,230,.6); animation: olive-press 1.1s cubic-bezier(.3,.8,.3,1) forwards; }

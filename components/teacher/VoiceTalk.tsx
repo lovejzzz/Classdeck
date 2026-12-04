@@ -360,8 +360,11 @@ export function OliveDock() {
   const [work, setWork] = useState<{ on: boolean; steps: LiveStep[] }>({ on: false, steps: [] });
   const onWork = useCallback((on: boolean, steps: LiveStep[]) => setWork((w) => (!on && !w.on ? w : { on, steps })), []);
   const working = work.on;
-  // Hung up: she goes back to bed (tucked in, a moment).
+  // Hung up: she goes back to bed (tucked in, a moment). Called while asleep: she gets up as it rings.
   const [tuck, setTuck] = useState(false);
+  const [fromSleep, setFromSleep] = useState(false);
+  const awakeNow = useRef<typeof awake>(false);
+  useEffect(() => { awakeNow.current = awake; }, [awake]);
   const wasOn = useRef(false);
   const onNow = c.state !== "off" && !!c.face;
   useEffect(() => {
@@ -371,7 +374,7 @@ export function OliveDock() {
       return () => { clearTimeout(s); clearTimeout(t); };
     }
     // (A call from anywhere: Text and Call are put away, so she goes back to bed after it, not to them.)
-    if (onNow && !wasOn.current) { const s = setTimeout(() => setAwake(false)); wasOn.current = true; return () => clearTimeout(s); }
+    if (onNow && !wasOn.current) { const s = setTimeout(() => { setFromSleep(!awakeNow.current); setAwake(false); }); wasOn.current = true; return () => clearTimeout(s); }
     wasOn.current = onNow;
   }, [onNow]);
   // On a call, a moment of her own now and then: a wave as she picks up, a cheer when she's finished something.
@@ -438,7 +441,7 @@ export function OliveDock() {
         className="olive-face press relative flex h-9 w-9 flex-none items-center justify-center rounded-full">
         {/* (Her face grows a little with her voice on a call; asleep, the mouse on her has her peep out, a star over her.) */}
         <span className={`olive-bed ${stage !== "sleep" || busy ? "olive-bed-up" : ""} ${stage === "on" ? "olive-speak" : ""}`} data-level={stage === "on" ? "ai" : undefined} data-tuck={tuck || undefined}>
-          <AssistantFace face={who.face} size={32} mood={busy ? "working" : onCall ? (moment === "hello" ? "wave" : moment === "done" ? "done" : stage !== "on" ? "idle" : c.caption?.who === "me" ? "listening" : c.caption?.who === "ai" ? "speaking" : "idle") : awake === "waking" ? "wake" : awake ? "wave" : "sleep"} />
+          <AssistantFace face={who.face} size={32} mood={busy ? "working" : onCall ? (moment === "hello" ? "wave" : moment === "done" ? "done" : stage === "dial" ? (fromSleep ? "wake" : "idle") : stage !== "on" ? "idle" : c.caption?.who === "me" ? "listening" : c.caption?.who === "ai" ? "speaking" : "idle") : awake === "waking" ? "wake" : awake ? "wave" : "sleep"} />
           <span className="olive-quilt" aria-hidden="true" />
         </span>
         {busy && <span className="olive-voice-ring olive-voice-working" aria-hidden="true" />}
