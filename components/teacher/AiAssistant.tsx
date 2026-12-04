@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Module } from "@/lib/types";
-import type { Assistant, AssistantFile, JobRule, Live, PlanStep, Proposal, Step } from "@/lib/assistants";
+import type { Assistant, AssistantFile, ChatLine, JobRule, Live, PlanStep, Proposal, Step } from "@/lib/assistants";
 import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
 import { AssistantFace, isOwl } from "../AssistantFace";
@@ -422,8 +422,11 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
           <div key={`${l.at}-${i}`}>
             {/* Said on another card (or, here in the Inbox, on any card): which. */}
             {l.card && l.card !== card?.title && (shown[i - 1]?.card !== l.card) && <p className={`mb-1 text-[11px] text-ink-3 ${l.from === "me" ? "text-right" : ""}`}>on “{l.card}”</p>}
+            {/* Said out loud on a call: marked where a run of it begins. */}
+            {l.voice && !l.call && !shown[i - 1]?.voice && <p className="mb-1 flex items-center justify-center gap-1 text-[11px] text-ink-3"><Icon name="mic" size={11} /> On a call · {new Date(l.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>}
             {l.job && <p className="mb-1 flex items-center gap-1 text-[11px] text-ink-3"><Icon name="clock" size={11} /> {l.job} · {new Date(l.at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}</p>}
-            {l.from === "me"
+            {l.call ? <CallLine l={l} name={a.name} />
+              : l.from === "me"
               ? <p className="ml-auto w-fit max-w-[92%] whitespace-pre-wrap rounded-[14px_4px_14px_14px] bg-ink px-3 py-2 leading-relaxed text-white">{l.text}</p>
               : l.failed
                 // It couldn't answer: said plainly, with a way to try again (what was asked is still above).
@@ -756,6 +759,27 @@ function Present({ slides, onClose }: { slides: string[]; onClose: () => void })
  * should know for this card only.
  */
 /** Open the Inbox at an assistant (wherever the Inbox is on this page). */
+/** A call, hung up: how long, her few words summing it up, and everything said folded away under them. */
+function CallLine({ l, name }: { l: ChatLine; name: string }) {
+  const [open, setOpen] = useState(false);
+  const c = l.call!;
+  const mins = Math.max(1, Math.round(c.ms / 60_000));
+  return (
+    <div className="w-full max-w-[92%] rounded-[4px_14px_14px_14px] border border-[#dfe2f5] bg-[#f6f7fd] px-3 py-2 leading-relaxed">
+      <p className="mb-1 flex items-center gap-1.5 text-[11.5px] font-medium text-[#4b56a8]"><Icon name="mic" size={12} /> Call · {mins} min · {new Date(l.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
+      {c.summing && !l.text ? <p className="text-ink-3">Summing it up…</p> : <div className="[&_p+p]:mt-1.5"><RichText text={l.text} /></div>}
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="press mt-1 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[12px] text-ink-3 hover:bg-white hover:text-ink">
+        <Icon name="chevron" size={11} className={`transition-transform ${open ? "rotate-180" : ""}`} /> {open ? "Hide what was said" : "Show what was said"}
+      </button>
+      {open && (
+        <div className="mt-1.5 space-y-1 border-t border-[#dfe2f5] pt-2 text-[12.5px]">
+          {c.lines.map((x, k) => <p key={k}><span className="font-medium text-ink-2">{x.from === "me" ? "You" : name}:</span> <span className="text-ink-2">{x.text}</span></p>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const openAssistant = (id: string) => window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: id }));
 
 /**

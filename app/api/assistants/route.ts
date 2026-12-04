@@ -1,8 +1,8 @@
 // A teacher's AI assistants (lib/assistants): listed (the three they start with, the first time), talked to, made,
 // changed and let go. Each is the teacher's own and works on any of their cards.
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
-import { AiError, aiOf } from "@/lib/aifeedback";
-import { answerProposal, assistantsOf, isLive, newAssistant, talk, type Live } from "@/lib/assistants";
+import { AiError, aiOf, ask } from "@/lib/aifeedback";
+import { answerProposal, assistantsOf, isLive, newAssistant, talk, type ChatLine, type Live, type Slot } from "@/lib/assistants";
 import { publicOrigin } from "@/lib/origin";
 import { save } from "@/lib/store";
 
@@ -16,9 +16,35 @@ function cardOf(c: unknown) {
   return title ? { title, text: typeof x.text === "string" ? x.text.slice(0, 1500) : undefined, course: typeof x.course === "string" ? x.course.slice(0, 120) : undefined } : undefined;
 }
 
+/** A call's few words: written by the teacher's AI, in the assistant's voice; a plain line if that can't be had. */
+async function sumUpCall(t: NonNullable<ReturnType<typeof teacherOf>>, name: string, line: ChatLine) {
+  const said = line.call!.lines.map((l) => `${l.from === "me" ? "Teacher" : name}: ${l.text}`).join("\n").slice(-24_000);
+  const setup = aiOf(t);
+  const plain = `We talked for ${Math.max(1, Math.round(line.call!.ms / 60_000))} min.`;
+  if (!setup) { line.text = plain; return; }
+  try {
+    const out = await ask(setup.provider, setup.key, setup.model, `You are ${name}, a teacher's assistant on Questhand. You just had a call (out loud) with your teacher; below is what was said, from speech recognition (read past misheard words). Sum it up for the conversation, in your own voice, in the language of the call: two or three short sentences at most, or a few bullets if several things were settled. Say what you talked about, what was decided or done, and anything left to do. No greeting, no heading, nothing about it being a summary.`, said, undefined, setup.thinking);
+    line.text = out.trim().slice(0, 1200) || plain;
+  } catch (e) { console.error("[call] sum up", e instanceof AiError ? e.message : e); line.text = plain; }
+}
+
+/** The place in a lesson the teacher pointed at (ids and titles, as the page sent them). */
+function slotOf(v: unknown): Slot | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>, id = (k: string) => (typeof o[k] === "string" && /^[\w-]{1,80}$/.test(o[k] as string) ? (o[k] as string) : undefined), txt = (k: string) => (typeof o[k] === "string" ? (o[k] as string).slice(0, 120) : undefined);
+  const course = id("course"), lesson = id("lesson");
+  return course && lesson ? { course, lesson, lessonTitle: txt("lessonTitle"), after: id("after"), afterTitle: txt("afterTitle"), before: id("before"), beforeTitle: txt("beforeTitle") } : undefined;
+}
+
 export async function GET(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
+  // For the face at the top of every page: whether there's an AI to wake (and a ChatGPT key to talk out loud with), and
+  // who the first assistant is. Never the keys themselves.
+  if (new URL(request.url).searchParams.has("dock")) {
+    const a = aiOf(t) ? assistantsOf(t)[0] : undefined;
+    return Response.json({ ok: true, ai: !!aiOf(t), voice: !!(t.ai?.provider === "openai" ? t.ai.key : t.ai?.saved?.openai?.key), assistant: a ? { id: a.id, name: a.name, face: a.face } : null });
+  }
   // While one works: just what it's doing now (asked for every second), not every conversation.
   const watch = new URL(request.url).searchParams.get("live");
   if (watch) {
@@ -54,12 +80,27 @@ export async function POST(request: Request) {
       if (isLive(a.live)) return Response.json({ ok: false, error: `${a.name} is still working. Send it when she’s done, or press Stop.` }, { status: 409 });
       const w = body.where && typeof body.where === "object" ? body.where : {};
       const where = { path: typeof w.path === "string" ? w.path.slice(0, 200) : undefined, editor: w.editor === true, tab: typeof w.tab === "string" ? w.tab.slice(0, 20) : undefined,
-        page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined };
+        page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined, slot: slotOf(w.slot) };
       // It works on its own from here (the page watches what it's doing, and may be closed meanwhile): its answer, or
       // that it couldn't, goes in the conversation.
-      void talk(t, a, text, cardOf(body.card), false, publicOrigin(request), { where }).catch((e) => console.error("[assistant] talk", e instanceof AiError ? e.message : e));
+      void talk(t, a, text, cardOf(body.card), false, publicOrigin(request), { where, voice: body.voice === true }).catch((e) => console.error("[assistant] talk", e instanceof AiError ? e.message : e));
       a.watched = Date.now();
       return Response.json({ ok: true, started: true, assistant: a });
+    }
+    case "call": {
+      // A call, hung up: one line in the conversation, Olive's few words summing it up (what was talked about, decided,
+      // left to do), with everything said folded away under it. What she remembers of it is the summing up.
+      if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
+      const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-200)
+        .map((l: { from?: unknown; text?: unknown }) => ({ from: l?.from === "ai" ? "ai" as const : "me" as const, text: typeof l?.text === "string" ? l.text.replace(/\s+/g, " ").trim().slice(0, 2000) : "" }))
+        .filter((l: { text: string }) => l.text) as { from: "me" | "ai"; text: string }[];
+      if (!lines.length) return Response.json({ ok: true, assistant: a });
+      const ms = Math.max(0, Math.min(6 * 3600_000, Number(body.ms) || 0));
+      const line: ChatLine = { from: "ai", text: "", at: Date.now(), voice: true, call: { lines, ms, summing: true } };
+      a.chat.push(line);
+      save();
+      void sumUpCall(t, a.name, line).finally(() => { if (line.call) line.call.summing = undefined; save(); });
+      return Response.json({ ok: true, assistant: a });
     }
     case "stop": {
       // Stop what it's working on (a conversation's turn, or a task on its own): it ends where it is and says so.

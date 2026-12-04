@@ -734,8 +734,8 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "add_cards", title: "Add cards to a lesson", annotations: { ...add, title: "Add cards to a lesson" },
-    description: "Add cards to a lesson, at the end (or after a given card).",
-    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, after_card_id: { type: "string" }, into_group_id: { type: "string", description: "Put the new cards inside this card group (at its end)" }, cards: { type: "array", items: CARD_SCHEMA } }, ["course_id", "lesson_id", "cards"]),
+    description: "Add cards to a lesson, at the end (or after a given card, or before one).",
+    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, after_card_id: { type: "string" }, before_card_id: { type: "string", description: "Put the new cards just before this card" }, into_group_id: { type: "string", description: "Put the new cards inside this card group (at its end)" }, cards: { type: "array", items: CARD_SCHEMA } }, ["course_id", "lesson_id", "cards"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const found = lessonsOf(c).find((x) => x.l.id === a.lesson_id);
@@ -747,9 +747,9 @@ export const TOOLS: Tool[] = [
       if (a.into_group_id && !group) throw new ToolError("No card group with that id in this lesson");
       if (group && modules.some((m) => m.kind === "group")) throw new ToolError("A group can't hold another group");
       const lastOfGroup = group ? Math.max(found.l.modules.indexOf(group), ...(group.members ?? []).map((id) => found.l.modules.findIndex((m) => m.id === id))) + 1 : -1;
-      const at = group ? lastOfGroup : a.after_card_id ? found.l.modules.findIndex((m) => m.id === a.after_card_id) + 1 : found.l.modules.length;
+      const at = group ? lastOfGroup : a.after_card_id ? found.l.modules.findIndex((m) => m.id === a.after_card_id) + 1 : a.before_card_id && found.l.modules.some((m) => m.id === a.before_card_id) ? found.l.modules.findIndex((m) => m.id === a.before_card_id) : found.l.modules.length;
       const list = found.l.modules.map((m) => (group && m.id === group.id ? { ...m, members: [...(m.members ?? []), ...modules.map((x) => x.id)] } : m));
-      list.splice(at > 0 ? at : list.length, 0, ...modules);
+      list.splice(at > 0 || (at === 0 && !!a.before_card_id) ? at : list.length, 0, ...modules);
       await saveLesson(ctx, c, { ...found.l, modules: list }, found.l);
       return `Added ${modules.length} card${modules.length === 1 ? "" : "s"} to “${found.l.title}”: ${modules.map((m) => `${m.title} (${m.id})`).join(", ")}. ${link(ctx, c, found.l.id)}`;
     },

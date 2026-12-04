@@ -4,11 +4,13 @@
 // The microphone and the voice go straight between this page and OpenAI (WebRTC). When the voice hands a request on,
 // the words heard since the last one go to the assistant as if typed, with where the teacher is and what the mouse is on
 // as they speak; what it answers is given back to the voice to tell, in a few spoken words.
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import type { Assistant } from "@/lib/assistants";
 import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
+import { Mirror, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
 const shared = () => import("./AiAssistant");
 
@@ -23,6 +25,13 @@ export const useCall = () => useSyncExternalStore((f) => { subs.add(f); return (
 
 let pc: RTCPeerConnection | null = null, dc: RTCDataChannel | null = null, mic: MediaStream | null = null, out: HTMLAudioElement | null = null;
 let heard = "", pointed = "";
+/** Where the mouse is, on the screen; and the empty place on the course map it was on as they began speaking. */
+let mx = -1, my = -1, slotThen: MapSlot | null = null;
+/** The voice has spoken since the teacher last did: whatever they say next is a new thing. */
+let aiSpoke = false, grace = 0;
+/** The whole call, word for word, kept for when it's hung up (summed up in the conversation). */
+let said: { from: "me" | "ai"; text: string }[] = [], began = 0;
+const hear = (from: "me" | "ai", d: string) => { const last = said.at(-1); if (last?.from === from) last.text += d; else said.push({ from, text: d }); };
 let unpoint: (() => void) | null = null;
 
 /** An answer as words to say: no Markdown, links, code or tables; short enough for one spoken result. */
@@ -65,7 +74,7 @@ function pageNow(): string {
   return `${location.pathname}${h ? ` (“${h}”)` : ""}${cardTitle ? `, with the card “${cardTitle}” open${tab ? ` on its ${tab} tab` : ""}` : ""}`;
 }
 function startPointing() {
-  const move = (e: PointerEvent) => { hovered = e.target as Element; };
+  const move = (e: PointerEvent) => { hovered = e.target as Element; mx = e.clientX; my = e.clientY; };
   window.addEventListener("pointermove", move, { passive: true });
   unpoint = () => window.removeEventListener("pointermove", move);
 }
@@ -76,6 +85,17 @@ const tell = (id: string | null, content: string) => send({ type: "session.comme
 const note = (content: string) => send({ type: "session.thinking.append", delegation_id: null, content });
 
 function cleanup() {
+  // What was said goes in the conversation, as one line she sums up (once).
+  const whole = said.filter((l) => l.text.trim()), who = call.id, took = Date.now() - began;
+  said = []; aiSpoke = false; slotThen = null;
+  if (who && whole.length) void fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "call", id: who, lines: whole, ms: took }) })
+    .then((r) => r.json()).then(async (r) => {
+      if (!r?.ok) return;
+      const { refreshAssistants } = await shared();
+      // Her few words come a moment later.
+      for (let i = 0; i < 12; i++) { await refreshAssistants(); const { assistantsNow } = await shared(); if (!assistantsNow()?.find((x) => x.id === who)?.chat.some((l) => l.call?.summing)) break; await new Promise((res) => setTimeout(res, 2500)); }
+    }).catch(() => {});
+  closeSummon();
   mic?.getTracks().forEach((t) => t.stop());
   pc?.close();
   if (out) { out.srcObject = null; out.remove(); }
@@ -88,7 +108,8 @@ function cleanup() {
 /** The teacher began to say something: what they're looking at and pointing at, now, for the voice and the request. */
 function beganSpeaking() {
   const sel = clip(window.getSelection()?.toString(), 300);
-  pointed = [describe(hovered), sel ? `words they've selected: “${sel}”` : ""].filter(Boolean).join("; ");
+  slotThen = mx >= 0 ? slotAt(mx, my) : null;
+  pointed = [slotThen ? slotWords(slotThen) : describe(hovered), sel ? `words they've selected: “${sel}”` : ""].filter(Boolean).join("; ");
   note(`The teacher is on ${pageNow()}.${pointed ? ` Their mouse is on ${pointed}: "this", "here", "that" mean it.` : ""}`);
 }
 
@@ -96,14 +117,19 @@ async function handOn(id: string, a: { id: string; name: string }) {
   // The last words of the request can arrive just after the voice decides to hand it on.
   await new Promise((r) => setTimeout(r, 700));
   const words = heard.trim();
-  const pointing = pointed;
-  heard = "";
+  // Where they point: an empty place on the map now (the mouse may still be on it), or where it was as they began.
+  const slot = (mx >= 0 ? slotAt(mx, my) : null) ?? slotThen;
+  const pointing = slot && !slotThen ? slotWords(slot) : pointed;
+  heard = ""; slotThen = null;
   if (!words) return tell(id, "Nothing was heard to pass on: ask the teacher to say it again.");
   const card = document.querySelector("[data-editor-window]");
-  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing };
+  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}) };
+  // A card asked for at a place on the map: a mirror opens there, and it comes out of it as it's made.
+  const summon = slot ? beginSummon(slot, a.name) : 0;
   const { publish, refreshAssistants, assistantsNow } = await shared();
   const before = assistantsNow()?.find((x) => x.id === a.id)?.chat.length ?? 0;
-  const r = await fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "talk", id: a.id, text: words, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+  const r = await fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "talk", id: a.id, text: words, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where, voice: true }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+  if (!r.ok) closeSummon(summon);
   if (!r.ok) return tell(id, r.error ? `It couldn't be passed on: ${r.error}` : "That couldn't be passed on just now: say so, and that it can be typed instead.");
   // Everyone showing the conversation (the Inbox, a card's panel) sees the request, and her at work.
   const list = assistantsNow();
@@ -114,20 +140,25 @@ async function handOn(id: string, a: { id: string; name: string }) {
   for (let i = 0; i < 600 && call.state !== "off"; i++) {
     await new Promise((res) => setTimeout(res, 1000));
     const w = await fetch(`/api/assistants?live=${encodeURIComponent(a.id)}`).then((x) => x.json()).catch(() => null);
+    if (summon && w?.ok) summonLive(summon, w.live);
     if (!w?.ok || w.live || w.lines <= lines) continue;
     await refreshAssistants();
-    const last = assistantsNow()?.find((x) => x.id === a.id)?.chat.at(-1);
+    // (Her answer: the last thing she said that isn't a call summed up.)
+    const last = assistantsNow()?.find((x) => x.id === a.id)?.chat.filter((l) => !l.call).at(-1);
     set({ waiting: false });
+    if (summon) summonAnswered(summon, !!last?.proposals?.length);
     if (!last || last.from !== "ai") return;
     const ok = last.proposals?.length ? ` (${last.proposals.length === 1 ? "One thing waits" : "Some things wait"} for the teacher's OK: Do it, in the Inbox.)` : "";
     return tell(id, `${a.name}'s answer: ${speakable(last.text)}${ok}`);
   }
   set({ waiting: false });
+  closeSummon(summon);
 }
 
 /** Begin a call with this assistant (one at a time). */
-export async function startCall(a: Assistant) {
+export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
   if (call.state !== "off") return;
+  said = []; began = Date.now(); aiSpoke = false;
   set({ state: "starting", id: a.id, name: a.name, face: a.face, caption: undefined });
   try {
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -148,12 +179,15 @@ export async function startCall(a: Assistant) {
       try { e = JSON.parse(m.data); } catch { return; }
       if (e.type === "session.started") { set({ state: "on" }); note(`The teacher is on ${pageNow()}.`); }
       else if (e.type === "session.input_transcript.delta" && e.delta) {
+        // Something new after the voice has answered: what was heard before was dealt with (small talk it answered).
+        if (aiSpoke && Date.now() > grace) { heard = ""; aiSpoke = false; }
         if (!heard.trim()) beganSpeaking();
         heard += e.delta;
+        hear("me", e.delta);
         set({ caption: { who: "me", text: (call.caption?.who === "me" ? call.caption.text : "") + e.delta } });
       }
-      else if (e.type === "session.output_transcript.delta" && e.delta) set({ caption: { who: "ai", text: ((call.caption?.who === "ai" ? call.caption.text : "") + e.delta).slice(-240) } });
-      else if (e.type === "session.delegation.created" && e.delegation) void handOn(e.delegation.id, who);
+      else if (e.type === "session.output_transcript.delta" && e.delta) { aiSpoke = true; hear("ai", e.delta); set({ caption: { who: "ai", text: ((call.caption?.who === "ai" ? call.caption.text : "") + e.delta).slice(-240) } }); }
+      else if (e.type === "session.delegation.created" && e.delegation) { grace = Date.now() + 1200; void handOn(e.delegation.id, who); }
       else if (e.type === "session.closed") cleanup();
       else if (e.type === "error") console.warn("[voice]", e.error?.message ?? e);
     };
@@ -200,20 +234,85 @@ export function VoiceBar() {
   );
 }
 
-/** By the teacher's photo, anywhere on the site while a call is on: who's on the line (alive while talking), and a
- *  press hangs up. */
-export function CallChip() {
+// ——— Olive at the top of every page: asleep until pressed; awake, she offers to write or to talk. ———
+type Dock = { ai: boolean; voice: boolean; assistant: Pick<Assistant, "id" | "name" | "face"> | null };
+let dock: Dock | null = null, asking: Promise<void> | null = null;
+const dockSubs = new Set<() => void>();
+function loadDock(again = false) {
+  if (asking && !again) return;
+  asking = fetch("/api/assistants?dock=1").then((r) => (r.ok ? r.json() : null)).then((d) => { if (d?.ok) { dock = { ai: d.ai, voice: d.voice, assistant: d.assistant }; dockSubs.forEach((f) => f()); } }).catch(() => {});
+}
+/** The Inbox, open at this assistant: here if the page has one, otherwise on Your courses. */
+function openInboxAt(id: string, go: (href: string) => void) {
+  const handled = !window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: id, cancelable: true }));
+  if (!handled) go(`/?talk=${encodeURIComponent(id)}`);
+}
+
+/** By the teacher's photo on every page, when their AI is connected: their assistant, asleep. A press wakes her (she gets
+ *  up) and offers Text (the Inbox, at her) and Call (talking out loud, with a ChatGPT key). On a call she's awake and
+ *  alive with it, and a press hangs up. */
+export function OliveDock() {
   const c = useCall();
-  if (c.state === "off" || !c.face) return null;
-  return (
-    <button type="button" onClick={endCall} aria-label={`Talking with ${c.name}: press to hang up`} data-tip={`Talking with ${c.name} · press to hang up`}
-      className="press group relative flex h-9 items-center gap-1.5 rounded-full border border-line bg-white py-1 pl-1 pr-2.5 shadow-[0_4px_14px_-10px_rgba(20,20,18,0.35)] hover:border-[#c4462f]">
-      <span className="relative flex">
-        <AssistantFace face={c.face} size={26} mood={c.waiting ? "working" : c.caption?.who === "me" ? "listening" : "idle"} />
-        <span className="absolute -inset-0.5 animate-pulse rounded-full ring-2 ring-[#4b56a8]/40" aria-hidden="true" />
-      </span>
-      <span className="group-hover:hidden"><Bars on={c.state === "on"} /></span>
-      <span className="hidden items-center text-[#c4462f] group-hover:flex"><Icon name="x" size={13} /></span>
-    </button>
+  const d = useSyncExternalStore((f) => { dockSubs.add(f); return () => dockSubs.delete(f); }, () => dock, () => null);
+  const [awake, setAwake] = useState<false | "waking" | true>(false);
+  const router = useRouter();
+  const box = useRef<HTMLDivElement>(null);
+  // (Asked again when they come back to the tab: a key added in Settings shows at once.)
+  useEffect(() => { loadDock(); const f = () => { if (document.visibilityState === "visible") loadDock(true); }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, []);
+  useEffect(() => {
+    if (!awake) return;
+    const t = awake === "waking" ? setTimeout(() => setAwake(true), 850) : undefined;
+    const off = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setAwake(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAwake(false); };
+    window.addEventListener("pointerdown", off); window.addEventListener("keydown", esc);
+    return () => { if (t) clearTimeout(t); window.removeEventListener("pointerdown", off); window.removeEventListener("keydown", esc); };
+  }, [awake]);
+  const onCall = c.state !== "off" && !!c.face;
+  const a = d?.assistant;
+  if (!onCall && !(d?.ai && a)) return <Mirror />;
+  if (onCall) return (
+    <>
+      <button type="button" onClick={endCall} aria-label={`Talking with ${c.name}: press to hang up`} data-tip={`Talking with ${c.name} · press to hang up`}
+        className="press group relative flex h-9 items-center gap-1.5 rounded-full border border-line bg-white py-1 pl-1 pr-2.5 shadow-[0_4px_14px_-10px_rgba(20,20,18,0.35)] hover:border-[#c4462f]">
+        <span className="relative flex">
+          <AssistantFace face={c.face!} size={28} mood={c.waiting ? "working" : c.caption?.who === "me" ? "listening" : "idle"} />
+          <span className="absolute -inset-0.5 animate-pulse rounded-full ring-2 ring-[#4b56a8]/40" aria-hidden="true" />
+        </span>
+        <span className="group-hover:hidden"><Bars on={c.state === "on"} /></span>
+        <span className="hidden items-center text-[#c4462f] group-hover:flex"><Icon name="x" size={13} /></span>
+      </button>
+      <Mirror />
+    </>
   );
+  const pick = (f: () => void) => { setAwake(false); f(); };
+  return (
+    <div ref={box} className="relative flex">
+      <button type="button" onClick={() => setAwake((x) => (x ? false : "waking"))} aria-expanded={!!awake} aria-haspopup="menu"
+        aria-label={awake ? `${a!.name}` : `${a!.name} is asleep: press to wake her`} data-tip={awake ? undefined : `${a!.name} · press to wake her`}
+        className="press relative flex h-9 w-9 items-center justify-center rounded-full">
+        <AssistantFace face={a!.face} size={32} mood={awake === "waking" ? "wake" : awake ? "wave" : "sleep"} />
+        {!awake && <span className="olive-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>}
+      </button>
+      {awake && (
+        <div role="menu" aria-label={a!.name} className="olive-offer absolute right-0 top-11 z-40 flex items-center gap-1 rounded-full border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]">
+          <button role="menuitem" type="button" onClick={() => pick(() => openInboxAt(a!.id, router.push))} aria-label={`Write to ${a!.name}`} data-tip="Text"
+            className="press flex h-9 w-9 items-center justify-center rounded-full text-ink-2 hover:bg-lane hover:text-ink"><Icon name="message" size={16} /></button>
+          {d!.voice && <button role="menuitem" type="button" onClick={() => pick(() => void startCall(a!))} aria-label={`Talk with ${a!.name}`} data-tip="Call"
+            className="press flex h-9 w-9 items-center justify-center rounded-full bg-[#4b56a8] text-white hover:bg-[#3d478f]"><Icon name="mic" size={16} /></button>}
+        </div>
+      )}
+      <Mirror />
+    </div>
+  );
+}
+
+// (On a computer running Questhand to try it out: a spoken request, without a microphone, as if said with the mouse at
+// x, y. The words go to the assistant exactly as a call hands them on.)
+if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") {
+  (window as unknown as { qhSay: unknown }).qhSay = async (a: Pick<Assistant, "id" | "name" | "face">, words: string, x: number, y: number) => {
+    set({ state: "on", id: a.id, name: a.name, face: a.face });
+    mx = x; my = y; heard = words; beganSpeaking();
+    await handOn("try", a);
+    set({ state: "off" });
+  };
 }

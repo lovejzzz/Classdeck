@@ -10,7 +10,7 @@ import "./owl.css";
  * and reads it (and fetches another from the shelf); while it's being written to it comes close and listens; when it's
  * done it cheers; and it can wave. Drawn here, part by part, so each part moves on its own (owl.css).
  */
-export type OwlMood = "idle" | "working" | "listening" | "done" | "wave";
+export type OwlMood = "idle" | "working" | "listening" | "done" | "wave" | "sleep" | "wake";
 type Depth = "mid" | "close" | "near" | "peek" | "far" | "shelf" | "desk";
 /** One beat of what it does: the move, where in the room (null: where it stands for this mood), and for how long. */
 type Beat = [act: string, depth: Depth | null, ms: number];
@@ -48,7 +48,7 @@ export function OwlLens({ color, size, mood, className = "" }: { color: string; 
   const [now, setNow] = useState<{ mood: OwlMood; beat: Beat } | null>(null);
   // What it does next, one thing after another, with a pause between: picked as it goes, so it never loops the same way.
   useEffect(() => {
-    if (!mood || mood === "listening" || mood === "wave") return;
+    if (!mood || mood === "listening" || mood === "wave" || mood === "sleep" || mood === "wake") return;
     if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const plays = mood === "done" ? [[["cheer", small ? null : "near", 1500] as Beat]] : mood === "working" ? (small ? WORK_FACE : WORK) : small ? FACE : ROOM;
     let t: ReturnType<typeof setTimeout>, over = false;
@@ -63,7 +63,7 @@ export function OwlLens({ color, size, mood, className = "" }: { color: string; 
     return () => { over = true; clearTimeout(t); };
   }, [mood, small]);
   const beat = now && now.mood === mood ? now.beat : null;
-  const home: Depth = mood === "listening" ? "near" : small || mood === "wave" ? "close" : mood === "working" ? "desk" : "mid";
+  const home: Depth = mood === "listening" ? "near" : small || mood === "wave" || mood === "sleep" || mood === "wake" ? "close" : mood === "working" ? "desk" : "mid";
   const brown = "#8a5a3c", dark = "#6c4229", cream = "#f6e8d2", gold = "#f2a03d";
   return (
     <span aria-hidden="true" className={`owl-lens ${className}`} style={{ width: size, height: size, ["--c" as string]: color }}

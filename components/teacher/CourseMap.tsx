@@ -2061,14 +2061,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               </div>
             </div>
           ))}
-          <div ref={inner} data-canvas="1" className="absolute left-0 top-0 origin-top-left" style={{ width: canvasW, height: height + 170, transform: `scale(${zoom})` }}>
+          <div ref={inner} data-canvas="1" data-map-inner="1" className="absolute left-0 top-0 origin-top-left" style={{ width: canvasW, height: height + 170, transform: `scale(${zoom})` }}>
             {/* Lessons: a quiet band each, with its name and a way to add a card. */}
             {regions.map((r) => {
               const today = r.lesson.id === todayId;
               // The lesson as it really is (the drawn one leaves out folded-away cards).
               const full = lessons.find((l) => l.id === r.lesson.id) ?? r.lesson;
               return (
-                <div key={r.lesson.id} data-canvas="1" className={`absolute rounded-[24px] transition-[background-color,box-shadow] duration-200 ${moving && moving.to === r.lesson.id && lessonWith(moving.id)?.id !== r.lesson.id ? (whyNot(moving.id, r.lesson.id) ? "bg-bad/[0.06] ring-2 ring-bad/30" : "bg-[#4b56a8]/[0.07] ring-2 ring-[#4b56a8]/40") : today ? "tree-lesson-today" : "tree-lesson"}`} style={{ left: r.x - 20, top: r.y, width: bandW(r), height: r.h }}>
+                <div key={r.lesson.id} data-canvas="1" data-lesson-band={r.lesson.id} data-lesson-title={full.title} className={`absolute rounded-[24px] transition-[background-color,box-shadow] duration-200 ${moving && moving.to === r.lesson.id && lessonWith(moving.id)?.id !== r.lesson.id ? (whyNot(moving.id, r.lesson.id) ? "bg-bad/[0.06] ring-2 ring-bad/30" : "bg-[#4b56a8]/[0.07] ring-2 ring-[#4b56a8]/40") : today ? "tree-lesson-today" : "tree-lesson"}`} style={{ left: r.x - 20, top: r.y, width: bandW(r), height: r.h }}>
                   <div data-unit={r.lesson.id} data-canvas="1" onPointerEnter={() => { if (into(r.lesson.id).length) setHot(r.lesson.id); }} onPointerLeave={() => setHot((h) => (h === r.lesson.id ? null : h))}
                     className={`relative z-[4] flex min-w-0 items-center gap-2 rounded-t-[24px] transition-colors ${level === "far" ? "pr-5" : "pr-28"}`}
                     style={{ height: level === "far" ? 66 : TOP - 14, paddingLeft: (sign(r.lesson.id)?.w ?? 0) + SIGN_X + 20 + 24, fontSize: level === "far" ? 22 : 13 }}>
@@ -2257,6 +2257,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 <div
                   key={m.id}
                   data-node={m.id}
+                  data-node-lesson={nd.lessonId}
+                  data-node-title={m.title}
                   // The rest of the card holds and drags like its head and picture (they start it themselves): not its
                   // own buttons, answer dots or boxes.
                   onPointerDown={(e) => {

@@ -9,7 +9,7 @@ import { hasShortcuts, showShortcuts } from "./ShortcutHelp";
 import { PhotoButton } from "./PhotoPicker";
 import { PackArrivals, rememberName } from "./CardPack";
 import { BoxArrivals } from "./BoxArrivals";
-import { CallChip } from "./teacher/VoiceTalk";
+import { OliveDock } from "./teacher/VoiceTalk";
 
 type Me = { kind: "teacher" | "student" | null; name?: string; email?: string; picture?: string | null; courseId?: string; studentId?: string; courseTitle?: string };
 
@@ -86,8 +86,8 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
         {face(32)}
         {unread > 0 && <span className="mono absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#d64545] px-1 text-[10px] font-semibold text-white ring-2 ring-white" aria-label={`${unread} unread messages`}>{unread}</span>}
       </button>
-      {/* Talking out loud with an assistant: it stays on the line from page to page, here by the photo. */}
-      {me.kind === "teacher" && <CallChip />}
+      {/* Their assistant, asleep by the photo until pressed (and on a call, here from page to page). */}
+      {me.kind === "teacher" && <OliveDock />}
       {open && (
         <div role="menu" className="pop absolute right-0 top-11 z-40 w-60 rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]">
           <div className="flex items-center gap-2.5 px-2.5 py-2">

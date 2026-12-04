@@ -152,8 +152,11 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
   // Asked from elsewhere (a card's "Talk with Olive in the Inbox"): open at that assistant.
   useEffect(() => {
     if (!assistants) return;
-    const go = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (!id) return; setView({ kind: "assistant", id }); setTalking(null); setPicking(false); setOpen(true); };
+    const go = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (!id) return; e.preventDefault(); setView({ kind: "assistant", id }); setTalking(null); setPicking(false); setOpen(true); };
     window.addEventListener("questhand:assistant", go);
+    // Sent here from a page without an Inbox (Olive's Text, at the top of Settings say): open at her.
+    const talk = new URLSearchParams(location.search).get("talk");
+    if (talk) { history.replaceState(null, "", location.pathname); window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: talk })); }
     return () => window.removeEventListener("questhand:assistant", go);
   }, [assistants]);
   useEffect(() => {

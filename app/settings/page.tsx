@@ -16,6 +16,7 @@ import { McpSettings } from "@/components/teacher/McpSettings";
 import { splitName } from "@/lib/namesplit";
 import { lastPage } from "@/components/LastPage";
 import { forgetMe } from "@/components/AccountMenu";
+import { OliveDock } from "@/components/teacher/VoiceTalk";
 import { A11ySettings } from "@/components/A11ySettings";
 
 const EXAMPLE = `{
@@ -87,6 +88,8 @@ export default function SettingsPage() {
       <Link href={back ?? "/"} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
         <Icon name="back" size={13} /> {back ? "Back" : student ? "Your classes" : "Your courses"}
       </Link>
+      {/* (No top bar here: their assistant sits in the corner, as at the top of every other page.) */}
+      {studying === null && <div className="fixed right-4 top-4 z-30"><OliveDock /></div>}
       <h1 className="rise mt-4 text-[24px] font-semibold tracking-tight">Settings</h1>
       {studying === undefined ? <div className="card skeleton mt-6 h-64" aria-busy="true" />
         : studying ? <><StudentSettings studying={studying} /><A11ySettings /></>

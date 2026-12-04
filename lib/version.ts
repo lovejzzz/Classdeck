@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.17",
+    date: "2026-12-04",
+    changes: [
+      "Olive sleeps by your photo at the top of every page (Settings too). Press her and she gets up: Text opens her conversation; Call starts talking out loud (with a ChatGPT key).",
+      "Point at an empty place in a lesson on the map and ask for a card out loud: a magic mirror opens there, fills as she builds, and the card comes out of it with a flash, right where you pointed.",
+      "Calls are kept: when you hang up, Olive sums the call up in a few lines in your conversation, with everything that was said folded underneath. What she remembers of it is the summing up.",
+      "Things you ask for on a call are marked as said on a call. Olive can now put cards before a given card, not only after.",
+    ],
+  },
+  {
     version: "0.5.16",
     date: "2026-12-04",
     changes: [

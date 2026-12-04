@@ -21,6 +21,8 @@ export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** It ask
   /** Things it asks to do, each waiting for the teacher's OK (Proposals' ids). */ proposals?: string[];
   /** It couldn't answer (the AI didn't, or something broke): said plainly, with a way to try again. */ failed?: boolean;
   /** The teacher stopped it partway. */ stopped?: boolean;
+  /** Said out loud, on a call (a request handed on from one). */ voice?: boolean;
+  /** A call, once hung up: what was said, word for word (folded away under the line's text, which sums it up), and how long it took. */ call?: { lines: { from: "me" | "ai"; text: string }[]; ms: number; summing?: boolean };
   /** What it made and changed on this turn, with ids (for itself, on the turns after: never shown). */ work?: string };
 /** One thing it does while working on an answer: said as it happens, and as it was once done. */
 export type Step = { text: string; past?: string; done: boolean;
@@ -197,8 +199,11 @@ Reply with JSON only, no other text: {"reply": "…", "tools": []}, and with the
 /** Something said to an assistant: it answers, and does what it was asked (remember, forget, rename, a new face). */
 export type CardContext = { title: string; text?: string; course?: string };
 /** Where the teacher is on the site right now (the page, and whether a card is open), for showing them things. */
-export type Where = { path?: string; editor?: boolean; tab?: string; /** The page in a line, as the teacher sees it (said out loud). */ page?: string; /** What their mouse was on as they spoke (and words they'd selected). */ pointing?: string };
-const whereLine = (w?: Where) => (w?.path ? `(Your teacher is on ${w.page ?? (w.path === "/" ? "Your courses (the home page)" : /^\/teach\//.test(w.path) ? `a course page (${w.path})` : w.path)}${!w.page && w.editor ? `, with a card open${w.tab ? ` on its ${w.tab} tab` : ""}` : ""}.${w.pointing ? ` They said this out loud with the mouse on ${w.pointing}: "this", "here" and "that" mean it. Their words came through speech recognition, so read past any misheard word.` : ""})` : "");
+export type Where = { path?: string; editor?: boolean; tab?: string; /** The page in a line, as the teacher sees it (said out loud). */ page?: string; /** What their mouse was on as they spoke (and words they'd selected). */ pointing?: string;
+  /** An empty place in a lesson on the course map they pointed at as they spoke: what they ask for goes there. */ slot?: Slot };
+export type Slot = { course: string; lesson: string; lessonTitle?: string; after?: string; afterTitle?: string; before?: string; beforeTitle?: string };
+const slotLine = (s?: Slot) => s ? ` They were pointing at an empty place in the lesson “${s.lessonTitle ?? s.lesson}” (course_id ${s.course}, lesson_id ${s.lesson}), ${s.after ? `right after the card “${s.afterTitle ?? s.after}” (${s.after})` : s.before ? `before its first card, “${s.beforeTitle ?? s.before}” (${s.before})` : "where it has no cards yet"}: "here" means that place. A card they ask for there they want made right there, now (they asked out loud, and are watching the spot): build it straight in with add_cards (lesson_id ${s.lesson}${s.after ? `, after_card_id ${s.after}` : s.before ? `, before_card_id ${s.before}` : ""}), not show_card. Write it whole and properly, as always.` : "";
+const whereLine = (w?: Where) => (w?.path ? `(Your teacher is on ${w.page ?? (w.path === "/" ? "Your courses (the home page)" : /^\/teach\//.test(w.path) ? `a course page (${w.path})` : w.path)}${!w.page && w.editor ? `, with a card open${w.tab ? ` on its ${w.tab} tab` : ""}` : ""}.${w.pointing ? ` They said this out loud with the mouse on ${w.pointing}: "this", "here" and "that" mean it. Their words came through speech recognition, so read past any misheard word.` : ""}${slotLine(w.slot)})` : "");
 const cardLine = (card?: CardContext) => card ? `(They're talking to you from the card “${card.title}”${card.course ? ` in the course “${card.course}”` : ""}${card.text ? `, which says:\n${card.text.slice(0, 1500)}` : ""})` : "";
 
 type Said = { piece?: unknown; viz?: unknown; model?: unknown; plan?: unknown; reply?: unknown; doing?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
@@ -270,7 +275,7 @@ function toolCalls(v: unknown): { name: string; args: Record<string, unknown> }[
  * and acts in Questhand with its tools, a few steps at a time: reading, building where it may, and stopping to ask
  * the teacher before anything that needs their OK (a Do it button under its answer).
  */
-export type TalkOptions = { /** A task running on its own (scheduled, or in the background): its title. No one's waiting. */ job?: string; steps?: number; where?: Where; /** Where its steps show while it works (a job's own; a conversation's is the assistant's). */ live?: Live };
+export type TalkOptions = { /** A task running on its own (scheduled, or in the background): its title. No one's waiting. */ job?: string; steps?: number; where?: Where; /** Where its steps show while it works (a job's own; a conversation's is the assistant's). */ live?: Live; /** Said out loud, on a call. */ voice?: boolean };
 /** The teacher pressed Stop. */
 class Stopped extends Error {}
 export async function talk(user: User, a: Assistant, text: string, card?: CardContext, hello = false, origin = "http://localhost", opt: TalkOptions = {}): Promise<{ reply: string; did: string[] }> {
@@ -280,7 +285,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const said = text.trim().slice(0, 2000);
   // What the teacher said goes in at once, so it stays on screen while the page asks how it's going.
   const on = card ? { card: card.title } : {};
-  const mine: ChatLine | undefined = hello || opt.job ? undefined : { from: "me", text: said, at: now, ...on };
+  const mine: ChatLine | undefined = hello || opt.job ? undefined : { from: "me", text: said, at: now, ...on, ...(opt.voice ? { voice: true } : {}) };
   const before = a.chat.slice();
   if (mine) a.chat.push(mine);
   // What it's doing, as it does it (the page asks every second while it works): there from the first moment.
@@ -324,7 +329,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   // every step of every turn.)
   const lastPiece = tail.slice(-2).findLast((l) => l.piece);
   const lastModel = tail.slice(-2).findLast((l) => l.model);
-  const recent = tail.map((l, i) => `${l.from === "me" ? "Teacher" : a.name}${l.card ? ` (on “${l.card}”)` : ""}: ${l.text.length > (i >= tail.length - 6 ? 1400 : 500) ? `${l.text.slice(0, i >= tail.length - 6 ? 1400 : 500)}…` : l.text}${l.work && i >= tail.length - 8 ? `\n  (What you did then: ${l.work.replace(/\n/g, "\n  ")})` : ""}${l.piece ? (l.piece.viz ? (l === lastPiece ? `\n  (With it you sent a viz: ${vizLine(l.piece.viz)})` : `\n  (With it you sent a viz: “${l.piece.title ?? l.piece.viz.type}”. get_sent gives it back.)`) : l === lastPiece ? `\n  (With it you sent a live piece, “${l.piece.title ?? "untitled"}”. Its html, as you wrote it:\n${l.piece.html.slice(0, 12_000)}\n  )` : `\n  (With it you sent a live piece: “${l.piece.title ?? "untitled"}”. get_sent gives you its html.)`) : ""}${l.model ? (l.model.shape ? `\n  (With it you sent a 3D model, “${l.model.title ?? "untitled"}”: the ready shape ${l.model.shape}${l.model.set ? `, set ${JSON.stringify(l.model.set)}` : ""}.)` : l === lastModel ? `\n  (With it you sent a 3D model, “${l.model.title ?? "untitled"}”. Its Kiln program, as you wrote it:\n${l.model.kiln.slice(0, 6000)}\n  )` : `\n  (With it you sent a 3D model: “${l.model.title ?? "untitled"}”. get_sent gives you its program.)`) : ""}`).join("\n");
+  const recent = tail.map((l, i) => `${l.from === "me" ? "Teacher" : a.name}${l.call ? " (summing up a call you had out loud)" : l.voice ? " (out loud, on a call)" : ""}${l.card ? ` (on “${l.card}”)` : ""}: ${l.text.length > (i >= tail.length - 6 ? 1400 : 500) ? `${l.text.slice(0, i >= tail.length - 6 ? 1400 : 500)}…` : l.text}${l.work && i >= tail.length - 8 ? `\n  (What you did then: ${l.work.replace(/\n/g, "\n  ")})` : ""}${l.piece ? (l.piece.viz ? (l === lastPiece ? `\n  (With it you sent a viz: ${vizLine(l.piece.viz)})` : `\n  (With it you sent a viz: “${l.piece.title ?? l.piece.viz.type}”. get_sent gives it back.)`) : l === lastPiece ? `\n  (With it you sent a live piece, “${l.piece.title ?? "untitled"}”. Its html, as you wrote it:\n${l.piece.html.slice(0, 12_000)}\n  )` : `\n  (With it you sent a live piece: “${l.piece.title ?? "untitled"}”. get_sent gives you its html.)`) : ""}${l.model ? (l.model.shape ? `\n  (With it you sent a 3D model, “${l.model.title ?? "untitled"}”: the ready shape ${l.model.shape}${l.model.set ? `, set ${JSON.stringify(l.model.set)}` : ""}.)` : l === lastModel ? `\n  (With it you sent a 3D model, “${l.model.title ?? "untitled"}”. Its Kiln program, as you wrote it:\n${l.model.kiln.slice(0, 6000)}\n  )` : `\n  (With it you sent a 3D model: “${l.model.title ?? "untitled"}”. get_sent gives you its program.)`) : ""}`).join("\n");
   // What it asked to do lately, and what its teacher answered (pressed under its answers, so not in the lines above).
   const asks = (a.pending ?? []).filter((x) => now - x.at < 36 * 3600_000).slice(-8).map((x) => `- ${x.title}: ${x.state === "waiting" ? "still waiting for their OK" : x.state === "done" ? "they said yes, and it's done" : "they said no (or it didn't work)"}`).join("\n");
   const mind = hello ? null : await import("./assistantmind");
