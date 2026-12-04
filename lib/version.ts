@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.15",
+    date: "2026-12-04",
+    changes: [
+      "Settings → AI says who does what with the keys you've saved: which AI writes and gives feedback, which watches videos (Gemini), and which talks out loud (ChatGPT's gpt-live-1.1). Nothing to pick: each job goes to the one that can do it.",
+    ],
+  },
+  {
     version: "0.5.14",
     date: "2026-12-04",
     changes: [

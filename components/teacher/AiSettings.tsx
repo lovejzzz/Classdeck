@@ -197,7 +197,34 @@ export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which servi
           {!saved && meta.keyNote && <p className="text-[12px] text-ink-3">{meta.keyNote}</p>}
         </div>
       )}
+      {setup?.active && <WhoDoesWhat setup={setup} />}
     </section>
+  );
+}
+
+/** Which AI does each job, worked out from the keys saved (nothing to pick): the service in use writes; only Gemini
+ *  watches video; only ChatGPT's gpt-live talks out loud. */
+function WhoDoesWhat({ setup }: { setup: AiSetup }) {
+  const active = setup.active!;
+  const name = (p: AiProvider) => providerMeta(p).name;
+  const gemini = setup.providers.gemini, chat = setup.providers.openai;
+  const rows: { job: string; who: string | null; missing?: string }[] = [
+    { job: "Writing and feedback", who: `${name(active)} · ${setup.providers[active]?.model ?? "pick a model"}` },
+    { job: "Watching videos", who: active === "gemini" || gemini ? `Gemini · ${(active === "gemini" ? setup.providers.gemini?.model : gemini?.model) ?? "its model"}` : null, missing: "Add a Gemini key: only Gemini watches video" },
+    { job: "Talking out loud", who: chat ? "ChatGPT · gpt-live-1.1" : null, missing: "Add a ChatGPT key: the voice is ChatGPT’s" },
+  ];
+  return (
+    <div className="mt-4 border-t border-line pt-3">
+      <p className="mb-1.5 text-[12px] text-ink-3">Who does what, with the keys saved here</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
+        {rows.map((r) => (
+          <div key={r.job} className="contents">
+            <dt className="text-ink-2">{r.job}</dt>
+            <dd className={r.who ? "text-ink" : "text-ink-3"}>{r.who ?? r.missing}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 
