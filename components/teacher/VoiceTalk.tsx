@@ -12,7 +12,7 @@ import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
 import { showSpot } from "./AssistantShow";
-import { MagicLayer, PortalDoor, Presence, boxOf, fieldFrom, oliveDoes, oliveStarts, openCardNow, sendPage, startOn, typeInto, type LiveStep } from "./OliveHand";
+import { MagicLayer, PortalDoor, Presence, boxOf, buttonsNow, fieldFrom, oliveDoes, oliveStarts, openCardNow, sendPage, startOn, typeInto, type LiveStep } from "./OliveHand";
 import { readA11y } from "@/lib/prefs";
 import { Mirror, summoning, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
@@ -78,7 +78,7 @@ let said: { from: "me" | "ai"; text: string }[] = [], began = 0;
 const hear = (from: "me" | "ai", d: string) => {
   const last = said.at(-1);
   if (last?.from === from) last.text += d;
-  else { if (last) saidLine(last); said.push({ from, text: d }); }
+  else { if (last) saidLine(last); said.push({ from, text: d }); dlog(from === "me" ? "you begin" : "olive begins"); }
 };
 /** A whole turn of the call, in the debug log. */
 const saidLine = (l: { from: "me" | "ai"; text: string }) => dlog(l.from === "me" ? "you said" : "olive said", l.text.trim());
@@ -191,7 +191,7 @@ function cleanup() {
   // What was said goes in the conversation, as one line she sums up (once).
   const whole = said.filter((l) => l.text.trim()), who = call.id, took = Date.now() - began;
   if (said.length) saidLine(said[said.length - 1]);
-  said = []; slotThen = null; lastNote = "";
+  said = []; slotThen = null; lastNote = ""; running = null; replaced.clear();
   if (who && whole.length) void fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "call", id: who, lines: whole, ms: took }) })
     .then((r) => r.json()).then(async (r) => {
       if (!r?.ok) return;
@@ -213,6 +213,8 @@ function cleanup() {
 
 /** The teacher began to say something: what they're looking at and pointing at, now, for the voice and the request. */
 function beganSpeaking() {
+  // (The thing under the mouse may have gone — a window closed under it: what's there now.)
+  if ((!hovered || !hovered.isConnected) && mx >= 0) hovered = document.elementFromPoint(mx, my);
   const sel = clip(window.getSelection()?.toString(), 300);
   slotThen = mx >= 0 ? slotAt(mx, my) : null;
   boxThen = boxOf(document.activeElement) ?? boxOf(hovered);
@@ -222,6 +224,9 @@ function beganSpeaking() {
   if (now !== lastNote) { lastNote = now; note(now); }
 }
 let lastNote = "";
+/** The request being worked on now (its words), and ones replaced by newer words while they were being done. */
+let asks = 0, running: { n: number; words: string } | null = null;
+const replaced = new Set<number>();
 
 async function handOn(id: string, a: { id: string; name: string }) {
   // She's at the card open or pointed at the moment she says "on it" (writing in a box, or a card from the mirror, show
@@ -240,7 +245,7 @@ async function handOn(id: string, a: { id: string; name: string }) {
   heard = ""; slotThen = null; boxThen = null;
   if (!words) return tell(id, "Nothing was heard to pass on: ask the teacher to say it again.");
   const card = document.querySelector("[data-editor-window]");
-  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y() };
+  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y(), buttons: buttonsNow() };
   // (Words she writes into the open card's boxes are changes that will wait for Update, like the teacher's own.)
   const inCard = field && fieldBox?.closest("[data-editor-window]");
   if (where.open && !where.open.waiting && inCard) where.open = { ...where.open, waiting: "update" };
@@ -250,7 +255,24 @@ async function handOn(id: string, a: { id: string; name: string }) {
   const summon = slot ? beginSummon(slot, a.name) : 0;
   const { publish, refreshAssistants, assistantsNow } = await shared();
   const before = assistantsNow()?.find((x) => x.id === a.id)?.chat.length ?? 0;
-  const r = await fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "talk", id: a.id, text: words, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where, voice: true }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+  const ask = (text: string) => fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "talk", id: a.id, text, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where, voice: true }) })
+    .then(async (x) => ({ status: x.status, ...(await x.json()) })).catch(() => ({ ok: false, status: 0 }));
+  const mine = ++asks;
+  let text = words, r = await ask(text);
+  // Still at the last request: the new words correct or add to it, so that one stops and the two go on as one (the
+  // newest words win; the old one ends quietly).
+  if (!r.ok && r.status === 409) {
+    if (running) { replaced.add(running.n); text = `${running.words}\n(Then, while that was being done, they said:) ${words}`; }
+    dlog("olive", "replacing the last request with:", text);
+    await fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "stop", id: a.id }) }).catch(() => {});
+    for (let i = 0; i < 40 && call.state !== "off"; i++) {
+      await new Promise((res) => setTimeout(res, 500));
+      const w = await fetch(`/api/assistants?live=${encodeURIComponent(a.id)}`).then((x) => x.json()).catch(() => null);
+      if (w?.ok && !w.live) break;
+    }
+    r = await ask(text);
+  }
+  if (r.ok) running = { n: mine, words: text };
   if (!r.ok) closeSummon(summon);
   else void sendPage(pageNow());
   if (!r.ok) return tell(id, r.error ? `It couldn't be passed on: ${r.error}` : "That couldn't be passed on just now: say so, and that it can be typed instead.");
@@ -259,17 +281,21 @@ async function handOn(id: string, a: { id: string; name: string }) {
   if (list && r.assistant) publish(list.map((x) => (x.id === a.id ? r.assistant : x)));
   set({ waiting: true });
   // (The first word about it comes a few seconds in: "On it" was just said.)
-  let toldStep = "", toldAt = Date.now();
+  let toldStep = "", toldAt = Date.now(), stepNow = "", stepSince = 0;
   // Her answer: asked for every second until she's done.
   const lines = Math.max(before + 1, (r.assistant as Assistant | undefined)?.chat.length ?? 0);
   for (let i = 0; i < 600 && call.state !== "off"; i++) {
     await new Promise((res) => setTimeout(res, 1000));
+    if (replaced.has(mine)) { replaced.delete(mine); closeSummon(summon); return tell(id, "This was replaced by the teacher's newer words, now being done: say nothing about it."); }
     const w = await fetch(`/api/assistants?live=${encodeURIComponent(a.id)}&last=1`).then((x) => x.json()).catch(() => null);
     if (summon && w?.ok) summonLive(summon, w.live);
     // How it's going, said as it goes (a new step, now and then: not every second), so the call never goes quiet.
     const now = (w?.live?.steps as { text?: string }[] | undefined)?.at(-1)?.text;
     if (now && now !== call.step) set({ step: now });
-    if (now && now !== toldStep && Date.now() - toldAt > 6000) {
+    if (now !== stepNow) { stepNow = now ?? ""; stepSince = Date.now(); }
+    // (Only a step that's taking a while is worth saying: a quick one is over before it's said, and is said after the
+    // answer instead of before it.)
+    if (now && now !== toldStep && Date.now() - toldAt > 8000 && Date.now() - stepSince > 3000) {
       toldStep = now; toldAt = Date.now();
       tell(id, `Progress, still working (say it in a few words, in your own way, and keep talking with the teacher if they speak): ${now}`);
     }
@@ -277,6 +303,7 @@ async function handOn(id: string, a: { id: string; name: string }) {
     // (Her answer comes with the check itself, so she can say it at once; everything else catches up meanwhile.)
     const last: Assistant["chat"][number] | undefined = w.last ?? (await refreshAssistants(), assistantsNow()?.find((x) => x.id === a.id)?.chat.filter((l) => !l.call).at(-1));
     if (w.last) void refreshAssistants();
+    if (running?.n === mine) running = null;
     set({ waiting: false, step: undefined });
     if (summon) summonAnswered(summon, !!last?.proposals?.length);
     if (!last || last.from !== "ai") return;
@@ -285,12 +312,21 @@ async function handOn(id: string, a: { id: string; name: string }) {
     if (last.write) { const typing = typeInto(last.write.field, last.write.text, { name: a.name, color: call.face?.color ?? "#4b56a8" }); if (typing) await typing; }
     // How the site looks, changed from her face; a door to a page for what she can't do from here.
     const her = { name: a.name, face: call.face ?? { color: "#4b56a8" } as Assistant["face"] };
+    const asking = document.querySelector("[role=alertdialog]");
     oliveDoes(last, { who: her });
     // Something to show on this page: her pointer goes to it (another page is the door's).
     if (last.show && !last.show.go) showSpot(her, last.show);
     const ok = last.proposals?.length ? ` (${last.proposals.length === 1 ? "One thing waits" : "Some things wait"} for the teacher's OK: Do it, in the Inbox.)` : "";
-    return tell(id, `${a.name}'s answer: ${speakable(last.text)}${ok}`);
+    // A press can bring up a question ("Update the saved copy?"): said with the answer, so she asks them about it.
+    let then = "";
+    if (last.update || last.press) {
+      await new Promise((res) => setTimeout(res, 1500));
+      const q = document.querySelector("[role=alertdialog]"), b = q && q !== asking ? buttonsNow() : undefined;
+      if (b) then = ` Then a question came up on their screen: “${b.in}”, with ${b.labels.map((l) => `“${l}”`).join(" and ")}. Ask them which; if they say, ask for that button to be pressed.`;
+    }
+    return tell(id, `${a.name}'s answer (it's done: skip any progress you haven't said yet, and say this now): ${speakable(last.text)}${ok}${then}`);
   }
+  if (running?.n === mine) running = null;
   set({ waiting: false, step: undefined });
   closeSummon(summon);
 }

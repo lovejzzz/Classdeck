@@ -30,6 +30,13 @@ async function sumUpCall(t: NonNullable<ReturnType<typeof teacherOf>>, name: str
 }
 
 /** The card open on the teacher's screen (its ids, as the page sent them). */
+/** The window in front of them and its buttons (by their words), as the page says. */
+function buttonsOf(v: unknown): { in: string; labels: string[] } | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const g = v as { in?: unknown; labels?: unknown };
+  const labels = Array.isArray(g.labels) ? g.labels.filter((l): l is string => typeof l === "string" && !!l.trim()).map((l) => l.trim().slice(0, 60)).slice(0, 24) : [];
+  return labels.length ? { in: typeof g.in === "string" ? g.in.slice(0, 80) : "a window", labels } : undefined;
+}
 function openOf(v: unknown): { course: string; card: string; waiting?: "update" | "deal" } | undefined {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, ok = (x: unknown) => typeof x === "string" && /^[\w-]{1,80}$/.test(x);
   return ok(o.course) && ok(o.card) ? { course: o.course as string, card: o.card as string, ...(o.waiting === "update" || o.waiting === "deal" ? { waiting: o.waiting } : {}) } : undefined;
@@ -97,7 +104,7 @@ export async function POST(request: Request) {
       if (isLive(a.live)) return Response.json({ ok: false, error: `${a.name} is still working. Send it when she’s done, or press Stop.` }, { status: 409 });
       const w = body.where && typeof body.where === "object" ? body.where : {};
       const where = { path: typeof w.path === "string" ? w.path.slice(0, 200) : undefined, editor: w.editor === true, tab: typeof w.tab === "string" ? w.tab.slice(0, 20) : undefined,
-        page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined, slot: slotOf(w.slot), field: fieldOf(w.field), open: openOf(w.open), look: cleanLook(w.look) };
+        page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined, slot: slotOf(w.slot), field: fieldOf(w.field), open: openOf(w.open), look: cleanLook(w.look), buttons: buttonsOf(w.buttons) };
       // It works on its own from here (the page watches what it's doing, and may be closed meanwhile): its answer, or
       // that it couldn't, goes in the conversation.
       void talk(t, a, text, cardOf(body.card), false, publicOrigin(request), { where, voice: body.voice === true }).catch((e) => console.error("[assistant] talk", e instanceof AiError ? e.message : e));

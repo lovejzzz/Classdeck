@@ -74,8 +74,12 @@ export function startLog() {
     const path = url.replace(location.origin, "");
     const t = performance.now();
     if (!quiet) dlog("→ fetch", method, path, typeof init?.body === "string" ? cut(init.body) : init?.body ? `(${init.body.constructor?.name ?? "body"})` : "");
+    // (A request still out after 5 seconds is noted, the quiet ones too: that's where a stall shows.)
+    const slow = setTimeout(() => dlog("… waiting", method, path, "5s and no answer yet"), 5000);
     try {
       const r = await fetchWas(input, init);
+      clearTimeout(slow);
+      if (quiet && performance.now() - t > 5000) dlog("← fetch", r.status, method, path, `${Math.round(performance.now() - t)}ms (slow)`);
       if (!quiet) {
         const ms = Math.round(performance.now() - t), type = r.headers.get("content-type") ?? "";
         if (/json|text|ndjson|event-stream/.test(type)) {
@@ -85,6 +89,7 @@ export function startLog() {
       }
       return r;
     } catch (e) {
+      clearTimeout(slow);
       dlog("← fetch", "FAILED", method, path, e);
       throw e;
     }

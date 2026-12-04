@@ -357,7 +357,36 @@ export async function pointAt(el: Element, ms = 5000) {
   mouseHome(ms);
 }
 
-type Line = { look?: Look; portal?: { go: Go; say: string }; show?: { go?: Go; say?: string }; update?: boolean };
+type Line = { look?: Look; portal?: { go: Go; say: string }; show?: { go?: Go; say?: string }; update?: boolean; press?: string };
+// ——— The window in front (a question that came up, the open card's window): its buttons, by their words, so she can
+// press the one they ask for. Never the Inbox, her own things, or the debug recorder. ———
+const NOT_HERS = "[role=dialog][aria-label=Inbox], [data-olive-dock], [data-debug-recorder], .olive-door";
+function frontWindow(): HTMLElement | null {
+  const open = [...document.querySelectorAll<HTMLElement>("[role=alertdialog], [role=dialog], [data-editor-window]")]
+    .filter((d) => !d.closest(NOT_HERS) && d.getClientRects().length);
+  // (A question on top of a card's window comes first.)
+  return open.find((d) => d.getAttribute("role") === "alertdialog") ?? open.at(-1) ?? null;
+}
+const wordsOf = (b: HTMLElement) => (b.getAttribute("aria-label") || b.innerText || "").replace(/\s+/g, " ").trim().slice(0, 60);
+const pressables = (w: HTMLElement) => [...w.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")].filter((b) => b.getClientRects().length && wordsOf(b) && !b.closest(NOT_HERS));
+/** The window in front and its buttons (for her to know what she can press for them). */
+export function buttonsNow(): { in: string; labels: string[] } | undefined {
+  const w = frontWindow();
+  if (!w) return undefined;
+  const labels = [...new Set(pressables(w).map(wordsOf))].slice(0, 24);
+  if (!labels.length) return undefined;
+  const title = (w.getAttribute("aria-label") || (w.querySelector("h1, h2, h3, #confirm-title") as HTMLElement | null)?.innerText || (w.querySelector("input:not([type]), input[type=text]") as HTMLInputElement | null)?.value || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  return { in: title || "a window", labels };
+}
+/** A button in the window in front, by its words, pressed for them as they watch. */
+export function pressButton(label: string): boolean {
+  const w = frontWindow();
+  const want = label.trim().toLowerCase();
+  const b = w && (pressables(w).find((x) => wordsOf(x).toLowerCase() === want) ?? pressables(w).find((x) => wordsOf(x).toLowerCase().includes(want)));
+  if (!b) return false;
+  void clickOn(b);
+  return true;
+}
 /** The open card's Update (or Deal) button, pressed for them as they watch: her pointer goes to it and presses it. */
 export function pressUpdate(): boolean {
   const b = document.querySelector<HTMLButtonElement>("[data-editor-window] [data-card-update]:not(:disabled)");
@@ -371,6 +400,7 @@ export function oliveDoes(l: Line, opt: { shown?: boolean; who?: Parameters<type
   handIs(opt.who);
   if (l.look) applyLook(l.look);
   if (l.update) pressUpdate();
+  else if (l.press) pressButton(l.press);
   const to = l.portal ?? (l.show?.go && !opt.shown ? { go: l.show.go, say: l.show.say ?? "Go there" } : undefined);
   if (!to) return;
   const url = goUrl(to.go);

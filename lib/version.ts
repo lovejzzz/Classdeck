@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.39",
+    date: "2026-12-04",
+    changes: [
+      "Questhand is much quicker to answer: the connection to our server no longer stalls, so Olive's first step and everything else on the page come right away.",
+      "While Olive works, the page checks on her with a tiny question instead of reloading the whole conversation every few seconds.",
+      "On a call, Olive can press buttons for you in the window in front of you (\"click this\", \"save it\"), and when a question pops up after she presses Update she tells you and asks.",
+      "When you add to or correct what you asked while she's still on it, she stops and does both as one request, instead of losing the new words.",
+      "She tells you a result as soon as it's done, without first reading out steps that are already over, and a plain \"okay\" is no longer taken as a request.",
+    ],
+  },
+  {
     version: "0.5.38",
     date: "2026-12-04",
     changes: [

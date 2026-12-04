@@ -6,7 +6,7 @@ import { ago } from "@/lib/time";
 import { Avatar, Icon } from "./Icon";
 import { ConversationBody, PeoplePicker, emptyTrash, refOf, type ConversationRef, type InboxData, type Thread } from "./MessageThread";
 import { AllDone, Empty } from "./EmptyDone";
-import { AssistantRail, AssistantRoom, refreshAssistants, useAssistants } from "./teacher/AiAssistant";
+import { AssistantRail, AssistantRoom, assistantsNow, refreshAssistants, useAssistants } from "./teacher/AiAssistant";
 import type { Note, Section } from "./NotificationCenter";
 import { AssistantFace } from "./AssistantFace";
 
@@ -94,7 +94,14 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
   const watching = open && view.kind === "assistant";
   useEffect(() => {
     if (!assistants || !atWork || watching) return;
-    const t = setInterval(() => { if (document.visibilityState === "visible") void refreshAssistants(); }, 3000);
+    // (Just "still at it?" for each one at work — a few bytes — and the whole list only once one has said something new.)
+    const t = setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      for (const x of (assistantsNow() ?? []).filter((y) => y.live || y.jobs?.some((j) => j.live))) {
+        const r = await fetch(`/api/assistants?live=${encodeURIComponent(x.id)}`).then((v) => v.json()).catch(() => null);
+        if (r?.ok && (r.lines !== x.chat.length || (!r.live && !!x.live) || (r.jobs?.length ?? 0) !== (x.jobs ?? []).filter((j) => j.live).length)) { void refreshAssistants(); return; }
+      }
+    }, 3000);
     return () => clearInterval(t);
   }, [assistants, atWork, watching]);
   const live = sections.filter((x) => !muted.has(x.id));
