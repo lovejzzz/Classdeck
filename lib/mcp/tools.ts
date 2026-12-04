@@ -572,8 +572,8 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "get_course", title: "See a course", annotations: { ...ro, title: "See a course" },
-    description: "A course's outline: weeks, lessons (id, title, goal, date) and their cards (id, kind, title, the start of the text). Use get_card for a card's full content.",
-    inputSchema: obj(COURSE_ID, ["course_id"]),
+    description: "A course's outline: weeks, lessons (id, title, goal, date) and their cards (id, kind, title, the start of the text). A long course comes with titles only; week_id gives one week with the starts of its texts. Use get_card for a card's full content.",
+    inputSchema: obj({ ...COURSE_ID, week_id: { type: "string", description: "Only this week (its id from the outline)" } }, ["course_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id);
       const w = wiringOf(c);
@@ -588,19 +588,30 @@ export const TOOLS: Tool[] = [
         "Legend: ↳ a card inside a card group; ⤷ a card only dealt to some students (by an answer or score); [kind] content, page, choice/quiz/poll, discussion (an older wall of posts), group.",
       ].filter(Boolean);
       const names = new Map(marked(c.weeks).map((x) => [x.id, x.title]));
-      for (const wk of c.weeks) {
+      const weeks = typeof a.week_id === "string" && a.week_id ? c.weeks.filter((wk) => wk.id === a.week_id) : c.weeks;
+      if (!weeks.length) throw new ToolError(`No week ${a.week_id} in this course: its weeks are ${c.weeks.map((wk) => `${names.get(wk.id)} (${wk.id})`).join(", ")}`);
+      // The whole outline, with the start of each card's text; too long, titles only; still too long, the weeks that fit.
+      const outline = (snippets: boolean) => weeks.map((wk) => {
         const only = (u: { id: string; off?: boolean }) => (w.dealtBy.has(u.id) ? ` · only for students dealt it by ${w.dealtBy.get(u.id)!.join(" / ")}` : u.off ? " · kept back: nobody gets it until an answer deals it" : "");
-        out.push(`\n## ${names.get(wk.id)} (week id ${wk.id})${only(wk)}`);
+        const lines = [`\n## ${names.get(wk.id)} (week id ${wk.id})${only(wk)}`];
         for (const l of wk.lessons) {
-          out.push(`### ${l.title} (lesson id ${l.id})${only(l)}${l.date ? ` · ${l.date}` : ""}${l.goal ? ` · goal: ${l.goal}` : ""}`);
+          lines.push(`### ${l.title} (lesson id ${l.id})${only(l)}${l.date ? ` · ${l.date}` : ""}${l.goal ? ` · goal: ${l.goal}` : ""}`);
           for (const m of l.modules) {
             const k = cardOut(m, w);
             const mark = `${w.inGroup.has(m.id) ? "  ↳ " : "- "}${w.dealtBy.has(m.id) ? "⤷ " : ""}`;
-            out.push(`${mark}[${k.kind}] ${m.title} (card id ${m.id})${m.optional ? " · optional" : ""}${m.due ? ` · due ${m.due}` : ""}${m.aiFeedback ? " · AI feedback" : ""}${k.for ? ` · ${k.for}` : ""}${k.dealt_by ? ` · dealt by ${k.dealt_by.join(" / ")}` : ""}${m.body ? ` — ${clip(m.body.replace(/\s+/g, " "), 90)}` : ""}`);
+            lines.push(`${mark}[${k.kind}] ${m.title} (card id ${m.id})${m.optional ? " · optional" : ""}${m.due ? ` · due ${m.due}` : ""}${m.aiFeedback ? " · AI feedback" : ""}${k.for ? ` · ${k.for}` : ""}${k.dealt_by ? ` · dealt by ${k.dealt_by.join(" / ")}` : ""}${snippets && m.body ? ` — ${clip(m.body.replace(/\s+/g, " "), 90)}` : ""}`);
           }
         }
-      }
-      return cap(out.join("\n"));
+        return { id: wk.id, text: lines.join("\n") };
+      });
+      const head = out.join("\n");
+      let parts = outline(true), brief = false;
+      if (head.length + parts.reduce((n, x) => n + x.text.length, 0) > MAXTEXT - 400) { parts = outline(false); brief = true; }
+      const shown: string[] = [];
+      let size = head.length;
+      for (const x of parts) { if (size + x.text.length > MAXTEXT - 400) break; shown.push(x.text); size += x.text.length; }
+      const left = parts.slice(shown.length).map((x) => `${names.get(x.id)} (week id ${x.id})`);
+      return [head, ...shown, brief ? "\n(Titles only, as the course is long: ask with week_id for a week with the start of each card's text.)" : "", left.length ? `\n(Not shown, for length: ${left.join(", ")}. Ask with week_id for each.)` : ""].filter(Boolean).join("\n");
     },
   },
   {

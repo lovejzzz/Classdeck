@@ -10,7 +10,7 @@ import { allConnectors, describe, getConnector } from "../connectors/registry";
 import { kindOf, reviewableCard } from "../kinds";
 import { meetingOf } from "../media";
 import { COVER_COLORS, MOTIFS, isCoverColor, isMotif } from "../coverlib";
-import { CoverError, drawPicture } from "../covers";
+import { CoverError, drawCover, drawPicture } from "../covers";
 import { baseOf } from "../merge";
 import { db } from "../store";
 import type { Course, Module, Progress } from "../types";
@@ -295,8 +295,8 @@ export const MORE_TOOLS: Tool[] = [
 
   {
     name: "set_cover", title: "Change a course's cover", annotations: { ...change, title: "Change a course's cover" },
-    description: `Change the cover a course shows on Your courses: an open photo found with a few search words (photo: "old film camera"; pick: which of the photos found, from 0), or a paper scene (motif: ${MOTIFS.map((m) => m.id).join(", ")}; color: one of ${COVER_COLORS.join(", ")}), or reset: true for the automatic one.`,
-    inputSchema: obj({ ...COURSE_ID, photo: { type: "string", description: "A few words to find a photo with" }, pick: { type: "number" }, motif: { type: "string" }, color: { type: "string" }, reset: { type: "boolean" } }, ["course_id"]),
+    description: `Change the cover a course shows on Your courses: an open photo found with a few search words (photo: "old film camera"; pick: which of the photos found, from 0), or a paper scene (motif: ${MOTIFS.map((m) => m.id).join(", ")}; color: one of ${COVER_COLORS.join(", ")}), or one drawn with the teacher's Google key (draw: the scene, in detail, for a style or look photos won't have), or reset: true for the automatic one. To change the picture already on the cover ("make it warmer", "add snow"), give change: what to change; the same picture is drawn again with only that different.`,
+    inputSchema: obj({ ...COURSE_ID, photo: { type: "string", description: "A few words to find a photo with" }, pick: { type: "number" }, motif: { type: "string" }, color: { type: "string" }, draw: { type: "string", description: "A scene to draw, in detail" }, change: { type: "string", description: "What to change about the cover picture there now" }, reset: { type: "boolean" } }, ["course_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       if (a.reset === true) { await op(ctx, c.id, { op: "setCover", cover: null }); return `“${c.title}” has its automatic cover again.`; }
@@ -308,7 +308,15 @@ export const MORE_TOOLS: Tool[] = [
         await op(ctx, c.id, { op: "setCover", cover: { image: it.image, credit: it.credit } });
         return `The cover of “${c.title}” is now a photo: “${it.title ?? words.join(" ")}” (${it.credit ?? "open licence"}), photo ${i} of ${items.length} found for “${words.join(" ")}” (pick another by number to change it).`;
       }
-      if (!isMotif(a.motif) && !isCoverColor(a.color)) throw new ToolError("Give photo (search words), or motif and color, or reset: true");
+      const change = typeof a.change === "string" ? a.change.trim().slice(0, 600) : "";
+      if (change || (typeof a.draw === "string" && a.draw.trim())) {
+        if (change && !c.cover?.image) throw new ToolError("This cover isn't a picture to change: give draw (the whole scene), photo, or motif and color.");
+        const made = await (change ? drawPicture(ctx.user, change, { wide: true, from: c.cover!.image }) : drawCover(c, ctx.user, String(a.draw).trim().slice(0, 600)))
+          .catch((e) => { throw new ToolError(e instanceof CoverError ? e.message : "The cover couldn't be drawn. Try again."); });
+        await op(ctx, c.id, { op: "setCover", cover: { image: made.url, credit: made.by } });
+        return change ? `The cover of “${c.title}” was drawn again with this changed: ${change} (${made.by}).` : `The cover of “${c.title}” is now a drawn picture (${made.by}).`;
+      }
+      if (!isMotif(a.motif) && !isCoverColor(a.color)) throw new ToolError("Give photo (search words), draw, change, or motif and color, or reset: true");
       const now = c.cover?.image ? {} : c.cover ?? {};
       await op(ctx, c.id, { op: "setCover", cover: { motif: isMotif(a.motif) ? a.motif : now.motif, color: isCoverColor(a.color) ? a.color : now.color, seed: Math.floor(Math.random() * 1000) } });
       return `The cover of “${c.title}” is now a paper scene${isMotif(a.motif) ? ` (${a.motif})` : ""}${isCoverColor(a.color) ? ` in ${a.color}` : ""}.`;

@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.46",
+    date: "2026-12-04",
+    changes: [
+      "Olive can draw a course's cover with your Google key, or change the one there (\"make it warmer\", \"add snow\") and keep the rest of it.",
+      "Olive sees the whole outline of a long course: card titles for every week, and any week in full when she needs it, instead of being cut off partway.",
+    ],
+  },
+  {
     version: "0.5.45",
     date: "2026-12-04",
     changes: [
