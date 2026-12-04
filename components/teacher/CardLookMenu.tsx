@@ -58,6 +58,16 @@ export function SaveStar({ saved, onSave, tint }: { saved: boolean; onSave: () =
   );
 }
 
+/** In a card's other bottom corner (the Library's editor): send it to someone, sealed in a card pack. */
+export function ShareCorner({ onShare, tint }: { onShare: () => unknown; tint: string }) {
+  return (
+    <button onClick={(e) => { e.stopPropagation(); void onShare(); }} aria-label="Share" title="Share: send it to someone in a card pack" style={{ color: tint }}
+      className={`${corner} bottom-1 right-1 shadow-[0_1px_3px_rgba(20,20,18,0.22)] hover:shadow-[0_2px_6px_rgba(20,20,18,0.34)] ${onHover}`}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d="M14 4.5 21 10.5 14 16.5V13c-5 0-8.5 1.6-11 6 .6-6.5 4.3-10.6 11-11z" /></svg>
+    </button>
+  );
+}
+
 /**
  * Beside the card (to its right, or under it where there is no room; never over it), a tall panel: a picture for the card (upload one, or use one of its
  * own), then its colour, three to a row: nine soft washes, gold, silver and platinum, and three holographic foils.

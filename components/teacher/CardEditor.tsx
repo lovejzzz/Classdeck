@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CARD_ICONS, CARD_SIZE, formatSize, heroOf, hostOf } from "@/lib/cards";
-import { Corners, LookPanel, LookTrigger, MiniCover, MiniTrigger, SaveStar } from "./CardLookMenu";
+import { Corners, LookPanel, LookTrigger, MiniCover, MiniTrigger, SaveStar, ShareCorner } from "./CardLookMenu";
 import { audienceStudents, groupByRef, groupsOf, studentsOf, uid } from "@/lib/profile";
 import { fmtTime, meetingOf, parseTime, videoEmbed } from "@/lib/media";
 import { useAiSetup } from "./AiSettings";
@@ -63,7 +63,7 @@ export function blankCard(m: Module): boolean {
 /** A kind's own picture that looks like one of the pictures to pick from (so it isn't offered twice). */
 const TWIN: Record<string, string> = { read: "edu-book" };
 
-export function TiltPreview({ m, group, onLook, onTitle, onSave, mini = false, onMini, lookBelow = false }: { /** Its picture and colour are edited in a box the page keeps open under it: no ⋮ on the card. */ lookBelow?: boolean; m: Module; /** A card group's cards: it wears their colours. */ group?: Module[]; onLook?: (look: Module["look"]) => void; /** Typing the title straight onto the card. */ onTitle?: (title: string) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
+export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, mini = false, onMini, lookBelow = false }: { /** Send it to someone (the Library): a button in its bottom-right corner. */ onShare?: () => unknown; /** Its picture and colour are edited in a box the page keeps open under it: no ⋮ on the card. */ lookBelow?: boolean; m: Module; /** A card group's cards: it wears their colours. */ group?: Module[]; onLook?: (look: Module["look"]) => void; /** Typing the title straight onto the card. */ onTitle?: (title: string) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
   const library = useLibrary();
   const looks = group && !cardColor(m) ? { tints: group.map((c) => suitOfCard(c).tint), count: group.length } : group ? { tints: [], count: group.length } : undefined;
   const tint = looks?.tints[0] ?? suitOfCard(m).tint;
@@ -140,6 +140,7 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, mini = false, o
         {onMini && !mini && <MiniTrigger tint={tint} onMini={() => { setMenu(false); onMini(); }} />}
         {/* The ⋮ and the star are on the card, so they tilt with it. */}
         {onSave && !mini && <SaveStar saved={!!m.collected && library.some((c) => c.id === m.collected)} onSave={onSave} tint={tint} />}
+        {onShare && !mini && <ShareCorner onShare={onShare} tint={tint} />}
         {onLook && !mini && !lookBelow && <LookTrigger tint={tint} open={menu} onToggle={() => setMenu((v) => !v)} />}
       </div>
       {mini && <MiniCover tint={tint} onBig={() => { if (ref.current) ref.current.style.transform = ""; onMini?.(); }} />}
@@ -199,8 +200,11 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, students, open, onChange, onClose, onDeal, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged,
+  lesson, module: m, students, open, onChange, onClose, onDeal, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare,
 }: {
+  /** A saved card, opened in the Library: no Hold or Deal (its changes are kept when it closes), and Share on the card. */
+  library?: boolean;
+  onShare?: () => unknown;
   /** Delete another card (one in this group's hand): asks first, and offers Undo. */
   onDeleteCard?: (id: string) => void;
   /** The course, for the groups a card can use (Each group); and refreshing it after groups change. */
@@ -659,7 +663,7 @@ export function CardEditor({
             )}
           </Panel>
           {/* The card itself beside what's on it, as students see it in their hand; its look can be changed here. */}
-          <div className={`editor-side py-2 md:sticky md:top-0 ${mini ? "is-mini" : ""}`}><div className="editor-mini"><TiltPreview m={m} group={m.type === "group" ? (m.members ?? []).map((id) => lesson.modules.find((x) => x.id === id)).filter((x): x is Module => !!x) : undefined} mini={mini} onMini={() => setMini(!mini)} onLook={(look) => set({ look })} onTitle={(title) => set({ title })} onSave={onSaveToLibrary} /></div></div>
+          <div className={`editor-side py-2 md:sticky md:top-0 ${mini ? "is-mini" : ""}`}><div className="editor-mini"><TiltPreview m={m} group={m.type === "group" ? (m.members ?? []).map((id) => lesson.modules.find((x) => x.id === id)).filter((x): x is Module => !!x) : undefined} mini={mini} onMini={() => setMini(!mini)} onLook={(look) => set({ look })} onTitle={(title) => set({ title })} onSave={onSaveToLibrary} onShare={onShare} /></div></div>
           </div>}
 
           {tab === "answers" && kind !== "group" && <div className="hidden"><AttachMenu teacher zone={zone} onAdd={addAttachment} /></div>}
@@ -1170,6 +1174,10 @@ export function CardEditor({
         </div>
       </div>
       <div className="flex flex-none items-center justify-end gap-2 border-t border-line bg-white px-4 py-2.5 sm:px-6">
+        {library ? <>
+          <span className="min-w-0 flex-1 truncate text-[12px] text-ink-3">Changes are kept in your Saved cards.</span>
+          <button onClick={onClose} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5">Done</button>
+        </> : <>
         {fresh && <button onClick={onKeep} disabled={!heldNow} aria-pressed={holding} title={holding ? "Students don’t have this. It’s kept until you deal it." : undefined}
           className={`btn press h-9 min-w-[5.5rem] justify-center px-4 disabled:opacity-40 ${holding ? "bg-[#a0561f]/10 font-medium text-[#8a4818]" : "btn-ghost"}`}>{holding ? "Holding" : "Hold"}</button>}
         <button onClick={async () => {
@@ -1181,6 +1189,7 @@ export function CardEditor({
             if (flowPicked !== "who") toggleFlow("who");
             toast("Pick who gets this card first", { icon: "users", tone: "plain" });
           }} disabled={!heldNow} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5 disabled:opacity-40">{fresh ? "Deal" : heldNow ? "Update" : "Dealt"}</button>
+        </>}
       </div>
       {editing && <ImageEditor source={editing.url} title={`Edit ${editing.name || "picture"}`} onKeep={(f) => saveEdited(editing, f)} onCancel={() => setEditing(null)} />}
       {viewing && <MediaLift a={viewing.a} title={viewing.a.name || m.title} from={viewing.from} open={viewing.open} onClose={() => setViewing((v) => v && { ...v, open: false })} onGone={() => setViewing(null)} />}

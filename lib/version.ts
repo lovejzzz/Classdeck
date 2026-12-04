@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.89",
+    date: "2026-12-03",
+    changes: [
+      "A saved card in your Library opens in the same card editor as on the course map: its Details, Answers, Grade and Access, everything a card has. Changes are kept in your Saved cards when you press Done (with Undo); a saved lesson is gone through card by card with [ and ].",
+      "Share is on the card itself, in its bottom-right corner: press it and the card (as you just left it) goes into the box you write in, then into a card pack.",
+    ],
+  },
+  {
     version: "0.4.88",
     date: "2026-12-03",
     changes: [

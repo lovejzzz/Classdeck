@@ -10,12 +10,10 @@ import { ask } from "@/components/Confirm";
 import { TemplatePreview } from "@/components/TemplatePreview";
 import { ShareTemplate } from "@/components/teacher/ShareTemplate";
 import { loadLibrary } from "@/components/teacher/NewCardFan";
-import { TiltPreview } from "@/components/teacher/CardEditor";
-import { LookPanel } from "@/components/teacher/CardLookMenu";
+import { CardEditor } from "@/components/teacher/CardEditor";
 import { AccountMenu } from "@/components/AccountMenu";
 import { SendPack } from "@/components/CardPack";
 import { History, UndoIcon } from "@/components/teacher/Deck";
-import { RichBodyEditor } from "@/components/teacher/RichBodyEditor";
 import { mapSlot } from "@/lib/branching";
 import { uid } from "@/lib/profile";
 import { lastPage } from "@/components/LastPage";
@@ -31,6 +29,8 @@ import type { Lesson, Module } from "@/lib/types";
 type Item = { key: string; kind: "course"; t: TemplateInfo } | { key: string; kind: "lesson" | "group" | "card"; sc: SavedCard };
 const nameOf = (x: Item) => (x.kind === "course" ? x.t.name : x.sc.name);
 const atOf = (x: Item) => (x.kind === "course" ? x.t.at : x.sc.at);
+/** When a change is kept (only ever called from a press, never while drawing). */
+const stamp = () => Date.now();
 const day = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 const post = (url: string, method: string, body: object) =>
   fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Can’t reach the server" }));
@@ -126,7 +126,8 @@ export default function LibraryPage() {
   const [gather, setGather] = useState<string[] | null>(null);
   const grid = useRef<HTMLUListElement>(null);
   // The picked card as it's being changed in the panel; Update keeps it.
-  const [edit, setEdit] = useState<{ k: string; m: Module } | null>(null);
+  // A saved card open in the card editor (as on the map): its cards as a lesson, and the one showing.
+  const [ed, setEd] = useState<{ id: string; lesson: Lesson; cur: string } | null>(null);
 
   const load = useCallback(async () => {
     const [t, c] = await Promise.all([
@@ -163,14 +164,6 @@ export default function LibraryPage() {
   const shownT = (templates ?? []).filter((t) => !q.trim() || t.name.toLowerCase().includes(q.trim().toLowerCase()));
   const shown = savedOnly.filter((x) => match(x) && (!from || x.sc.from?.course === from));
   const sel = items.find((x) => x.key === picked) ?? null;
-  const selSc = sel && sel.kind !== "course" ? sel.sc : null;
-  // The card (or group) the panel edits: what it is now, and the copy being changed.
-  const base: Module | null = !selSc || selSc.set?.kind === "lesson" ? null : selSc.set ? selSc.set.modules[0] : ({ ...(selSc.module as Module), id: `lib-${selSc.id}` });
-  // A copy being changed belongs to one version of one saved card: another picked, or this one changed, starts afresh.
-  const draftKey = selSc ? `${selSc.id}:${selSc.at}` : "";
-  const draft = edit?.k === draftKey ? edit.m : base;
-  const setDraft = (f: (d: Module) => Module) => { if (draft) setEdit({ k: draftKey, m: f(draft) }); };
-  const dirty = !!draft && !!base && JSON.stringify(draft) !== JSON.stringify(base);
 
   /** Change the saved cards: on screen at once, kept on the server, and a step for undo. */
   async function commit(next: SavedCard[], label: string, from = cards ?? []) {
@@ -264,18 +257,68 @@ export default function LibraryPage() {
     const next = [g, ...cards.filter((c) => !ids.includes(c.id))];
     if (await commit(next, `Made a card group of ${items.length}`)) { setPicked(`c:${g.id}`); toast(`Made a card group of ${items.length}`, { icon: "layers", action: { label: "Undo", run: undo } }); }
   }
-  /** Keep the panel's changes in the saved card (or group). */
-  async function update() {
-    if (!selSc || !draft || !cards) return;
-    const { id: _id, ...face } = draft; // eslint-disable-line @typescript-eslint/no-unused-vars
-    const named = selSc.name === (selSc.set ? selSc.set.modules[0].title : selSc.module.title) ? draft.title.trim().slice(0, 60) || selSc.name : selSc.name;
-    const next = cards.map((c) => (c.id !== selSc.id ? c : c.set ? { ...c, name: named, module: face as Module, set: { ...c.set, modules: [draft, ...c.set.modules.slice(1)] }, at: Date.now() } : { ...c, name: named, module: face as Module, at: Date.now() }));
-    if (await commit(next, `Edited ${said(selSc.name)}`)) toast("Updated");
+  /** Open a saved card (or one card of a saved lesson or group) in the card editor. */
+  function openEditor(sc: SavedCard, card?: string) {
+    const modules: Module[] = sc.set ? structuredClone(sc.set.modules) : [{ ...(structuredClone(sc.module) as Module), id: `lib-${sc.id}` }];
+    setEd({ id: sc.id, lesson: { id: "library", title: sc.name, modules } as Lesson, cur: card && modules.some((m) => m.id === card) ? card : modules[0].id });
+  }
+  /** The saved card as the editor has it now. */
+  function edited(sc: SavedCard, lesson: Lesson): SavedCard {
+    const modules = lesson.modules;
+    const { id: _id, ...face } = modules[0]; // eslint-disable-line @typescript-eslint/no-unused-vars
+    const oldTitle = sc.set ? sc.set.modules[0]?.title : sc.module.title;
+    const name = sc.name === oldTitle ? face.title.trim().slice(0, 60) || sc.name : sc.name;
+    return sc.set ? { ...sc, name, module: face as Module, set: { ...sc.set, modules } } : { ...sc, name, module: face as Module };
+  }
+  /** Keep what was changed in the editor (one step for undo); the saved card as it is then. */
+  async function keepEdits(): Promise<SavedCard | null> {
+    const sc = ed && cards?.find((c) => c.id === ed.id);
+    if (!ed || !sc || !cards) return null;
+    const next = edited(sc, ed.lesson);
+    if (JSON.stringify(next) === JSON.stringify(sc)) return sc;
+    const at = { ...next, at: stamp() };
+    if (!(await commit(cards.map((c) => (c.id === sc.id ? at : c)), `Edited ${said(sc.name)}`))) return null;
+    toast(`Updated “${at.name}”`, { action: { label: "Undo", run: undo } });
+    return at;
+  }
+  // What the editor shows: the saved card, its card open now, and (a saved lesson) the cards before and after it.
+  const edSc = ed ? cards?.find((c) => c.id === ed.id) ?? null : null;
+  const edM = ed ? ed.lesson.modules.find((x) => x.id === ed.cur) ?? ed.lesson.modules[0] : null;
+  const edFlat = ed ? ed.lesson.modules.filter((x) => x.type !== "group") : [], edAt = edM ? edFlat.findIndex((x) => x.id === edM.id) : -1;
+  const edLesson = edSc?.set?.kind === "lesson";
+  const edPrev = edLesson && edAt > 0 ? () => setEd((e) => e && { ...e, cur: edFlat[edAt - 1].id }) : undefined;
+  const edNext = edLesson && edAt >= 0 && edAt < edFlat.length - 1 ? () => setEd((e) => e && { ...e, cur: edFlat[edAt + 1].id }) : undefined;
+  /** One card out of a saved lesson or group (kept when the editor closes). */
+  function dropCard(id: string) {
+    setEd((e) => e && { ...e, cur: e.cur === id ? e.lesson.modules[0].id : e.cur, lesson: { ...e.lesson, modules: e.lesson.modules.filter((x) => x.id !== id).map((x) => (x.members ? { ...x, members: x.members.filter((k) => k !== id) } : x)) } });
+  }
+  function deleteEdited() {
+    if (!ed || !edSc || !edM) return;
+    // One card of a saved lesson or group goes from it; the saved card itself is deleted (with Undo).
+    if (edSc.set && edM.id !== ed.lesson.modules[0].id) return dropCard(edM.id);
+    setEd(null);
+    void deleteSaved(edSc);
+  }
+  async function duplicateEdited() {
+    const kept = await keepEdits();
+    if (!kept || !cards) return;
+    const list = cards.map((c) => (c.id === kept.id ? kept : c));
+    const copy = { ...structuredClone(kept), id: uid("my-"), name: `${kept.name} (copy)`.slice(0, 60), at: stamp() };
+    if (await commit([copy, ...list], `Duplicated ${said(kept.name)}`, list)) { setEd(null); setPicked(`c:${copy.id}`); toast("Duplicated", { icon: "layers", action: { label: "Undo", run: undo } }); }
+  }
+  async function shareEdited() {
+    const kept = await keepEdits();
+    if (kept) setPacking(kept);
+  }
+  async function closeEditor() {
+    const id = ed?.id;
+    await keepEdits();
+    setEd(null);
+    if (id) setPicked(`c:${id}`);
   }
   /** Pick another: changes not yet kept are asked about first. */
   async function pick(key: string | null) {
     if (key === picked) return;
-    if (dirty && selSc && await ask({ title: `Update “${selSc.name}” first?`, body: "You changed it here and haven’t pressed Update.", confirm: "Update", cancel: "Discard" })) await update();
     setPicked(key);
     setRenaming(false);
   }
@@ -402,6 +445,7 @@ export default function LibraryPage() {
                             if (gather) { if (!lesson) setGather((g) => (g!.includes(x.sc.id) ? g!.filter((id) => id !== x.sc.id) : [...g!, x.sc.id])); return; }
                             if (jiggle) return;
                             void pick(x.key);
+                            openEditor(x.sc);
                           }}
                           className={`press group block rounded-[12px] pt-3 transition-transform duration-200 ${on || chosen ? "-translate-y-1" : "hover:-translate-y-0.5"} ${gather && lesson ? "opacity-40" : ""}`}>
                           <span className="block rounded-[12px] transition-shadow duration-200" style={on || chosen ? { boxShadow: PICKED } : undefined}><Thumb x={x} /></span>
@@ -447,32 +491,19 @@ export default function LibraryPage() {
             </p>
             <div className="mt-4 flex justify-center">
               {sel.kind === "course" ? <div className="w-full"><TemplatePreview t={sel.t} rows={8} compact /></div>
-                : draft ? <TiltPreview key={sel.key} m={draft} group={selSc?.set ? selSc.set.modules.filter((c) => draft.members?.includes(c.id)) : undefined} onLook={(look) => setDraft((d) => ({ ...d, look }))} onTitle={(title) => setDraft((d) => ({ ...d, title }))} lookBelow />
-                : <Thumb x={sel} w={176} />}
+                : <button onClick={() => openEditor(sel.sc)} aria-label={`Edit ${sel.sc.name}`} title="Open it to change it" className="press rounded-[12px] transition-transform hover:-translate-y-0.5"><Thumb x={sel} w={176} /></button>}
             </div>
-            {/* Its picture and colour, always open under it. */}
-            {draft && <div className="mt-4"><LookPanel m={draft} inline onLook={(look) => setDraft((d) => ({ ...d, look }))} onClose={() => {}} /></div>}
-            {/* A card's words, as in its Details. */}
-            {draft && !selSc?.set && (
-              <div className="mt-4"><RichBodyEditor key={sel.key} value={draft.body} onChange={(body) => setDraft((d) => ({ ...d, body }))} placeholder="What students should read, watch or do" /></div>
-            )}
-            {dirty && (
-              <div className="pop mt-3 flex items-center gap-2 rounded-xl bg-[#eef0fa] px-3 py-2 text-[12.5px] text-[#3c4690]">
-                <span className="flex-1">Not kept yet</span>
-                <button onClick={() => setEdit(null)} className="btn btn-quiet press h-7 px-2 text-[12px]">Discard</button>
-                <button onClick={() => void update()} className="btn btn-dark press h-7 px-3 text-[12px]">Update</button>
-              </div>
-            )}
             {sel.kind !== "course" && sel.sc.set && (
               <ol className="mt-4 space-y-1 text-[12.5px] text-ink-2">
-                {sel.sc.set.modules.filter((m) => m.type !== "group").map((m, i) => <li key={i} className="flex gap-2"><span className="w-4 flex-none text-right text-ink-3">{i + 1}</span><span className="min-w-0 flex-1 truncate">{m.title || "Untitled card"}</span><span className="text-ink-3">{faceMeta(m).name}</span></li>)}
+                {sel.sc.set.modules.filter((m) => m.type !== "group").map((m, i) => <li key={i}><button onClick={() => openEditor(sel.sc, m.id)} className="press flex w-full gap-2 rounded-md px-1 py-0.5 text-left hover:bg-lane"><span className="w-4 flex-none text-right text-ink-3">{i + 1}</span><span className="min-w-0 flex-1 truncate">{m.title || "Untitled card"}</span><span className="text-ink-3">{faceMeta(m).name}</span></button></li>)}
               </ol>
             )}
             <div className="mt-5 flex flex-wrap gap-1.5">
               {sel.kind === "course"
                 ? <button onClick={() => void newCourse(sel.t)} className="btn btn-dark press h-8 px-3 text-[12.5px]"><Icon name="plus" size={12} /> New course from it</button>
                 : <>
-                  <button onClick={() => setPacking(sel.sc)} className="btn btn-dark press h-8 px-3 text-[12.5px]"><Icon name="share" size={12} /> Share</button>
+                  <button onClick={() => openEditor(sel.sc)} className="btn btn-dark press h-8 px-3 text-[12.5px]"><Icon name="pencil" size={12} /> Edit</button>
+                  <button onClick={() => setPacking(sel.sc)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="share" size={12} /> Share</button>
                   <button onClick={() => setUsing(true)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="plus" size={12} /> Use in a course…</button>
                 </>}
               <button onClick={() => setRenaming(true)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="pencil" size={12} /> Rename</button>
@@ -484,6 +515,16 @@ export default function LibraryPage() {
       </div>
       {sharing && <ShareTemplate t={sharing} onClose={() => setSharing(null)} />}
       {using && sel && sel.kind !== "course" && <UseIn sc={sel.sc} onClose={() => setUsing(false)} onGo={(course, lesson) => router.push(`/teach/${course}?use=${encodeURIComponent(sel.sc.id)}&lesson=${encodeURIComponent(lesson)}`)} />}
+      {ed && edSc && edM && (
+        <CardEditor library lesson={ed.lesson} module={edM} students={[]} open allCards={ed.lesson.modules}
+          onChange={(lesson) => setEd((e) => e && { ...e, lesson })}
+          onClose={() => void closeEditor()}
+          onOpen={(id) => setEd((e) => e && { ...e, cur: id })}
+          onPrev={edPrev} onNext={edNext}
+          onDeal={() => {}} onKeep={() => {}} heldNow={false} fresh={false} holding={false}
+          onDuplicate={() => void duplicateEdited()} onDelete={deleteEdited} onDeleteCard={dropCard}
+          onShare={() => void shareEdited()} />
+      )}
       {packing && <SendPack card={{ id: packing.id, name: packing.name, module: packing.module as Module, count: packing.set ? packing.set.modules.filter((m) => m.type !== "group").length : 1 }} onClose={() => setPacking(null)} />}
     </main>
   );
