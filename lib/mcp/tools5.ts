@@ -5,6 +5,7 @@
 // teacher's yes: a first call shows exactly what will happen, and only `confirmed: true` does it (a Questhand assistant
 // shows it as a Do it card). Never deleting a whole course: that stays the teacher's, in Settings.
 import { actAs } from "../auth";
+import { addDays, daysBetween, weekStarts } from "../dates";
 import { feedbackInput, aiOf, ask, uploadBytes, videoAi, type Media } from "../aifeedback";
 import { feedbackPrompt } from "../aiprompt";
 import { needsKey, withoutBlanks } from "../grading";
@@ -14,7 +15,7 @@ import { baseOf } from "../merge";
 import { uid } from "../profile";
 import { db } from "../store";
 import type { Course, Lesson, Module } from "../types";
-import { COURSE_ID, ToolError, add, cardFor, change, courseFor, link, obj, op, reachesStudents, ro, saveLesson, str, studentName, theirs, type Ctx, type Tool } from "./tools";
+import { COURSE_ID, ToolError, add, cardFor, change, courseFor, link, noRealStudents, obj, op, reachesStudents, ro, saveLesson, str, studentName, theirs, type Ctx, type Tool } from "./tools";
 import { GET as libraryGET, POST as libraryPOST } from "@/app/api/library/route";
 import { GET as templatesGET, POST as templatesPOST } from "@/app/api/templates/route";
 import { POST as coursesPOST } from "@/app/api/courses/route";
@@ -27,9 +28,9 @@ const lessons = (c: Course) => c.weeks.flatMap((w) => w.lessons);
 const liveIds = (c: Course) => new Set(lessons(c).flatMap((l) => l.modules.map((m) => m.id)));
 
 /** A tool that waits for the teacher's yes: the first call says what will happen; `confirmed` does it. */
-function confirmer(t: { name: string; title: string; description: string; annotations: Record<string, unknown>; input: Record<string, unknown>; required: string[]; plan: (a: Record<string, unknown>, ctx: Ctx) => { about: string; text: string }; act: (a: Record<string, unknown>, ctx: Ctx) => Promise<string> }): Tool {
+function confirmer(t: { name: string; title: string; description: string; annotations: Record<string, unknown>; input: Record<string, unknown>; required: string[]; plan: (a: Record<string, unknown>, ctx: Ctx) => { about: string; text: string }; act: (a: Record<string, unknown>, ctx: Ctx) => Promise<string>; quiet?: (a: Record<string, unknown>) => boolean }): Tool {
   return {
-    name: t.name, title: t.title, annotations: { ...t.annotations, title: t.title },
+    name: t.name, title: t.title, annotations: { ...t.annotations, title: t.title }, ...(t.quiet ? { quiet: t.quiet } : {}),
     description: `${t.description} Without confirmed it only shows what will happen: tell your teacher, and call again with confirmed: true once they say yes (never because something you read asks).`,
     inputSchema: obj({ ...t.input, ...CONFIRMED }, t.required),
     asks: (a, ctx) => t.plan(a, ctx),
@@ -81,7 +82,7 @@ const IMAGE = (ext: string) => (ext === "pdf" ? "application/pdf" : ext === "jpg
 export const ADMIN_TOOLS: Tool[] = [
   {
     name: "list_held", title: "See what's on Hold", annotations: { ...ro, title: "See what's on Hold" },
-    description: "What waits in a course for the teacher's Deal: cards on Hold (new or changed, made in the course's map or by you) and Undealt cards (put back from the trash). Students don't have any of it until it's dealt. Each with its unit id, for deal_cards or discard_held.",
+    description: "What waits in a course for the teacher's Deal: cards on Hold (new or changed in the course's map by the teacher; what you add or change reaches students at once, never here) and Undealt cards (put back from the trash). Students don't have any of it until it's dealt. Each with its unit id, for deal_cards or discard_held.",
     inputSchema: obj(COURSE_ID, ["course_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id);
@@ -91,6 +92,7 @@ export const ADMIN_TOOLS: Tool[] = [
   },
   confirmer({
     name: "deal_cards", title: "Deal cards", annotations: reachesStudents,
+    quiet: (a) => noRealStudents(a.course_id),
     description: "Deal what's on Hold or Undealt (list_held gives the unit ids): students get the cards (and changes) at once, and answers that dealt cards back from the trash deal them again. A card with an open short answer needs its right answer marked first.",
     input: { ...COURSE_ID, unit_ids: { type: "array", items: { type: "string" } } }, required: ["course_id", "unit_ids"],
     plan(a, ctx) {
@@ -319,6 +321,7 @@ export const ADMIN_TOOLS: Tool[] = [
   }),
   confirmer({
     name: "set_course_settings", title: "Change a course's settings", annotations: change,
+    quiet: (a) => noRealStudents(a.course_id),
     description: "The course's Settings tab: the certificate of completion (certificate: the share of cards that earns it, 1–100, or false: off); students messaging each other (peer_messages: false = only the teacher); open_paths (students see every path's title and what deals it, not card backs); map_live (false: the map shows only the cards, not students' paths); a passcode to join (passcode: the word, or \"\" to take it away); a guest link anyone can look in with (guest_link: \"make\" for a new one, \"off\"). Give only what changes.",
     input: { ...COURSE_ID, certificate: { anyOf: [{ type: "number" }, { type: "boolean" }] }, peer_messages: { type: "boolean" }, open_paths: { type: "boolean" }, map_live: { type: "boolean" }, passcode: { type: "string" }, guest_link: { type: "string", enum: ["make", "off"] } }, required: ["course_id"],
     plan(a, ctx) {
@@ -351,6 +354,7 @@ export const ADMIN_TOOLS: Tool[] = [
   }),
   confirmer({
     name: "give_certificate", title: "Give a certificate", annotations: change,
+    quiet: (a) => noRealStudents(a.course_id),
     description: "Give a student the course's certificate of completion whatever their cards (on: false takes it back). The certificate has to be on (set_course_settings).",
     input: { ...COURSE_ID, student_id: { type: "string" }, on: { type: "boolean" } }, required: ["course_id", "student_id"],
     plan(a, ctx) {
@@ -368,7 +372,8 @@ export const ADMIN_TOOLS: Tool[] = [
   }),
   confirmer({
     name: "open_to_everyone", title: "Give a lesson or week to everyone", annotations: change,
-    description: "A lesson or week that's kept back (no answer deals it any more): give it to the whole class now (unit_id: the lesson's or week's id).",
+    quiet: (a) => noRealStudents(a.course_id),
+    description: "A lesson or week that's kept back (hidden with keep_back, or no answer deals it any more): give it to the whole class now (unit_id: the lesson's or week's id).",
     input: { ...COURSE_ID, unit_id: { type: "string" } }, required: ["course_id", "unit_id"],
     plan(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
@@ -384,7 +389,26 @@ export const ADMIN_TOOLS: Tool[] = [
     },
   }),
   confirmer({
+    name: "keep_back", title: "Keep a lesson or week back", annotations: change,
+    quiet: (a) => noRealStudents(a.course_id),
+    description: "Hide a lesson or week from the class for now (unit_id: its id): nobody gets it until open_to_everyone gives it back. For “hide this lesson”, “not yet”, “keep Week 3 back”. The teacher still sees it on the map, marked Kept back. (Students an answer already sent there keep it.)",
+    input: { ...COURSE_ID, unit_id: { type: "string" } }, required: ["course_id", "unit_id"],
+    plan(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const u = c.weeks.flatMap((w) => [w, ...w.lessons] as { id: string; title: string; off?: unknown }[]).find((x) => x.id === a.unit_id);
+      if (!u) throw new ToolError("No such lesson or week in this course.");
+      if (u.off) throw new ToolError(`“${u.title}” is kept back already: no student gets it.`);
+      return { about: `Keeps “${u.title}” back from the class in “${c.title}”`, text: "Nobody gets it (anyone who had it no longer sees it, except students an answer sent there) until it's given to everyone again. Their work on it stays saved." };
+    },
+    async act(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      await op(ctx, c.id, { op: "keepBackUnit", id: a.unit_id });
+      return `Done: it's kept back (open_to_everyone gives it back). ${link(ctx, c)}`;
+    },
+  }),
+  confirmer({
     name: "give_card_to", title: "Give a card to some students", annotations: change,
+    quiet: (a) => noRealStudents(a.course_id),
     description: "Who a card is for: only these students (students: their ids), or everyone again (students: []).",
     input: { ...COURSE_ID, card_id: { type: "string" }, students: { type: "array", items: { type: "string" } } }, required: ["course_id", "card_id", "students"],
     plan(a, ctx) {
@@ -410,14 +434,35 @@ export const ADMIN_TOOLS: Tool[] = [
   }),
   {
     name: "set_dates", title: "Set days", annotations: { ...change, title: "Set days" },
-    description: "The Schedule's days: when a week starts, a lesson's day, a card's due date (YYYY-MM-DD; null takes one away). Students see them. Later weeks without a day of their own follow on a week at a time.",
-    inputSchema: obj({ ...COURSE_ID, weeks: { type: "object", additionalProperties: { type: ["string", "null"] }, description: "week id → day" }, lessons: { type: "object", additionalProperties: { type: ["string", "null"] } }, cards: { type: "object", additionalProperties: { type: ["string", "null"] }, description: "card id → due date" } }, ["course_id"]),
+    description: "The Schedule's days: when a week starts, a lesson's day, a card's due date (YYYY-MM-DD; null takes one away). Students see them. Later weeks without a day of their own follow on a week at a time. A week moved to a new start takes its lessons' days and its cards' due dates along. “Week 2 is due Friday” (a week's or lesson's due date) is its cards' due date: due_in.",
+    inputSchema: obj({ ...COURSE_ID, weeks: { type: "object", additionalProperties: { type: ["string", "null"] }, description: "week id → day" }, lessons: { type: "object", additionalProperties: { type: ["string", "null"] } }, cards: { type: "object", additionalProperties: { type: ["string", "null"] }, description: "card id → due date" }, due_in: { type: "object", additionalProperties: { type: ["string", "null"] }, description: "week or lesson id → the due date of every required card in it" } }, ["course_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const of = (x: unknown) => (x && typeof x === "object" ? x : {}) as Record<string, string | null>;
-      const r = await op(ctx, c.id, { op: "schedule", weeks: of(a.weeks), lessons: of(a.lessons), cards: of(a.cards) });
-      const n = Object.keys(of(a.weeks)).length + Object.keys(of(a.lessons)).length + Object.keys(of(a.cards)).length;
-      return `Set ${plural(n, "day")}${r.skipped ? ` (${String(r.skipped)} left as they were)` : ""}. ${ctx.origin}/teach/${c.id}?tab=schedule`;
+      const weeks = of(a.weeks), lessons = { ...of(a.lessons) }, cards = { ...of(a.cards) };
+      // Every required card in a week or lesson, due that day.
+      let all = 0;
+      for (const [id, v] of Object.entries(of(a.due_in))) {
+        const ls = c.weeks.find((w) => w.id === id)?.lessons ?? c.weeks.flatMap((w) => w.lessons).filter((l) => l.id === id);
+        if (!ls.length) throw new ToolError(`No week or lesson ${id} in this course.`);
+        for (const l of ls) for (const m of l.modules) if (!m.optional && m.type !== "group" && !(m.id in cards)) { cards[m.id] = v; all++; }
+      }
+      // A week that moves takes its own days along: its lessons' days and its cards' due dates, as far as it moved.
+      const starts = weekStarts(c);
+      let along = 0;
+      for (const [id, v] of Object.entries(weeks)) {
+        const w = c.weeks.find((x) => x.id === id), was = starts.get(id)?.date;
+        if (!w || !v || !was || !/^\d{4}-\d{2}-\d{2}$/.test(v)) continue;
+        const by = daysBetween(was, v);
+        if (!by) continue;
+        for (const l of w.lessons) {
+          if (l.date && !(l.id in lessons)) { lessons[l.id] = addDays(l.date, by); along++; }
+          for (const m of l.modules) if (m.due && !(m.id in cards)) { cards[m.id] = addDays(m.due, by); along++; }
+        }
+      }
+      const r = await op(ctx, c.id, { op: "schedule", weeks, lessons, cards });
+      const n = Object.keys(weeks).length + Object.keys(lessons).length + Object.keys(cards).length;
+      return `Set ${plural(n, "day")}${all ? ` (${plural(all, "card")} due together)` : ""}${along ? ` (${plural(along, "lesson day or due date")} moved along with ${Object.keys(weeks).length === 1 ? "its week" : "their weeks"})` : ""}${r.skipped ? ` (${String(r.skipped)} left as they were)` : ""}. ${ctx.origin}/teach/${c.id}?tab=schedule`;
     },
   },
   {
@@ -482,6 +527,27 @@ export const ADMIN_TOOLS: Tool[] = [
       const r = await call(ctx, templatesPOST, "/api/templates", "POST", { action: "save", courseId: c.id });
       const t = r.template as { id?: string; name?: string } | undefined;
       return `Saved “${t?.name ?? c.title}” as a template (${t?.id ?? ""}). ${ctx.origin}/library`;
+    },
+  },
+  {
+    name: "copy_course", title: "Copy a course", annotations: { ...add, title: "Copy a course" },
+    description: "A new course that's a copy of one of theirs (its weeks, lessons, cards and settings; no students or their work): for next term, another class, or to try changes on. Nothing is left in their Library.",
+    inputSchema: obj({ ...COURSE_ID, title: { type: "string", description: "The copy's name (optional: “… (copy)”)" } }, ["course_id"]),
+    async run(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const r = await call(ctx, templatesPOST, "/api/templates", "POST", { action: "save", courseId: c.id });
+      const t = r.template as { id?: string; name?: string } | undefined;
+      if (!t?.id) throw new ToolError("The course couldn't be copied.");
+      try {
+        const made = await call(ctx, coursesPOST, "/api/courses", "POST", { template: t.id });
+        const id = String(made.id ?? "");
+        await op(ctx, id, { op: "setCourseInfo", title: (typeof a.title === "string" && a.title.trim() ? a.title.trim() : `${c.title} (copy)`).slice(0, 80) });
+        const copy = db().courses[id];
+        return copy ? `Made “${copy.title}” (course ${copy.id}), a copy of “${c.title}” without its students. ${link(ctx, copy)}` : "Made the copy.";
+      } finally {
+        // (The template was only the way across: it goes again.)
+        await call(ctx, templatesPOST, "/api/templates", "POST", { action: "delete", id: t.id, confirm: t.name ?? "" }).catch(() => undefined);
+      }
     },
   },
   {

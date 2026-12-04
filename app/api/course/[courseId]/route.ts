@@ -1169,6 +1169,13 @@ async function change(request: Request, courseId: string, body: Record<string, a
       delete u.off;
       break;
     }
+    case "keepBackUnit": {
+      // —— teacher —— A lesson or week nobody gets for now (hidden from the class) until it's given to everyone again.
+      const u = course.weeks.flatMap((w) => [w, ...w.lessons] as (Week | Lesson)[]).find((x) => x.id === body.id);
+      if (!u) return fail("No such lesson or week");
+      u.off = true;
+      break;
+    }
 
     // —— student ——
     case "peerNote": {

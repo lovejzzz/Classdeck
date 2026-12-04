@@ -3,6 +3,32 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.48",
+    date: "2026-12-04",
+    changes: [
+      "In a course with only demo students, Olive sends feedback, reminders and messages, marks answers and deals cards without asking for your OK: nobody real gets them. (Deleting still waits for your yes.)",
+      "Also with only demo students, she changes course settings, gives cards or lessons to some students, and gives certificates without asking.",
+      "Olive can hide a lesson or week from the whole class (\"keep Toolbox back for now\") and give it back later.",
+      "A lesson or week nobody gets is now marked Kept back on the map (it said On no path).",
+      "\"Make this lesson optional\" makes every card in it optional in one go.",
+      "\"Week 1 is due Friday\" sets every required card in the week (or lesson) due that day.",
+      "Moving a week to a new start takes its lessons' days and its cards' due dates along, so nothing is left behind in the old week.",
+      "Olive presses things for you instead of giving you steps: Export, Student View, a card's picture and colour menu, the trash, the Inbox.",
+      "\"Show me what Demo Student A sees\" opens Student View as that student.",
+      "Asked to undo something she did, Olive puts it back herself (the map's Undo is only for your own changes, and she no longer sends you there).",
+      "Olive no longer stops at \"Questhand can't do that\": she says how it works and does the nearest thing that gets you what you wanted.",
+      "Asked for ideas, Olive offers the biggest things she can really make for you (drawn pictures, interactive pieces, videos, card trees, demo runs), with buttons to build them.",
+      "When Olive asks you a yes-or-no question, you get Yes and No buttons to answer with.",
+      "Asked to change a card she drew that you haven't placed yet (a picture on it, narration), Olive places it herself and does it, and its old Place button goes away.",
+      "Olive no longer tells you her changes are \"on Hold until you Deal\": what she changes reaches students at once.",
+      "Olive can see each card's numbers in one go: who has finished it and who hasn't, whose work waits for feedback, the average score and the hardest cards. Questions like \"who hasn't handed in\" and \"what's the quiz average\" are quicker and cheaper.",
+      "When there's no picture of your screen for her to look at, Olive no longer shows a failed \"Couldn't look at your screen\" step.",
+      "Olive can copy a whole course (for next term) without leaving an extra template in your Library.",
+      "When Olive edits a card still called by its default name (\"New Content card\"), she gives it a real title.",
+      "Copying a course or saving it as a template no longer asks for your OK when the course has students: neither reaches them.",
+    ],
+  },
+  {
     version: "0.5.47",
     date: "2026-12-04",
     changes: [

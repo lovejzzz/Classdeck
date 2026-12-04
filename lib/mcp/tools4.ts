@@ -86,6 +86,37 @@ function deleter(kind: "cards" | "lesson" | "week", name: string, title: string,
 }
 
 export const POWER_TOOLS: Tool[] = [
+  {
+    name: "card_stats", title: "See how each card went", annotations: { ...ro, title: "See how each card went" },
+    description: "Each card's numbers across the class, in one go: who has finished it and who hasn't yet (by name), whose work waits for feedback, and the scores on cards that score (each student's and the average), with the hardest cards (lowest average) at the end. For “who hasn't handed in X”, “the average on the quizzes”, “which card is hardest”, “who's doing best”. Optionally one lesson or week. Demo students are marked.",
+    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, week_id: { type: "string" } }, ["course_id"]),
+    async run(a, ctx) {
+      const c = courseFor(ctx, a.course_id);
+      const prog = db().progress[c.id] ?? {};
+      const rows = rowsOf(c);
+      const who = (id: string) => { const st = c.students.find((x) => x.id === id); return `${st?.name ?? "a student"}${st?.demo ? " (demo)" : ""}`; };
+      const weeks = c.weeks.filter((w) => !a.week_id || w.id === a.week_id);
+      const lessons = weeks.flatMap((w) => w.lessons.filter((l) => !a.lesson_id || l.id === a.lesson_id).map((l) => ({ w, l })));
+      if (!lessons.length) throw new ToolError("No such lesson or week in this course. Use get_course.");
+      if (!rows.length) return "No students in this course yet: nothing to count.";
+      const avgs: { title: string; pct: number }[] = [];
+      const lines = lessons.flatMap(({ w, l }) => [`${w.title.split(" · ")[0]} · ${l.title}${l.off ? " (kept back)" : ""}:`, ...l.modules.filter((m) => m.type !== "group" || m.grade || rows.some((r) => r.scored.some((x) => x.id === m.id))).map((m) => {
+        // (Only the students who get this card: a track, an answer's follow-up or a card for some isn't everyone's.)
+        const gets = m.type === "group" ? rows : rows.filter((r) => r.has.has(m.id));
+        const done = gets.filter((r) => prog[r.st.id]?.[m.id]?.status === "done");
+        const notYet = gets.filter((r) => prog[r.st.id]?.[m.id]?.status !== "done");
+        const waiting = rows.filter((r) => r.toReview.some((x) => x.m.id === m.id));
+        const scores = rows.flatMap((r) => { const x = r.scored.find((y) => y.id === m.id); return x ? [{ r, pct: Math.round((x.right / x.total) * 100) }] : []; });
+        const avg = scores.length ? Math.round(scores.reduce((t, x) => t + x.pct, 0) / scores.length) : undefined;
+        if (avg !== undefined) avgs.push({ title: m.title, pct: avg });
+        return `- “${m.title}” (${m.id}, ${m.type}${m.optional ? ", optional" : ""}): finished ${done.length} of ${gets.length}${gets.length < rows.length ? ` (the ${gets.length === 1 ? "one student who gets" : `${gets.length} students who get`} it)` : ""}${notYet.length && notYet.length < gets.length ? `; not yet: ${notYet.slice(0, 15).map((r) => who(r.st.id)).join(", ")}${notYet.length > 15 ? ` and ${notYet.length - 15} more` : ""}` : notYet.length ? "; nobody yet" : ""}${waiting.length ? `; waiting for your feedback: ${waiting.map((r) => who(r.st.id)).join(", ")}` : ""}${avg !== undefined ? `; average score ${avg}% (${scores.slice(0, 15).map((x) => `${who(x.r.st.id)} ${x.pct}%`).join(", ")})` : ""}`;
+      })]);
+      const hardest = avgs.sort((x, y) => x.pct - y.pct).slice(0, 3);
+      const best = rows.filter((r) => r.quizPct !== undefined || r.gradePct !== undefined).sort((x, y) => (y.gradePct ?? y.quizPct ?? 0) - (x.gradePct ?? x.quizPct ?? 0)).slice(0, 3);
+      return [...lines, hardest.length ? `Hardest (lowest average score): ${hardest.map((x) => `“${x.title}” ${x.pct}%`).join(", ")}` : "No scored cards have scores yet.",
+        best.length ? `Highest overall: ${best.map((r) => `${who(r.st.id)} ${Math.round((r.gradePct ?? r.quizPct ?? 0) * 100)}%${r.gradePct !== undefined ? " grade" : " quiz average"}, ${r.done}/${r.total} cards`).join("; ")}` : ""].filter(Boolean).join("\n").slice(0, 20000);
+    },
+  },
   deleter("cards", "delete_cards", "Delete cards", "Delete cards from a course: each with the follow-up cards only it deals, and a card group with its cards.", { card_ids: { type: "array", items: { type: "string" }, description: "From get_course or get_lesson" } }, ["card_ids"]),
   deleter("lesson", "delete_lesson", "Delete a lesson", "Delete a lesson with all its cards.", { lesson_id: { type: "string" } }, ["lesson_id"]),
   deleter("week", "delete_week", "Delete a week", "Delete a week with all its lessons and cards.", { week_id: { type: "string" } }, ["week_id"]),
@@ -176,5 +207,3 @@ export const POWER_TOOLS: Tool[] = [
   },
 ];
 
-/** A deletion through an assistant always waits for the teacher's Do it, whatever it may do otherwise. */
-export const asksFirst = (t: Tool) => !!t.asks;

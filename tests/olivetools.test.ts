@@ -1,0 +1,93 @@
+// Olive's newer tools and what she may do without asking: a course with only demo students reaches nobody (feedback,
+// messages and dealing need no OK there, deleting still does); keeping a lesson back; a whole lesson optional; a week's
+// due date; a week moved takes its days along; each card's numbers; copying a course leaves no template behind.
+// Runs in a throwaway folder so it never touches real data:
+//   d=$(mktemp -d) && (cd "$d" && npx tsx --tsconfig <repo>/tsconfig.json <repo>/tests/olivetools.test.ts)
+import { db, save } from "../lib/store";
+import { makeCourse } from "../lib/newcourse";
+import { cleanCard } from "../lib/cleancard";
+import { DEFAULT_MAY, levelFor, runTool, toolNamed } from "../lib/assistanttools";
+import type { Module, Progress } from "../lib/types";
+
+if (!process.cwd().includes("tmp") && !process.cwd().includes("T/")) { console.error("Run this from a temporary folder (see the top of the file)."); process.exit(1); }
+
+let passed = 0;
+const failures: string[] = [];
+const check = (name: string, ok: boolean, detail?: unknown) => { if (ok) { passed++; console.log(`  ✓ ${name}`); } else failures.push(`${name} — ${JSON.stringify(detail)?.slice(0, 500)}`); };
+const card = (id: string, title: string, extra: Partial<Module> = {}) => cleanCard({ id, type: "submit", kind: "answer", title, body: "Write.", audience: { kind: "all" }, tools: [], ...extra } as Module);
+
+async function main() {
+  const d = db();
+  d.users["u-t"] = { id: "u-t", email: "t@example.test", name: "Teacher", hash: "", salt: "", createdAt: Date.now() };
+  const user = d.users["u-t"];
+  const origin = "http://x";
+  const quiz = card("m-q", "Which is bigger?", { type: "practice", kind: "quiz", questions: [{ id: "q1", text: "1/2 or 1/3?", options: ["1/2", "1/3"], answer: 0 }] } as unknown as Partial<Module>);
+  const c = makeCourse("u-t", "Fractions", [
+    { id: "w1", title: "Week 1", date: "2027-01-04", lessons: [{ id: "l1", title: "Halves", date: "2027-01-05", branches: {}, modules: [quiz, card("m-a", "Draw a half", { due: "2027-01-08" } as Partial<Module>)] }, { id: "l2", title: "Thirds", branches: {}, modules: [card("m-b", "Draw a third"), card("m-o", "Extra", { optional: true } as Partial<Module>), card("m-s", "Only for B", { audience: { kind: "student", studentId: "s-demo-b", studentIds: ["s-demo-b"] } } as Partial<Module>)] }] },
+  ] as never);
+  c.students = [{ id: "s-demo-a", name: "Demo Student A", demo: true } as never, { id: "s-demo-b", name: "Demo Student B", demo: true } as never];
+  const p = (d.progress[c.id] ??= {});
+  (p["s-demo-a"] ??= {})["m-a"] = { status: "done", output: "A half.", updatedAt: Date.now() } as Progress;
+  save();
+
+  // —— What needs an OK in a course with only demo students ——
+  const lv = (name: string, args: Record<string, unknown>) => levelFor(toolNamed(name)!, args, DEFAULT_MAY);
+  check("feedback to a demo student: just done", lv("give_feedback", { course_id: c.id, student_id: "s-demo-a", card_id: "m-a", verdict: "good", text: "Nice" }) === "do");
+  check("a message to demo students: just done", lv("message_students", { course_id: c.id, student_ids: ["s-demo-a"], text: "Hi" }) === "do");
+  check("dealing with only demo students: just done", lv("deal_cards", { course_id: c.id, unit_ids: ["x"] }) === "do");
+  check("keeping a lesson back with only demo students: just done", lv("keep_back", { course_id: c.id, unit_id: "l2" }) === "do");
+  check("deleting still asks", lv("delete_lesson", { course_id: c.id, lesson_id: "l2" }) === "ask");
+  check("copying a course: just done", lv("copy_course", { course_id: c.id }) === "do");
+  const real = makeCourse("u-t", "Real class", [{ id: "w9", title: "Week 1", lessons: [{ id: "l9", title: "One", branches: {}, modules: [card("m-9", "Write")] }] }] as never);
+  real.students = [{ id: "s1", name: "Omar Haddad" } as never];
+  check("feedback to a real student still asks", lv("give_feedback", { course_id: real.id, student_id: "s1", card_id: "m-9", verdict: "good", text: "Nice" }) === "ask");
+  check("dealing to real students still asks", lv("deal_cards", { course_id: real.id, unit_ids: ["x"] }) === "ask");
+  check("keeping back from real students asks", lv("keep_back", { course_id: real.id, unit_id: "l9" }) === "ask");
+
+  // —— Keep a lesson back, and give it back ——
+  const kb = await runTool(user, origin, "keep_back", { course_id: c.id, unit_id: "l2", confirmed: true });
+  check("kept back", c.weeks[0].lessons[1].off === true && /kept back/.test(kb), kb);
+  const again = await runTool(user, origin, "keep_back", { course_id: c.id, unit_id: "l2", confirmed: true });
+  check("kept back twice says so", /kept back already/.test(again), again);
+  await runTool(user, origin, "open_to_everyone", { course_id: c.id, unit_id: "l2", confirmed: true });
+  check("given back to everyone", !c.weeks[0].lessons[1].off, c.weeks[0].lessons[1]);
+
+  // —— A whole lesson optional ——
+  await runTool(user, origin, "update_lesson", { course_id: c.id, lesson_id: "l1", optional: true });
+  check("every card in the lesson is optional", c.weeks[0].lessons[0].modules.every((m) => m.optional), c.weeks[0].lessons[0].modules.map((m) => m.optional));
+  await runTool(user, origin, "update_lesson", { course_id: c.id, lesson_id: "l1", optional: false });
+  check("and required again", c.weeks[0].lessons[0].modules.every((m) => !m.optional), c.weeks[0].lessons[0].modules.map((m) => m.optional));
+
+  // —— A week's due date: its required cards ——
+  const due = await runTool(user, origin, "set_dates", { course_id: c.id, due_in: { w1: "2027-01-15" } });
+  const mods = c.weeks[0].lessons.flatMap((l) => l.modules);
+  check("every required card in the week is due that day", mods.filter((m) => !m.optional).every((m) => m.due === "2027-01-15") && !mods.find((m) => m.id === "m-o")!.due, { due, mods: mods.map((m) => [m.id, m.due]) });
+
+  // —— A week moved a week later: its lesson's day and its due dates go along ——
+  const moved = await runTool(user, origin, "set_dates", { course_id: c.id, weeks: { w1: "2027-01-11" } });
+  check("the week moved", c.weeks[0].date === "2027-01-11", moved);
+  check("its lesson's day went along", c.weeks[0].lessons[0].date === "2027-01-12", c.weeks[0].lessons[0].date);
+  check("its due dates went along", mods.filter((m) => !m.optional).every((m) => c.weeks[0].lessons.flatMap((l) => l.modules).find((x) => x.id === m.id)!.due === "2027-01-22"), { moved });
+
+  // —— Each card's numbers ——
+  const stats = await runTool(user, origin, "card_stats", { course_id: c.id });
+  check("who has finished a card, and who hasn't", /“Draw a half”.*finished 1 of 2; not yet: Demo Student B \(demo\)/.test(stats), stats);
+  check("a card nobody has done says so", /“Draw a third”.*finished 0 of 2; nobody yet/.test(stats), stats);
+  check("a card only some get counts only them", /“Only for B”.*finished 0 of 1 \(the one student who get/.test(stats) && !/“Only for B”[^\n]*Demo Student A/.test(stats), stats);
+  const one = await runTool(user, origin, "card_stats", { course_id: c.id, lesson_id: "l2" });
+  check("one lesson only", !/Draw a half/.test(one) && /Draw a third/.test(one), one);
+
+  // —— Copy a course: a new course, nothing left in the Library ——
+  const before = Object.keys(d.courses).length;
+  const copy = await runTool(user, origin, "copy_course", { course_id: c.id, title: "Fractions, next term" });
+  const made = Object.values(d.courses).find((x) => x.title === "Fractions, next term");
+  check("a copy was made", Object.keys(d.courses).length === before + 1 && !!made && /Made “Fractions, next term”/.test(copy), copy);
+  check("without its students", !!made && !made.students.some((s) => !s.demo), made?.students);
+  // (A Library starts with a few ready-made templates of its own the first time it's used: those stay.)
+  check("no template is left behind", !(d.templates?.["u-t"] ?? []).some((t) => /Fractions/.test(t.name)), (d.templates?.["u-t"] ?? []).map((t) => t.name));
+
+  console.log(`${passed} passed, ${failures.length} failed`);
+  for (const f of failures) console.log(`  ✗ ${f}`);
+  process.exit(failures.length ? 1 : 0);
+}
+main().catch((e) => { console.error(e); process.exit(1); });

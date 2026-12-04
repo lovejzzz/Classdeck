@@ -15,7 +15,7 @@ export type Show = { spot: string; say?: string; magnify?: boolean; shot?: boole
 type Who = Pick<Assistant, "name" | "face">;
 /** Places it may press for the teacher: moving around, never changing anything. (Delete course… only opens the box
  *  where the teacher types the course's name: deleting it stays theirs.) */
-const PRESSABLE = new Set(["delete-course", "deleted-courses", "map-tab", "students-tab", "schedule-tab", "settings-tab", "zoom-in", "zoom-out", "fit-map", "search-cards", "details-tab", "answers-tab", "grade-tab", "access-tab"]);
+const PRESSABLE = new Set(["delete-course", "deleted-courses", "map-tab", "students-tab", "schedule-tab", "settings-tab", "zoom-in", "zoom-out", "fit-map", "search-cards", "details-tab", "answers-tab", "grade-tab", "access-tab", "export", "history", "card-look", "student-view", "trash", "inbox", "new-message"]);
 
 /** The place on the page, read the way a person reads it (its role and name), never inside the Inbox. */
 export function findSpot(s: Spot): HTMLElement | undefined {

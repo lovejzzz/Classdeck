@@ -1833,8 +1833,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     }
     if (!u.off) return null;
     return (
-      <span data-path={id} className="flex flex-none items-center gap-2 rounded-full border border-[#a0561f]/40 bg-white px-2 py-[2px] text-[11.5px] text-[#8a4818]" title={`No answer deals this ${u.kind}, so no student gets it`}>
-        On no path
+      <span data-path={id} className="flex flex-none items-center gap-2 rounded-full border border-[#a0561f]/40 bg-white px-2 py-[2px] text-[11.5px] text-[#8a4818]" title={`No student gets this ${u.kind} for now (no answer deals it)`}>
+        Kept back
         {!readOnly && <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onGive(id)} className="font-medium underline underline-offset-2 hover:text-ink">Give to everyone</button>}
       </span>
     );

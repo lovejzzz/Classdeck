@@ -29,9 +29,11 @@ const hasStudents = (courseId: unknown) => {
   return !!c?.students.some((s) => !s.demo);
 };
 
+const TO_STUDENTS = new Set(["give_feedback", "send_reminder", "message_students", "mark_answer", "deal_cards"]);
+
 /** A big thing (deleting, dealing, discarding, who's in or who it's shared with): it waits for the teacher's Do it
  *  unless they've said Do all. */
-export const asksFirst = (t: Tool) => !!t.asks;
+export const asksFirst = (t: Tool, args: Record<string, unknown> = {}) => !!t.asks && !t.quiet?.(args);
 
 /** What happens to a call, by what the teacher has said: run it, ask first, or not at all. */
 export function levelFor(t: Tool, args: Record<string, unknown>, may: May): "do" | "ask" | "never" {
@@ -39,21 +41,24 @@ export function levelFor(t: Tool, args: Record<string, unknown>, may: May): "do"
   if (area === "read") return "do";
   const l = may[area];
   if (l === "all") return "do";
-  if (l === "do") return asksFirst(t) ? "ask" : "do";
+  if (l === "do") return asksFirst(t, args) ? "ask" : "do";
   return l;
 }
 
 /** The arguments to run it with: a big thing that may just be done is already said yes to. */
-export const runArgs = (t: Tool, args: Record<string, unknown>) => (asksFirst(t) ? { ...args, confirmed: true } : args);
+// (Only run once it may be done: asked and said yes to, or not needing to ask.)
+export const runArgs = (t: Tool, args: Record<string, unknown>) => (t.asks ? { ...args, confirmed: true } : args);
 
 /** Which area a call is in: "read" (always fine), building, or reaching students (or costing money). */
 export function areaOf(t: Tool, args: Record<string, unknown>): "read" | Area {
   const a = t.annotations;
   if (a.readOnlyHint) return "read";
   // (Demo students are never real ones: what they do reaches nobody.)
-  if (t.name === "demo_students" || t.name === "act_as_demo" || t.name === "demo_walkthrough") return "build";
+  if (t.name === "demo_students" || t.name === "act_as_demo" || t.name === "demo_walkthrough" || t.name === "copy_course" || t.name === "save_template" || t.name === "card_stats") return "build";
   // (Narration they asked for is made on their own card, at a little cost on their key: like any change to the course.)
   if (t.name === "make_narration") return hasStudents(args.course_id) ? "students" : "build";
+  // (Feedback, reminders and messages in a course with only demo students reach nobody: like building it.)
+  if (TO_STUDENTS.has(t.name) && typeof args.course_id === "string" && !hasStudents(args.course_id)) return "build";
   if (a.openWorldHint) return "students";
   return hasStudents(args.course_id) ? "students" : "build";
 }
@@ -176,7 +181,7 @@ const VERBS: Record<string, [string, string, string]> = {
   look: ["Looking at", "Look at", "Looked at"], walk: ["Walking", "Walk", "Walked"], read: ["Reading", "Read", "Read"], make: ["Making", "Make", "Made"], add: ["Adding", "Add", "Added"],
   change: ["Changing", "Change", "Changed"], rename: ["Renaming", "Rename", "Renamed"], move: ["Moving", "Move", "Moved"], copy: ["Copying", "Copy", "Copied"],
   give: ["Giving", "Give", "Gave"], remind: ["Reminding", "Remind", "Reminded"], find: ["Looking for", "Look for", "Looked for"], record: ["Recording", "Record", "Recorded"],
-  check: ["Checking", "Check", "Checked"], turn: ["Turning on", "Turn on", "Turned on"],
+  check: ["Checking", "Check", "Checked"], keep: ["Keeping back", "Keep back", "Kept back"], turn: ["Turning on", "Turn on", "Turned on"],
   delete: ["Deleting", "Delete", "Deleted"], restore: ["Restoring", "Restore", "Restored"], message: ["Messaging", "Message", "Messaged"], set: ["Setting", "Set", "Set"],
   deal: ["Dealing", "Deal", "Dealt"], discard: ["Discarding", "Discard", "Discarded"], mark: ["Marking", "Mark", "Marked"], invite: ["Inviting", "Invite", "Invited"],
   letIn: ["Letting in", "Let in", "Let in"], remove: ["Removing", "Remove", "Removed"], share: ["Sharing", "Share", "Shared"], save: ["Saving", "Save", "Saved"], start: ["Starting", "Start", "Started"],
@@ -246,7 +251,10 @@ export function describeCall(t: Tool, args: Record<string, unknown>, form: Form 
     case "look_at_page": return `${v("look")} your screen`;
     case "set_course_settings": return `${v("change")} the settings${inCourse}`;
     case "give_certificate": return `${v("give")} ${namesIn(cid, args.student_id)} the certificate`;
-    case "open_to_everyone": return `${v("give")} a kept-back part to everyone${inCourse}`;
+    case "open_to_everyone": { const u = lessonIn(cid, args.unit_id) ?? weekIn(cid, args.unit_id); return `${v("give")} ${u ? `“${u.title}”` : "a kept-back part"} to everyone${inCourse}`; }
+    case "copy_course": return `${v("copy")} ${course || "the course"}`;
+    case "card_stats": return `${v("look")} how each card went${inCourse}`;
+    case "keep_back": { const u = lessonIn(cid, args.unit_id) ?? weekIn(cid, args.unit_id); return `${v("keep")} ${u ? `“${u.title}”` : "a lesson"} from students`; }
     case "give_card_to": return `${v("change")} who gets ${card || "a card"}`;
     case "set_joining": return `${v("change")} how students join${inCourse}`;
     case "share_course": return `${v("share")} ${course || "the course"} with teachers`;

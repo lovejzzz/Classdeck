@@ -90,7 +90,7 @@ export function gradeRows(state: CourseState, now: number) {
       : !grades.length ? undefined
       : pts ? grades.reduce((t, x) => t + x.value, 0) / grades.reduce((t, x) => t + (x.m.grade as { out: number }).out, 0)
       : grades.reduce((t, x) => t + x.share, 0) / grades.length;
-    return { st, total: counted.length, done, late, quizPct, scored, reviews, waiting, toReview, teacher, self, grades, gradePct, weightIn, weightTotal };
+    return { st, has: new Set(cards.map(({ m }) => m.id)), total: counted.length, done, late, quizPct, scored, reviews, waiting, toReview, teacher, self, grades, gradePct, weightIn, weightTotal };
   });
 }
 export type GradeRow = ReturnType<typeof gradeRows>[number];
