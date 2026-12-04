@@ -148,7 +148,7 @@ export default function LibraryPage() {
   const loading = templates === null || cards === null;
   return (
     <main className="mx-auto min-h-screen w-full max-w-6xl flex-1 px-4 py-8">
-      <Link href={back ?? "/settings"} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"><Icon name="back" size={13} /> {back ? "Back" : "Settings"}</Link>
+      <Link href={back ?? "/"} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"><Icon name="back" size={13} /> {back ? "Back" : "Your courses"}</Link>
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <h1 className="rise flex-1 text-[24px] font-semibold tracking-tight">Library</h1>
         <label className="relative">

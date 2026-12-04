@@ -186,13 +186,6 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
     if (open === "mcp") return;
     fetch("/api/mcp-link").then((r) => (r.ok ? r.json() : null)).then((j) => setMcp(j ? { link: j.link, used: j.used } : null)).catch(() => setMcp(null));
   }, [open]);
-  // The Library row's summary: how many templates and saved cards.
-  const [lib, setLib] = useState<{ t: number; c: number } | undefined>(undefined);
-  useEffect(() => {
-    Promise.all([fetch("/api/templates").then((r) => (r.ok ? r.json() : null)), fetch("/api/library").then((r) => (r.ok ? r.json() : null))])
-      .then(([t, c]) => setLib({ t: t?.templates?.length ?? 0, c: c?.cards?.length ?? 0 })).catch(() => {});
-  }, []);
-  const libText = !lib ? "" : !lib.t && !lib.c ? "Nothing kept yet" : [lib.t ? `${lib.t} course${lib.t === 1 ? "" : "s"}` : "", lib.c ? `${lib.c} saved` : ""].filter(Boolean).join(" · ");
   const onAi = useCallback((active: AiProvider | null) => setAi({ active }), []);
   const aiText = ai === undefined ? "" : ai?.active ? `${providerMeta(ai.active).name} · Ready` : "Not connected";
   const mcpText = mcp === undefined ? "" : mcp?.used ? "Connected" : mcp?.link ? "Link made" : "Off";
@@ -210,13 +203,6 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
     <section className="card rise mt-4 overflow-hidden">
       {row("ai", "AI", aiText, <AiSettings bare onChange={onAi} />, !!ai?.active)}
       {row("mcp", "MCP", mcpText, <McpSettings bare />, !!mcp?.used)}
-      {/* Templates and saved cards: their own page. */}
-      <Link href="/library" className="press flex w-full items-center gap-4 border-t border-line px-5 py-4 text-left hover:bg-[#fafaf9]">
-        <span className="w-48 flex-none text-[13.5px] text-ink">Library</span>
-        <span className="min-w-0 flex-1 truncate text-right text-[13px] text-ink-2">{libText}</span>
-        <span className="flex-none text-[12.5px] text-[#4b56a8]">Open</span>
-        <Icon name="chevron" size={12} className="flex-none -rotate-90 text-ink-3" />
-      </Link>
       {canAdd && row("tools", "Tools and APIs · site owner", "", <ToolsList />)}
     </section>
   );

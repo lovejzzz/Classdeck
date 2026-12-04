@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.72",
+    date: "2026-12-03",
+    changes: [
+      "Library is in the menu under your photo, just above Settings; Settings no longer has a Library row.",
+    ],
+  },
+  {
     version: "0.4.71",
     date: "2026-12-03",
     changes: [

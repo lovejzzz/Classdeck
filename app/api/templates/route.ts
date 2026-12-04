@@ -37,7 +37,7 @@ export async function POST(request: Request) {
   if (body.action === "save") {
     const course = m.d.courses[String(body.courseId ?? "")];
     if (!course || course.sample || !canTeach(m.session, course) || course.id === "demo") return fail("You can save a template from a course you teach", 403);
-    if (list.length >= MAX_TEMPLATES) return fail(`You have ${MAX_TEMPLATES} templates, the most there can be. Delete one in your Library (Settings → Library) first.`);
+    if (list.length >= MAX_TEMPLATES) return fail(`You have ${MAX_TEMPLATES} templates, the most there can be. Delete one in your Library (under your photo, top right) first.`);
     const t = fromCourse(course);
     if (JSON.stringify(t).length > MAX_TEMPLATE_BYTES) return fail("This course is too big to keep as a template");
     list.push(t);
