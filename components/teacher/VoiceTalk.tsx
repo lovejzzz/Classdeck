@@ -135,7 +135,9 @@ function pageNow(): string {
   const cardTitle = card ? clip((card.querySelector("input:not([type]), input[type=text]") as HTMLInputElement | null)?.value || card.querySelector("h1, h2")?.textContent, 80) : "";
   const tab = card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim();
   const h = clip(document.querySelector("main h1, h1")?.textContent, 80);
-  return `${location.pathname}${h ? ` (“${h}”)` : ""}${cardTitle ? `, with the card “${cardTitle}” open${tab ? ` on its ${tab} tab` : ""}` : ""}`;
+  // (The title box is only on the Details tab: on another, the card is still open, by the preview's title.)
+  const named = cardTitle || clip(card?.querySelector("[data-card-title], h3")?.textContent, 80);
+  return `${location.pathname}${h ? ` (“${h}”)` : ""}${card ? `, with the card${named ? ` “${named}”` : ""} open${tab ? ` on its ${tab} tab` : ""}` : ""}`;
 }
 /** The card open on the course page (its window is open, and the address names it). */
 const openCard = openCardNow;
@@ -367,7 +369,11 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
       }
       else if (e.type === "session.output_transcript.delta" && e.delta) { hear("ai", e.delta); set({ caption: { who: "ai", text: ((call.caption?.who === "ai" ? call.caption.text : "") + e.delta).slice(-240) } }); }
       else if (e.type === "session.delegation.created" && e.delegation) void handOn(e.delegation.id, who);
-      else if (e.type === "session.closed") cleanup();
+      else if (e.type === "session.closed") {
+        // (Not hung up here: a minute with nobody speaking ends it on OpenAI's side. Said, so it isn't a mystery.)
+        if (!call.ending) toast(`The call ended after a quiet minute. Call ${a.name} again to go on.`, { icon: "mic" });
+        cleanup();
+      }
       else if (e.type === "error") console.warn("[voice]", e.error?.message ?? e);
     };
     peer.onconnectionstatechange = () => { if (peer.connectionState === "failed") { toast("The voice connection dropped", { icon: "x", tone: "bad" }); cleanup(); } };

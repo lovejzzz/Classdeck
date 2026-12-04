@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.42",
+    date: "2026-12-04",
+    changes: [
+      "When a call ends by itself after a quiet minute, a note says so, so you know to call Olive again.",
+      "On a call, Olive knows which card you have open even when it has no title yet.",
+    ],
+  },
+  {
     version: "0.5.41",
     date: "2026-12-04",
     changes: [
