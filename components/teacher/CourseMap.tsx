@@ -2620,17 +2620,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
 }
 
 /** A path through these points at right angles, each corner rounded. */
-/** A card's media on the map: its picture, video, recording or file (a video or a picture opens big), or its drawing. */
+/** A card's media on the map: its picture, video, recording or file (a video opens big), or its drawing. */
 function MapArt({ m, tint, h, cover, onMedia }: { m: Module; tint: string; h: number; cover: string; onMedia?: (a: Attachment, el: HTMLElement, e: React.MouseEvent) => void }) {
   const first = heroOf(m);
   const yt = first?.kind === "link" ? videoEmbed(first.url)?.src.match(/youtube[^/]*\/embed\/([\w-]+)/)?.[1] : undefined;
   const open = (e: React.MouseEvent<HTMLElement>) => first && onMedia?.(first, e.currentTarget, e);
-  if (first?.kind === "image") return (
-    <button type="button" data-art onClick={open} aria-label={`Open the picture on “${m.title}”`} className="absolute inset-0 cursor-zoom-in">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={first.url} alt="" draggable={false} className="h-full w-full object-cover" style={{ objectPosition: artPosition(m) }} />
-    </button>
-  );
+  // A picture is the card's cover: pressing it opens the card, like pressing anywhere else on it.
+  // eslint-disable-next-line @next/next/no-img-element
+  if (first?.kind === "image") return <img src={first.url} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: artPosition(m) }} />;
   if (first?.kind === "video" || yt) return (
     <button type="button" data-art onClick={open} aria-label={`Play the video on “${m.title}”`} className="group absolute inset-0 bg-[#dfe6ec]">
       {first?.kind === "video"

@@ -15,6 +15,13 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
     ],
   },
   {
+    version: "0.4.94",
+    date: "2026-12-03",
+    changes: [
+      "On the course map, pressing a card's cover picture opens the card, like pressing anywhere else on it. (A video on the cover still plays.)",
+    ],
+  },
+  {
     version: "0.4.93",
     date: "2026-12-03",
     changes: [
