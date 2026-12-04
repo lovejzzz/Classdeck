@@ -15,6 +15,9 @@ import { uid } from "../profile";
 import { db, save, type User } from "../store";
 import { getConnector } from "../connectors/registry";
 import { keepFile } from "./files";
+import { vizOf, vizPiece } from "../viz";
+import { showLine } from "../cardshow";
+import type { Piece } from "../pieces";
 import type { Attachment, Course, Lesson, Module, Progress, Question } from "../types";
 import { POST as coursePOST } from "@/app/api/course/[courseId]/route";
 import { POST as coursesPOST } from "@/app/api/courses/route";
@@ -126,6 +129,7 @@ const CARD_PROPS: Record<string, unknown> = {
   teacher_feedback: { type: "boolean", description: "page: false when no teacher gives feedback (only the AI or classmates, or no one): it never waits for a teacher, and handing it in finishes it. Default true. A card with open questions always has the teacher." },
   grade: { type: "object", properties: { by: { type: "string", enum: ["points", "percent"] }, out_of: { type: "integer", description: "points: what it's out of (1–1000)" } }, required: ["by"], description: "How the card is graded (left out: not graded, the default). points: out of out_of; percent: a percentage. On a page the teacher gives the grade with their feedback; a quiz marks itself (its share of right answers)." },
   due: { type: "string", description: "YYYY-MM-DD (optional)" },
+  show: { type: "object", description: "Something students try right on the card: a ready picture {\"type\": …} (numberline, fractions, graph, chart, venn, timeline, steps, sort, match, calc, chance), or {\"sent\": \"last\" or its name} for a picture, piece or 3D model sent in this conversation. Nothing they do in it is saved" },
 };
 export const CARD_SCHEMA = { type: "object", properties: CARD_PROPS, required: ["kind", "title"] };
 
@@ -135,7 +139,7 @@ type CardIn = {
   videos?: { title?: string; url?: string; optional?: boolean }[]; attach?: { url?: string; name?: string }[]; checklist?: string[]; prompts?: string[];
   questions?: QIn[]; signup?: { max_per_option?: number }; form?: { title?: string; questions?: { text?: string; options?: string[] }[]; finish?: boolean };
   writers?: string; start?: string; feedback?: string; feedback_when?: string; feedback_prompts?: boolean; replies?: number; tools?: { tool?: string; action?: string }[]; cards?: CardIn[]; attempts?: number; scoring?: string; score_deals?: { min?: number; deals?: string | null }[];
-  optional?: boolean; ai_feedback?: boolean; due?: string; teacher_feedback?: boolean; groups_from?: string; grade?: { by?: string; out_of?: number };
+  optional?: boolean; ai_feedback?: boolean; due?: string; teacher_feedback?: boolean; groups_from?: string; grade?: { by?: string; out_of?: number }; show?: unknown;
 };
 /** A card's grading from an AI's card: points out of a whole number, or a percentage. */
 function gradeOf(g: CardIn["grade"], where: string): Module["grade"] {
@@ -160,6 +164,42 @@ const url = (v: unknown) => (typeof v === "string" && /^https?:\/\/\S+$/.test(v.
 const lines = (v: unknown, max: number, len = 300) => (Array.isArray(v) ? v.map((x) => String(x ?? "").trim().slice(0, len)).filter(Boolean).slice(0, max) : []);
 /** Files to fetch and keep, waiting on a card until withFiles() stores them. */
 export const PENDING = "__attach";
+/** Something to try on a card, waiting until withFiles() checks it (a piece is run through, a model built). */
+export const SHOW = "__show";
+
+/** A card's show, read: a ready picture, or a piece or model from the conversation (put there by the assistant). */
+async function showOf(v: unknown): Promise<{ piece?: Piece; model?: Module["model"] }> {
+  if (v === null || v === false) return {};
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  if (o.type !== undefined) {
+    const r = vizOf(o, false);
+    if (!r.viz) throw new ToolError(`show: ${r.problem}`);
+    return { piece: vizPiece(r.viz) };
+  }
+  if (o.missing !== undefined) throw new ToolError(`show: nothing you sent in this conversation is called “${String(o.missing)}”. Use "last", or a title you sent or a name you kept.`);
+  if (o.piece && typeof o.piece === "object") {
+    const p = o.piece as Piece;
+    if (p.names) throw new ToolError("show: a class chart shows students by name: it stays in your conversation, never on a card.");
+    if (p.viz) {
+      const r = vizOf(p.viz, false);
+      if (!r.viz) throw new ToolError(`show: ${r.problem}`);
+      return { piece: { ...vizPiece(r.viz), ...(p.title ? { title: p.title } : {}) } };
+    }
+    if (/\bQ\.say\b/.test(p.html ?? "")) throw new ToolError("show: that piece uses Q.say, which only works in your conversation. Send a version without it for students, then put that on the card.");
+    const { checkedPiece } = await import("../pieces");
+    const r = await checkedPiece(p);
+    if (!r.piece) throw new ToolError(`show: ${r.problem}`);
+    return { piece: r.piece };
+  }
+  if (o.model && typeof o.model === "object") {
+    const { sentModel } = await import("../kiln");
+    const r = await sentModel(o.model, false);
+    if (!r.model) throw new ToolError(`show: ${r.problem}`);
+    return { model: r.model };
+  }
+  if (o.sent !== undefined) throw new ToolError(`show: {"sent": …} only works in a conversation with a Questhand assistant. Give a ready picture {"type": …} instead.`);
+  throw new ToolError(`show is a ready picture {"type": …}, {"sent": "last"}, or null to take it off.`);
+}
 
 /** A card's questions, checked (a quiz needs its answers; deals are wired once the call's cards have ids). */
 function questionsOf(x: CardIn, kind: string, where: string): Question[] {
@@ -233,6 +273,7 @@ function toModules(x: CardIn, where: string): Module[] {
     ...(day(x.due) ? { due: day(x.due) } : {}),
     ...(x.grade ? { grade: gradeOf(x.grade, where) } : {}),
     ...(x.teacher_feedback === false ? { teacherFeedback: false } : {}),
+    ...(x.show !== undefined ? { [SHOW]: x.show } : {}),
   };
   applyExtras(m, x, kind, where);
   switch (kind) {
@@ -333,7 +374,20 @@ export function wireDeals(cards: Module[], refs: Map<string, string>, known: Set
 }
 
 /** Fetch and keep the files cards asked for (images, PDFs, audio, video), as the site's own uploads. */
+export async function withShows(cards: Module[]): Promise<void> {
+  for (const m of cards) {
+    const r = m as Module & { [SHOW]?: unknown };
+    if (!(SHOW in r)) continue;
+    const v = r[SHOW];
+    delete r[SHOW];
+    const { piece, model } = await showOf(v);
+    m.piece = piece;
+    m.model = model;
+  }
+}
+
 export async function withFiles(cards: Module[], ctx: Ctx): Promise<void> {
+  await withShows(cards);
   for (const m of cards) {
     const want = (m as Module & { [PENDING]?: { url: string; name?: string }[] })[PENDING];
     if (!want) continue;
@@ -387,6 +441,7 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>) {
     tries: m.attempts && m.attempts > 1 ? { tries: m.attempts, counts: m.scoring === "average" ? "average" : "best" } : undefined,
     score_deals: m.bands?.length && w ? m.bands.map((b) => `${b.min}+ → ${b.next ? w.title.get(b.next) ?? b.next : "nothing"}`) : undefined,
     start: m.start?.trim() ? clip(m.start, 6000) : undefined,
+    show: showLine(m),
     writers: m.writers && m.writers !== "each" ? m.writers : undefined,
     feedback: m.peers === "comment" ? { from: m.peersIn === "group" ? "teachers and their group" : m.peersIn === "some" ? "teachers and some students" : "teachers and classmates", when: m.peersNow ? "right_away" : "after_hand_in", each_to: m.peerReplies, prompts: m.peerPrompts } : undefined,
     discussion: m.wall ? { replies: m.wall.replies, anonymous: m.wall.anonymous || undefined, by_groups: m.wall.byGroup || undefined } : undefined,
@@ -698,8 +753,8 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "update_card", title: "Change a card", annotations: { ...change, title: "Change a card" },
-    description: "Change a card: give only what changes (title, body, criteria, minutes, link, questions, optional, ai_feedback, teacher_feedback, grade (null: not graded), due). Questions replace the card's questions (a question's deals can point at other cards in the lesson, by id). Students' answers to questions that stay are kept.",
-    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, changes: { type: "object", properties: { ...(CARD_SCHEMA.properties as Schema), grade: { anyOf: [CARD_PROPS.grade, { type: "null" }] }, due_time: { type: "string", description: "HH:MM, for meetings" } }, additionalProperties: false } }, ["course_id", "card_id", "changes"]),
+    description: "Change a card: give only what changes (title, body, criteria, minutes, link, questions, optional, ai_feedback, teacher_feedback, grade (null: not graded), due, show (null: taken off)). Questions replace the card's questions (a question's deals can point at other cards in the lesson, by id). Students' answers to questions that stay are kept.",
+    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, changes: { type: "object", properties: { ...(CARD_SCHEMA.properties as Schema), grade: { anyOf: [CARD_PROPS.grade, { type: "null" }] }, show: { anyOf: [CARD_PROPS.show, { type: "null" }] }, due_time: { type: "string", description: "HH:MM, for meetings" } }, additionalProperties: false } }, ["course_id", "card_id", "changes"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const { l, m } = cardFor(c, a.card_id);
@@ -743,7 +798,10 @@ export const TOOLS: Tool[] = [
       if (Number.isInteger(ch.attempts)) next.attempts = ch.attempts! > 1 ? Math.min(10, ch.attempts!) : undefined;
       if (ch.scoring !== undefined) next.scoring = ch.scoring === "average" ? "average" : undefined;
       if (!next.attempts || next.attempts < 2) next.scoring = undefined;
-      if (extra[PENDING]) { (next as Module & { [PENDING]?: unknown })[PENDING] = extra[PENDING]; await withFiles([next], ctx); }
+      if (extra[PENDING]) (next as Module & { [PENDING]?: unknown })[PENDING] = extra[PENDING];
+      // show: a new one replaces what the card had; null takes it off.
+      if (ch.show !== undefined) (next as Module & { [SHOW]?: unknown })[SHOW] = ch.show;
+      if (extra[PENDING] || ch.show !== undefined) await withFiles([next], ctx);
       if (Array.isArray(ch.questions)) {
         const units = [...unitsIn(c.weeks).keys()];
         const made = toModules({ kind: cardOut(m).kind, title: next.title, questions: ch.questions } as CardIn, "Card")[0];

@@ -15,6 +15,7 @@ import { aiPartsOf } from "./peerparts";
 import { enrich } from "./catalog";
 import { assistantFor, knowledgeOf, personaOf, reminderOf } from "./assistants";
 import type { Attachment, Course, Module, Progress } from "./types";
+import { feedbackViz } from "./viz";
 
 // ——— Keys at rest: encrypted with the server's own secret (AI_KEY_SECRET, or a file made once in .data). ———
 
@@ -498,8 +499,10 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
         const mime = ext === "pdf" ? "application/pdf" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "webp" ? "image/webp" : ext === "gif" ? "image/gif" : "image/png";
         media.push({ bytes, mime, name: a.name });
       }
-      const out = tidyFeedback(await ask(setup.provider, setup.key, setup.model, told.system, told.text, video, setup.thinking, media), labels);
-      result = out ? { state: "done", at, model: setup.model, text: out.slice(0, 6000), watched: !!video, video: video ? film!.url : undefined, input, ...(aiPartsOf(m) ? { labels } : {}), ...(helper ? { by: { name: helper.name, face: helper.face } } : {}) } : { state: "error", at, model: setup.model, error: "The AI gave no feedback. Hand it in again to retry." };
+      // A picture it drew is taken out of the words first: the words stay plain text (as they're read back and cut).
+      const said = feedbackViz(await ask(setup.provider, setup.key, setup.model, told.system, told.text, video, setup.thinking, media));
+      const out = tidyFeedback(said.text, labels);
+      result = out ? { state: "done", at, model: setup.model, text: out.slice(0, 6000), ...(said.viz ? { viz: said.viz } : {}), watched: !!video, video: video ? film!.url : undefined, input, ...(aiPartsOf(m) ? { labels } : {}), ...(helper ? { by: { name: helper.name, face: helper.face } } : {}) } : { state: "error", at, model: setup.model, error: "The AI gave no feedback. Hand it in again to retry." };
       if (out) markOwner(course, setup.provider, undefined, true);
     } catch (e) {
       result = { state: "error", at, model: setup.model, error: e instanceof AiError ? e.message : "The AI feedback didn’t work this time." };

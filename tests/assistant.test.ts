@@ -278,6 +278,48 @@ async function main() {
   script = [{ reply: "A sphere now.", piece: { from: "cube", changes: [{ find: "type: 'box'", put: "type: 'sphere'" }] } }];
   await talk(user, a, "Make the cube a sphere.", undefined, false, "http://x");
   check("a page of its own is changed by what changes, not written again", /type: 'sphere'/.test(a.chat.at(-1)!.piece?.html ?? "") && a.chat.at(-1)!.piece?.title === "A cube", a.chat.at(-1)!.piece);
+
+  // On a card, for students to try: what it sent, by name; a ready picture written there; null takes it off.
+  {
+    const target = lessonOf().modules.find((m) => m.type !== "group")!;
+    const card = () => db().courses[draft.id]!.weeks[0].lessons[0].modules.find((m) => m.id === target.id)!;
+    const change = (show: unknown) => ({ tools: [{ name: "update_card", args: { course_id: draft.id, card_id: target.id, changes: { show } } }] });
+    script = [change({ sent: "line explorer" }), { reply: "It's on the card." }];
+    await talk(user, a, "Put the line explorer on the quiz card.", undefined, false, "http://x");
+    check("a viz it sent goes on a card by name, drawn from its description", card().piece?.viz?.type === "graph" && /Q\.viz\("#v"/.test(card().piece?.html ?? ""), card().piece);
+    const { cardOut } = await import("../lib/mcp/tools");
+    check("the card says what it has, never its html", /a ready picture: \{"type":"graph"/.test(String(cardOut(card()).show)) && !String(cardOut(card()).show).includes("<script"), cardOut(card()).show);
+    script = [change({ type: "fractions", parts: 4, shaded: 1 }), { reply: "Done." }];
+    await talk(user, a, "Use a quarter instead.", undefined, false, "http://x");
+    check("a ready picture written on the card", card().piece?.viz?.type === "fractions", card().piece);
+    script = [change(null), { reply: "Taken off." }];
+    await talk(user, a, "Take it off.", undefined, false, "http://x");
+    check("null takes it off", !card().piece && !card().model, card().piece);
+    script = [{ reply: "Pick one.", piece: { title: "Pick a size", html: "<button onclick=\"Q.say('Big')\">Big</button>" } }];
+    await talk(user, a, "Let me choose a size.", undefined, false, "http://x");
+    asked = [];
+    script = [change({ sent: "last" }), { reply: "It can't go there." }];
+    await talk(user, a, "Put that on the card.", undefined, false, "http://x");
+    check("a piece that hands words to the teacher can't go on a card, and it's told why", !card().piece && /Q\.say, which only works in your conversation/.test(asked[1] ?? ""), asked[1]?.slice(-400));
+    asked = [];
+    script = [change({ type: "chooser", question: "Which?", groups: [{ label: "Size", options: ["a", "b"] }] }), { reply: "No." }];
+    await talk(user, a, "Put a chooser on it.", undefined, false, "http://x");
+    check("nor a chooser", !card().piece && /only for your teacher/.test(asked[1] ?? ""), asked[1]?.slice(-300));
+    asked = [];
+    script = [change({ sent: "nothing like this" }), { reply: "No." }];
+    await talk(user, a, "Put the thing on it.", undefined, false, "http://x");
+    check("something it never sent is said so", /nothing you sent in this conversation is called “nothing like this”/.test(asked[1] ?? ""), asked[1]?.slice(-300));
+  }
+  // Kept as it comes in (a save, an import): a ready picture is drawn again from its description; what can't go on a card is left off.
+  {
+    const base = { id: "m-x", type: "read", title: "X", body: "", audience: { kind: "all" }, tools: [] } as unknown as Module;
+    const spec = { type: "fractions", parts: 3, shaded: 1 };
+    const re = cleanCard({ ...base, piece: { html: "<script>alert(1)</script>", viz: spec } } as Module);
+    check("a stored picture's html is made again from its description", !!re.piece && !re.piece.html.includes("alert") && /Q\.viz/.test(re.piece.html), re.piece);
+    check("a piece with Q.say is left off", !cleanCard({ ...base, piece: { html: "<script>Q.say('x')</script>" } } as Module).piece);
+    check("a class chart (names) is left off", !cleanCard({ ...base, piece: { html: "<p>x</p>", names: true } } as Module).piece);
+    check("a model too big is left off, a fine one kept", !cleanCard({ ...base, model: { kiln: "x".repeat(13000) } } as Module).model && cleanCard({ ...base, model: { kiln: "cup = cyl(1, 2)", title: "Cup" } } as Module).model?.title === "Cup");
+  }
   script = [{ reply: "Here.", piece: { from: "cube", changes: [{ find: "not in it", put: "x" }] } }, { reply: "Sorry, here it is.", viz: { type: "class", course: live.id, show: "progress" } }];
   asked = [];
   await talk(user, a, "Show me who's done what.", undefined, false, "http://x");

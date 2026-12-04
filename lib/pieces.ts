@@ -4,7 +4,7 @@
 // internet. It is kept beside the words it came with, never inside them: text is never run.
 import { runCode } from "./assistantcode";
 
-export type Piece = { /** What it is, in a few words (shown above it). */ title?: string; html: string; /** A ready visualization (lib/viz): its description, which the html draws. */ viz?: import("./viz").Viz };
+export type Piece = { /** What it is, in a few words (shown above it). */ title?: string; html: string; /** A ready visualization (lib/viz): its description, which the html draws. */ viz?: import("./viz").Viz; /** It shows a class's students by name (a class chart): it stays in the teacher's conversation. */ names?: true };
 export const PIECE_MAX = 30_000;
 
 /** What a piece can use, as its writer is told. */

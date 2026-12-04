@@ -3,7 +3,7 @@
 // teacher. What it may do is the teacher's to set, in two areas: building (on courses no real student is in yet), and
 // what reaches students (or costs money). Each is "do" (it just does it), "ask" (it asks first, and the teacher presses
 // Do it), or "never". Reading is always allowed; some tools (testing, acting as a demo student) aren't offered at all.
-import { CARD_SCHEMA, INSTRUCTIONS, TOOLS as BASE, ToolError, cardsIn, courseFor, lessonsOf, rowsOf, type Ctx, type Tool } from "./mcp/tools";
+import { CARD_SCHEMA, INSTRUCTIONS, TOOLS as BASE, ToolError, withShows, cardsIn, courseFor, lessonsOf, rowsOf, type Ctx, type Tool } from "./mcp/tools";
 import { unitsIn } from "./branching";
 import type { Module } from "./types";
 import { MORE_TOOLS } from "./mcp/tools2";
@@ -80,7 +80,7 @@ ${list}`;
  * so what's wrong with one is said now, but put nowhere. Each set is one press for the teacher: the cards it places
  * (an add_cards call, run only then) and how they look.
  */
-export function draftCards(user: User, origin: string, args: Record<string, unknown>): { lesson: string; where: string; sets: { args: Record<string, unknown>; cards: Module[] }[] } {
+export async function draftCards(user: User, origin: string, args: Record<string, unknown>): Promise<{ lesson: string; where: string; sets: { args: Record<string, unknown>; cards: Module[] }[] }> {
   const ctx: Ctx = { user, origin };
   const c = courseFor(ctx, args.course_id, true);
   const found = lessonsOf(c).find((x) => x.l.id === args.lesson_id);
@@ -91,7 +91,10 @@ export function draftCards(user: User, origin: string, args: Record<string, unkn
   if (args.after_card_id !== undefined && !found.l.modules.some((m) => m.id === args.after_card_id)) throw new ToolError("No card with that after_card_id in this lesson");
   const base = { course_id: c.id, lesson_id: found.l.id, ...(typeof args.after_card_id === "string" ? { after_card_id: args.after_card_id } : {}) };
   const one = (cards: unknown[]) => ({ args: { ...base, cards }, cards: cardsIn(cards, "Cards", found.l.modules, unitsIn(c.weeks).keys()) });
-  return { lesson: found.l.title, where: `${found.w.title} · ${found.l.title}`, sets: args.pick_one === true && list.length > 1 ? list.map((x) => one([x])) : [one(list)] };
+  const sets = args.pick_one === true && list.length > 1 ? list.map((x) => one([x])) : [one(list)];
+  // (What's on a card to try is checked now, so the card looked at is the card placed.)
+  for (const set of sets) await withShows(set.cards);
+  return { lesson: found.l.title, where: `${found.w.title} · ${found.l.title}`, sets };
 }
 
 /** Run a tool as the teacher. Its answer is text (for the assistant to read); a mistake comes back as text too. */

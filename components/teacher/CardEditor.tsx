@@ -43,6 +43,7 @@ import { KindPick, copyOfSaved } from "./KindPick";
 import { cardColor, suitOfCard } from "@/lib/ui";
 import { useLibrary } from "./NewCardFan";
 import { DEFAULT_GROUPING, groupingOf, groupingsOf, signupGroupId, signupGroupingId } from "@/lib/shared";
+import { CardShow } from "../CardShow";
 
 /** Yes or no, remembered in this browser. */
 function useKept(key: string): [boolean, (v: boolean) => void] {
@@ -56,7 +57,7 @@ export function blankCard(m: Module): boolean {
   if (m.type === "group") return false;
   if (m.title.trim() && !/^(New [\w ]+ card|If “.*”)$/i.test(m.title.trim())) return false;
   if ((m.body ?? "").replace(/<[^>]+>|\{[^}]*\}/g, "").trim()) return false;
-  if (m.attachments?.length || m.start?.trim()) return false;
+  if (m.attachments?.length || m.start?.trim() || m.piece || m.model) return false;
   return !(m.questions ?? []).some((q) => q.text.trim() || q.options.some((o) => o.trim() && !/^Option \d+$/i.test(o.trim())));
 }
 
@@ -586,6 +587,13 @@ export function CardEditor({
             <div className="mt-2"><RichBodyEditor key={m.id} tall={attachments.length || faceOf(m) === "discussion" ? "short" : true} value={m.body} onChange={(body) => set({ body })} placeholder={faceOf(m) === "discussion" ? "The question everyone answers, or how to begin" : "What students should read, watch or do"} /></div>
             <MathPreview text={m.body} />
             <div className="mt-3">
+          {/* Something to try, sent by an assistant: shown as students get it; it can only be taken off here. */}
+          {(m.piece || m.model) && (
+            <div className="mb-3">
+              <CardShow m={m} />
+              <button type="button" onClick={() => set({ piece: undefined, model: undefined })} className="btn btn-quiet press mt-1 h-7 px-2 text-[12px]"><Icon name="trash" size={12} /> Take it off the card</button>
+            </div>
+          )}
           {attachments.length > 0 && <div className="mb-1.5 px-0.5 text-[11.5px] font-medium uppercase tracking-[0.06em] text-ink-3">Attachments</div>}
           <div className="space-y-1.5">
             {attachments.map((x, i) => {

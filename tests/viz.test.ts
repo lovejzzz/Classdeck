@@ -1,6 +1,6 @@
 // Ready visualizations (lib/viz.ts): what an assistant sends is checked, kept to what it takes, and made into a piece.
 // Run: npx tsx --tsconfig tsconfig.json tests/viz.test.ts
-import { classChart, formulaProblem, vizOf, vizPiece, VIZ_PROMPT, VIZ_TEACHER } from "../lib/viz";
+import { classChart, feedbackViz, formulaProblem, vizOf, vizPiece, VIZ_FEEDBACK, VIZ_PROMPT, VIZ_TEACHER } from "../lib/viz";
 
 let passed = 0, failed = 0;
 const check = (name: string, ok: boolean, detail?: unknown) => { if (ok) passed++; else { failed++; console.log(`  ✗ ${name}${detail === undefined ? "" : ` — ${typeof detail === "string" ? detail : JSON.stringify(detail)}`}`); } };
@@ -78,6 +78,17 @@ check("cards: how many finished each (optional ones left out)", JSON.stringify(c
 const demoOnly = classChart(vizOf({ type: "class", course: "c1", show: "late" }).viz!, { ...data, students: [data.students[2]] });
 check("with no real students yet, it says the demo ones are shown", /demo students/.test(String(demoOnly.caption)), demoOnly.caption);
 check("the chart it makes is itself a viz that's drawn", !!vizOf(prog).viz);
+
+// In a student's feedback: the picture is taken out of the words, and only a good one is kept.
+{
+  const fb = feedbackViz('Works well: you shaded 3 parts.\n\nTry next: count the parts.\n\n```viz\n{"type": "fractions", "parts": 4, "shaded": 3, "caption": "Yours: 3 of 4"}\n```');
+  check("feedback's picture is taken out of its words", fb.viz?.type === "fractions" && !fb.text.includes("```") && fb.text.endsWith("count the parts."), fb);
+  const cut = feedbackViz('Works well: good.\n\n```viz\n{"type": "fractions", "parts"');
+  check("one cut off is left off, words kept", !cut.viz && cut.text === "Works well: good.", cut);
+  check("one that can't be drawn is left off", !feedbackViz('Good.\n```viz\n{"type": "chooser", "question": "x", "groups": [{"label": "a", "options": ["1", "2"]}]}\n```').viz && !feedbackViz("Good.\n```viz\nnot json\n```").viz);
+  check("feedback with none is as it was", feedbackViz("Works well: all of it.").text === "Works well: all of it." && !feedbackViz("Works well: all of it.").viz);
+  check("what feedback is told about pictures is short", VIZ_FEEDBACK.length < 800, VIZ_FEEDBACK.length);
+}
 
 // What it's told stays short (it's read on every step).
 check("what an assistant is told about them is short", VIZ_PROMPT.length + VIZ_TEACHER.length < 3200, VIZ_PROMPT.length + VIZ_TEACHER.length);

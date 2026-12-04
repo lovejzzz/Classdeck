@@ -5,6 +5,8 @@ import { Icon } from "./Icon";
 import { RichText } from "./RichText";
 import { AI_LABELS, momentsIn, tidyFeedback } from "@/lib/aiprompt";
 import { AssistantFace } from "./AssistantFace";
+import { LivePiece } from "./LivePiece";
+import { vizPiece } from "@/lib/viz";
 import type { Attachment, Progress } from "@/lib/types";
 
 const esc = (l: string) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -74,7 +76,11 @@ export function AiNote({ ai: given, teacher = false, work, again }: { ai: NonNul
           {ai.watched ? "Watching your video…" : "Reading your work…"}
         </p>
       ) : ai.state === "done" && ai.text ? (
-        <Feedback text={ai.text} video={ai.watched ? video : undefined} labels={ai.labels} />
+        <>
+          <Feedback text={ai.text} video={ai.watched ? video : undefined} labels={ai.labels} />
+          {/* A picture of the student's own work, when one shows it better than words. */}
+          {ai.viz && <LivePiece html={vizPiece(ai.viz).html} title={ai.viz.title} className="mt-3" />}
+        </>
       ) : (
         <p className="mt-2 text-[13px] text-ink-3">{teacher ? ai.error ?? "The AI couldn’t give feedback." : "The AI couldn’t give feedback this time. Your teacher will still see your work."}</p>
       )}

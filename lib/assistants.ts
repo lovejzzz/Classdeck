@@ -184,6 +184,7 @@ const ACTS = `You are talking with your teacher, who is setting you up to give f
 ${VIZ_PROMPT}
 ${VIZ_TEACHER}
 Make it teach: one idea in each; ask them to guess before they move a slider or press Check; axes named, with units; plain words a student understands; then one question to ask the class with it. A course's own numbers: class, never numbers you copied. To change one you sent: "viz": {"from": "last" (or its title, or a name you kept it under), "set": {only what changes}}. keep_piece keeps one under a name, to use again the same way.
+On a card, for students to try: the card's "show": {"sent": "last"} (or its title, or a kept name), a viz, piece or model you sent; or a viz written there in full. Never a chooser, a class chart or a piece with Q.say. For students: their words, a caption that says what to try, fine on a phone. Nothing they do in it is saved, so what they answer stays a quiz or page.
 - piece: only when no viz fits (a simulation, a diagram of your own, a game): a page you write, {"title": "…", "html": "…"}. Call piece_guide first: it says what a page can use. To change one: "piece": {"from": "last" (or its title, or a kept name), "changes": [{"find": "exact text in it", "put": "what replaces it"}]}, only what changes, never the whole page again.
 - model: a real 3D object in your message, built exactly: turned around with a finger, a slider for each of its sizes, its measurements (volume) shown as the sliders move. For solids and their volume, a cut-away or a cross-section, counting cubes, a fraction of a whole, a mechanism. How to send one is put before you when your teacher's words call for it; when it isn't there and a model would help, call the tool kiln_guide first. When what you need is names on corners and edges, or buttons of your own, that's a piece (Q.scene3d), not a model.
 - choices: only when they'd really help the teacher answer you, up to three short replies they might give (each under 6 words, in their voice), shown as buttons. Most of the time, none.
@@ -363,6 +364,23 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     const sent = [...before.filter((l) => l.piece).map((l) => l.piece!), ...(piece ? [piece] : [])];
     return !want || want === "last" ? sent.at(-1) : sent.findLast((p) => (p.title ?? p.viz?.type ?? "").toLowerCase().includes(want));
   };
+  /** On a card, "show": {"sent": …} is something it sent in this conversation: put in its place (the card tools can't see the conversation). */
+  const sentThing = (from: unknown): { piece?: Piece; model?: Model } | undefined => {
+    const want = typeof from === "string" ? from.trim().toLowerCase() : "";
+    const k = (a.kept ?? []).find((x) => x.name.toLowerCase() === want);
+    if (k) return { piece: k.piece };
+    const all: { piece?: Piece; model?: Model }[] = [...before.flatMap((l) => [...(l.piece ? [{ piece: l.piece }] : []), ...(l.model ? [{ model: l.model }] : [])]), ...(piece ? [{ piece }] : []), ...(model ? [{ model }] : [])];
+    if (!want || want === "last") return all.at(-1);
+    return all.findLast((x) => (x.piece?.title ?? x.piece?.viz?.type ?? x.model?.title ?? x.model?.shape ?? "").toLowerCase().includes(want));
+  };
+  const fillSent = (o: unknown): void => {
+    if (!o || typeof o !== "object") return;
+    if (Array.isArray(o)) { o.forEach(fillSent); return; }
+    const r = o as Record<string, unknown>;
+    const sh = r.show as Record<string, unknown> | undefined;
+    if (sh && typeof sh === "object" && sh.sent !== undefined) r.show = sentThing(sh.sent) ?? { missing: sh.sent };
+    for (const key of ["cards", "card", "changes", "weeks", "lessons"]) fillSent(r[key]);
+  };
   /** What it sent to see, read: a ready visualization (or a change to one), a change to a page of its own, or a new page. */
   const shown = async (gp: unknown, gv: unknown): Promise<{ piece?: Piece; problem?: string }> => {
     if (gv != null && gv !== false && gv !== "") {
@@ -375,10 +393,14 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       }
       const r = vizOf(spec, true);
       if (!r.viz) return r;
-      let viz = r.viz;
+      const viz = r.viz;
       if (viz.type === "class") {
-        try { viz = classChart(viz, kit.courseData(user, origin, viz.course)); }
+        let data;
+        try { data = kit.courseData(user, origin, viz.course); }
         catch { return { problem: `There's no course “${String(viz.course)}” of your teacher's: use an id from their courses above.` }; }
+        // An empty chart shows nothing: say so in words instead.
+        if (!data.students.length) return { problem: `${data.title} has no students yet (not even demo ones), so there's nothing to chart: tell your teacher in words, with no viz.` };
+        return { piece: { ...vizPiece(classChart(viz, data)), names: true } };
       }
       return { piece: vizPiece(viz) };
     }
@@ -504,12 +526,13 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       }
       // A card drawn for the teacher to look at first: it waits under the answer as the card itself, to open, and to
       // place with one press (whatever it may do on its own: this is the teacher choosing).
+      fillSent(args);
       if (name === "show_card") {
         const adding = tools.toolNamed("add_cards")!;
         const area = tools.areaOf(adding, args);
         if (area !== "read" && may[area] === "never") { works.push({ key, text: `${head}Not allowed: your teacher has said never for changing this course.` }); continue; }
         try {
-          const d = tools.draftCards(user, origin, args);
+          const d = await tools.draftCards(user, origin, args);
           const pick = d.sets.length > 1 ? uid("pk-") : undefined;
           const named = (cards: { title: string }[]) => (cards.length === 1 ? `“${cards[0].title}”` : `${cards.length} cards`);
           for (const set of d.sets) {

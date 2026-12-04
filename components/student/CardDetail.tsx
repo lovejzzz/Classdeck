@@ -32,6 +32,7 @@ import { Checklist, HighlightableText, Playlist, Prompts, promptsToText, ReviewN
 import { RichText } from "../RichText";
 import { isRich, plainText } from "@/lib/markdown";
 import { WorkComposer } from "./WorkComposer";
+import { CardShow } from "../CardShow";
 import { FeedThread, OpeningPost, PageView, PeerWork, PostFirst } from "./PeerWork";
 
 const WORK_TYPES = new Set(["explore", "practice", "submit", "reflect", "selfcheck"]);
@@ -375,11 +376,12 @@ export function CardDetail(p: DetailProps) {
             </div>
           </>
         )}
+        {!m.choice && (m.piece || m.model) && <CardShow m={m} className="mt-5" />}
             </>
           );
           // A discussion: what the card says is its opening post, pinned at the top of the thread.
           if (!discussion) return lead;
-          return m.body || (m.attachments ?? []).some(shown) ? <OpeningPost big={p.big}>{lead}</OpeningPost> : null;
+          return m.body || (m.attachments ?? []).some(shown) || m.piece || m.model ? <OpeningPost big={p.big}>{lead}</OpeningPost> : null;
         })()}
 
         {!m.choice && (m.attachments ?? []).some((a) => !shown(a)) && (

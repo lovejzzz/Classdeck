@@ -217,3 +217,22 @@ export function classChart(viz: Viz, data: ClassData): Viz {
   const said = { done: "Cards done", late: "Cards late", waiting: "Waiting for feedback" }[key];
   return { ...base, caption: viz.caption ?? `${said}, each student${key === "done" && who[0] ? ` (of ${who[0].total})` : ""}${note}`, labels: who.map((s) => s.name), series: [{ name: said, values: who.map((s) => s[key]) }], xLabel: "Student", yLabel: said };
 }
+
+/** What a student's feedback may draw: a few kinds, from their own numbers, and only when it shows their mistake. */
+export const VIZ_FEEDBACK = `Only if one picture would show this student their own mistake better than words (most feedback needs none): after the feedback, one block
+\`\`\`viz
+{"type": …, "caption": "one line: what to look at"}
+\`\`\`
+made from their own numbers. Kinds: {"type":"fractions","parts":4,"shaded":3,"also":[{"parts":8,"shaded":6}]}; {"type":"numberline","from":0,"to":2,"step":0.25,"marks":[{"at":0.75,"label":"3/4"}]}; {"type":"graph","fns":[{"f":"2*x + 1","label":"y = 2x + 1"}],"xLabel":"x","yLabel":"y"}; {"type":"chart","kind":"bar","labels":["A","B"],"series":[{"values":[3,5]}]}; {"type":"steps","steps":[{"title":"…","text":"…"}]}.`;
+
+/** Feedback as written, with its picture (a \`\`\`viz block) taken out: a picture that can't be drawn is left off, quietly. */
+export function feedbackViz(raw: string): { text: string; viz?: Viz } {
+  const block = raw.match(/```[ \t]*viz[ \t]*\n?([\s\S]*?)```/i);
+  // (One cut off, with no end, goes too.)
+  const text = raw.replace(/```[ \t]*viz[\s\S]*?(?:```|$)/gi, "").replace(/\n{3,}/g, "\n\n").trim();
+  if (!block) return { text };
+  try {
+    const r = vizOf(JSON.parse(block[1].trim()), false);
+    return r.viz && r.viz.type !== "chooser" && r.viz.type !== "class" ? { text, viz: r.viz } : { text };
+  } catch { return { text }; }
+}

@@ -10,6 +10,7 @@ import { suitOfCard } from "@/lib/ui";
 import { CardFace } from "../cards/CardFace";
 import { Icon } from "../Icon";
 import { RichText } from "../RichText";
+import { CardShow } from "../CardShow";
 
 /** The card face drawn at full size, shown at this share of it (so it is exactly the card, small). */
 const SCALE = 0.62;
@@ -55,6 +56,7 @@ function Inside({ m, all }: { m: Module; all: Module[] }) {
         <h3 className="mt-0.5 text-[19px] font-semibold leading-snug tracking-tight">{m.title}</h3>
       </div>
       {m.body.trim() && <RichText text={m.body} className="text-[14px] leading-[1.7] text-ink-2" />}
+      <CardShow m={m} />
       {link && <p className="flex items-center gap-1.5 text-[13px]"><Icon name="link" size={13} className="flex-none text-ink-3" /><a href={link.url} target="_blank" rel="noopener noreferrer" className="truncate text-[#4b56a8] underline underline-offset-2">{link.url}</a></p>}
       {!!m.playlist?.length && (
         <ol className="space-y-1 text-[13px]">{m.playlist.map((v, i) => <li key={v.id} className="flex gap-2"><span className="w-4 flex-none text-right text-ink-3">{i + 1}</span><span className="min-w-0 flex-1 truncate">{v.title}{v.optional ? <span className="text-ink-3"> · optional</span> : null}</span></li>)}</ol>

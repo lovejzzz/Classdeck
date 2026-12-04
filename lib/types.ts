@@ -238,6 +238,10 @@ export interface Module {
   look?: { color?: string; image?: string; pos?: { x: number; y: number }; /** The word on the card above its title, in place of its kind (“Discussion”). */ label?: string; /** Its tile’s picture, in place of its kind’s (lib/cards CARD_ICONS). */ icon?: string };
   /** The card in the teacher's My cards it was collected as, or put down from: changing it asks to update that one too. */
   collected?: string;
+  /** Something to try on the card, live (sent by an assistant): a ready picture or a page of its own, drawn in a frame
+   *  of its own; or a 3D model to turn. Nothing a student does in it is saved. */
+  piece?: import("./pieces").Piece;
+  model?: import("./kiln").Model;
   audience: Audience;
   tools: ToolRef[];
   attachments?: Attachment[];
@@ -590,7 +594,7 @@ export interface Progress {
   /** The teacher's feedback on this work. */
   review?: Review;
   /** AI feedback on the latest hand-in (cards with AI feedback on): working on it, the feedback, or why it failed. */
-  ai?: { state: "working" | "done" | "error"; at: number; model?: string; text?: string; error?: string; watched?: boolean; /** The video it watched, so the moments it names can show as stills. */ video?: string; /** What it looked at (a fingerprint): the same work handed in again keeps its feedback. */ input?: string; /** A guided card's part names, as they were (the page shows them in bold). */ labels?: string[]; /** The assistant who wrote it, as it looked then. */ by?: { name: string; face: { emoji?: string; svg?: string; color: string } } };
+  ai?: { state: "working" | "done" | "error"; at: number; model?: string; text?: string; error?: string; watched?: boolean; /** The video it watched, so the moments it names can show as stills. */ video?: string; /** What it looked at (a fingerprint): the same work handed in again keeps its feedback. */ input?: string; /** A guided card's part names, as they were (the page shows them in bold). */ labels?: string[]; /** A ready picture with it (lib/viz), of the student's own work: kept apart from the words. */ viz?: import("./viz").Viz; /** The assistant who wrote it, as it looked then. */ by?: { name: string; face: { emoji?: string; svg?: string; color: string } } };
   /** Answers begun and not handed in yet, by question: an open answer, or every answer on a card handed in all at once. */
   drafts?: Record<string, AnswerValue>;
   /** When the teacher had checked the last of its open answers. */

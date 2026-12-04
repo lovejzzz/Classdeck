@@ -5,6 +5,7 @@ import { unstyled } from "@/lib/fonts";
 import { codeKey, pythonIn } from "./code";
 import { kindOf, openPage, writesOwn } from "./kinds";
 import { aiPartsOf } from "./peerparts";
+import { VIZ_FEEDBACK } from "./viz";
 import type { Attachment, Module, Progress, Review } from "./types";
 
 export type FeedbackInput = {
@@ -149,7 +150,7 @@ Your question: only when the student asks for feedback on something specific. An
 ${g.map((x) => `${x.label}: ${x.hint?.trim() || "as its name says"}.`).join("\n")}
 Never invent a problem to fill a part.` : BASE;
   const video = g ? VIDEO.replace('Add a part before "Your next step":', "Add a part at the end:").replace("make it one of the changes in Try next", "make it the first change you suggest") : VIDEO;
-  const system = [base, KINDS[kind], code ? CODE : "", film ? video : "", `Length: under ${film ? 260 : 170} words. If there's no real work (empty, a word or two, or off-topic), say so kindly and what the card asks for${g ? "" : ", in Works well and Try next"}.`].filter(Boolean).join("\n\n");
+  const system = [base, KINDS[kind], code ? CODE : "", film ? video : "", !film && !code && /\d/.test(`${words} ${m.body ?? ""}`) ? VIZ_FEEDBACK : "", `Length: under ${film ? 260 : 170} words. If there's no real work (empty, a word or two, or off-topic), say so kindly and what the card asks for${g ? "" : ", in Works well and Try next"}.`].filter(Boolean).join("\n\n");
   const fingerprint = JSON.stringify([words, said, film?.url ?? "", film?.fps ?? 1, unseen.map((w) => w.url), looked.map((w) => w.url), revision?.text ?? "", ran ? [ran.output, ran.error ?? ""] : ""]);
   return { system, text: parts.join("\n\n"), film, looked, empty: !words && !said.length && !film && !unseen.length && !looked.length, fingerprint };
 }

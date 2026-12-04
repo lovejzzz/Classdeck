@@ -7,6 +7,7 @@ import { CARD_COLORS } from "./ui";
 import { CARD_ICONS } from "./cards";
 import { cleanPeerParts } from "./peerparts";
 import { safeUrl } from "./uploads";
+import { cardModel, cardPiece } from "./cardshow";
 import type { ActivityForm, Attachment, FormPart, Module } from "./types";
 
 export function cleanAttachment(a: Attachment): Attachment | null {
@@ -47,6 +48,10 @@ export function cleanCard(raw: Module): Module {
   const m = withKind(fold(raw));
   if (m.playlist) m.playlist = m.playlist.filter((x) => typeof x.url === "string" && /^https:\/\//.test(x.url)).slice(0, 60);
   m.attachments = (m.attachments ?? []).map(cleanAttachment).filter((a): a is Attachment => !!a).slice(0, 12);
+  // Something to try, live: only what can be drawn safely (a bad one is left off, quietly: this runs on imports too).
+  if (m.piece !== undefined) m.piece = cardPiece(m.piece);
+  if (m.model !== undefined) m.model = cardModel(m.model);
+  if (m.piece) m.model = undefined;
   // The card's own look: a colour from the list, and a picture at a safe address.
   if (m.look) {
     const color = CARD_COLORS.some((c) => c.id === m.look!.color) ? m.look.color : undefined;

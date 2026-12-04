@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.98",
+    date: "2026-12-04",
+    changes: [
+      "A picture, a page of its own or a 3D model your assistant made can go on a card: ask them to put it there, and students try it right on the card, phone included. Nothing they do in it is saved; the card's questions are still where they answer. A class chart (with students' names) and a picker made for you stay in your conversation. To take one off, open the card.",
+      "AI feedback on work with numbers in it can show the student a picture of their own work (fractions, a number line, a graph, a chart, steps) under the words, when that shows their mistake better than words do.",
+      "Asked for a chart of a class with no students yet, your assistant says so instead of drawing an empty chart.",
+    ],
+  },
+  {
     version: "0.4.97",
     date: "2026-12-04",
     changes: [

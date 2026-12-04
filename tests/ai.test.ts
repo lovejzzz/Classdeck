@@ -75,6 +75,16 @@ async function main() {
   check("the AI gets the card and the student's work", calls[0]?.url.includes("api.openai.com") && JSON.stringify(sent).includes("tiny robots") && JSON.stringify(sent).includes("Your pitch"), sent);
   check("with the teacher's own key", String((calls[0]?.init?.headers as Record<string, string>)?.Authorization) === "Bearer sk-teacher", calls[0]?.init?.headers);
 
+  // A picture with the feedback: kept apart from its words. The card's work had no numbers, so it wasn't told about pictures.
+  check("work without numbers isn't told about pictures", !JSON.stringify(sent).includes("```viz"), sent);
+  reply = () => json({ choices: [{ message: { content: 'Works well: 3 parts shaded.\nTry next: count the parts again.\n\n```viz\n{"type": "fractions", "parts": 4, "shaded": 3}\n```' } }] });
+  p.output += " I shaded 3 of 4.";
+  startAiFeedback(course, card, "s1", p);
+  await until(() => d.progress[course.id].s1["m-ai"].ai?.state !== "working");
+  const pic = d.progress[course.id].s1["m-ai"].ai;
+  check("its picture is kept beside its words, not in them", pic?.viz?.type === "fractions" && !pic.text?.includes("```") && /count the parts again\.$/.test(pic.text ?? ""), pic);
+  check("work with numbers is told about pictures", JSON.stringify(JSON.parse(String(calls.at(-1)?.init?.body ?? "{}"))).includes("```viz"));
+
   // A newer hand-in wins: the older answer arriving late is dropped.
   let release: (v: Response) => void = () => {};
   reply = () => new Promise<Response>((r) => { release = r; }) as unknown as Response;
