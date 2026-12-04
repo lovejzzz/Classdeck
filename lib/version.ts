@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.13",
+    date: "2026-12-04",
+    changes: [
+      "Links in your assistant's answers open questhand.com again (some pointed to an address that went nowhere).",
+      "A bold word inside coloured text keeps its colour.",
+    ],
+  },
+  {
     version: "0.5.12",
     date: "2026-12-04",
     changes: [

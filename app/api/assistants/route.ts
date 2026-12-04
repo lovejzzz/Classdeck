@@ -3,6 +3,7 @@
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { AiError, aiOf } from "@/lib/aifeedback";
 import { answerProposal, assistantsOf, isLive, newAssistant, talk, type Live } from "@/lib/assistants";
+import { publicOrigin } from "@/lib/origin";
 import { save } from "@/lib/store";
 
 
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
       const where = { path: typeof w.path === "string" ? w.path.slice(0, 200) : undefined, editor: w.editor === true, tab: typeof w.tab === "string" ? w.tab.slice(0, 20) : undefined };
       // It works on its own from here (the page watches what it's doing, and may be closed meanwhile): its answer, or
       // that it couldn't, goes in the conversation.
-      void talk(t, a, text, cardOf(body.card), false, new URL(request.url).origin, { where }).catch((e) => console.error("[assistant] talk", e instanceof AiError ? e.message : e));
+      void talk(t, a, text, cardOf(body.card), false, publicOrigin(request), { where }).catch((e) => console.error("[assistant] talk", e instanceof AiError ? e.message : e));
       a.watched = Date.now();
       return Response.json({ ok: true, started: true, assistant: a });
     }
@@ -73,7 +74,7 @@ export async function POST(request: Request) {
       if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
       if (a.chat.length) return Response.json({ ok: true, assistant: a });
       try {
-        const r = await talk(t, a, "", cardOf(body.card), true);
+        const r = await talk(t, a, "", cardOf(body.card), true, publicOrigin(request));
         return Response.json({ ok: true, ...r, assistant: a });
       } catch (e) {
         return Response.json({ ok: false, error: e instanceof AiError ? e.message : "Your assistant couldn’t answer just now." }, { status: 502 });
@@ -82,7 +83,7 @@ export async function POST(request: Request) {
     case "answer": {
       // Do it, or Not now, to something it asked to do.
       if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
-      const said = await answerProposal(t, a, String(body.proposal ?? ""), body.yes === true, new URL(request.url).origin);
+      const said = await answerProposal(t, a, String(body.proposal ?? ""), body.yes === true, publicOrigin(request));
       return Response.json({ ok: true, said, assistant: a });
     }
     case "may": {

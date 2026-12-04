@@ -33,7 +33,7 @@ function Line({ text }: { text: string }) {
     <>
       {inline(text).map((x, i) => {
         let el: React.ReactNode = x.mention ? <span className="mention" data-mention={x.mention}>{x.t}</span> : x.code ? <code className="rounded bg-lane px-1 py-px font-mono text-[0.9em]">{x.t}</code> : marks.length ? <Marked text={x.t} marks={marks} /> : <MathText text={x.t} />;
-        if (x.b) el = <strong className="font-semibold text-ink">{el}</strong>;
+        if (x.b) el = <strong className={x.style?.color ? "font-semibold" : "font-semibold text-ink"}>{el}</strong>;
         if (x.i) el = <em>{el}</em>;
         if (x.s) el = <s>{el}</s>;
         if (x.href) el = <a href={x.href} target="_blank" rel="noopener noreferrer" className="text-[#4b56a8] underline underline-offset-2 hover:text-ink">{el}</a>;
