@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.22",
+    date: "2026-12-04",
+    changes: [
+      "Ask Olive to change a card's picture and she finds one herself (an open photo, or a picture's address on the web) and puts it on: no uploading. The card changes through the magic mirror.",
+      "Where Olive is working appears right there, rather than gliding over from somewhere else; while a card is coming out of the magic mirror, the mirror is where she is, so the two never fall out of step.",
+    ],
+  },
+  {
     version: "0.5.21",
     date: "2026-12-04",
     changes: [

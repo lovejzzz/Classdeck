@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
 import { readA11y, saveA11y, type A11y } from "@/lib/prefs";
 import { goUrl, type Go } from "@/lib/spots";
+import { summoning } from "./Mirror";
 import "./mirror.css";
 
 // ——— While she's at work (the page's copy of the assistants says so): what changes now is her doing. ———
@@ -306,7 +307,7 @@ function targetOf(on: NonNullable<LiveStep["on"]>): Element | null {
 export function Presence({ id, face, onWork }: { id: string; face: React.ReactNode; onWork?: (on: boolean) => void }) {
   const [step, setStep] = useState<LiveStep | null>(null);
   const tag = useRef<HTMLDivElement>(null), glow = useRef<HTMLDivElement>(null);
-  const work = useRef(onWork), flown = useRef(false);
+  const work = useRef(onWork);
   useEffect(() => { work.current = onWork; }, [onWork]);
   // What she's doing: asked every second while she may be at work, now and then otherwise.
   useEffect(() => {
@@ -330,21 +331,13 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
   }, [id]);
   // It follows the thing as the page moves (scrolling, the map zooming).
   useEffect(() => {
-    if (!step?.on) { flown.current = false; return; }
+    if (!step?.on) return;
     let raf = 0;
     const place = () => {
       const el = targetOf(step.on!), g = glow.current, f = tag.current;
-      // (The first time: she sets off from her face, top right, and glides there.)
-      if (g && f && !flown.current && el) {
-        flown.current = true;
-        const o = faceAt();
-        Object.assign(g.style, { transition: "none", transform: `translate(${o.x}px, ${o.y}px)`, width: "0px", height: "0px" });
-        Object.assign(f.style, { transition: "none", transform: `translate(${o.x - 12}px, ${o.y - 12}px)` });
-        void g.offsetWidth;
-        g.style.transition = f.style.transition = "";
-      }
       if (g && f) {
-        const shown = !!el && (() => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; })();
+        // (A card coming out of the mirror: the mirror is where she is, then.)
+        const shown = !summoning() && !!el && (() => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; })();
         g.style.opacity = f.style.opacity = shown ? "1" : "0";
         if (shown) {
           const r = el!.getBoundingClientRect(), big = el!.matches("[data-editor-window], [data-lesson-band]");
@@ -358,10 +351,12 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
     return () => cancelAnimationFrame(raf);
   }, [step?.on?.card, step?.on?.lesson, step?.on?.course]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!step?.on || typeof document === "undefined") return null;
+  // (Each new thing she's at: there at once, fading in where it is.)
+  const at = `${step.on.card ?? ""}|${step.on.lesson ?? ""}|${step.on.course ?? ""}`;
   return createPortal(
     <>
-      <div ref={glow} className="olive-here-glow" aria-hidden="true" />
-      <div ref={tag} className="olive-here" role="status" data-doing={!step.done || undefined}>
+      <div key={`g${at}`} ref={glow} className="olive-here-glow" aria-hidden="true" style={{ opacity: 0 }} />
+      <div key={`t${at}`} ref={tag} className="olive-here" role="status" data-doing={!step.done || undefined} style={{ opacity: 0 }}>
         <span className="olive-here-face">{face}</span>
         <span className="olive-here-say">{step.text}</span>
       </div>

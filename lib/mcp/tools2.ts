@@ -14,6 +14,18 @@ import { baseOf } from "../merge";
 import { db } from "../store";
 import type { Course, Module, Progress } from "../types";
 import { keepBytes } from "./files";
+
+/** Open photos for some words (fewer words until some are found: very specific words find few). */
+async function photosFor(q: string) {
+  const ov = getConnector("openverse")!;
+  let words = q.trim().split(/\s+/).slice(0, 8), items: { image?: string; credit?: string; title?: string }[] = [];
+  for (;;) {
+    try { items = (((await ov.invoke("search", { q: words.join(" ") }, {})) as { items?: typeof items }).items ?? []).filter((x) => x.image); } catch { items = []; }
+    if (items.length || words.length < 2) break;
+    words = words.slice(0, -1);
+  }
+  return { words, items };
+}
 import {
   add, cap, cardFor, cardOut, change, clip, COURSE_ID, courseFor, lessonsOf, link, obj, op, ro, saveLesson, str, studentName, ToolError,
   type Ctx, type Tool,
@@ -288,14 +300,7 @@ export const MORE_TOOLS: Tool[] = [
       const c = courseFor(ctx, a.course_id, true);
       if (a.reset === true) { await op(ctx, c.id, { op: "setCover", cover: null }); return `“${c.title}” has its automatic cover again.`; }
       if (typeof a.photo === "string" && a.photo.trim()) {
-        const ov = getConnector("openverse")!;
-        // Very specific words find few open photos: fewer words until some are found.
-        let words = a.photo.trim().split(/\s+/).slice(0, 8), items: { image?: string; credit?: string; title?: string }[] = [];
-        for (;;) {
-          try { items = (((await ov.invoke("search", { q: words.join(" ") }, {})) as { items?: typeof items }).items ?? []).filter((x) => x.image); } catch { items = []; }
-          if (items.length || words.length < 2) break;
-          words = words.slice(0, -1);
-        }
+        const { words, items } = await photosFor(a.photo);
         if (!items.length) throw new ToolError("No open photos found for those words: try other words, or a paper scene (motif).");
         const i = Math.max(0, Math.min(items.length - 1, Math.round(Number(a.pick) || 0)));
         const it = items[i];
@@ -306,6 +311,31 @@ export const MORE_TOOLS: Tool[] = [
       const now = c.cover?.image ? {} : c.cover ?? {};
       await op(ctx, c.id, { op: "setCover", cover: { motif: isMotif(a.motif) ? a.motif : now.motif, color: isCoverColor(a.color) ? a.color : now.color, seed: Math.floor(Math.random() * 1000) } });
       return `The cover of “${c.title}” is now a paper scene${isMotif(a.motif) ? ` (${a.motif})` : ""}${isCoverColor(a.color) ? ` in ${a.color}` : ""}.`;
+    },
+  },
+
+  {
+    name: "set_card_picture", title: "Change a card's picture", annotations: { ...change, title: "Change a card's picture" },
+    description: "Put a picture on a card (its tile on the map, and the top of the card), found by you: an open photo found with a few search words (photo: \"camera on a windowsill\"; pick: which of the photos found, from 0), or the address of a picture on the web (url, https). reset: true takes it off (the card's usual tile).",
+    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, photo: { type: "string", description: "A few words to find a photo with" }, pick: { type: "number" }, url: { type: "string" }, reset: { type: "boolean" } }, ["course_id", "card_id"]),
+    async run(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const { l, m } = cardFor(c, a.card_id);
+      let image: string | undefined, said: string;
+      if (a.reset === true) { image = undefined; said = `“${m.title}” has its usual tile again.`; }
+      else if (typeof a.url === "string" && /^https:\/\/[^\s"'<>]+$/i.test(a.url.trim())) { image = a.url.trim().slice(0, 2000); said = `“${m.title}” now has that picture.`; }
+      else if (typeof a.photo === "string" && a.photo.trim()) {
+        const { words, items } = await photosFor(a.photo);
+        if (!items.length) throw new ToolError("No open photos found for those words: try other words, or give a picture's url.");
+        const i = Math.max(0, Math.min(items.length - 1, Math.round(Number(a.pick) || 0)));
+        image = items[i].image;
+        said = `“${m.title}” now has a photo: “${items[i].title ?? words.join(" ")}” (${items[i].credit ?? "open licence"}), ${i} of ${items.length} found for “${words.join(" ")}” (pick another by number).`;
+      } else throw new ToolError("Give photo (search words), url, or reset: true.");
+      const look = { ...(m.look ?? {}), image };
+      if (!image) delete look.pos;
+      const next: Module = { ...m, look: Object.values(look).some((v) => v !== undefined) ? look : undefined };
+      await saveLesson(ctx, c, { ...l, modules: l.modules.map((x) => (x.id === m.id ? next : x)) }, l);
+      return said;
     },
   },
 
