@@ -54,6 +54,8 @@ function meter(stream: MediaStream, who: "me" | "ai") {
       lv[who] = v > lv[who] ? v : lv[who] * 0.86 + v * 0.14;
       document.querySelectorAll<HTMLElement>(`[data-level="${who}"]`).forEach((el) => el.style.setProperty("--lv", lv[who].toFixed(3)));
     }
+    // (Either of them: the dots between them light with whoever is speaking.)
+    document.querySelectorAll<HTMLElement>('[data-level="any"]').forEach((el) => el.style.setProperty("--lv", Math.max(lv.me, lv.ai).toFixed(3)));
     metering = requestAnimationFrame(loop);
   };
   metering = requestAnimationFrame(loop);
@@ -339,6 +341,9 @@ function openInboxAt(id: string, go: (href: string) => void) {
 /** By the teacher's photo on every page, when their AI is connected: their assistant, asleep. A press wakes her (she gets
  *  up) and offers Text (the Inbox, at her) and Call (talking out loud, with a ChatGPT key). On a call she's awake and
  *  alive with it, and a press hangs up. */
+// The dots between them: 3 rows of 9; how much each lights with the voice (the middle row a little lit all along).
+const LINK_DOTS = Array.from({ length: 27 }, (_, i) => +(0.7 + ((i * 7919) % 13) / 8).toFixed(2));
+
 /** How long the call has been on: 0:00, ticking. */
 function CallClock({ since }: { since?: number }) {
   const took = () => (since ? Math.max(0, Math.floor((Date.now() - since) / 1000)) : 0);
@@ -387,24 +392,30 @@ export function OliveDock() {
   const hers = <><Mirror /><MagicLayer skip={skipSummoned} /><Presence id={who.id} face={<AssistantFace face={who.face} size={30} mood="working" />} onWork={setWorking} /><PortalDoor go={router.push} /></>;
   if (onCall) return (
     <>
-      <div data-olive-dock className="relative flex">
-      {/* On a call: her face (green round it as she speaks, the swirl while she works), then how it's going; the
-          hang-up ✕ comes out when the mouse is on her (always there on a touch screen). */}
-      <button type="button" onClick={endCall} aria-label={c.state === "starting" ? `Calling ${c.name}: press to stop` : `Talking with ${c.name}: press to hang up`}
-        className="olive-call press group relative flex h-9 items-center rounded-full border border-line bg-white p-[1px] pr-1 shadow-[0_8px_24px_-14px_rgba(20,20,18,0.45)]">
-        <span className="relative flex flex-none">
+      {/* On a call: dots between the teacher's photo and her face, lighting up as either of them speaks. The mouse on
+          them: the dots turn into how long it's been, and her face into the hang-up ✕. (Before she picks up, while she
+          works and as it ends, a few words to her right say so.) */}
+      <div data-olive-dock className="olive-on group relative flex items-center">
+        {c.state === "on" && !c.ending && (
+          <span className="olive-link relative grid h-8 w-[52px] flex-none place-items-center" aria-hidden="true">
+            <span data-level="any" className="olive-link-dots">{LINK_DOTS.map((k, i) => <i key={i} style={{ "--k": k, animationDelay: `${(i * 0.137) % 0.6}s` } as React.CSSProperties} />)}</span>
+            <span className="olive-link-time"><CallClock since={c.since} /></span>
+          </span>
+        )}
+        <button type="button" onClick={endCall} aria-label={c.state === "starting" ? `Calling ${c.name}: press to stop` : `Talking with ${c.name}: press to hang up`}
+          className="olive-hangup press relative flex h-9 w-9 flex-none items-center justify-center rounded-full">
           <AssistantFace face={c.face!} size={32} mood={c.waiting ? "working" : c.caption?.who === "me" ? "listening" : "idle"} />
           {c.state === "on" && <span data-level="ai" className={`olive-voice-ring ${c.waiting ? "olive-voice-working" : ""}`} aria-hidden="true" />}
           {c.since && <span key={c.since} className="olive-call-hello" aria-hidden="true" />}
-        </span>
-        <span className="flex min-w-0 items-center px-2 text-[12px] text-ink-2" aria-live="polite">
-          {c.ending ? "Hanging up…" : c.state === "starting" ? <>Calling<span className="olive-dots" aria-hidden="true"><i /><i /><i /></span></>
-            : c.waiting ? <span className="olive-step max-w-[170px] truncate">{c.step ?? "Working on it…"}</span>
-            : <CallClock since={c.since} />}
-        </span>
-        <span className="olive-call-end flex h-[30px] w-[30px] flex-none items-center justify-center rounded-full bg-[#c4462f] text-white" aria-hidden="true"><Icon name="x" size={14} /></span>
-      </button>
-      {hers}
+          <span className="olive-hangup-x" aria-hidden="true"><Icon name="x" size={15} /></span>
+        </button>
+        {(c.ending || c.state === "starting" || c.waiting) && (
+          <span className="flex min-w-0 items-center pl-2 text-[12px] text-ink-2" aria-live="polite">
+            {c.ending ? "Hanging up…" : c.state === "starting" ? <>Calling<span className="olive-dots" aria-hidden="true"><i /><i /><i /></span></>
+              : <span className="olive-step max-w-[170px] truncate">{c.step ?? "Working on it…"}</span>}
+          </span>
+        )}
+        {hers}
       </div>
     </>
   );

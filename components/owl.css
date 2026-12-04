@@ -111,12 +111,22 @@
 .olive-dock-face:focus-visible { outline-offset: 1px; border-radius: 50%; }
 @media (prefers-reduced-motion: reduce) { .olive-dock, .olive-dock-more, .olive-dock-more > * { transition: none; } }
 
-/* On a call. The hang-up ✕ comes out only with the mouse on her (on a touch screen it's always there). */
-.olive-call-end { max-width: 0; opacity: 0; transform: scale(.6); margin-left: -4px; transition: max-width .3s cubic-bezier(.3, .8, .3, 1), opacity .2s, transform .25s cubic-bezier(.3, 1.4, .5, 1), margin .3s; }
-.olive-call:hover .olive-call-end, .olive-call:focus-visible .olive-call-end { max-width: 30px; opacity: 1; transform: none; margin-left: 0; }
-.olive-call:hover { border-color: #c4462f; }
-.olive-call:focus-visible { border-radius: 999px; }
-@media (hover: none) { .olive-call-end { max-width: 30px; opacity: 1; transform: none; margin-left: 0; } }
+/* On a call: the dots between the two of them light with whoever speaks; the mouse on them shows the time instead,
+   and turns her face into the hang-up ✕ (on a touch screen, a small ✕ on her all along). */
+@property --f { syntax: "<number>"; inherits: false; initial-value: 1; }
+.olive-link-dots { display: grid; grid-template-columns: repeat(9, 3px); grid-template-rows: repeat(3, 3px); gap: 2px; transition: opacity .2s; }
+.olive-link-dots i { width: 3px; height: 3px; border-radius: 50%; background: rgb(52, 199, 89); opacity: calc(.14 + var(--lv, 0) * var(--k, 1) * var(--f)); animation: olive-flicker .45s ease-in-out infinite alternate; }
+.olive-link-dots i:nth-child(n+10):nth-child(-n+18) { opacity: calc(.42 + var(--lv, 0) * var(--k, 1) * var(--f)); }
+@keyframes olive-flicker { from { --f: .35; } to { --f: 1.2; } }
+.olive-link-time { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; font-weight: 600; color: #2f9e55; opacity: 0; transform: scale(.85); transition: opacity .2s, transform .2s; }
+[data-theme="dark"] .olive-link-time { color: #4cd07a; }
+.olive-on:hover .olive-link-dots { opacity: 0; } .olive-on:hover .olive-link-time { opacity: 1; transform: none; }
+/* (No photo before her, as on Settings: no dots from nowhere.) */
+[data-olive-dock]:first-child .olive-link { display: none; }
+.olive-hangup-x { position: absolute; inset: 2px; border-radius: 50%; display: grid; place-items: center; background: rgba(196, 70, 47, .94); color: #fff; opacity: 0; transform: scale(.7); transition: opacity .18s, transform .22s cubic-bezier(.3, 1.4, .5, 1); }
+.olive-on:hover .olive-hangup-x, .olive-hangup:focus-visible .olive-hangup-x { opacity: 1; transform: none; }
+.olive-hangup:focus-visible { outline-offset: 1px; border-radius: 50%; }
+@media (hover: none) { .olive-hangup-x { inset: auto -3px -3px auto; width: 15px; height: 15px; opacity: 1; transform: none; box-shadow: 0 0 0 2px var(--color-canvas); } .olive-hangup-x svg { width: 9px; height: 9px; } }
 /* Calling… */
 .olive-dots { display: inline-flex; gap: 3px; margin-left: 5px; }
 .olive-dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: olive-hop 1s ease-in-out infinite; }
@@ -131,4 +141,4 @@
 /* Hung up: how long it was, a moment under her. */
 .olive-ended { animation: olive-ended 2.6s ease both; }
 @keyframes olive-ended { 0% { opacity: 0; transform: translateY(-4px); } 12%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .olive-call-end, .olive-call-hello, .olive-dots i, .olive-step, .olive-ended { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .olive-hangup-x, .olive-link-dots i, .olive-call-hello, .olive-dots i, .olive-step, .olive-ended { animation: none; transition: none; } }
