@@ -13,9 +13,6 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { AiSettings } from "@/components/teacher/AiSettings";
 import { providerMeta, type AiProvider } from "@/lib/aimeta";
 import { McpSettings } from "@/components/teacher/McpSettings";
-import { TemplatePreview } from "@/components/TemplatePreview";
-import type { TemplateInfo } from "@/lib/mytemplates";
-import { PeoplePicker, type Contact } from "@/components/MessageThread";
 import { splitName } from "@/lib/namesplit";
 import { lastPage } from "@/components/LastPage";
 
@@ -47,7 +44,7 @@ const EXAMPLE = `{
   ]
 }`;
 
-type Open = "ai" | "mcp" | "templates" | "tools" | null;
+type Open = "ai" | "mcp" | "tools" | null;
 
 type Studying = { id: string; title: string; studentId: string; teacher?: string; done?: number; total?: number };
 
@@ -66,8 +63,9 @@ export default function SettingsPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once, from this tab's history
     setBack(lastPage());
     const h = window.location.hash.slice(1);
+    if (h === "templates" || h === "library") { location.replace("/library"); return; }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address
-    if (h === "ai" || h === "mcp" || h === "templates" || h === "tools") setOpen(h);
+    if (h === "ai" || h === "mcp" || h === "tools") setOpen(h);
     fetch("/api/auth").then((r) => r.json()).then((j: { kind?: string | null }) => setOut(!j.kind)).catch(() => {});
     fetch("/api/courses").then((r) => r.json()).then((j: { courses?: unknown[]; studying?: Studying[] }) => {
       setStudying(!j.courses?.length && j.studying?.length ? j.studying : null);
@@ -188,12 +186,13 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
     if (open === "mcp") return;
     fetch("/api/mcp-link").then((r) => (r.ok ? r.json() : null)).then((j) => setMcp(j ? { link: j.link, used: j.used } : null)).catch(() => setMcp(null));
   }, [open]);
-  // The templates row's summary: how many there are (read again when the row closes).
-  const [tplCount, setTplCount] = useState<number | undefined>(undefined);
+  // The Library row's summary: how many templates and saved cards.
+  const [lib, setLib] = useState<{ t: number; c: number } | undefined>(undefined);
   useEffect(() => {
-    if (open === "templates") return;
-    fetch("/api/templates").then((r) => (r.ok ? r.json() : null)).then((j) => setTplCount(j?.templates?.length ?? 0)).catch(() => {});
-  }, [open]);
+    Promise.all([fetch("/api/templates").then((r) => (r.ok ? r.json() : null)), fetch("/api/library").then((r) => (r.ok ? r.json() : null))])
+      .then(([t, c]) => setLib({ t: t?.templates?.length ?? 0, c: c?.cards?.length ?? 0 })).catch(() => {});
+  }, []);
+  const libText = !lib ? "" : !lib.t && !lib.c ? "Nothing kept yet" : [lib.t ? `${lib.t} course${lib.t === 1 ? "" : "s"}` : "", lib.c ? `${lib.c} saved` : ""].filter(Boolean).join(" · ");
   const onAi = useCallback((active: AiProvider | null) => setAi({ active }), []);
   const aiText = ai === undefined ? "" : ai?.active ? `${providerMeta(ai.active).name} · Ready` : "Not connected";
   const mcpText = mcp === undefined ? "" : mcp?.used ? "Connected" : mcp?.link ? "Link made" : "Off";
@@ -211,118 +210,15 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
     <section className="card rise mt-4 overflow-hidden">
       {row("ai", "AI", aiText, <AiSettings bare onChange={onAi} />, !!ai?.active)}
       {row("mcp", "MCP", mcpText, <McpSettings bare />, !!mcp?.used)}
-      {row("templates", "Templates", tplCount === undefined ? "" : tplCount ? `${tplCount} template${tplCount === 1 ? "" : "s"}` : "None yet", <Templates />)}
+      {/* Templates and saved cards: their own page. */}
+      <Link href="/library" className="press flex w-full items-center gap-4 border-t border-line px-5 py-4 text-left hover:bg-[#fafaf9]">
+        <span className="w-48 flex-none text-[13.5px] text-ink">Library</span>
+        <span className="min-w-0 flex-1 truncate text-right text-[13px] text-ink-2">{libText}</span>
+        <span className="flex-none text-[12.5px] text-[#4b56a8]">Open</span>
+        <Icon name="chevron" size={12} className="flex-none -rotate-90 text-ink-3" />
+      </Link>
       {canAdd && row("tools", "Tools and APIs · site owner", "", <ToolsList />)}
     </section>
-  );
-}
-
-/** The teacher's templates: each drawn small, to rename or delete. New ones come from a course's Settings. */
-function Templates() {
-  const [list, setList] = useState<TemplateInfo[] | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [sharing, setSharing] = useState<TemplateInfo | null>(null);
-  const load = () => fetch("/api/templates").then((r) => r.json()).then((j) => setList(j.templates ?? [])).catch(() => setList([]));
-  useEffect(() => { void load(); }, []);
-  const act = async (body: Record<string, unknown>, note: string) => {
-    const r = await fetch("/api/templates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Can’t reach the server" }));
-    if (r.ok) { toast(note); await load(); } else toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
-  };
-  if (list === null) return <div className="skeleton h-24 rounded-xl" aria-busy="true" />;
-  if (!list.length) return <p className="text-[13px] text-ink-2">No templates yet. In a course, open Settings → Course and press Save as template: a copy of it waits here, and in New course.</p>;
-  return (
-    <div className="space-y-4">
-      {list.map((t) => (
-        <div key={t.id}>
-          <TemplatePreview t={t} />
-          <div className="mt-1.5 flex flex-wrap items-center gap-1">
-            {renaming === t.id ? (
-              <form className="flex flex-1 gap-1.5" onSubmit={(e) => { e.preventDefault(); const name = String(new FormData(e.currentTarget).get("name") ?? ""); setRenaming(null); if (name.trim() && name.trim() !== t.name) void act({ action: "rename", id: t.id, name }, "Renamed"); }}>
-                <input name="name" defaultValue={t.name} autoFocus aria-label="Template name" onKeyDown={(e) => e.key === "Escape" && setRenaming(null)} className="field h-8 min-w-0 flex-1 text-[13px]" />
-                <button className="btn btn-dark press h-8 px-3 text-[12.5px]">Save</button>
-              </form>
-            ) : (
-              <>
-                <span className="flex-1 text-[12px] text-ink-3">Saved {new Date(t.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
-                <button onClick={() => setSharing(t)} className="btn btn-ghost press h-7 px-2.5 text-[12px]"><Icon name="send" size={12} /> Share</button>
-                <button onClick={() => setRenaming(t.id)} className="btn btn-quiet press h-7 px-2 text-[12px]"><Icon name="pencil" size={12} /> Rename</button>
-                <button onClick={async () => (await ask({ title: `Delete “${t.name}”?`, body: "Courses already made from it stay as they are.", confirm: "Delete", danger: true })) && act({ action: "delete", id: t.id }, `Deleted “${t.name}”`)}
-                  className="btn btn-quiet press h-7 px-2 text-[12px] hover:!text-bad"><Icon name="trash" size={12} /> Delete</button>
-              </>
-            )}
-          </div>
-        </div>
-      ))}
-      <p className="text-[12px] text-ink-3">To add one, open a course’s Settings → Course and press Save as template.</p>
-      {sharing && <ShareTemplate t={sharing} onClose={() => setSharing(null)} />}
-    </div>
-  );
-}
-
-/**
- * Send a template to one or more people: it arrives in their inbox, drawn small, with Add to my templates. They get
- * a copy of it as it is now. People in your courses by name (their email under it); anyone else by their whole email.
- */
-function ShareTemplate({ t, onClose }: { t: TemplateInfo; onClose: () => void }) {
-  const [contacts, setContacts] = useState<Contact[] | null>(null);
-  const [picked, setPicked] = useState<Contact[]>([]);
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { fetch("/api/inbox").then((r) => r.json()).then((j) => setContacts((j.contacts ?? []).filter((c: Contact) => c.person))).catch(() => setContacts([])); }, []);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); onClose(); } };
-    window.addEventListener("keydown", k, true);
-    return () => window.removeEventListener("keydown", k, true);
-  }, [onClose]);
-  // People on Questhand (by account), or an address with no account yet (key "e:<email>": invited by email).
-  const toggle = (c: Contact) => { if (!c.person && !c.key.startsWith("e:")) return; setPicked((p) => (p.some((x) => x.key === c.key) ? p.filter((x) => x.key !== c.key) : [...p, c])); };
-  async function send() {
-    if (!picked.length || busy) return;
-    setBusy(true);
-    const post = (url: string, body: object) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Can’t reach the server" }));
-    const sh = await post("/api/templates", { action: "share", id: t.id });
-    if (!sh.ok) { setBusy(false); return toast(sh.error ?? "Couldn’t share it", { icon: "x", tone: "bad" }); }
-    const results = await Promise.all(picked.map((c) => (c.person
-      ? post("/api/inbox", { action: "send", person: c.person, text: note.trim(), share: sh.share })
-      : post("/api/inbox", { action: "invite", email: c.email, text: note.trim(), share: sh.share }))));
-    setBusy(false);
-    const sent = results.filter((r) => r.ok).length, failed = results.find((r) => !r.ok);
-    if (sent) toast(`Sent “${t.name}” to ${sent === 1 ? picked[results.findIndex((r) => r.ok)].name : `${sent} people`}`, { icon: "send" });
-    const waitingIdx = picked.map((c, i) => (!c.person && results[i].ok && results[i].waiting ? i : -1)).filter((i) => i >= 0);
-    const invited = waitingIdx.length, emailed = waitingIdx.every((i) => results[i].emailed);
-    if (invited) toast(`${invited === 1 ? "They’re" : `${invited} people are`} not on Questhand yet: ${emailed ? "we emailed an invitation, and " : ""}the template waits for them${emailed ? "" : " once they sign up with that address"}.`, { icon: "message" });
-    if (failed) toast(failed.error ?? "Some couldn’t be sent", { icon: "x", tone: "bad" });
-    if (!failed) onClose();
-  }
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/25 p-4 pt-[8vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={`Share “${t.name}”`} className="pop flex max-h-[84vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)]">
-        <div className="px-6 pt-6">
-          <h2 className="text-[20px] font-medium tracking-tight">Share “{t.name}”</h2>
-          <p className="mt-1 text-[13px] text-ink-2">It arrives in their inbox, and they can add it to their templates. They get a copy of it as it is now.</p>
-          {picked.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {picked.map((c) => (
-                <span key={c.key} className={`chip h-7 gap-1 pl-2.5 pr-1 text-[12.5px] ${c.person ? "bg-lane" : "border border-dashed border-line-strong bg-white"}`} title={c.person ? c.email : "Not on Questhand yet: they’ll get an email"}>
-                  {c.name}
-                  <button onClick={() => toggle(c)} aria-label={`Remove ${c.name}`} className="rounded-full p-0.5 text-ink-3 hover:text-ink"><Icon name="x" size={11} /></button>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="flex min-h-[12rem] flex-1 flex-col">
-          {contacts === null ? <div className="skeleton m-6 h-24 rounded-xl" /> : <PeoplePicker contacts={contacts} onPick={toggle} picked={new Set(picked.map((c) => c.key))} invite />}
-        </div>
-        <div className="border-t border-line px-6 py-4">
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Add a note (optional)" aria-label="Note" className="field w-full resize-none py-2 text-[13.5px]" />
-          <div className="mt-3 flex items-center justify-end gap-2">
-            <button onClick={onClose} className="btn btn-quiet press">Cancel</button>
-            <button onClick={send} disabled={!picked.length || busy} className="btn btn-dark press">{busy ? "Sending…" : picked.length > 1 ? `Send to ${picked.length} people` : "Send"}</button>
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }
 

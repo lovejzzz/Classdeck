@@ -843,6 +843,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       : m && m.type === "group" && l
         ? { name: m.title, kind: "group", modules: withCards(m) }
         : { module: m, name: m?.title };
+    Object.assign(body, { from: { course: course.id, title: course.title } });
     // A card (or group) already in Saved cards: pressed again, it's taken out.
     if (m && !lesson && m.collected) {
       const gone = await fetch("/api/library", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: m.collected }) }).then((x) => ({ ok: x.ok, missing: x.status === 404 })).catch(() => ({ ok: false, missing: false }));

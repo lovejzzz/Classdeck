@@ -1115,6 +1115,24 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     land(card.id, () => onEdit(lessonId, card.id));
   }
 
+  // From the Library's "Use in a course": ?use=<saved card>&lesson=<lesson> puts a copy in that lesson (on Hold), once.
+  const used = useRef(false);
+  useEffect(() => {
+    if (used.current || readOnly) return;
+    const q = new URLSearchParams(window.location.search), id = q.get("use"), lessonId = q.get("lesson");
+    if (!id) return;
+    used.current = true;
+    const clear = () => { q.delete("use"); q.delete("lesson"); history.replaceState(history.state, "", `${location.pathname}${q.size ? `?${q}` : ""}`); };
+    void loadLibrary(true).then((all) => {
+      const sc = all.find((x) => x.id === id), l = lessons.find((x) => x.id === lessonId) ?? lessons.find((x) => x.id === todayId) ?? lessons[0];
+      clear();
+      if (!sc || !l) return toast("That saved card isn’t in your Library any more", { icon: "x", tone: "bad" });
+      addCard(l.id, "content", sc);
+      toast(`Put “${sc.name}” in ${l.title}. It’s on Hold until you Deal.`, { icon: "star" });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the map first has its lessons
+  }, [lessons.length > 0]);
+
   async function forgetSaved(sc: SavedCard) {
     const r = await fetch("/api/library", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: sc.id }) }).then((x) => x.json()).catch(() => ({ ok: false }));
     if (!r.ok) return toast(r.error ?? "Couldn’t remove it", { icon: "x", tone: "bad" });

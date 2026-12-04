@@ -82,6 +82,7 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
             {unread > 0 && <span className="mono rounded-full bg-[#4b56a8] px-1.5 text-[11px] text-white">{unread}</span>}
           </button>}
           {me.kind === "teacher" && <Link role="menuitem" href="/" onClick={() => setOpen(false)} className="press block rounded-lg px-2.5 py-2 text-[13px] hover:bg-lane">Your courses</Link>}
+          {me.kind === "teacher" && <Link role="menuitem" href="/library" onClick={() => setOpen(false)} className="press block rounded-lg px-2.5 py-2 text-[13px] hover:bg-lane">Library</Link>}
           {me.kind === "teacher" && <Link role="menuitem" href="/settings" onClick={() => setOpen(false)} className="press block rounded-lg px-2.5 py-2 text-[13px] hover:bg-lane">Settings</Link>}
           {me.kind === "student" && <Link role="menuitem" href={`/learn/${me.courseId}/${me.studentId}`} onClick={() => setOpen(false)} className="press block rounded-lg px-2.5 py-2 text-[13px] hover:bg-lane">My cards</Link>}
           {onBoard && canAsk && (

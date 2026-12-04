@@ -44,7 +44,7 @@ function cleanSet(given: Partial<Module>[]): Module[] | string {
 export async function POST(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
-  let body: { name?: unknown; module?: Partial<Module>; modules?: Partial<Module>[]; kind?: unknown };
+  let body: { name?: unknown; module?: Partial<Module>; modules?: Partial<Module>[]; kind?: unknown; from?: { course?: unknown; title?: unknown } };
   try {
     body = JSON.parse(await request.text(), (k, v) => (UNSAFE_KEY.test(k) ? undefined : v));
   } catch {
@@ -68,6 +68,7 @@ export async function POST(request: Request) {
     const name = String(body.name ?? card0.title ?? "").trim().slice(0, 60) || "My card";
     card = { id: uid("my-"), name, module: card0, at: Date.now() };
   }
+  if (body.from && typeof body.from.course === "string" && typeof body.from.title === "string") card.from = { course: body.from.course.slice(0, 80), title: body.from.title.slice(0, 120) };
   cards.push(card);
   save();
   return Response.json({ ok: true, card });
@@ -117,4 +118,18 @@ export async function DELETE(request: Request) {
   if (t.cards.length === before) return Response.json({ ok: false, error: "That card isn’t saved" }, { status: 404 });
   save();
   return Response.json({ ok: true });
+}
+
+/** Rename a saved card (or set). */
+export async function PATCH(request: Request) {
+  const t = teacherOf(getSession(request));
+  if (!t) return unauthorized("teacher", "Sign in first");
+  const body = await request.json().catch(() => ({}));
+  const card = (t.cards ?? []).find((c) => c.id === String(body.id ?? ""));
+  if (!card) return Response.json({ ok: false, error: "That card isn’t in your Library any more" }, { status: 404 });
+  const name = String(body.name ?? "").trim().slice(0, 60);
+  if (!name) return Response.json({ ok: false, error: "Give it a name" }, { status: 400 });
+  card.name = name;
+  save();
+  return Response.json({ ok: true, card });
 }

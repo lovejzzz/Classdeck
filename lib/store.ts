@@ -79,6 +79,8 @@ export interface SavedCard {
    *  scores that deal cards inside the set still wired. Their ids only tie the set together; copies get new ones. */
   set?: { kind: "lesson" | "group"; modules: Module[] };
   at: number;
+  /** The course it was saved from (its title then), for the Library's "From" list. */
+  from?: { course: string; title: string };
 }
 
 /**

@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.71",
+    date: "2026-12-03",
+    changes: [
+      "Library: one page for everything you keep to use again, your course templates and the cards, card groups and lessons you starred. Open it from Settings → Library or the menu under your photo. Filter by kind or by the course a card came from, search, and pick one to see it big: New course from it, Use in a course…, Rename, Share (templates) or Delete.",
+      "Use in a course…: pick a course and a lesson; its map opens with a copy put there, on Hold until you Deal.",
+    ],
+  },
+  {
     version: "0.4.70",
     date: "2026-12-03",
     changes: [

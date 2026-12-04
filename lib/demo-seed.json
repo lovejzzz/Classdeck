@@ -1273,7 +1273,7 @@
        {
         "id": "m-templates",
         "title": "Templates",
-        "body": "Teaching the same course again next term? Make it a template.\n\n1. Open the course’s **Settings → Course** and press **Save as template**. It keeps the weeks, lessons and cards, without the students.\n2. Next time, press **New course** and pick it under **Your templates**.\n\nYour templates are listed in your own **Settings** (under your photo, top right) as **Templates**, to rename or delete. Next term’s you will be very grateful to this term’s you.",
+        "body": "Teaching the same course again next term? Make it a template.\n\n1. Open the course’s **Settings → Course** and press **Save as template**. It keeps the weeks, lessons and cards, without the students.\n2. Next time, press **New course** and pick it under **Your templates**.\n\nYour templates live in your **Library** (under your photo, top right), with the cards you starred, to rename, share or delete. Next term’s you will be very grateful to this term’s you.",
         "audience": {
          "kind": "all"
         },
