@@ -11,6 +11,7 @@ import { RichText } from "../RichText";
 import { showSpot } from "./AssistantShow";
 import { DraftCards } from "./CardDraft";
 import { LivePiece } from "../LivePiece";
+import { useVoice, VoiceBar } from "./VoiceTalk";
 import { KilnModel } from "@/components/KilnModel";
 import { uploadFile } from "@/lib/client";
 import { PartsEditor, Seg } from "./PeerFeedback";
@@ -338,9 +339,9 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
   }, [a.id, fresh, connected]);
 
   useEffect(() => { setWorking(a.id, busy); }, [busy, a.id]);
-  async function say(words: string) {
-    if (!words.trim()) return;
-    if (busy) return void toast(`${a.name} is still working. Send it when she’s done, or press Stop.`, { icon: "clock" });
+  async function say(words: string): Promise<boolean> {
+    if (!words.trim()) return false;
+    if (busy) { toast(`${a.name} is still working. Send it when she’s done, or press Stop.`, { icon: "clock" }); return false; }
     setListening(a.id, false);
     setSending(true); setText("");
     // What was said shows at once; the answer comes when it's ready.
@@ -350,11 +351,14 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     const where = { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim() };
     const r = await post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where });
     setSending(false);
-    if (!r.ok) { replace(a); setText(words); return toast(r.error ?? "Your assistant couldn’t answer just now.", { icon: "x", tone: "bad" }); }
+    if (!r.ok) { replace(a); setText(words); toast(r.error ?? "Your assistant couldn’t answer just now.", { icon: "x", tone: "bad" }); return false; }
     // It's working now, on its own: the page watches (above) until its answer is in the conversation.
     asked.current = { words, lines: (r.assistant as Assistant).chat.length };
     replace(r.assistant);
+    return true;
   }
+  // Talking out loud: what's said goes to it as if typed (say), and its answer is spoken back.
+  const voice = useVoice(a, { working: busy, say });
   // Its answer came. It wants to show them something: when they asked how or where, it does, now; otherwise the answer
   // stays on screen to be read, with Show me under it.
   const lastLine = a.chat.at(-1);
@@ -463,8 +467,9 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
         {jobs.map((j) => <Working key={j.id} live={j.live!} title={j.title} name={a.name} onStop={() => stop(j.id)} />)}
         <div ref={end} />
       </div>
-      {/* One quiet box at the bottom: + gives it a file to read; Enter sends (Shift+Enter, a new line). */}
-      <form className="mt-3 flex flex-none items-end gap-1 rounded-[18px] border border-line bg-white p-1.5 shadow-[0_4px_14px_-10px_rgba(20,20,18,0.35)] transition-colors focus-within:border-line-strong" onSubmit={(e) => { e.preventDefault(); void say(text); }}>
+      {/* One quiet box at the bottom: + gives it a file to read; Enter sends (Shift+Enter, a new line). While talking out
+          loud, what's being said and End, in its place. */}
+      {voice.on !== "off" ? <VoiceBar name={a.name} voice={voice} /> : <form className="mt-3 flex flex-none items-end gap-1 rounded-[18px] border border-line bg-white p-1.5 shadow-[0_4px_14px_-10px_rgba(20,20,18,0.35)] transition-colors focus-within:border-line-strong" onSubmit={(e) => { e.preventDefault(); void say(text); }}>
         <input ref={pickFile} type="file" accept=".pdf,.docx,.md,.markdown,.txt,.csv,.png,.jpg,.jpeg,.webp,.gif" className="hidden" aria-label="A file to read" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void read(f); }} />
         <button type="button" onClick={() => pickFile.current?.click()} disabled={reading || !connected} aria-label={`Give ${a.name} a file to read`} title={reading ? "Reading…" : "Give a file to read"}
           className="press grid h-8 w-8 flex-none place-items-center rounded-full text-ink-3 hover:bg-lane hover:text-ink disabled:opacity-50">{reading ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-line-strong border-t-ink" /> : <Icon name="plus" size={16} />}</button>
@@ -477,13 +482,19 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
           <button type="button" onClick={() => stop()} aria-label={`Stop ${a.name}`} title="Stop" className="press grid h-8 w-8 flex-none place-items-center rounded-full bg-ink text-white">
             <span className="h-2.5 w-2.5 rounded-[2px] bg-white" aria-hidden="true" />
           </button>
+        ) : !text.trim() && connected ? (
+          // Nothing typed: talk out loud instead.
+          <button type="button" onClick={() => void voice.start()} aria-label={`Talk with ${a.name} out loud`} title="Talk out loud"
+            className="press grid h-8 w-8 flex-none place-items-center rounded-full bg-ink text-white">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M4 10v4" /><path d="M8.5 6v12" /><path d="M13 9v6" /><path d="M17.5 4v16" /><path d="M22 10v4" /></svg>
+          </button>
         ) : (
           <button type="submit" disabled={busy || !text.trim() || !connected} aria-label="Send" title="Send"
             className="press grid h-8 w-8 flex-none place-items-center rounded-full bg-ink text-white transition-colors disabled:bg-line-strong">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
           </button>
         )}
-      </form>
+      </form>}
     </div>
   );
 }

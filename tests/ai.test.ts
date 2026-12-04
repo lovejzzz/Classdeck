@@ -5,7 +5,7 @@ import fs from "fs";
 import path from "path";
 import { db } from "../lib/store";
 import { makeCourse } from "../lib/newcourse";
-import { aiFor, isLocalCli, listModels, LOCAL_KEY, openKey, sealKey, startAiFeedback } from "../lib/aifeedback";
+import { aiFor, isLocalCli, listModels, LOCAL_KEY, openKey, sealKey, startAiFeedback, videoAi } from "../lib/aifeedback";
 import { cleanCard } from "../lib/cleancard";
 import { noteOf, rankModels } from "../lib/aimeta";
 import { probe } from "../lib/aifeedback";
@@ -37,7 +37,7 @@ async function main() {
   check("a tampered key doesn't open", openKey(sealed.slice(0, -4) + "AAAA") === null);
 
   // Model lists, newest first, only models that write.
-  reply = () => json({ data: [{ id: "gpt-old", created: 1 }, { id: "gpt-new", created: 9 }, { id: "tts-1", created: 5 }, { id: "gpt-4o-realtime", created: 8 }, { id: "text-embedding-3", created: 7 }] });
+  reply = () => json({ data: [{ id: "gpt-old", created: 1 }, { id: "gpt-new", created: 9 }, { id: "tts-1", created: 5 }, { id: "gpt-4o-realtime", created: 8 }, { id: "gpt-live-1.1", created: 10 }, { id: "text-embedding-3", created: 7 }] });
   const om = await listModels("openai", "sk-x");
   check("OpenAI models: writers only, newest first", om.map((m) => m.id).join() === "gpt-new,gpt-old", om);
   reply = () => json({ models: [{ name: "models/gemini-a", displayName: "Gemini A", supportedGenerationMethods: ["generateContent"] }, { name: "models/text-embedding", supportedGenerationMethods: ["embedContent"] }, { name: "models/gemini-b-tts", supportedGenerationMethods: ["generateContent"] }] });
@@ -197,6 +197,12 @@ async function main() {
   check("cards now use Gemini with its own key", d.users["u-set"].ai?.provider === "gemini" && openKey(d.users["u-set"].ai!.key) === "AIza-gemini-key-1234567890", d.users["u-set"].ai?.provider);
   r = await (await aiGet(req())).json();
   check("reading the setup shows both saved keys", Object.keys(r.ai.providers).sort().join() === "gemini,openai", r.ai);
+  // ChatGPT for the everyday work, Gemini for video: a saved Gemini key watches videos whichever service is in use.
+  const both = d.users["u-set"];
+  check("with Gemini in use, it watches the videos", videoAi(both)?.provider === "gemini" && videoAi(both)?.model === "gemini-3.5-pro", videoAi(both));
+  const chat = { ai: { ...both.ai!, provider: "openai" as const, model: "gpt-6.2-sol", key: both.ai!.saved!.openai!.key } };
+  check("with ChatGPT in use, the saved Gemini key watches the videos", videoAi(chat)?.provider === "gemini" && videoAi(chat)?.key === "AIza-gemini-key-1234567890" && videoAi(chat)?.model === "gemini-3.5-pro", videoAi(chat));
+  check("without a Gemini key, nothing watches", videoAi({ ai: { ...chat.ai, saved: { openai: chat.ai.saved!.openai } } }) === null);
 
   // The AI tutor's tools run on the teacher's own AI, and show as ready once it's connected.
   reply = (url) => url.includes(":generateContent") ? json({ candidates: [{ content: { parts: [{ text: "Try thinking about what the plant needs." }] } }] }) : services(url);

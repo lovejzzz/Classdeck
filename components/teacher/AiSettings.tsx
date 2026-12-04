@@ -101,12 +101,14 @@ export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which servi
   const picked = [...ranked.top, ...ranked.more].find((m) => m.id === model);
   const showInput = !saved || replacing;
   const st = statusOf(saved?.status, busy, !!saved);
-  const video = meta.watchesVideo;
+  // Only Gemini watches video: with a Gemini key saved, it watches the videos whichever service does the rest.
+  const video = meta.watchesVideo || !!setup?.providers.gemini;
+  const viaGemini = !meta.watchesVideo && video;
   // What this service does on cards: the same row for each, so switching shows the difference.
   const can = [
     { text: "Writing", on: true, tip: "Feedback on what students write" },
     { text: "Recordings", on: true, tip: "Feedback on what students say in a recording (from its transcript)" },
-    { text: "Video", on: video, tip: video ? "Watches students’ videos: framing, posture, gestures, eye contact, pace" : "Reads what students said in a recording, but can’t watch the video" },
+    { text: "Video", on: video, tip: viaGemini ? "Your Gemini key watches students’ videos (only Gemini can); this service does the rest" : video ? "Watches students’ videos: framing, posture, gestures, eye contact, pace" : "Reads what students said in a recording, but can’t watch the video" },
     { text: "Covers", on: true, tip: provider === "gemini" ? "Picks paper covers from what each course teaches, and draws one" : "Picks paper covers from what each course teaches" },
   ];
   return (

@@ -164,7 +164,7 @@ async function serviceModels(provider: AiProvider, key: string): Promise<AiModel
     if (!r.ok) throw new AiError(why(r.status, "OpenAI"));
     const j = (await r.json()) as { data?: { id: string; created: number }[] };
     return (j.data ?? [])
-      .filter((m) => /^(gpt-|o\d|chatgpt-)/.test(m.id) && !/(audio|realtime|image|tts|transcribe|search|embedding|instruct|moderation)/.test(m.id))
+      .filter((m) => /^(gpt-|o\d|chatgpt-)/.test(m.id) && !/(audio|realtime|live|image|tts|transcribe|search|embedding|instruct|moderation)/.test(m.id))
       .sort((a, b) => b.created - a.created)
       .map((m) => ({ id: m.id, name: m.id, created: m.created * 1000 }));
   }
@@ -409,6 +409,14 @@ export function aiOf(user: { ai?: { provider: AiProvider; key: string; model: st
   const key = ai ? openKey(ai.key) : null;
   return ai && key ? { provider: ai.provider, key, model: ai.model, ...(ai.thinking ? { thinking: ai.thinking } : {}) } : null;
 }
+/** What watches a video: the AI in use if it's Gemini, else their saved Gemini key (only Gemini watches video), or null. */
+export function videoAi(user: { ai?: { provider: AiProvider; key: string; model: string; thinking?: Thinking; saved?: Partial<Record<AiProvider, { key: string; model?: string }>> } } | undefined): AiUse | null {
+  const ai = aiOf(user);
+  if (ai?.provider === "gemini") return ai;
+  const g = user?.ai?.saved?.gemini;
+  const key = g ? openKey(g.key) : null;
+  return key ? { provider: "gemini", key, model: g?.model || "gemini-flash-latest" } : null;
+}
 /** The AI a course uses: its owner's. */
 export const courseAi = (course: Course): AiUse | null => aiOf(course.ownerId ? db().users[course.ownerId] : undefined);
 
@@ -465,9 +473,11 @@ export function feedbackInput(course: Course, m: Module, studentId: string, p: P
 export function startAiFeedback(course: Course, m: Module, studentId: string, p: Progress): void {
   const setup = aiFor(course, m);
   if (!setup) return;
-  const facts = feedbackInput(course, m, studentId, p, setup.provider === "gemini");
   // In the voice of the card's assistant: its persona, what it's been told to remember, and the card's own note.
   const owner = course.ownerId ? db().users[course.ownerId] : undefined;
+  // A video goes to Gemini (the one that watches), even when another AI does the everyday work.
+  const watcher = videoAi(owner);
+  const facts = feedbackInput(course, m, studentId, p, !!watcher);
   const helper = assistantFor(owner, m.aiAssistant);
   const persona = helper ? [personaOf(helper, { title: m.title, note: m.aiNote }), knowledgeOf(helper, m.id)].filter(Boolean).join("\n\n") : "";
   const remind = helper ? reminderOf(helper, { title: m.title, note: m.aiNote }) : "";
@@ -476,11 +486,13 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
   const prompt = voiced(feedbackPrompt(facts));
   if (prompt.empty) return;
   // The same work handed in again (nothing changed) keeps the feedback it has: no second request.
-  const input = crypto.createHash("sha256").update(JSON.stringify([setup.provider, setup.model, prompt.fingerprint, persona])).digest("base64url").slice(0, 16);
-  if (p.ai?.state === "done" && p.ai.input === input) return;
   const film = prompt.film;
+  // A video is watched by Gemini; everything else, by the AI in use.
+  const use = film && watcher ? watcher : setup;
+  const input = crypto.createHash("sha256").update(JSON.stringify([use.provider, use.model, prompt.fingerprint, persona])).digest("base64url").slice(0, 16);
+  if (p.ai?.state === "done" && p.ai.input === input) return;
   const at = Date.now();
-  p.ai = { state: "working", at, model: setup.model, watched: !!film, input };
+  p.ai = { state: "working", at, model: use.model, watched: !!film, input };
   const courseId = course.id;
   void (async () => {
     let result: NonNullable<Progress["ai"]>;
@@ -504,14 +516,14 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
         media.push({ bytes, mime, name: a.name });
       }
       // A picture it drew is taken out of the words first: the words stay plain text (as they're read back and cut).
-      const said = feedbackViz(await ask(setup.provider, setup.key, setup.model, told.system, told.text, video, setup.thinking, media));
+      const said = feedbackViz(await ask(use.provider, use.key, use.model, told.system, told.text, video, use.thinking, media));
       const out = tidyFeedback(said.text, labels);
-      result = out ? { state: "done", at, model: setup.model, text: out.slice(0, 6000), ...(said.viz ? { viz: said.viz } : {}), watched: !!video, video: video ? film!.url : undefined, input, ...(aiPartsOf(m) ? { labels } : {}), ...(helper ? { by: { name: helper.name, face: helper.face } } : {}) } : { state: "error", at, model: setup.model, error: "The AI gave no feedback. Hand it in again to retry." };
-      if (out) markOwner(course, setup.provider, undefined, true);
+      result = out ? { state: "done", at, model: use.model, text: out.slice(0, 6000), ...(said.viz ? { viz: said.viz } : {}), watched: !!video, video: video ? film!.url : undefined, input, ...(aiPartsOf(m) ? { labels } : {}), ...(helper ? { by: { name: helper.name, face: helper.face } } : {}) } : { state: "error", at, model: use.model, error: "The AI gave no feedback. Hand it in again to retry." };
+      if (out) markOwner(course, use.provider, undefined, true);
     } catch (e) {
-      result = { state: "error", at, model: setup.model, error: e instanceof AiError ? e.message : "The AI feedback didn’t work this time." };
+      result = { state: "error", at, model: use.model, error: e instanceof AiError ? e.message : "The AI feedback didn’t work this time." };
       // Out of credit or over a limit: the teacher's Settings shows it, so they know before the next student hands in.
-      if (e instanceof AiError && e.quota) markOwner(course, setup.provider, e.quota === "free_daily" ? FREE_DAILY : e.quota === "free_rate" ? FREE_RATE : undefined);
+      if (e instanceof AiError && e.quota) markOwner(course, use.provider, e.quota === "free_daily" ? FREE_DAILY : e.quota === "free_rate" ? FREE_RATE : undefined);
     }
     // Only if this is still the latest hand-in (a newer one starts its own feedback).
     const cur = db().progress[courseId]?.[studentId]?.[m.id];

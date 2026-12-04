@@ -1,0 +1,62 @@
+// Talking out loud with an assistant: a live voice session (OpenAI's gpt-live, with the teacher's own ChatGPT key) that
+// the page connects to straight from the browser (WebRTC). The voice only talks: whenever the teacher asks for
+// something to be looked up, made or changed, it hands the words to the assistant's usual turn (the page sends them to
+// "talk"), so what it may do, what it asks first and what it did are the same as when typed, and stay in the conversation.
+import { getSession, teacherOf, unauthorized } from "@/lib/auth";
+import { openKey } from "@/lib/aifeedback";
+import { assistantsOf } from "@/lib/assistants";
+
+/** The voice model: fixed here (it's the voice, not the thinking; that stays the assistant's own AI). */
+const VOICE_MODEL = "gpt-live-1.1";
+
+/** What the voice is told: who it is, that it hands the work on, and how to say what comes back. */
+function instructionsOf(a: { name: string; role: string; chat: { from: string; text: string }[] }) {
+  const recent = a.chat.filter((l) => l.text).slice(-8).map((l) => `${l.from === "me" ? "Teacher" : a.name}: ${l.text.replace(/\s+/g, " ").slice(0, 300)}`).join("\n");
+  return [
+    `You are ${a.name}, ${a.role.toLowerCase()} on Questhand, where a teacher builds courses as decks of cards. This is the voice of a conversation with the teacher: speak naturally and briefly (one to three sentences), in the language the teacher speaks.`,
+    `You can't see or change anything yourself. Whenever the teacher asks about their courses, cards, students or their work, or asks you to make, change, find or check anything, delegate it (the request goes to ${a.name}'s working self, who can do it) and say a short word while it works ("On it"). Small talk and questions about what you just said you answer yourself.`,
+    `When a result comes back, tell the teacher what was done or found in plain spoken words: no links, no code, no lists read out. If it says something needs their OK, tell them to press Do it on the screen. If it couldn't, say so simply.`,
+    recent ? `The conversation so far, typed:\n${recent}` : "",
+  ].filter(Boolean).join("\n\n");
+}
+
+export async function POST(request: Request) {
+  const t = teacherOf(getSession(request));
+  if (!t) return unauthorized("teacher", "Sign in first");
+  const body = await request.json().catch(() => ({}));
+  const a = assistantsOf(t).find((x) => x.id === body.id);
+  if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
+  const sdp = typeof body.sdp === "string" ? body.sdp : "";
+  if (!sdp.startsWith("v=")) return Response.json({ ok: false, error: "The microphone didn’t connect" }, { status: 400 });
+  // The ChatGPT key: the one in use, or the one saved for it (the everyday AI can be another service).
+  const sealed = t.ai?.provider === "openai" ? t.ai.key : t.ai?.saved?.openai?.key;
+  const key = sealed ? openKey(sealed) : null;
+  if (!key) return Response.json({ ok: false, error: "Talking out loud uses a ChatGPT key: add one in Settings → AI (it can stay saved while another AI does the rest)." }, { status: 400 });
+  const r = await fetch("https://api.openai.com/v1/live/sessions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      session: {
+        model: VOICE_MODEL,
+        instructions: instructionsOf(a),
+        audio: { output: { voice: "marin" } },
+        delegation: { type: "client", acknowledgement_delay_ms: 300 },
+        // Quiet for half a minute: it waits on standby (cheaper) until it hears the teacher again.
+        idle_timeout_s: 30,
+      },
+      transport: { type: "webrtc", sdp },
+    }),
+    signal: AbortSignal.timeout(20_000),
+  }).catch(() => null);
+  if (!r) return Response.json({ ok: false, error: "Couldn’t reach OpenAI." }, { status: 502 });
+  const j = (await r.json().catch(() => ({}))) as { session?: { id?: string }; transport?: { sdp?: string }; error?: { message?: string } };
+  if (!r.ok || !j.transport?.sdp) {
+    const why = r.status === 401 || r.status === 403 ? "OpenAI didn’t accept the ChatGPT key. Check it in Settings → AI."
+      : r.status === 429 ? "OpenAI says the ChatGPT key is over its limit or out of credit."
+      : r.status === 404 ? `This ChatGPT key can’t use ${VOICE_MODEL} yet.`
+      : `OpenAI couldn’t start the voice${j.error?.message ? `: ${j.error.message.slice(0, 200)}` : ` (${r.status})`}.`;
+    console.error("[voice]", r.status, j.error?.message);
+    return Response.json({ ok: false, error: why }, { status: 502 });
+  }
+  return Response.json({ ok: true, sdp: j.transport.sdp, session: j.session?.id });
+}

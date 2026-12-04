@@ -2,7 +2,7 @@ import { readGrade } from "@/lib/gradeview";
 import { gradeRows } from "@/lib/gradebook";
 import { certificates } from "@/lib/certificate";
 import { verified } from "@/lib/verify";
-import { startAiFeedback } from "@/lib/aifeedback";
+import { startAiFeedback, videoAi } from "@/lib/aifeedback";
 import { mergeLesson, moveAnswers, type LessonBase } from "@/lib/merge";
 import { publicOrigin } from "@/lib/origin";
 import { canBeStudent, canTeach, DEMO, getSession, teacherOf, startSession, unauthorized, canSeeTeacher, roleOf, teacherAccessHint } from "@/lib/auth";
@@ -202,7 +202,7 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
           dealtFor: (tree.dealt.has(m.id) && tree.own?.has(m.id)) || undefined,
           // AI feedback is on only while the teacher has AI connected; students learn whether it watches video.
           aiFeedback: (m.aiFeedback && !!owner?.ai) || undefined,
-          aiWatches: (m.aiFeedback && owner?.ai?.provider === "gemini") || undefined,
+          aiWatches: (m.aiFeedback && !!videoAi(owner)) || undefined,
           tallies: talliesOf(course, m),
           scoreView: scoreView(m, l.modules, prog[m.id]),
           attempts: undefined, scoring: undefined,

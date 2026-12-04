@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.14",
+    date: "2026-12-04",
+    changes: [
+      "Talk to your assistant out loud: with nothing typed, the button beside the reply box is Talk. Speak, and she answers in her voice; anything to look up, make or change goes to her as if you'd typed it (with the same permissions), and stays in the conversation. It uses your ChatGPT key (gpt-live-1.1), even when another AI does the rest.",
+      "ChatGPT for everyday work, Gemini for video: with a Gemini key saved, students' videos are watched by Gemini whichever AI is in use. Settings → AI shows Video ticked for ChatGPT and Claude then.",
+      "Voice-only models (like gpt-live-1.1) are no longer offered as the AI that writes feedback: they can't.",
+    ],
+  },
+  {
     version: "0.5.13",
     date: "2026-12-04",
     changes: [
