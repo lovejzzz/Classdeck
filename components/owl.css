@@ -121,8 +121,8 @@
 .olive-ghost { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--color-ink-2); transition: color .15s; }
 .olive-ghost:hover { color: var(--color-ink); }
 .olive-ghost-call { color: #4b56a8; } [data-theme="dark"] .olive-ghost-call { color: #a3abf0; }
-.olive-ghost::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1.5px dotted currentColor; opacity: 0; transform: scale(.8); transition: opacity .15s, transform .2s; }
-.olive-ghost:hover::after, .olive-ghost:focus-visible::after { opacity: .75; transform: none; }
+.olive-ghost::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1.5px dotted currentColor; opacity: 0; transform: scale(.8); transition: opacity .15s, transform .2s; }
+.olive-ghost:hover::before, .olive-ghost:focus-visible::before { opacity: .75; transform: none; }
 .olive-ghost:focus-visible { outline: none; }
 /* Ringing: a bright dot runs along the middle row, from the teacher to her, again and again; hanging up, it runs back and goes out. */
 .olive-signal, .olive-link-dots { display: grid; grid-template-columns: repeat(9, 3px); grid-template-rows: repeat(3, 3px); gap: 2px; place-content: center; }
@@ -160,7 +160,7 @@
 .olive-step { color: var(--color-ink-2); background: linear-gradient(90deg, currentColor 30%, #8f98e8 50%, currentColor 70%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 @keyframes olive-shine { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 .olive-list-done { text-shadow: 0 0 6px var(--color-canvas), 0 0 2px var(--color-canvas); }
-@media (prefers-reduced-motion: reduce) { .olive-slot, .olive-slot-in, .olive-ghost::after, .olive-signal i, .olive-link-dots i, .olive-hangup-x, .olive-call-hello, .olive-list-done, .olive-list-now { animation: none !important; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .olive-slot, .olive-slot-in, .olive-ghost::before, .olive-signal i, .olive-link-dots i, .olive-hangup-x, .olive-call-hello, .olive-list-done, .olive-list-now { animation: none !important; transition: none; } }
 /* Speaking on a call: the speaker's photo grows a little with their voice (no ring). */
 .olive-speak { transform: scale(calc(1 + var(--lv, 0) * .07)); transition: transform .09s ease-out; }
 /* Asleep, the mouse on her: she peeps out from under the quilt, and a little star twinkles over her. */

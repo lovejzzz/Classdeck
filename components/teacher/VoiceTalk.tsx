@@ -49,7 +49,8 @@ function meter(stream: MediaStream, who: "me" | "ai") {
     for (const who of ["me", "ai"] as const) {
       const an = meters[who];
       let v = 0;
-      if (an) { an.getByteTimeDomainData(buf); let sum = 0; for (let i = 0; i < an.fftSize; i++) { const x = (buf[i] - 128) / 128; sum += x * x; } v = Math.min(1, Math.sqrt(sum / an.fftSize) * 5); }
+      if (an) { an.getByteTimeDomainData(buf); let sum = 0; for (let i = 0; i < an.fftSize; i++) { const x = (buf[i] - 128) / 128; sum += x * x; } v = Math.min(1, Math.max(0, (Math.sqrt(Math.sqrt(sum / an.fftSize)) - 0.08) * 2.6)); }
+      // (A curve with a floor: room noise stays at 0, ordinary speech reaches about .4–.9, so the faces visibly breathe with it.)
       // Up at once, down gently.
       lv[who] = v > lv[who] ? v : lv[who] * 0.86 + v * 0.14;
       document.querySelectorAll<HTMLElement>(`[data-level="${who}"]`).forEach((el) => el.style.setProperty("--lv", lv[who].toFixed(3)));
@@ -437,7 +438,7 @@ export function OliveDock() {
           </span>
         )}
       </span>
-      <button type="button" onClick={press} aria-expanded={onCall ? undefined : !!awake} aria-label={label} data-tip={stage === "sleep" ? (busy ? `${who.name} is working` : `${who.name} · press to wake her`) : undefined}
+      <button type="button" onClick={press} aria-expanded={onCall ? undefined : !!awake} aria-label={label}
         className="olive-face press relative flex h-9 w-9 flex-none items-center justify-center rounded-full">
         {/* (Her face grows a little with her voice on a call; asleep, the mouse on her has her peep out, a star over her.) */}
         <span className={`olive-bed ${stage !== "sleep" || busy ? "olive-bed-up" : ""} ${stage === "on" ? "olive-speak" : ""}`} data-level={stage === "on" ? "ai" : undefined} data-tuck={tuck || undefined}>

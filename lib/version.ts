@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.33",
+    date: "2026-12-04",
+    changes: [
+      "On a call, your photo and Olive's face now visibly breathe with your voices: ordinary speech moves them, room noise doesn't.",
+      "The mouse on Text or Call by Olive shows its dotted ring and the name above it again (they had run into each other).",
+      "No tooltip on Olive's sleeping face: the peek and the star say it.",
+    ],
+  },
+  {
     version: "0.5.32",
     date: "2026-12-04",
     changes: [
