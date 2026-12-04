@@ -1,6 +1,6 @@
 "use client";
 import { InlineText } from "@/components/RichText";
-import { held } from "@/lib/hold";
+import { held, pressedOlive } from "@/lib/hold";
 
 import { AnswersList } from "./AnswersList";
 import { ClassPicture } from "./ClassPicture";
@@ -481,7 +481,7 @@ export function Classroom({
   ) : null;
   // As a window over the page only from a student's own page; the whole class has it in the page (Feedback).
   const drawer = workView && drawerOnly ? createPortal(
-          <div className="fade fixed inset-0 z-40 flex items-center justify-center bg-ink/30 sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget && !held()) setSel(null); }}>
+          <div className="fade fixed inset-0 z-40 flex items-center justify-center bg-ink/30 sm:p-6" onMouseDown={(e) => { if (e.target !== e.currentTarget || pressedOlive(e.clientX, e.clientY)) return; if (!held()) setSel(null); }}>
           <div ref={windowRef} tabIndex={-1} style={{ outline: "none" }} role="dialog" aria-modal="true" id="class-detail" aria-label="Student work"
             className={`pop flex h-full w-full flex-col overflow-hidden bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] outline-none sm:h-[min(90vh,900px)] sm:rounded-2xl ${hasReview ? "sm:max-w-[68rem]" : "sm:max-w-[48rem]"}`}>
             {workView}
