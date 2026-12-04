@@ -48,7 +48,10 @@ export const SPOTS: Spot[] = [
 export const cardSpot = (title: string): Spot => ({ id: `card:${title}`, what: `the card “${title}” on the map`, page: "course", role: "button", name: new RegExp(`^Edit ${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) });
 export const spotOf = (id: string): Spot | undefined => (id.startsWith("card:") ? cardSpot(id.slice(5)) : SPOTS.find((s) => s.id === id));
 
-/** The spots, as the AI is told about them. */
+const PLACE = (p: Spot["page"]) => (p === "any" ? "every page" : p === "editor" ? "in an open card" : p === "inbox" ? "in the Inbox, once it's open" : `on the ${p} page`);
+/** Just their ids, by where they are: what an assistant is told every time (what each one is comes with the guide). */
+export const SPOT_IDS = [...new Set(SPOTS.map((s) => s.page))].map((p) => `${PLACE(p)}: ${SPOTS.filter((s) => s.page === p).map((s) => s.id).join(", ")}`).join("; ");
+/** The spots, as the AI is told about them (with the guide's answers: lib/assistantmind). */
 export const SPOTS_PROMPT = SPOTS.map((s) => `- ${s.id} (${s.page === "any" ? "every page" : s.page === "editor" ? "in an open card" : s.page === "inbox" ? "in the Inbox, once it's open" : `on the ${s.page} page`}): ${s.what}`).join("\n") + "\n- card:<exact card title> (on the course page): a card on the map";
 
 /** Where an assistant can take its teacher first (then show a spot there). */

@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The Kiln 3D engine and its renderer, kept as they came (public/kiln, lib/kiln).
+    "public/kiln/**",
+    "lib/kiln/**",
   ]),
 ]);
 

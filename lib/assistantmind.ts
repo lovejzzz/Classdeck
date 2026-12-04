@@ -14,6 +14,7 @@ import { aiOf, ask } from "./aifeedback";
 import { assistantsOf, talk, uid, type Assistant, type Correction, type Job, type JobRule, type KnowHow, type MadeTool, type Memory } from "./assistants";
 import type { May } from "./assistanttools";
 import { db, save, type User } from "./store";
+import { SPOTS_PROMPT } from "./spots";
 
 /** How much it keeps about its teacher and of what it's been told, in characters (tidied, not piled up). */
 export const ABOUT_LIMIT = 1400;
@@ -39,6 +40,8 @@ export const OWN_TOOLS = `Your own tools (use them like the others, in "tools"):
 - make_tool: keep code you'll want again as a tool of your own. args: {"name": "late_by_week", "what": "one line on what it gives back", "input": "what to pass it: course_id", "code": "…"} (the same kind of code as run_code)
 - use_tool: run a tool you made. args: {"name": "…", "input": {…}}
 - drop_tool: remove a tool you made. args: {"name": "…"}
+- get_sent: a live piece or a 3D model you sent earlier in this conversation, as you wrote it (its html, or its Kiln program), when your teacher wants an older one changed. The one from your last answer is above already. args: {"title": "a few words of its title"}
+- kiln_guide: how to send a 3D model (the ready shapes, and the language for writing your own), when that isn't above already. No args: {}
 - show_card: draw a card and hand it to your teacher here in the conversation, as the card itself: they open it, read it through the way their students will, and put it in the lesson with one press (or tell you what to change). Use it whenever your teacher describes a card they want, or asks you to make, write or draft a card or a few ("a quiz on photosynthesis for week 2, lesson 3"). Write the whole card properly (its text, its questions with the right answers, how long it takes), never a sketch; the cards are written exactly as for add_cards. Find the lesson first with get_course ("week 2, lesson 3" is the third lesson of the second week). For two or three versions to choose from, give them all with "pick_one": true: only the one they pick is placed. Asked to change a card you drew, draw the whole card again. Build straight into the course instead (add_cards, add_lesson, create_course) only when they ask for a lot at once (a lesson, a week, a course) or tell you to just add it. args: {"course_id": "…", "lesson_id": "…", "after_card_id": "optional: right after this card, otherwise at the lesson's end", "cards": [the same cards add_cards takes], "pick_one": false}`;
 
 /** The tools it has made, as it's told about them. */
@@ -131,7 +134,7 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
       return { doing: `Reading my notes${k ? ` on ${k.title.toLowerCase()}` : ""}`, past: `Read my notes${k ? ` on ${k.title.toLowerCase()}` : ""}`, run: async () => (k ? `${k.title}\n${k.text}` : "There's no know-how with that id.") };
     }
     case "how_questhand_works":
-      return { doing: "Looking it up in the Questhand guide", past: `Looked it up in the Questhand guide${str(args.question, 60) ? `: “${str(args.question, 60)}”` : ""}`, run: async () => guide(str(args.question, 300)) };
+      return { doing: "Looking it up in the Questhand guide", past: `Looked it up in the Questhand guide${str(args.question, 60) ? `: “${str(args.question, 60)}”` : ""}`, run: async () => `${await guide(str(args.question, 300))}\n\nThe spots you can show your teacher (in "show"):\n${SPOTS_PROMPT}` };
     case "search_conversation":
       return { doing: "Looking back through what we said", past: `Looked back through what we said${str(args.query, 60) ? `: “${str(args.query, 60)}”` : ""}`, run: async () => searchTalk(a, str(args.query, 200)) };
     case "schedule": {

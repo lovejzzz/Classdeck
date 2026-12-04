@@ -105,8 +105,8 @@ function anthropicMedia(media: Media[]) {
     : { type: "image" as const, source: { type: "base64" as const, media_type: m.mime as "image/png" | "image/jpeg" | "image/webp" | "image/gif", data: m.bytes.toString("base64") } });
 }
 /** What an ask cost, added up by whoever's counting (an assistant's turn): tokens read and written. */
-export type Meter = { in: number; out: number };
-const count = (meter: Meter | undefined, read: unknown, written: unknown) => { if (meter) { meter.in += Number(read) || 0; meter.out += Number(written) || 0; } };
+export type Meter = { in: number; out: number; /** Of what was read, how much the provider had just read (and charges a fraction for). */ cached?: number; /** How many times it was asked. */ steps?: number };
+const count = (meter: Meter | undefined, read: unknown, written: unknown, again?: unknown) => { if (meter) { meter.in += Number(read) || 0; meter.out += Number(written) || 0; meter.cached = (meter.cached ?? 0) + (Number(again) || 0); meter.steps = (meter.steps ?? 0) + 1; } };
 function cliAsk(model: string, system: string, text: string, media: Media[] = [], meter?: Meter): Promise<string> {
   return new Promise((resolve, reject) => {
     // With pictures or PDFs, the message goes in as one stream-json line (text and blocks); its answer is the "result" line.
@@ -124,7 +124,7 @@ function cliAsk(model: string, system: string, text: string, media: Media[] = []
       try {
         const line = rich ? out.split("\n").filter((l) => l.includes('"type":"result"')).pop() ?? "" : out;
         const j = JSON.parse(line) as { result?: string; is_error?: boolean; usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } };
-        count(meter, (j.usage?.input_tokens ?? 0) + (j.usage?.cache_read_input_tokens ?? 0) + (j.usage?.cache_creation_input_tokens ?? 0), j.usage?.output_tokens);
+        count(meter, (j.usage?.input_tokens ?? 0) + (j.usage?.cache_read_input_tokens ?? 0) + (j.usage?.cache_creation_input_tokens ?? 0), j.usage?.output_tokens, j.usage?.cache_read_input_tokens);
         if (j.is_error) return reject(new AiError(`The local Claude CLI had an error: ${String(j.result ?? "").slice(0, 200)}`));
         resolve(String(j.result ?? "").trim());
       } catch { reject(new AiError(`The local Claude CLI had an error: ${(err || out).slice(0, 200)}`)); }
@@ -282,8 +282,9 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
     const client = new Anthropic({ apiKey: key, timeout: 180_000, maxRetries: 2 });
     try {
       const content = media.length ? [...anthropicMedia(media), { type: "text" as const, text }] : text;
-      const res = await client.messages.create({ model, max_tokens: 8000, system, messages: [{ role: "user", content }] });
-      count(meter, res.usage?.input_tokens, res.usage?.output_tokens);
+      // (An assistant's standing prompt is long and the same on every step of a turn: kept, it's read again for a tenth.)
+      const res = await client.messages.create({ model, max_tokens: 8000, system: json && system.length > 12_000 ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }] : system, messages: [{ role: "user", content }] });
+      count(meter, (res.usage?.input_tokens ?? 0) + (res.usage?.cache_read_input_tokens ?? 0) + (res.usage?.cache_creation_input_tokens ?? 0), res.usage?.output_tokens, res.usage?.cache_read_input_tokens);
       if (res.stop_reason === "refusal") throw new AiError("The AI declined to give feedback on this one.");
       return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
     } catch (e) {
@@ -302,8 +303,8 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
     }).catch(() => null);
     if (!r) throw new AiError("Couldn’t reach OpenAI.");
     if (!r.ok) throw await refusal(r, "OpenAI");
-    const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
-    count(meter, j.usage?.prompt_tokens, j.usage?.completion_tokens);
+    const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } };
+    count(meter, j.usage?.prompt_tokens, j.usage?.completion_tokens, j.usage?.prompt_tokens_details?.cached_tokens);
     return j.choices?.[0]?.message?.content?.trim() ?? "";
   }
   const base = "https://generativelanguage.googleapis.com";
@@ -358,8 +359,8 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
     }
     if (!r) throw new AiError("Google didn’t answer in time. Hand it in again to retry.");
     if (!r.ok) throw await refusal(r, "Google");
-    const j = (await r.json()) as { candidates?: { finishReason?: string; finishMessage?: string; content?: { parts?: { text?: string; thought?: boolean; functionCall?: { name?: string; args?: unknown } }[] } }[]; promptFeedback?: unknown; usageMetadata?: { promptTokenCount?: number; totalTokenCount?: number } };
-    count(meter, j.usageMetadata?.promptTokenCount, Math.max(0, (j.usageMetadata?.totalTokenCount ?? 0) - (j.usageMetadata?.promptTokenCount ?? 0)));
+    const j = (await r.json()) as { candidates?: { finishReason?: string; finishMessage?: string; content?: { parts?: { text?: string; thought?: boolean; functionCall?: { name?: string; args?: unknown } }[] } }[]; promptFeedback?: unknown; usageMetadata?: { promptTokenCount?: number; totalTokenCount?: number; cachedContentTokenCount?: number } };
+    count(meter, j.usageMetadata?.promptTokenCount, Math.max(0, (j.usageMetadata?.totalTokenCount ?? 0) - (j.usageMetadata?.promptTokenCount ?? 0)), j.usageMetadata?.cachedContentTokenCount);
     const got = j.candidates?.[0]?.content?.parts ?? [];
     const said = got.filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
     if (said) return said;

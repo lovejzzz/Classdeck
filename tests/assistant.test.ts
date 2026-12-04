@@ -3,6 +3,7 @@
 // it can be stopped, and when the AI fails it says so. No real keys, nothing sent anywhere.
 // Runs in a throwaway folder so it never touches real data:
 //   d=$(mktemp -d) && (cd "$d" && npx tsx --tsconfig <repo>/tsconfig.json <repo>/tests/assistant.test.ts)
+import path from "node:path";
 import { db } from "../lib/store";
 import { makeCourse } from "../lib/newcourse";
 import { miscalled, sealKey } from "../lib/aifeedback";
@@ -12,6 +13,8 @@ import { describeCall, hrefOf, noteOf, previewOf, toolNamed } from "../lib/assis
 import type { Module, Progress } from "../lib/types";
 import { checkedPiece, pieceOf } from "../lib/pieces";
 
+// (The 3D model check is a script of the project's own: it's found from here, not from the throwaway folder.)
+process.env.QUESTHAND_DIR = path.join(__dirname, "..");
 if (!process.cwd().includes("tmp") && !process.cwd().includes("T/")) { console.error("Run this from a temporary folder (see the top of the file)."); process.exit(1); }
 
 let passed = 0;
@@ -239,6 +242,29 @@ async function main() {
   asked = [];
   await talk(user, a, "Make it bigger.", undefined, false, "http://x");
   check("it still has the piece it sent, to change", /With it you sent a live piece, “A cube”\. Its html, as you wrote it:\n<div id=b>/.test(asked[0]), asked[0]?.slice(-700));
+
+  // —— A 3D model: a ready shape by name costs it nothing; its own program is built first, and goes back with the report ——
+  // (How to send one is told only on a turn that calls for it: every other turn doesn't pay for it.)
+  script = [{ reply: "Nothing is waiting." }];
+  asked = [];
+  await talk(user, a, "What's waiting for me?", undefined, false, "http://x");
+  check("a turn that isn't about a model isn't told how to send one", !/How to send a 3D model/.test(asked[0]) && !/Solids \(centered on origin\)/.test(asked[0]));
+  script = [{ reply: "Here's a cylinder: move the sliders.", model: { title: "A can", shape: "cylinder", set: { radius: 1.5, height: 99 } } }];
+  asked = [];
+  await talk(user, a, "Show me a cylinder.", undefined, false, "http://x");
+  check("a ready shape is sent by name, with its sizes kept inside the sliders", a.chat.at(-1)!.model?.shape === "cylinder" && /param radius = 1\.5 \[/.test(a.chat.at(-1)!.model!.kiln) && /param height = 4 \[/.test(a.chat.at(-1)!.model!.kiln) && /How to send a 3D model/.test(asked[0]) && /Ready shapes \(nothing to write\)/.test(asked[0]), a.chat.at(-1)!.model);
+  script = [
+    { reply: "", tools: [{ name: "kiln_guide", args: {} }] },
+    { reply: "A cup.", model: { title: "A cup", kiln: "cup = cyl(1, 2) | cut(cyl(0.8, 3, at=(5, 0, 0))) | mat(\"ceramic\")" } },
+    { reply: "A cup, hollow now.", model: { title: "A cup", kiln: "cup = cyl(1, 2, z0=0) | cut(cyl(0.8, 3, z0=0.2)) | mat(\"ceramic\")\n? volume(cup)" } },
+  ];
+  asked = [];
+  await talk(user, a, "Show me a cup.", undefined, false, "http://x");
+  check("its own model: the language is told when it asks, a model with a warning goes back with the report, and the sound one is kept", asked.length === 3 && /Solids \(centered on origin\)/.test(asked[1]) && /can't be shown\. It builds, with warnings[\s\S]*removed nothing/.test(asked[2]) && a.chat.at(-1)!.text === "A cup, hollow now." && /z0=0\.2/.test(a.chat.at(-1)!.model?.kiln ?? "") && !a.chat.at(-1)!.model?.shape, [asked.length, asked[2]?.slice(-500), a.chat.at(-1)]);
+  script = [{ reply: "Wider now." }];
+  asked = [];
+  await talk(user, a, "Make it wider.", undefined, false, "http://x");
+  check("it still has the program it sent, to change", /With it you sent a 3D model, “A cup”\. Its Kiln program, as you wrote it:\ncup = cyl\(1, 2, z0=0\)/.test(asked[0]) && /“A can”: the ready shape cylinder, set \{"radius":1\.5,"height":99\}/.test(asked[0]), asked[0]?.slice(-900));
 
   // An answer Google took for a function call it couldn't read is still read (the words are in what it handed back).
   check("a whole answer handed back as a misread call is read", miscalled('Malformed function call: call: {"reply": "", "tools": [{"name": "run_code", "args": {"code": "const c = 1;\\nreturn {a: c};"}}]}') === '{"reply":"","tools":[{"name":"run_code","args":{"code":"const c = 1;\\nreturn {a: c};"}}]}');

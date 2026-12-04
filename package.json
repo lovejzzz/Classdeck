@@ -29,6 +29,7 @@
     "quickjs-emscripten": "0.32.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "three": "^0.187.0",
     "unpdf": "2.1.0",
     "y-protocols": "1.0.6",
     "yjs": "13.6.33"
@@ -38,6 +39,7 @@
     "@types/node": "^24.19.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.187.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "playwright-core": "^1.56.1",

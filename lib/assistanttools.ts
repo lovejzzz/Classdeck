@@ -3,7 +3,7 @@
 // teacher. What it may do is the teacher's to set, in two areas: building (on courses no real student is in yet), and
 // what reaches students (or costs money). Each is "do" (it just does it), "ask" (it asks first, and the teacher presses
 // Do it), or "never". Reading is always allowed; some tools (testing, acting as a demo student) aren't offered at all.
-import { INSTRUCTIONS, TOOLS as BASE, ToolError, cardsIn, courseFor, lessonsOf, rowsOf, type Ctx, type Tool } from "./mcp/tools";
+import { CARD_SCHEMA, INSTRUCTIONS, TOOLS as BASE, ToolError, cardsIn, courseFor, lessonsOf, rowsOf, type Ctx, type Tool } from "./mcp/tools";
 import { unitsIn } from "./branching";
 import type { Module } from "./types";
 import { MORE_TOOLS } from "./mcp/tools2";
@@ -34,9 +34,32 @@ export function areaOf(t: Tool, args: Record<string, unknown>): "read" | Area {
   return hasStudents(args.course_id) ? "students" : "build";
 }
 
+// What a tool takes, said briefly (an assistant reads this on every step, so every word of it is paid for each time):
+// "name*: type (what it's for)", * for what must be given. A card is the same in every tool that takes one, so it is
+// said once, as Card.
+type Shape = { type?: string | string[]; description?: string; enum?: readonly string[]; items?: Shape; properties?: Record<string, Shape>; required?: readonly string[]; anyOf?: Shape[] };
+const CARD = CARD_SCHEMA as Shape;
+const CARD_PARTS = new Set<Shape>(Object.values(CARD.properties ?? {}));
+const typeOf = (s: Shape, top = false): string => {
+  if (s === CARD && !top) return "Card";
+  if (s.anyOf) return s.anyOf.map((x) => (CARD_PARTS.has(x) ? "as in Card" : typeOf(x))).join(" | ");
+  if (s.enum) return s.enum.join(" | ");
+  if (Array.isArray(s.type)) return s.type.join(" | ");
+  if (s.type === "array") return `[${s.items ? typeOf(s.items) : "…"}]`;
+  if (s.type === "object") return s.properties ? `{${fieldsOf(s)}}` : "{…}";
+  return s.type === "integer" ? "int" : s.type === "boolean" ? "bool" : s.type ?? "any";
+};
+const fieldsOf = (s: Shape): string => {
+  const all = Object.entries(s.properties ?? {});
+  // (Every field of a card, and a few more: a card's changes. Only the few more are said.)
+  const cardToo = s !== CARD && all.filter(([, v]) => CARD_PARTS.has(v)).length > 10;
+  const said = (cardToo ? all.filter(([, v]) => !CARD_PARTS.has(v)) : all).map(([k, v]) => `${k}${s.required?.includes(k) ? "*" : ""}: ${typeOf(v)}${v.description ? ` (${v.description})` : ""}`);
+  return [...(cardToo ? ["any of Card's fields, only the ones that change"] : []), ...said].join(", ");
+};
+
 /** The tools, as the assistant is told about them: each with what it's for and what it takes. */
 export function toolsPrompt(may: May): string {
-  const list = TOOLS.map((t) => `- ${t.name}: ${t.description}\n  args: ${JSON.stringify(t.inputSchema.properties ?? {})}`).join("\n");
+  const list = TOOLS.map((t) => { const takes = fieldsOf(t.inputSchema as Shape); return `- ${t.name}: ${t.description}${takes ? `\n  takes: ${takes}` : ""}`; }).join("\n");
   const say = (l: Level) => (l === "do" ? "you may just do it" : l === "ask" ? "ask first: the teacher presses Do it" : "you may not");
   return `${INSTRUCTIONS}
 
@@ -44,6 +67,9 @@ You can act in Questhand with these tools, as your teacher. To use one, put it i
 What you may do: reading, always. Building (making and changing courses, lessons and cards in courses no real student is in yet): ${say(may.build)}. Anything that reaches students (giving feedback, reminders, changing a course students are in) or costs money (videos): ${say(may.students)}. Never delete anything.
 When something needs the teacher's OK, call it anyway: it waits for them under your answer, where they see who it reaches and its full text, with a Do it button. Don't wait for it and don't call it again: go on with whatever else was asked, then answer, saying in a few words what's waiting for their OK (no need to repeat the text).
 Whenever you use tools, also put in "doing" a few plain words on what you're about to do and why, for your teacher to read while you work ("Reading the waiting work first").
+
+What each takes is written as name: type (what it's for); * marks what must be given, [x] is a list of x, a | b is one of them.
+Card: {${fieldsOf(CARD)}}
 
 Tools:
 ${list}`;

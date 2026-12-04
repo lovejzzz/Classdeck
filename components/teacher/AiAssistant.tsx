@@ -11,6 +11,7 @@ import { RichText } from "../RichText";
 import { showSpot } from "./AssistantShow";
 import { DraftCards } from "./CardDraft";
 import { LivePiece } from "../LivePiece";
+import { KilnModel } from "@/components/KilnModel";
 import { uploadFile } from "@/lib/client";
 import { PartsEditor, Seg } from "./PeerFeedback";
 import { AI_USUAL_PARTS, aiPartsFrom, peerPartsToWrite, peersGuided } from "@/lib/peerparts";
@@ -414,6 +415,8 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
             {l.piece && <LivePiece html={l.piece.html} title={l.piece.title} className="mt-2"
               onFix={connected && !busy ? (err) => void say(`Your piece “${l.piece!.title ?? "the last one"}” didn’t run: ${err}. Put it right and send it again.`) : undefined}
               onSay={(words) => { setText(words); requestAnimationFrame(() => box.current?.focus()); }} />}
+              {l.model && <KilnModel kiln={l.model.kiln} title={l.model.title} className="mt-2"
+                onFix={connected && !busy ? (err) => void say(`Your 3D model “${l.model!.title ?? "the last one"}” didn’t build here: ${err}. Put it right and send it again.`) : undefined} />}
             {/* What it did to get there: what it made or changed (each to open), and the rest folded away. */}
             {!!l.steps?.length && <Trail steps={l.steps} took={l.took} tokens={l.tokens} plan={l.plan} />}
             {/* A place it showed: shown again on a press, and the picture it kept. */}
