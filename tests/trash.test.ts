@@ -117,59 +117,96 @@ async function main() {
   check("the student's work stays", !!d.progress[live.id].s1["m-a"]);
   const list = await runTool(user, origin, "list_trash", { course_id: live.id });
   check("the trash lists it with days left", /Draw a half/.test(list) && /by Claude/.test(list) && /days left/.test(list), list);
+  // Put back: Undealt, on the map, waiting for Deal (students get it again only then).
+  const ctx = { user, origin };
+  const { overlay } = await import("../lib/held");
+  const undealt = (id: string) => (d.held[id] ?? []).filter((h) => h.back);
+  const liveIn = (c: typeof live) => new Set(c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => m.id))));
+  const dealAll = async (c: typeof live) => {
+    const units = d.held[c.id] ?? [];
+    const shown = new Map(overlay(c.weeks.flatMap((w) => w.lessons), units).map((l) => [l.id, l]));
+    for (const w of c.weeks) w.lessons = w.lessons.map((l) => shown.get(l.id) ?? l);
+    await op(ctx, c.id, { op: "hold", put: [], drop: units.map((h) => h.id) });
+  };
   const back = await runTool(user, origin, "restore_from_trash", { course_id: live.id, trash_id: live.trash![0].id });
-  check("restored: back in its place", /Restored/.test(back) && live.weeks[0].lessons[0].modules[1]?.id === "m-a" && !live.trash, { back, ids: live.weeks[0].lessons[0].modules.map((m) => m.id) });
+  check("restored: Undealt, not live yet", /Undealt/.test(back) && !liveIn(live).has("m-a") && undealt(live.id)[0]?.cards["m-a"]?.lesson === "l1" && !live.trash, { back, held: d.held[live.id] });
+  await dealAll(live);
+  check("dealt: back in its place", live.weeks[0].lessons[0].modules[1]?.id === "m-a" && !d.held[live.id], live.weeks[0].lessons[0].modules.map((m) => m.id));
 
-  // A lesson an answer deals: back where it was, still dealt by that answer.
+  // A lesson an answer deals: back where it was, still dealt by that answer; its cards Undealt.
   const lessonGo = await runTool(user, origin, "delete_lesson", { course_id: live.id, lesson_id: "l2", confirmed: true });
   check("a lesson goes into the trash", /Deleted “Thirds again”/.test(lessonGo) && !live.weeks[0].lessons.some((l) => l.id === "l2") && live.trash?.[0].unit?.kind === "lesson", lessonGo);
   check("its answer no longer deals it", !JSON.stringify(live.weeks[0].lessons[0].modules[0].questions).includes("l2"));
   await runTool(user, origin, "restore_from_trash", { course_id: live.id, trash_id: live.trash![0].id });
-  check("the lesson is back, in its place, with its cards", live.weeks[0].lessons[1]?.id === "l2" && live.weeks[0].lessons[1].modules[0]?.id === "m-b", live.weeks[0].lessons.map((l) => l.id));
+  check("the lesson is back, in its place, its cards Undealt", live.weeks[0].lessons[1]?.id === "l2" && !live.weeks[0].lessons[1].modules.length && !!undealt(live.id)[0]?.cards["m-b"], live.weeks[0].lessons.map((l) => l.id));
   check("its answer deals it again", JSON.stringify(live.weeks[0].lessons[0].modules[0].questions?.[0].next) === JSON.stringify([null, "l2"]), live.weeks[0].lessons[0].modules[0].questions?.[0].next);
+  await dealAll(live);
+  check("dealt: its card is in it", live.weeks[0].lessons[1].modules[0]?.id === "m-b");
 
   const weekGo = await runTool(user, origin, "delete_week", { course_id: live.id, week_id: "w2", confirmed: true });
   check("a week goes into the trash", /Deleted “Week 2”/.test(weekGo) && live.weeks.length === 1, weekGo);
   await runTool(user, origin, "restore_from_trash", { course_id: live.id, trash_id: live.trash![0].id });
+  await dealAll(live);
   check("the week is back, with its lesson and card", live.weeks[1]?.id === "w2" && live.weeks[1].lessons[0]?.modules[0]?.id === "m-c", live.weeks.map((w) => w.id));
   // A week's last lesson takes its week along, and both come back where they were.
   const soloGo = await runTool(user, origin, "delete_lesson", { course_id: live.id, lesson_id: "l3", confirmed: true });
   check("a week's last lesson takes the week", /Deleted/.test(soloGo) && live.weeks.length === 1 && live.trash?.[0].unit?.kind === "week", { soloGo, t: live.trash?.[0].unit?.kind });
   await runTool(user, origin, "restore_from_trash", { course_id: live.id, trash_id: live.trash![0].id });
+  await dealAll(live);
   check("its week is back too, in its place", live.weeks[1]?.id === "w2" && live.weeks[1].title === "Week 2" && live.weeks[1].lessons[0]?.id === "l3", live.weeks.map((w) => [w.id, w.lessons.map((l) => l.id)]));
   const lastOne = await runTool(user, origin, "delete_week", { course_id: (makeCourse("u-t", "One", [{ id: "w1", title: "W", lessons: [{ id: "lo", title: "L", branches: {}, modules: [] }] }])).id, week_id: "w1" });
   check("a course's only week can't go", /at least one week/.test(lastOne), lastOne);
 
-  // A card in a lesson that an answer in another lesson deals: still dealt by it after the lesson comes back.
+  // A card in a lesson that an answer in another lesson deals: dealt by it again once it's dealt.
   const wired = makeCourse("u-t", "Wired", [
     { id: "w1", title: "Week 1", lessons: [{ id: "la", title: "A", branches: {}, modules: [card("m-src", "Pick", { type: "practice", kind: "quiz", questions: [{ id: "q1", text: "?", options: ["x", "y"], answer: 0, next: [null, "m-dst"] }] } as unknown as Partial<Module>)] }, { id: "lb", title: "B", branches: {}, modules: [card("m-dst", "Follow-up")] }] },
   ]);
-  const ctx = { user, origin };
+  const nextOf = () => JSON.stringify(wired.weeks[0].lessons[0].modules[0].questions?.[0].next ?? null);
   await op(ctx, wired.id, { op: "deleteLesson", lessonId: "lb" });
-  check("its answer lets go of the card", !JSON.stringify(wired.weeks[0].lessons[0].modules[0].questions).includes("m-dst"));
+  check("its answer lets go of the card", !nextOf().includes("m-dst"));
   await op(ctx, wired.id, { op: "trashRestore", id: wired.trash![0].id });
-  check("back: the answer deals that card again", JSON.stringify(wired.weeks[0].lessons[0].modules[0].questions?.[0].next) === JSON.stringify([null, "m-dst"]), wired.weeks[0].lessons[0].modules[0].questions?.[0].next);
+  check("Undealt: the answer waits", !nextOf().includes("m-dst"), nextOf());
+  await dealAll(wired);
+  check("dealt: the answer deals that card again", nextOf() === JSON.stringify([null, "m-dst"]), nextOf());
 
-  // Part of what's on Hold deleted, then put back: two units on Hold, never sharing an id.
-  d.held[wired.id] = [{ id: "h-1", at: Date.now(), cards: { "m-n1": { lesson: "la", after: null, now: card("m-n1", "New one") }, "m-n2": { lesson: "lb", after: null, now: card("m-n2", "New two") } } } as never];
+  // Discarded instead: back to the trash, as it was.
   await op(ctx, wired.id, { op: "deleteLesson", lessonId: "lb" });
-  check("what stayed on Hold stays", d.held[wired.id]?.length === 1 && !!d.held[wired.id][0].cards["m-n1"] && !d.held[wired.id][0].cards["m-n2"], d.held[wired.id]);
   await op(ctx, wired.id, { op: "trashRestore", id: wired.trash![0].id });
-  const hIds = (d.held[wired.id] ?? []).map((h) => h.id);
-  check("back on Hold as its own unit", hIds.length === 2 && new Set(hIds).size === 2 && d.held[wired.id].some((h) => !!h.cards["m-n2"]), d.held[wired.id]);
-  delete d.held[wired.id];
+  const u = undealt(wired.id)[0];
+  await op(ctx, wired.id, { op: "hold", put: [], drop: [u.id] });
+  check("discarded: its cards back in the trash", !d.held[wired.id] && wired.trash?.length === 1 && wired.trash[0].lessons[0]?.cards[0]?.m.id === "m-dst" && wired.trash[0].inbound.some((w) => w.to === "m-dst"), wired.trash);
+  await op(ctx, wired.id, { op: "trashRestore", id: wired.trash![0].id });
+  await dealAll(wired);
+  check("and from there, dealt, dealt by its answer", liveIn(wired).has("m-dst") && nextOf() === JSON.stringify([null, "m-dst"]), nextOf());
+
+  // Two held units joined (the page drops one id): nothing goes back to the trash.
+  await op(ctx, wired.id, { op: "deleteLesson", lessonId: "lb" });
+  await op(ctx, wired.id, { op: "trashRestore", id: wired.trash![0].id });
+  const u2 = undealt(wired.id)[0];
+  await op(ctx, wired.id, { op: "hold", put: [{ id: "h-joined", kept: true, cards: u2.cards }], drop: [u2.id] });
+  check("joined: still on Hold, not in the trash", !wired.trash?.length && !!d.held[wired.id]?.some((h) => h.cards["m-dst"]), { t: wired.trash, h: d.held[wired.id] });
+  await dealAll(wired);
+
+  // What was on Hold for a card comes back with it, in the same unit, as the teacher last left it.
+  d.held[wired.id] = [{ id: "h-1", at: Date.now(), kept: true, cards: { "m-dst": { lesson: "lb", after: null, now: card("m-dst", "Follow-up, edited") }, "m-n2": { lesson: "lb", after: "m-dst", now: card("m-n2", "New two") } } } as never];
+  await op(ctx, wired.id, { op: "deleteLesson", lessonId: "lb" });
+  await op(ctx, wired.id, { op: "trashRestore", id: wired.trash![0].id });
+  const one = d.held[wired.id] ?? [];
+  check("one Undealt unit, the latest version, new cards too", one.length === 1 && !!one[0].back && one[0].cards["m-dst"]?.now?.title === "Follow-up, edited" && !!one[0].cards["m-n2"], one);
+  await dealAll(wired);
 
   // Undo of a delete (the map's structure step, bringing it back): what dealt its cards deals them again.
   const shapeBefore = structuredClone(wired.weeks);
   await op(ctx, wired.id, { op: "deleteLesson", lessonId: "lb" });
   await op(ctx, wired.id, { op: "structure", weeks: shapeBefore, gone: [], add: ["lb"] });
-  check("undo: the lesson's back, out of the trash, still dealt", wired.weeks[0].lessons.some((l) => l.id === "lb") && !wired.trash?.length && JSON.stringify(wired.weeks[0].lessons[0].modules[0].questions?.[0].next) === JSON.stringify([null, "m-dst"]), { t: wired.trash?.length, next: wired.weeks[0].lessons[0].modules[0].questions?.[0].next });
+  check("undo: the lesson's back, out of the trash, still dealt", wired.weeks[0].lessons.some((l) => l.id === "lb") && !wired.trash?.length && nextOf() === JSON.stringify([null, "m-dst"]), { t: wired.trash?.length, next: nextOf() });
 
   // Redo of a delete (the map's structure step) puts the lesson in the trash too.
   const shape = structuredClone(wired.weeks);
   await op(ctx, wired.id, { op: "structure", weeks: [{ ...shape[0], lessons: [shape[0].lessons[0]] }], gone: ["lb"], add: [] });
   check("redo: gone from the course, in the trash", !wired.weeks[0].lessons.some((l) => l.id === "lb") && wired.trash?.[0]?.unit?.kind === "lesson", wired.trash?.map((e) => e.title));
   await op(ctx, wired.id, { op: "trashRestore", id: wired.trash![0].id });
+  await dealAll(wired);
   check("and back from it", wired.weeks[0].lessons.some((l) => l.id === "lb" && l.modules.some((m) => m.id === "m-dst")));
 
   // A week put back doesn't move the days of the weeks after it.

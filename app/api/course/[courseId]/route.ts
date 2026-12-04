@@ -26,7 +26,7 @@ import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
 import { docKey, entryOf, setText } from "@/lib/collab";
 import { earlierPages, findModule, groupsBefore, groupsChanged, onBoard, treeOf, writersHaving } from "@/lib/board";
 import { holdCards, overlay, type Held, withHeld } from "@/lib/held";
-import { deleteCards, putInTrash, restoreEntry, rewireUnit, unitEntry } from "@/lib/trash";
+import { dealtBack, deleteCards, discardedBack, putInTrash, restoreEntry, rewireUnit, unitEntry } from "@/lib/trash";
 import { markCopied } from "@/lib/copied";
 import { readCourseFile } from "@/lib/coursefile";
 import { begun, feedbackLeft, keepWriters, notesFor, othersPages, pageText, peerWorkFor, reviewOnly, seesPages, sharers as sharersOf } from "@/lib/pages";
@@ -866,7 +866,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!course.trash.length) course.trash = undefined;
       renumberLessons(course);
       cleanCourseWiring(course.weeks);
-      extra = { title: e.title, held: !!e.held };
+      extra = { title: e.title, undealt: true };
       break;
     }
     case "hold": {
@@ -883,11 +883,23 @@ async function change(request: Request, courseId: string, body: Record<string, a
           cards[id] = { lesson: c.lesson, after: key(c.after) ? c.after : null, now: c.now ? cleanCard(c.now) : null };
         }
         // Whose they are: who started them (a co-teacher adding to them doesn't make them theirs).
-        const by = d.held[courseId]?.find((x) => x.id === h.id)?.by ?? teacherOf(session)?.email;
-        if (Object.keys(cards).length) clean.push({ id: h.id, at: Date.now(), ...(h.kept === true ? { kept: true } : {}), ...(by ? { by } : {}), cards });
+        const was = d.held[courseId]?.find((x) => x.id === h.id);
+        const by = was?.by ?? teacherOf(session)?.email;
+        // (Undealt stays Undealt, whatever the page sends: only the server puts cards back from the trash.)
+        if (Object.keys(cards).length) clean.push({ id: h.id, at: Date.now(), ...(h.kept === true ? { kept: true } : {}), ...(by ? { by } : {}), ...(was?.back ? { back: was.back } : {}), cards });
+      }
+      const goneBack = (d.held[courseId] ?? []).filter((h) => h.back && drop.has(h.id));
+      // An Undealt unit joined into another: that one is Undealt too, with what dealt its cards.
+      for (const h of clean) for (const g of goneBack) if (g.id !== h.id && Object.keys(g.cards).some((id) => h.cards[id])) {
+        const inbound = [...(h.back?.inbound ?? []), ...g.back!.inbound.filter((w) => h.cards[w.to])];
+        h.back = { title: h.back?.title ?? g.back!.title, inbound };
       }
       const ids = new Set(clean.map((h) => h.id)), list = [...(d.held[courseId] ?? []).filter((h) => !drop.has(h.id) && !ids.has(h.id)), ...clean.filter((h) => !drop.has(h.id))];
       if (list.length) d.held[courseId] = list; else delete d.held[courseId];
+      // Undealt cards let go of: dealt, what dealt them deals them again; discarded, back to the trash (not ones still
+      // on Hold in another unit, as when two are joined).
+      const stillHeld = new Set(list.flatMap((h) => Object.keys(h.cards)));
+      for (const h of goneBack) { dealtBack(course, h); discardedBack(course, h, () => uid("t-"), stillHeld); }
       break;
     }
     case "trashDrop": {

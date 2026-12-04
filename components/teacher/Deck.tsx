@@ -22,7 +22,7 @@ import { CourseMap } from "./CourseMap";
 import { newCard, type CardKind } from "@/lib/kinds";
 import { lessonNumbers, marked, numberIn, nextNumber } from "@/lib/numbers";
 import { copiedUnits } from "@/lib/copied";
-import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, leavesOf, SCORE, slotOf, targetsOf, wiresOf } from "@/lib/branching";
+import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, leavesOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
 
 /** The time, for grouping quick edits into one undo step (only ever called from event handlers). */
@@ -688,49 +688,12 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   };
   /** Put cards from the trash back where they were (or at the end of the first lesson, if theirs is gone). */
   async function restoreTrash(e: TrashEntry) {
-    // A lesson or a week (or cards an AI deleted): put back on the server, where it was.
-    if (e.unit || e.heldParts?.length || e.by) {
-      await flushAll();
-      const r = await op<{ ok?: boolean; error?: string }>(course.id, { op: "trashRestore", id: e.id });
-      if (r.ok === false) return toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
-      await onRefresh();
-      return toast(`Restored “${e.title}”`, { icon: "reset" });
-    }
-    const lessons = allLessons();
-    const have = new Set(lessons.flatMap((l) => l.modules.map((m) => m.id)));
-    const changed = new Map<string, Lesson>();
-    const get = (id: string) => changed.get(id) ?? lessons.find((l) => l.id === id);
-    for (const part of e.lessons) {
-      const target = get(part.lessonId) ?? get(lessons[0]?.id ?? "");
-      if (!target) continue;
-      const modules = [...target.modules];
-      for (const { m, index } of [...part.cards].sort((a, b) => a.index - b.index)) if (!have.has(m.id)) { modules.splice(Math.min(index, modules.length), 0, m); have.add(m.id); }
-      changed.set(target.id, { ...target, modules });
-    }
-    // The answers that dealt these cards point at them again, where the answer is still free.
-    for (const w of e.inbound) {
-      const l = [...changed.values(), ...lessons].find((x) => x.modules.some((m) => m.id === w.from));
-      if (!l || !have.has(w.to)) continue;
-      const cur = get(l.id)!;
-      changed.set(l.id, { ...cur, modules: cur.modules.map((m) => {
-        if (m.id !== w.from) return m;
-        if (w.q === SCORE) return m.bands?.[w.option] && !m.bands[w.option].next ? { ...m, bands: m.bands.map((b, i) => (i === w.option ? { ...b, next: w.to } : b)) } : m;
-        return { ...m, questions: m.questions?.map((q) => {
-          if (q.id !== w.q || targetsOf(q, w.option).includes(w.to)) return q;
-          const next = [...(q.next ?? [])];
-          while (next.length < q.options.length) next.push(null);
-          next[w.option] = slotOf([...targetsOf(q, w.option), w.to]);
-          return { ...q, next };
-        }) };
-      }) });
-    }
-    if (!changed.size) return;
-    // Deleted while held: it comes back held.
-    const unit = uid("h-");
-    await changeMany([...changed.values()], true, e.held ? Object.fromEntries(e.lessons.flatMap((x) => x.cards.map((c) => [c.m.id, unit]))) : {});
-    await op(course.id, { op: "trashDrop", id: e.id });
-    onRefresh();
-    toast(`Restored “${e.title}”`, { icon: "reset" });
+    // Put back on the server, where it was: Undealt, waiting for Deal.
+    await flushAll();
+    const r = await op<{ ok?: boolean; error?: string }>(course.id, { op: "trashRestore", id: e.id });
+    if (r.ok === false) return toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
+    await onRefresh();
+    toast(`“${e.title}” is back, Undealt. Deal it when it’s ready.`, { icon: "reset" });
   }
   /** A copy of a card, held, opened in its place. */
   function duplicateCard(id: string) {
@@ -944,7 +907,11 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   }
 
   /** First in a lesson's or a week's menu, while cards in it wait on Hold: deals them all. */
-  const dealItem = (mine: { units: Held[]; n: number }): [string, () => void][] => (mine.n ? [[mine.n === 1 ? "Deal 1 hold card" : `Deal all ${mine.n} hold cards`, () => dealMany(mine.units)]] : []);
+  const dealItem = (mine: { units: Held[]; n: number }): [string, () => void][] => {
+    // (Cards back from the trash are Undealt; others on Hold are hold cards.)
+    const what = mine.units.every((h) => h.back) ? "undealt" : mine.units.some((h) => h.back) ? "waiting" : "hold";
+    return mine.n ? [[mine.n === 1 ? `Deal 1 ${what} card` : `Deal all ${mine.n} ${what} cards`, () => dealMany(mine.units)]] : [];
+  };
   /** Beside a lesson's name on the map: Today, when it is, and its actions. */
   const lessonBar = (lid: string) => {
     const l = lessonOf(lid);
@@ -1110,6 +1077,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
             focus={mapFocus ?? (course.currentLessonId ? { id: course.currentLessonId, at: 0 } : null)}
             onAdding={takeHand}
             held={heldLook}
+            undealt={new Set(units.filter((h) => h.back).flatMap((h) => Object.keys(h.cards)))}
             undecided={undecidedCards}
             onChange={change}
             onChangeCard={(l) => change(l)}

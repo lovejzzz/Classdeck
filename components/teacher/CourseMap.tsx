@@ -331,7 +331,7 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
 /** Presses that already started a card's move (the head's, then the card's around it, hear the same one). */
 const started = new WeakSet<Event>();
 
-export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, onAddWeek, onMoveLesson, copied, onDelete, trash = [], onRestore, onForget, lessonBar, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {} }: {
+export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undealt, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, onAddWeek, onMoveLesson, copied, onDelete, trash = [], onRestore, onForget, lessonBar, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {} }: {
   /** Finishing a lesson or week opens another (or no longer does). */
   onLink: (from: string, to: string, on: boolean) => void | Promise<void>;
   /** Each week's name as written (without its circled number), for editing. */
@@ -350,6 +350,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   onGive: (id: string) => void;
   /** Cards held back, and whether students have an earlier version of each. */
   held?: Map<string, boolean>;
+  /** Of those, the ones put back from the trash, waiting to be dealt again: labelled Undealt. */
+  undealt?: Set<string>;
   /** Of those, the ones being made right now: no label yet. */
   undecided?: Set<string>;
   /** A card is about to be added (its window opens next): changes from here on wait for Deal. */
@@ -2469,7 +2471,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 </>
               );
             })()}
-            {/* A held card is half see-through, with a Hold label (which isn't). One students have, with changes not updated
+            {/* A held card is half see-through, with a Hold label (which isn't; Undealt for one back from the trash). One students have, with changes not updated
                 yet, is solid: it's in their hands. */}
             {held && !jiggle && [...nodes.values()].map((nd) => {
               const ids = [nd.m.id, ...(nd.members ?? []).map((c) => c.id)].filter((x) => held.has(x));
@@ -2477,7 +2479,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const p = at(nd.m.id), far = level === "far", hold = ids[0] === nd.m.id ? !held.get(nd.m.id) : false;
               return (
                 <span key={`hold-${nd.m.id}`} data-hold={nd.m.id}
-                  className={`pop pointer-events-none absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)] ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} style={{ left: p.x - 8, top: p.y - (far ? 18 : 10), fontSize: far ? 20 : 11.5, lineHeight: far ? "34px" : "20px", padding: far ? "0 16px" : "0 10px" }}>{hold ? "Hold" : "Edited"}</span>
+                  className={`pop pointer-events-none absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)] ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} style={{ left: p.x - 8, top: p.y - (far ? 18 : 10), fontSize: far ? 20 : 11.5, lineHeight: far ? "34px" : "20px", padding: far ? "0 16px" : "0 10px" }}>{hold ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited"}</span>
               );
             })}
             {flying.map((f) => (

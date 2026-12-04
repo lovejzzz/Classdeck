@@ -76,7 +76,9 @@ export function readAsk(q: URLSearchParams) {
 
 // ——— Codes ———
 
-const codes = new Map<string, { userId: string; clientId: string; redirect: string; challenge: string; until: number }>();
+type Code = { userId: string; clientId: string; redirect: string; challenge: string; until: number };
+// (One for the whole server: the consent page and the token address may each load this file on their own.)
+const codes = ((globalThis as unknown as { __oauthCodes?: Map<string, Code> }).__oauthCodes ??= new Map<string, Code>());
 
 /** The teacher said yes: a code for the app, and where to send them back with it. */
 export function approve(user: User, ask: ReturnType<typeof readAsk>): string {

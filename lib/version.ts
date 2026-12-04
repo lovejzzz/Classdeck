@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.05",
+    date: "2026-12-04",
+    changes: [
+      "What you put back from the trash comes back Undealt: on the map, see-through and labelled Undealt, waiting for you to look it over and Deal it (from the card, or the lesson's or week's menu). Students get it again only then, with the answers that dealt it. Discarded instead, it goes back to the trash.",
+      "Connecting Claude or ChatGPT by signing in works every time (the sign-in could fail with “That code is used or out of date”).",
+    ],
+  },
+  {
     version: "0.5.04",
     date: "2026-12-04",
     changes: [

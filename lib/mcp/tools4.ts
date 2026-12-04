@@ -97,12 +97,12 @@ export const POWER_TOOLS: Tool[] = [
   },
   {
     name: "restore_from_trash", title: "Restore from the trash", annotations: { ...add, title: "Restore from the trash" },
-    description: "Put something from a course's trash back where it was (list_trash gives its id): cards in their lesson, a lesson in its week, a week in its place, with the answers that dealt them. In a course with students, they get it again: say so to the teacher first.",
+    description: "Put something from a course's trash back where it was (list_trash gives its id): a lesson in its week, a week in its place, and every card Undealt: on the map, waiting for the teacher's Deal (students get it again only then, with the answers that dealt it). Discarded instead, it goes back to the trash.",
     inputSchema: obj({ ...COURSE_ID, trash_id: { type: "string" } }, ["course_id", "trash_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const r = await op(ctx, c.id, { op: "trashRestore", id: str(a.trash_id, "trash_id", 60) });
-      return `Restored “${String(r.title ?? "")}”${r.held ? ", on Hold (deal it when it's ready)" : ""}. ${link(ctx, c)}`;
+      return `Restored “${String(r.title ?? "")}”: it's back on the map Undealt, waiting for Deal (students get it again once the teacher deals it). ${link(ctx, c)}`;
     },
   },
   {

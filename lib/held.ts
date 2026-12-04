@@ -12,6 +12,11 @@ export interface Held {
   kept?: boolean;
   /** The teacher who started it (their email): on the map, their co-teachers aren't asked to update it. */
   by?: string;
+  /**
+   * Undealt: put back from the trash, waiting to be dealt again. What dealt these cards before (answers, score ranges)
+   * deals them again once they're dealt; discarded, they go back to the trash.
+   */
+  back?: { title: string; inbound: { from: string; q: string; option: number; to: string }[] };
   /** Each card: where it goes (its lesson, and the card before it) and how it will be; null: it will be deleted. */
   cards: Record<string, { lesson: string; after: string | null; now: Module | null }>;
 }

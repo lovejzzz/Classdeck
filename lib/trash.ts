@@ -3,7 +3,7 @@
 // (lib/coursebin.ts). Deleting by hand and deleting through an AI land in the same place.
 import { DONE, SCORE, slotOf, targetsOf, unitsIn, wiresOf, deleteCardIn } from "./branching";
 import type { Held } from "./held";
-import type { Course, Lesson, Module, TrashEntry, Week } from "./types";
+import type { Course, Lesson, Module, TrashEntry } from "./types";
 
 export const TRASH_DAYS = 30;
 const DAY = 24 * 3600 * 1000;
@@ -146,69 +146,88 @@ export function rewireUnit(course: Course, e: TrashEntry) {
 }
 
 /**
- * Put an entry back in its course: cards where they were (or at the end of the first lesson if theirs is gone), a lesson
- * in its week (or the first), a week where it was. Cards deleted while on Hold come back on Hold. Returns what's on Hold
- * after, or an error to say; the caller takes the entry out of the trash and saves.
+ * Put an entry back in its course, Undealt: a lesson or week where it was (or a lesson in the first week, if its own is
+ * gone), and every card on Hold, in its place, waiting for Deal (students get them again when it's dealt). What was on
+ * Hold for them comes back with them, in the same unit. Returns what's on Hold after, or an error to say; the caller
+ * takes the entry out of the trash and saves.
  */
 export function restoreEntry(course: Course, held: Held[] | undefined, e: TrashEntry, uid: () => string, now = Date.now()): { held: Held[] } | { error: string } {
   const have = new Set(lessonsIn(course).flatMap((l) => [l.id, ...l.modules.map((m) => m.id)]).concat(course.weeks.map((w) => w.id)));
   const back = new Set<string>();
-  let heldNow = [...(held ?? [])];
-  // What was on Hold comes back as its own unit: the part of it that stayed keeps the old id.
-  const parts = (e.heldParts ?? []).map((h) => ({ ...h, id: uid() }));
+  // Where each card goes: its lesson, and the card it came after.
+  let parts: { lessonId: string; cards: { m: Module; index: number }[] }[] = e.lessons;
   if (e.unit) {
-    const fresh = (l: Lesson): Lesson => ({ ...l, modules: l.modules.filter((m) => !have.has(m.id)) });
+    const shell = (l: Lesson): Lesson => ({ ...l, modules: [] });
     if (e.unit.kind === "week") {
       if (have.has(e.unit.week.id)) return { error: "That week is already back" };
-      const w: Week = { ...e.unit.week, lessons: e.unit.week.lessons.filter((l) => !have.has(l.id)).map(fresh) };
-      if (!w.lessons.length) return { error: "Its lessons are already back" };
-      course.weeks.splice(Math.min(e.unit.index, course.weeks.length), 0, w);
-      back.add(w.id);
-      w.lessons.forEach((l) => { back.add(l.id); l.modules.forEach((m) => back.add(m.id)); });
+      const lessons = e.unit.week.lessons.filter((l) => !have.has(l.id));
+      if (!lessons.length) return { error: "Its lessons are already back" };
+      course.weeks.splice(Math.min(e.unit.index, course.weeks.length), 0, { ...e.unit.week, lessons: lessons.map(shell) });
+      back.add(e.unit.week.id);
+      lessons.forEach((l) => back.add(l.id));
+      parts = lessons.map((l) => ({ lessonId: l.id, cards: l.modules.map((m, index) => ({ m, index })) }));
     } else {
       if (have.has(e.unit.lesson.id)) return { error: "That lesson is already back" };
       const w = course.weeks.find((x) => x.id === (e.unit as { weekId: string }).weekId) ?? course.weeks[0];
-      const l = fresh(e.unit.lesson);
-      w.lessons.splice(Math.min(e.unit.index, w.lessons.length), 0, l);
-      back.add(l.id);
-      l.modules.forEach((m) => back.add(m.id));
+      w.lessons.splice(Math.min(e.unit.index, w.lessons.length), 0, shell(e.unit.lesson));
+      back.add(e.unit.lesson.id);
+      parts = [{ lessonId: e.unit.lesson.id, cards: e.unit.lesson.modules.map((m, index) => ({ m, index })) }];
     }
-    heldNow = [...heldNow, ...parts];
-  } else if (e.held) {
-    // Deleted while held (students never had them): back on Hold, after the card each came after.
-    const cards: Held["cards"] = {};
-    for (const part of e.lessons) {
-      const lesson = lessonsIn(course).find((l) => l.id === part.lessonId) ?? lessonsIn(course)[0];
-      if (!lesson) continue;
-      let prev: { id: string; index: number } | null = null;
-      for (const { m, index } of [...part.cards].sort((a, b) => a.index - b.index)) {
-        if (have.has(m.id)) continue;
-        // Right after the card before it, if that one comes back too; else after whatever sits there now.
-        const after = prev && prev.index === index - 1 ? prev.id : index > 0 ? lesson.modules[Math.min(index, lesson.modules.length) - 1]?.id ?? null : null;
-        cards[m.id] = { lesson: lesson.id, after, now: m };
-        prev = { id: m.id, index };
-      }
-    }
-    if (!Object.keys(cards).length) return { error: "Those cards are already back" };
-    heldNow = [...heldNow, { id: uid(), at: now, kept: true, cards }, ...parts];
-    return { held: heldNow };
-  } else {
-    const lessons = lessonsIn(course);
-    let any = false;
-    for (const part of e.lessons) {
-      const target = lessons.find((l) => l.id === part.lessonId) ?? lessons[0];
-      if (!target) continue;
-      for (const { m, index } of [...part.cards].sort((a, b) => a.index - b.index)) {
-        if (have.has(m.id)) continue;
-        target.modules.splice(Math.min(index, target.modules.length), 0, m as Module);
-        have.add(m.id); back.add(m.id); any = true;
-      }
-    }
-    if (!any) return { error: "Those cards are already back" };
-    heldNow = [...heldNow, ...parts];
   }
+  // What was on Hold for them: its version of a card is the one that comes back (the teacher's latest), and new cards
+  // that were on Hold in it come along.
+  const heldNow = new Map<string, Held["cards"][string]>();
+  for (const h of e.heldParts ?? []) for (const [id, c] of Object.entries(h.cards)) heldNow.set(id, c);
+  const cards: Held["cards"] = {};
+  const lessons = lessonsIn(course);
+  for (const part of parts) {
+    const lesson = lessons.find((l) => l.id === part.lessonId) ?? lessons[0];
+    if (!lesson) continue;
+    let prev: { id: string; index: number } | null = null;
+    for (const { m, index } of [...part.cards].sort((a, b) => a.index - b.index)) {
+      if (have.has(m.id)) continue;
+      // Right after the card before it, if that one comes back too; else after whatever sits there now.
+      const after = prev && prev.index === index - 1 ? prev.id : index > 0 ? lesson.modules[Math.min(index, lesson.modules.length) - 1]?.id ?? null : null;
+      const latest = heldNow.get(m.id);
+      if (latest?.now === null) continue; // it was on its way out anyway
+      cards[m.id] = { lesson: lesson.id, after, now: (latest?.now ?? m) as Module };
+      heldNow.delete(m.id);
+      prev = { id: m.id, index };
+    }
+  }
+  for (const [id, c] of heldNow) if (c.now && !have.has(id) && !cards[id] && lessonsIn(course).some((l) => l.id === c.lesson)) cards[id] = c;
+  if (!Object.keys(cards).length && !back.size) return { error: "Those cards are already back" };
+  // A lesson or week is dealt again at once by what dealt it; its cards, and cards, once they're dealt.
   rewire(course, e.inbound, back);
-  return { held: heldNow };
+  const inbound = e.inbound.filter((w) => cards[w.to]);
+  const list = [...(held ?? [])];
+  if (Object.keys(cards).length) list.push({ id: uid(), at: now, kept: true, back: { title: e.title, inbound }, cards });
+  return { held: list };
+}
+
+/** Undealt cards just dealt: what dealt them before deals them again. */
+export function dealtBack(course: Course, h: Held) {
+  if (!h.back) return;
+  const live = new Set(lessonsIn(course).flatMap((l) => l.modules.map((m) => m.id)));
+  rewire(course, h.back.inbound, new Set(Object.keys(h.cards).filter((id) => live.has(id))));
+}
+
+/** Undealt cards discarded: back to the trash, as they were. */
+export function discardedBack(course: Course, h: Held, uid: () => string, stillHeld = new Set<string>(), now = Date.now()) {
+  if (!h.back) return;
+  const live = new Set(lessonsIn(course).flatMap((l) => l.modules.map((m) => m.id)));
+  const byLesson = new Map<string, { m: Module; index: number }[]>();
+  for (const [id, c] of Object.entries(h.cards)) {
+    if (!c.now || live.has(id) || stillHeld.has(id)) continue;
+    const l = lessonsIn(course).find((x) => x.id === c.lesson);
+    const at = c.after ? (l?.modules.findIndex((m) => m.id === c.after) ?? -1) + 1 : 0;
+    (byLesson.get(c.lesson) ?? byLesson.set(c.lesson, []).get(c.lesson)!).push({ m: c.now, index: Math.max(0, at) });
+  }
+  if (!byLesson.size) return;
+  putInTrash(course, {
+    id: uid(), at: now, title: h.back.title, inbound: h.back.inbound,
+    lessons: [...byLesson].map(([lessonId, cards]) => ({ lessonId, lessonTitle: lessonsIn(course).find((l) => l.id === lessonId)?.title ?? "", cards })),
+  }, now);
 }
 
 /** The trash, for an AI to read: each entry with what it holds and how long it has left. */
