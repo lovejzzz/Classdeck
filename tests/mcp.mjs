@@ -49,7 +49,7 @@ const link = made.link;
 check("Settings shows it again", (await T.get("/api/mcp-link")).link === link);
 
 const init = await rpc(link, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
-check("initialize: protocol version echoed, tools offered, instructions given", init.result?.protocolVersion === "2025-06-18" && init.result?.capabilities?.tools && /student_work/.test(init.result?.instructions ?? ""), init);
+check("initialize: protocol version echoed, tools and prompts offered, instructions given", init.result?.protocolVersion === "2025-06-18" && init.result?.capabilities?.tools && init.result?.capabilities?.prompts && /student_work/.test(init.result?.instructions ?? ""), init);
 const note = await fetch(link, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });
 check("a notification gets 202 and no body", note.status === 202 && (await note.text()) === "", note.status);
 check("GET is 405", (await fetch(link)).status === 405);
@@ -230,6 +230,39 @@ check("…and the AI tutor needing a key", /AI tutor tool needs setting up|needs
 const tt = await tool(link, "test_tool", { course_id: courseId, card_id: three, tool: "ai", action: "ask", input: { question: "What is a loop?" }, as_demo_student: demoId });
 check("test_tool shows the tool's error plainly (no key)", /didn’t work/.test(tt.text), tt.text);
 check("a real student can't be acted as", (await tool(link, "act_as_demo", { course_id: courseId, student_id: "s-nope", card_id: quizCard })).error === true);
+
+// ——— Beyond text: guides, pictures, pages and 3D models on cards, a class as data, ready-made requests ———
+{
+  const names = (await rpc(link, "tools/list", {})).result.tools.map((t) => t.name);
+  check("the guide, the model check and the class as data are offered", ["guide", "check_model", "class_data"].every((n) => names.includes(n)), names);
+  const pics = await tool(link, "guide", { topic: "pictures" });
+  check("guide: pictures lists the kinds and how to put one on", /numberline/.test(pics.text) && /"show": \{"type": "fractions"/.test(pics.text), pics.text.slice(0, 300));
+  check("guide: models has the ready shapes and the language", /cube_net/.test((await tool(link, "guide", { topic: "models" })).text));
+  check("guide: pages says what a page can use", /Q\.scene3d/.test((await tool(link, "guide", { topic: "pages" })).text));
+  check("guide: questhand answers how the site works", (await tool(link, "guide", { topic: "questhand", question: "How do I deal a card?" })).text.length > 100);
+  const good = await tool(link, "check_model", { kiln: "cup = cyl(1, 2, z0=0)" });
+  check("check_model builds a model and says its volume", !good.error && /^It builds/.test(good.text) && /cup/.test(good.text), good.text.slice(0, 300));
+  const bad = await tool(link, "check_model", { kiln: "cup = cyl(1, 2" });
+  check("…and says what's wrong with one that doesn't", /doesn't build/.test(bad.text), bad.text.slice(0, 300));
+  const viz = await tool(link, "update_card", { course_id: courseId, card_id: quizCard, changes: { show: { type: "fractions", parts: 4, shaded: 1, caption: "Guess first" } } });
+  const card = await tool(link, "get_card", { course_id: courseId, card_id: quizCard });
+  check("a ready picture goes on a card, and the card says so", !viz.error && /a ready picture: \{\\?"type\\?":\\?"fractions/.test(card.text), [viz.text, card.text.slice(0, 600)]);
+  const model = await tool(link, "update_card", { course_id: courseId, card_id: quizCard, changes: { show: { model: { title: "Can", shape: "cylinder", set: { radius: 1.5 } } } } });
+  check("a ready 3D shape goes on a card", !model.error && /a 3D model: “Can”/.test((await tool(link, "get_card", { course_id: courseId, card_id: quizCard })).text), model.text);
+  const piece = await tool(link, "update_card", { course_id: courseId, card_id: quizCard, changes: { show: { piece: { title: "Mine", html: "<p id=a></p><script>document.getElementById('a').textContent = 'hi'</script>" } } } });
+  check("a page of its own goes on a card", !piece.error && /a page of its own: “Mine”/.test((await tool(link, "get_card", { course_id: courseId, card_id: quizCard })).text), piece.text);
+  const sent = await tool(link, "update_card", { course_id: courseId, card_id: quizCard, changes: { show: { sent: "last" } } });
+  check("{sent} says it's only for a Questhand assistant", sent.error && /only works in a conversation with a Questhand assistant/.test(sent.text), sent.text);
+  const off = await tool(link, "update_card", { course_id: courseId, card_id: quizCard, changes: { show: null } });
+  check("null takes it off", !off.error && !/a page of its own/.test((await tool(link, "get_card", { course_id: courseId, card_id: quizCard })).text), off.text);
+  const data = await tool(link, "class_data", { course_id: courseId });
+  check("class_data is the class as data, as structured content too", Array.isArray(JSON.parse(data.text).students) && Array.isArray(data.raw.result?.structuredContent?.weeks), data.text.slice(0, 200));
+  const prompts = await rpc(link, "prompts/list", {});
+  check("ready-made requests are offered", prompts.result?.prompts?.some((p) => p.name === "build_lesson"), prompts);
+  const got = await rpc(link, "prompts/get", { name: "build_lesson", arguments: { topic: "loops", course: "Python" } });
+  check("one is filled in", /lesson on loops in my course “Python”/.test(got.result?.messages?.[0]?.content?.text ?? ""), got);
+  check("one missing what it needs says so", !!(await rpc(link, "prompts/get", { name: "check_course", arguments: {} })).error);
+}
 
 // ——— A student's own link sees nothing of the course ———
 const sLink = (await S.post("/api/mcp-link")).link;

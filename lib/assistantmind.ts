@@ -198,7 +198,7 @@ export function searchTalk(a: Assistant, query: string): string {
 
 /** Questhand's guide (the Questhand 101 course), searched by its words: the best few cards, in full. */
 let guideCards: { title: string; where: string; text: string }[] | null = null;
-async function guide(question: string): Promise<string> {
+export async function guide(question: string): Promise<string> {
   if (!guideCards) {
     const g = (await import("./questhand101.json")).default as { weeks: { title: string; lessons: { title: string; modules: { title: string; body?: string }[] }[] }[] };
     const plain = (s: string) => s.replace(/\{[^}]*\}/g, " ").replace(/<[^>]+>/g, " ").replace(/[#*_>|]+/g, " ").replace(/\s+/g, " ").trim();

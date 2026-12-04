@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.99",
+    date: "2026-12-04",
+    changes: [
+      "Your own AI, connected to Questhand (Settings → AI), can now do what your Questhand assistant does with pictures: put ready interactive pictures, pages of its own and 3D models on cards. It reads how in a new guide tool, builds a model with check_model before it goes on a card, and gets a whole class as data (class_data) to count or chart. guide can also answer how something on the site works.",
+      "Ready-made requests for your AI: build a lesson, feedback on the work waiting (nothing sent until you say), check a course, how the class is doing. In apps that show them, they're in the slash or + menu.",
+      "Reading a card with a 3D model on it now says which shape and the sizes it starts at.",
+    ],
+  },
+  {
     version: "0.4.98",
     date: "2026-12-04",
     changes: [

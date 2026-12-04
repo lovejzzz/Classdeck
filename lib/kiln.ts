@@ -75,6 +75,7 @@ const heldBy = (pid: number): Promise<number> => new Promise((done) => {
 
 const SCRIPT = () => path.join(process.env.QUESTHAND_DIR || process.cwd(), "scripts", "kiln-check.mjs");
 let line: Promise<unknown> = Promise.resolve();
+let queued = 0;
 
 /** Build it once and say what the engine said. One at a time, and never for long: one that's too heavy is stopped. */
 export function buildModel(kiln: string, ms = 15_000): Promise<Built> {
@@ -96,7 +97,10 @@ export function buildModel(kiln: string, ms = 15_000): Promise<Built> {
     child.stdin.on("error", () => { /* it went away first: close says why */ });
     child.stdin.end(kiln);
   });
-  const mine = line.then(run, run);
+  // One at a time: a few waiting is fine, a crowd is turned away (each one can take seconds).
+  if (queued >= 6) return Promise.resolve(none("ERROR too many models are being built just now: try again in a minute"));
+  queued++;
+  const mine = line.then(run, run).finally(() => { queued--; });
   line = mine.catch(() => undefined);
   return mine;
 }

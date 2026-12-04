@@ -6,8 +6,9 @@ import { VERSION } from "../version";
 import { userOfToken } from "./token";
 import { INSTRUCTIONS, TOOLS as BASE_TOOLS, ToolError, type Ctx } from "./tools";
 import { MORE_TOOLS } from "./tools2";
+import { EXTRA_TOOLS, PROMPTS } from "./tools3";
 
-const TOOLS = [...BASE_TOOLS, ...MORE_TOOLS];
+const TOOLS = [...BASE_TOOLS, ...MORE_TOOLS, ...EXTRA_TOOLS];
 
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
@@ -25,7 +26,7 @@ async function answer(m: Rpc, ctx: Ctx): Promise<unknown | null> {
       const asked = String(m.params?.protocolVersion ?? "");
       return { jsonrpc: "2.0", id, result: {
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
-        capabilities: { tools: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
         serverInfo: { name: "questhand", title: "Questhand", version: VERSION },
         instructions: INSTRUCTIONS,
       } };
@@ -38,7 +39,10 @@ async function answer(m: Rpc, ctx: Ctx): Promise<unknown | null> {
       if (!tool) return err(id, -32602, `Unknown tool: ${String(m.params?.name)}`);
       try {
         const text = await tool.run((m.params?.arguments ?? {}) as Record<string, unknown>, ctx);
-        return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } };
+        // An answer that's data comes as data too, for an AI that reads it that way.
+        let data: unknown;
+        if (/^\s*\{/.test(text)) try { data = JSON.parse(text); } catch { /* words, after all */ }
+        return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], ...(data && typeof data === "object" ? { structuredContent: data } : {}) } };
       } catch (e) {
         // A tool that couldn't do it says why, inside the result, so the AI can fix its call and try again.
         const text = e instanceof ToolError ? e.message : "Something went wrong on Questhand’s side. Try again in a moment.";
@@ -47,7 +51,16 @@ async function answer(m: Rpc, ctx: Ctx): Promise<unknown | null> {
       }
     }
     case "resources/list": return { jsonrpc: "2.0", id, result: { resources: [] } };
-    case "prompts/list": return { jsonrpc: "2.0", id, result: { prompts: [] } };
+    case "prompts/list": return { jsonrpc: "2.0", id, result: { prompts: PROMPTS.map(({ name, title, description, arguments: args }) => ({ name, title, description, arguments: args })) } };
+    case "prompts/get": {
+      const p = PROMPTS.find((x) => x.name === m.params?.name);
+      if (!p) return err(id, -32602, `Unknown prompt: ${String(m.params?.name)}`);
+      const given = (m.params?.arguments ?? {}) as Record<string, unknown>;
+      const args = Object.fromEntries(p.arguments.map((x) => [x.name, String(given[x.name] ?? "").slice(0, 300).trim()]));
+      const missing = p.arguments.filter((x) => x.required && !args[x.name]).map((x) => x.name);
+      if (missing.length) return err(id, -32602, `Missing: ${missing.join(", ")}`);
+      return { jsonrpc: "2.0", id, result: { description: p.description, messages: [{ role: "user", content: { type: "text", text: p.text(args) } }] } };
+    }
     default: return err(id, -32601, `Method not found: ${m.method}`);
   }
 }

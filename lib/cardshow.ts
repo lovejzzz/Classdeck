@@ -40,6 +40,9 @@ export function cardModel(m: unknown): Model | undefined {
 /** A card's piece or model, in a line (for an assistant reading the card): never its html. */
 export function showLine(m: { piece?: Piece; model?: Model }): string | undefined {
   if (m.piece) return m.piece.viz ? `a ready picture: ${JSON.stringify(m.piece.viz).slice(0, 600)}` : `a page of its own: “${m.piece.title ?? "untitled"}”`;
-  if (m.model) return `a 3D model: “${m.model.title ?? m.model.shape ?? "untitled"}”`;
+  if (m.model) {
+    const how = m.model.shape ? `the ready shape ${m.model.shape}${m.model.set && Object.keys(m.model.set).length ? `, starting at ${Object.entries(m.model.set).map(([k, v]) => `${k}=${v}`).join(", ")}` : ""}` : `its own Kiln program, ${m.model.kiln.length} characters`;
+    return `a 3D model: “${m.model.title ?? m.model.shape ?? "untitled"}” (${how})`;
+  }
   return undefined;
 }
