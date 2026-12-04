@@ -3,7 +3,7 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
-    version: "0.4.90",
+    version: "0.4.91",
     date: "2026-12-03",
     changes: [
       "A saved card opened in the Library has its star again, in its bottom-left corner, filled: it's in your Saved cards. Press it and you're asked before it's taken out (with Undo).",
