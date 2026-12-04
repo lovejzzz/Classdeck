@@ -10,6 +10,7 @@ import { cleanCard } from "../lib/cleancard";
 import { answerProposal, assistantsOf, isLive, talk } from "../lib/assistants";
 import { describeCall, hrefOf, noteOf, previewOf, toolNamed } from "../lib/assistanttools";
 import type { Module, Progress } from "../lib/types";
+import { checkedPiece, pieceOf } from "../lib/pieces";
 
 if (!process.cwd().includes("tmp") && !process.cwd().includes("T/")) { console.error("Run this from a temporary folder (see the top of the file)."); process.exit(1); }
 
@@ -220,6 +221,24 @@ async function main() {
   const waitingBefore = a.pending!.filter((x) => x.state === "waiting").length;
   await talk(user, a, "Another quiz.", undefined, false, "http://x");
   check("a card that can't be made is said to it, and nothing waits", /That didn't work: .*title/.test(asked[1] ?? "") && a.pending!.filter((x) => x.state === "waiting").length === waitingBefore && a.chat.at(-1)!.steps?.some((x) => x.kind === "fail") === true, asked[1]?.slice(-300));
+
+  // —— A live piece: kept beside the words; one that can't be shown goes back to be put right ——
+  check("a piece is its html and a title", pieceOf({ title: "Cube", html: "<div id=b></div><script>Q.scene3d('#b', { shapes: [{ type: 'box' }] })</script>" }).piece?.title === "Cube");
+  check("nothing from the internet", /internet/.test(pieceOf({ html: '<script src="https://cdn.example.com/three.js"></script>' }).problem ?? "") && /internet/.test(pieceOf({ html: "<style>@import url(x.css)</style>" }).problem ?? "") && /internet/.test(pieceOf({ html: "<a href='//evil.example/x'>x</a>" }).problem ?? ""));
+  check("a comment in its code isn't an address; a page that sends itself elsewhere is refused", !!pieceOf({ html: "<p id=a></p><script>//Math.PI is about 3.14\nvar r = 2; //e.g. a radius\ndocument.getElementById('a').textContent = r;</script>" }).piece && /stays where it is/.test(pieceOf({ html: '<meta http-equiv="refresh" content="0;url=x">' }).problem ?? "") && /internet/.test(pieceOf({ html: "<div style=\"background:url(//evil.example/x.png)\"></div>" }).problem ?? ""));
+  check("an svg's own namespace is fine", !!pieceOf({ html: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle r="3"/></svg>' }).piece);
+  check("a slip in its code is found before anyone sees it", /mistake/.test((await checkedPiece({ html: "<script>const x = ;</script>" })).problem ?? "") && !!(await checkedPiece({ html: "<p id=a></p><script>document.getElementById('a').textContent = 1 + 1;</script>" })).piece);
+  script = [
+    { reply: "Here's a cube.", piece: { title: "A cube", html: "<div id=b></div><script>Q.scene3d('#b', { shapes: [{ type: 'box' }] }</script>" } },
+    { reply: "Here's a cube to turn.", piece: { title: "A cube", html: "<div id=b></div><script>Q.scene3d('#b', { shapes: [{ type: 'box' }] });</script>" } },
+  ];
+  asked = [];
+  await talk(user, a, "Show me a cube I can turn.", undefined, false, "http://x");
+  check("a piece that won't run goes back to it, and the one put right is kept with its words", asked.length === 2 && /can't be shown: Its code has a mistake/.test(asked[1]) && a.chat.at(-1)!.text === "Here's a cube to turn." && /scene3d\('#b', \{ shapes: \[\{ type: 'box' \}\] \}\);/.test(a.chat.at(-1)!.piece?.html ?? ""), [asked.length, a.chat.at(-1)]);
+  script = [{ reply: "Bigger now." }];
+  asked = [];
+  await talk(user, a, "Make it bigger.", undefined, false, "http://x");
+  check("it still has the piece it sent, to change", /With it you sent a live piece, “A cube”\. Its html, as you wrote it:\n<div id=b>/.test(asked[0]), asked[0]?.slice(-700));
 
   // An answer Google took for a function call it couldn't read is still read (the words are in what it handed back).
   check("a whole answer handed back as a misread call is read", miscalled('Malformed function call: call: {"reply": "", "tools": [{"name": "run_code", "args": {"code": "const c = 1;\\nreturn {a: c};"}}]}') === '{"reply":"","tools":[{"name":"run_code","args":{"code":"const c = 1;\\nreturn {a: c};"}}]}');

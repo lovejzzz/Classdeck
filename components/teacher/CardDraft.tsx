@@ -106,7 +106,7 @@ function DraftView({ m, all, foot, onClose }: { m: Module; all: Module[]; foot: 
     return () => document.removeEventListener("keydown", esc, true);
   }, [onClose]);
   return createPortal(
-    <div className="fixed inset-0 z-[95] grid place-items-center bg-ink/35 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} role="dialog" aria-modal="true" aria-label={`A card to look at: ${m.title}`}>
+    <div data-over-inbox className="fixed inset-0 z-[95] grid place-items-center bg-ink/35 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} role="dialog" aria-modal="true" aria-label={`A card to look at: ${m.title}`}>
       <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <div className="flex flex-none items-center justify-center bg-[linear-gradient(160deg,#f6f3ff,#fdf2f6_55%,#f1f9ff)] px-8 py-6 md:w-[290px]">

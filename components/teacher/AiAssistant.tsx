@@ -10,6 +10,7 @@ import { ask as confirm } from "../Confirm";
 import { RichText } from "../RichText";
 import { showSpot } from "./AssistantShow";
 import { DraftCards } from "./CardDraft";
+import { LivePiece } from "../LivePiece";
 import { uploadFile } from "@/lib/client";
 import { PartsEditor, Seg } from "./PeerFeedback";
 import { AI_USUAL_PARTS, aiPartsFrom, peerPartsToWrite, peersGuided } from "@/lib/peerparts";
@@ -408,6 +409,11 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
                     {i === shown.length - 1 && !busy && (() => { const before = shown.slice(0, i).reverse().find((x) => x.from === "me"); return before ? <button type="button" disabled={!connected} onClick={() => void say(before.text)} className="btn btn-ghost press mt-1.5 h-7 px-2.5 text-[12px]"><Icon name="reset" size={11} /> Try again</button> : null; })()}
                   </div>
                 : <div className="w-fit max-w-[92%] rounded-[4px_14px_14px_14px] bg-[#eef0fb] px-3 py-2 leading-relaxed [&_p+p]:mt-1.5"><RichText text={l.text} /></div>}
+            {/* Something live it sent with its words: to use, right here. One that doesn't run can be sent back with a press;
+                words it hands over (a choice made in it) go in the reply box, to send. */}
+            {l.piece && <LivePiece html={l.piece.html} title={l.piece.title} className="mt-2"
+              onFix={connected && !busy ? (err) => void say(`Your piece “${l.piece!.title ?? "the last one"}” didn’t run: ${err}. Put it right and send it again.`) : undefined}
+              onSay={(words) => { setText(words); requestAnimationFrame(() => box.current?.focus()); }} />}
             {/* What it did to get there: what it made or changed (each to open), and the rest folded away. */}
             {!!l.steps?.length && <Trail steps={l.steps} took={l.took} tokens={l.tokens} plan={l.plan} />}
             {/* A place it showed: shown again on a press, and the picture it kept. */}
@@ -696,7 +702,7 @@ function Present({ slides, onClose }: { slides: string[]; onClose: () => void })
     return () => window.removeEventListener("keydown", k, true);
   }, [slides.length, onClose]);
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col bg-white" role="dialog" aria-label="Slides" onClick={() => setI((x) => Math.min(slides.length - 1, x + 1))}>
+    <div data-over-inbox className="fixed inset-0 z-[100] flex flex-col bg-white" role="dialog" aria-label="Slides" onClick={() => setI((x) => Math.min(slides.length - 1, x + 1))}>
       <div className="flex flex-1 items-center justify-center overflow-hidden p-[6vw]">
         <div className="w-full max-w-5xl text-[clamp(18px,2.4vw,30px)] leading-snug [&_h1]:mb-[0.6em] [&_h1]:text-[clamp(30px,4.4vw,58px)] [&_h1]:leading-tight"><RichText text={slides[i]} /></div>
       </div>

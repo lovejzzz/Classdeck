@@ -138,7 +138,8 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
   }, [assistants]);
   useEffect(() => {
     if (!open) return;
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); if (talking || picking) { setTalking(null); setPicking(false); load(); } else close(); } };
+    // (Something open over the Inbox, like a card being looked at or slides, takes Esc first.)
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[data-over-inbox]")) { e.stopImmediatePropagation(); if (talking || picking) { setTalking(null); setPicking(false); load(); } else close(); } };
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps

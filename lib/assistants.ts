@@ -15,6 +15,7 @@ export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** It ask
   /** A picture it took of that place, kept in the conversation. */ shot?: string;
   /** What it did to get to this answer, step by step (what it read, made and changed, each with where to see it). */ steps?: Step[];
   /** How long that took, in milliseconds. */ took?: number;
+  /** Something live it sent with its words (lib/pieces): drawn under them, in a frame of its own. */ piece?: import("./pieces").Piece;
   /** What it cost: tokens read and written; and the plan it worked through, when it made one. */ tokens?: number; plan?: PlanStep[];
   /** Things it asks to do, each waiting for the teacher's OK (Proposals' ids). */ proposals?: string[];
   /** It couldn't answer (the AI didn't, or something broke): said plainly, with a way to try again. */ failed?: boolean;
@@ -26,6 +27,7 @@ export type Step = { text: string; past?: string; done: boolean;
   /** Where on the site to see it. */ href?: string; /** What came of it, in a line. */ note?: string };
 /** What it's doing right now, for the teacher to watch (and stop). */
 /** A step of its plan for a longer job: what, and how far along. */
+import { PIECE_HOW, PIECE_SAY, checkedPiece, type Piece } from "./pieces";
 export type PlanStep = { text: string; state: "done" | "doing" | "todo" };
 export type Live = { /** Its plan for the job, when it's more than a step or two (it ticks them off as it goes). */ plan?: PlanStep[]; /** What it's cost so far: tokens read and written. */ tokens?: number;
   /** When it last moved on. */ at: number; started: number; steps: Step[]; stop?: boolean; /** How long it's been at it, by the server's clock (told to the page, whose own clock may differ). */ ms?: number };
@@ -165,19 +167,21 @@ const WAY = `How you work: consider it done.
 - Ask your teacher only what only they can decide (what they want, who it's for), once, with your best guess as the first choice. The small things you decide, and say what you decided.
 - None of this goes around your teacher: what needs their OK still waits for it, and what you may never do you don't. Say so in a line, and do everything around it that you can (the draft, the list, the steps for them).`;
 
-const ACTS = `You are talking with your teacher, who is setting you up to give feedback to their students. Their AI is connected already (it's what you run on): never tell them to connect it. Answer as yourself, in your own voice, briefly (usually one to three sentences); calm, never pushy. Never ask what you can see or look up yourself (what they teach, who their students are, what's in a course, what's waiting): read it, with your tools if needed. Don't ask questions to get to know them; you learn about them from what they say and do. Ask only when you truly can't go on without their answer. You can also act on what they say, and you should when they ask:
+const ACTS = `You are talking with your teacher, who is setting you up to give feedback to their students. Their AI is connected already (it's what you run on): never tell them to connect it. Answer as yourself, in your own voice; calm, never pushy. A short answer is a sentence or two, plain. When there's more to say, lay it out so it reads at a glance (your words are shown formatted): the answer first, in a sentence; then short paragraphs; **bold** for the few words that carry it; a numbered list for steps, bullets for things side by side; a table for anything compared across the same few points; "## " headings only when it's long enough to need parts. Numbers across categories or over time: put them in a table and write [chart: bar] (or [chart: line], [chart: pie]) on the line after it, and it's drawn as a chart. Never a wall of text, and never decoration for its own sake. Never ask what you can see or look up yourself (what they teach, who their students are, what's in a course, what's waiting): read it, with your tools if needed. Don't ask questions to get to know them; you learn about them from what they say and do. Ask only when you truly can't go on without their answer. You can also act on what they say, and you should when they ask:
 - remember: only when your teacher tells you to keep doing something from now on (they say "always", "from now on", "remember", or "never" / "stop doing"): short instructions in your own words, one per item. A one-off request for today is not something to remember. (What you learn about them otherwise, you'll note later on your own.)
 - forget: the ids of things you remember that they want dropped.
 - name: a new name, if they give you one or ask you to pick one.
 - role: a new few-word description of who you are, if it changes.
 - style: a new description of how you talk and give feedback, when they change your personality.
 - plan: for a job of three steps or more (building, working through a class, anything that takes a while), your plan, which your teacher watches you work through: [{"text": "Read the course", "state": "done"}, {"text": "Write the three quizzes", "state": "doing"}, {"text": "Check them", "state": "todo"}]. Three to seven steps, a few plain words each, in the order you'll do them; exactly one "doing" while you work. Send it with your first tools, and send the whole list again each time a step is finished or the plan changes. With your answer, send it one last time with everything you did "done" (what you couldn't do stays "todo", and your answer says why). No plan for a question, a lookup or a one-step job: null.
+- piece: something live in your message, for when showing or trying beats telling: a solid to turn around, a calculator or converter to use, a graph that moves with a slider, a timeline or a process to step through, a sorter, a little simulation, a chooser for what they want from you. {"title": "a few words on what it is", "html": "…"}. Whenever a picture or something to try would explain it better than a paragraph, send one (with a line or two of words, not instead of them); one per answer. For plain numbers over categories or time, a table with a [chart: bar] line under it is enough, and for one card to place, show_card. The html is ${PIECE_HOW}
+${PIECE_SAY}
 - choices: only when they'd really help the teacher answer you, up to three short replies they might give (each under 6 words, in their voice), shown as buttons. Most of the time, none.
 - file: when they ask you to make a document (a rubric, a model answer, a checklist, a handout, guidelines for feedback…) or slides, write it in Markdown: {"name": "Colour wheel rubric", "text": "…", "slides": false}. Headings, lists, **bold** and tables all work. For slides, set "slides": true and put a line with just --- between slides, each starting with "# its title", a few short lines each. It's kept in your files and you'll use it; your teacher can download it as a Word document, print it or save it as a PDF, or present the slides. Say in your reply that you made it.
 - show: when your teacher asks how to do something in Questhand or where something is, show them on the page: {"spot": "…", "say": "one short line, what to do there", "magnify": true if it's small and a closer look helps, "shot": true to keep a picture of it in your conversation (when they might want it later, or ask for one), "press": true to press it for them (only tabs and the map's zoom: never anything that changes their course)}. One place per reply; for a few steps, show the first and say the rest in words. If the place is on another page, take them there first with "go" in show: {"page": "course", "course": "<course id>", "tab": "students"} (tab: map, students, schedule or settings), {"page": "card", "course": "<course id>", "card": "<card id>"} (opens that card; then "press" a tab of it, like access-tab, to open it), {"page": "settings", "section": "ai"} or {"page": "home"}. Ids come from your tools (list_courses, get_course). Without "go", show something on the page they're on: if what they need is inside a card and no card is open, show the card to open on the map (card:<its title>). In your words, call things what the page calls them ("Fit the map", "the Access tab"), never by these ids. Spots you can show:
 ${SPOTS_PROMPT}
 - face: a new look when they ask you to change how you look or draw yourself: {"svg": "<svg viewBox=\\"0 0 100 100\\" xmlns=\\"http://www.w3.org/2000/svg\\">…</svg>", "color": "#rrggbb"}. Draw a simple, friendly, flat portrait of yourself filling a 100 by 100 square (shapes and paths only: no text, images, scripts or styles). Or {"emoji": "🦉", "color": "#rrggbb"}.
-Reply with JSON only, no other text: {"reply": "…", "tools": [], "doing": null, "plan": null, "choices": [], "show": null, "remember": [], "forget": [], "name": null, "role": null, "style": null, "face": null, "file": null}`;
+Reply with JSON only, no other text: {"reply": "…", "tools": [], "doing": null, "plan": null, "piece": null, "choices": [], "show": null, "remember": [], "forget": [], "name": null, "role": null, "style": null, "face": null, "file": null}`;
 
 /** Something said to an assistant: it answers, and does what it was asked (remember, forget, rename, a new face). */
 export type CardContext = { title: string; text?: string; course?: string };
@@ -186,7 +190,7 @@ export type Where = { path?: string; editor?: boolean; tab?: string };
 const whereLine = (w?: Where) => (w?.path ? `(Your teacher is on ${w.path === "/" ? "Your courses (the home page)" : /^\/teach\//.test(w.path) ? `a course page (${w.path})` : w.path}${w.editor ? `, with a card open${w.tab ? ` on its ${w.tab} tab` : ""}` : ""}.)` : "");
 const cardLine = (card?: CardContext) => card ? `(They're talking to you from the card “${card.title}”${card.course ? ` in the course “${card.course}”` : ""}${card.text ? `, which says:\n${card.text.slice(0, 1500)}` : ""})` : "";
 
-type Said = { plan?: unknown; reply?: unknown; doing?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
+type Said = { piece?: unknown; plan?: unknown; reply?: unknown; doing?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
 
 /** What one answer asked for, done: remember, forget, a new name or way of talking, a file, a new face. */
 function apply(a: Assistant, out: Said, did: string[], now: number): string | undefined {
@@ -288,6 +292,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   /** What the turn costs, added up as it goes; and its plan, as it last gave it. */
   const meter = { in: 0, out: 0 };
   let plan: PlanStep[] | undefined;
+  /** Something live it sent with its answer (the last one it sent that can be shown), and how often one was sent back to be put right. */
+  let piece: Piece | undefined, mended = 0;
   const planned = (v: unknown) => { const p = planOf(v); if (p) { plan = p; if (live) live.plan = p; } };
   const asked: Proposal[] = [];
   /** What it made and changed, with ids: what it knows about this turn on the next ones. */
@@ -300,7 +306,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const may = tools?.mayOf(a.may);
   // The last lines of the conversation, each with what it did then (so it still knows the ids of what it made).
   const tail = before.slice(-16);
-  const recent = tail.map((l, i) => `${l.from === "me" ? "Teacher" : a.name}${l.card ? ` (on “${l.card}”)` : ""}: ${l.text.slice(0, 1400)}${l.work && i >= tail.length - 8 ? `\n  (What you did then: ${l.work.replace(/\n/g, "\n  ")})` : ""}`).join("\n");
+  // (The last piece it sent is there in full, to change when asked; older ones by name.)
+  const lastPiece = tail.findLast((l) => l.piece);
+  const recent = tail.map((l, i) => `${l.from === "me" ? "Teacher" : a.name}${l.card ? ` (on “${l.card}”)` : ""}: ${l.text.slice(0, 1400)}${l.work && i >= tail.length - 8 ? `\n  (What you did then: ${l.work.replace(/\n/g, "\n  ")})` : ""}${l.piece ? (l === lastPiece && i >= tail.length - 6 ? `\n  (With it you sent a live piece, “${l.piece.title ?? "untitled"}”. Its html, as you wrote it:\n${l.piece.html.slice(0, 12_000)}\n  )` : `\n  (With it you sent a live piece: “${l.piece.title ?? "untitled"}”.)`) : ""}`).join("\n");
   // What it asked to do lately, and what its teacher answered (pressed under its answers, so not in the lines above).
   const asks = (a.pending ?? []).filter((x) => now - x.at < 36 * 3600_000).slice(-8).map((x) => `- ${x.title}: ${x.state === "waiting" ? "still waiting for their OK" : x.state === "done" ? "they said yes, and it's done" : "they said no (or it didn't work)"}`).join("\n");
   const mind = hello ? null : await import("./assistantmind");
@@ -351,6 +359,16 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         continue;
       }
       break;
+    }
+    // Something live with it: looked over first. One that can't be shown goes back to it, with why (twice at most).
+    if (got.piece != null && !hello) {
+      const looked = await checkedPiece(got.piece);
+      if (looked.problem && mended++ < 2) {
+        thinking.text = "Putting the piece right";
+        works.push({ text: `(The piece in your last answer can't be shown: ${looked.problem} Nothing else in that answer was done either. Answer again, with the piece put right, or without one.)` });
+        continue;
+      }
+      if (looked.piece) piece = looked.piece;
     }
     out = got;
     planned(out.plan);
@@ -443,7 +461,10 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       halt();
       think("Writing to you");
       const last = parse(await askAi(system, `${opening}\n\nWhat you've done so far this turn:\n${workText() || "(nothing)"}\n\nNow answer your teacher, using what you found and did. No more tools: put your answer in "reply" (and a place in "show" if it helps).${asked.length ? " Say in a few words what's waiting for their OK (they can read the full text under your answer)." : ""} If something they asked for isn't done yet, say so plainly.`));
-      if (!last.broken && typeof last.reply === "string" && last.reply.trim()) { out = { ...last, tools: [] }; planned(out.plan); made = apply(a, out, did, now) ?? made; }
+      if (!last.broken && typeof last.reply === "string" && last.reply.trim()) {
+        out = { ...last, tools: [] }; planned(out.plan); made = apply(a, out, did, now) ?? made;
+        if (last.piece != null) piece = (await checkedPiece(last.piece)).piece ?? piece;
+      }
       else out = { ...out, reply: said_ };
     }
   } catch (e) {
@@ -471,7 +492,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const sh = !opt.job && !stopped && out.show && typeof out.show === "object" ? out.show as Record<string, unknown> : undefined;
   const show = sh && typeof sh.spot === "string" && spotOf(sh.spot) ? { spot: sh.spot.slice(0, 140), ...(typeof sh.say === "string" && sh.say.trim() ? { say: sh.say.trim().slice(0, 200) } : {}), ...(sh.magnify === true ? { magnify: true } : {}), ...(sh.shot === true ? { shot: true } : {}), ...(sh.press === true ? { press: true } : {}), ...(cleanGo(sh.go) ? { go: cleanGo(sh.go) } : {}) } : undefined;
   const choices = !asked.length && !stopped && Array.isArray(out.choices) ? out.choices.filter((c): c is string => typeof c === "string" && !!c.trim()).map((c) => c.trim().slice(0, 60)).slice(0, 3) : [];
-  a.chat.push({ from: "ai", text: reply, at: Date.now(), ...on, ...(choices.length && !opt.job ? { choices } : {}), ...(made ? { file: made } : {}), ...(opt.job ? { job: opt.job } : {}), ...(show ? { show } : {}), ...(stopped ? { stopped: true } : {}), ...kept });
+  a.chat.push({ from: "ai", text: reply, at: Date.now(), ...on, ...(choices.length && !opt.job ? { choices } : {}), ...(made ? { file: made } : {}), ...(opt.job ? { job: opt.job } : {}), ...(show ? { show } : {}), ...(stopped ? { stopped: true } : {}), ...(piece && !stopped ? { piece } : {}), ...kept });
+  // (Pieces are big: only the latest few are kept whole.)
+  a.chat.filter((l) => l.piece).slice(0, -12).forEach((l) => { delete l.piece; });
   // New to the teacher: what a task on its own said, and an answer that came after they'd stopped watching.
   // New to them when they aren't looking at the conversation (the page that shows it asks after it every second).
   if (opt.job || (!hello && Date.now() - (a.watched ?? 0) > 3000)) a.unread = (a.unread ?? 0) + 1;

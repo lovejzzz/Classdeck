@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.86",
+    date: "2026-12-03",
+    changes: [
+      "Olive can send you something to use, not only to read: a solid you turn around with your finger, a small calculator, a graph that moves with a slider. It sits under her answer, in the conversation; press the corner to open it larger.",
+      "She can ask you with it, too: a little chooser (how many questions, how hard, with pictures or not) that writes your choice into the reply box, ready to send.",
+      "What she makes this way is shut in a box of its own: it can’t see your courses or your account, load anything from the internet, or go anywhere else. If one doesn’t run, one press asks her to put it right.",
+      "Her answers are laid out to be read: the answer first, short paragraphs, a list or a table where there are several things, and a chart when the numbers are the point.",
+      "Escape closes what’s on top (a card she drew, her slides, a larger view) and leaves the Inbox open.",
+    ],
+  },
+  {
     version: "0.4.85",
     date: "2026-12-03",
     changes: [
