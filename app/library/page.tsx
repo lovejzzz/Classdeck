@@ -13,6 +13,7 @@ import { loadLibrary } from "@/components/teacher/NewCardFan";
 import { TiltPreview } from "@/components/teacher/CardEditor";
 import { LookPanel } from "@/components/teacher/CardLookMenu";
 import { AccountMenu } from "@/components/AccountMenu";
+import { SendPack } from "@/components/CardPack";
 import { History, UndoIcon } from "@/components/teacher/Deck";
 import { RichBodyEditor } from "@/components/teacher/RichBodyEditor";
 import { mapSlot } from "@/lib/branching";
@@ -113,6 +114,7 @@ export default function LibraryPage() {
   const [picked, setPicked] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [sharing, setSharing] = useState<TemplateInfo | null>(null);
+  const [packing, setPacking] = useState<SavedCard | null>(null);
   const [using, setUsing] = useState(false);
   const [back, setBack] = useState<string | null>(null);
   // Undo, redo and history of the saved cards since the page opened (templates are changed inside their courses).
@@ -139,6 +141,10 @@ export default function LibraryPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once, from this tab's history
     setBack(lastPage());
     void load();
+    // A card kept from a pack someone sent arrives while the Library is open.
+    const again = () => void load();
+    window.addEventListener("library-changed", again);
+    return () => window.removeEventListener("library-changed", again);
   }, [load]);
 
   const items: Item[] = useMemo(() => [
@@ -465,7 +471,10 @@ export default function LibraryPage() {
             <div className="mt-5 flex flex-wrap gap-1.5">
               {sel.kind === "course"
                 ? <button onClick={() => void newCourse(sel.t)} className="btn btn-dark press h-8 px-3 text-[12.5px]"><Icon name="plus" size={12} /> New course from it</button>
-                : <button onClick={() => setUsing(true)} className="btn btn-dark press h-8 px-3 text-[12.5px]"><Icon name="plus" size={12} /> Use in a course…</button>}
+                : <>
+                  <button onClick={() => setPacking(sel.sc)} className="btn btn-dark press h-8 px-3 text-[12.5px]"><Icon name="share" size={12} /> Share</button>
+                  <button onClick={() => setUsing(true)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="plus" size={12} /> Use in a course…</button>
+                </>}
               <button onClick={() => setRenaming(true)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="pencil" size={12} /> Rename</button>
               {sel.kind === "course" && <button onClick={() => setSharing(sel.t)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="send" size={12} /> Share</button>}
               <button onClick={() => void remove(sel)} className="btn btn-quiet press h-8 px-2.5 text-[12.5px] hover:!text-bad"><Icon name="trash" size={12} /> Delete</button>
@@ -475,6 +484,7 @@ export default function LibraryPage() {
       </div>
       {sharing && <ShareTemplate t={sharing} onClose={() => setSharing(null)} />}
       {using && sel && sel.kind !== "course" && <UseIn sc={sel.sc} onClose={() => setUsing(false)} onGo={(course, lesson) => router.push(`/teach/${course}?use=${encodeURIComponent(sel.sc.id)}&lesson=${encodeURIComponent(lesson)}`)} />}
+      {packing && <SendPack card={{ id: packing.id, name: packing.name, module: packing.module as Module, count: packing.set ? packing.set.modules.filter((m) => m.type !== "group").length : 1 }} onClose={() => setPacking(null)} />}
     </main>
   );
 }

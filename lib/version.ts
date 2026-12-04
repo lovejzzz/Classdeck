@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.88",
+    date: "2026-12-03",
+    changes: [
+      "Share a saved card with someone: pick a card in your Library and press Share. Write who it's for and a note, press Send, and the card drops into a foil pack that is pinched shut, pressed and tossed away to them.",
+      "The pack lands on their page the next time they open Questhand. A corner of its top strip flutters as if in a breeze; they tear it off with their pointer (it tears where they pull), then pull the card out, or just click the card or the pack. The empty pack crumples behind the card and is gone, and a torn strip thrown off the page stays gone.",
+      "Click the card to keep it: it flies into their photo and is in their Saved cards. Later puts the pack off until their next visit; in their Inbox it reads as the card you sent and your note.",
+    ],
+  },
+  {
     version: "0.4.87",
     date: "2026-12-03",
     changes: [

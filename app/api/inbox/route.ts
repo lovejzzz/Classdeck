@@ -1,6 +1,6 @@
 import { canTeach, getSession, teacherOf, throttled } from "@/lib/auth";
 import { uid } from "@/lib/profile";
-import { db, save, type Letter, type User } from "@/lib/store";
+import { db, save, type Letter, type SavedCard, type User } from "@/lib/store";
 import { verified } from "@/lib/verify";
 import { info, MAX_TEMPLATES } from "@/lib/mytemplates";
 import { deliverPending } from "@/lib/pending";
@@ -19,6 +19,8 @@ import type { Course, DirectMessage, Nudge } from "@/lib/types";
 //   GET  /api/inbox?course=&me=&with=       → { messages } of one course conversation (pages inside a course)
 //   POST { action: "send", person, text, share? }  ·  { action: "read", person }  ·  { action: "addTemplate", letter }
 //   POST { action: "send" | "read", course, me, with, text }   (inside a course)
+//   GET  /api/inbox?packs=1                 → { packs } cards sent to you sealed in a pack, not opened yet
+//   POST { action: "pack", person, card, text }  ·  { action: "keepPack", letter }   (a saved card, sent in a pack)
 
 type Msg = { id: string; text: string; at: number; mine: boolean; read: boolean; course?: { id: string; title: string }; share?: unknown; added?: string | null; letter?: string };
 type Thread = {
@@ -31,6 +33,8 @@ const fail = (error: string, status = 400) => Response.json({ ok: false, error }
 const peersOk = (c: Course) => c.peerMessages !== false;
 const teacherName = (c: Course) => (c.ownerId ? db().users[c.ownerId]?.name : undefined) ?? "Your teacher";
 const pairKey = (a: string, b: string) => [a, b].sort().join("~");
+/** As many saved cards as an account keeps (the Library's own limit). */
+const MAX_CARDS = 60;
 
 /** Who the account is in a course: "teacher", its student id, or both. */
 function seatOf(session: ReturnType<typeof getSession>, c: Course): string[] {
@@ -121,8 +125,21 @@ function shareView(l: Letter, light: boolean) {
   return rest;
 }
 
+/** A card sent in a pack reads, in the conversation, as what it is (the pack itself is opened over the page). */
+const packText = (l: Letter, me: string) => `${l.from === me ? "You sent" : "Sent you"} a card: “${l.pack!.card.name}”${l.text ? `\n${l.text}` : ""}`;
+
 function letterMsgs(me: string, other: string, light = false): Msg[] {
-  return (db().letters[pairKey(me, other)] ?? []).map((l) => ({ id: l.id, letter: l.id, text: l.text, at: l.at, mine: l.from === me, read: !!l.read, ...(l.share ? { share: shareView(l, light), added: l.from === me ? null : l.added ?? null } : {}) }));
+  return (db().letters[pairKey(me, other)] ?? []).map((l) => ({ id: l.id, letter: l.id, text: l.pack ? packText(l, me) : l.text, at: l.at, mine: l.from === me, read: !!l.read, ...(l.share ? { share: shareView(l, light), added: l.from === me ? null : l.added ?? null } : {}) }));
+}
+
+/** The packs waiting for an account: sent to it, not opened yet, oldest first. */
+function packsFor(me: User) {
+  const d = db(), out: { letter: string; from: string; text: string; at: number; card: { name: string; module: unknown; count: number } }[] = [];
+  for (const [k, list] of Object.entries(d.letters)) {
+    if (!k.split("~").includes(me.id)) continue;
+    for (const l of list) if (l.pack && !l.pack.kept && l.from !== me.id) out.push({ letter: l.id, from: nameOf(d.users[l.from]), text: l.text, at: l.at, card: { name: l.pack.card.name, module: l.pack.card.module, count: l.pack.card.set?.modules.length ?? 1 } });
+  }
+  return out.sort((a, b) => a.at - b.at);
 }
 
 const nameOf = (u?: User) => u?.name ?? "Someone";
@@ -159,6 +176,8 @@ export async function GET(request: Request) {
     if (why) return fail(why, 403);
     return Response.json({ messages: courseMessages(c, seat, other).sort((a, b) => a.at - b.at) });
   }
+
+  if (q.get("packs") !== null) return Response.json({ packs: me ? packsFor(me) : [] });
 
   if (q.get("find") !== null) {
     // A confirmed account by its exact address (both of you confirmed): a name search never lists strangers.
@@ -305,8 +324,23 @@ export async function POST(request: Request) {
     return Response.json({ ok: true, waiting: true, emailed: emailed || recent });
   }
 
-  if (body.person !== undefined || body.action === "addTemplate") {
+  if (body.person !== undefined || body.action === "addTemplate" || body.action === "keepPack") {
     if (!me) return fail("Sign in first", 401);
+    if (body.action === "keepPack") {
+      // The pack is open: the card in it goes into the reader's Saved cards (once).
+      const id = String(body.letter ?? "");
+      const [k, l] = Object.entries(d.letters).flatMap(([k, list]) => (k.split("~").includes(me.id) ? list.filter((x) => x.id === id && x.from !== me.id).map((x) => [k, x] as const) : []))[0] ?? [];
+      if (!k || !l?.pack) return fail("That card isn’t there any more", 404);
+      const cards = (me.cards ??= []);
+      if (l.pack.kept && cards.some((c) => c.id === l.pack!.kept)) return Response.json({ ok: true, card: l.pack.kept });
+      if (cards.length >= MAX_CARDS) return fail(`You have ${MAX_CARDS} saved cards, the most there can be. Remove one in your Library first.`);
+      const card: SavedCard = { ...structuredClone(l.pack.card), id: uid("my-"), at: Date.now() };
+      cards.push(card);
+      l.pack.kept = card.id;
+      l.read = true;
+      save(me.id); save(k);
+      return Response.json({ ok: true, card: card.id });
+    }
     if (body.action === "addTemplate") {
       // A template someone sent: a copy of it into the reader's own templates.
       const id = String(body.letter ?? "");
@@ -331,6 +365,23 @@ export async function POST(request: Request) {
       for (const p of pairs) markCourseRead(p.c, p.me, p.other);
       save();
       return Response.json({ ok: true });
+    }
+    if (body.action === "pack") {
+      // One of your saved cards, sealed in a pack: the same people you can write to, the same limits as a message.
+      const text = String(body.text ?? "").trim().slice(0, 500);
+      const card = (me.cards ?? []).find((c) => c.id === String(body.card ?? ""));
+      if (!card) return fail("That card isn’t in your Library any more");
+      const known = pairs.some((p) => p.canWrite);
+      if (!known && !(verified(me) && verified(them))) return fail(verified(me) ? "You can only send to people who have confirmed their email" : "Confirm your email first (Settings), then you can send to anyone by theirs.", 403);
+      if (throttled(`letter:${me.id}`, 120, 10 * 60_000)) return fail("Too many messages. Try again in a few minutes.", 429);
+      if (throttled(`letter-day:${me.id}`, 400, 24 * 60 * 60_000)) return fail("That’s a lot of messages for one day. Try again tomorrow.", 429);
+      const key = pairKey(me.id, other);
+      const list = (d.letters[key] ??= []);
+      const l: Letter = { id: uid("lt-"), from: me.id, text, at: Date.now(), pack: { card: structuredClone({ name: card.name, module: card.module, ...(card.set ? { set: card.set } : {}) }) } };
+      list.push(l);
+      if (list.length > 3000) list.splice(0, list.length - 3000);
+      save(key);
+      return Response.json({ ok: true, id: l.id });
     }
     if (body.action === "send") {
       const text = String(body.text ?? "").trim().slice(0, 2000);

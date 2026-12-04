@@ -7,6 +7,7 @@ import { Inbox, type InboxData } from "./MessageThread";
 import { Icon } from "./Icon";
 import { hasShortcuts, showShortcuts } from "./ShortcutHelp";
 import { PhotoButton } from "./PhotoPicker";
+import { PackArrivals } from "./CardPack";
 
 type Me = { kind: "teacher" | "student" | null; name?: string; email?: string; picture?: string | null; courseId?: string; studentId?: string; courseTitle?: string };
 
@@ -59,6 +60,8 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
     );
   return (
     <div ref={box} className={`relative ${className}`}>
+      {/* Cards someone sent sealed in a pack open over the page, and are kept into this photo. */}
+      {me.kind === "teacher" && <PackArrivals />}
       <button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`Account: ${me.name}`}
         className="press relative flex h-9 w-9 items-center justify-center rounded-full ring-1 ring-line hover:ring-line-strong">
         {face(32)}

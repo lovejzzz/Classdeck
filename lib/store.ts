@@ -109,6 +109,9 @@ export interface Letter {
   share?: string;
   /** The template the reader made from the shared one (Add to my templates), so it isn't added twice. */
   added?: string;
+  /** A card sent sealed in a pack (Library → Share): the reader tears it open and it goes into their Saved cards
+   *  (`kept`: the saved card it became). A copy of the sender's saved card as it was, without where it came from. */
+  pack?: { card: Pick<SavedCard, "name" | "module" | "set">; kept?: string };
 }
 
 /** A template sent to an address with no (confirmed) account yet: delivered as a message once that address is confirmed. */
