@@ -78,11 +78,19 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
-  let body: { id?: unknown; name?: unknown; module?: Partial<Module>; modules?: Partial<Module>[] };
+  let body: { id?: unknown; name?: unknown; module?: Partial<Module>; modules?: Partial<Module>[]; cards?: unknown };
   try {
     body = JSON.parse(await request.text(), (k, v) => (UNSAFE_KEY.test(k) ? undefined : v));
   } catch {
     return Response.json({ ok: false, error: "That didn’t look like a card" }, { status: 400 });
+  }
+  // The whole list at once, as the Library has it: its undo, redo and history, deleting, grouping and editing there.
+  if (Array.isArray(body.cards)) {
+    const list = whole(body.cards);
+    if (typeof list === "string") return Response.json({ ok: false, error: list }, { status: 400 });
+    t.cards = list;
+    save();
+    return Response.json({ ok: true, cards: list });
   }
   const card = (t.cards ?? []).find((c) => c.id === String(body.id ?? ""));
   // A saved group is updated with a group, a card with a card.
@@ -107,6 +115,35 @@ export async function PUT(request: Request) {
   card.at = Date.now();
   save();
   return Response.json({ ok: true, card });
+}
+
+/** A whole list of saved cards, cleaned the same way one is; or what's wrong with it. */
+function whole(given: unknown[]): SavedCard[] | string {
+  if (given.length > MAX_CARDS) return `You can keep up to ${MAX_CARDS} saved cards. Remove one first.`;
+  const out: SavedCard[] = [], seen = new Set<string>();
+  for (const g of given as Partial<SavedCard>[]) {
+    const id = String(g?.id ?? "").slice(0, 40);
+    if (!/^my-[\w-]+$/.test(id) || seen.has(id)) return "That didn’t look like your saved cards";
+    seen.add(id);
+    const name = String(g.name ?? "").trim().slice(0, 60) || "My card";
+    const at = typeof g.at === "number" && Number.isFinite(g.at) ? g.at : Date.now();
+    let card: SavedCard;
+    if (g.set && Array.isArray(g.set.modules)) {
+      const modules = cleanSet(g.set.modules);
+      if (typeof modules === "string") return modules;
+      const { id: _id, ...first } = modules[0]; // eslint-disable-line @typescript-eslint/no-unused-vars
+      card = { id, name, module: first, set: { kind: g.set.kind === "group" ? "group" : "lesson", modules }, at };
+    } else {
+      const m = clean(g.module ?? {});
+      if (!m) return "That didn’t look like a card";
+      const { id: _id, ...m0 } = m; // eslint-disable-line @typescript-eslint/no-unused-vars
+      if (JSON.stringify(m0).length > MAX_BYTES) return "This card is too big to save";
+      card = { id, name, module: m0, at };
+    }
+    if (g.from && typeof g.from.course === "string" && typeof g.from.title === "string") card.from = { course: g.from.course.slice(0, 80), title: g.from.title.slice(0, 120) };
+    out.push(card);
+  }
+  return out;
 }
 
 export async function DELETE(request: Request) {

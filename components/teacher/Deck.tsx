@@ -1263,7 +1263,7 @@ function More({ items, label }: { items: [string, () => void][]; label: string }
 }
 
 /** Curved arrows for undo (and, flipped, redo). */
-function UndoIcon({ flip = false }: { flip?: boolean }) {
+export function UndoIcon({ flip = false }: { flip?: boolean }) {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={flip ? { transform: "scaleX(-1)" } : undefined}>
       <path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
@@ -1305,7 +1305,7 @@ function describeChange(before: Lesson[], after: Lesson[]): string {
 }
 
 /** The list of changes since the page opened, newest first. Picking one puts the course back to before it (Redo brings the steps back). */
-function History({ steps, onPick, onClose }: { steps: { label: string; when: number }[]; onPick: (i: number) => void; onClose: () => void }) {
+export function History({ steps, onPick, onClose }: { steps: { label: string; when: number }[]; onPick: (i: number) => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

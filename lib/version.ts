@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.74",
+    date: "2026-12-03",
+    changes: [
+      "Library: a picked card or template lifts with a blue edge, as on the map, instead of a big frame around it.",
+      "Library: hold a saved card and they jiggle, as on the map: − deletes one, ⧉ groups it with the cards you tap next (Make a group).",
+      "Library: undo, redo and history at the top, for everything done to Saved cards there (⌘Z and ⇧⌘Z too). Deleting a saved card no longer asks first; Undo brings it back.",
+      "Library: the picked saved card is edited right there, as in a card’s Details: its title, label, picture and colour on the card, its words below. Update keeps the changes. Templates are still changed inside a course.",
+    ],
+  },
+  {
     version: "0.4.73",
     date: "2026-12-03",
     changes: [

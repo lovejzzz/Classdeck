@@ -63,7 +63,7 @@ export function blankCard(m: Module): boolean {
 /** A kind's own picture that looks like one of the pictures to pick from (so it isn't offered twice). */
 const TWIN: Record<string, string> = { read: "edu-book" };
 
-function TiltPreview({ m, group, onLook, onTitle, onSave, mini = false, onMini }: { m: Module; /** A card group's cards: it wears their colours. */ group?: Module[]; onLook?: (look: Module["look"]) => void; /** Typing the title straight onto the card. */ onTitle?: (title: string) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
+export function TiltPreview({ m, group, onLook, onTitle, onSave, mini = false, onMini }: { m: Module; /** A card group's cards: it wears their colours. */ group?: Module[]; onLook?: (look: Module["look"]) => void; /** Typing the title straight onto the card. */ onTitle?: (title: string) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
   const library = useLibrary();
   const looks = group && !cardColor(m) ? { tints: group.map((c) => suitOfCard(c).tint), count: group.length } : group ? { tints: [], count: group.length } : undefined;
   const tint = looks?.tints[0] ?? suitOfCard(m).tint;

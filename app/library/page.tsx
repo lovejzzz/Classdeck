@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardFace } from "@/components/cards/CardFace";
 import { CourseCover } from "@/components/CourseCover";
 import { Icon } from "@/components/Icon";
@@ -10,6 +10,11 @@ import { ask } from "@/components/Confirm";
 import { TemplatePreview } from "@/components/TemplatePreview";
 import { ShareTemplate } from "@/components/teacher/ShareTemplate";
 import { loadLibrary } from "@/components/teacher/NewCardFan";
+import { TiltPreview } from "@/components/teacher/CardEditor";
+import { History, UndoIcon } from "@/components/teacher/Deck";
+import { RichBodyEditor } from "@/components/teacher/RichBodyEditor";
+import { mapSlot } from "@/lib/branching";
+import { uid } from "@/lib/profile";
 import { lastPage } from "@/components/LastPage";
 import { CARD_SIZE } from "@/lib/cards";
 import { faceMeta } from "@/lib/kinds";
@@ -26,6 +31,35 @@ const atOf = (x: Item) => (x.kind === "course" ? x.t.at : x.sc.at);
 const day = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 const post = (url: string, method: string, body: object) =>
   fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Can’t reach the server" }));
+
+/** Picked, as on the map: the card's own edge turns blue, with a soft halo. */
+const PICKED = "0 0 0 2.5px #4b56a8, 0 0 0 7px rgba(75, 86, 168, 0.16), 0 14px 32px -18px rgba(20, 20, 18, 0.38)";
+/** What the Library's undo goes back to: the saved cards as they were. */
+type Step = { label: string; when: number; cards: SavedCard[] };
+const said = (t: string) => `“${(t || "Untitled card").trim().slice(0, 40)}”`;
+/** A saved item's cards with new ids (so cards from different saves can sit in one group), their wiring kept. */
+function freshIds(mods: Module[]): Module[] {
+  const ids = new Map(mods.map((m) => [m.id, `m-${Math.random().toString(36).slice(2, 9)}`]));
+  const to = (x: string) => ids.get(x) ?? x;
+  return mods.map((m) => ({
+    ...m, id: to(m.id),
+    ...(m.members ? { members: m.members.map(to) } : {}),
+    ...(m.questions ? { questions: m.questions.map((q) => (q.next ? { ...q, next: q.next.map((slot) => mapSlot(slot, to)) } : q)) } : {}),
+    ...(m.bands ? { bands: m.bands.map((b) => ({ ...b, next: b.next ? to(b.next) : b.next })) } : {}),
+  }));
+}
+/** Several saved cards and groups as one new saved card group, in the order picked. */
+function groupOf(items: SavedCard[], n: number): SavedCard {
+  const members: string[] = [], all: Module[] = [];
+  for (const sc of items) {
+    const mods = freshIds(sc.set ? sc.set.modules : [{ ...(sc.module as Module), id: "x" }]);
+    members.push(mods[0].id);
+    all.push(...mods);
+  }
+  const g = { id: `m-${Math.random().toString(36).slice(2, 9)}`, type: "group", kind: "group", suit: "question", title: `Group ${n}`, body: "", audience: { kind: "all" }, tools: [], attachments: [], members } as unknown as Module;
+  const { id: _id, ...face } = g; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { id: uid("my-"), name: g.title, module: face as Module, set: { kind: "group", modules: [g, ...all] }, at: Date.now() };
+}
 
 /** A card as itself, at any width. */
 function Face({ m, w }: { m: Module; w: number }) {
@@ -79,6 +113,16 @@ export default function LibraryPage() {
   const [sharing, setSharing] = useState<TemplateInfo | null>(null);
   const [using, setUsing] = useState(false);
   const [back, setBack] = useState<string | null>(null);
+  // Undo, redo and history of the saved cards since the page opened (templates are changed inside their courses).
+  const [past, setPast] = useState<Step[]>([]);
+  const [future, setFuture] = useState<Step[]>([]);
+  const [histOpen, setHistOpen] = useState(false);
+  // Hold a saved card (as on the map): they jiggle, each with − to delete it and ⧉ to group it with others.
+  const [jiggle, setJiggle] = useState(false);
+  const [gather, setGather] = useState<string[] | null>(null);
+  const grid = useRef<HTMLUListElement>(null);
+  // The picked card as it's being changed in the panel; Update keeps it.
+  const [edit, setEdit] = useState<{ k: string; m: Module } | null>(null);
 
   const load = useCallback(async () => {
     const [t, c] = await Promise.all([
@@ -111,22 +155,137 @@ export default function LibraryPage() {
   const shownT = (templates ?? []).filter((t) => !q.trim() || t.name.toLowerCase().includes(q.trim().toLowerCase()));
   const shown = savedOnly.filter((x) => match(x) && (!from || x.sc.from?.course === from));
   const sel = items.find((x) => x.key === picked) ?? null;
+  const selSc = sel && sel.kind !== "course" ? sel.sc : null;
+  // The card (or group) the panel edits: what it is now, and the copy being changed.
+  const base: Module | null = !selSc || selSc.set?.kind === "lesson" ? null : selSc.set ? selSc.set.modules[0] : ({ ...(selSc.module as Module), id: `lib-${selSc.id}` });
+  // A copy being changed belongs to one version of one saved card: another picked, or this one changed, starts afresh.
+  const draftKey = selSc ? `${selSc.id}:${selSc.at}` : "";
+  const draft = edit?.k === draftKey ? edit.m : base;
+  const setDraft = (f: (d: Module) => Module) => { if (draft) setEdit({ k: draftKey, m: f(draft) }); };
+  const dirty = !!draft && !!base && JSON.stringify(draft) !== JSON.stringify(base);
+
+  /** Change the saved cards: on screen at once, kept on the server, and a step for undo. */
+  async function commit(next: SavedCard[], label: string, from = cards ?? []) {
+    setPast((p) => [...p, { label, when: Date.now(), cards: from }]);
+    setFuture([]);
+    return send(next);
+  }
+  async function send(next: SavedCard[]) {
+    setCards(next);
+    const r = await post("/api/library", "PUT", { cards: next });
+    if (!r.ok) { toast(r.error ?? "That didn’t save", { icon: "x", tone: "bad" }); await load(); return false; }
+    void loadLibrary(true);
+    return true;
+  }
+  // Undo from a toast runs later than the render it was made in: it reads the history as it is then.
+  const now = useRef({ past, future, cards });
+  useEffect(() => { now.current = { past, future, cards }; });
+  function undo() {
+    const { past, cards } = now.current;
+    const last = past[past.length - 1];
+    if (!last || !cards) return;
+    now.current = { ...now.current, past: past.slice(0, -1), future: [...now.current.future, { ...last, cards }], cards: last.cards };
+    setPast(now.current.past);
+    setFuture(now.current.future);
+    void send(last.cards);
+  }
+  function redo() {
+    const { future, cards } = now.current;
+    const next = future[future.length - 1];
+    if (!next || !cards) return;
+    now.current = { ...now.current, future: future.slice(0, -1), past: [...now.current.past, { ...next, cards }], cards: next.cards };
+    setFuture(now.current.future);
+    setPast(now.current.past);
+    void send(next.cards);
+  }
+  /** Back to before step i (and every step after it); Redo brings them back one by one. */
+  function undoTo(i: number) {
+    if (!cards || !past[i]) return;
+    const later = past.slice(i);
+    const redos: Step[] = later.map((st, k) => ({ ...st, cards: k + 1 < later.length ? later[k + 1].cards : cards })).reverse();
+    setPast(past.slice(0, i));
+    setFuture((f) => [...f, ...redos]);
+    void send(past[i].cards);
+  }
+  // ⌘Z and ⇧⌘Z, unless typing.
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
+      const t = e.target as HTMLElement;
+      if (t.closest("input, textarea, [contenteditable=true]")) return;
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  });
+
+  // The jiggle runs on each card's `rotate`, as on the map; Esc or a press away from the cards ends it.
+  useEffect(() => {
+    if (!jiggle) return;
+    const runs = matchMedia("(prefers-reduced-motion: reduce)").matches ? [] : [...(grid.current?.querySelectorAll<HTMLElement>("[data-lib-card]") ?? [])].map((el, i) => el.animate([{ rotate: "-0.9deg" }, { rotate: "0.9deg" }], { duration: 260, iterations: Infinity, direction: "alternate", easing: "ease-in-out", delay: -(i % 5) * 70 }));
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[data-confirm]")) { setJiggle(false); setGather(null); } };
+    window.addEventListener("keydown", esc);
+    return () => { runs.forEach((a) => a.cancel()); window.removeEventListener("keydown", esc); };
+  }, [jiggle, cards?.length]);
+  const held = useRef(false);
+  function press(e: React.PointerEvent) {
+    if (e.button !== 0 || jiggle) return;
+    held.current = false;
+    const x = e.clientX, y = e.clientY;
+    const t = window.setTimeout(() => { held.current = true; setJiggle(true); navigator.vibrate?.(10); }, 520);
+    const stop = (ev: PointerEvent) => { if (ev.type !== "pointermove" || Math.hypot(ev.clientX - x, ev.clientY - y) > 8) end(); };
+    const end = () => { clearTimeout(t); window.removeEventListener("pointermove", stop); window.removeEventListener("pointerup", end); window.removeEventListener("pointercancel", end); };
+    window.addEventListener("pointermove", stop);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  }
+  async function deleteSaved(sc: SavedCard) {
+    if (!cards) return;
+    if (picked === `c:${sc.id}`) setPicked(null);
+    if (await commit(cards.filter((c) => c.id !== sc.id), `Deleted ${said(sc.name)}`)) toast(`Deleted “${sc.name}”`, { icon: "trash", tone: "plain", action: { label: "Undo", run: undo } });
+  }
+  async function makeGroup(ids: string[]) {
+    if (!cards) return;
+    const items = ids.map((id) => cards.find((c) => c.id === id)).filter((c): c is SavedCard => !!c && c.set?.kind !== "lesson");
+    setGather(null);
+    setJiggle(false);
+    if (items.length < 2) return;
+    const n = cards.filter((c) => c.set?.kind === "group").length + 1;
+    const g = groupOf(items, n);
+    const next = [g, ...cards.filter((c) => !ids.includes(c.id))];
+    if (await commit(next, `Made a card group of ${items.length}`)) { setPicked(`c:${g.id}`); toast(`Made a card group of ${items.length}`, { icon: "layers", action: { label: "Undo", run: undo } }); }
+  }
+  /** Keep the panel's changes in the saved card (or group). */
+  async function update() {
+    if (!selSc || !draft || !cards) return;
+    const { id: _id, ...face } = draft; // eslint-disable-line @typescript-eslint/no-unused-vars
+    const named = selSc.name === (selSc.set ? selSc.set.modules[0].title : selSc.module.title) ? draft.title.trim().slice(0, 60) || selSc.name : selSc.name;
+    const next = cards.map((c) => (c.id !== selSc.id ? c : c.set ? { ...c, name: named, module: face as Module, set: { ...c.set, modules: [draft, ...c.set.modules.slice(1)] }, at: Date.now() } : { ...c, name: named, module: face as Module, at: Date.now() }));
+    if (await commit(next, `Edited ${said(selSc.name)}`)) toast("Updated");
+  }
+  /** Pick another: changes not yet kept are asked about first. */
+  async function pick(key: string | null) {
+    if (key === picked) return;
+    if (dirty && selSc && await ask({ title: `Update “${selSc.name}” first?`, body: "You changed it here and haven’t pressed Update.", confirm: "Update", cancel: "Discard" })) await update();
+    setPicked(key);
+    setRenaming(false);
+  }
 
   async function rename(x: Item, name: string) {
     setRenaming(false);
     if (!name.trim() || name.trim() === nameOf(x)) return;
-    const r = x.kind === "course" ? await post("/api/templates", "POST", { action: "rename", id: x.t.id, name }) : await post("/api/library", "PATCH", { id: x.sc.id, name });
+    if (x.kind !== "course") { if (cards) await commit(cards.map((c) => (c.id === x.sc.id ? { ...c, name: name.trim().slice(0, 60) } : c)), `Renamed ${said(x.sc.name)} to ${said(name)}`); return; }
+    const r = await post("/api/templates", "POST", { action: "rename", id: x.t.id, name });
     if (!r.ok) return toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
     toast("Renamed");
     await load();
     void loadLibrary(true);
   }
   async function remove(x: Item) {
-    const ok = await ask(x.kind === "course"
-      ? { title: `Delete “${x.t.name}”?`, body: "Courses already made from it stay as they are.", confirm: "Delete", danger: true }
-      : { title: `Delete “${x.sc.name}” from your Library?`, body: "Copies already in your courses stay as they are.", confirm: "Delete", danger: true });
-    if (!ok) return;
-    const r = x.kind === "course" ? await post("/api/templates", "POST", { action: "delete", id: x.t.id }) : await post("/api/library", "DELETE", { id: x.sc.id });
+    if (x.kind !== "course") return deleteSaved(x.sc);
+    if (!await ask({ title: `Delete “${x.t.name}”?`, body: "Courses already made from it stay as they are.", confirm: "Delete", danger: true })) return;
+    const r = await post("/api/templates", "POST", { action: "delete", id: x.t.id });
     if (!r.ok) return toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
     toast(`Deleted “${nameOf(x)}”`);
     setPicked(null);
@@ -151,6 +310,14 @@ export default function LibraryPage() {
       <Link href={back ?? "/"} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"><Icon name="back" size={13} /> {back ? "Back" : "Your courses"}</Link>
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <h1 className="rise flex-1 text-[24px] font-semibold tracking-tight">Library</h1>
+        <span className="flex items-center gap-1 text-ink-3">
+          <button onClick={undo} disabled={!past.length} aria-label="Undo" title="Undo (⌘Z)" className="btn btn-quiet press h-8 w-8 justify-center px-0 disabled:opacity-30"><UndoIcon /></button>
+          <button onClick={redo} disabled={!future.length} aria-label="Redo" title="Redo (⇧⌘Z)" className="btn btn-quiet press h-8 w-8 justify-center px-0 disabled:opacity-30"><UndoIcon flip /></button>
+          <span className="relative">
+            <button onClick={() => setHistOpen((o) => !o)} disabled={!past.length} aria-expanded={histOpen} aria-label="History of changes" title="History of changes" className="btn btn-quiet press h-8 w-8 justify-center px-0 disabled:opacity-30"><Icon name="clock" size={15} /></button>
+            {histOpen && past.length > 0 && <History steps={past} onPick={(i) => { undoTo(i); setHistOpen(false); }} onClose={() => setHistOpen(false)} />}
+          </span>
+        </span>
         {many && <label className="relative">
           <span className="sr-only">Search your Library</span>
           <Icon name="search" size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
@@ -159,7 +326,7 @@ export default function LibraryPage() {
       </div>
       <p className="mt-1 text-[13px] text-ink-2">Templates start new courses. Saved cards go into a lesson.</p>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_268px]">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
           {loading ? <div className="skeleton h-64 rounded-2xl" aria-busy="true" /> : <>
           {/* Templates: whole courses, a few at most, each wide with its lessons drawn small. */}
@@ -171,8 +338,9 @@ export default function LibraryPage() {
               <ul className="mt-3 grid gap-3 sm:grid-cols-2">
                 {shownT.map((t) => { const key = `t:${t.id}`; return (
                   <li key={t.id}>
-                    <button onClick={() => { setPicked(key); setRenaming(false); }} aria-pressed={picked === key} aria-label={t.name}
-                      className={`press block w-full rounded-xl text-left transition-shadow ${picked === key ? "shadow-[0_0_0_2px_#4b56a8]" : "hover:shadow-[0_6px_16px_-10px_rgba(20,20,18,0.4)]"}`}>
+                    <button onClick={() => void pick(key)} aria-pressed={picked === key} aria-label={t.name}
+                      className={`press block w-full rounded-xl text-left transition-[box-shadow,transform] duration-200 ${picked === key ? "-translate-y-0.5" : "hover:-translate-y-0.5 hover:shadow-[0_10px_22px_-14px_rgba(20,20,18,0.45)]"}`}
+                      style={picked === key ? { boxShadow: PICKED } : undefined}>
                       <TemplatePreview t={t} rows={3} compact />
                     </button>
                   </li>
@@ -192,21 +360,58 @@ export default function LibraryPage() {
                 </select>
               )}
             </div>
+            {(jiggle || gather) && (
+              <div className="pop sticky top-3 z-30 mt-3 flex w-fit max-w-full flex-wrap items-center gap-3 rounded-2xl border border-line bg-white py-1.5 pl-4 pr-1.5 text-[13px] shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]">
+                {gather ? <>
+                  <Icon name="layers" size={14} className="text-[#4b56a8]" />
+                  <span className="text-ink-2">{gather.length < 2 ? "Tap the cards to put in the group with it" : `${gather.length} picked`}</span>
+                  <button onClick={() => { setGather(null); setJiggle(false); }} className="btn btn-quiet press h-8 px-3 text-[12.5px]">Cancel</button>
+                  <button onClick={() => void makeGroup(gather)} disabled={gather.length < 2} className="btn btn-dark press h-8 px-4 text-[12.5px] disabled:opacity-40">Make a group</button>
+                </> : <>
+                  <span className="text-ink-2">Tap <span className="inline-flex h-4 w-4 -translate-y-[1px] items-center justify-center rounded-full bg-[#6f6f6c] align-middle"><span className="block h-[2px] w-2 rounded-full bg-white" /></span> to delete a card, <span className="inline-flex h-4 w-4 -translate-y-[1px] items-center justify-center rounded-full bg-[#4b56a8] align-middle text-white"><Icon name="layers" size={9} /></span> to group it with others</span>
+                  <button onClick={() => setJiggle(false)} className="btn btn-dark press h-8 px-4 text-[12.5px]">Done</button>
+                </>}
+              </div>
+            )}
             {!savedOnly.length ? (
               <p className="mt-2 rounded-xl border border-dashed border-line-strong px-4 py-3 text-[13px] text-ink-2">None yet. Open a card and press the star in its corner to save it here.</p>
             ) : !shown.length ? <p className="py-8 text-center text-[13px] text-ink-3">Nothing matches.</p>
             : (
-              <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-x-4 gap-y-6">
-                {shown.map((x) => (
-                  <li key={x.key}>
-                    <button onClick={() => { setPicked(x.key); setRenaming(false); }} aria-pressed={picked === x.key} aria-label={nameOf(x)}
-                      className={`press group flex w-full flex-col items-center rounded-2xl px-1 pb-2 pt-3 ${picked === x.key ? "bg-white shadow-[inset_0_0_0_2px_#4b56a8]" : "hover:bg-white/70"}`}>
-                      <span className="transition-transform group-hover:-translate-y-0.5"><Thumb x={x} /></span>
+              <ul ref={grid} className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-x-4 gap-y-6"
+                onPointerDown={(e) => { if (jiggle && !gather && !(e.target as HTMLElement).closest("[data-lib-card]")) setJiggle(false); }}>
+                {shown.map((x) => {
+                  const on = picked === x.key, chosen = !!gather?.includes(x.sc.id), lesson = x.sc.set?.kind === "lesson";
+                  return (
+                    <li key={x.key} className="relative flex flex-col items-center">
+                      <span data-lib-card className="relative block">
+                        <button onPointerDown={press} onContextMenu={(e) => e.preventDefault()} aria-pressed={gather ? chosen : on} aria-label={nameOf(x)}
+                          onClick={() => {
+                            if (held.current) { held.current = false; return; }
+                            if (gather) { if (!lesson) setGather((g) => (g!.includes(x.sc.id) ? g!.filter((id) => id !== x.sc.id) : [...g!, x.sc.id])); return; }
+                            if (jiggle) return;
+                            void pick(x.key);
+                          }}
+                          className={`press group block rounded-[12px] pt-3 transition-transform duration-200 ${on || chosen ? "-translate-y-1" : "hover:-translate-y-0.5"} ${gather && lesson ? "opacity-40" : ""}`}>
+                          <span className="block rounded-[12px] transition-shadow duration-200" style={on || chosen ? { boxShadow: PICKED } : undefined}><Thumb x={x} /></span>
+                        </button>
+                        {jiggle && !gather && (
+                          <button onClick={() => void deleteSaved(x.sc)} aria-label={`Delete ${x.sc.name}`}
+                            className="pop absolute -left-2.5 top-0.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#6f6f6c] text-white shadow-md hover:bg-bad">
+                            <span className="block h-[2.5px] w-3 rounded-full bg-white" />
+                          </button>
+                        )}
+                        {jiggle && !gather && !lesson && (
+                          <button onClick={() => setGather([x.sc.id])} aria-label={`Group ${x.sc.name} with other cards`} title="Group with other cards"
+                            className="pop absolute -right-2.5 top-0.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#4b56a8] text-white shadow-md hover:bg-[#3c4690]">
+                            <Icon name="layers" size={12} />
+                          </button>
+                        )}
+                      </span>
                       <span className="mt-2.5 block w-full truncate px-1 text-center text-[12.5px] font-medium">{nameOf(x)}</span>
-                      <span className="block w-full truncate px-1 text-center text-[11px] text-ink-3">{x.kind === "card" ? faceMeta(x.sc.module as Module).name : x.kind === "lesson" ? "Lesson" : x.kind === "group" ? "Card group" : ""}</span>
-                    </button>
-                  </li>
-                ))}
+                      <span className="block w-full truncate px-1 text-center text-[11px] text-ink-3">{x.kind === "card" ? faceMeta(x.sc.module as Module).name : x.kind === "lesson" ? "Lesson" : "Card group"}</span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -223,14 +428,27 @@ export default function LibraryPage() {
                   <button className="btn btn-dark press h-8 px-3 text-[12.5px]">Save</button>
                 </form>
               ) : <h2 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug">{nameOf(sel)}</h2>}
-              <button onClick={() => setPicked(null)} aria-label="Close" className="btn btn-quiet press h-8 w-8 justify-center px-0 lg:hidden"><Icon name="x" size={14} /></button>
+              <button onClick={() => void pick(null)} aria-label="Close" className="btn btn-quiet press h-8 w-8 justify-center px-0 lg:hidden"><Icon name="x" size={14} /></button>
             </div>
             <p className="mt-1 text-[12px] text-ink-3">
               {sel.kind === "course" ? `Course template · ${size(sel.t.outline)}` : `${sel.kind === "card" ? faceMeta(sel.sc.module as Module).name : sel.kind === "lesson" ? "Lesson" : "Card group"}${sel.sc.from ? ` · from ${sel.sc.from.title}` : ""}`} · saved {day(atOf(sel))}
             </p>
             <div className="mt-4 flex justify-center">
-              {sel.kind === "course" ? <div className="w-full"><TemplatePreview t={sel.t} rows={8} compact /></div> : <Thumb x={sel} w={176} />}
+              {sel.kind === "course" ? <div className="w-full"><TemplatePreview t={sel.t} rows={8} compact /></div>
+                : draft ? <TiltPreview key={sel.key} m={draft} group={selSc?.set ? selSc.set.modules.filter((c) => draft.members?.includes(c.id)) : undefined} onLook={(look) => setDraft((d) => ({ ...d, look }))} onTitle={(title) => setDraft((d) => ({ ...d, title }))} />
+                : <Thumb x={sel} w={176} />}
             </div>
+            {/* A card's words, as in its Details. */}
+            {draft && !selSc?.set && (
+              <div className="mt-4"><RichBodyEditor key={sel.key} value={draft.body} onChange={(body) => setDraft((d) => ({ ...d, body }))} placeholder="What students should read, watch or do" /></div>
+            )}
+            {dirty && (
+              <div className="pop mt-3 flex items-center gap-2 rounded-xl bg-[#eef0fa] px-3 py-2 text-[12.5px] text-[#3c4690]">
+                <span className="flex-1">Not kept yet</span>
+                <button onClick={() => setEdit(null)} className="btn btn-quiet press h-7 px-2 text-[12px]">Discard</button>
+                <button onClick={() => void update()} className="btn btn-dark press h-7 px-3 text-[12px]">Update</button>
+              </div>
+            )}
             {sel.kind !== "course" && sel.sc.set && (
               <ol className="mt-4 space-y-1 text-[12.5px] text-ink-2">
                 {sel.sc.set.modules.filter((m) => m.type !== "group").map((m, i) => <li key={i} className="flex gap-2"><span className="w-4 flex-none text-right text-ink-3">{i + 1}</span><span className="min-w-0 flex-1 truncate">{m.title || "Untitled card"}</span><span className="text-ink-3">{faceMeta(m).name}</span></li>)}
