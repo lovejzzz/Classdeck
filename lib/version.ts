@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.26",
+    date: "2026-12-04",
+    changes: [
+      "A web page or some Python written as code in a card has a Code ⇄ Try it switch on its box: try it right there, then switch back to keep writing.",
+      "Olive is quicker on ChatGPT: each of her steps now thinks briefly instead of at length, about twice as fast per step.",
+      "Her working frame is there the moment you ask, round what your mouse is on (the card, the lesson, or the course), and moves to the exact thing once she's at it.",
+      "On a call she tells you how it's going while she works, and you can keep talking to her meanwhile.",
+    ],
+  },
+  {
     version: "0.5.25",
     date: "2026-12-04",
     changes: [

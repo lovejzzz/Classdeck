@@ -280,7 +280,7 @@ function mended(json: string): string {
 }
 
 /** Models that turned down an answer as JSON only, or being told not to call functions (asked plainly from then on). */
-const noJson = new Set<string>(), noCalls = new Set<string>();
+const noJson = new Set<string>(), noCalls = new Set<string>(), noEffort = new Set<string>();
 export async function ask(provider: AiProvider, key: string, model: string, system: string, text: string, video?: Video, thinking?: Thinking, media: Media[] = [], /** The answer is JSON (an assistant's turn): Google is told so, which keeps it from trying a tool call of its own and saying nothing. */ json = false, /** Counts what this ask cost, for whoever shows it. */ meter?: Meter): Promise<string> {
   if (isLocalCli(provider, key)) return cliAsk(model, system, text, media, meter);
   if (provider === "anthropic") {
@@ -299,13 +299,21 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
     }
   }
   if (provider === "openai") {
-    const r = await send("https://api.openai.com/v1/chat/completions", {
+    // How hard it thinks first: an assistant's step thinks little (each step is a short decision; the default thinks for
+    // seconds every step, and a turn has several). A model that takes no such setting is asked plainly from then on.
+    const effort = noEffort.has(model) ? undefined : thinking ? (thinking === "xhigh" ? "high" : thinking) : json ? "low" : undefined;
+    const go = (effort?: string) => send("https://api.openai.com/v1/chat/completions", {
       method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, messages: [{ role: "system", content: system }, { role: "user", content: media.length ? [
+      body: JSON.stringify({ model, ...(effort ? { reasoning_effort: effort } : {}), messages: [{ role: "system", content: system }, { role: "user", content: media.length ? [
         ...media.map((m) => (isPdf(m) ? { type: "file", file: { filename: m.name || "file.pdf", file_data: `data:application/pdf;base64,${m.bytes.toString("base64")}` } } : { type: "image_url", image_url: { url: `data:${m.mime};base64,${m.bytes.toString("base64")}` } })),
         { type: "text", text },
       ] : text }] }),
     }).catch(() => null);
+    let r = await go(effort);
+    if (r && r.status === 400 && effort) {
+      const said = await r.clone().text().catch(() => "");
+      if (/reasoning_effort/i.test(said)) { noEffort.add(model); r = await go(); }
+    }
     if (!r) throw new AiError("Couldn’t reach OpenAI.");
     if (!r.ok) throw await refusal(r, "OpenAI");
     const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } };

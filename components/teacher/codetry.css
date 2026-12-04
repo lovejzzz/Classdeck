@@ -1,0 +1,6 @@
+/* Code ⇄ Try it, on a code box in the editor. */
+.rich-editor-content .rich-code { position: relative; }
+.rich-editor-content .rich-code-bar { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(228, 227, 233, 0.92); user-select: none; }
+.rich-editor-content .rich-code[data-trying] .rich-code-bar { position: static; width: max-content; margin: 0 0 6px auto; }
+.rich-editor-content .rich-code-try figure { margin: 0; }
+.rich-editor-content .rich-code:has(> .rich-code-bar) > pre { padding-top: 2.5em; }

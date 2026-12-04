@@ -17,6 +17,7 @@ import { AlignedHeading, AlignedParagraph, AlignLine, AlignTools } from "./TextA
 import { unlinkJustTyped } from "./PlainUrl";
 import { RichTable } from "./RichTable";
 import { TableTools } from "./TableTools";
+import { CodeTry } from "./CodeTry";
 
 // $…$ and $$…$$ (as MathText reads them; "$5 and $10" stays money).
 const MATH_AT_START = /^(?:\$\$[\s\S]+?\$\$|\$(?=[^\s$])(?:\\\$|[^$\n])*?[^\s\\$]\$(?!\d))/;
@@ -203,7 +204,9 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
     extensions: [
       // Writing together, undo is the shared doc's own (each writer undoes only their own changes).
       // Code blocks (```python): a Python card or a student's program keeps its code, and Run works on it.
-      StarterKit.configure({ heading: false, paragraph: false, codeBlock: { enableTabIndentation: true, tabSize: 4 }, underline: false, link: { openOnClick: false, autolink: true, protocols: ["mailto"] }, ...(collab ? { undoRedo: false } : {}) }),
+      StarterKit.configure({ heading: false, paragraph: false, codeBlock: false, underline: false, link: { openOnClick: false, autolink: true, protocols: ["mailto"] }, ...(collab ? { undoRedo: false } : {}) }),
+      // (Code ⇄ Try it: a web page or Python runs right in its box.)
+      CodeTry,
       AlignedParagraph, AlignedHeading.configure({ levels: [1, 2, 3] }), AlignLine,
       ...RichTable,
       TextStyle,

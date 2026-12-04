@@ -200,12 +200,20 @@ async function handOn(id: string, a: { id: string; name: string }) {
   const list = assistantsNow();
   if (list && r.assistant) publish(list.map((x) => (x.id === a.id ? r.assistant : x)));
   set({ waiting: true });
+  // (The first word about it comes a few seconds in: "On it" was just said.)
+  let toldStep = "", toldAt = Date.now();
   // Her answer: asked for every second until she's done.
   const lines = Math.max(before + 1, (r.assistant as Assistant | undefined)?.chat.length ?? 0);
   for (let i = 0; i < 600 && call.state !== "off"; i++) {
     await new Promise((res) => setTimeout(res, 1000));
     const w = await fetch(`/api/assistants?live=${encodeURIComponent(a.id)}`).then((x) => x.json()).catch(() => null);
     if (summon && w?.ok) summonLive(summon, w.live);
+    // How it's going, said as it goes (a new step, now and then: not every second), so the call never goes quiet.
+    const now = (w?.live?.steps as { text?: string }[] | undefined)?.at(-1)?.text;
+    if (now && now !== toldStep && Date.now() - toldAt > 6000) {
+      toldStep = now; toldAt = Date.now();
+      tell(id, `Progress, still working (say it in a few words, in your own way, and keep talking with the teacher if they speak): ${now}`);
+    }
     if (!w?.ok || w.live || w.lines <= lines) continue;
     await refreshAssistants();
     // (Her answer: the last thing she said that isn't a call summed up.)

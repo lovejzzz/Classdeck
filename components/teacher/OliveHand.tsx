@@ -50,6 +50,11 @@ export function startOn(el?: Element | null): On | null {
   if (course && node?.dataset.node) return { course, card: node.dataset.node };
   const cover = el?.closest<HTMLElement>("[data-magic^='cover:']");
   if (cover) return { course: cover.dataset.magic!.slice(6) };
+  // (Nothing so exact: the lesson under the mouse, or the course whose page this is: she's at work there at once,
+  // and moves to the exact thing when it's known.)
+  const band = el?.closest<HTMLElement>("[data-lesson-band]");
+  if (course && band?.dataset.lessonBand) return { course, lesson: band.dataset.lessonBand };
+  if (course) return { course };
   return null;
 }
 
@@ -420,7 +425,7 @@ function targetOf(on: NonNullable<LiveStep["on"]>): Element | null {
     if (el) return el;
   }
   if (on.lesson) { const el = document.querySelector(`[data-lesson-band="${esc(on.lesson)}"]`); if (el) return el; }
-  if (on.course) return document.querySelector(`[data-magic="cover:${esc(on.course)}"]`);
+  if (on.course) return document.querySelector(`[data-magic="cover:${esc(on.course)}"]`) ?? (location.pathname.startsWith(`/teach/${on.course}`) ? document.querySelector("main") : null);
   return null;
 }
 /** Her face and what she's doing, by what she's working on (on any page: come to where she's working and she's there);

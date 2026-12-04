@@ -309,6 +309,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const setup = aiOf(user);
   if (!setup) throw new AiError("Connect your AI in Settings first: your assistants use it.");
   const now = Date.now();
+  // (Each ask's time, from the start of the turn, for the log: where a slow turn's seconds went.)
+  const times: string[] = [];
   const said = text.trim().slice(0, 2000);
   // What the teacher said goes in at once, so it stays on screen while the page asks how it's going.
   const on = card ? { card: card.title } : {};
@@ -371,7 +373,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     ? `This is the first time you meet your teacher${card ? `, on the card “${card.title}”` : ""}. Say hello in one or two short sentences, easy and natural, like a new colleague: who you are, and that you're here when they want you. No list of what you can do, no sales pitch, and no questions: just hello. No choices.`
     : opt.job ? `This is “${opt.job}”, a task your teacher asked you to do on your own. It's running now and your teacher isn't here, so don't ask them anything. Do it with your tools, then write your teacher a short report (that's your reply): what you found or did, plainly. Anything that needs their OK: call it anyway, it will wait for them.${a.tz ? ` (It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)` : ""} What to do:\n${said}`
     : `${a.tz ? `(It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)\n\n` : ""}Teacher: ${said}`].filter(Boolean).join("\n\n");
-  const askAi = (sys: string, txt: string) => unlessStopped(ask(setup.provider, setup.key, setup.model, sys, txt, undefined, setup.thinking, [], true, meter).finally(() => { if (live) live.tokens = meter.in + meter.out; }));
+  const askAi = (sys: string, txt: string) => { const t0 = Date.now(); return unlessStopped(ask(setup.provider, setup.key, setup.model, sys, txt, undefined, setup.thinking, [], true, meter).finally(() => { times.push(`${((t0 - now) / 1000).toFixed(1)}+${((Date.now() - t0) / 1000).toFixed(1)}`); if (live) live.tokens = meter.in + meter.out; })); };
   // What its tools gave back this turn. When that gets long, the oldest are cut short (and may be looked up again).
   const works: { key?: string; text: string }[] = [];
   const ran = new Set<string>();
@@ -659,7 +661,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   finally { settle(); if (a.live === live) a.live = undefined; }
   // What the turn cost, for whoever keeps the site (read is everything it was sent, over all its steps; "again" is how
   // much of that its provider had just read and charged a fraction for).
-  if (meter.in + meter.out) console.info(`[turn] ${setup.model}: ${meter.steps ?? 0} asks, read ${meter.in} (again ${meter.cached ?? 0}), wrote ${meter.out}, ${Math.round((Date.now() - now) / 1000)}s`);
+  if (meter.in + meter.out) console.info(`[turn] ${setup.model}: ${meter.steps ?? 0} asks, read ${meter.in} (again ${meter.cached ?? 0}), wrote ${meter.out}, ${Math.round((Date.now() - now) / 1000)}s (asks at start+took: ${times.join(", ")})`);
   const steps = trail.slice(0, 60).map((x) => ({ ...x, done: true }));
   // Its plan, as it stood at the end: what it was on when it answered is done (stopped or failed, it's left as it was).
   const endPlan = plan?.map((x) => (x.state === "doing" && answered && !stopped && !failed ? { ...x, state: "done" as const } : x));
