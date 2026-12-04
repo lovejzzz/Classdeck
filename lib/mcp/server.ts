@@ -9,8 +9,9 @@ import { INSTRUCTIONS, TOOLS as BASE_TOOLS, ToolError, type Ctx } from "./tools"
 import { MORE_TOOLS } from "./tools2";
 import { EXTRA_TOOLS, PROMPTS } from "./tools3";
 import { POWER_TOOLS } from "./tools4";
+import { ADMIN_TOOLS } from "./tools5";
 
-const TOOLS = [...BASE_TOOLS, ...MORE_TOOLS, ...POWER_TOOLS, ...EXTRA_TOOLS];
+const TOOLS = [...BASE_TOOLS, ...MORE_TOOLS, ...POWER_TOOLS, ...ADMIN_TOOLS, ...EXTRA_TOOLS];
 
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };

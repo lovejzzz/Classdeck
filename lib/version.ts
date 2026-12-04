@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.06",
+    date: "2026-12-04",
+    changes: [
+      "Your assistant (and AIs you connect) can now deal what's on Hold or Undealt, or discard it; mark open answers right or wrong; look at students' videos, pictures and PDFs; read what students wrote to you; invite students by email, let in those waiting, remove a student; change how students join; share a course with other teachers; set days in the Schedule; and save to, and use from, your Library and templates.",
+      "Dealing, discarding, inviting, letting in, removing, joining and sharing always show you exactly what will happen first and wait for your yes (your assistant's Do it). Deleting a whole course stays yours alone.",
+    ],
+  },
+  {
     version: "0.5.05",
     date: "2026-12-04",
     changes: [
