@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.78",
+    date: "2026-12-03",
+    changes: [
+      "When the AI behind Olive answers with nothing (Gemini does, now and then), she asks it again instead of telling you she couldn’t look it up.",
+    ],
+  },
+  {
     version: "0.4.77",
     date: "2026-12-03",
     changes: [

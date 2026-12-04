@@ -310,10 +310,20 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     halt();
     const thinking = think(step ? "Thinking about what’s next" : "Thinking");
     const work = workText();
-    const got = parse(await askAi(system, work ? `${opening}\n\nWhat you've done so far this turn:\n${work}\n\nGo on. If you have what you need, answer your teacher now, with "tools" empty. Use more tools only for something you still don't know or haven't done; never look up the same thing again.${step >= max - 2 ? " You're nearly out of steps: answer now, and say what's left to do." : ""}` : opening));
-    // An answer that couldn't be read (cut off, usually, from putting a whole course in one call): asked again, smaller.
-    if (got.broken) {
-      if (broken++ < 2) { works.push({ text: `(Your last answer couldn't be read: it was cut off or wasn't valid JSON, so nothing was done. Answer again with valid JSON only, and keep each tool call small: for a new course, create_course with every week and lesson but at most two short cards per lesson, then fill lessons in with add_cards.)` }); continue; }
+    const raw = await askAi(system, work ? `${opening}\n\nWhat you've done so far this turn:\n${work}\n\nGo on. If you have what you need, answer your teacher now, with "tools" empty. Use more tools only for something you still don't know or haven't done; never look up the same thing again.${step >= max - 2 ? " You're nearly out of steps: answer now, and say what's left to do." : ""}` : opening);
+    const got = parse(raw);
+    // An answer that couldn't be read (cut off, usually, from putting a whole course in one call), or no answer at all
+    // (some models now and then say nothing): asked again, rather than giving up on the turn.
+    const empty = !got.broken && !(typeof got.reply === "string" && got.reply.trim()) && !(Array.isArray(got.tools) && got.tools.length)
+      && !Object.entries(got).some(([k, v]) => k !== "reply" && k !== "tools" && k !== "doing" && v != null && v !== "" && !(Array.isArray(v) && !v.length));
+    if (got.broken || empty) {
+      console.warn(`[assistant] step ${step + 1}: ${empty ? "an empty" : "an unreadable"} answer from ${setup.model}: ${raw.slice(0, 300).replace(/\s+/g, " ")}`);
+      if (broken++ < 2) {
+        works.push({ text: empty
+          ? `(Your last answer was empty: nothing was said and no tool was called, so nothing was done. Answer again with the JSON: call the tools you need in "tools", or answer in "reply".)`
+          : `(Your last answer couldn't be read: it was cut off or wasn't valid JSON, so nothing was done. Answer again with valid JSON only, and keep each tool call small: for a new course, create_course with every week and lesson but at most two short cards per lesson, then fill lessons in with add_cards.)` });
+        continue;
+      }
       break;
     }
     out = got;

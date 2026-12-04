@@ -119,6 +119,11 @@ async function main() {
   const miss = a.chat.at(-1)!.steps?.[0];
   check("a failed step reads as one", miss?.kind === "fail" && /^Couldn’t change the card/.test(miss.past ?? "") && /No card with that id/.test(miss.note ?? ""), miss);
 
+  // —— The AI says nothing at all (some models do, now and then): it's asked again, and the turn goes on ——
+  script = ["", { tools: [{ name: "get_course", args: { course_id: draft.id } }] }, { reply: "It has one lesson." }];
+  await talk(user, a, "How many lessons?", undefined, false, "http://x");
+  check("an empty answer is asked again, not given up on", a.chat.at(-1)!.text === "It has one lesson." && a.chat.at(-1)!.steps?.length === 1 && script.length === 0, a.chat.at(-1));
+
   // —— The AI fails: it says so in the conversation (what was asked stays), and nothing is left running ——
   script = [() => new Response("no", { status: 401 })];
   await talk(user, a, "Hello?", undefined, false, "http://x");

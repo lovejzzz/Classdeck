@@ -278,8 +278,11 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
     }
     if (!r) throw new AiError("Google didn’t answer in time. Hand it in again to retry.");
     if (!r.ok) throw await refusal(r, "Google");
-    const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    return (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
+    const j = (await r.json()) as { candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[]; promptFeedback?: unknown; usageMetadata?: unknown };
+    const said = (j.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
+    // Nothing said (it happens: a stop for its own reasons, or all of its room spent thinking): noted here, so the cause can be read.
+    if (!said) console.warn(`[ai] ${model} gave no text: finish ${j.candidates?.[0]?.finishReason ?? "none"}, parts ${JSON.stringify((j.candidates?.[0]?.content?.parts ?? []).map((p) => Object.keys(p)))}, feedback ${JSON.stringify(j.promptFeedback ?? null)}, usage ${JSON.stringify(j.usageMetadata ?? null)}`);
+    return said;
   } finally {
     // The video isn't kept at Google longer than the feedback takes.
     if (fileName) void fetch(`${base}/v1beta/${fileName}`, { method: "DELETE", headers: { "x-goog-api-key": key } }).catch(() => {});
