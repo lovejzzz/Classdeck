@@ -3,6 +3,24 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.47",
+    date: "2026-12-04",
+    changes: [
+      "Olive can find YouTube videos again, with each one's length, so \"a short video\" really is short.",
+      "Olive can run the demo students through a course (answers, polls, hand-ins), so you can see what the class view looks like.",
+      "Asked to add a lesson after another one, Olive puts it there straight away instead of adding it at the end and moving it.",
+      "Asked where to change a card's colour, Olive points at the card's picture and colour button (it shows while she points at it).",
+      "Narration you ask for on a course without real students is made right away, without a Do it to press.",
+      "In the Inbox, All lists your assistant's new answers too, instead of counting them and saying you're all caught up.",
+      "On a call, \"this\" means what's under your mouse now, even when a card window just opened over the map.",
+      "On a call, an empty part of the map is described as that, not as the whole map.",
+      "After renaming a card or changing its picture, Olive no longer asks whether to update it for students: that's already saved for them.",
+      "Olive says what she pressed in plain words (\"I closed the card\").",
+      "On a call, Olive lets you finish speaking without \"mm-hmm\" sounds, and answers thanks with \"you're welcome\".",
+      "Updates to Questhand no longer leave the site unanswering for ten seconds while they install.",
+    ],
+  },
+  {
     version: "0.5.46",
     date: "2026-12-04",
     changes: [

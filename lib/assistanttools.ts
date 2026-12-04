@@ -18,8 +18,8 @@ export type May = Record<Area, Level>;
 export const DEFAULT_MAY: May = { build: "do", students: "ask" };
 export const mayOf = (may?: Partial<May>): May => ({ ...DEFAULT_MAY, ...may });
 
-/** Not for an assistant: checking the site, and acting as a student. */
-const LEFT_OUT = new Set(["act_as_demo", "student_view", "demo_walkthrough", "test_tool", "list_tools", "ai_status"]);
+/** Not for an assistant: checking the site. (Acting as a demo student is hers: "run the demo students through it".) */
+const LEFT_OUT = new Set(["student_view", "test_tool", "list_tools", "ai_status"]);
 const TOOLS: Tool[] = [...BASE, ...MORE_TOOLS, ...POWER_TOOLS, ...ADMIN_TOOLS].filter((t) => !LEFT_OUT.has(t.name));
 export const toolNamed = (name: string) => TOOLS.find((t) => t.name === name);
 
@@ -50,6 +50,10 @@ export const runArgs = (t: Tool, args: Record<string, unknown>) => (asksFirst(t)
 export function areaOf(t: Tool, args: Record<string, unknown>): "read" | Area {
   const a = t.annotations;
   if (a.readOnlyHint) return "read";
+  // (Demo students are never real ones: what they do reaches nobody.)
+  if (t.name === "demo_students" || t.name === "act_as_demo" || t.name === "demo_walkthrough") return "build";
+  // (Narration they asked for is made on their own card, at a little cost on their key: like any change to the course.)
+  if (t.name === "make_narration") return hasStudents(args.course_id) ? "students" : "build";
   if (a.openWorldHint) return "students";
   return hasStudents(args.course_id) ? "students" : "build";
 }
@@ -169,7 +173,7 @@ function namesIn(courseId: unknown, ids: unknown): string {
 /** How a call is said: while it's happening ("Reading…"), as something to do ("Read…"), or once it's done ("Read…"). */
 export type Form = "ing" | "do" | "past";
 const VERBS: Record<string, [string, string, string]> = {
-  look: ["Looking at", "Look at", "Looked at"], read: ["Reading", "Read", "Read"], make: ["Making", "Make", "Made"], add: ["Adding", "Add", "Added"],
+  look: ["Looking at", "Look at", "Looked at"], walk: ["Walking", "Walk", "Walked"], read: ["Reading", "Read", "Read"], make: ["Making", "Make", "Made"], add: ["Adding", "Add", "Added"],
   change: ["Changing", "Change", "Changed"], rename: ["Renaming", "Rename", "Renamed"], move: ["Moving", "Move", "Moved"], copy: ["Copying", "Copy", "Copied"],
   give: ["Giving", "Give", "Gave"], remind: ["Reminding", "Remind", "Reminded"], find: ["Looking for", "Look for", "Looked for"], record: ["Recording", "Record", "Recorded"],
   check: ["Checking", "Check", "Checked"], turn: ["Turning on", "Turn on", "Turned on"],
@@ -221,6 +225,8 @@ export function describeCall(t: Tool, args: Record<string, unknown>, form: Form 
     case "make_video": return `${v("make")} a video${card ? ` for ${card}` : ""}`;
     case "check_video": return `${v("check")} on the video`;
     case "demo_students": return `${v("turn")} demo students${inCourse}`;
+    case "demo_walkthrough": return `${v("walk")} ${namesIn(cid, args.student_id)} through ${course || "the course"}`;
+    case "act_as_demo": return `${v("give")} ${namesIn(cid, args.student_id)}'s answer on ${card || "a card"}`;
     case "delete_cards": { const n = Array.isArray(args.card_ids) ? args.card_ids.length : 0; return n === 1 ? `${v("delete")} the card ${q(cardIn(cid, args.card_ids && (args.card_ids as unknown[])[0])?.title ?? "")}` : `${v("delete")} ${n} cards${inCourse}`; }
     case "delete_lesson": return `${v("delete")} the lesson ${lesson || ""}`.trim();
     case "delete_week": return `${v("delete")} ${week || "a week"}`;

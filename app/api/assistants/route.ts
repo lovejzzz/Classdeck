@@ -37,9 +37,9 @@ function buttonsOf(v: unknown): { in: string; labels: string[] } | undefined {
   const labels = Array.isArray(g.labels) ? g.labels.filter((l): l is string => typeof l === "string" && !!l.trim()).map((l) => l.trim().slice(0, 60)).slice(0, 24) : [];
   return labels.length ? { in: typeof g.in === "string" ? g.in.slice(0, 80) : "a window", labels } : undefined;
 }
-function openOf(v: unknown): { course: string; card: string; waiting?: "update" | "deal" } | undefined {
+function openOf(v: unknown): { course: string; card: string; waiting?: "update" | "deal"; boxes?: "update" } | undefined {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, ok = (x: unknown) => typeof x === "string" && /^[\w-]{1,80}$/.test(x);
-  return ok(o.course) && ok(o.card) ? { course: o.course as string, card: o.card as string, ...(o.waiting === "update" || o.waiting === "deal" ? { waiting: o.waiting } : {}) } : undefined;
+  return ok(o.course) && ok(o.card) ? { course: o.course as string, card: o.card as string, ...(o.waiting === "update" || o.waiting === "deal" ? { waiting: o.waiting } : {}), ...(o.boxes === "update" ? { boxes: "update" as const } : {}) } : undefined;
 }
 
 /** The box the teacher is writing in (as the page sent it). */

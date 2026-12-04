@@ -30,6 +30,7 @@ export const SPOTS: Spot[] = [
   { id: "details-tab", what: "a card's Details: its title, text, pictures and video", page: "editor", role: "tab", name: /^Details$/ },
   { id: "answers-tab", what: "a card's Answers: Choices or a Page, and its questions", page: "editor", role: "tab", name: /^Answers$/ },
   { id: "grade-tab", what: "a card's Grade: points or a percentage, and skills", page: "editor", role: "tab", name: /^Grade$/ },
+  { id: "card-look", what: "a card's picture and colour (the ⋮ in the corner of the card preview in its Details; it shows on hover): its colour, its picture, the word above its title", page: "editor", role: "button", name: /^Card picture and colour$/ },
   { id: "access-tab", what: "a card's Access: who gets it, due dates, who gives feedback (teachers, classmates, AI)", page: "editor", role: "tab", name: /^Access$/ },
   { id: "who-gives-feedback", what: "on Access: teachers, classmates and AI giving feedback on the card", page: "editor", role: "group", name: /^Who gives feedback$/ },
   { id: "deal", what: "Deal: give the card to students", page: "editor", role: "button", name: /^Deal$/ },

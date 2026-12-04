@@ -374,11 +374,11 @@ export const MORE_TOOLS: Tool[] = [
   },
   {
     name: "find_videos", title: "Find videos", annotations: { ...ro, openWorldHint: true, title: "Find videos" },
-    description: "Search YouTube for videos (Safe Search on): title, channel, link. Then put one on a card with update_card (link, and clip for just a part) or a list with videos.",
+    description: "Search YouTube for videos (Safe Search on): title, channel, link, and its length when known (\"3:41\"). Then put one on a card with update_card (link, and clip for just a part) or a list with videos.",
     inputSchema: obj({ query: { type: "string" } }, ["query"]),
     async run(a) {
       const yt = getConnector("youtube");
-      if (!yt?.configured()) throw new ToolError("Video search isn't set up on this Questhand (it needs a YouTube key on the server). You can still put any video link on a card with update_card or add_cards.");
+      if (!yt) throw new ToolError("Video search isn't set up on this Questhand. You can still put any video link on a card with update_card or add_cards.");
       const r = await yt.invoke("search", { q: str(a.query, "query", 200) }, {});
       return cap(JSON.stringify(r).slice(0, 6000));
     },

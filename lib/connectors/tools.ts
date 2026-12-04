@@ -390,21 +390,54 @@ async function commonsPhotos(q: string) {
 
 // —— YouTube search (needs a key) ——
 
+/** YouTube's search page, read for its videos (title, channel, length), Safe Search on. */
+async function youtubePage(q: string): Promise<{ title: string; image: string; url: string; credit: string; length?: string }[]> {
+  const r = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAQ%253D%253D`, {
+    headers: { "User-Agent": "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36", "Accept-Language": "en", Cookie: "CONSENT=YES+1; SOCS=CAI; PREF=f2=8000000" },
+    signal: AbortSignal.timeout(12_000),
+  }).catch(() => null);
+  if (!r?.ok) throw new ConnectorError("upstream", "YouTube didn’t answer. Try again.");
+  const html = await r.text();
+  const raw = html.match(/var ytInitialData = (\{[\s\S]*?\});<\/script>/)?.[1];
+  if (!raw) return [];
+  type Run = { text?: string };
+  type VR = { videoId?: string; title?: { runs?: Run[] }; ownerText?: { runs?: Run[] }; lengthText?: { simpleText?: string } };
+  const out: VR[] = [];
+  const walk = (v: unknown, depth = 0): void => {
+    if (!v || typeof v !== "object" || depth > 40 || out.length >= 8) return;
+    const o = v as Record<string, unknown>;
+    if (o.videoRenderer) { out.push(o.videoRenderer as VR); return; }
+    for (const x of Array.isArray(v) ? v : Object.values(o)) walk(x, depth + 1);
+  };
+  try { walk(JSON.parse(raw)); } catch { return []; }
+  return out.filter((v) => v.videoId).map((v) => ({
+    title: (v.title?.runs ?? []).map((x) => x.text).join("").slice(0, 200),
+    image: `https://i.ytimg.com/vi/${v.videoId}/mqdefault.jpg`,
+    url: `https://www.youtube.com/watch?v=${v.videoId}`,
+    credit: (v.ownerText?.runs ?? []).map((x) => x.text).join("").slice(0, 100),
+    ...(v.lengthText?.simpleText ? { length: v.lengthText.simpleText } : {}),
+  }));
+}
+
 export const youtube: Connector = {
   id: "youtube",
   name: "YouTube search",
-  description: "Search YouTube for videos, with Safe Search on. Needs a YouTube Data API key in LMS_YOUTUBE_API_KEY.",
+  description: "Search YouTube for videos, with Safe Search on (with a YouTube Data API key in LMS_YOUTUBE_API_KEY, through the API).",
   icon: "video",
   kind: "builtin",
   category: "Media",
-  host: "www.googleapis.com",
-  requiresEnv: ["LMS_YOUTUBE_API_KEY"],
+  host: "www.youtube.com",
   actions: [{ id: "search", title: "Find videos", inputs: [{ name: "q", label: "Search", placeholder: "e.g. how to open a talk" }] }],
-  configured: () => !!process.env.LMS_YOUTUBE_API_KEY,
+  // (Without a key, YouTube's own search page is read: it works, with each video's length.)
+  configured: () => true,
   async invoke(_a, input) {
     const key = process.env.LMS_YOUTUBE_API_KEY;
-    if (!key) throw new ConnectorError("not_configured", "LMS_YOUTUBE_API_KEY isn’t set on the server");
     const q = need(input.q, "Search");
+    if (!key) {
+      const items = await youtubePage(q);
+      if (!items.length) throw new ConnectorError("not_found", "No videos found. Try different words.");
+      return { render: "gallery", items };
+    }
     const data = (await fetchJson(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&safeSearch=strict&maxResults=8&q=${encodeURIComponent(q)}&key=${key}`)) as { items: { id: { videoId: string }; snippet: { title: string; channelTitle: string; thumbnails: { medium?: { url: string } } } }[] };
     const items = (data.items ?? []).map((v) => ({ title: v.snippet.title.replace(/&#39;/g, "’").replace(/&quot;/g, "“").replace(/&amp;/g, "&"), image: v.snippet.thumbnails.medium?.url ?? "", url: `https://www.youtube.com/watch?v=${v.id.videoId}`, credit: v.snippet.channelTitle }));
     if (!items.length) throw new ConnectorError("not_found", "No videos found. Try different words.");

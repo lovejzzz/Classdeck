@@ -108,6 +108,9 @@ export function AssistantShowLayer() {
     const spot = spotOf(showing.show.spot);
     let gone = false, placed = false;
     const el = spot && findSpot(spot);
+    // (A button that only shows on hover, like a card's ⋮, shows while it's pointed at.)
+    const hidden = el && getComputedStyle(el).opacity === "0" ? el : null;
+    if (hidden) hidden.style.setProperty("opacity", "1", "important");
     void (async () => {
       setRect(null); setMissing(false); setCloser(null); setNoPic(false);
       if (!el) { setMissing(true); return; }
@@ -140,7 +143,7 @@ export function AssistantShowLayer() {
       frame = requestAnimationFrame(follow);
     };
     frame = requestAnimationFrame(follow);
-    return () => { gone = true; cancelAnimationFrame(frame); if (placed) mouseHome(200); };
+    return () => { gone = true; cancelAnimationFrame(frame); if (placed) mouseHome(200); hidden?.style.removeProperty("opacity"); };
   }, [showing]);
   useEffect(() => {
     if (!showing) return;

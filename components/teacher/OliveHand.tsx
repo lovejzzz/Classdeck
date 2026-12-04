@@ -35,7 +35,7 @@ export const oliveStarts = (on?: On | null) => {
   window.dispatchEvent(new Event("olive-starts"));
 };
 /** The card open on screen, by its ids, and whether what's changed in it waits for Update (or, new, for Deal). */
-export function openCardNow(): { course: string; card: string; waiting?: "update" | "deal" } | undefined {
+export function openCardNow(): { course: string; card: string; waiting?: "update" | "deal"; boxes?: "update" } | undefined {
   const course = location.pathname.match(/^\/teach\/([\w-]+)/)?.[1], card = new URLSearchParams(location.search).get("card");
   const win = document.querySelector("[data-editor-window]");
   if (!course || !card || !win) return undefined;

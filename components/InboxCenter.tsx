@@ -254,7 +254,18 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
                   ) : (
                     <>
                       <div className="min-h-0 flex-1 overflow-y-auto py-1">
-                        {rows.length === 0 && (view.kind === "trash" || view.kind === "messages"
+                        {/* (What an assistant said that's new is counted in All: it's listed there too, to open.) */}
+                        {view.kind === "all" && (helpers ?? []).filter((x) => (x.unread ?? 0) > 0).map((x) => (
+                          <button key={`as:${x.id}`} onClick={() => setView({ kind: "assistant", id: x.id })} className="press flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[#fafaf9]">
+                            <AssistantFace face={x.face} size={30} />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[13.5px] font-semibold">{x.name}</span>
+                              <span className="mt-0.5 block truncate text-[12.5px] text-ink">{x.unread === 1 ? "A new answer" : `${x.unread} new answers`}</span>
+                            </span>
+                            <span className="mt-1.5 h-2 w-2 flex-none rounded-full bg-[#4f7cf2]" aria-label={`${x.unread} unread`} />
+                          </button>
+                        ))}
+                        {rows.length === 0 && !(view.kind === "all" && (helpers ?? []).some((x) => (x.unread ?? 0) > 0)) && (view.kind === "trash" || view.kind === "messages"
                           ? <Empty className="mt-14 px-6" title={view.kind === "trash" ? "The trash is empty." : "No messages yet."} sub={view.kind === "trash" ? "Deleted conversations wait here for 30 days." : "Press New message to write to someone."} />
                           : <AllDone className="mt-14 px-6" size={30} title={emptyText} />)}
                         {rows.map((r) => r.thread ? (

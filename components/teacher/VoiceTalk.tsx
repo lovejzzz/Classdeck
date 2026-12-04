@@ -122,11 +122,13 @@ export function describe(el: Element | null): string {
   const named = el.closest("button, a, [role=button], [role=tab], [role=menuitem], input, select, textarea, label, img, td, th, li, h1, h2, h3, h4, p, [aria-label]");
   if (!named) return "";
   const tags: Record<string, string> = { A: "link", BUTTON: "button", IMG: "picture", TD: "table cell", TH: "table heading", LI: "list item", P: "words", LABEL: "label", INPUT: "field", SELECT: "menu", TEXTAREA: "text box" };
-  const role = named.getAttribute("role") ?? tags[named.tagName] ?? (/^H\d$/.test(named.tagName) ? "heading" : named.tagName.toLowerCase());
+  const role = named.getAttribute("role") ?? tags[named.tagName] ?? (/^H\d$/.test(named.tagName) ? "heading" : "");
   const name = clip(named.getAttribute("aria-label") || named.getAttribute("alt") || named.getAttribute("title") || (named as HTMLElement).innerText || (named as HTMLInputElement).placeholder, 160);
   // What it's part of: the card, the lesson or the section it sits in, when it's somewhere bigger.
   const within = named.parentElement?.closest("[data-editor-window], [aria-label], section, [role=dialog], [role=region]");
   const around = within && within !== named ? clip(within.getAttribute("aria-label") || within.querySelector("h1, h2, h3")?.textContent, 80) : "";
+  // (A plain area with a name, like the course map: an empty part of it, nothing in particular under the mouse.)
+  if (!role) return name ? `an empty part of the ${name.charAt(0).toLowerCase()}${name.slice(1)}${around && around !== name ? `, in “${around}”` : ""}` : "";
   return `${role} “${name}”${around && around !== name ? `, in “${around}”` : ""}`.slice(0, 300);
 }
 /** The page in a line: its path, main heading, and a card open on it. */
@@ -216,7 +218,8 @@ function cleanup() {
 /** The teacher began to say something: what they're looking at and pointing at, now, for the voice and the request. */
 function beganSpeaking() {
   // (The thing under the mouse may have gone — a window closed under it: what's there now.)
-  if ((!hovered || !hovered.isConnected) && mx >= 0) hovered = document.elementFromPoint(mx, my);
+  // (What's under the mouse now: a window may have opened over what it was on, or the thing it was on gone.)
+  if (mx >= 0) hovered = document.elementFromPoint(mx, my) ?? hovered;
   const sel = clip(window.getSelection()?.toString(), 300);
   slotThen = mx >= 0 ? slotAt(mx, my) : null;
   boxThen = boxOf(document.activeElement) ?? boxOf(hovered);
@@ -268,7 +271,7 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
   const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y(), buttons: buttonsNow() };
   // (Words she writes into the open card's boxes are changes that will wait for Update, like the teacher's own.)
   const inCard = field && fieldBox?.closest("[data-editor-window]");
-  if (where.open && !where.open.waiting && inCard) where.open = { ...where.open, waiting: "update" };
+  if (where.open && !where.open.waiting && inCard) where.open = { ...where.open, boxes: "update" as const };
   // From now, what changes on the page is hers (through the mirror).
   oliveStarts(slot || field ? null : here);
   // A card asked for at a place on the map: a mirror opens there, and it comes out of it as it's made.

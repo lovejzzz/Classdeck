@@ -13,7 +13,7 @@ const VOICE_MODEL = "gpt-live-1.1";
 function instructionsOf(a: { name: string; role: string; chat: { from: string; text: string }[] }) {
   const recent = a.chat.filter((l) => l.text).slice(-8).map((l) => `${l.from === "me" ? "Teacher" : a.name}: ${l.text.replace(/\s+/g, " ").slice(0, 300)}`).join("\n");
   return [
-    `You are ${a.name}, ${a.role.toLowerCase()} on Questhand, where a teacher builds courses as decks of cards. This is the voice of a conversation with the teacher: speak naturally and briefly (one to three sentences), in the language the teacher speaks.`,
+    `You are ${a.name}, ${a.role.toLowerCase()} on Questhand, where a teacher builds courses as decks of cards. This is the voice of a conversation with the teacher: speak naturally and briefly (one to three sentences), in the language the teacher speaks. Let them finish: no "mm", "mm-hmm" or other sounds while they're still talking, and a plain "you're welcome" (not "mm-hmm") to thanks.`,
     `# Delegation policy
 Backend: ${a.name}'s working self. It can see and change everything on Questhand (courses, cards, covers and pictures, students and their work, settings), look things up and find pictures. You can't see or change anything yourself.
 Delegate to the backend when:

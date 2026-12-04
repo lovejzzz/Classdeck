@@ -759,8 +759,8 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "add_lesson", title: "Add a lesson", annotations: { ...add, title: "Add a lesson" },
-    description: "Add a lesson (with its cards) at the end of an existing week (week_id), or as a new week: at the end, or before a given week (before_week_id, e.g. before a wrap-up week). Name a new week like the course's other weeks (for example “Week 8 · Storytelling”).",
-    inputSchema: obj({ ...COURSE_ID, week_id: { type: "string", description: "Add to this week (from get_course); leave out for a new week" }, new_week_title: { type: "string" }, before_week_id: { type: "string", description: "New week: put it before this week" }, title: { type: "string" }, goal: { type: "string" }, date: { type: "string", description: "YYYY-MM-DD" }, cards: { type: "array", items: CARD_SCHEMA } }, ["course_id", "title"]),
+    description: "Add a lesson (with its cards) to an existing week (week_id): at its end, or right after or before one of its lessons (after_lesson_id / before_lesson_id). Or as a new week: at the end, or before a given week (before_week_id, e.g. before a wrap-up week). Name a new week like the course's other weeks (for example “Week 8 · Storytelling”).",
+    inputSchema: obj({ ...COURSE_ID, week_id: { type: "string", description: "Add to this week (from get_course); leave out for a new week" }, after_lesson_id: { type: "string", description: "In that week: put it right after this lesson" }, before_lesson_id: { type: "string", description: "In that week: put it right before this lesson" }, new_week_title: { type: "string" }, before_week_id: { type: "string", description: "New week: put it before this week" }, title: { type: "string" }, goal: { type: "string" }, date: { type: "string", description: "YYYY-MM-DD" }, cards: { type: "array", items: CARD_SCHEMA } }, ["course_id", "title"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const title = str(a.title, "title", 80);
@@ -773,6 +773,13 @@ export const TOOLS: Tool[] = [
         lessonId = String((await op(ctx, c.id, { op: "addLesson", weekId: a.week_id, title })).lessonId);
         const now = lessonsOf(db().courses[c.id]!).find((x) => x.l.id === lessonId)!.l;
         await saveLesson(ctx, c, { ...now, ...fields, modules }, now);
+        // At a place in the week, not only at its end: right before a lesson, or before the one after a lesson.
+        const wk = db().courses[c.id]!.weeks.find((w) => w.id === a.week_id)!;
+        const ids = wk.lessons.map((l) => l.id).filter((id) => id !== lessonId);
+        const after = typeof a.after_lesson_id === "string" ? ids.indexOf(a.after_lesson_id) : -1;
+        const before = typeof a.before_lesson_id === "string" && ids.includes(a.before_lesson_id) ? a.before_lesson_id : after >= 0 ? ids[after + 1] : undefined;
+        if ((a.after_lesson_id || a.before_lesson_id) && after < 0 && !before) throw new ToolError(`Added “${title}” (lesson id ${lessonId}) at the end of the week: the lesson to put it next to isn't in that week. Move it with move_lesson.`);
+        if (before) await op(ctx, c.id, { op: "moveLesson", lessonId, weekId: wk.id, beforeLessonId: before });
       } else {
         // A new week, built whole (its card tree wired), at the end or before another week.
         const at = a.before_week_id ? c.weeks.findIndex((w) => w.id === a.before_week_id) : c.weeks.length;
