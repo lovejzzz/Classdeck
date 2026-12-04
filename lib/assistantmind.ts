@@ -41,6 +41,7 @@ export const OWN_TOOLS = `Your own tools (use them like the others, in "tools"):
 - use_tool: run a tool you made. args: {"name": "…", "input": {…}}
 - drop_tool: remove a tool you made. args: {"name": "…"}
 - piece_guide: how to write a page of your own (a piece), when no viz fits. No args: {}
+- text_guide: how a card's text can look beyond plain words (colour, fonts, sizes, alignment, tables that add up, Python that runs, a web page that runs in the text). No args: {}
 - keep_piece: keep a viz or piece you sent, under a name, to use again (it's listed for you from then on). args: {"name": "fraction wall", "from": "last" (or its title)}
 - get_sent: a live piece or a 3D model you sent earlier in this conversation, as you wrote it (its html, or its Kiln program), when your teacher wants an older one changed. The one from your last answer is above already. args: {"title": "a few words of its title"}
 - kiln_guide: how to send a 3D model (the ready shapes, and the language for writing your own), when that isn't above already. No args: {}

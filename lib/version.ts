@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.12",
+    date: "2026-12-04",
+    changes: [
+      "Your assistant, and AIs you connect, know everything a card's text can do now: colour, fonts, sizes, alignment, tables that add up, Python that runs, and a web page in a code block that runs in the card (they read a short guide only when they need it). Ask her where a tool in the editor is, and she knows that too.",
+    ],
+  },
+  {
     version: "0.5.11",
     date: "2026-12-04",
     changes: [

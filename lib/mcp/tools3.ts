@@ -3,10 +3,14 @@
 // before it goes on a card, and a course's whole class as data. (Olive has her own ways to these, so they're here.)
 import { ToolError, COURSE_ID, obj, ro, type Tool } from "./tools";
 
-const TOPICS = ["pictures", "pages", "models", "questhand"] as const;
+const TOPICS = ["text", "pictures", "pages", "models", "questhand"] as const;
 
 async function guideText(topic: string, question: string): Promise<string> {
   switch (topic) {
+    case "text": {
+      const { TEXT_HOW } = await import("../texthow");
+      return TEXT_HOW;
+    }
     case "pictures": {
       const { VIZ_PROMPT } = await import("../viz");
       return `Ready pictures: a card's "show" is one of these descriptions (no code: Questhand draws it, on any screen, phones included). Students move its sliders, drag, press Check; nothing they do in it is saved, so what they answer stays a quiz or page card.
@@ -35,7 +39,7 @@ ${KILN_HOW}`;
 export const EXTRA_TOOLS: Tool[] = [
   {
     name: "guide", title: "Read a guide", annotations: { ...ro, title: "Read a guide" },
-    description: "How to make what goes beyond text, read before you make it: pictures (ready interactive pictures for a card: number lines, fractions, graphs with sliders, charts, Venn, timelines, steps, sorting, matching, calculators, chance), pages (a page of your own when no picture fits), models (3D models: ready shapes and the Kiln language). questhand: how something on the site works, for the teacher (give question).",
+    description: "How to make what goes beyond plain words, read before you make it: text (colour, fonts, sizes, alignment, tables that add up, Python and web pages that run in a card's text), pictures (ready interactive pictures for a card: number lines, fractions, graphs with sliders, charts, Venn, timelines, steps, sorting, matching, calculators, chance), pages (a page of your own when no picture fits), models (3D models: ready shapes and the Kiln language). questhand: how something on the site works, for the teacher (give question).",
     inputSchema: obj({ topic: { type: "string", enum: [...TOPICS] }, question: { type: "string", description: "questhand: what you want to know" } }, ["topic"]),
     async run(a) {
       const topic = String(a.topic ?? "");

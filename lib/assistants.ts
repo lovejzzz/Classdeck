@@ -29,6 +29,7 @@ export type Step = { text: string; past?: string; done: boolean;
 /** What it's doing right now, for the teacher to watch (and stop). */
 /** A step of its plan for a longer job: what, and how far along. */
 import { PIECE_HOW, PIECE_SAY, checkedPiece, type Piece } from "./pieces";
+import { TEXT_HOW } from "./texthow";
 import { VIZ_PROMPT, VIZ_TEACHER, classChart, vizLine, vizOf, vizPiece } from "./viz";
 import { MODEL_HOW, buildModel, sentModel, wantsModel, type Model } from "./kiln";
 export type PlanStep = { text: string; state: "done" | "doing" | "todo" };
@@ -490,6 +491,11 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         guided = true;
         begin({ text: "Reading how to build a 3D model", past: "Read how to build a 3D model", kind: "read", done: false });
         works.push({ key, text: `${head}${modelTold ? "It's above already (“How to send a 3D model”)." : MODEL_HOW}` });
+        continue;
+      }
+      if (name === "text_guide") {
+        begin({ text: "Reading how a card's text can look", past: "Read how a card's text can look", kind: "read", done: false });
+        works.push({ key, text: `${head}${TEXT_HOW}` });
         continue;
       }
       if (name === "piece_guide") {

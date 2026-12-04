@@ -238,6 +238,8 @@ check("a real student can't be acted as", (await tool(link, "act_as_demo", { cou
   const pics = await tool(link, "guide", { topic: "pictures" });
   check("guide: pictures lists the kinds and how to put one on", /numberline/.test(pics.text) && /"show": \{"type": "fractions"/.test(pics.text), pics.text.slice(0, 300));
   check("guide: models has the ready shapes and the language", /cube_net/.test((await tool(link, "guide", { topic: "models" })).text));
+  const words = (await tool(link, "guide", { topic: "text" })).text;
+  check("guide: text has colours, alignment and code that runs", /\{:red\}/.test(words) && /\{center\}/.test(words) && /web page/.test(words), words.slice(0, 300));
   check("guide: pages says what a page can use", /Q\.scene3d/.test((await tool(link, "guide", { topic: "pages" })).text));
   check("guide: questhand answers how the site works", (await tool(link, "guide", { topic: "questhand", question: "How do I deal a card?" })).text.length > 100);
   const good = await tool(link, "check_model", { kiln: "cup = cyl(1, 2, z0=0)" });
