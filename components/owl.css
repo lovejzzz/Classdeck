@@ -1,0 +1,86 @@
+/* The owl behind its lens (OwlLens.tsx, which brings this file in): where it stands in its room, and each part moving on
+   its own. Colours come from --c, the assistant's own. */
+.owl-lens { display: inline-block; flex: none; overflow: hidden; border-radius: 50%; line-height: 0; }
+.owl-lens svg { display: block; }
+.owl-floor { fill: color-mix(in srgb, var(--c) 70%, black); }
+.owl-lens[data-small] .owl-room { display: none; }
+/* Near and far: it grows as it comes to the glass (until one eye fills it) and shrinks towards the far wall. */
+.owl-pos { transform-origin: 50px 82px; transition: transform 1s cubic-bezier(.5, 0, .25, 1); }
+.owl-lens[data-depth="desk"] .owl-pos { transform: translate(0, 2px) scale(.94); }
+.owl-lens[data-depth="close"] .owl-pos { transform: translate(0, 29px) scale(1.55); }
+.owl-lens[data-depth="near"] .owl-pos { transform: translate(0, 60px) scale(2.2); }
+.owl-lens[data-depth="peek"] .owl-pos { transform: translate(-37px, 157px) scale(4.6); }
+.owl-lens[data-depth="far"] .owl-pos { transform: translate(5px, -16px) scale(.4); }
+.owl-lens[data-depth="shelf"] .owl-pos { transform: translate(-21px, -17px) scale(.38); }
+.owl-hop { transform-origin: 50px 82px; animation: owl-breathe 3.6s ease-in-out infinite; }
+.owl-head { transform-origin: 50px 52px; transition: transform .4s cubic-bezier(.4, 0, .2, 1.3); }
+.owl-wing { transition: transform .35s ease; }
+.owl-wing-l { transform-origin: 35px 57px; } .owl-wing-r { transform-origin: 65px 57px; }
+.owl-pupils { transition: transform .22s ease; }
+.owl-lid { transform: scaleY(0); animation: owl-blink 4.8s infinite; }
+.owl-lid-l { transform-origin: 41.5px 33px; } .owl-lid-r { transform-origin: 58.5px 33px; }
+.owl-smile { transform: scaleY(0); transition: transform .2s ease; }
+.owl-smile-l { transform-origin: 41.5px 47.2px; } .owl-smile-r { transform-origin: 58.5px 47.2px; }
+.owl-card { opacity: 0; transform: scale(.4); transform-origin: 50px 68px; transition: opacity .3s ease, transform .3s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes owl-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.012, .985); } }
+@keyframes owl-blink { 0%, 93%, 100% { transform: scaleY(0); } 96% { transform: scaleY(1); } }
+/* What it does. */
+.owl-lens[data-act="look-l"] .owl-pupils { transform: translate(-2.5px, .3px); }
+.owl-lens[data-act="look-r"] .owl-pupils { transform: translate(2.5px, .3px); }
+.owl-lens[data-act="look-up"] .owl-pupils { transform: translate(0, -2.3px); }
+.owl-lens[data-act="tilt-l"] .owl-head { transform: rotate(-15deg); }
+.owl-lens[data-act="tilt-r"] .owl-head { transform: rotate(15deg); }
+.owl-lens[data-act="blink"] .owl-lid { animation: owl-blink-now .45s ease-in-out; }
+@keyframes owl-blink-now { 0%, 100% { transform: scaleY(0); } 45%, 60% { transform: scaleY(1); } }
+.owl-lens[data-act="hop"] .owl-hop, .owl-lens[data-act="cheer"] .owl-hop { animation: owl-hop .75s cubic-bezier(.3, 0, .4, 1) infinite; }
+@keyframes owl-hop { 0%, 100% { transform: translateY(0) scale(1); } 14% { transform: translateY(0) scale(1.07, .91); } 46% { transform: translateY(-10px) scale(.96, 1.05); } 82% { transform: translateY(0) scale(1.05, .94); } }
+.owl-lens[data-act="hop"] .owl-shadow, .owl-lens[data-act="cheer"] .owl-shadow { transform-origin: 50px 83px; animation: owl-shade .75s cubic-bezier(.3, 0, .4, 1) infinite; }
+@keyframes owl-shade { 0%, 100% { transform: scale(1); opacity: 1; } 46% { transform: scale(.7); opacity: .6; } }
+.owl-lens[data-act="flap"] .owl-wing-l { animation: owl-flap-l .5s ease-in-out infinite; }
+.owl-lens[data-act="flap"] .owl-wing-r { animation: owl-flap-r .5s ease-in-out infinite; }
+@keyframes owl-flap-l { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(52deg); } }
+@keyframes owl-flap-r { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-52deg); } }
+.owl-lens[data-act="walk"] .owl-hop { animation: owl-waddle .36s ease-in-out infinite; }
+@keyframes owl-waddle { 0%, 100% { transform: rotate(-6deg) translateY(0); } 25%, 75% { transform: rotate(0) translateY(-1.6px); } 50% { transform: rotate(6deg) translateY(0); } }
+.owl-lens[data-act="preen"] .owl-head { transform: rotate(26deg) translate(3px, 5px); }
+.owl-lens[data-act="preen"] .owl-wing-r { animation: owl-preen .42s ease-in-out infinite; }
+@keyframes owl-preen { 0%, 100% { transform: rotate(-26deg); } 50% { transform: rotate(-40deg); } }
+.owl-lens[data-act="preen"] .owl-lid { transform: scaleY(.6); animation: none; }
+/* A wave: one wing up and going, a smile, a little bounce. */
+.owl-lens[data-act="wave"] .owl-wing-r, .owl-lens[data-mood="wave"] .owl-wing-r { animation: owl-wave .46s ease-in-out infinite alternate; }
+@keyframes owl-wave { from { transform: rotate(-118deg); } to { transform: rotate(-158deg); } }
+.owl-lens[data-act="wave"] .owl-smile, .owl-lens[data-mood="wave"] .owl-smile, .owl-lens[data-act="cheer"] .owl-smile { transform: scaleY(.4); }
+.owl-lens[data-act="wave"] .owl-pupils, .owl-lens[data-mood="wave"] .owl-pupils, .owl-lens[data-act="cheer"] .owl-pupils { transform: translateY(-1.5px); }
+.owl-lens[data-act="wave"] .owl-head, .owl-lens[data-mood="wave"] .owl-head { transform: rotate(-7deg); }
+.owl-lens[data-mood="wave"] .owl-hop { animation: owl-bounce .92s ease-in-out infinite; }
+@keyframes owl-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.4px); } }
+/* Done: both wings up, hopping. */
+.owl-lens[data-act="cheer"] .owl-wing-l { animation: owl-cheer-l .3s ease-in-out infinite alternate; }
+.owl-lens[data-act="cheer"] .owl-wing-r { animation: owl-cheer-r .3s ease-in-out infinite alternate; }
+@keyframes owl-cheer-l { from { transform: rotate(122deg); } to { transform: rotate(150deg); } }
+@keyframes owl-cheer-r { from { transform: rotate(-122deg); } to { transform: rotate(-150deg); } }
+/* At work: a card in its wings, its eyes going along the lines; turning it over; looking up to think. */
+.owl-lens[data-mood="working"] .owl-card { opacity: 1; transform: scale(1); }
+.owl-lens[data-mood="working"] .owl-wing-l { transform: rotate(-30deg) translate(1px, -2px); }
+.owl-lens[data-mood="working"] .owl-wing-r { transform: rotate(30deg) translate(-1px, -2px); }
+.owl-lens[data-mood="working"] .owl-head { transform: translateY(2.5px); }
+.owl-lens[data-mood="working"] .owl-pupils { animation: owl-read 1.5s ease-in-out infinite; }
+@keyframes owl-read { 0% { transform: translate(-2.2px, 2.2px); } 78% { transform: translate(2.2px, 2.2px); } 100% { transform: translate(-2.2px, 2.4px); } }
+.owl-lens[data-mood="working"][data-act="think"] .owl-head { transform: rotate(-13deg); }
+.owl-lens[data-mood="working"][data-act="think"] .owl-pupils { animation: none; transform: translate(1.8px, -2.3px); }
+.owl-lens[data-mood="working"][data-act="turn"] .owl-card { animation: owl-turn .6s ease-in-out; }
+@keyframes owl-turn { 0%, 100% { transform: scale(1); } 50% { transform: scale(.08, 1.06); } }
+.owl-lens[data-mood="working"][data-act="turn"] .owl-wing-r { animation: owl-turn-wing .6s ease-in-out; }
+@keyframes owl-turn-wing { 0%, 100% { transform: rotate(30deg) translate(-1px, -2px); } 50% { transform: rotate(4deg) translate(-4px, -3px); } }
+.owl-lens[data-mood="working"][data-act="look-up"] .owl-pupils { animation: none; transform: translate(0, -2.3px); }
+.owl-lens[data-mood="working"][data-act="look-up"] .owl-head { transform: none; }
+/* Listening: up at the glass, its head going from side to side. */
+.owl-lens[data-mood="listening"] .owl-head { animation: owl-listen 3s ease-in-out infinite; }
+@keyframes owl-listen { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+/* Sitting still (beside a name in a list), or for someone who'd rather nothing moved. */
+.owl-lens[data-still] *, .owl-lens[data-still] { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .owl-lens * { animation: none !important; transition: none !important; } }
+/* Another kind of face says hello with a little wave of itself. */
+.assistant-hello { animation: as-hello 1.1s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes as-hello { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+@media (prefers-reduced-motion: reduce) { .assistant-hello { animation: none; } }

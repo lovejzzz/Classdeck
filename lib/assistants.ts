@@ -412,7 +412,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const choices = !asked.length && !stopped && Array.isArray(out.choices) ? out.choices.filter((c): c is string => typeof c === "string" && !!c.trim()).map((c) => c.trim().slice(0, 60)).slice(0, 3) : [];
   a.chat.push({ from: "ai", text: reply, at: Date.now(), ...on, ...(choices.length && !opt.job ? { choices } : {}), ...(made ? { file: made } : {}), ...(opt.job ? { job: opt.job } : {}), ...(show ? { show } : {}), ...(stopped ? { stopped: true } : {}), ...kept });
   // New to the teacher: what a task on its own said, and an answer that came after they'd stopped watching.
-  if (opt.job || (!hello && Date.now() - (a.watched ?? 0) > 5000)) a.unread = (a.unread ?? 0) + 1;
+  // New to them when they aren't looking at the conversation (the page that shows it asks after it every second).
+  if (opt.job || (!hello && Date.now() - (a.watched ?? 0) > 3000)) a.unread = (a.unread ?? 0) + 1;
   a.chat = a.chat.slice(-CHAT_KEPT);
   save();
   // Now and then, it looks back over what was said to learn from it (in the background: the teacher doesn't wait).

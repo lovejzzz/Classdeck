@@ -8,6 +8,7 @@ import { ConversationBody, PeoplePicker, emptyTrash, refOf, type ConversationRef
 import { AllDone, Empty } from "./EmptyDone";
 import { AssistantRail, AssistantRoom, refreshAssistants, useAssistants } from "./teacher/AiAssistant";
 import type { Note, Section } from "./NotificationCenter";
+import { AssistantFace } from "./AssistantFace";
 
 /** The sections someone chose not to be told about, kept in this browser. */
 function readMuted(key: string, fallback: string[]): Set<string> {
@@ -82,7 +83,20 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
   const fresh = notes.filter((n) => !read.has(n.id));
   // What assistants said on their own (a scheduled task's report, something they noticed) counts as new too.
   const helpers = useAssistants(!!assistants);
-  const count = fresh.length + unreadMsgs + (helpers ?? []).reduce((n, x) => n + (x.unread ?? 0), 0);
+  // An assistant that answered while they were elsewhere (or reported back from a task of its own): its face, waving,
+  // where the count is. Everything else that's new is still counted beside it.
+  const hello = (helpers ?? []).find((x) => (x.unread ?? 0) > 0);
+  const others = fresh.length + unreadMsgs;
+  const count = others + (helpers ?? []).reduce((n, x) => n + (x.unread ?? 0), 0);
+  // While one is at work and its conversation isn't the one on screen (which watches for itself), it's asked after
+  // often: on whatever page they've gone to, its hello shows soon after it's done.
+  const atWork = (helpers ?? []).some((x) => x.live || x.jobs?.some((j) => j.live));
+  const watching = open && view.kind === "assistant";
+  useEffect(() => {
+    if (!assistants || !atWork || watching) return;
+    const t = setInterval(() => { if (document.visibilityState === "visible") void refreshAssistants(); }, 3000);
+    return () => clearInterval(t);
+  }, [assistants, atWork, watching]);
   const live = sections.filter((x) => !muted.has(x.id));
   const courses = [...new Map(threads.flatMap((t) => t.courses.map((c) => [c.id, c.title] as const))).entries()];
   if (courseId && !courses.some(([id]) => id === courseId)) courses.unshift([courseId, courseTitle]);
@@ -145,11 +159,12 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
 
   return (
     <>
-      <button onClick={() => { setOpen(true); if (!noMessages) load(); }} aria-label={`Inbox, ${count} new`} aria-expanded={open}
+      <button onClick={() => { setOpen(true); if (!noMessages) load(); }} aria-label={hello ? `Inbox: ${hello.name} has answered${others ? `, and ${others} more new` : ""}` : `Inbox, ${count} new`} aria-expanded={open}
         className={`btn press relative h-8 gap-1.5 px-2.5 text-[13px] ${open ? "bg-black/[0.06] text-ink" : "btn-quiet"}`}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.4 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.4-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.8 1.1z" /></svg>
         <span className="max-sm:hidden">Inbox</span>
-        {count > 0 && <span key={count} className="pop mono flex h-4 min-w-4 items-center justify-center rounded-full bg-[#4f7cf2] px-1 text-[10px] font-medium text-white">{count > 99 ? "99" : count}</span>}
+        {hello && <span key={hello.id} className="pop -my-1 inline-flex" title={`${hello.name} has answered`}><AssistantFace face={hello.face} size={24} mood="wave" /></span>}
+        {(hello ? others : count) > 0 && <span key={count} className="pop mono flex h-4 min-w-4 items-center justify-center rounded-full bg-[#4f7cf2] px-1 text-[10px] font-medium text-white">{(hello ? others : count) > 99 ? "99" : hello ? others : count}</span>}
       </button>
       {open && createPortal(
         <div className="fixed inset-0 z-[70] flex justify-end bg-black/20" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>

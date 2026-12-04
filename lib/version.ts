@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.81",
+    date: "2026-12-03",
+    changes: [
+      "Olive is an owl in a room now. Her face is a little round window, like the peephole in a door, and she’s alive behind it: she looks about, tilts her head, hops, flaps, preens, walks off to the far wall and comes right up to the glass until one eye fills it.",
+      "She acts out what she’s doing: while you type she comes close to listen, while she works she reads a card (and fetches another from her shelf), and when she’s done she cheers.",
+      "Send Olive something and go on with your work on another page. When she has answered, she waves from the Inbox button, where the count is.",
+    ],
+  },
+  {
     version: "0.4.80",
     date: "2026-12-03",
     changes: [

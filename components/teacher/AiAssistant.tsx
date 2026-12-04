@@ -5,7 +5,7 @@ import type { Module } from "@/lib/types";
 import type { Assistant, AssistantFile, JobRule, Live, Proposal, Step } from "@/lib/assistants";
 import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
-import { AssistantFace } from "../AssistantFace";
+import { AssistantFace, isOwl } from "../AssistantFace";
 import { ask as confirm } from "../Confirm";
 import { RichText } from "../RichText";
 import { showSpot } from "./AssistantShow";
@@ -61,7 +61,7 @@ const setWorking = (id: string, on: boolean) => {
   else if (was === "working") {
     moods.set(id, "done");
     clearTimeout(doneTimers.get(id));
-    doneTimers.set(id, setTimeout(() => { if (moods.get(id) === "done") { moods.delete(id); tell(); } }, 1100));
+    doneTimers.set(id, setTimeout(() => { if (moods.get(id) === "done") { moods.delete(id); tell(); } }, 1700));
   } else return;
   tell();
 };
@@ -90,7 +90,8 @@ export function LiveFace({ a, size }: { a: Assistant; size: number }) {
         {big && <span aria-hidden="true" className="assistant-orbit absolute inset-[-7px]"><i /><i /><i /></span>}
       </>}
       {mood === "listening" && <span aria-hidden="true" className="assistant-glow absolute inset-0 rounded-full" />}
-      <span className="assistant-bob relative"><AssistantFace face={a.face} size={size} /></span>
+      {/* The owl acts it out itself, in its room; another face (a picture, an emoji) moves as a whole. */}
+      <span className={`relative ${isOwl(a.face) ? "" : "assistant-bob"}`}><AssistantFace face={a.face} size={size} mood={isOwl(a.face) ? mood ?? "idle" : undefined} /></span>
       {mood === "listening" && big && <span aria-hidden="true" className="assistant-think absolute"><i /><i /><i /></span>}
     </span>
   );
@@ -791,7 +792,7 @@ export function AssistantRoom({ id, connected, onClose, onGone }: { id: string; 
   return (
     <div className="flex min-h-0 flex-1 flex-col text-[13px]">
       <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-        <LiveFace a={a} size={40} />
+        <LiveFace a={a} size={52} />
         <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{a.name}</span><LiveStatus a={a} className="block truncate text-[12px]" /></span>
         <span className="inline-flex rounded-[9px] bg-lane p-[3px]" role="tablist">
           {([["talk", "Talk"], ["keeps", "What they keep"]] as const).map(([v, name]) => (
