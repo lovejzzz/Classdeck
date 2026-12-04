@@ -52,11 +52,12 @@ const Lines = ({ lines }: { lines: string[] }) => <>{lines.map((l, i) => <Fragme
 
 function BlockView({ b }: { b: Block }) {
   switch (b.k) {
-    case "p": return <p><Lines lines={b.lines} /></p>;
+    case "p": return <p style={b.align ? { textAlign: b.align } : undefined}><Lines lines={b.lines} /></p>;
     case "code": return <CodeBlock code={b.text} lang={/^py/.test(b.lang) ? "python" : "other"} />;
     case "h": {
       const cls = b.level === 1 ? "text-[1.35em] font-semibold tracking-tight" : b.level === 2 ? "text-[1.18em] font-semibold tracking-tight" : "text-[1.05em] font-semibold";
-      return b.level === 1 ? <h3 className={`${cls} text-ink`}><Line text={b.text} /></h3> : b.level === 2 ? <h4 className={`${cls} text-ink`}><Line text={b.text} /></h4> : <h5 className={`${cls} text-ink`}><Line text={b.text} /></h5>;
+      const st = b.align ? { textAlign: b.align } : undefined;
+      return b.level === 1 ? <h3 style={st} className={`${cls} text-ink`}><Line text={b.text} /></h3> : b.level === 2 ? <h4 style={st} className={`${cls} text-ink`}><Line text={b.text} /></h4> : <h5 style={st} className={`${cls} text-ink`}><Line text={b.text} /></h5>;
     }
     case "ul": case "ol": {
       // Items of a list inside the list (indented) sit further in, with a hollow bullet.

@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.08",
+    date: "2026-12-04",
+    changes: [
+      "Card text can be aligned: left, centre, right or justified, from the button after the size (paragraphs and headings; students see it the same way).",
+      "A web address you type becomes a link by itself; Backspace right after it keeps it as plain words instead, for you and your students.",
+      "The Callout button is gone from the editor (callouts already in a card stay as they are).",
+    ],
+  },
+  {
     version: "0.5.07",
     date: "2026-12-04",
     changes: [

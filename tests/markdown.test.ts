@@ -83,6 +83,20 @@ check("written back the same", writeShape(laid.shape!) === "{table w=20,80 h=,60
 check("widths for other columns are left", (blocks("{table w=20,30,50}\n| A | B |\n| --- | --- |\n| 1 | 2 |")[0] as typeof laid).shape?.w === undefined);
 check("a line that isn't over a table is text", blocks("{table w=1,2}\nwords")[0].k === "p" && plainText("{table w=1,2}\nwords").startsWith("{table"));
 
+// Alignment: {center}, {right} or {justify} on its own line above a paragraph or a heading.
+const al = blocks("{center}\nHello\nthere\n\n{right}\n## Title\n\nplain\n\n{center}\n- a list");
+check("a centred paragraph", al[0].k === "p" && al[0].align === "center" && al[0].lines.length === 2);
+check("a heading set right", al[1].k === "h" && al[1].align === "right");
+check("the next paragraph isn't aligned", al[2].k === "p" && !al[2].align);
+check("over a list the line is left out", al[3].k === "ul" && !plainText("{center}\n- a list").includes("{center}"));
+check("alignment isn't in the plain words", unstyled("{center}\nHello") === "Hello" && isRich("{center}\nHello"));
+check("{center} in a sentence is just words", blocks("say {center} here")[0].k === "p" && plainText("say {center} here") === "say {center} here");
+
+// An address kept as plain words (Backspace after it became a link): an unseen word joiner after "https:".
+const pu = inline("see https:\u2060//x.com/a and https://y.com.");
+check("a kept-plain address isn't a link", pu[0].t === "see https:\u2060//x.com/a and " && !pu[0].href);
+check("an address is still a link", pu.some((x) => x.href === "https://y.com"));
+
 for (const [name, ok] of rows) console.log(`${ok ? "✓" : "✗"} ${name}`);
 const failed = rows.filter(([, ok]) => !ok).length;
 console.log(`\n${rows.length - failed} passed, ${failed} failed`);

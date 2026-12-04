@@ -13,6 +13,8 @@ import type { Doc } from "yjs";
 import { Icon } from "../Icon";
 import { RichText } from "../RichText";
 import { StyleTools, TextStyle } from "./TextStyle";
+import { AlignedHeading, AlignedParagraph, AlignLine, AlignTools } from "./TextAlign";
+import { unlinkJustTyped } from "./PlainUrl";
 import { RichTable } from "./RichTable";
 import { TableTools } from "./TableTools";
 
@@ -116,9 +118,8 @@ function Toolbar({ editor }: { editor: Editor }) {
   const st = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
-      h2: e.isActive("heading", { level: 2 }), h3: e.isActive("heading", { level: 3 }),
       b: e.isActive("bold"), i: e.isActive("italic"), s: e.isActive("strike"),
-      ul: e.isActive("bulletList"), ol: e.isActive("orderedList"), q: e.isActive("blockquote"),
+      ul: e.isActive("bulletList"), ol: e.isActive("orderedList"),
       table: e.isActive("table"), code: e.isActive("codeBlock"),
     }),
   });
@@ -126,6 +127,7 @@ function Toolbar({ editor }: { editor: Editor }) {
   return (
     <div className="flex flex-wrap items-center gap-0.5 border-b border-line px-1.5 py-1">
       <StyleTools editor={editor} />
+      <AlignTools editor={editor} />
       <span className="mx-0.5 h-4 w-px bg-line" />
       <Tool label="Bold" title="Bold (⌘B)" on={st.b} onClick={() => c().toggleBold().run()}><span className="font-bold">B</span></Tool>
       <Tool label="Italic" title="Italic (⌘I)" on={st.i} onClick={() => c().toggleItalic().run()}><span className="font-serif italic">I</span></Tool>
@@ -133,7 +135,6 @@ function Toolbar({ editor }: { editor: Editor }) {
       <span className="mx-0.5 h-4 w-px bg-line" />
       <Tool label="Bulleted list" on={st.ul} onClick={() => c().toggleBulletList().run()}><span className="text-[15px] leading-none">•</span></Tool>
       <Tool label="Numbered list" on={st.ol} onClick={() => c().toggleOrderedList().run()}><span className="font-mono text-[11px]">1.</span></Tool>
-      <Tool label="Callout" title="Callout: a highlighted box, for a tip or a key idea" on={st.q} onClick={() => c().toggleBlockquote().run()}><Icon name="sparkles" size={13} /></Tool>
       <Tool label="Divider" onClick={() => c().setHorizontalRule().run()}><span className="font-mono">—</span></Tool>
       <Tool label="Code" title="Code: kept exactly as typed, Tab indents (or type ``` and a space)" on={st.code} onClick={() => c().toggleCodeBlock({ language: "python" }).run()}><span className="font-mono text-[11px]">{"</>"}</span></Tool>
       <Tool label="Table" title="Add a table" on={st.table} onClick={() => (st.table ? undefined : c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}><Icon name="addtable" size={15} /></Tool>
@@ -171,6 +172,8 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
 }) {
   // What this editor last sent, so a change from outside (undo in the card panel, another card) is told apart.
   const sent = useRef(value);
+  // The key pressed last (an address made a link by a space can be undone by the Backspace right after).
+  const lastKey = useRef("");
   const [focused, setFocused] = useState(false);
   const [preview, setPreview] = useState("");
   // The latest ⌘↵ handler (the editor is made once).
@@ -198,7 +201,8 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
     extensions: [
       // Writing together, undo is the shared doc's own (each writer undoes only their own changes).
       // Code blocks (```python): a Python card or a student's program keeps its code, and Run works on it.
-      StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: { enableTabIndentation: true, tabSize: 4 }, underline: false, link: { openOnClick: false, autolink: true, protocols: ["mailto"] }, ...(collab ? { undoRedo: false } : {}) }),
+      StarterKit.configure({ heading: false, paragraph: false, codeBlock: { enableTabIndentation: true, tabSize: 4 }, underline: false, link: { openOnClick: false, autolink: true, protocols: ["mailto"] }, ...(collab ? { undoRedo: false } : {}) }),
+      AlignedParagraph, AlignedHeading.configure({ levels: [1, 2, 3] }), AlignLine,
       ...RichTable,
       TextStyle,
       MathInline,
@@ -213,7 +217,11 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
     immediatelyRender: false,
     editorProps: {
       attributes: { "aria-label": label, class: `rich-editor-content ${compact ? "min-h-[3.25rem]" : tall === "short" ? "min-h-[14rem]" : tall ? "min-h-[max(12rem,calc(min(90vh,900px)-26rem))]" : "min-h-[7.5rem]"} px-3 py-2.5 outline-none` },
-      handleKeyDown: (_view, e) => {
+      handleKeyDown: (view, e) => {
+        // Backspace right after the space that made an address a link: it stays an address, not a link.
+        const afterSpace = lastKey.current === " ";
+        lastKey.current = e.key;
+        if (e.key === "Backspace" && afterSpace && !e.metaKey && !e.altKey && !e.ctrlKey && unlinkJustTyped(view)) return true;
         // Choosing whom to @mention: arrows move, Enter or Tab picks, Escape closes.
         const { mq: q, people: list } = mention.current;
         if (q) {

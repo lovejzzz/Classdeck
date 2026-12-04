@@ -27,8 +27,11 @@ const IDS = FONTS.map((f) => f.id).join("|");
 /** The start of words in a font or size, and their end. */
 export const STYLE_OPEN = new RegExp(`\\{:((?:${IDS})(?: \\d{1,2})?|\\d{1,2})\\}`);
 export const STYLE_TAG = new RegExp(`\\{:((?:${IDS})(?: \\d{1,2})?|\\d{1,2})?\\}`, "g");
-/** A text without its fonts, its sizes and how its tables are laid out. */
+/** How a paragraph is aligned, on a line of its own above it: {center}, {right} or {justify} (left needs none). */
+export type Align = "center" | "right" | "justify";
+export const ALIGN_LINE = /^\{(center|right|justify)\}[ \t]*$/;
+/** A text without its fonts, its sizes, its alignments and how its tables are laid out. */
 export function unstyled(src: string): string {
   let on = false;
-  return src.replace(/^\{table(?: [whcr]=[^\s{}|]*)+\}[ \t]*\n(?=.*\|)/gm, "").replace(STYLE_TAG, (tag, inside?: string) => { if (inside ? !readStyle(inside) : !on) return tag; on = !!inside; return ""; });
+  return src.replace(/^\{table(?: [whcr]=[^\s{}|]*)+\}[ \t]*\n(?=.*\|)/gm, "").replace(/^\{(?:center|right|justify)\}[ \t]*\n(?=[ \t]*\S)/gm, "").replace(STYLE_TAG, (tag, inside?: string) => { if (inside ? !readStyle(inside) : !on) return tag; on = !!inside; return ""; });
 }

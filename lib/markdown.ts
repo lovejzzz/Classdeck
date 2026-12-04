@@ -3,12 +3,12 @@
 // it back into plain words for previews and search. Raw HTML is never rendered: it stays as text.
 
 import { readShape, SHAPE_LINE, type TableShape } from "./tableshape";
-import { readStyle, STYLE_TAG, unstyled, type Style } from "./fonts";
+import { ALIGN_LINE, readStyle, STYLE_TAG, unstyled, type Align, type Style } from "./fonts";
 
 export type Inline = { style?: Style; t: string; b?: boolean; i?: boolean; s?: boolean; code?: boolean; href?: string; mention?: string };
 export type Block =
-  | { k: "p"; lines: string[] }
-  | { k: "h"; level: 1 | 2 | 3; text: string }
+  | { k: "p"; lines: string[]; align?: Align }
+  | { k: "h"; level: 1 | 2 | 3; text: string; align?: Align }
   | { k: "ul" | "ol"; items: { t: string; d: number }[]; start?: number }
   | { k: "quote"; lines: string[] }
   | { k: "hr" }
@@ -46,10 +46,21 @@ export function blocks(src: string): Block[] {
   /** The next line's a table. */
   const tableAt = (k: number) => k + 1 < lines.length && lines[k].includes("|") && TABLE_RULE.test(lines[k + 1]);
   let shape: TableShape | undefined;
+  let align: Align | undefined;
   while (i < lines.length) {
     const line = lines[i];
     // How the table under it is laid out (lib/tableshape).
     if (SHAPE_LINE.test(line) && tableAt(i + 1)) { shape = readShape(line) ?? undefined; i++; continue; }
+    // How the paragraph (or heading) under it is aligned: {center}, {right}, {justify}.
+    const al = line.match(ALIGN_LINE);
+    if (al && i + 1 < lines.length && lines[i + 1].trim()) {
+      i++;
+      // (Only a paragraph or a heading takes it; under anything else the line is just left out.)
+      const [first] = blocks(lines[i]);
+      if (first?.k === "h") { out.push({ ...first, align: al[1] as Align }); i++; }
+      else if (first?.k === "p") align = al[1] as Align;
+      continue;
+    }
     if (!line.trim()) { i++; continue; }
     // A code block: ```python … ```, kept exactly as written (indentation and all).
     const fence = line.match(/^\s*```\s*([\w+#.-]*)\s*$/);
@@ -109,7 +120,7 @@ export function blocks(src: string): Block[] {
       continue;
     }
     const p: string[] = [];
-    while (i < lines.length && lines[i].trim() && !(SHAPE_LINE.test(lines[i]) && tableAt(i + 1)) && !/^(#{1,3})\s/.test(lines[i]) && !/^\s*>/.test(lines[i]) && !/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) && !(lines[i].includes("|") && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]))) {
+    while (i < lines.length && lines[i].trim() && !ALIGN_LINE.test(lines[i]) && !(SHAPE_LINE.test(lines[i]) && tableAt(i + 1)) && !/^(#{1,3})\s/.test(lines[i]) && !/^\s*>/.test(lines[i]) && !/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) && !(lines[i].includes("|") && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]))) {
       p.push(lines[i]);
       i++;
     }
@@ -118,7 +129,8 @@ export function blocks(src: string): Block[] {
     const chart = p.length === 1 ? p[0].trim().replace(/\\/g, "").match(CHART) : null;
     const prev = out[out.length - 1];
     if (chart && prev?.k === "table") { out.push({ k: "chart", kind: (chart[1]?.toLowerCase() ?? "bar") as "bar" | "line" | "pie", table: prev }); continue; }
-    out.push({ k: "p", lines: p });
+    out.push(align ? { k: "p", lines: p, align } : { k: "p", lines: p });
+    align = undefined;
   }
   return out;
 }
