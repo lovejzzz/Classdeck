@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.23",
+    date: "2026-12-04",
+    changes: [
+      "Where Olive is working: her face sits in the middle of the glowing frame's top edge, and what she's doing floats above her in a speech bubble, like her thinking out loud.",
+    ],
+  },
+  {
     version: "0.5.22",
     date: "2026-12-04",
     changes: [

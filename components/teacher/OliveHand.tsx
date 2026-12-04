@@ -342,7 +342,9 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
         if (shown) {
           const r = el!.getBoundingClientRect(), big = el!.matches("[data-editor-window], [data-lesson-band]");
           Object.assign(g.style, { transform: `translate(${r.left - 4}px, ${r.top - 4}px)`, width: `${r.width + 8}px`, height: `${r.height + 8}px`, borderRadius: big ? "22px" : "18px" });
-          f.style.transform = `translate(${Math.max(8, Math.min(document.documentElement.clientWidth - f.offsetWidth - 10, r.right - 22))}px, ${Math.max(6, r.top - 20)}px)`;
+          // Her face sits on the middle of its top edge, what she's thinking in a bubble above her.
+          const face = f.querySelector<HTMLElement>(".olive-here-face")?.offsetHeight ?? 24;
+          f.style.transform = `translate(${Math.max(8, Math.min(document.documentElement.clientWidth - f.offsetWidth - 8, r.left + r.width / 2 - f.offsetWidth / 2))}px, ${Math.max(4, r.top - 4 - (f.offsetHeight - face / 2))}px)`;
         }
       }
       raf = requestAnimationFrame(place);
@@ -358,7 +360,7 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
       <div key={`g${at}`} ref={glow} className="olive-here-glow" aria-hidden="true" style={{ opacity: 0 }} />
       <div key={`t${at}`} ref={tag} className="olive-here" role="status" data-doing={!step.done || undefined} style={{ opacity: 0 }}>
         <span className="olive-here-face">{face}</span>
-        <span className="olive-here-say">{step.text}</span>
+        <span className="olive-here-say"><span>{step.text}</span></span>
       </div>
     </>,
     document.body,

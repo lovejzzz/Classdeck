@@ -307,7 +307,7 @@ export function OliveDock() {
   if (!onCall && !(d?.ai && a)) return <><Mirror /><MagicLayer skip={skipSummoned} /></>;
   // Where she's working (on whatever page this is), and a door she opened under her face.
   const who = onCall ? { id: c.id!, face: c.face! } : { id: a!.id, face: a!.face };
-  const hers = <><Mirror /><MagicLayer skip={skipSummoned} /><Presence id={who.id} face={<AssistantFace face={who.face} size={24} mood="working" />} onWork={setWorking} /><PortalDoor go={router.push} /></>;
+  const hers = <><Mirror /><MagicLayer skip={skipSummoned} /><Presence id={who.id} face={<AssistantFace face={who.face} size={30} mood="working" />} onWork={setWorking} /><PortalDoor go={router.push} /></>;
   if (onCall) return (
     <>
       <div data-olive-dock className="relative flex">
