@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { held } from "@/lib/hold";
 import { createPortal } from "react-dom";
 import { CARD_ICONS, CARD_SIZE, formatSize, heroOf, hostOf } from "@/lib/cards";
 import { Corners, LookPanel, LookTrigger, MiniCover, MiniTrigger, SaveStar, ShareCorner } from "./CardLookMenu";
@@ -287,7 +288,7 @@ export function CardEditor({
   }, [more]);
   useEffect(() => {
     // Escape closes the ··· menu first, then the editor.
-    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; if (moreOpen.current) setMore(false); else onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; if (moreOpen.current) setMore(false); else if (!held()) onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
@@ -511,7 +512,7 @@ export function CardEditor({
     // A window over the dimmed map (the whole screen on a phone): in the middle, or as far right as leaves the card being
     // edited its place on the map, left of the window (lib/editorslot.ts has the same numbers).
     <div className={`fixed inset-0 z-40 flex items-center justify-center sm:p-6 lg:justify-start editor-frame ${wide ? "is-wide" : ""} ${open ? "" : "pointer-events-none"}`}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} aria-hidden={!open} inert={!open}>
+      onMouseDown={(e) => { if (e.target === e.currentTarget && !held()) onClose(); }} aria-hidden={!open} inert={!open}>
     <div aria-hidden="true" className={`editor-shade pointer-events-none absolute inset-0 bg-ink/25 ${open ? "editor-on" : ""}`} />
     <div ref={setZone} role="dialog" aria-modal="true" data-editor-window
       className={`editor-window relative flex h-full w-full flex-col overflow-hidden bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] sm:h-[min(90vh,900px)] sm:rounded-2xl ${open ? "editor-on" : ""}`}

@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.35",
+    date: "2026-12-04",
+    changes: [
+      "Recording Questhand itself: a click outside the card (or Esc) no longer closes the card and ends the recording. The card stays open until you press Stop, and until you've kept or thrown away the take.",
+      "Olive's face is at the top of the page at the same moment as your photo, instead of a moment after it.",
+    ],
+  },
+  {
     version: "0.5.34",
     date: "2026-12-04",
     changes: [

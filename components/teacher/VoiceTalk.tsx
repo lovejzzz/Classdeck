@@ -367,9 +367,15 @@ const skipSummoned = (el: Element) => el.hasAttribute("data-node") && summoning(
 type Dock = { ai: boolean; voice: boolean; assistant: Pick<Assistant, "id" | "name" | "face"> | null };
 let dock: Dock | null = null, asking: Promise<void> | null = null;
 const dockSubs = new Set<() => void>();
+// (Kept for the visit, as the teacher's photo is: her face is there with theirs on every page, not a moment after it.)
+const DOCK_KEY = "qh-dock";
+function dockNow() {
+  if (dock === null && typeof window !== "undefined") { try { const s = sessionStorage.getItem(DOCK_KEY); if (s) dock = JSON.parse(s); } catch {} }
+  return dock;
+}
 function loadDock(again = false) {
   if (asking && !again) return;
-  asking = fetch("/api/assistants?dock=1").then((r) => (r.ok ? r.json() : null)).then((d) => { if (d?.ok) { dock = { ai: d.ai, voice: d.voice, assistant: d.assistant }; dockSubs.forEach((f) => f()); } }).catch(() => {});
+  asking = fetch("/api/assistants?dock=1").then((r) => (r.ok ? r.json() : null)).then((d) => { if (d?.ok) { dock = { ai: d.ai, voice: d.voice, assistant: d.assistant }; try { sessionStorage.setItem(DOCK_KEY, JSON.stringify(dock)); } catch {} dockSubs.forEach((f) => f()); } }).catch(() => {});
 }
 /** The Inbox, open at this assistant: here if the page has one, otherwise on Your courses. */
 function openInboxAt(id: string, go: (href: string) => void) {
@@ -393,7 +399,7 @@ function CallClock({ since }: { since?: number }) {
 
 export function OliveDock() {
   const c = useCall();
-  const d = useSyncExternalStore((f) => { dockSubs.add(f); return () => dockSubs.delete(f); }, () => dock, () => null);
+  const d = useSyncExternalStore((f) => { dockSubs.add(f); return () => dockSubs.delete(f); }, dockNow, () => null);
   const [awake, setAwake] = useState<false | "waking" | true>(false);
   // Working (here or on a call): and her steps, for the little list under her face.
   const [work, setWork] = useState<{ on: boolean; steps: LiveStep[] }>({ on: false, steps: [] });

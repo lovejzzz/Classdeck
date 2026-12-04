@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { held } from "@/lib/hold";
 import { useFocusTrap } from "@/lib/a11y";
 import { clamp, lerp, onFrame, reducedMotion, Spring } from "@/lib/spring";
 import { quietly } from "@/lib/media";
@@ -166,7 +167,7 @@ export function Lift({
   }, []);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onBackdrop();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !held() && onBackdrop();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onBackdrop]);
@@ -240,7 +241,7 @@ export function Lift({
 
   return (
     <div className="fixed inset-0" style={{ zIndex: z }}>
-      <div ref={scrim} className="absolute inset-0 bg-[rgba(24,24,22,0.28)] opacity-0 backdrop-blur-[3px]" onClick={onBackdrop} />
+      <div ref={scrim} className="absolute inset-0 bg-[rgba(24,24,22,0.28)] opacity-0 backdrop-blur-[3px]" onClick={() => { if (!held()) onBackdrop(); }} />
       <div ref={sheet} aria-hidden="true" className="pointer-events-none fixed left-0 top-0 hidden bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] will-change-transform" />
       <div className="pointer-events-none absolute inset-0 flex items-start justify-center overflow-y-auto p-3 sm:p-8">
         <div

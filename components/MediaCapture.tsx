@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { hold } from "@/lib/hold";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { BigButton, RecordWindow } from "./RecordWindow";
@@ -175,6 +176,8 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   }, [bar, phase]);
   const phaseRef = useRef(phase);
   useEffect(() => { phaseRef.current = phase; }, [phase]);
+  // Recording, or a take waiting to be kept: the card this is in stays open (a press outside it, or Esc, would end it).
+  useEffect(() => (phase === "recording" || phase === "review" ? hold() : undefined), [phase]);
 
   function stopMeter() {
     if (!meter.current) return;

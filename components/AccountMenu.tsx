@@ -27,7 +27,7 @@ function setKnown(m: Me | null) {
   knownSubs.forEach((f) => f());
 }
 /** Forget who was signed in (signing out). */
-export const forgetMe = () => setKnown(null);
+export const forgetMe = () => { try { sessionStorage.removeItem("qh-dock"); } catch {} setKnown(null); };
 
 /** The signed-in person's photo (or initial) with a small menu: who they are, and Sign out. Shows nothing when signed out. */
 export function AccountMenu({ className = "", inboxElsewhere = false }: { className?: string; /** The page has its own Inbox button: no count on the photo, no Inbox in the menu. */ inboxElsewhere?: boolean }) {

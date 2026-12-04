@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { held } from "@/lib/hold";
 import { createPortal } from "react-dom";
 import { reducedMotion } from "@/lib/spring";
 
@@ -61,7 +62,7 @@ export function MapPop({ id, anchor, lift = 0, over = false, onClose, className,
     place();
     run.current?.cancel();
     if (!reducedMotion()) run.current = el.animate([{ opacity: 0, transform: "scale(0.9)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
-    const away = (e: PointerEvent) => { const t = e.target as Element; if (!b.contains(t) && !t.closest("[data-map-add], [data-confirm]")) now.current.onClose(); };
+    const away = (e: PointerEvent) => { const t = e.target as Element; if (!b.contains(t) && !t.closest("[data-map-add], [data-confirm]") && !held()) now.current.onClose(); };
     const ro = new ResizeObserver(place);
     ro.observe(b);
     window.addEventListener("scroll", place, true);
