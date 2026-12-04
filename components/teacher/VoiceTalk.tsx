@@ -90,6 +90,11 @@ function pageNow(): string {
   const h = clip(document.querySelector("main h1, h1")?.textContent, 80);
   return `${location.pathname}${h ? ` (“${h}”)` : ""}${cardTitle ? `, with the card “${cardTitle}” open${tab ? ` on its ${tab} tab` : ""}` : ""}`;
 }
+/** The card open on the course page (its window is open, and the address names it). */
+function openCard() {
+  const course = location.pathname.match(/^\/teach\/([\w-]+)/)?.[1], card = new URLSearchParams(location.search).get("card");
+  return course && card && document.querySelector("[data-editor-window]") ? { course, card } : undefined;
+}
 function startPointing() {
   const move = (e: PointerEvent) => { hovered = e.target as Element; mx = e.clientX; my = e.clientY; };
   window.addEventListener("pointermove", move, { passive: true });
@@ -142,7 +147,7 @@ async function handOn(id: string, a: { id: string; name: string }) {
   heard = ""; slotThen = null; boxThen = null;
   if (!words) return tell(id, "Nothing was heard to pass on: ask the teacher to say it again.");
   const card = document.querySelector("[data-editor-window]");
-  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}) };
+  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}) };
   // From now, what changes on the page is hers (through the mirror).
   oliveStarts();
   // A card asked for at a place on the map: a mirror opens there, and it comes out of it as it's made.

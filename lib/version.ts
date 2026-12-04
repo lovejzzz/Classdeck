@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.19",
+    date: "2026-12-04",
+    changes: [
+      "With a card open, ask Olive out loud to add something to it (\"add a YouTube video about how to play Minecraft\"): she knows exactly which card, and puts it straight on.",
+      "What Olive changes on a card you're also changing (open in its window, or on Hold) shows in your copy at once, and Update keeps it, along with your own changes.",
+    ],
+  },
+  {
     version: "0.5.18",
     date: "2026-12-04",
     changes: [

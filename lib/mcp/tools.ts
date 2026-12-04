@@ -11,6 +11,8 @@ import { gradeRows } from "../gradebook";
 import { kindOf, reviewableCard } from "../kinds";
 import { pageText, sharers } from "../pages";
 import { baseOf } from "../merge";
+import { same } from "../held";
+import { publish } from "../bus";
 import { uid } from "../profile";
 import { db, save, type User } from "../store";
 import { getConnector } from "../connectors/registry";
@@ -72,6 +74,28 @@ export async function op(ctx: Ctx, courseId: string, body: Record<string, unknow
 export async function saveLesson(ctx: Ctx, c: Course, lesson: Lesson, before: Lesson) {
   await op(ctx, c.id, { op: "saveLesson", lesson, base: baseOf(before) });
   await toolsOn(ctx, c.id, lesson.modules);
+  heldToo(c.id, before, lesson);
+}
+/** A card the teacher has changes of their own waiting on (held, or open in its window) gets the same change in
+ *  that copy too: it shows in the window at once, and Update doesn't put the card back the way it was. */
+function heldToo(courseId: string, before: Lesson, after: Lesson) {
+  const held = db().held?.[courseId];
+  if (!held?.length) return;
+  const was = new Map(before.modules.map((m) => [m.id, m]));
+  let touched = false;
+  for (const m of after.modules) {
+    const old = was.get(m.id);
+    if (!old || same(old, m)) continue;
+    for (const h of held) {
+      const x = h.cards[m.id];
+      if (!x?.now) continue;
+      const next = { ...x.now } as Record<string, unknown>, o = old as unknown as Record<string, unknown>, n = m as unknown as Record<string, unknown>;
+      for (const k of new Set([...Object.keys(o), ...Object.keys(n)])) if (!same(o[k], n[k])) { if (n[k] === undefined) delete next[k]; else next[k] = n[k]; }
+      x.now = next as unknown as Module;
+      touched = true;
+    }
+  }
+  if (touched) { save(); publish(new Set([courseId])); }
 }
 /** A card's tools work for students only once the course has them on: turned on with the card. */
 export async function toolsOn(ctx: Ctx, courseId: string, cards: Module[]) {
