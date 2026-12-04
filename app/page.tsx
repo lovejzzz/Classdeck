@@ -11,9 +11,10 @@ import { DeleteCourseDialog } from "@/components/teacher/DeleteCourse";
 import { CourseTrash } from "@/components/teacher/CourseTrash";
 import { toast } from "@/lib/toast";
 import { CourseCover } from "@/components/CourseCover";
+import { CourseCard, knowCourses, onCoursesChanged, type CourseTile } from "@/components/CourseCard";
 import type { Course } from "@/lib/types";
 import { SignInPanel } from "@/components/SignInPanel";
-import { prefetchCourse, useQuery } from "@/lib/client";
+import { useQuery } from "@/lib/client";
 import { TemplatePreview, size as tplSize } from "@/components/TemplatePreview";
 import type { TemplateInfo } from "@/lib/mytemplates";
 import { Icon } from "@/components/Icon";
@@ -21,7 +22,6 @@ import { Clearable } from "@/components/Clearable";
 import { LogoMark, Wordmark } from "@/components/Logo";
 import { CARD_SIZE } from "@/lib/cards";
 
-type CourseTile = { id: string; title: string; subtitle?: string; cover?: Course["cover"]; weeks: number; cards: number; students: number; today?: string | null; toReview?: number; waiting?: number; role?: "owner" | "editor" | "viewer" };
 const SIZE = CARD_SIZE.deck;
 
 type Studying = { id: string; title: string; subtitle?: string; cover?: Course["cover"]; studentId: string; teacher: string | null; done?: number; total?: number; waiting?: boolean };
@@ -68,10 +68,12 @@ export default function Home() {
   };
   const inOrder = <T extends { id: string }>(ids: string[], l: T[]) => ids.flatMap((id) => l.find((c) => c.id === id) ?? []);
   const load = () => {
-    fetch("/api/courses").then((r) => r.json()).then((d) => { setCourses(d.courses ?? []); setStudying(d.studying ?? []); setFirstRole(d.firstRole ?? null); setUnclaimed(d.unclaimed ?? []); }).catch(() => setCourses([]));
+    fetch("/api/courses").then((r) => r.json()).then((d) => { knowCourses((d.courses ?? []).map((c: CourseTile) => c.id)); setCourses(d.courses ?? []); setStudying(d.studying ?? []); setFirstRole(d.firstRole ?? null); setUnclaimed(d.unclaimed ?? []); }).catch(() => setCourses([]));
     fetch("/api/auth").then((r) => r.json()).then(setMe).catch(() => setMe({ kind: null }));
   };
   useEffect(load, []);
+  // A course made meanwhile (by an assistant, say): it's here at once, marked New.
+  useEffect(() => onCoursesChanged(load), []);
   // Waiting to be let into a class: look again every few seconds (and on coming back to the tab), so the course opens
   // up here as soon as the teacher says yes, without reloading.
   const [letIn, setLetIn] = useState<string[]>([]);
@@ -258,29 +260,6 @@ function JoinTile({ code: start, onJoined }: { code: string; onJoined: (r: { cou
       <button disabled={busy || !code.trim()} className="btn btn-dark press h-9 justify-center">{busy ? "Joining…" : "Join"}</button>
       {error && <span className="text-[12px] leading-snug text-bad" role="alert">{error}</span>}
     </form>
-  );
-}
-
-/** A course, as a card the same shape as every other card on the site. */
-function CourseCard({ c }: { c: CourseTile }) {
-  return (
-    // Pointing at it starts loading the course, so it opens drawn rather than as grey placeholders.
-    <Link draggable={false} href={`/teach/${c.id}`} style={{ width: SIZE.w, height: SIZE.h }} onPointerEnter={() => prefetchCourse(c.id)} onFocus={() => prefetchCourse(c.id)} onTouchStart={() => prefetchCourse(c.id)}
-      className="group relative flex flex-col overflow-hidden rounded-[14px] border border-line bg-white transition-transform duration-300 ease-[var(--ease-spring)] hover:-translate-y-1 hover:shadow-[0_16px_30px_-18px_rgba(20,20,18,0.45)]">
-      <span className="pointer-events-none absolute inset-[5px] rounded-[10px] border border-line/70" />
-      <span className="relative mx-2.5 mt-2.5 h-[42%] flex-none overflow-hidden rounded-[8px] border border-line/80">
-        <CourseCover c={c} />
-      </span>
-      <span className="relative px-3 pt-2.5 text-[14px] font-medium leading-tight line-clamp-2">{c.title}</span>
-      {c.subtitle && <span className="relative truncate px-3 pt-0.5 text-[11.5px] text-ink-3">{c.subtitle}</span>}
-      <span className="flex-1" />
-      <span className="relative flex flex-wrap gap-1 px-3 pb-3 text-[11px]">
-        {!!c.toReview && <span className="chip h-5 bg-[#eef3f7] text-[#3d6f91]">{c.toReview} to review</span>}
-        {!!c.waiting && <span className="chip h-5 bg-warn/10 text-warn">{c.waiting} waiting</span>}
-        {!c.toReview && !c.waiting && <span className="chip h-5">{c.students ? `${c.students} student${c.students === 1 ? "" : "s"}` : "No students yet"}</span>}
-        {c.role && c.role !== "owner" && <span className="chip h-5">{c.role === "viewer" ? "Shared · view" : "Shared · edit"}</span>}
-      </span>
-    </Link>
   );
 }
 

@@ -197,8 +197,8 @@ Reply with JSON only, no other text: {"reply": "…", "tools": []}, and with the
 /** Something said to an assistant: it answers, and does what it was asked (remember, forget, rename, a new face). */
 export type CardContext = { title: string; text?: string; course?: string };
 /** Where the teacher is on the site right now (the page, and whether a card is open), for showing them things. */
-export type Where = { path?: string; editor?: boolean; tab?: string };
-const whereLine = (w?: Where) => (w?.path ? `(Your teacher is on ${w.path === "/" ? "Your courses (the home page)" : /^\/teach\//.test(w.path) ? `a course page (${w.path})` : w.path}${w.editor ? `, with a card open${w.tab ? ` on its ${w.tab} tab` : ""}` : ""}.)` : "");
+export type Where = { path?: string; editor?: boolean; tab?: string; /** The page in a line, as the teacher sees it (said out loud). */ page?: string; /** What their mouse was on as they spoke (and words they'd selected). */ pointing?: string };
+const whereLine = (w?: Where) => (w?.path ? `(Your teacher is on ${w.page ?? (w.path === "/" ? "Your courses (the home page)" : /^\/teach\//.test(w.path) ? `a course page (${w.path})` : w.path)}${!w.page && w.editor ? `, with a card open${w.tab ? ` on its ${w.tab} tab` : ""}` : ""}.${w.pointing ? ` They said this out loud with the mouse on ${w.pointing}: "this", "here" and "that" mean it. Their words came through speech recognition, so read past any misheard word.` : ""})` : "");
 const cardLine = (card?: CardContext) => card ? `(They're talking to you from the card “${card.title}”${card.course ? ` in the course “${card.course}”` : ""}${card.text ? `, which says:\n${card.text.slice(0, 1500)}` : ""})` : "";
 
 type Said = { piece?: unknown; viz?: unknown; model?: unknown; plan?: unknown; reply?: unknown; doing?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };

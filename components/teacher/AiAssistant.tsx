@@ -11,7 +11,8 @@ import { RichText } from "../RichText";
 import { showSpot } from "./AssistantShow";
 import { DraftCards } from "./CardDraft";
 import { LivePiece } from "../LivePiece";
-import { useVoice, VoiceBar } from "./VoiceTalk";
+import { startCall, useCall, VoiceBar } from "./VoiceTalk";
+import { CourseCardById, coursesChanged } from "../CourseCard";
 import { KilnModel } from "@/components/KilnModel";
 import { uploadFile } from "@/lib/client";
 import { PartsEditor, Seg } from "./PeerFeedback";
@@ -24,9 +25,21 @@ const listeners = new Set<(a: Assistant[]) => void>();
 /** A question that wants to be taken somewhere: how to do something, where it is, show me. */
 const ASKS_WHERE = /\b(how|where|show|find|take me|go to|open|which (?:tab|button|menu))\b/i;
 
-export const publish = (a: Assistant[]) => { cache = a; listeners.forEach((f) => f(a)); };
+/** A step that made a course: the course's id (it's shown as the course's card). */
+const madeCourse = (x: Step) => (x.done && x.kind === "did" && /^Made the course\b/.test(x.past ?? x.text) ? x.href?.match(/^\/teach\/([\w-]+)$/)?.[1] : undefined);
+// The courses made so far, as this page knows them: one more (an assistant just made it) and Your courses looks again.
+let made: Set<string> | null = null;
+export const publish = (a: Assistant[]) => {
+  const now = new Set(a.flatMap((x) => x.chat.slice(-20).flatMap((l) => (l.steps ?? []).map(madeCourse).filter((id): id is string => !!id))));
+  const fresh = made && [...now].some((id) => !made!.has(id));
+  made = now;
+  cache = a; listeners.forEach((f) => f(a));
+  if (fresh) coursesChanged();
+};
 /** Ask again (the Inbox does, now and then: a scheduled task may have reported back). */
 export const refreshAssistants = () => load();
+/** The assistants as the page has them now. */
+export const assistantsNow = () => cache;
 async function load() {
   const r = await fetch("/api/assistants").then((x) => x.json()).catch(() => null);
   if (r?.ok) publish(r.assistants);
@@ -136,6 +149,9 @@ export async function letGo(x: Assistant): Promise<boolean> {
 /** One step, as a row: ticked (or spinning, or crossed), what it was, what came of it, and where to see it. */
 function StepRow({ x, now = false }: { x: Step; now?: boolean }) {
   const text = x.done ? x.past ?? x.text : x.text;
+  // A course it made: the course itself, as its card (the same as on Your courses), to open.
+  const course = madeCourse(x);
+  if (course) return <li className="py-1"><CourseCardById id={course} /></li>;
   return (
     <li className={`flex items-start gap-2 ${x.kind === "fail" ? "text-warn" : x.done && x.kind !== "did" ? "text-ink-3" : "text-ink"}`}>
       <span className="mt-[3px] grid h-3 w-3 flex-none place-items-center">
@@ -357,8 +373,10 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     replace(r.assistant);
     return true;
   }
-  // Talking out loud: what's said goes to it as if typed (say), and its answer is spoken back.
-  const voice = useVoice(a, { working: busy, say });
+  // Talking out loud (one call for the whole page, so it goes on after the Inbox is closed): what's said goes to it as
+  // if typed, and its answer is spoken back.
+  const call = useCall();
+  const onCall = call.state !== "off" && call.id === a.id;
   // Its answer came. It wants to show them something: when they asked how or where, it does, now; otherwise the answer
   // stays on screen to be read, with Show me under it.
   const lastLine = a.chat.at(-1);
@@ -469,7 +487,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
       </div>
       {/* One quiet box at the bottom: + gives it a file to read; Enter sends (Shift+Enter, a new line). While talking out
           loud, what's being said and End, in its place. */}
-      {voice.on !== "off" ? <VoiceBar name={a.name} voice={voice} /> : <form className="mt-3 flex flex-none items-end gap-1 rounded-[18px] border border-line bg-white p-1.5 shadow-[0_4px_14px_-10px_rgba(20,20,18,0.35)] transition-colors focus-within:border-line-strong" onSubmit={(e) => { e.preventDefault(); void say(text); }}>
+      {onCall ? <VoiceBar /> : <form className="mt-3 flex flex-none items-end gap-1 rounded-[18px] border border-line bg-white p-1.5 shadow-[0_4px_14px_-10px_rgba(20,20,18,0.35)] transition-colors focus-within:border-line-strong" onSubmit={(e) => { e.preventDefault(); void say(text); }}>
         <input ref={pickFile} type="file" accept=".pdf,.docx,.md,.markdown,.txt,.csv,.png,.jpg,.jpeg,.webp,.gif" className="hidden" aria-label="A file to read" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void read(f); }} />
         <button type="button" onClick={() => pickFile.current?.click()} disabled={reading || !connected} aria-label={`Give ${a.name} a file to read`} title={reading ? "Reading…" : "Give a file to read"}
           className="press grid h-8 w-8 flex-none place-items-center rounded-full text-ink-3 hover:bg-lane hover:text-ink disabled:opacity-50">{reading ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-line-strong border-t-ink" /> : <Icon name="plus" size={16} />}</button>
@@ -484,7 +502,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
           </button>
         ) : !text.trim() && connected ? (
           // Nothing typed: talk out loud instead.
-          <button type="button" onClick={() => void voice.start()} aria-label={`Talk with ${a.name} out loud`} title="Talk out loud"
+          <button type="button" onClick={() => void startCall(a)} disabled={call.state !== "off"} aria-label={`Talk with ${a.name} out loud`} title="Talk out loud"
             className="press grid h-8 w-8 flex-none place-items-center rounded-full bg-ink text-white">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M4 10v4" /><path d="M8.5 6v12" /><path d="M13 9v6" /><path d="M17.5 4v16" /><path d="M22 10v4" /></svg>
           </button>

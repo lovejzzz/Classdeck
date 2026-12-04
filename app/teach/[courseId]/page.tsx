@@ -1,4 +1,5 @@
 "use client";
+import { markCourseSeen } from "@/components/CourseCard";
 
 import { AccountMenu } from "@/components/AccountMenu";
 import { plainText } from "@/lib/markdown";
@@ -61,6 +62,8 @@ function readSeen(key: string) {
 
 export default function TeachPage() {
   const { courseId } = useParams<{ courseId: string }>();
+  // Opened: not New on Your courses any more.
+  useEffect(() => { markCourseSeen(courseId); }, [courseId]);
   // Back from Student View: this is the teacher again, not the student they were testing as.
   if (typeof window !== "undefined") setPreview(null);
   const { state, error, refresh, needAuth, authDetail } = useCourse(courseId, undefined, 3000);

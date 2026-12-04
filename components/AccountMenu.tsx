@@ -9,6 +9,7 @@ import { hasShortcuts, showShortcuts } from "./ShortcutHelp";
 import { PhotoButton } from "./PhotoPicker";
 import { PackArrivals, rememberName } from "./CardPack";
 import { BoxArrivals } from "./BoxArrivals";
+import { CallChip } from "./teacher/VoiceTalk";
 
 type Me = { kind: "teacher" | "student" | null; name?: string; email?: string; picture?: string | null; courseId?: string; studentId?: string; courseTitle?: string };
 
@@ -77,7 +78,7 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
       <span className="inline-flex items-center justify-center rounded-full bg-ink font-medium text-white" style={{ width: size, height: size, fontSize: size * 0.45 }} aria-hidden="true">{me.name!.slice(0, 1).toUpperCase()}</span>
     );
   return (
-    <div ref={box} className={`relative ${className}`}>
+    <div ref={box} className={`relative flex items-center gap-2 ${className}`}>
       {/* Cards someone sent sealed in a pack open over the page, and are kept into this photo. */}
       {me.kind === "teacher" && <><PackArrivals /><BoxArrivals /></>}
       <button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`Account: ${me.name}`}
@@ -85,6 +86,8 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
         {face(32)}
         {unread > 0 && <span className="mono absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#d64545] px-1 text-[10px] font-semibold text-white ring-2 ring-white" aria-label={`${unread} unread messages`}>{unread}</span>}
       </button>
+      {/* Talking out loud with an assistant: it stays on the line from page to page, here by the photo. */}
+      {me.kind === "teacher" && <CallChip />}
       {open && (
         <div role="menu" className="pop absolute right-0 top-11 z-40 w-60 rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]">
           <div className="flex items-center gap-2.5 px-2.5 py-2">

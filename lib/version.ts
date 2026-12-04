@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.16",
+    date: "2026-12-04",
+    changes: [
+      "Talking out loud with your assistant goes on when you close the Inbox and move around the site: she's on the line by your photo (press her to hang up).",
+      "She knows which page you're on and what your mouse is on as you speak: point at a button, a card or some words and ask about \u201cthis\u201d.",
+      "A course your assistant makes is on Your courses at once, marked New until you open it, and shows in her answer as the course's own card.",
+    ],
+  },
+  {
     version: "0.5.15",
     date: "2026-12-04",
     changes: [
