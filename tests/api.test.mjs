@@ -717,7 +717,11 @@ async function main() {
   const keeper = await A.post("/api/library", { name: "Keeper", module: { ...fm, attachments: [att(fa.url, 1)] } });
   check("save a card with a file", keeper.ok, keeper);
   const del = await A.del("/api/courses", { id: dc.id, confirm: `Delete me ${run}` });
-  check("course deleted, one file removed", del.ok && del.files === 1, del);
+  check("course deleted: into the trash, its files kept", del.ok && del.trash === true && (await A.get(fb.url)).status !== 404, del);
+  check("it's listed in the trash", ((await A.get("/api/courses/trash")).courses ?? []).some((x) => x.id === dc.id));
+  check("deleting for good needs its name", !(await A.post("/api/courses/trash", { id: dc.id, action: "forget", confirm: "nope" })).ok);
+  const gone = await A.post("/api/courses/trash", { id: dc.id, action: "forget", confirm: `Delete me ${run}` });
+  check("deleted for good, one file removed", gone.ok && gone.files === 1, gone);
   check("the saved card's file still loads", (await A.get(fa.url)).status !== 404);
   check("the other file is gone", (await A.get(fb.url)).status === 404);
 

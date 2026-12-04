@@ -2752,7 +2752,7 @@ function TrashBin({ entries, hot, dragging, onRestore, onForget }: { entries: Tr
                 <div key={e.id} className="flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-lane">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[12.5px] font-medium text-ink">{e.title}</span>
-                    <span className="block truncate text-[11px] text-ink-3">{e.unit ? `${e.unit.kind === "week" ? `Week, ${e.lessons.length} lesson${e.lessons.length === 1 ? "" : "s"}` : "Lesson"}${n ? `, ${n} card${n === 1 ? "" : "s"}` : ""}` : `${n > 1 ? `${n} cards · ` : ""}${e.lessons.map((l) => l.lessonTitle).join(", ")}`} · {ago(e.at)}{e.by ? ` by ${e.by}` : ""} · {daysLeft(e.at, now)}</span>
+                    <span className="block text-[11px] leading-snug text-ink-3">{e.unit ? `${e.unit.kind === "week" ? `Week, ${e.lessons.length} lesson${e.lessons.length === 1 ? "" : "s"}` : "Lesson"}${n ? `, ${n} card${n === 1 ? "" : "s"}` : ""}` : `${n > 1 ? `${n} cards · ` : ""}${e.lessons.map((l) => l.lessonTitle).join(", ")}`} · {ago(e.at)}{e.by ? ` by ${e.by}` : ""} · {daysLeft(e.at, now)}</span>
                   </span>
                   {onRestore && <button onClick={() => { onRestore(e); setOpen(false); }} className="press h-7 flex-none rounded-lg bg-[#eef0fb] px-2 text-[12px] font-medium text-[#4b56a8] hover:bg-[#e3e6f8]">Restore</button>}
                   {onForget && <button onClick={() => onForget(e.id)} aria-label={`Delete “${e.title}” for good`} title="Delete for good" className="press flex h-7 w-7 flex-none items-center justify-center rounded-lg text-ink-3 hover:bg-white hover:text-bad"><Icon name="x" size={12} /></button>}

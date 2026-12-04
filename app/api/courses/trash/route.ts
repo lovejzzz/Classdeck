@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     if (String(body.confirm ?? "").trim() !== b.title) return Response.json({ ok: false, error: "Type the course name exactly to confirm" }, { status: 400 });
     const files = purgeCourse(id);
     await Promise.all(files.map((f) => (r2Ready() ? remove(f) : fs.unlink(path.join(/*turbopackIgnore: true*/ UPLOAD_DIR, f))).catch(() => {})));
-    return Response.json({ ok: true });
+    return Response.json({ ok: true, files: files.length });
   }
   return Response.json({ ok: false, error: "Restore or delete for good?" }, { status: 400 });
 }

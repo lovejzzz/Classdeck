@@ -26,14 +26,14 @@ import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
 import { docKey, entryOf, setText } from "@/lib/collab";
 import { earlierPages, findModule, groupsBefore, groupsChanged, onBoard, treeOf, writersHaving } from "@/lib/board";
 import { holdCards, overlay, type Held, withHeld } from "@/lib/held";
-import { deleteCards, putInTrash, restoreEntry, unitEntry } from "@/lib/trash";
+import { deleteCards, putInTrash, restoreEntry, rewireUnit, unitEntry } from "@/lib/trash";
 import { markCopied } from "@/lib/copied";
 import { readCourseFile } from "@/lib/coursefile";
 import { begun, feedbackLeft, keepWriters, notesFor, othersPages, pageText, peerWorkFor, seesPages, sharers as sharersOf } from "@/lib/pages";
 import { cleanAttachment, cleanCard } from "@/lib/cleancard";
 import { DEFAULT_GROUPING, DEMO_PREFIX, DEMO_STUDENTS, demoStudent, givesFeedback, groupFor, isDemoStudent, nameGroups, nextDemoName, repliesNeeded, signupGroupId, signupGroupingId, syncSignup, version } from "@/lib/shared";
 
-import type { AnswerValue, Attachment, Course, ExternalUpdate, FormPart, CourseState, Lesson, Module, Post, Progress, ProgressMap, Question, Student, Week } from "@/lib/types";
+import type { AnswerValue, Attachment, Course, ExternalUpdate, FormPart, CourseState, Lesson, Module, Post, Progress, ProgressMap, Question, Student, TrashEntry, Week } from "@/lib/types";
 
 /** A question as students receive it: no answer key, no accepted answers, no explanation. */
 // "order" questions go out alphabetised, so the correct order never reaches the browser.
@@ -50,7 +50,7 @@ const STUDENT_OPS = new Set([
 
 const AUTO_LESSON = /^Lesson \d+$/;
 /** A week called only by its number ("Week 3"). */
-const STRUCTURAL = new Set(["addLesson", "addWeek", "duplicateLesson", "duplicateWeek", "insertWeek", "insertWeeks", "insertLesson", "deleteLesson", "deleteWeek", "moveLesson", "moveWeek", "renameWeek"]);
+const STRUCTURAL = new Set(["trashRestore", "addLesson", "addWeek", "duplicateLesson", "duplicateWeek", "insertWeek", "insertWeeks", "insertLesson", "deleteLesson", "deleteWeek", "moveLesson", "moveWeek", "renameWeek"]);
 
 /** Lessons still named "Lesson N" take their place in the course as their number; named lessons keep their names. */
 /** Who deleted something, when it wasn't the teacher by hand: an AI's name, said by the tool that asked. */
@@ -827,7 +827,12 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // cards back itself, with Undo).
       const e = (course.trash ?? []).find((x) => x.id === body.id);
       if (!e) return fail("That isn’t in the trash any more");
-      const r = restoreEntry(course, d.held[courseId], e, () => uid("h-"));
+      // (What the page put in the trash is checked again on the way back, like any card from outside.)
+      const clean = (m: unknown) => (m && typeof m === "object" && typeof (m as Module).id === "string" ? cleanCard(m as Module) : null);
+      const checked: TrashEntry = { ...e, lessons: e.lessons.map((p) => ({ ...p, cards: p.cards.flatMap((x) => { const m = clean(x.m); return m ? [{ ...x, m }] : []; }) })) };
+      if (e.unit?.kind === "lesson") checked.unit = { ...e.unit, lesson: { ...e.unit.lesson, modules: e.unit.lesson.modules.flatMap((m) => clean(m) ?? []) } };
+      if (e.unit?.kind === "week") checked.unit = { ...e.unit, week: { ...e.unit.week, lessons: e.unit.week.lessons.map((l) => ({ ...l, modules: l.modules.flatMap((m) => clean(m) ?? []) })) } };
+      const r = restoreEntry(course, d.held[courseId], checked, () => uid("h-"));
       if ("error" in r) return fail(r.error);
       if (r.held.length) d.held[courseId] = r.held; else delete d.held[courseId];
       course.trash = (course.trash ?? []).filter((x) => x.id !== e.id);
@@ -1043,6 +1048,17 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const target = (Array.isArray(body.weeks) ? body.weeks : []) as Week[];
       if (!target.length || target.length > 200 || target.some((w) => !w || typeof w.id !== "string" || !Array.isArray(w.lessons) || w.lessons.some((l) => !l || typeof l.id !== "string" || !Array.isArray(l.modules)))) return fail("Nothing to go back to");
       const gone = new Set((Array.isArray(body.gone) ? body.gone : []).map(String)), add = new Set((Array.isArray(body.add) ? body.add : []).map(String));
+      // A lesson or week with cards that this step takes away (a delete done again with Redo) waits in the trash too.
+      for (const w of [...course.weeks]) {
+        const units = gone.has(w.id) ? [{ kind: "week" as const, id: w.id, has: w.lessons.some((l) => l.modules.length) }] : w.lessons.filter((l) => gone.has(l.id)).map((l) => ({ kind: "lesson" as const, id: l.id, has: l.modules.length > 0 }));
+        for (const u of units) {
+          if (!u.has) continue;
+          const t = unitEntry(course, d.held[courseId], u.kind, u.id, () => uid("t-"));
+          if (!t) continue;
+          putInTrash(course, t.entry);
+          if (t.held.length) d.held[courseId] = t.held; else delete d.held[courseId];
+        }
+      }
       const now = new Map(course.weeks.flatMap((w) => w.lessons.map((l) => [l.id, l] as const))), weeksNow = new Map(course.weeks.map((w) => [w.id, w]));
       const cardIds = new Set([...now.values()].flatMap((l) => l.modules.map((m) => m.id)));
       const same = { off: (x: Week | Lesson, y: Week | Lesson) => { if (y.off === true) x.off = true; else delete x.off; if (y.next?.length) x.next = y.next.map(String); else delete x.next; } };
@@ -1078,7 +1094,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
       }
       dropHeld(gone);
       // Undone: a lesson or week that's back isn't in the trash any more.
+      // (What dealt it deals it again.)
       if (add.size && course.trash?.some((e) => e.unit && add.has(e.unit.kind === "week" ? e.unit.week.id : e.unit.lesson.id))) {
+        for (const e of course.trash) if (e.unit && add.has(e.unit.kind === "week" ? e.unit.week.id : e.unit.lesson.id)) rewireUnit(course, e);
         course.trash = course.trash.filter((e) => !e.unit || !add.has(e.unit.kind === "week" ? e.unit.week.id : e.unit.lesson.id));
         if (!course.trash.length) course.trash = undefined;
       }
@@ -2072,12 +2090,12 @@ async function change(request: Request, courseId: string, body: Record<string, a
     // After anything that adds or moves lessons, placeholder names follow position: Lesson 1, 2, 3 across the course.
     if (STRUCTURAL.has(body.op)) {
       // A week put in or taken out doesn't move the days of the weeks after it: the first that would have moved keeps its own.
-      if (["addWeek", "duplicateWeek", "insertWeek", "deleteWeek", "deleteLesson", "moveLesson"].includes(body.op)) for (const w of course.weeks) {
+      if (["addWeek", "duplicateWeek", "insertWeek", "deleteWeek", "deleteLesson", "moveLesson", "trashRestore"].includes(body.op)) for (const w of course.weeks) {
         const was = startsWere.get(w.id)?.date;
         if (was && !w.date && weekStarts(course).get(w.id)?.date !== was) w.date = was;
       }
       // Nor the days of the other lessons (a lesson's place in its week is what its day follows).
-      if (["duplicateWeek", "duplicateLesson", "insertWeek", "deleteWeek", "deleteLesson", "moveLesson"].includes(body.op)) for (const w of course.weeks) for (const l of w.lessons) {
+      if (["duplicateWeek", "duplicateLesson", "insertWeek", "deleteWeek", "deleteLesson", "moveLesson", "trashRestore"].includes(body.op)) for (const w of course.weeks) for (const l of w.lessons) {
         const was = datesWere.get(l.id)?.date;
         if (was && lessonDates(course).get(l.id)?.date !== was) l.date = was;
       }

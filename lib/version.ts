@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.03",
+    date: "2026-12-04",
+    changes: [
+      "A lesson or week put back (from the trash, or with Undo) is dealt again by the answers that dealt the cards in it, and it doesn't move the days of the weeks after it.",
+      "Redo of a delete puts the lesson or week in the trash too, so it can always come back.",
+      "Cards on Hold that come back from the trash wait as their own group, apart from the ones that stayed.",
+      "The map's trash shows each item's whole line (how many days it has left).",
+    ],
+  },
+  {
     version: "0.5.02",
     date: "2026-12-04",
     changes: [

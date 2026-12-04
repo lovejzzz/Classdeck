@@ -105,7 +105,8 @@ export function unitEntry(course: Course, held: Held[] | undefined, kind: "lesso
   const entry: TrashEntry = {
     id: uid(), at: now, title,
     lessons: cardsOfLessons(lessons),
-    inbound: inboundTo(course, new Set(kind === "week" ? [week.id, ...lessonIds] : lessonIds), inside),
+    // (What dealt it: the lesson or week itself, and any card in it that an answer elsewhere deals.)
+    inbound: inboundTo(course, inside, inside),
     unit: kind === "week" ? { kind, index: wi, week: structuredClone(week) } : { kind, weekId: week.id, index: week.lessons.findIndex((l) => l.id === id), lesson: structuredClone(lessons[0]) },
     ...(taken.length ? { heldParts: taken } : {}),
     ...(by ? { by } : {}),
@@ -137,6 +138,13 @@ function rewire(course: Course, inbound: TrashEntry["inbound"], back: Set<string
   }
 }
 
+/** A lesson or week back by Undo (not from the trash): what dealt it, and the cards in it, deal them again. */
+export function rewireUnit(course: Course, e: TrashEntry) {
+  if (!e.unit) return;
+  const ls = e.unit.kind === "week" ? e.unit.week.lessons : [e.unit.lesson];
+  rewire(course, e.inbound, new Set([...(e.unit.kind === "week" ? [e.unit.week.id] : []), ...ls.flatMap((l) => [l.id, ...l.modules.map((m) => m.id)])]));
+}
+
 /**
  * Put an entry back in its course: cards where they were (or at the end of the first lesson if theirs is gone), a lesson
  * in its week (or the first), a week where it was. Cards deleted while on Hold come back on Hold. Returns what's on Hold
@@ -146,6 +154,8 @@ export function restoreEntry(course: Course, held: Held[] | undefined, e: TrashE
   const have = new Set(lessonsIn(course).flatMap((l) => [l.id, ...l.modules.map((m) => m.id)]).concat(course.weeks.map((w) => w.id)));
   const back = new Set<string>();
   let heldNow = [...(held ?? [])];
+  // What was on Hold comes back as its own unit: the part of it that stayed keeps the old id.
+  const parts = (e.heldParts ?? []).map((h) => ({ ...h, id: uid() }));
   if (e.unit) {
     const fresh = (l: Lesson): Lesson => ({ ...l, modules: l.modules.filter((m) => !have.has(m.id)) });
     if (e.unit.kind === "week") {
@@ -154,14 +164,16 @@ export function restoreEntry(course: Course, held: Held[] | undefined, e: TrashE
       if (!w.lessons.length) return { error: "Its lessons are already back" };
       course.weeks.splice(Math.min(e.unit.index, course.weeks.length), 0, w);
       back.add(w.id);
-      w.lessons.forEach((l) => back.add(l.id));
+      w.lessons.forEach((l) => { back.add(l.id); l.modules.forEach((m) => back.add(m.id)); });
     } else {
       if (have.has(e.unit.lesson.id)) return { error: "That lesson is already back" };
       const w = course.weeks.find((x) => x.id === (e.unit as { weekId: string }).weekId) ?? course.weeks[0];
-      w.lessons.splice(Math.min(e.unit.index, w.lessons.length), 0, fresh(e.unit.lesson));
-      back.add(e.unit.lesson.id);
+      const l = fresh(e.unit.lesson);
+      w.lessons.splice(Math.min(e.unit.index, w.lessons.length), 0, l);
+      back.add(l.id);
+      l.modules.forEach((m) => back.add(m.id));
     }
-    heldNow = [...heldNow, ...(e.heldParts ?? [])];
+    heldNow = [...heldNow, ...parts];
   } else if (e.held) {
     // Deleted while held (students never had them): back on Hold, after the card each came after.
     const cards: Held["cards"] = {};
@@ -178,7 +190,7 @@ export function restoreEntry(course: Course, held: Held[] | undefined, e: TrashE
       }
     }
     if (!Object.keys(cards).length) return { error: "Those cards are already back" };
-    heldNow = [...heldNow, { id: uid(), at: now, kept: true, cards }, ...(e.heldParts ?? [])];
+    heldNow = [...heldNow, { id: uid(), at: now, kept: true, cards }, ...parts];
     return { held: heldNow };
   } else {
     const lessons = lessonsIn(course);
@@ -193,7 +205,7 @@ export function restoreEntry(course: Course, held: Held[] | undefined, e: TrashE
       }
     }
     if (!any) return { error: "Those cards are already back" };
-    heldNow = [...heldNow, ...(e.heldParts ?? [])];
+    heldNow = [...heldNow, ...parts];
   }
   rewire(course, e.inbound, back);
   return { held: heldNow };
