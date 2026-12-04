@@ -233,11 +233,12 @@ const replaced = new Set<number>();
 /** When the voice last handed a request on; and a check, a moment after she stops speaking, that she didn't promise
  *  work without handing it on ("On it, I'll find…" and nothing delegated): then the page hands their words on itself. */
 let delegatedAt = 0, promiseCheck = 0;
-const PROMISE = /\b(on it|i'll|i will|let me|i'm (going|getting|looking|checking|finding|making|changing|adding|on))\b/i;
+const PROMISE = /\b(on it|i['’]ll|i will|let me|i['’]m (going|getting|looking|checking|finding|making|changing|adding|on))\b/i;
 function checkPromise(a: { id: string; name: string }) {
   clearTimeout(promiseCheck);
   promiseCheck = window.setTimeout(() => {
-    const hers = said.at(-1)?.from === "ai" ? said.at(-1)!.text : "";
+    // (Her latest turn: a scrap of theirs heard after it, a breath or an echo, doesn't hide it.)
+    const hers = said.findLast((l) => l.from === "ai")?.text ?? "";
     const words = heard.trim();
     if (call.state !== "on" || Date.now() - delegatedAt < 6000 || !PROMISE.test(hers.slice(-200)) || words.split(/\s+/).length < 3) return;
     dlog("olive", "promised without handing on: the page hands it on", words);
