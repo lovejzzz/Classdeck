@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.0",
+    date: "2026-12-04",
+    changes: [
+      "Connecting Claude or ChatGPT to your courses is now two clicks: in Settings → Use in Claude or ChatGPT, press Add to Claude (or paste one address into ChatGPT), then Allow on the Questhand page that opens. No link to copy or keep secret. Apps you connected are listed there, each with Disconnect.",
+      "Apps that sign in (Cursor, VS Code, Claude Code and others) use the same address; a personal link is still there for apps that can't.",
+      "Drag the Inbox's left edge to make it wider or narrower; it stays that way on this computer. Double-click the edge to go back.",
+      "An assistant's \"What they keep\" is now called Notebook: what you told them to always do, what they know about you, their know-how, schedule, what they may do, their files and own tools.",
+    ],
+  },
+  {
     version: "0.4.99",
     date: "2026-12-04",
     changes: [

@@ -57,6 +57,8 @@ export interface User {
   /** The personal link for using Questhand from the teacher's own AI (MCP): its hash (to find it) and, sealed, the
    * link itself (so Settings can show it again). */
   mcp?: { hash: string; sealed: string; at: number; used?: number };
+  /** AI apps they let in by signing in from the app (OAuth, lib/mcp/oauth): each with its tokens' hashes. */
+  mcpApps?: import("./mcp/oauth").McpApp[];
   /** Their AI assistants (lib/assistants): each a name, a face, a persona and what it remembers; used on any card. */
   assistants?: import("./assistants").Assistant[];
   ai?: {

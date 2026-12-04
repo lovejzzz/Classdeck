@@ -1,6 +1,6 @@
 // Questhand's MCP server, end to end against a running site:  node tests/mcp.mjs [baseUrl]
 // A teacher's link builds and edits a course and reviews work; a student's own link sees none of it; an old link stops.
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 const BASE = process.argv[2] ?? "http://localhost:3000";
 const run = randomBytes(3).toString("hex");
@@ -273,6 +273,59 @@ check("…and can't read the quiz answers", sPeek.error === true && !/"answer"/.
 check("…or anyone's work", (await tool(sLink, "review_queue", { course_id: courseId })).error === true);
 check("…or change the course", (await tool(sLink, "add_cards", { course_id: courseId, lesson_id: lessonId, cards: [{ kind: "content", title: "x" }] })).error === true);
 check("…or send feedback", (await tool(sLink, "give_feedback", { course_id: courseId, student_id: sid, card_id: answerCard, verdict: "good", text: "ok" })).error === true);
+
+// ——— Signing in from the app (OAuth): one address for everyone, the teacher says yes on Questhand ———
+{
+  const MCP = `${BASE}/mcp`;
+  const at = (token, method, params = {}) => fetch(MCP, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  const bare = await at(null, "tools/list");
+  const www = bare.headers.get("www-authenticate") ?? "";
+  check("without signing in, /mcp says where to sign in", bare.status === 401 && /resource_metadata="[^"]+\/\.well-known\/oauth-protected-resource\/mcp"/.test(www), [bare.status, www]);
+  const prm = await (await fetch(`${BASE}/.well-known/oauth-protected-resource/mcp`)).json();
+  check("the resource names its sign-in server", prm.resource?.endsWith("/mcp") && prm.authorization_servers?.[0]?.endsWith("/oauth"), prm);
+  const as = await (await fetch(`${BASE}/.well-known/oauth-authorization-server/oauth`)).json();
+  check("the sign-in server says how (PKCE, registration)", as.code_challenge_methods_supported?.includes("S256") && !!as.registration_endpoint && !!as.token_endpoint, as);
+  check("the personal link's discovery stays a clean 404", (await fetch(`${BASE}/.well-known/oauth-authorization-server`)).status === 404);
+  const reg = await (await fetch(as.registration_endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Test AI", redirect_uris: ["https://app.example.test/callback"] }) })).json();
+  check("an app registers", /^qhc_/.test(reg.client_id ?? ""), reg);
+  check("an app can't register an address that isn't https", (await fetch(as.registration_endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: ["http://evil.example/cb"] }) })).status === 400);
+  const verifier = randomBytes(32).toString("base64url"), challenge = createHash("sha256").update(verifier).digest("base64url");
+  const ask = new URLSearchParams({ response_type: "code", client_id: reg.client_id, redirect_uri: "https://app.example.test/callback", code_challenge: challenge, code_challenge_method: "S256", state: "xyz", scope: "courses" }).toString();
+  const shown = await T.get(`/api/oauth?ask=${encodeURIComponent(ask)}`);
+  check("the Allow page names the app and where it goes back to", shown.ok && shown.name === "Test AI" && shown.to === "app.example.test", shown);
+  const forged = await T.get(`/api/oauth?ask=${encodeURIComponent(ask.replace(/client_id=qhc_[^&]+/, "client_id=qhc_eyJ.abc"))}`);
+  check("an app that wasn't registered here is turned away", forged.ok === false, forged);
+  const wrongBack = await T.get(`/api/oauth?ask=${encodeURIComponent(ask.replace("callback", "steal"))}`);
+  check("…and so is an address it didn't register", wrongBack.ok === false, wrongBack);
+  const anon = await fetch(`${BASE}/api/oauth`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ask, allow: true }) });
+  check("saying yes needs the teacher signed in", anon.status === 401);
+  const yes = await T.post("/api/oauth", { ask, allow: true });
+  const back = new URL(yes.to);
+  check("yes sends them back to the app with a code and its state", back.host === "app.example.test" && /^qhk_/.test(back.searchParams.get("code") ?? "") && back.searchParams.get("state") === "xyz", yes);
+  const tokenAt = (body) => fetch(as.token_endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString() }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+  const code = back.searchParams.get("code");
+  check("a code with the wrong verifier gets nothing", (await tokenAt({ grant_type: "authorization_code", code, client_id: reg.client_id, redirect_uri: "https://app.example.test/callback", code_verifier: "x".repeat(43) })).status === 400);
+  const yes2 = await T.post("/api/oauth", { ask, allow: true });
+  const code2 = new URL(yes2.to).searchParams.get("code");
+  const tok = await tokenAt({ grant_type: "authorization_code", code: code2, client_id: reg.client_id, redirect_uri: "https://app.example.test/callback", code_verifier: verifier });
+  check("the code and its verifier get tokens", /^qha_/.test(tok.access_token ?? "") && /^qhr_/.test(tok.refresh_token ?? ""), tok);
+  check("a code works only once", (await tokenAt({ grant_type: "authorization_code", code: code2, client_id: reg.client_id, code_verifier: verifier })).status === 400);
+  const signedIn = await (await at(tok.access_token, "tools/list")).json();
+  check("with its token, the app uses Questhand as the teacher", signedIn.result?.tools?.some((t) => t.name === "list_courses"), signedIn);
+  const courses = await (await at(tok.access_token, "tools/call", { name: "list_courses", arguments: {} })).json();
+  check("…and sees the teacher's courses", (courses.result?.content?.[0]?.text ?? "").includes(courseId), courses);
+  const fresh2 = await tokenAt({ grant_type: "refresh_token", refresh_token: tok.refresh_token });
+  check("a refresh token gets new tokens", /^qha_/.test(fresh2.access_token ?? "") && fresh2.refresh_token !== tok.refresh_token, fresh2);
+  check("the old refresh token stops", (await tokenAt({ grant_type: "refresh_token", refresh_token: tok.refresh_token })).status === 400);
+  check("the old access token stops", (await at(tok.access_token, "tools/list")).status === 401);
+  const listed = await T.get("/api/mcp-link");
+  const app = listed.apps?.find((a) => a.name === "Test AI");
+  check("Settings lists the app, and the one address to paste", !!app && listed.url?.endsWith("/mcp"), listed);
+  await T.del(`/api/mcp-link?app=${app?.id}`);
+  check("disconnected in Settings, the app's token stops", (await at(fresh2.access_token, "tools/list")).status === 401);
+  const no = await T.post("/api/oauth", { ask, allow: false });
+  check("no sends them back with access_denied", new URL(no.to).searchParams.get("error") === "access_denied", no);
+}
 
 // ——— A new link: the old one stops ———
 const fresh = (await T.post("/api/mcp-link")).link;

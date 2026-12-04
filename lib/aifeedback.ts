@@ -28,6 +28,10 @@ function secret(): Buffer {
   fs.writeFileSync(file, key.toString("hex"), { mode: 0o600 });
   return key;
 }
+/** A signature with the server's own secret (for what it hands out and must know again: an AI app's registration). */
+export function signed(text: string): string {
+  return crypto.createHmac("sha256", crypto.createHash("sha256").update(Buffer.concat([secret(), Buffer.from("questhand-sign")])).digest()).update(text).digest("base64url");
+}
 export function sealKey(key: string): string {
   const iv = crypto.randomBytes(12);
   const c = crypto.createCipheriv("aes-256-gcm", secret(), iv);

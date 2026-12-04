@@ -873,7 +873,7 @@ export function AssistantRoom({ id, connected, onClose, onGone }: { id: string; 
         <LiveFace a={a} size={52} />
         <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{a.name}</span><LiveStatus a={a} className="block truncate text-[12px]" /></span>
         <span className="inline-flex rounded-[9px] bg-lane p-[3px]" role="tablist">
-          {([["talk", "Talk"], ["keeps", "What they keep"]] as const).map(([v, name]) => (
+          {([["talk", "Talk"], ["keeps", "Notebook"]] as const).map(([v, name]) => (
             <button key={v} type="button" role="tab" aria-selected={tab === v} onClick={() => setTab(v)} className={`press h-7 rounded-[7px] px-3 text-[12.5px] ${tab === v ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>{name}</button>
           ))}
         </span>

@@ -176,7 +176,7 @@ type AiState = { active: AiProvider | null } | null;
 function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, null>) => void }) {
   const { canAdd } = useConnectors();
   const [ai, setAi] = useState<AiState | undefined>(undefined);
-  const [mcp, setMcp] = useState<{ link?: string; used?: boolean } | null | undefined>(undefined);
+  const [mcp, setMcp] = useState<{ link?: string; used?: boolean; apps: string[] } | null | undefined>(undefined);
   // The rows' summaries; read again when a row closes, since it may have changed.
   useEffect(() => {
     if (open === "ai") return;
@@ -184,11 +184,11 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
   }, [open]);
   useEffect(() => {
     if (open === "mcp") return;
-    fetch("/api/mcp-link").then((r) => (r.ok ? r.json() : null)).then((j) => setMcp(j ? { link: j.link, used: j.used } : null)).catch(() => setMcp(null));
+    fetch("/api/mcp-link").then((r) => (r.ok ? r.json() : null)).then((j) => setMcp(j ? { link: j.link, used: j.used, apps: (j.apps ?? []).map((a: { name: string }) => a.name) } : null)).catch(() => setMcp(null));
   }, [open]);
   const onAi = useCallback((active: AiProvider | null) => setAi({ active }), []);
   const aiText = ai === undefined ? "" : ai?.active ? `${providerMeta(ai.active).name} · Ready` : "Not connected";
-  const mcpText = mcp === undefined ? "" : mcp?.used ? "Connected" : mcp?.link ? "Link made" : "Off";
+  const mcpText = mcp === undefined ? "" : mcp?.apps.length ? `${[...new Set(mcp.apps)].join(", ")} · Connected` : mcp?.used ? "Connected" : "Not connected";
   const row = (id: Exclude<Open, null>, label: string, value: string, body: React.ReactNode, ok?: boolean) => (
     <div className="border-t border-line first:border-t-0">
       <button onClick={() => onOpen(id)} aria-expanded={open === id} className="press flex w-full items-center gap-4 px-5 py-4 text-left hover:bg-[#fafaf9]">
@@ -202,7 +202,7 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
   return (
     <section className="card rise mt-4 overflow-hidden">
       {row("ai", "AI", aiText, <AiSettings bare onChange={onAi} />, !!ai?.active)}
-      {row("mcp", "MCP", mcpText, <McpSettings bare />, !!mcp?.used)}
+      {row("mcp", "Use in Claude or ChatGPT", mcpText, <McpSettings bare />, !!mcp?.used || !!mcp?.apps.length)}
       {canAdd && row("tools", "Tools and APIs · site owner", "", <ToolsList />)}
     </section>
   );

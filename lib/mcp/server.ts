@@ -4,6 +4,7 @@ import { throttled } from "../auth";
 import { publicOrigin } from "../origin";
 import { VERSION } from "../version";
 import { userOfToken } from "./token";
+import { userOfAccess } from "./oauth";
 import { INSTRUCTIONS, TOOLS as BASE_TOOLS, ToolError, type Ctx } from "./tools";
 import { MORE_TOOLS } from "./tools2";
 import { EXTRA_TOOLS, PROMPTS } from "./tools3";
@@ -66,11 +67,16 @@ async function answer(m: Rpc, ctx: Ctx): Promise<unknown | null> {
 }
 
 /** One MCP request. The token comes from the link (/api/mcp/<token>) or an Authorization: Bearer header. */
-export async function handleMcp(request: Request, tokenFromPath?: string): Promise<Response> {
+export async function handleMcp(request: Request, tokenFromPath?: string, signIn = false): Promise<Response> {
+  const bearer = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  const user = userOfToken(tokenFromPath ?? bearer) ?? userOfAccess(bearer);
+  // The address apps sign in at: without a token, say where to sign in (that's how the app knows to send the teacher).
+  if (signIn && !user) {
+    const meta = `${publicOrigin(request)}/.well-known/oauth-protected-resource/mcp`;
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Sign in to Questhand first." } }), { status: 401, headers: { "content-type": "application/json", "www-authenticate": `Bearer resource_metadata="${meta}", scope="courses"`, "access-control-allow-origin": "*", "access-control-expose-headers": "www-authenticate" } });
+  }
   if (request.method === "GET") return new Response("This MCP server answers POST requests only.", { status: 405, headers: { allow: "POST" } });
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
-  const bearer = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  const user = userOfToken(tokenFromPath ?? bearer);
   let body: unknown;
   try { body = await request.json(); } catch { return json(err(null, -32700, "Parse error"), 400); }
   // A link that was turned off (or mistyped) gets a plain answer an AI can repeat, not a sign-in flow that doesn't exist.

@@ -36,7 +36,7 @@ export const SPOTS: Spot[] = [
   { id: "grade-weight", what: "on a card's Grade tab: how much of the course grade the card counts for", page: "editor", role: "field", name: /^Percent of the course grade/ },
   { id: "export", what: "Export the grades (a spreadsheet) on the Students tab", page: "course", role: "button", name: /^Export$/ },
   { id: "inbox-talk", what: "in the Inbox, with your assistant: the conversation", page: "inbox", role: "tab", name: /^Talk$/ },
-  { id: "inbox-keeps", what: "in the Inbox, with your assistant: what they keep (what they know about you, know-how, schedule, what they may do, files)", page: "inbox", role: "tab", name: /^What they keep$/ },
+  { id: "inbox-keeps", what: "in the Inbox, with your assistant: their notebook (what they know about you, know-how, schedule, what they may do, files)", page: "inbox", role: "tab", name: /^Notebook$/ },
   { id: "new-assistant", what: "make another teaching assistant (in the Inbox)", page: "inbox", role: "button", name: /^New assistant$/ },
   { id: "ai-service", what: "Settings → AI: which AI service you use (your own key)", page: "settings", role: "group", name: /^AI service$/ },
   { id: "ai-thinking", what: "Settings → AI: how hard the AI thinks (Gemini)", page: "settings", role: "field", name: /^How hard the AI thinks$/ },

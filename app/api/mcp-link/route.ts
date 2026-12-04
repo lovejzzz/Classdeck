@@ -1,25 +1,31 @@
 // The teacher's personal MCP link (Settings → AI → Use your own AI): see it, make a new one, turn it off.
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { dropToken, newToken, tokenOf } from "@/lib/mcp/token";
+import { appsOf, disconnect } from "@/lib/mcp/oauth";
+import type { User } from "@/lib/store";
 import { publicOrigin } from "@/lib/origin";
 
-const shape = (request: Request, token: string | null, used?: number) =>
-  Response.json({ ok: true, link: token ? `${publicOrigin(request)}/api/mcp/${token}` : null, used: used ?? null }, { headers: { "cache-control": "no-store" } });
+// The address apps sign in at (the same for everyone), the personal link (for apps that can't sign in), and the apps let in.
+const shape = (request: Request, t: User, token: string | null, used?: number) =>
+  Response.json({ ok: true, url: `${publicOrigin(request)}/mcp`, link: token ? `${publicOrigin(request)}/api/mcp/${token}` : null, used: used ?? null, apps: appsOf(t) }, { headers: { "cache-control": "no-store" } });
 
 export async function GET(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
-  return shape(request, tokenOf(t), t.mcp?.used);
+  return shape(request, t, tokenOf(t), t.mcp?.used);
 }
 /** A new link (the old one stops working). */
 export async function POST(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
-  return shape(request, newToken(t));
+  return shape(request, t, newToken(t));
 }
 export async function DELETE(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
+  // ?app=<id>: disconnect that app; otherwise turn the personal link off.
+  const app = new URL(request.url).searchParams.get("app");
+  if (app) { disconnect(t, app); return shape(request, t, tokenOf(t), t.mcp?.used); }
   dropToken(t);
-  return shape(request, null);
+  return shape(request, t, null);
 }

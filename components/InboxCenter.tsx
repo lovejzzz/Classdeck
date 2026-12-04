@@ -121,6 +121,26 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
     try { localStorage.setItem(muteKey, JSON.stringify([...next])); } catch {}
   }
   const close = () => { setOpen(false); setTalking(null); setPicking(false); load(); };
+  // The Inbox's width, if the teacher dragged its left edge (kept on this computer); double-click the edge to go back.
+  // (Read when first drawn: the Inbox itself is only drawn once opened, so the page as served doesn't depend on it.)
+  const [wide, setWide] = useState<number | null>(() => { try { const w = Number(localStorage.getItem("questhand:inbox-width")); return w > 0 ? w : null; } catch { return null; } });
+  const [dragging, setDragging] = useState(false);
+  const fit = (w: number) => Math.round(Math.max(560, Math.min(w, window.innerWidth - 48)));
+  function drag(e: React.PointerEvent<HTMLDivElement>) {
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    setDragging(true);
+    let w = wide ?? 0;
+    const move = (m: PointerEvent) => { w = fit(window.innerWidth - m.clientX); setWide(w); };
+    const up = () => {
+      el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
+      setDragging(false);
+      try { if (w) localStorage.setItem("questhand:inbox-width", String(w)); } catch {}
+    };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  }
+  const unwiden = () => { setWide(null); try { localStorage.removeItem("questhand:inbox-width"); } catch {} };
   // An assistant showing something on the page: the Inbox steps aside, and comes back after.
   const [, setAside] = useState(false);
   useEffect(() => {
@@ -169,7 +189,12 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
       </button>
       {open && createPortal(
         <div className="fixed inset-0 z-[70] flex justify-end bg-black/20" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-          <section role="dialog" aria-label="Inbox" className={`flex h-full w-full bg-white shadow-[-20px_0_60px_-30px_rgba(20,20,18,0.5)] transition-[max-width] duration-200 max-sm:flex-col ${view.kind === "assistant" && !talking && !picking ? "max-w-[52rem]" : "max-w-[44rem]"}`} style={{ animation: "panel-in 0.3s var(--ease-out) both" }}>
+          <section role="dialog" aria-label="Inbox" className={`relative flex h-full w-full bg-white shadow-[-20px_0_60px_-30px_rgba(20,20,18,0.5)] max-sm:flex-col ${dragging ? "select-none" : "transition-[max-width] duration-200"} ${wide ? "" : view.kind === "assistant" && !talking && !picking ? "max-w-[52rem]" : "max-w-[44rem]"}`} style={{ animation: "panel-in 0.3s var(--ease-out) both", ...(wide ? { maxWidth: wide } : {}) }}>
+            {/* Its left edge: drag to make the Inbox wider or narrower. */}
+            <div role="separator" aria-orientation="vertical" aria-label="Drag to resize the Inbox" title="Drag to resize · double-click to reset" onPointerDown={drag} onDoubleClick={unwiden}
+              className={`group absolute inset-y-0 -left-1.5 z-10 w-3 cursor-col-resize max-sm:hidden`}>
+              <span className={`absolute inset-y-0 left-[5px] w-[2px] transition-colors ${dragging ? "bg-[#4b56a8]" : "group-hover:bg-[#c9cdee]"}`} />
+            </div>
             {/* The rail: what to look at. On a phone, a row across the top. */}
             <nav aria-label="Inbox sections" className="flex w-48 flex-none flex-col gap-0.5 overflow-y-auto border-r border-line bg-[#fafaf9] p-2 max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:border-b max-sm:border-r-0">
               {railItem({ kind: "all" }, "All", count, "submit")}
