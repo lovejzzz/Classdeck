@@ -3,7 +3,9 @@
 // teacher. What it may do is the teacher's to set, in two areas: building (on courses no real student is in yet), and
 // what reaches students (or costs money). Each is "do" (it just does it), "ask" (it asks first, and the teacher presses
 // Do it), or "never". Reading is always allowed; some tools (testing, acting as a demo student) aren't offered at all.
-import { INSTRUCTIONS, TOOLS as BASE, ToolError, courseFor, rowsOf, type Ctx, type Tool } from "./mcp/tools";
+import { INSTRUCTIONS, TOOLS as BASE, ToolError, cardsIn, courseFor, lessonsOf, rowsOf, type Ctx, type Tool } from "./mcp/tools";
+import { unitsIn } from "./branching";
+import type { Module } from "./types";
 import { MORE_TOOLS } from "./mcp/tools2";
 import { db, type User } from "./store";
 
@@ -45,6 +47,25 @@ Whenever you use tools, also put in "doing" a few plain words on what you're abo
 
 Tools:
 ${list}`;
+}
+
+/**
+ * Cards drafted for the teacher to look at before they're anywhere (show_card): made just as the site would make them,
+ * so what's wrong with one is said now, but put nowhere. Each set is one press for the teacher: the cards it places
+ * (an add_cards call, run only then) and how they look.
+ */
+export function draftCards(user: User, origin: string, args: Record<string, unknown>): { lesson: string; where: string; sets: { args: Record<string, unknown>; cards: Module[] }[] } {
+  const ctx: Ctx = { user, origin };
+  const c = courseFor(ctx, args.course_id, true);
+  const found = lessonsOf(c).find((x) => x.l.id === args.lesson_id);
+  if (!found) throw new ToolError("No lesson with that id. Use get_course to find the lesson (its week and its place in the week).");
+  const list = Array.isArray(args.cards) ? args.cards : args.card && typeof args.card === "object" ? [args.card] : [];
+  if (!list.length) throw new ToolError("Give the card in cards, written in full");
+  if (list.length > 6) throw new ToolError("At most six cards to look at in one go; a whole lesson you build with add_cards");
+  if (args.after_card_id !== undefined && !found.l.modules.some((m) => m.id === args.after_card_id)) throw new ToolError("No card with that after_card_id in this lesson");
+  const base = { course_id: c.id, lesson_id: found.l.id, ...(typeof args.after_card_id === "string" ? { after_card_id: args.after_card_id } : {}) };
+  const one = (cards: unknown[]) => ({ args: { ...base, cards }, cards: cardsIn(cards, "Cards", found.l.modules, unitsIn(c.weeks).keys()) });
+  return { lesson: found.l.title, where: `${found.w.title} · ${found.l.title}`, sets: args.pick_one === true && list.length > 1 ? list.map((x) => one([x])) : [one(list)] };
 }
 
 /** Run a tool as the teacher. Its answer is text (for the assistant to read); a mistake comes back as text too. */
@@ -194,3 +215,4 @@ export function previewOf(t: Tool, args: Record<string, unknown>): { to?: string
     default: return { about: course ? `in “${course}” (students are in it)` : undefined };
   }
 }
+export { ToolError };

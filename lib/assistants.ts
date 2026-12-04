@@ -15,6 +15,7 @@ export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** It ask
   /** A picture it took of that place, kept in the conversation. */ shot?: string;
   /** What it did to get to this answer, step by step (what it read, made and changed, each with where to see it). */ steps?: Step[];
   /** How long that took, in milliseconds. */ took?: number;
+  /** What it cost: tokens read and written; and the plan it worked through, when it made one. */ tokens?: number; plan?: PlanStep[];
   /** Things it asks to do, each waiting for the teacher's OK (Proposals' ids). */ proposals?: string[];
   /** It couldn't answer (the AI didn't, or something broke): said plainly, with a way to try again. */ failed?: boolean;
   /** The teacher stopped it partway. */ stopped?: boolean;
@@ -24,7 +25,10 @@ export type Step = { text: string; past?: string; done: boolean;
   /** Looking something up, making or changing something, asking for an OK, or something that didn't work (unset: thinking). */ kind?: "read" | "did" | "ask" | "fail";
   /** Where on the site to see it. */ href?: string; /** What came of it, in a line. */ note?: string };
 /** What it's doing right now, for the teacher to watch (and stop). */
-export type Live = { /** When it last moved on. */ at: number; started: number; steps: Step[]; stop?: boolean; /** How long it's been at it, by the server's clock (told to the page, whose own clock may differ). */ ms?: number };
+/** A step of its plan for a longer job: what, and how far along. */
+export type PlanStep = { text: string; state: "done" | "doing" | "todo" };
+export type Live = { /** Its plan for the job, when it's more than a step or two (it ticks them off as it goes). */ plan?: PlanStep[]; /** What it's cost so far: tokens read and written. */ tokens?: number;
+  /** When it last moved on. */ at: number; started: number; steps: Step[]; stop?: boolean; /** How long it's been at it, by the server's clock (told to the page, whose own clock may differ). */ ms?: number };
 /** After this long without moving on, a turn is taken as lost (the server restarted, say). */
 export const LIVE_STALE = 6 * 60_000;
 export const isLive = (l?: Live) => !!l && Date.now() - l.at < LIVE_STALE;
@@ -42,7 +46,11 @@ export type Correction = { id: string; courseId: string; card: string; ai: strin
 /** Something it would do that needs the teacher's OK: the tool and what it'd send, until they answer. */
 export type Proposal = { id: string; name: string; args: Record<string, unknown>; title: string; at: number; state: "waiting" | "done" | "declined";
   /** What the teacher sees before saying yes: who it reaches, what about, and the words themselves. */ to?: string; about?: string; text?: string;
-  /** What came of it (once done), or why it didn't work. */ result?: string };
+  /** What came of it (once done), or why it didn't work. */ result?: string;
+  /** Cards it drew for the teacher to look at first (show_card): how they look, opened and read before they're placed
+   *  (the call is add_cards, run on their press), and the lesson they're for. */ cards?: import("./types").Module[]; lesson?: string;
+  /** One of a few versions to pick from: placing one lets the others go. */ pick?: string;
+  /** Where to see what it made, once done. */ href?: string };
 export type AssistantFile = { id: string; name: string; kind: "upload" | "made"; text: string; at: number; /** An uploaded PDF's pages. */ pages?: number; /** A picture or a scan: what's in it, as the AI read it. */ looked?: boolean; /** Written as slides ("---" between them). */ slides?: boolean; /** Given on a card, for that card only: its id and title. */ card?: { id: string; title: string } };
 /** A tool an assistant wrote for itself: what it gives, what to pass it, and its code (run where it can't touch anything). */
 export interface MadeTool { id: string; name: string; what: string; input?: string; code: string; at: number; used?: number }
@@ -163,12 +171,13 @@ const ACTS = `You are talking with your teacher, who is setting you up to give f
 - name: a new name, if they give you one or ask you to pick one.
 - role: a new few-word description of who you are, if it changes.
 - style: a new description of how you talk and give feedback, when they change your personality.
+- plan: for a job of three steps or more (building, working through a class, anything that takes a while), your plan, which your teacher watches you work through: [{"text": "Read the course", "state": "done"}, {"text": "Write the three quizzes", "state": "doing"}, {"text": "Check them", "state": "todo"}]. Three to seven steps, a few plain words each, in the order you'll do them; exactly one "doing" while you work. Send it with your first tools, and send the whole list again each time a step is finished or the plan changes. With your answer, send it one last time with everything you did "done" (what you couldn't do stays "todo", and your answer says why). No plan for a question, a lookup or a one-step job: null.
 - choices: only when they'd really help the teacher answer you, up to three short replies they might give (each under 6 words, in their voice), shown as buttons. Most of the time, none.
 - file: when they ask you to make a document (a rubric, a model answer, a checklist, a handout, guidelines for feedback…) or slides, write it in Markdown: {"name": "Colour wheel rubric", "text": "…", "slides": false}. Headings, lists, **bold** and tables all work. For slides, set "slides": true and put a line with just --- between slides, each starting with "# its title", a few short lines each. It's kept in your files and you'll use it; your teacher can download it as a Word document, print it or save it as a PDF, or present the slides. Say in your reply that you made it.
 - show: when your teacher asks how to do something in Questhand or where something is, show them on the page: {"spot": "…", "say": "one short line, what to do there", "magnify": true if it's small and a closer look helps, "shot": true to keep a picture of it in your conversation (when they might want it later, or ask for one), "press": true to press it for them (only tabs and the map's zoom: never anything that changes their course)}. One place per reply; for a few steps, show the first and say the rest in words. If the place is on another page, take them there first with "go" in show: {"page": "course", "course": "<course id>", "tab": "students"} (tab: map, students, schedule or settings), {"page": "card", "course": "<course id>", "card": "<card id>"} (opens that card; then "press" a tab of it, like access-tab, to open it), {"page": "settings", "section": "ai"} or {"page": "home"}. Ids come from your tools (list_courses, get_course). Without "go", show something on the page they're on: if what they need is inside a card and no card is open, show the card to open on the map (card:<its title>). In your words, call things what the page calls them ("Fit the map", "the Access tab"), never by these ids. Spots you can show:
 ${SPOTS_PROMPT}
 - face: a new look when they ask you to change how you look or draw yourself: {"svg": "<svg viewBox=\\"0 0 100 100\\" xmlns=\\"http://www.w3.org/2000/svg\\">…</svg>", "color": "#rrggbb"}. Draw a simple, friendly, flat portrait of yourself filling a 100 by 100 square (shapes and paths only: no text, images, scripts or styles). Or {"emoji": "🦉", "color": "#rrggbb"}.
-Reply with JSON only, no other text: {"reply": "…", "tools": [], "doing": null, "choices": [], "show": null, "remember": [], "forget": [], "name": null, "role": null, "style": null, "face": null, "file": null}`;
+Reply with JSON only, no other text: {"reply": "…", "tools": [], "doing": null, "plan": null, "choices": [], "show": null, "remember": [], "forget": [], "name": null, "role": null, "style": null, "face": null, "file": null}`;
 
 /** Something said to an assistant: it answers, and does what it was asked (remember, forget, rename, a new face). */
 export type CardContext = { title: string; text?: string; course?: string };
@@ -177,7 +186,7 @@ export type Where = { path?: string; editor?: boolean; tab?: string };
 const whereLine = (w?: Where) => (w?.path ? `(Your teacher is on ${w.path === "/" ? "Your courses (the home page)" : /^\/teach\//.test(w.path) ? `a course page (${w.path})` : w.path}${w.editor ? `, with a card open${w.tab ? ` on its ${w.tab} tab` : ""}` : ""}.)` : "");
 const cardLine = (card?: CardContext) => card ? `(They're talking to you from the card “${card.title}”${card.course ? ` in the course “${card.course}”` : ""}${card.text ? `, which says:\n${card.text.slice(0, 1500)}` : ""})` : "";
 
-type Said = { reply?: unknown; doing?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
+type Said = { plan?: unknown; reply?: unknown; doing?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
 
 /** What one answer asked for, done: remember, forget, a new name or way of talking, a file, a new face. */
 function apply(a: Assistant, out: Said, did: string[], now: number): string | undefined {
@@ -276,6 +285,10 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     return Promise.race([p, stop]).finally(() => clearInterval(timer));
   };
   let out: Said = {}, made: string | undefined, said_: string | undefined, show_: unknown, answered = false, stopped = false, failed: string | undefined;
+  /** What the turn costs, added up as it goes; and its plan, as it last gave it. */
+  const meter = { in: 0, out: 0 };
+  let plan: PlanStep[] | undefined;
+  const planned = (v: unknown) => { const p = planOf(v); if (p) { plan = p; if (live) live.plan = p; } };
   const asked: Proposal[] = [];
   /** What it made and changed, with ids: what it knows about this turn on the next ones. */
   const memo: string[] = [];
@@ -297,7 +310,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     ? `This is the first time you meet your teacher${card ? `, on the card “${card.title}”` : ""}. Say hello in one or two short sentences, easy and natural, like a new colleague: who you are, and that you're here when they want you. No list of what you can do, no sales pitch, and no questions: just hello. No choices.`
     : opt.job ? `This is “${opt.job}”, a task your teacher asked you to do on your own. It's running now and your teacher isn't here, so don't ask them anything. Do it with your tools, then write your teacher a short report (that's your reply): what you found or did, plainly. Anything that needs their OK: call it anyway, it will wait for them.${a.tz ? ` (It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)` : ""} What to do:\n${said}`
     : `${a.tz ? `(It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)\n\n` : ""}Teacher: ${said}`].filter(Boolean).join("\n\n");
-  const askAi = (sys: string, txt: string) => unlessStopped(ask(setup.provider, setup.key, setup.model, sys, txt, undefined, setup.thinking, [], true));
+  const askAi = (sys: string, txt: string) => unlessStopped(ask(setup.provider, setup.key, setup.model, sys, txt, undefined, setup.thinking, [], true, meter).finally(() => { if (live) live.tokens = meter.in + meter.out; }));
   // What its tools gave back this turn. When that gets long, the oldest are cut short (and may be looked up again).
   const works: { key?: string; text: string }[] = [];
   const ran = new Set<string>();
@@ -340,6 +353,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       break;
     }
     out = got;
+    planned(out.plan);
     made = apply(a, out, did, now) ?? made;
     // What it said along the way (some models answer and call a tool in the same step) is kept, and so is a place to show.
     if (typeof out.reply === "string" && out.reply.trim()) said_ = out.reply.trim();
@@ -355,6 +369,37 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       ran.add(key);
       const name = c.name as string, args = (c.args && typeof c.args === "object" ? c.args : {}) as Record<string, unknown>;
       const head = `\n${name}(${JSON.stringify(args).slice(0, 300)}):\n`;
+      // A card drawn for the teacher to look at first: it waits under the answer as the card itself, to open, and to
+      // place with one press (whatever it may do on its own: this is the teacher choosing).
+      if (name === "show_card") {
+        const adding = tools.toolNamed("add_cards")!;
+        const area = tools.areaOf(adding, args);
+        if (area !== "read" && may[area] === "never") { works.push({ key, text: `${head}Not allowed: your teacher has said never for changing this course.` }); continue; }
+        try {
+          const d = tools.draftCards(user, origin, args);
+          const pick = d.sets.length > 1 ? uid("pk-") : undefined;
+          const named = (cards: { title: string }[]) => (cards.length === 1 ? `“${cards[0].title}”` : `${cards.length} cards`);
+          for (const set of d.sets) {
+            // (A group's own cards come with it: the ones to name are the ones at the top.)
+            const inner = new Set(set.cards.flatMap((m) => m.members ?? []));
+            const top = set.cards.filter((m) => !inner.has(m.id));
+            const pr: Proposal = { id: uid("pr-"), name: "add_cards", args: set.args, title: `Put ${named(top)} in “${d.lesson}”`, at: now, state: "waiting", about: d.where, cards: set.cards, lesson: d.lesson, ...(pick ? { pick } : {}) };
+            (a.pending ??= []).push(pr);
+            asked.push(pr);
+          }
+          a.pending = a.pending!.slice(-80);
+          const all = d.sets.flatMap((x) => x.cards);
+          begin({ text: `Drawing ${named(all)} for you to look at`, past: `Drew ${named(all)} for you to look at`, kind: "ask", done: false });
+          memo.push(`show_card: drew ${all.map((m) => `“${m.title}”`).join(", ")} for “${d.lesson}” (${JSON.stringify(set0(args))}); ${pick ? "they pick one" : "it's placed when they press the button"}`);
+          works.push({ key, text: `${head}Your teacher now has ${pick ? `these ${d.sets.length} versions` : named(all)} under your answer as ${all.length === 1 ? "a card" : "cards"} they can open and read through, with a button that puts ${pick ? "the one they pick" : all.length === 1 ? "it" : "them"} in “${d.lesson}” (${d.where}). Nothing is in the course until they press it. Don't call add_cards for this and don't write the card out again in words: answer in a line or two (what you made, and anything you decided for them), and that they can open it and place it.` });
+        } catch (e) {
+          const why = e instanceof tools.ToolError ? e.message : "something went wrong";
+          if (!(e instanceof tools.ToolError)) console.error("[assistant] show_card", e);
+          begin({ text: "Drawing a card for you to look at", past: "Couldn’t draw the card", kind: "fail", note: why.slice(0, 220), done: false });
+          works.push({ text: `${head}That didn't work: ${why}` });
+        }
+        continue;
+      }
       // Its own tools (know-how, the conversation, schedules) first; then Questhand's.
       const own = mind?.ownTool(user, a, name, args, { origin, background: !!opt.job, may, stop: () => !!live?.stop });
       if (own) {
@@ -398,7 +443,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       halt();
       think("Writing to you");
       const last = parse(await askAi(system, `${opening}\n\nWhat you've done so far this turn:\n${workText() || "(nothing)"}\n\nNow answer your teacher, using what you found and did. No more tools: put your answer in "reply" (and a place in "show" if it helps).${asked.length ? " Say in a few words what's waiting for their OK (they can read the full text under your answer)." : ""} If something they asked for isn't done yet, say so plainly.`));
-      if (!last.broken && typeof last.reply === "string" && last.reply.trim()) { out = { ...last, tools: [] }; made = apply(a, out, did, now) ?? made; }
+      if (!last.broken && typeof last.reply === "string" && last.reply.trim()) { out = { ...last, tools: [] }; planned(out.plan); made = apply(a, out, did, now) ?? made; }
       else out = { ...out, reply: said_ };
     }
   } catch (e) {
@@ -409,7 +454,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   }
   finally { settle(); if (a.live === live) a.live = undefined; }
   const steps = trail.slice(0, 60).map((x) => ({ ...x, done: true }));
-  const kept = { ...(steps.length ? { steps } : {}), took: Date.now() - now, ...(asked.length ? { proposals: asked.map((x) => x.id) } : {}), ...(memo.length ? { work: memo.join("\n").slice(0, 1800) } : {}) };
+  // Its plan, as it stood at the end: what it was on when it answered is done (stopped or failed, it's left as it was).
+  const endPlan = plan?.map((x) => (x.state === "doing" && answered && !stopped && !failed ? { ...x, state: "done" as const } : x));
+  const kept = { ...(steps.length ? { steps } : {}), took: Date.now() - now, ...(meter.in + meter.out ? { tokens: meter.in + meter.out } : {}), ...(endPlan ? { plan: endPlan } : {}), ...(asked.length ? { proposals: asked.map((x) => x.id) } : {}), ...(memo.length ? { work: memo.join("\n").slice(0, 1800) } : {}) };
   if (failed) {
     a.chat.push({ from: "ai", text: failed, at: Date.now(), ...on, failed: true, ...kept });
     a.chat = a.chat.slice(-CHAT_KEPT);
@@ -436,6 +483,25 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   return { reply, did };
 }
 
+/** Its plan, read: a few steps, each with how far along (whatever it called the states). At most one is being done. */
+export function planOf(v: unknown): PlanStep[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  let doing = false;
+  const out = v.slice(0, 8).flatMap((x): PlanStep[] => {
+    const o = (typeof x === "string" ? { text: x } : x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    const text = [o.text, o.step, o.title, o.content].find((t): t is string => typeof t === "string" && !!t.trim())?.trim().replace(/[.…]+$/, "").slice(0, 90);
+    if (!text) return [];
+    const said = String(o.state ?? o.status ?? "").toLowerCase();
+    let state: PlanStep["state"] = o.done === true || /^(done|complete|finished)/.test(said) ? "done" : /^(doing|in.?progress|now|active|working)/.test(said) ? "doing" : "todo";
+    if (state === "doing") { if (doing) state = "todo"; doing = true; }
+    return [{ text, state }];
+  });
+  return out.length >= 2 ? out : undefined;
+}
+
+/** Where a drawn card is for, said short (for what it remembers of the turn). */
+const set0 = (args: Record<string, unknown>) => ({ course_id: args.course_id, lesson_id: args.lesson_id });
+
 /** The teacher's answer to something it asked to do: done (and what came of it), or not. */
 const answering = new Set<string>();
 export async function answerProposal(user: User, a: Assistant, id: string, yes: boolean, origin: string): Promise<string> {
@@ -453,6 +519,13 @@ export async function answerProposal(user: User, a: Assistant, id: string, yes: 
     const worked = !/^That didn't work|^There's no tool/.test(result);
     pr.state = worked ? "done" : "declined";
     pr.result = worked ? tools.noteOf(result) : result.replace(/^That didn't work:?\s*/, "").slice(0, 300);
+    if (worked && t) {
+      // Where to see it: the card itself, when it placed one.
+      const placed = pr.cards?.length ? result.match(/\((m-[\w-]+)\)/)?.[1] : undefined;
+      pr.href = placed && typeof pr.args.course_id === "string" ? `/teach/${pr.args.course_id}?card=${placed}` : tools.hrefOf(t, pr.args, result, origin);
+      // One of a few versions: the others are let go.
+      if (pr.pick) for (const o of a.pending ?? []) if (o.pick === pr.pick && o !== pr && o.state === "waiting") o.state = "declined";
+    }
     save();
     return pr.result;
   } finally { answering.delete(pr.id); }

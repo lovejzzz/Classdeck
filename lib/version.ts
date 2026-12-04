@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.85",
+    date: "2026-12-03",
+    changes: [
+      "Olive hands you cards in the conversation: describe a card you want and it comes back as the card itself. Press it to open it and read everything on it; one press puts it in the lesson it’s for (or tell her what to change). Ask for a few versions and pick one.",
+      "You can see how she’s working: on a longer job, a plan she ticks off as she goes; and always, how long it’s been, how many tokens it has cost so far, and what she’s doing right now. They stay under her answer.",
+      "Olive on Gemini 4 (Hydrogen and Neon): these models often write a tool call their own way, which Google hands back as an error with the answer inside. She now reads the answer out of it, wherever it sits, instead of asking again.",
+    ],
+  },
+  {
     version: "0.4.84",
     date: "2026-12-03",
     changes: [

@@ -174,9 +174,57 @@ async function main() {
   check("Stop ends the turn at once", done);
   check("and what it had done stays with its last line", a.chat.at(-1)!.stopped === true && a.chat.at(-1)!.steps?.[0].past === "Changed the lesson “Third name”" && a.live === undefined, a.chat.at(-1));
 
+  // —— A longer job: its plan shows while it works, and stays with the answer (what it was on, done) ——
+  script = [
+    { doing: "Reading the course", plan: [{ text: "Read the course", state: "doing" }, { text: "Rename the lesson", status: "pending" }, "Check it"], tools: [{ name: "get_course", args: { course_id: draft.id } }] },
+    async () => { await tick(80); return new Response(JSON.stringify({ usage: { prompt_tokens: 900, completion_tokens: 100 }, choices: [{ message: { content: JSON.stringify({ reply: "All done.", plan: [{ text: "Read the course", state: "done" }, { text: "Rename the lesson", state: "done" }, { text: "Check it", state: "doing" }] }) } }] }), { status: 200 }); },
+  ];
+  let livePlan: unknown;
+  const watchPlan = setInterval(() => { if (a.live?.plan) livePlan = a.live.plan; }, 5);
+  await talk(user, a, "Tidy the draft course.", undefined, false, "http://x");
+  clearInterval(watchPlan);
+  check("its plan shows while it works, read whatever it calls the states", JSON.stringify(livePlan) === JSON.stringify([{ text: "Read the course", state: "doing" }, { text: "Rename the lesson", state: "todo" }, { text: "Check it", state: "todo" }]), livePlan);
+  check("and stays with its answer, all done, with what the turn cost", a.chat.at(-1)!.plan?.every((x) => x.state === "done") === true && a.chat.at(-1)!.plan?.length === 3 && a.chat.at(-1)!.tokens === 1000, [a.chat.at(-1)!.plan, a.chat.at(-1)!.tokens]);
+
+  // —— A card drawn to be looked at first: it waits as the card itself, and is in the lesson only on the teacher's press ——
+  const lessonOf = () => db().courses[draft.id]!.weeks[0].lessons[0];
+  const before = lessonOf().modules.length;
+  script = [
+    { doing: "Drawing the quiz", tools: [{ name: "show_card", args: { course_id: draft.id, lesson_id: "l1", cards: [{ kind: "quiz", title: "Leaves and light", minutes: 5, questions: [{ text: "What do leaves take in?", options: ["Light", "Sand"], answer: 0 }] }] } }] },
+    { reply: "Here’s the quiz: open it, and place it if it’s right." },
+  ];
+  await talk(user, a, "Make a short quiz on photosynthesis for the first lesson.", undefined, false, "http://x");
+  const drawn = a.pending!.find((x) => x.id === a.chat.at(-1)!.proposals?.[0]);
+  check("a drawn card waits under the answer as the card itself", !!drawn && drawn.state === "waiting" && drawn.name === "add_cards" && drawn.cards?.[0]?.title === "Leaves and light" && drawn.cards[0].questions?.[0].answer === 0 && drawn.lesson === lessonOf().title, drawn);
+  check("and nothing is in the lesson yet", lessonOf().modules.length === before, lessonOf().modules.map((m) => m.title));
+  check("the step says it drew it", a.chat.at(-1)!.steps?.some((x) => x.past === "Drew “Leaves and light” for you to look at") === true, a.chat.at(-1)!.steps);
+  await answerProposal(user, a, drawn!.id, true, "http://x");
+  const placedCard = lessonOf().modules.find((m) => m.title === "Leaves and light");
+  check("pressed, it's in the lesson, and opens at the card", drawn!.state === "done" && !!placedCard && drawn!.href === `/teach/${draft.id}?card=${placedCard!.id}`, [drawn!.state, drawn!.href, drawn!.result]);
+  // Versions to pick from: one is placed, the others go.
+  script = [
+    { tools: [{ name: "show_card", args: { course_id: draft.id, lesson_id: "l1", pick_one: true, cards: [{ kind: "content", title: "Version A", body: "Short." }, { kind: "content", title: "Version B", body: "Longer." }] } }] },
+    { reply: "Two versions: pick one." },
+  ];
+  await talk(user, a, "Give me two versions of an intro card.", undefined, false, "http://x");
+  const [va, vb] = (a.chat.at(-1)!.proposals ?? []).map((id) => a.pending!.find((x) => x.id === id)!);
+  check("versions are each their own press, picked as one", !!va?.pick && va.pick === vb?.pick && va.cards?.length === 1 && vb.cards?.[0].title === "Version B", [va, vb]);
+  await answerProposal(user, a, vb.id, true, "http://x");
+  check("picking one places it and lets the other go", vb.state === "done" && va.state === "declined" && lessonOf().modules.some((m) => m.title === "Version B") && !lessonOf().modules.some((m) => m.title === "Version A"), [va.state, vb.state]);
+  // A card that can't be made is said to it at once (so it puts it right), and nothing waits.
+  script = [
+    { tools: [{ name: "show_card", args: { course_id: draft.id, lesson_id: "l1", cards: [{ kind: "quiz", title: "" }] } }] },
+    { reply: "That one didn't come out." },
+  ];
+  asked = [];
+  const waitingBefore = a.pending!.filter((x) => x.state === "waiting").length;
+  await talk(user, a, "Another quiz.", undefined, false, "http://x");
+  check("a card that can't be made is said to it, and nothing waits", /That didn't work: .*title/.test(asked[1] ?? "") && a.pending!.filter((x) => x.state === "waiting").length === waitingBefore && a.chat.at(-1)!.steps?.some((x) => x.kind === "fail") === true, asked[1]?.slice(-300));
+
   // An answer Google took for a function call it couldn't read is still read (the words are in what it handed back).
   check("a whole answer handed back as a misread call is read", miscalled('Malformed function call: call: {"reply": "", "tools": [{"name": "run_code", "args": {"code": "const c = 1;\\nreturn {a: c};"}}]}') === '{"reply":"","tools":[{"name":"run_code","args":{"code":"const c = 1;\\nreturn {a: c};"}}]}');
   check("so is one tool named its way", miscalled('Malformed function call: call:google:run_code ```json { "code": "return 1;", "input": {"course_id":"x"} } ```') === '{"reply":"","tools":[{"name":"run_code","args":{"code":"return 1;","input":{"course_id":"x"}}}]}');
+  check("and one written after second thoughts (the answer is the last whole object)", miscalled('Malformed function call: call:run_code{} Wait, we answer ONLY with JSON (`{"reply": "…", "tools": [...], ...}`), not native calls. { "reply": "", "tools": [ { "name": "run_code", "args": { "code": "const a = {x: 1};\nreturn a;" } } ], "file": null }') === '{"reply":"","tools":[{"name":"run_code","args":{"code":"const a = {x: 1};\\nreturn a;"}}],"file":null}');
   check("one that was cut off is not made up", miscalled('Malformed function call: call: {"reply": "", "tools": [{"name": "run_code", "args": {"code": "const') === "" && miscalled("Model generated function call(s).") === "");
 
   console.log(`${passed} passed, ${failures.length} failed`);

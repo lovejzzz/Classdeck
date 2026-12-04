@@ -104,7 +104,10 @@ function anthropicMedia(media: Media[]) {
     ? { type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: m.bytes.toString("base64") } }
     : { type: "image" as const, source: { type: "base64" as const, media_type: m.mime as "image/png" | "image/jpeg" | "image/webp" | "image/gif", data: m.bytes.toString("base64") } });
 }
-function cliAsk(model: string, system: string, text: string, media: Media[] = []): Promise<string> {
+/** What an ask cost, added up by whoever's counting (an assistant's turn): tokens read and written. */
+export type Meter = { in: number; out: number };
+const count = (meter: Meter | undefined, read: unknown, written: unknown) => { if (meter) { meter.in += Number(read) || 0; meter.out += Number(written) || 0; } };
+function cliAsk(model: string, system: string, text: string, media: Media[] = [], meter?: Meter): Promise<string> {
   return new Promise((resolve, reject) => {
     // With pictures or PDFs, the message goes in as one stream-json line (text and blocks); its answer is the "result" line.
     const rich = media.length > 0;
@@ -120,7 +123,8 @@ function cliAsk(model: string, system: string, text: string, media: Media[] = []
       clearTimeout(timer);
       try {
         const line = rich ? out.split("\n").filter((l) => l.includes('"type":"result"')).pop() ?? "" : out;
-        const j = JSON.parse(line) as { result?: string; is_error?: boolean };
+        const j = JSON.parse(line) as { result?: string; is_error?: boolean; usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } };
+        count(meter, (j.usage?.input_tokens ?? 0) + (j.usage?.cache_read_input_tokens ?? 0) + (j.usage?.cache_creation_input_tokens ?? 0), j.usage?.output_tokens);
         if (j.is_error) return reject(new AiError(`The local Claude CLI had an error: ${String(j.result ?? "").slice(0, 200)}`));
         resolve(String(j.result ?? "").trim());
       } catch { reject(new AiError(`The local Claude CLI had an error: ${(err || out).slice(0, 200)}`)); }
@@ -215,29 +219,71 @@ const isPdf = (m: Media) => m.mime === "application/pdf";
  * nothing whole in it.
  */
 export function miscalled(message: string): string {
-  let s = message.replace(/^\s*Malformed function call:\s*/i, "").trim();
-  if (!s) return "";
-  const named = /^(?:call\s*:\s*)?(?:[\w-]+\s*[:.]\s*)*?([a-z][\w-]*)\s*(?=```|\{)/i.exec(s);
-  s = s.replace(/^call\s*:\s*/i, "");
-  const from = s.indexOf("{"), to = s.lastIndexOf("}");
-  if (from < 0 || to <= from) return "";
-  let o: unknown;
-  try { o = JSON.parse(s.slice(from, to + 1)); } catch { return ""; }
-  if (!o || typeof o !== "object" || Array.isArray(o)) return "";
-  if ("reply" in o || "tools" in o) return JSON.stringify(o);
-  const name = named?.[1] && !/^call$/i.test(named[1]) ? named[1] : "";
-  return name ? JSON.stringify({ reply: "", tools: [{ name, args: o }] }) : "";
+  const s = message.replace(/^\s*Malformed function call:\s*/i, "").trim();
+  if (!s.includes("{")) return "";
+  // The answer itself, wherever it is in what was written (after "call:name", inside a fence, after second thoughts):
+  // the last whole object that has a reply or tools in it.
+  const found = objectsIn(s);
+  const whole = found.filter((o) => "reply" in o || "tools" in o).pop();
+  if (whole) return JSON.stringify(whole);
+  // Or just a tool's arguments, after its name ("call:google:run_code {…}").
+  const name = /^(?:call\s*:\s*)?(?:[\w-]+\s*[:.]\s*)*?([a-z][\w-]*)\s*(?=```|\{)/i.exec(s)?.[1];
+  const args = found.find((o) => Object.keys(o).length > 0);
+  if (name && !/^call$/i.test(name) && args) return JSON.stringify({ reply: "", tools: [{ name, args }] });
+  console.warn(`[ai] a misread call that couldn't be read: ${message.slice(0, 3000)}`);
+  return "";
+}
+
+/** Every whole JSON object written in a text (not ones inside another), in order; slips a hand makes are put right. */
+function objectsIn(text: string): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  for (let i = text.indexOf("{"), tries = 0; i >= 0 && tries < 60; tries++) {
+    // Where this one closes (braces inside strings don't count).
+    let depth = 0, inside = false, end = -1;
+    for (let k = i; k < text.length; k++) {
+      const ch = text[k];
+      if (inside) { if (ch === "\\") k++; else if (ch === '"') inside = false; continue; }
+      if (ch === '"') inside = true;
+      else if (ch === "{") depth++;
+      else if (ch === "}" && --depth === 0) { end = k; break; }
+    }
+    let o: unknown;
+    if (end > i) { const body = text.slice(i, end + 1); try { o = JSON.parse(body); } catch { try { o = JSON.parse(mended(body)); } catch { /* not one */ } } }
+    if (o && typeof o === "object" && !Array.isArray(o)) { out.push(o as Record<string, unknown>); i = text.indexOf("{", end + 1); }
+    else i = text.indexOf("{", i + 1);
+  }
+  return out;
+}
+
+/** JSON a model wrote by hand, with its usual slips put right: control characters inside strings, \' and stray commas. */
+function mended(json: string): string {
+  let out = "", inside = false;
+  for (let i = 0; i < json.length; i++) {
+    const ch = json[i];
+    if (!inside) { if (ch === '"') inside = true; out += ch; continue; }
+    if (ch === "\\") {
+      const next = json[i + 1];
+      if (next === "'") { out += "'"; i++; }
+      else if (next !== undefined && '"\\/bfnrtu'.includes(next)) { out += ch + next; i++; }
+      else out += "\\\\";
+      continue;
+    }
+    if (ch === '"') { inside = false; out += ch; continue; }
+    out += ch === "\n" ? "\\n" : ch === "\r" ? "\\r" : ch === "\t" ? "\\t" : ch < " " ? " " : ch;
+  }
+  return out.replace(/,(\s*[}\]])/g, "$1");
 }
 
 /** Models that turned down an answer as JSON only, or being told not to call functions (asked plainly from then on). */
 const noJson = new Set<string>(), noCalls = new Set<string>();
-export async function ask(provider: AiProvider, key: string, model: string, system: string, text: string, video?: Video, thinking?: Thinking, media: Media[] = [], /** The answer is JSON (an assistant's turn): Google is told so, which keeps it from trying a tool call of its own and saying nothing. */ json = false): Promise<string> {
-  if (isLocalCli(provider, key)) return cliAsk(model, system, text, media);
+export async function ask(provider: AiProvider, key: string, model: string, system: string, text: string, video?: Video, thinking?: Thinking, media: Media[] = [], /** The answer is JSON (an assistant's turn): Google is told so, which keeps it from trying a tool call of its own and saying nothing. */ json = false, /** Counts what this ask cost, for whoever shows it. */ meter?: Meter): Promise<string> {
+  if (isLocalCli(provider, key)) return cliAsk(model, system, text, media, meter);
   if (provider === "anthropic") {
     const client = new Anthropic({ apiKey: key, timeout: 180_000, maxRetries: 2 });
     try {
       const content = media.length ? [...anthropicMedia(media), { type: "text" as const, text }] : text;
       const res = await client.messages.create({ model, max_tokens: 8000, system, messages: [{ role: "user", content }] });
+      count(meter, res.usage?.input_tokens, res.usage?.output_tokens);
       if (res.stop_reason === "refusal") throw new AiError("The AI declined to give feedback on this one.");
       return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
     } catch (e) {
@@ -256,7 +302,8 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
     }).catch(() => null);
     if (!r) throw new AiError("Couldn’t reach OpenAI.");
     if (!r.ok) throw await refusal(r, "OpenAI");
-    const j = (await r.json()) as { choices?: { message?: { content?: string } }[] };
+    const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+    count(meter, j.usage?.prompt_tokens, j.usage?.completion_tokens);
     return j.choices?.[0]?.message?.content?.trim() ?? "";
   }
   const base = "https://generativelanguage.googleapis.com";
@@ -311,7 +358,8 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
     }
     if (!r) throw new AiError("Google didn’t answer in time. Hand it in again to retry.");
     if (!r.ok) throw await refusal(r, "Google");
-    const j = (await r.json()) as { candidates?: { finishReason?: string; finishMessage?: string; content?: { parts?: { text?: string; thought?: boolean; functionCall?: { name?: string; args?: unknown } }[] } }[]; promptFeedback?: unknown; usageMetadata?: unknown };
+    const j = (await r.json()) as { candidates?: { finishReason?: string; finishMessage?: string; content?: { parts?: { text?: string; thought?: boolean; functionCall?: { name?: string; args?: unknown } }[] } }[]; promptFeedback?: unknown; usageMetadata?: { promptTokenCount?: number; totalTokenCount?: number } };
+    count(meter, j.usageMetadata?.promptTokenCount, Math.max(0, (j.usageMetadata?.totalTokenCount ?? 0) - (j.usageMetadata?.promptTokenCount ?? 0)));
     const got = j.candidates?.[0]?.content?.parts ?? [];
     const said = got.filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
     if (said) return said;

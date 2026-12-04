@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Module } from "@/lib/types";
-import type { Assistant, AssistantFile, JobRule, Live, Proposal, Step } from "@/lib/assistants";
+import type { Assistant, AssistantFile, JobRule, Live, PlanStep, Proposal, Step } from "@/lib/assistants";
 import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
 import { AssistantFace, isOwl } from "../AssistantFace";
 import { ask as confirm } from "../Confirm";
 import { RichText } from "../RichText";
 import { showSpot } from "./AssistantShow";
+import { DraftCards } from "./CardDraft";
 import { uploadFile } from "@/lib/client";
 import { PartsEditor, Seg } from "./PeerFeedback";
 import { AI_USUAL_PARTS, aiPartsFrom, peerPartsToWrite, peersGuided } from "@/lib/peerparts";
@@ -147,20 +148,62 @@ function StepRow({ x, now = false }: { x: Step; now?: boolean }) {
   );
 }
 
-/** While it works: every step it takes, as it takes it (the newest spinning), how long it's been, and Stop. */
+/** How much it has read and written, said short ("850 tokens", "44.7K tokens"). */
+const tokensText = (n: number) => `${n < 1000 ? n : n < 100_000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}K` : `${Math.round(n / 1000)}K`} tokens`;
+
+/** Its plan for a longer job: what's done ticked, what it's on turning, what's to come waiting. */
+function PlanList({ plan, still = false }: { plan: PlanStep[]; /** Under an answer: nothing turns any more. */ still?: boolean }) {
+  return (
+    <ol className="space-y-1.5" aria-label="The plan">
+      {plan.map((x, i) => (
+        <li key={i} className={`flex items-start gap-2 leading-snug ${x.state === "done" ? "text-ink-3" : x.state === "doing" ? "font-medium text-ink" : "text-ink-2"}`}>
+          <span className="mt-[2px] grid h-3.5 w-3.5 flex-none place-items-center" aria-hidden="true">
+            {x.state === "done" ? <span className="grid h-3.5 w-3.5 place-items-center rounded-full bg-[#4b56a8] text-white"><Icon name="check" size={9} /></span>
+              : x.state === "doing" && !still ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#c9cdee] border-t-[#4b56a8]" />
+              : <span className={`h-3.5 w-3.5 rounded-full border-[1.5px] ${x.state === "doing" ? "border-[#4b56a8]" : "border-dashed border-line-strong"}`} />}
+          </span>
+          <span className="min-w-0 flex-1">{x.text}<span className="sr-only"> ({x.state === "done" ? "done" : x.state === "doing" ? "in progress" : "to do"})</span></span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * While it works: its plan when it has one (ticked off as it goes), every step it takes as it takes it (the newest
+ * spinning), and one line that's always there: how long it's been, what it's cost so far, and what it's doing now.
+ */
 function Working({ live, title, name, onStop }: { live: Live; title?: string; name: string; onStop: () => void }) {
   const [stopping, setStopping] = useState(false);
+  // With a plan, the steps fold behind it (the plan says where it is); without one, they're the list.
+  const [open, setOpen] = useState(false);
+  const now = live.steps.findLast((x) => !x.done) ?? { text: "Thinking", done: false };
+  const past = live.steps.filter((x) => x.done);
   return (
     <div className="rounded-[4px_14px_14px_14px] border border-[#dfe2f6] bg-[#f7f8fe] px-3 py-2.5 text-[12.5px]" aria-label={`${name} is working`}>
-      <div className="mb-1.5 flex items-center gap-2 text-[11.5px] text-ink-3">
-        <span className="min-w-0 flex-1 truncate">{title ? <><Icon name="clock" size={11} className="mr-1 inline" />{title}</> : `${name} is working`}{live.ms ? ` · ${tookText(live.ms)}` : ""}</span>
+      <div className="mb-2 flex items-center gap-2 text-[11.5px] text-ink-3">
+        <span className="min-w-0 flex-1 truncate">{title ? <><Icon name="clock" size={11} className="mr-1 inline" />{title}</> : `${name} is working`}</span>
         <button type="button" disabled={stopping} onClick={() => { setStopping(true); onStop(); }} className="press inline-flex h-6 items-center gap-1 rounded-md border border-line bg-white px-2 text-[11.5px] text-ink-2 hover:border-line-strong hover:text-ink disabled:opacity-60">
           <span className="h-2 w-2 rounded-[2px] bg-current" aria-hidden="true" /> {stopping ? "Stopping…" : "Stop"}
         </button>
       </div>
-      <ul className="space-y-1">
-        {live.steps.length ? live.steps.map((x, i) => <StepRow key={i} x={x} now={!x.done} />) : <StepRow x={{ text: "Thinking", done: false }} now />}
-      </ul>
+      {live.plan ? (
+        <>
+          <PlanList plan={live.plan} />
+          {past.length > 0 && (
+            <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="press mt-2 inline-flex items-center gap-1 rounded-md py-0.5 text-[11.5px] text-ink-3 hover:text-ink">
+              <Icon name="chevron" size={10} className={`transition-transform ${open ? "rotate-180" : ""}`} /> {past.length} step{past.length === 1 ? "" : "s"} so far
+            </button>
+          )}
+          {open && <ul className="mt-1 space-y-1">{past.map((x, i) => <StepRow key={i} x={x} />)}</ul>}
+        </>
+      ) : past.length > 0 && <ul className="space-y-1">{past.map((x, i) => <StepRow key={i} x={x} />)}</ul>}
+      {/* Always there: how long, how much, and what now. */}
+      <p className={`flex items-center gap-2 text-ink-2 ${live.plan || past.length ? "mt-2 border-t border-[#e4e7f8] pt-2" : ""}`} role="status">
+        <span className="flex flex-none gap-[3px]" aria-hidden="true">{[0, 1, 2].map((k) => <span key={k} className="h-1 w-1 animate-pulse rounded-full bg-[#4b56a8]" style={{ animationDelay: `${k * 160}ms` }} />)}</span>
+        <span className="flex-none tabular-nums text-ink-3">{tookText(live.ms ?? 0)}{live.tokens ? ` · ${tokensText(live.tokens)}` : ""} ·</span>
+        <span className="min-w-0 flex-1 truncate">{now.text}…</span>
+      </p>
     </div>
   );
 }
@@ -169,17 +212,19 @@ function Working({ live, title, name, onStop }: { live: Live; title?: string; na
  * Under an answer: what it did to get there. What it made or changed shows at once (each with a way to open it);
  * what it only looked at folds into one quiet line ("6 steps · 38s") that opens the whole list in order.
  */
-function Trail({ steps, took }: { steps: Step[]; took?: number }) {
+function Trail({ steps, took, tokens, plan }: { steps: Step[]; took?: number; tokens?: number; plan?: PlanStep[] }) {
   const [open, setOpen] = useState(false);
   const loud = steps.filter((x) => x.kind === "did" || x.kind === "fail");
   const shown = open ? steps : loud;
   return (
     <div className="mt-1.5 max-w-[92%] pl-1 text-[12.5px]">
+      {/* The plan it worked through, when it left something undone (or the list is opened). */}
+      {plan && (open || plan.some((x) => x.state !== "done")) && <div className="mb-2"><PlanList plan={plan} still /></div>}
       {shown.length > 0 && <ul className="space-y-1">{shown.map((x, i) => <StepRow key={i} x={x} />)}</ul>}
       {(steps.length > loud.length || open) && (
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="press mt-1 inline-flex items-center gap-1 rounded-md py-0.5 text-[11.5px] text-ink-3 hover:text-ink">
           <Icon name="chevron" size={10} className={`transition-transform ${open ? "rotate-180" : ""}`} />
-          {open ? "Fewer" : `${steps.length} step${steps.length === 1 ? "" : "s"}${took ? ` · ${tookText(took)}` : ""}`}
+          {open ? "Fewer" : `${steps.length} step${steps.length === 1 ? "" : "s"}${took ? ` · ${tookText(took)}` : ""}${tokens ? ` · ${tokensText(tokens)}` : ""}`}
         </button>
       )}
     </div>
@@ -201,16 +246,22 @@ function Asks({ a, ids, connected }: { a: Assistant; ids: string[]; connected: b
     setGoing((g) => g.filter((x) => x !== pr.id));
     if (r.ok) replace(r.assistant); else toast(r.error ?? "Couldn’t do that", { icon: "x", tone: "bad" });
   }
-  async function all() { for (const pr of waiting) await answer(pr, true); }
+  // Cards it drew to be looked at first aren't part of "Do all": each is opened, and placed (or one is picked) by hand.
+  const plain = list.filter((x) => !x.cards?.length), plainWaiting = waiting.filter((x) => !x.cards?.length);
+  const drawn = list.filter((x) => x.cards?.length);
+  // (Versions of the same card sit together.)
+  const sets = drawn.reduce<Proposal[][]>((out, pr) => { const at = pr.pick ? out.find((g) => g[0].pick === pr.pick) : undefined; if (at) at.push(pr); else out.push([pr]); return out; }, []);
+  async function all() { for (const pr of plainWaiting) await answer(pr, true); }
   return (
     <div className="mt-2 max-w-[92%] space-y-2">
-      {waiting.length > 1 && (
+      {sets.map((prs) => <DraftCards key={prs[0].id} prs={prs} by={a.name} connected={connected} going={going} onAnswer={(pr, yes) => void answer(pr, yes)} />)}
+      {plainWaiting.length > 1 && (
         <div className="flex items-center gap-2 text-[12px] text-ink-3">
-          <span className="flex-1">{waiting.length} things wait for your OK</span>
-          <button type="button" disabled={!connected || going.length > 0} onClick={() => void all()} className="btn btn-dark press h-7 px-3 text-[12px]">Do all {waiting.length}</button>
+          <span className="flex-1">{plainWaiting.length} things wait for your OK</span>
+          <button type="button" disabled={!connected || going.length > 0} onClick={() => void all()} className="btn btn-dark press h-7 px-3 text-[12px]">Do all {plainWaiting.length}</button>
         </div>
       )}
-      {list.map((pr) => (
+      {plain.map((pr) => (
         <div key={pr.id} className={`rounded-xl border bg-white px-3 py-2.5 ${pr.state === "waiting" ? "border-line-strong" : "border-line"}`} role="group" aria-label={`${a.name} asks to: ${pr.title}`}>
           <p className="font-medium leading-snug">{pr.title}</p>
           {(pr.to || pr.about) && <p className="mt-0.5 text-[12px] text-ink-3">{[pr.to ? `To ${pr.to}` : "", pr.about ?? ""].filter(Boolean).join(" · ")}</p>}
@@ -358,7 +409,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
                   </div>
                 : <div className="w-fit max-w-[92%] rounded-[4px_14px_14px_14px] bg-[#eef0fb] px-3 py-2 leading-relaxed [&_p+p]:mt-1.5"><RichText text={l.text} /></div>}
             {/* What it did to get there: what it made or changed (each to open), and the rest folded away. */}
-            {!!l.steps?.length && <Trail steps={l.steps} took={l.took} />}
+            {!!l.steps?.length && <Trail steps={l.steps} took={l.took} tokens={l.tokens} plan={l.plan} />}
             {/* A place it showed: shown again on a press, and the picture it kept. */}
             {l.show && <button type="button" onClick={() => show(a, l)} className="press mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-[#4b56a8] hover:bg-[#eef0fb]"><Icon name="eye" size={12} /> Show me{l.shot ? " again" : ""}</button>}
             {l.shot && <a href={l.shot} target="_blank" rel="noreferrer" className="mt-1.5 block w-fit"><img src={l.shot} alt="Where it is, on the page" className="max-h-60 max-w-full rounded-xl border border-line" /></a>}
