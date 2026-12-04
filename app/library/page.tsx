@@ -462,7 +462,6 @@ export default function LibraryPage() {
                             if (gather) { if (!lesson) setGather((g) => (g!.includes(x.sc.id) ? g!.filter((id) => id !== x.sc.id) : [...g!, x.sc.id])); return; }
                             if (jiggle) return;
                             void pick(x.key);
-                            openEditor(x.sc);
                           }}
                           className={`press group block rounded-[12px] pt-3 transition-transform duration-200 ${on || chosen ? "-translate-y-1" : "hover:-translate-y-0.5"} ${gather && lesson ? "opacity-40" : ""}`}>
                           <span className="block rounded-[12px] transition-shadow duration-200" style={on || chosen ? { boxShadow: PICKED } : undefined}><Thumb x={x} /></span>
@@ -480,8 +479,6 @@ export default function LibraryPage() {
                           </button>
                         )}
                       </span>
-                      <span className="mt-2.5 block w-full truncate px-1 text-center text-[12.5px] font-medium">{nameOf(x)}</span>
-                      <span className="block w-full truncate px-1 text-center text-[11px] text-ink-3">{x.kind === "card" ? faceMeta(x.sc.module as Module).name : x.kind === "lesson" ? "Lesson" : "Card group"}</span>
                     </li>
                   );
                 })}
@@ -509,7 +506,7 @@ export default function LibraryPage() {
             </p>
             <div className="mt-4 flex justify-center">
               {sel.kind === "course" ? <div className="w-full"><TemplatePreview t={sel.t} rows={8} compact /></div>
-                : <button onClick={() => openEditor(sel.sc)} aria-label={`Edit ${sel.sc.name}`} title="Open it to change it" className="press rounded-[12px] transition-transform hover:-translate-y-0.5"><Thumb x={sel} w={176} /></button>}
+                : <Thumb x={sel} w={176} />}
             </div>
             {sel.kind !== "course" && sel.sc.set && (
               <ol className="mt-4 space-y-1 text-[12.5px] text-ink-2">

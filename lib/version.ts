@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.93",
+    date: "2026-12-03",
+    changes: [
+      "In the Library, pressing a saved card picks it and shows it on the right; it opens to change only when you press Edit.",
+      "Saved cards in the Library show just the card, with no name and kind printed under it.",
+    ],
+  },
+  {
     version: "0.4.92",
     date: "2026-12-03",
     changes: [
