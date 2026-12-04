@@ -3,7 +3,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { aiOf, ask, openKey } from "./aifeedback";
-import { presignPut, r2Ready } from "./blob";
+import { presignGet, presignPut, r2Ready } from "./blob";
 import { autoCover, COVER_COLORS, isCoverColor, isMotif, MOTIFS } from "./coverlib";
 import { db, save, type User } from "./store";
 import type { Course } from "./types";
@@ -102,16 +102,38 @@ async function drawingModel(key: string): Promise<string | null> {
 
 export class CoverError extends Error {}
 
-/** Draw a cover with the teacher's Google key and keep it as an upload of theirs. */
-export async function drawCover(c: Course, user: User, scene: string): Promise<{ url: string; by: string }> {
+/** The bytes of a picture already on a card or a cover (one of ours, or an https address), to draw from. */
+async function pictureBytes(src: string): Promise<{ data: string; mimeType: string } | null> {
+  const mine = /^\/api\/upload\/([\w.-]+)$/.exec(src)?.[1];
+  let r: Response | null = null;
+  if (mine) {
+    if (r2Ready()) r = await fetch(await presignGet(mine), { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    else {
+      const b = await fs.readFile(path.join(/*turbopackIgnore: true*/ UPLOAD_DIR, mine)).catch(() => null);
+      const ext = mine.split(".").pop() ?? "png";
+      return b ? { data: b.toString("base64"), mimeType: ext === "jpg" ? "image/jpeg" : `image/${ext}` } : null;
+    }
+  } else if (/^https:\/\//i.test(src)) r = await fetch(src, { signal: AbortSignal.timeout(20_000), redirect: "follow" }).catch(() => null);
+  const ext = mine?.split(".").pop()?.toLowerCase();
+  const type = mine ? (ext === "jpg" || ext === "jpeg" ? "image/jpeg" : `image/${ext}`) : r?.headers.get("content-type") ?? "";
+  if (!r?.ok || !/^image\/(png|jpe?g|webp|gif)/.test(type)) return null;
+  const b = Buffer.from(await r.arrayBuffer());
+  return b.length && b.length < 10_000_000 ? { data: b.toString("base64"), mimeType: type.split(";")[0] } : null;
+}
+
+/** Draw a picture with the teacher's Google key (from a picture they already have, when given) and keep it as an
+ *  upload of theirs. */
+export async function drawPicture(user: User, prompt: string, opts: { wide?: boolean; from?: string } = {}): Promise<{ url: string; by: string }> {
   const key = googleKey(user);
-  if (!key) throw new CoverError("Drawing a cover needs a Google (Gemini) key in Settings → AI.");
+  if (!key) throw new CoverError("Drawing a picture needs a Google (Gemini) key in Settings → AI.");
   const model = await drawingModel(key);
   if (!model) throw new CoverError("Your Google key doesn’t offer a model that draws pictures.");
-  const prompt = `A wide cover illustration for a course called “${c.title}”${c.subtitle ? ` (${c.subtitle})` : ""}: ${scene}. Soft, friendly, uncluttered, plenty of calm space, gentle colours. No words, letters or numbers anywhere in the picture.`;
+  const from = opts.from ? await pictureBytes(opts.from) : null;
+  if (opts.from && !from) throw new CoverError("The picture there now couldn’t be read to draw from: describe the whole picture to draw instead.");
+  const parts = from ? [{ inlineData: from }, { text: `Change this picture: ${prompt}. Keep everything else about it the same (its style, what's in it, where things are). No words, letters or numbers anywhere in the picture.` }] : [{ text: prompt }];
   const call = (withShape: boolean) => fetch(`https://generativelanguage.googleapis.com/v1beta/${model}:generateContent`, {
     method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, signal: AbortSignal.timeout(90_000),
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ["IMAGE"], ...(withShape ? { imageConfig: { aspectRatio: "16:9" } } : {}) } }),
+    body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ["IMAGE"], ...(withShape ? { imageConfig: { aspectRatio: opts.wide ? "16:9" : "4:3" } } : {}) } }),
   }).catch(() => null);
   let r = await call(true);
   if (r?.status === 400) r = await call(false);
@@ -133,7 +155,13 @@ export async function drawCover(c: Course, user: User, scene: string): Promise<{
   }
   db().uploads[stored] = { by: `u:${user.id}`, size: bytes.length, at: Date.now() };
   save();
-  const made = { url: `/api/upload/${stored}`, by: `Drawn by ${model.replace("models/", "")}` };
+  return { url: `/api/upload/${stored}`, by: `Drawn by ${model.replace("models/", "")}` };
+}
+
+/** Draw a cover with the teacher's Google key and keep it as an upload of theirs. */
+export async function drawCover(c: Course, user: User, scene: string): Promise<{ url: string; by: string }> {
+  const prompt = `A wide cover illustration for a course called “${c.title}”${c.subtitle ? ` (${c.subtitle})` : ""}: ${scene}. Soft, friendly, uncluttered, plenty of calm space, gentle colours. No words, letters or numbers anywhere in the picture.`;
+  const made = await drawPicture(user, prompt, { wide: true });
   const kept = ideasOf()[c.id];
   ideasOf()[c.id] = { ...(kept ?? { covers: [], photo: c.title, scene, byAi: false }), drawn: [made, ...(kept?.drawn ?? [])].slice(0, 4) };
   save(c.id);

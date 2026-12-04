@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.43",
+    date: "2026-12-04",
+    changes: [
+      "Olive can draw a card's picture with your Google key, for a look photos won't have (pixel art, a painting, a diagram-like scene).",
+      "Ask her to change the picture on a card (\"make it mostly blue\", \"add a moon\") and she draws the same picture again with only that different, instead of searching for a new one.",
+    ],
+  },
+  {
     version: "0.5.42",
     date: "2026-12-04",
     changes: [

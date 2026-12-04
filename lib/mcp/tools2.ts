@@ -10,6 +10,7 @@ import { allConnectors, describe, getConnector } from "../connectors/registry";
 import { kindOf, reviewableCard } from "../kinds";
 import { meetingOf } from "../media";
 import { COVER_COLORS, MOTIFS, isCoverColor, isMotif } from "../coverlib";
+import { CoverError, drawPicture } from "../covers";
 import { baseOf } from "../merge";
 import { db } from "../store";
 import type { Course, Module, Progress } from "../types";
@@ -316,8 +317,8 @@ export const MORE_TOOLS: Tool[] = [
 
   {
     name: "set_card_picture", title: "Change a card's picture", annotations: { ...change, title: "Change a card's picture" },
-    description: "Put a picture on a card (its tile on the map, and the top of the card), found by you: an open photo found with a few search words (photo: \"camera on a windowsill\"; pick: which of the photos found, from 0), or the address of a picture on the web (url, https). reset: true takes it off (the card's usual tile).",
-    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, photo: { type: "string", description: "A few words to find a photo with" }, pick: { type: "number" }, url: { type: "string" }, reset: { type: "boolean" } }, ["course_id", "card_id"]),
+    description: "Put a picture on a card (its tile on the map, and the top of the card): an open photo found with a few search words (photo: \"camera on a windowsill\"; pick: which of the photos found, from 0), the address of a picture on the web (url, https), or one drawn with the teacher's Google key (draw: what to draw, in detail, for a style or a look photos won't have). To change the picture already there (\"make it blue\", \"add a moon\"), give change: what to change; the same picture is drawn again with only that different. reset: true takes it off (the card's usual tile).",
+    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, photo: { type: "string", description: "A few words to find a photo with" }, pick: { type: "number" }, url: { type: "string" }, draw: { type: "string", description: "A picture to draw, in detail" }, change: { type: "string", description: "What to change about the picture already on the card" }, reset: { type: "boolean" } }, ["course_id", "card_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const { l, m } = cardFor(c, a.card_id);
@@ -330,7 +331,14 @@ export const MORE_TOOLS: Tool[] = [
         const i = Math.max(0, Math.min(items.length - 1, Math.round(Number(a.pick) || 0)));
         image = items[i].image;
         said = `“${m.title}” now has a photo: “${items[i].title ?? words.join(" ")}” (${items[i].credit ?? "open licence"}), ${i} of ${items.length} found for “${words.join(" ")}” (pick another by number).`;
-      } else throw new ToolError("Give photo (search words), url, or reset: true.");
+      } else if ((typeof a.change === "string" && a.change.trim()) || (typeof a.draw === "string" && a.draw.trim())) {
+        const change = typeof a.change === "string" ? a.change.trim().slice(0, 600) : "";
+        if (change && !m.look?.image) throw new ToolError("This card has no picture of its own to change: give draw (the whole picture) or photo instead.");
+        const made = await drawPicture(ctx.user, change || `${String(a.draw).trim().slice(0, 800)}. A picture for a card called “${m.title}”. No words, letters or numbers anywhere in the picture.`, change ? { from: m.look!.image } : {})
+          .catch((e) => { throw new ToolError(e instanceof CoverError ? e.message : "The picture couldn't be drawn. Try again."); });
+        image = made.url;
+        said = change ? `The picture on “${m.title}” was drawn again with this changed: ${change} (${made.by}).` : `“${m.title}” now has a drawn picture (${made.by}).`;
+      } else throw new ToolError("Give photo (search words), url, draw, change, or reset: true.");
       const look = { ...(m.look ?? {}), image };
       if (!image) delete look.pos;
       const next: Module = { ...m, look: Object.values(look).some((v) => v !== undefined) ? look : undefined };
