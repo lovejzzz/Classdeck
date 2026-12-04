@@ -99,3 +99,45 @@
 .magic-swap-glint::after { content: ""; position: absolute; inset: -20% -60%; background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, .9) 50%, transparent 60%); animation: mirror-glint .8s ease-in-out 1.15s both; }
 @keyframes magic-swap-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .olive-writing, .olive-caret, .magic-swap, .magic-swap * { animation: none !important; } .magic-swap { display: none; } }
+
+/* ——— How the site looks, changed by her: the new look opens in a circle from her face. ——— */
+html.olive-look::view-transition-old(root), html.olive-look::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html.olive-look::view-transition-new(root) { z-index: 2; }
+.olive-look-ring { position: fixed; z-index: 2147483000; pointer-events: none; transform: translate(-50%, -50%); border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(196, 202, 255, .85), 0 0 34px 10px rgba(123, 135, 230, .45), inset 0 0 30px 6px rgba(196, 202, 255, .35); }
+
+/* ——— A door under her face: a swirl of light; step through and it takes the screen. ——— */
+.olive-door { position: fixed; z-index: 2147482000; display: flex; align-items: center; gap: 8px; flex-direction: row-reverse; animation: olive-door-in .7s cubic-bezier(.2,.9,.3,1.2) both; }
+@keyframes olive-door-in { from { opacity: 0; transform: translateY(-14px) scale(.4); } to { opacity: 1; transform: none; } }
+.olive-door-ring { position: relative; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: #fff; overflow: hidden; cursor: pointer;
+  background: radial-gradient(circle at 50% 50%, #fdfcff 0 8%, #b9c0ff 22%, #5b63c9 48%, #232766 74%, #12143a 100%);
+  box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 0 22px 4px rgba(110, 120, 230, .55), 0 10px 26px -10px rgba(20, 20, 60, .7); }
+.olive-door-ring > svg { position: relative; z-index: 2; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); transition: transform .25s ease; }
+.olive-door-ring:hover > svg { transform: translateX(2px); }
+.olive-door-swirl { position: absolute; inset: -30%; z-index: 1; border-radius: 50%; animation: olive-door-spin 2.6s linear infinite;
+  background: conic-gradient(from 0deg, transparent 0 10%, rgba(255,255,255,.75) 14%, transparent 22% 42%, rgba(190,200,255,.7) 48%, transparent 56% 74%, rgba(255,255,255,.6) 80%, transparent 88%);
+  -webkit-mask: radial-gradient(circle, transparent 0 18%, #000 30% 62%, transparent 72%); mask: radial-gradient(circle, transparent 0 18%, #000 30% 62%, transparent 72%); }
+@keyframes olive-door-spin { to { transform: rotate(360deg); } }
+.olive-door-glow { position: absolute; inset: 0; border-radius: 50%; animation: olive-door-breathe 2.2s ease-in-out infinite; box-shadow: inset 0 0 14px 4px rgba(255,255,255,.55); }
+@keyframes olive-door-breathe { 50% { box-shadow: inset 0 0 22px 8px rgba(220,224,255,.8); } }
+.olive-door-say { white-space: nowrap; padding: 5px 11px; border-radius: 999px; background: rgba(23, 24, 63, .92); color: #f4f3ff; border: 1px solid rgba(185, 192, 255, .4); font-size: 12.5px; box-shadow: 0 8px 20px -10px rgba(20,20,60,.7); animation: mirror-fade-in .5s ease .25s both; }
+.olive-door-x { position: absolute; right: -4px; top: -4px; z-index: 3; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #555; box-shadow: 0 1px 4px rgba(0,0,0,.25); opacity: 0; transition: opacity .2s; }
+.olive-door:hover .olive-door-x, .olive-door-x:focus-visible { opacity: 1; }
+.olive-door[data-through] .olive-door-say, .olive-door[data-through] .olive-door-x { opacity: 0; transition: opacity .15s; }
+.olive-door-flood { position: fixed; z-index: 2147483000; pointer-events: none; right: 0; top: 0; width: 0; height: 0; border-radius: 50%;
+  background: radial-gradient(circle, #fdfcff 0 6%, #b9c0ff 18%, #5b63c9 42%, #232766 70%, rgba(18,20,58,.0) 100%);
+  animation: olive-door-flood 1.4s cubic-bezier(.7,0,.3,1) forwards; }
+@keyframes olive-door-flood {
+  0% { width: 48px; height: 48px; transform: translate(-30px, 40px) translate(50%, -50%); opacity: 1; }
+  44% { width: 320vmax; height: 320vmax; transform: translate(-30px, 40px) translate(50%, -50%); opacity: 1; }
+  100% { width: 320vmax; height: 320vmax; transform: translate(-30px, 40px) translate(50%, -50%); opacity: 0; } }
+
+/* ——— Where she is: her face and what she's doing, by the thing she's working on; a glow round it. ——— */
+.olive-here-glow, .olive-here { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 60; transition: transform .7s cubic-bezier(.3,.8,.2,1), width .7s cubic-bezier(.3,.8,.2,1), height .7s cubic-bezier(.3,.8,.2,1), opacity .4s; }
+.olive-here-glow { box-shadow: 0 0 0 2px rgba(91, 99, 201, .75), 0 0 26px 4px rgba(110, 120, 230, .35); animation: olive-here-pulse 1.8s ease-in-out infinite; }
+@keyframes olive-here-pulse { 50% { box-shadow: 0 0 0 2px rgba(91, 99, 201, .45), 0 0 34px 8px rgba(110, 120, 230, .5); } }
+.olive-here { display: flex; align-items: center; gap: 6px; max-width: 260px; }
+.olive-here-face { flex: none; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 4px 12px -4px rgba(20,20,60,.5); }
+.olive-here-say { padding: 3px 10px; border-radius: 999px; background: #4b56a8; color: #fff; font-size: 12px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 16px -8px rgba(20,20,60,.6); }
+.olive-here[data-doing] .olive-here-say::after { content: "…"; }
+@media (prefers-reduced-motion: reduce) { .olive-here-glow, .olive-here { transition: opacity .2s; } .olive-here-glow, .olive-door-swirl, .olive-door-glow { animation: none; } }

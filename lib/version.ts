@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.20",
+    date: "2026-12-04",
+    changes: [
+      "Ask Olive to change how the site looks (\"the text is too small\", \"switch to dark theme\"): she does it at once, and the new look opens out from her face.",
+      "Something only you can do (adding your AI key, say)? Olive opens a portal under her face to the page where you do it, over the Inbox too: step through and you're there. Any answer of hers about another page opens one. It stays under her answer in the conversation too.",
+      "While Olive works, her face and what she's doing sit on the card, lesson or cover she's changing, and follow her from one to the next. Come to that page while she's at it and you see her there. Her face in the top right is awake while she works.",
+      "Olive can now change a course's settings (certificate, students messaging each other, open paths, the map, a passcode, a guest link), give a student their certificate, give a kept-back lesson or week to everyone, and give a card to only some students. Each waits for your OK.",
+      "Settings opens straight at the part a link points to (like AI), and scrolls to it.",
+    ],
+  },
+  {
     version: "0.5.19",
     date: "2026-12-04",
     changes: [

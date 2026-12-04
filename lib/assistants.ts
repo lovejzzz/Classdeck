@@ -23,12 +23,15 @@ export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** It ask
   /** The teacher stopped it partway. */ stopped?: boolean;
   /** Said out loud, on a call (a request handed on from one). */ voice?: boolean;
   /** Words it typed into a box on the teacher's page (the box, by the id the page gave it, and the box's whole new text). */ write?: { field: string; text: string };
+  /** How the site looks that it changed for them, on this device (lib/prefs: theme, text size…): done on their screen as it answers. */ look?: Look;
+  /** A page it can't do this on, offered as a portal under its face: they step through if they want. */ portal?: { go: import("./spots").Go; say: string };
   /** A call, once hung up: what was said, word for word (folded away under the line's text, which sums it up), and how long it took. */ call?: { lines: { from: "me" | "ai"; text: string }[]; ms: number; summing?: boolean };
   /** What it made and changed on this turn, with ids (for itself, on the turns after: never shown). */ work?: string };
 /** One thing it does while working on an answer: said as it happens, and as it was once done. */
 export type Step = { text: string; past?: string; done: boolean;
   /** Looking something up, making or changing something, asking for an OK, or something that didn't work (unset: thinking). */ kind?: "read" | "did" | "ask" | "fail";
-  /** Where on the site to see it. */ href?: string; /** What came of it, in a line. */ note?: string };
+  /** Where on the site to see it. */ href?: string; /** What came of it, in a line. */ note?: string;
+  /** What it's working on, by id (the page shows her there while she does it). */ on?: { course?: string; lesson?: string; card?: string } };
 /** What it's doing right now, for the teacher to watch (and stop). */
 /** A step of its plan for a longer job: what, and how far along. */
 import { PIECE_HOW, PIECE_SAY, checkedPiece, type Piece } from "./pieces";
@@ -194,8 +197,10 @@ On a card, for students to try: the card's "show": {"sent": "last"} (or its titl
 - choices: only when they'd really help the teacher answer you, up to three short replies they might give (each under 6 words, in their voice), shown as buttons. Most of the time, none.
 - file: when they ask you to make a document (a rubric, a model answer, a checklist, a handout, guidelines for feedback…) or slides, write it in Markdown: {"name": "Colour wheel rubric", "text": "…", "slides": false}. Headings, lists, **bold** and tables all work. For slides, set "slides": true and put a line with just --- between slides, each starting with "# its title", a few short lines each. It's kept in your files and you'll use it; your teacher can download it as a Word document, print it or save it as a PDF, or present the slides. Say in your reply that you made it.
 - show: when your teacher asks how to do something in Questhand or where something is, show them on the page: {"spot": "…", "say": "one short line, what to do there", "magnify": true if it's small and a closer look helps, "shot": true to keep a picture of it in your conversation (when they might want it later, or ask for one), "press": true to press it for them (only tabs, the map's zoom, delete-course and deleted-courses: never anything that changes their course)}. One place per reply; for a few steps, show the first and say the rest in words. If the place is on another page, take them there first with "go" in show: {"page": "course", "course": "<course id>", "tab": "students"} (tab: map, students, schedule or settings), {"page": "card", "course": "<course id>", "card": "<card id>"} (opens that card; then "press" a tab of it, like access-tab, to open it), {"page": "settings", "section": "ai"} or {"page": "home"}. Ids come from your tools (list_courses, get_course). Without "go", show something on the page they're on: if what they need is inside a card and no card is open, show the card to open on the map (card:<its title>). In your words, call things what the page calls them ("Fit the map", "the Access tab"), never by these ids. Spots you can show (how_questhand_works tells you what each one is, with its answer): ${SPOT_IDS}, and card:<exact card title> (on the course page: that card on the map).
+- look: how the site looks for them, on this device (Settings → Accessibility), when they ask: {"theme": "light", "dark" or "auto" (same as the device), "text": 1, 2 or 3 (standard, larger, largest: "bigger" is one step up from now), "motion": "reduce" or "auto", "readable": true for the easier-to-read font, "underline": true to underline links, "contrast": true for more contrast}, only what changes. It changes on their screen at once, as they watch: say in a few words what you changed.
+- portal: when what they ask is something you can't do from here (only they can: their AI key, their password or email, a file on their computer; or nothing you have does it), do the part you can, then open a door to the page where they do it: {"go": (as in show's "go", or {"page": "library"}), "say": "three to six words, what's there, like Add your key here"}. It opens under your face and they step through if they want; say so in a line. Before you say you can't, check your tools: most things you can do yourself.
 - face: a new look when they ask you to change how you look or draw yourself: {"svg": "<svg viewBox=\\"0 0 100 100\\" xmlns=\\"http://www.w3.org/2000/svg\\">…</svg>", "color": "#rrggbb"}. Draw a simple, friendly, flat portrait of yourself filling a 100 by 100 square (shapes and paths only: no text, images, scripts or styles). Or {"emoji": "🦉", "color": "#rrggbb"}.
-Reply with JSON only, no other text: {"reply": "…", "tools": []}, and with them only the others you're using this time (doing, plan, viz, piece, model, choices, show, remember, forget, name, role, style, face, file): leave out what you aren't.`;
+Reply with JSON only, no other text: {"reply": "…", "tools": []}, and with them only the others you're using this time (doing, plan, viz, piece, model, choices, show, look, portal, remember, forget, name, role, style, face, file): leave out what you aren't.`;
 
 /** Something said to an assistant: it answers, and does what it was asked (remember, forget, rename, a new face). */
 export type CardContext = { title: string; text?: string; course?: string };
@@ -203,15 +208,30 @@ export type CardContext = { title: string; text?: string; course?: string };
 export type Where = { path?: string; editor?: boolean; tab?: string; /** The page in a line, as the teacher sees it (said out loud). */ page?: string; /** What their mouse was on as they spoke (and words they'd selected). */ pointing?: string;
   /** An empty place in a lesson on the course map they pointed at as they spoke: what they ask for goes there. */ slot?: Slot;
   /** The box they're writing in (or pointing at) as they speak: what it's for and what it says now. */ field?: Field;
-  /** The card open on their screen, by its ids. */ open?: { course: string; card: string } };
+  /** The card open on their screen, by its ids. */ open?: { course: string; card: string };
+  /** How the site looks for them now (Settings → Accessibility, on this device). */ look?: Look };
 export type Field = { id: string; label?: string; text: string; rich?: boolean };
+/** How the site looks for them on this device (the same as lib/prefs' A11y, any part of it). */
+export type Look = { theme?: "light" | "dark" | "auto"; text?: 1 | 2 | 3; motion?: "auto" | "reduce"; readable?: boolean; underline?: boolean; contrast?: boolean };
+export function cleanLook(v: unknown): Look | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const g = v as Record<string, unknown>, o: Look = {};
+  const th = typeof g.theme === "string" ? g.theme.toLowerCase() : "";
+  if (th === "light" || th === "dark" || th === "auto") o.theme = th;
+  const t = typeof g.text === "string" ? ({ standard: 1, normal: 1, larger: 2, large: 2, bigger: 2, largest: 3 } as Record<string, number>)[g.text.toLowerCase()] ?? Number(g.text) : g.text;
+  if (t === 1 || t === 2 || t === 3) o.text = t;
+  if (g.motion === "auto" || g.motion === "reduce") o.motion = g.motion;
+  for (const k of ["readable", "underline", "contrast"] as const) if (typeof g[k] === "boolean" || g[k] === "true" || g[k] === "false") o[k] = g[k] === true || g[k] === "true";
+  return Object.keys(o).length ? o : undefined;
+}
+const lookLine = (l?: Look) => l ? ` How the site looks for them now: ${l.theme ?? "light"} theme, text size ${l.text ?? 1} of 3${l.motion === "reduce" ? ", less motion" : ""}${l.readable ? ", easier-to-read font" : ""}${l.underline ? ", links underlined" : ""}${l.contrast ? ", more contrast" : ""}.` : "";
 const fieldLine = (f?: Field) => f ? ` They're in a text box on the page, “${f.label || "a box"}” (field ${f.id})${f.text.trim() ? `, which says so far:\n"""\n${f.text.slice(0, 4000)}\n"""\n` : ", empty so far. "}When they ask you to write, fill in, finish, fix or rewrite what goes in it, write it there yourself: send "write": {"field": "${f.id}", "text": "the box's whole new text"} with your answer, and it's typed into the box for them as they watch, from where their own words stop (keep what they wrote unless they ask you to change it). ${f.rich ? "It takes Markdown (headings, bold, lists, tables). " : "Plain text only. "}Don't also change the same thing with a tool, and don't write the text out again in your reply: say in a line what you wrote.` : "";
 export type Slot = { course: string; lesson: string; lessonTitle?: string; after?: string; afterTitle?: string; before?: string; beforeTitle?: string };
 const slotLine = (s?: Slot) => s ? ` They were pointing at an empty place in the lesson “${s.lessonTitle ?? s.lesson}” (course_id ${s.course}, lesson_id ${s.lesson}), ${s.after ? `right after the card “${s.afterTitle ?? s.after}” (${s.after})` : s.before ? `before its first card, “${s.beforeTitle ?? s.before}” (${s.before})` : "where it has no cards yet"}: "here" means that place. A card they ask for there they want made right there, now (they asked out loud, and are watching the spot): build it straight in with add_cards (lesson_id ${s.lesson}${s.after ? `, after_card_id ${s.after}` : s.before ? `, before_card_id ${s.before}` : ""}), not show_card. Write it whole and properly, as always.` : "";
-const whereLine = (w?: Where) => (w?.path ? `(Your teacher is on ${w.page ?? (w.path === "/" ? "Your courses (the home page)" : /^\/teach\//.test(w.path) ? `a course page (${w.path})` : w.path)}${!w.page && w.editor ? `, with a card open${w.tab ? ` on its ${w.tab} tab` : ""}` : ""}.${w.pointing ? ` They said this out loud with the mouse on ${w.pointing}: "this", "here" and "that" mean it. Their words came through speech recognition, so read past any misheard word.` : ""}${w.open ? ` The card open on their screen is card_id ${w.open.card} in course_id ${w.open.course}: "this card", "here" and "it" mean that card, and what they ask to put on it (a video, a picture, a question, a tool) goes straight on it with your tools.` : ""}${slotLine(w.slot)}${fieldLine(w.field)})` : "");
+const whereLine = (w?: Where) => (w?.path ? `(Your teacher is on ${w.page ?? (w.path === "/" ? "Your courses (the home page)" : /^\/teach\//.test(w.path) ? `a course page (${w.path})` : w.path)}${!w.page && w.editor ? `, with a card open${w.tab ? ` on its ${w.tab} tab` : ""}` : ""}.${w.pointing ? ` They said this out loud with the mouse on ${w.pointing}: "this", "here" and "that" mean it. Their words came through speech recognition, so read past any misheard word.` : ""}${w.open ? ` The card open on their screen is card_id ${w.open.card} in course_id ${w.open.course}: "this card", "here" and "it" mean that card, and what they ask to put on it (a video, a picture, a question, a tool) goes straight on it with your tools.` : ""}${slotLine(w.slot)}${fieldLine(w.field)}${lookLine(w.look)})` : "");
 const cardLine = (card?: CardContext) => card ? `(They're talking to you from the card “${card.title}”${card.course ? ` in the course “${card.course}”` : ""}${card.text ? `, which says:\n${card.text.slice(0, 1500)}` : ""})` : "";
 
-type Said = { write?: unknown; piece?: unknown; viz?: unknown; model?: unknown; plan?: unknown; reply?: unknown; doing?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
+type Said = { look?: unknown; portal?: unknown; write?: unknown; piece?: unknown; viz?: unknown; model?: unknown; plan?: unknown; reply?: unknown; doing?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
 
 /** What one answer asked for, done: remember, forget, a new name or way of talking, a file, a new face. */
 function apply(a: Assistant, out: Said, did: string[], now: number): string | undefined {
@@ -309,7 +329,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     const stop = new Promise<never>((_, no) => { timer = setInterval(() => { if (live.stop) no(new Stopped()); }, 300); });
     return Promise.race([p, stop]).finally(() => clearInterval(timer));
   };
-  let out: Said = {}, made: string | undefined, said_: string | undefined, show_: unknown, write_: unknown, answered = false, stopped = false, failed: string | undefined;
+  let out: Said = {}, made: string | undefined, said_: string | undefined, show_: unknown, write_: unknown, look_: unknown, portal_: unknown, answered = false, stopped = false, failed: string | undefined;
   /** What the turn costs, added up as it goes; and its plan, as it last gave it. */
   const meter: Meter = { in: 0, out: 0 };
   let plan: PlanStep[] | undefined;
@@ -486,6 +506,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     if (typeof out.reply === "string" && out.reply.trim()) said_ = out.reply.trim();
     if (out.show && typeof out.show === "object") show_ = out.show;
     if (out.write && typeof out.write === "object") write_ = out.write;
+    if (out.look && typeof out.look === "object") look_ = out.look;
+    if (out.portal && typeof out.portal === "object") portal_ = out.portal;
     // A call it already made this turn isn't made again (it has the answer above): only new ones run.
     const calls = tools && Array.isArray(out.tools) ? (out.tools as { name?: unknown; args?: unknown }[]).filter((c) => typeof c?.name === "string" && !ran.has(JSON.stringify([c.name, c.args ?? {}]))).slice(0, 6) : [];
     if (!calls.length || !tools || !may) { answered = typeof out.reply === "string" && !!out.reply.trim(); break; }
@@ -602,7 +624,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         works.push({ key, text: `${head}This needs your teacher's OK, and it's waiting for them now (they see who it reaches and its text, with a Do it button under your answer). Don't call it again and don't wait: go on with anything else that's left, then answer.` });
         continue;
       }
-      const s = begin({ text: tools.describeCall(t, args), past: tools.describeCall(t, args, "past"), kind: area === "read" ? "read" : "did", done: false });
+      const id = (k: string) => (typeof args[k] === "string" && /^[\w-]{1,80}$/.test(args[k] as string) ? args[k] as string : undefined);
+      const on = { course: id("course_id"), lesson: id("lesson_id"), card: id("card_id") };
+      const s = begin({ text: tools.describeCall(t, args), past: tools.describeCall(t, args, "past"), kind: area === "read" ? "read" : "did", done: false, ...(on.course || on.card ? { on } : {}) });
       const result = await tools.runTool(user, origin, name, tools.runArgs(t, args), a.name);
       works.push({ key, text: `${head}${seen(result)}` });
       if (/^That didn't work|^There's no tool/.test(result)) { s.kind = "fail"; s.past = `Couldn’t ${tools.describeCall(t, args, "do").replace(/^./, (x) => x.toLowerCase())}`; s.note = result.replace(/^That didn't work:?\s*/, "").slice(0, 220); continue; }
@@ -654,8 +678,12 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   // A place to show them: one it knows, with a short line.
   const sh = !opt.job && !stopped && out.show && typeof out.show === "object" ? out.show as Record<string, unknown> : undefined;
   const show = sh && typeof sh.spot === "string" && spotOf(sh.spot) ? { spot: sh.spot.slice(0, 140), ...(typeof sh.say === "string" && sh.say.trim() ? { say: sh.say.trim().slice(0, 200) } : {}), ...(sh.magnify === true ? { magnify: true } : {}), ...(sh.shot === true ? { shot: true } : {}), ...(sh.press === true ? { press: true } : {}), ...(cleanGo(sh.go) ? { go: cleanGo(sh.go) } : {}) } : undefined;
+  // How the site looks (their screen, now), and a door to a page for what can't be done from here.
+  const look = !opt.job && !stopped ? cleanLook(out.look ?? look_) : undefined;
+  const pg0 = out.portal ?? portal_, pg = !opt.job && !stopped && pg0 && typeof pg0 === "object" ? pg0 as Record<string, unknown> : undefined;
+  const portal = pg && cleanGo(pg.go) ? { go: cleanGo(pg.go)!, say: (typeof pg.say === "string" && pg.say.trim() ? pg.say.trim() : "Go there").slice(0, 60) } : undefined;
   const choices = !asked.length && !stopped && Array.isArray(out.choices) ? out.choices.filter((c): c is string => typeof c === "string" && !!c.trim()).map((c) => c.trim().slice(0, 60)).slice(0, 3) : [];
-  a.chat.push({ from: "ai", text: reply, at: Date.now(), ...on, ...(choices.length && !opt.job ? { choices } : {}), ...(made ? { file: made } : {}), ...(opt.job ? { job: opt.job } : {}), ...(show ? { show } : {}), ...(write ? { write } : {}), ...(stopped ? { stopped: true } : {}), ...(piece && !stopped ? { piece } : {}), ...(model && !stopped ? { model } : {}), ...kept });
+  a.chat.push({ from: "ai", text: reply, at: Date.now(), ...on, ...(choices.length && !opt.job ? { choices } : {}), ...(made ? { file: made } : {}), ...(opt.job ? { job: opt.job } : {}), ...(show ? { show } : {}), ...(write ? { write } : {}), ...(look ? { look } : {}), ...(portal ? { portal } : {}), ...(stopped ? { stopped: true } : {}), ...(piece && !stopped ? { piece } : {}), ...(model && !stopped ? { model } : {}), ...kept });
   // (Pieces are big: only the latest few are kept whole.)
   a.chat.filter((l) => l.piece).slice(0, -12).forEach((l) => { delete l.piece; });
   a.chat.filter((l) => l.model).slice(0, -30).forEach((l) => { delete l.model; });

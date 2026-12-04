@@ -10,7 +10,8 @@ import type { Assistant } from "@/lib/assistants";
 import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
-import { MagicLayer, boxOf, fieldFrom, oliveStarts, typeInto } from "./OliveHand";
+import { MagicLayer, PortalDoor, Presence, boxOf, fieldFrom, oliveDoes, oliveStarts, typeInto } from "./OliveHand";
+import { readA11y } from "@/lib/prefs";
 import { Mirror, summoning, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
 const shared = () => import("./AiAssistant");
@@ -147,7 +148,7 @@ async function handOn(id: string, a: { id: string; name: string }) {
   heard = ""; slotThen = null; boxThen = null;
   if (!words) return tell(id, "Nothing was heard to pass on: ask the teacher to say it again.");
   const card = document.querySelector("[data-editor-window]");
-  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}) };
+  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y() };
   // From now, what changes on the page is hers (through the mirror).
   oliveStarts();
   // A card asked for at a place on the map: a mirror opens there, and it comes out of it as it's made.
@@ -176,6 +177,8 @@ async function handOn(id: string, a: { id: string; name: string }) {
     if (!last || last.from !== "ai") return;
     // Words for the box they're in: typed in now, as they watch.
     if (last.write) typeInto(last.write.field, last.write.text, { name: a.name, color: call.face?.color ?? "#4b56a8" });
+    // How the site looks, changed from her face; a door to a page for what she can't do from here.
+    oliveDoes(last);
     const ok = last.proposals?.length ? ` (${last.proposals.length === 1 ? "One thing waits" : "Some things wait"} for the teacher's OK: Do it, in the Inbox.)` : "";
     return tell(id, `${a.name}'s answer: ${speakable(last.text)}${ok}`);
   }
@@ -285,6 +288,7 @@ export function OliveDock() {
   const c = useCall();
   const d = useSyncExternalStore((f) => { dockSubs.add(f); return () => dockSubs.delete(f); }, () => dock, () => null);
   const [awake, setAwake] = useState<false | "waking" | true>(false);
+  const [working, setWorking] = useState(false);
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   // (Asked again when they come back to the tab: a key added in Settings shows at once.)
@@ -300,8 +304,12 @@ export function OliveDock() {
   const onCall = c.state !== "off" && !!c.face;
   const a = d?.assistant;
   if (!onCall && !(d?.ai && a)) return <><Mirror /><MagicLayer skip={skipSummoned} /></>;
+  // Where she's working (on whatever page this is), and a door she opened under her face.
+  const who = onCall ? { id: c.id!, face: c.face! } : { id: a!.id, face: a!.face };
+  const hers = <><Mirror /><MagicLayer skip={skipSummoned} /><Presence id={who.id} face={<AssistantFace face={who.face} size={24} mood="working" />} onWork={setWorking} /><PortalDoor go={router.push} /></>;
   if (onCall) return (
     <>
+      <div data-olive-dock className="relative flex">
       <button type="button" onClick={endCall} aria-label={`Talking with ${c.name}: press to hang up`} data-tip={`Talking with ${c.name} · press to hang up`}
         className="press group relative flex h-9 items-center gap-1.5 rounded-full border border-line bg-white py-1 pl-1 pr-2.5 shadow-[0_4px_14px_-10px_rgba(20,20,18,0.35)] hover:border-[#c4462f]">
         <span className="relative flex">
@@ -311,17 +319,18 @@ export function OliveDock() {
         <span className="group-hover:hidden"><Bars on={c.state === "on"} /></span>
         <span className="hidden items-center text-[#c4462f] group-hover:flex"><Icon name="x" size={13} /></span>
       </button>
-      <Mirror /><MagicLayer skip={skipSummoned} />
+      {hers}
+      </div>
     </>
   );
   const pick = (f: () => void) => { setAwake(false); f(); };
   return (
-    <div ref={box} className="relative flex">
+    <div ref={box} data-olive-dock className="relative flex">
       <button type="button" onClick={() => setAwake((x) => (x ? false : "waking"))} aria-expanded={!!awake} aria-haspopup="menu"
-        aria-label={awake ? `${a!.name}` : `${a!.name} is asleep: press to wake her`} data-tip={awake ? undefined : `${a!.name} · press to wake her`}
+        aria-label={awake ? `${a!.name}` : working ? `${a!.name} is working` : `${a!.name} is asleep: press to wake her`} data-tip={awake ? undefined : working ? `${a!.name} is working` : `${a!.name} · press to wake her`}
         className="press relative flex h-9 w-9 items-center justify-center rounded-full">
-        <AssistantFace face={a!.face} size={32} mood={awake === "waking" ? "wake" : awake ? "wave" : "sleep"} />
-        {!awake && <span className="olive-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>}
+        <AssistantFace face={a!.face} size={32} mood={awake === "waking" ? "wake" : awake ? "wave" : working ? "working" : "sleep"} />
+        {!awake && !working && <span className="olive-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>}
       </button>
       {awake && (
         <div role="menu" aria-label={a!.name} className="olive-offer absolute right-0 top-11 z-40 flex items-center gap-1 rounded-full border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]">
@@ -331,7 +340,7 @@ export function OliveDock() {
             className="press flex h-9 w-9 items-center justify-center rounded-full bg-[#4b56a8] text-white hover:bg-[#3d478f]"><Icon name="mic" size={16} /></button>}
         </div>
       )}
-      <Mirror /><MagicLayer skip={skipSummoned} />
+      {hers}
     </div>
   );
 }

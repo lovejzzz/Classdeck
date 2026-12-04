@@ -358,6 +358,18 @@ async function main() {
   check("and one written after second thoughts (the answer is the last whole object)", miscalled('Malformed function call: call:run_code{} Wait, we answer ONLY with JSON (`{"reply": "…", "tools": [...], ...}`), not native calls. { "reply": "", "tools": [ { "name": "run_code", "args": { "code": "const a = {x: 1};\nreturn a;" } } ], "file": null }') === '{"reply":"","tools":[{"name":"run_code","args":{"code":"const a = {x: 1};\\nreturn a;"}}],"file":null}');
   check("one that was cut off is not made up", miscalled('Malformed function call: call: {"reply": "", "tools": [{"name": "run_code", "args": {"code": "const') === "" && miscalled("Model generated function call(s).") === "");
 
+  // —— How the site looks, and a door to a page: on the line, cleaned; told how it looks now ——
+  script = [{ reply: "Bigger and dark now.", look: { text: "larger", theme: "Dark", wobble: 1 }, portal: { go: { page: "settings", section: "ai" }, say: "Add your key here" } }];
+  asked = [];
+  await talk(user, a, "Text is too small, and go dark. And put my key in.", undefined, false, "http://x", { where: { path: "/", look: { theme: "light", text: 1 } } });
+  const lk = a.chat.at(-1)!;
+  check("it's told how the site looks now", /light theme, text size 1 of 3/.test(asked[0] ?? ""), asked[0]?.slice(-600));
+  check("the look is on its line, cleaned", JSON.stringify(lk.look) === JSON.stringify({ theme: "dark", text: 2 }), lk.look);
+  check("and the door", lk.portal?.say === "Add your key here" && lk.portal.go.page === "settings", lk.portal);
+  script = [{ reply: "Hm.", portal: { go: { page: "nowhere" } }, look: { text: 7 } }];
+  await talk(user, a, "Something odd.", undefined, false, "http://x");
+  check("a door to nowhere and a look that isn't one are dropped", !a.chat.at(-1)!.portal && !a.chat.at(-1)!.look, a.chat.at(-1));
+
   console.log(`${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.log(`  ✗ ${f}`);
   process.exit(failures.length ? 1 : 0);

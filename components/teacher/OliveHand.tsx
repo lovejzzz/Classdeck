@@ -3,7 +3,11 @@
 // she types into, live, with her own cursor, from where their words stop; a click or a key in the box and the rest goes
 // in at once. (2) What she changes while she works (a course's cover, a card on the map) changes through the magic
 // mirror: a glass covers it, swirls, and it comes back new with a flash.
-import { useEffect } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { Icon } from "@/components/Icon";
+import { readA11y, saveA11y, type A11y } from "@/lib/prefs";
+import { goUrl, type Go } from "@/lib/spots";
 import "./mirror.css";
 
 // ——— While she's at work (the page's copy of the assistants says so): what changes now is her doing. ———
@@ -195,4 +199,173 @@ export function magicMark(s: string): string {
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
+}
+
+// ——— How the site looks: changed from her face outward, a circle of the new look opening over the old. ———
+type Look = Partial<A11y>;
+/** Where her face is on the page (the dock), for things that come from her. */
+export function faceAt(): { x: number; y: number } {
+  const r = document.querySelector("[data-olive-dock]")?.getBoundingClientRect();
+  return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: innerWidth - 40, y: 28 };
+}
+export function applyLook(look: Look) {
+  const next = { ...readA11y(), ...look };
+  const go = () => saveA11y(next);
+  const doc = document as Document & { startViewTransition?: (f: () => void) => { ready: Promise<void>; finished: Promise<void> } };
+  if (!doc.startViewTransition || still()) return go();
+  const { x, y } = faceAt(), r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const html = document.documentElement;
+  html.classList.add("olive-look");
+  const t = doc.startViewTransition(go);
+  void t.ready.then(() => {
+    html.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: 1100, easing: "cubic-bezier(.65,0,.25,1)", pseudoElement: "::view-transition-new(root)" });
+    // A ring of light running out ahead of it.
+    const ring = document.createElement("div");
+    ring.className = "olive-look-ring";
+    Object.assign(ring.style, { left: `${x}px`, top: `${y}px` });
+    document.body.appendChild(ring);
+    ring.animate([{ width: "0px", height: "0px", opacity: 1 }, { width: `${r * 2}px`, height: `${r * 2}px`, opacity: 0 }], { duration: 1100, easing: "cubic-bezier(.65,0,.25,1)" }).finished.then(() => ring.remove(), () => ring.remove());
+  }).catch(() => {});
+  void t.finished.finally(() => html.classList.remove("olive-look"));
+}
+
+// ——— A door under her face, to a page for what can't be done from here. ———
+type Door = { url: string; say: string; key: number };
+let door: Door | null = null, doorKeys = 0;
+const doorSubs = new Set<() => void>();
+const putDoor = (d: Door | null) => { door = d; doorSubs.forEach((f) => f()); };
+export const openDoor = (url: string, say: string) => putDoor({ url, say, key: ++doorKeys });
+export const closeDoor = () => putDoor(null);
+export const useDoor = () => useSyncExternalStore((f) => { doorSubs.add(f); return () => doorSubs.delete(f); }, () => door, () => null);
+
+type Line = { look?: Look; portal?: { go: Go; say: string }; show?: { go?: Go; say?: string } };
+/** Her answer just came: what it does on the page, now (how the site looks; a door to another page: one she opened, or
+ *  the page she'd show them something on, unless she's already taking them there). */
+export function oliveDoes(l: Line, opt: { shown?: boolean } = {}) {
+  if (l.look) applyLook(l.look);
+  const to = l.portal ?? (l.show?.go && !opt.shown ? { go: l.show.go, say: l.show.say ?? "Go there" } : undefined);
+  if (!to) return;
+  const url = goUrl(to.go);
+  if (url !== location.pathname + location.search + location.hash) openDoor(url, to.say.length > 44 ? `${to.say.slice(0, 42).replace(/\s+\S*$/, "")}…` : to.say);
+}
+
+/** The door: a swirl of light that opens under her face; step through and it takes the screen, and you're there. */
+export function PortalDoor({ go }: { go: (url: string) => void }) {
+  const d = useDoor();
+  const [through, setThrough] = useState(false);
+  const [at, setAt] = useState<{ right: number; top: number } | null>(null);
+  useEffect(() => { if (!d) return; const t = setTimeout(() => { if (door?.key === d.key) closeDoor(); }, 90_000); return () => clearTimeout(t); }, [d]);
+  // Under her face, over everything (an open Inbox too).
+  useEffect(() => {
+    if (!d) return;
+    const put = () => { const f = faceAt(); setAt({ right: Math.max(8, document.documentElement.clientWidth - f.x - 24), top: f.y + 26 }); };
+    put();
+    window.addEventListener("resize", put);
+    return () => window.removeEventListener("resize", put);
+  }, [d]);
+  if (!d || !at) return null;
+  // (Only the part after # changing, on this page: set so the page hears it.)
+  const to = (url: string) => { const u = new URL(url, location.href); if (u.pathname === location.pathname && u.search === location.search && u.hash) location.hash = u.hash; else go(url); };
+  const step = () => {
+    if (still()) { closeDoor(); to(d.url); return; }
+    setThrough(true);
+    setTimeout(() => { to(d.url); }, 620);
+    setTimeout(() => { setThrough(false); if (door?.key === d.key) closeDoor(); }, 1400);
+  };
+  return createPortal(
+    <div className="olive-door" data-through={through || undefined} key={d.key} style={{ right: at.right, top: at.top }}>
+      <button type="button" onClick={step} className="olive-door-ring" aria-label={`${d.say}: go there`}>
+        <span className="olive-door-swirl" aria-hidden="true" />
+        <span className="olive-door-glow" aria-hidden="true" />
+        <Icon name="arrow" size={15} />
+      </button>
+      <span className="olive-door-say">{d.say}</span>
+      <button type="button" onClick={closeDoor} className="olive-door-x" aria-label="Close"><Icon name="x" size={11} /></button>
+      {through && <span className="olive-door-flood" aria-hidden="true" />}
+    </div>,
+    document.body,
+  );
+}
+
+// ——— Where she is: at the thing she's working on now, like someone else's cursor in a shared doc. ———
+type LiveStep = { text: string; done: boolean; on?: { course?: string; lesson?: string; card?: string } };
+/** The thing on this page a step is about: a card (its window, or on the map), a lesson, a course's cover. */
+function targetOf(on: NonNullable<LiveStep["on"]>): Element | null {
+  const esc = (x: string) => CSS.escape(x);
+  if (on.card) {
+    const open = new URLSearchParams(location.search).get("card") === on.card ? document.querySelector("[data-editor-window]") : null;
+    const el = open ?? document.querySelector(`[data-node="${esc(on.card)}"]`);
+    if (el) return el;
+  }
+  if (on.lesson) { const el = document.querySelector(`[data-lesson-band="${esc(on.lesson)}"]`); if (el) return el; }
+  if (on.course) return document.querySelector(`[data-magic="cover:${esc(on.course)}"]`);
+  return null;
+}
+/** Her face and what she's doing, by what she's working on (on any page: come to where she's working and she's there);
+ *  a glow round the thing itself. `onWork` says whether she's working at all (the dock's face shows it). */
+export function Presence({ id, face, onWork }: { id: string; face: React.ReactNode; onWork?: (on: boolean) => void }) {
+  const [step, setStep] = useState<LiveStep | null>(null);
+  const tag = useRef<HTMLDivElement>(null), glow = useRef<HTMLDivElement>(null);
+  const work = useRef(onWork), flown = useRef(false);
+  useEffect(() => { work.current = onWork; }, [onWork]);
+  // What she's doing: asked every second while she may be at work, now and then otherwise.
+  useEffect(() => {
+    let off = false, last = 0, t: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      if (off) return;
+      if (oliveBusy() || Date.now() - last > 12_000) {
+        last = Date.now();
+        const w = await fetch(`/api/assistants?live=${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => null);
+        if (off) return;
+        const at = !!(w?.live || w?.jobs?.some((j: { live?: unknown }) => j.live));
+        if (at) busyUntil = Math.max(busyUntil, Date.now() + 8_000);
+        work.current?.(at);
+        const steps: LiveStep[] = [...(w?.live?.steps ?? []), ...((w?.jobs ?? []) as { live?: { steps?: LiveStep[] } }[]).flatMap((j) => j.live?.steps ?? [])];
+        setStep(at ? [...steps].reverse().find((x) => x.on && !x.done) ?? [...steps].reverse().find((x) => x.on) ?? null : null);
+      }
+      t = setTimeout(tick, oliveBusy() ? 1000 : 4000);
+    };
+    void tick();
+    return () => { off = true; clearTimeout(t); };
+  }, [id]);
+  // It follows the thing as the page moves (scrolling, the map zooming).
+  useEffect(() => {
+    if (!step?.on) { flown.current = false; return; }
+    let raf = 0;
+    const place = () => {
+      const el = targetOf(step.on!), g = glow.current, f = tag.current;
+      // (The first time: she sets off from her face, top right, and glides there.)
+      if (g && f && !flown.current && el) {
+        flown.current = true;
+        const o = faceAt();
+        Object.assign(g.style, { transition: "none", transform: `translate(${o.x}px, ${o.y}px)`, width: "0px", height: "0px" });
+        Object.assign(f.style, { transition: "none", transform: `translate(${o.x - 12}px, ${o.y - 12}px)` });
+        void g.offsetWidth;
+        g.style.transition = f.style.transition = "";
+      }
+      if (g && f) {
+        const shown = !!el && (() => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; })();
+        g.style.opacity = f.style.opacity = shown ? "1" : "0";
+        if (shown) {
+          const r = el!.getBoundingClientRect(), big = el!.matches("[data-editor-window], [data-lesson-band]");
+          Object.assign(g.style, { transform: `translate(${r.left - 4}px, ${r.top - 4}px)`, width: `${r.width + 8}px`, height: `${r.height + 8}px`, borderRadius: big ? "22px" : "18px" });
+          f.style.transform = `translate(${Math.max(8, Math.min(document.documentElement.clientWidth - f.offsetWidth - 10, r.right - 22))}px, ${Math.max(6, r.top - 20)}px)`;
+        }
+      }
+      raf = requestAnimationFrame(place);
+    };
+    raf = requestAnimationFrame(place);
+    return () => cancelAnimationFrame(raf);
+  }, [step?.on?.card, step?.on?.lesson, step?.on?.course]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!step?.on || typeof document === "undefined") return null;
+  return createPortal(
+    <>
+      <div ref={glow} className="olive-here-glow" aria-hidden="true" />
+      <div ref={tag} className="olive-here" role="status" data-doing={!step.done || undefined}>
+        <span className="olive-here-face">{face}</span>
+        <span className="olive-here-say">{step.text}</span>
+      </div>
+    </>,
+    document.body,
+  );
 }

@@ -57,16 +57,17 @@ export const SPOT_IDS = [...new Set(SPOTS.map((s) => s.page))].map((p) => `${PLA
 export const SPOTS_PROMPT = SPOTS.map((s) => `- ${s.id} (${s.page === "any" ? "every page" : s.page === "editor" ? "in an open card" : s.page === "inbox" ? "in the Inbox, once it's open" : `on the ${s.page} page`}): ${s.what}`).join("\n") + "\n- card:<exact card title> (on the course page): a card on the map";
 
 /** Where an assistant can take its teacher first (then show a spot there). */
-export type Go = { page: "home" } | { page: "settings"; section?: "ai" } | { page: "course"; course: string; tab?: "map" | "students" | "schedule" | "settings" } | { page: "card"; course: string; card: string };
+export type Go = { page: "home" } | { page: "library" } | { page: "settings"; section?: "ai" } | { page: "course"; course: string; tab?: "map" | "students" | "schedule" | "settings" } | { page: "card"; course: string; card: string };
 export function cleanGo(v: unknown): Go | undefined {
   if (!v || typeof v !== "object") return undefined;
   const g = v as Record<string, unknown>;
   const id = (x: unknown) => (typeof x === "string" && /^[\w-]{1,80}$/.test(x) ? x : undefined);
   if (g.page === "home") return { page: "home" };
+  if (g.page === "library") return { page: "library" };
   if (g.page === "settings") return { page: "settings", ...(g.section === "ai" ? { section: "ai" as const } : {}) };
   if (g.page === "course" && id(g.course)) return { page: "course", course: id(g.course)!, ...(["map", "students", "schedule", "settings"].includes(String(g.tab)) ? { tab: g.tab as "map" } : {}) };
   if (g.page === "card" && id(g.course) && id(g.card)) return { page: "card", course: id(g.course)!, card: id(g.card)! };
   return undefined;
 }
 /** Its address on the site. */
-export const goUrl = (g: Go) => g.page === "home" ? "/" : g.page === "settings" ? `/settings${g.section ? `#${g.section}` : ""}` : g.page === "course" ? `/teach/${g.course}${g.tab && g.tab !== "map" ? `?tab=${g.tab}` : ""}` : `/teach/${g.course}?card=${g.card}`;
+export const goUrl = (g: Go) => g.page === "home" ? "/" : g.page === "library" ? "/library" : g.page === "settings" ? `/settings${g.section ? `#${g.section}` : ""}` : g.page === "course" ? `/teach/${g.course}${g.tab && g.tab !== "map" ? `?tab=${g.tab}` : ""}` : `/teach/${g.course}?card=${g.card}`;

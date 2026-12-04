@@ -11,8 +11,13 @@ import { A11Y_DEFAULT, readA11y, saveA11y, type A11y, type Theme } from "@/lib/p
  */
 export function A11ySettings() {
   const [a, setA] = useState<A11y>(A11Y_DEFAULT);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from this browser
-  useEffect(() => setA(readA11y()), []);
+  // Read from this browser, and again when it changes from elsewhere (the assistant, asked to).
+  useEffect(() => {
+    const f = () => setA(readA11y());
+    f();
+    window.addEventListener("a11y-changed", f);
+    return () => window.removeEventListener("a11y-changed", f);
+  }, []);
   const set = (patch: Partial<A11y>) => { const n = { ...a, ...patch }; setA(n); saveA11y(n); };
 
   const themes: { id: Theme; label: string; icon: string }[] = [

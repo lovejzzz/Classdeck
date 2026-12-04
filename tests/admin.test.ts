@@ -113,6 +113,21 @@ async function main() {
   await run("share_course", { course_id: c.id, remove: ["co@example.test"], confirmed: true });
   check("and taken off", !c.people?.length, c.people);
 
+  // —— The Settings tab, certificates, who gets a card ——
+  const st = await run("set_course_settings", { course_id: c.id, certificate: 75, peer_messages: false, passcode: "owl", guest_link: "make" });
+  check("settings wait for a yes", /Certificate of completion: on, for 75%/.test(st) && /only you/.test(st) && !c.certificate, st);
+  const stDone = await run("set_course_settings", { course_id: c.id, certificate: 75, peer_messages: false, passcode: "owl", guest_link: "make", confirmed: true });
+  check("settings changed", c.certificate?.percent === 75 && c.peerMessages === false && c.access?.passcode === "owl" && !!c.access?.guestToken && /\/guest\//.test(stDone) && c.access?.selfJoin === "approve", { cert: c.certificate, access: c.access, stDone });
+  const gc = await run("give_certificate", { course_id: c.id, student_id: c.students[0].id, confirmed: true });
+  check("a certificate given", !!c.certificate?.given?.[c.students[0].id], [gc, c.certificate]);
+  await run("give_card_to", { course_id: c.id, card_id: "m-a", students: [c.students[0].id], confirmed: true });
+  const ma = () => c.weeks[0].lessons[0].modules.find((m) => m.id === "m-a")!;
+  check("a card for only one student", ma().audience.kind === "student" && (ma().audience as { studentIds?: string[] }).studentIds?.join() === c.students[0].id, ma().audience);
+  await run("give_card_to", { course_id: c.id, card_id: "m-a", students: [], confirmed: true });
+  check("and for everyone again", ma().audience.kind === "all", ma().audience);
+  await run("set_course_settings", { course_id: c.id, certificate: false, guest_link: "off", passcode: "", confirmed: true });
+  check("and back off", !c.certificate && !c.access?.guestToken && !c.access?.passcode, { cert: c.certificate, access: c.access });
+
   // —— Days ——
   await run("set_dates", { course_id: c.id, weeks: { w1: "2031-02-03" }, cards: { "m-a": "2031-02-07" } });
   check("days set", c.weeks[0].date === "2031-02-03" && c.weeks[0].lessons[0].modules.find((m) => m.id === "m-a")?.due === "2031-02-07", [c.weeks[0].date, c.weeks[0].lessons[0].modules[0].due]);
@@ -144,7 +159,7 @@ async function main() {
   check("Olive asks before dealing, whatever she sends", !!pr && pr.state === "waiting" && !ids(c).includes("m-q") && /From Olive/.test(pr.text ?? ""), a.pending);
   await answerProposal(user, a, pr!.id, true, origin);
   check("Do it deals it", ids(c).includes("m-q"));
-  check("every confirming tool is marked to ask", ["deal_cards", "discard_held", "invite_students", "let_in", "remove_student", "set_joining", "share_course"].every((n) => !!toolNamed(n)?.asks));
+  check("every confirming tool is marked to ask", ["deal_cards", "discard_held", "invite_students", "let_in", "remove_student", "set_joining", "share_course", "set_course_settings", "give_certificate", "open_to_everyone", "give_card_to"].every((n) => !!toolNamed(n)?.asks));
   check("still no tool deletes a course", !toolNamed("delete_course"));
 
   // —— What she may do: Do all, Auto, Ask me, Never ——

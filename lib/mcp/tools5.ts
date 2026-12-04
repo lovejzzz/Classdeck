@@ -13,7 +13,7 @@ import { baseOf } from "../merge";
 import { uid } from "../profile";
 import { db } from "../store";
 import type { Course, Lesson, Module } from "../types";
-import { COURSE_ID, ToolError, add, cardFor, change, courseFor, link, obj, op, reachesStudents, ro, str, studentName, theirs, type Ctx, type Tool } from "./tools";
+import { COURSE_ID, ToolError, add, cardFor, change, courseFor, link, obj, op, reachesStudents, ro, saveLesson, str, studentName, theirs, type Ctx, type Tool } from "./tools";
 import { GET as libraryGET, POST as libraryPOST } from "@/app/api/library/route";
 import { GET as templatesGET, POST as templatesPOST } from "@/app/api/templates/route";
 import { POST as coursesPOST } from "@/app/api/courses/route";
@@ -298,6 +298,97 @@ export const ADMIN_TOOLS: Tool[] = [
       await op(ctx, c.id, { op: "setPeople", people: [...people, ...add.map((x) => ({ ...x, at: Date.now() }))] });
       const after = db().courses[c.id]!.people ?? [];
       return `Teachers of “${c.title}” now: ${after.map((p) => `${p.email} (${p.role})`).join(", ") || "only you"}. Send them the course's address: ${link(ctx, c)}`;
+    },
+  }),
+  confirmer({
+    name: "set_course_settings", title: "Change a course's settings", annotations: change,
+    description: "The course's Settings tab: the certificate of completion (certificate: the share of cards that earns it, 1–100, or false: off); students messaging each other (peer_messages: false = only the teacher); open_paths (students see every path's title and what deals it, not card backs); map_live (false: the map shows only the cards, not students' paths); a passcode to join (passcode: the word, or \"\" to take it away); a guest link anyone can look in with (guest_link: \"make\" for a new one, \"off\"). Give only what changes.",
+    input: { ...COURSE_ID, certificate: { anyOf: [{ type: "number" }, { type: "boolean" }] }, peer_messages: { type: "boolean" }, open_paths: { type: "boolean" }, map_live: { type: "boolean" }, passcode: { type: "string" }, guest_link: { type: "string", enum: ["make", "off"] } }, required: ["course_id"],
+    plan(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const onOff = (x: unknown) => (x ? "on" : "off");
+      const parts = [
+        a.certificate !== undefined ? (a.certificate === false || a.certificate === 0 ? `Certificate of completion: off${c.certificate ? ` (was on, at ${c.certificate.percent}%)` : ""}` : `Certificate of completion: on, for ${Math.max(1, Math.min(100, Math.round(Number(a.certificate === true ? 80 : a.certificate) || 80)))}% of the cards${c.certificate ? ` (was ${c.certificate.percent}%)` : " (was off)"}`) : "",
+        typeof a.peer_messages === "boolean" ? `Students message ${a.peer_messages ? "each other and you" : "only you"} (was ${c.peerMessages === false ? "only you" : "each other too"})` : "",
+        typeof a.open_paths === "boolean" ? `Students see every path: ${onOff(a.open_paths)} (was ${onOff(c.openPaths)})` : "",
+        typeof a.map_live === "boolean" ? `The map shows students' paths: ${onOff(a.map_live)} (was ${onOff(c.mapLive !== false)})` : "",
+        typeof a.passcode === "string" ? (a.passcode.trim() ? `Passcode to join: “${a.passcode.trim().slice(0, 40)}”` : "No passcode to join") : "",
+        a.guest_link === "make" ? `A ${c.access?.guestToken ? "new " : ""}guest link (anyone with it can look in${c.access?.guestToken ? "; the old one stops working" : ""})` : a.guest_link === "off" ? "Guest link: off" : "",
+      ].filter(Boolean);
+      if (!parts.length) throw new ToolError("Say what to change: certificate, peer_messages, open_paths, map_live, passcode or guest_link.");
+      return { about: `Changes the settings of “${c.title}”`, text: parts.join("\n") };
+    },
+    async act(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      if (a.certificate !== undefined) await op(ctx, c.id, a.certificate === false || a.certificate === 0 ? { op: "setCertificate", on: false } : { op: "setCertificate", percent: a.certificate === true ? 80 : Number(a.certificate) });
+      if (typeof a.peer_messages === "boolean") await op(ctx, c.id, { op: "setPeerMessages", on: a.peer_messages });
+      if (typeof a.open_paths === "boolean") await op(ctx, c.id, { op: "setOpenPaths", on: a.open_paths });
+      if (typeof a.map_live === "boolean") await op(ctx, c.id, { op: "setMapLive", on: a.map_live });
+      if (typeof a.passcode === "string" || a.guest_link) {
+        const now = (db().courses[c.id]!.access ?? {}) as NonNullable<Course["access"]>;
+        await op(ctx, c.id, { op: "setAccess", access: { joinOpen: now.joinOpen !== false, selfJoin: now.selfJoin, passcode: typeof a.passcode === "string" ? a.passcode.trim() : now.passcode, ...(a.guest_link === "make" ? { guestToken: true } : a.guest_link === "off" ? { guestToken: null } : {}) } });
+      }
+      const after = db().courses[c.id]!;
+      return `Done.${after.access?.guestToken && a.guest_link === "make" ? ` Guest link: ${ctx.origin}/guest/${c.id}?t=${after.access.guestToken}` : ""} ${ctx.origin}/teach/${c.id}?tab=settings`;
+    },
+  }),
+  confirmer({
+    name: "give_certificate", title: "Give a certificate", annotations: change,
+    description: "Give a student the course's certificate of completion whatever their cards (on: false takes it back). The certificate has to be on (set_course_settings).",
+    input: { ...COURSE_ID, student_id: { type: "string" }, on: { type: "boolean" } }, required: ["course_id", "student_id"],
+    plan(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      if (!c.certificate) throw new ToolError("The certificate is off in this course: turn it on first (set_course_settings).");
+      const s = c.students.find((x) => x.id === a.student_id);
+      if (!s) throw new ToolError("No such student in this course.");
+      return { about: `${a.on === false ? "Takes back" : "Gives"} ${studentName(c, s.id)}'s certificate in “${c.title}”`, text: a.on === false ? "They'll have it only once their cards earn it." : "They get it now, whatever their cards." };
+    },
+    async act(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      await op(ctx, c.id, { op: "giveCertificate", studentId: a.student_id, on: a.on !== false });
+      return "Done.";
+    },
+  }),
+  confirmer({
+    name: "open_to_everyone", title: "Give a lesson or week to everyone", annotations: change,
+    description: "A lesson or week that's kept back (no answer deals it any more): give it to the whole class now (unit_id: the lesson's or week's id).",
+    input: { ...COURSE_ID, unit_id: { type: "string" } }, required: ["course_id", "unit_id"],
+    plan(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const u = c.weeks.flatMap((w) => [w, ...w.lessons] as { id: string; title: string; off?: unknown }[]).find((x) => x.id === a.unit_id);
+      if (!u) throw new ToolError("No such lesson or week in this course.");
+      if (!u.off) throw new ToolError(`“${u.title}” isn't kept back: everyone has it already.`);
+      return { about: `Gives “${u.title}” to everyone in “${c.title}”`, text: "Every student gets it now, whatever they answered." };
+    },
+    async act(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      await op(ctx, c.id, { op: "giveToEveryone", id: a.unit_id });
+      return `Done. ${link(ctx, c)}`;
+    },
+  }),
+  confirmer({
+    name: "give_card_to", title: "Give a card to some students", annotations: change,
+    description: "Who a card is for: only these students (students: their ids), or everyone again (students: []).",
+    input: { ...COURSE_ID, card_id: { type: "string" }, students: { type: "array", items: { type: "string" } } }, required: ["course_id", "card_id", "students"],
+    plan(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const { m } = cardFor(c, a.card_id);
+      const ids = (Array.isArray(a.students) ? a.students : []).map(String);
+      const bad = ids.filter((id) => !c.students.some((s) => s.id === id));
+      if (bad.length) throw new ToolError(`Not students in this course: ${bad.join(", ")}`);
+      if (m.audience?.kind === "branch" && ids.length) throw new ToolError(`“${m.title}” goes only to students on the “${m.audience.variant}” path (an old setting). It can be given to everyone (students: []), or your teacher can choose students in its Access tab.`);
+      const groups = m.audience?.kind === "student" && m.audience.groups?.length ? ` (and the groups it's already for)` : "";
+      return { about: `Changes who gets “${m.title}”`, text: ids.length ? `Only ${ids.map((id) => studentName(c, id)).join(", ")}${groups}` : "Everyone" };
+    },
+    async act(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const { l, m } = cardFor(c, a.card_id);
+      const ids = (Array.isArray(a.students) ? a.students : []).map(String);
+      const groups = m.audience?.kind === "student" ? m.audience.groups : undefined;
+      if (m.audience?.kind === "branch" && ids.length) throw new ToolError("That card goes only to students on a path: it can only be given to everyone.");
+      const next: Module = { ...m, audience: ids.length ? { kind: "student", studentId: ids[0], studentIds: ids, ...(groups?.length ? { groups } : {}) } : { kind: "all" } };
+      await saveLesson(ctx, c, { ...l, modules: l.modules.map((x) => (x.id === m.id ? next : x)) }, l);
+      return `Done. ${link(ctx, c)}`;
     },
   }),
   {

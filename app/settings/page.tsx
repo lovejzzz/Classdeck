@@ -68,11 +68,15 @@ export default function SettingsPage() {
     const h = window.location.hash.slice(1);
     if (h === "templates" || h === "library") { location.replace("/library"); return; }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address
-    if (h === "ai" || h === "mcp" || h === "tools") setOpen(h);
+    if (h === "ai" || h === "mcp" || h === "tools") { setOpen(h); setTimeout(() => document.getElementById(h)?.scrollIntoView({ block: "center", behavior: "smooth" }), 400); }
+    // (And when it changes while here: the assistant's portal to #ai from this page.)
+    const moved = () => { const x = window.location.hash.slice(1); if (x === "ai" || x === "mcp" || x === "tools") { setOpen(x); setTimeout(() => document.getElementById(x)?.scrollIntoView({ block: "center", behavior: "smooth" }), 400); } };
+    window.addEventListener("hashchange", moved);
     fetch("/api/auth").then((r) => r.json()).then((j: { kind?: string | null }) => setOut(!j.kind)).catch(() => {});
     fetch("/api/courses").then((r) => r.json()).then((j: { courses?: unknown[]; studying?: Studying[] }) => {
       setStudying(!j.courses?.length && j.studying?.length ? j.studying : null);
     }).catch(() => setStudying(null));
+    return () => window.removeEventListener("hashchange", moved);
   }, []);
   const go = (o: Open) => { setOpen(o); history.replaceState(null, "", o ? `#${o}` : " "); };
   const student = !!studying;

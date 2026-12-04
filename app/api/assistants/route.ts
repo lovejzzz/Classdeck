@@ -2,7 +2,7 @@
 // changed and let go. Each is the teacher's own and works on any of their cards.
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { AiError, aiOf, ask } from "@/lib/aifeedback";
-import { answerProposal, assistantsOf, isLive, newAssistant, talk, type ChatLine, type Field, type Live, type Slot } from "@/lib/assistants";
+import { answerProposal, assistantsOf, cleanLook, isLive, newAssistant, talk, type ChatLine, type Field, type Live, type Slot } from "@/lib/assistants";
 import { publicOrigin } from "@/lib/origin";
 import { save } from "@/lib/store";
 
@@ -56,7 +56,8 @@ export async function GET(request: Request) {
   // who the first assistant is. Never the keys themselves.
   if (new URL(request.url).searchParams.has("dock")) {
     const a = aiOf(t) ? assistantsOf(t)[0] : undefined;
-    return Response.json({ ok: true, ai: !!aiOf(t), voice: !!(t.ai?.provider === "openai" ? t.ai.key : t.ai?.saved?.openai?.key), assistant: a ? { id: a.id, name: a.name, face: a.face } : null });
+    const working = !!a && (isLive(a.live) || !!a.jobs?.some((j) => isLive(j.live)));
+    return Response.json({ ok: true, ai: !!aiOf(t), voice: !!(t.ai?.provider === "openai" ? t.ai.key : t.ai?.saved?.openai?.key), assistant: a ? { id: a.id, name: a.name, face: a.face } : null, working });
   }
   // While one works: just what it's doing now (asked for every second), not every conversation.
   const watch = new URL(request.url).searchParams.get("live");
@@ -93,7 +94,7 @@ export async function POST(request: Request) {
       if (isLive(a.live)) return Response.json({ ok: false, error: `${a.name} is still working. Send it when she’s done, or press Stop.` }, { status: 409 });
       const w = body.where && typeof body.where === "object" ? body.where : {};
       const where = { path: typeof w.path === "string" ? w.path.slice(0, 200) : undefined, editor: w.editor === true, tab: typeof w.tab === "string" ? w.tab.slice(0, 20) : undefined,
-        page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined, slot: slotOf(w.slot), field: fieldOf(w.field), open: openOf(w.open) };
+        page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined, slot: slotOf(w.slot), field: fieldOf(w.field), open: openOf(w.open), look: cleanLook(w.look) };
       // It works on its own from here (the page watches what it's doing, and may be closed meanwhile): its answer, or
       // that it couldn't, goes in the conversation.
       void talk(t, a, text, cardOf(body.card), false, publicOrigin(request), { where, voice: body.voice === true }).catch((e) => console.error("[assistant] talk", e instanceof AiError ? e.message : e));

@@ -13,7 +13,10 @@ import { DraftCards } from "./CardDraft";
 import { LivePiece } from "../LivePiece";
 import { startCall, useCall, VoiceBar } from "./VoiceTalk";
 import { CourseCardById, coursesChanged } from "../CourseCard";
-import { noteAssistants } from "./OliveHand";
+import { applyLook, noteAssistants, oliveDoes } from "./OliveHand";
+import { useRouter } from "next/navigation";
+import { readA11y } from "@/lib/prefs";
+import { goUrl } from "@/lib/spots";
 import { KilnModel } from "@/components/KilnModel";
 import { uploadFile } from "@/lib/client";
 import { PartsEditor, Seg } from "./PeerFeedback";
@@ -314,6 +317,7 @@ function Asks({ a, ids, connected }: { a: Assistant; ids: string[]; connected: b
  * after, what it did stays under its answer, with a way to open each thing it made or changed.
  */
 export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a: Assistant; card?: TalkCard; connected: boolean; tall?: boolean; onFile: (f: AssistantFile) => void }) {
+  const router = useRouter();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [reading, setReading] = useState(false);
@@ -372,7 +376,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     replace({ ...a, chat: [...a.chat, { from: "me", text: words.trim(), at: clock(), ...(card ? { card: card.title } : {}) }] });
     // Where they are on the site, so it can show them things there.
     const editor = document.querySelector("[data-editor-window]");
-    const where = { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim() };
+    const where = { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), look: readA11y() };
     const r = await post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where });
     setSending(false);
     if (!r.ok) { replace(a); setText(words); toast(r.error ?? "Your assistant couldn’t answer just now.", { icon: "x", tone: "bad" }); return false; }
@@ -392,7 +396,10 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     const q = asked.current;
     if (!q || working || !lastLine || lastLine.from !== "ai" || a.chat.length <= q.lines) return;
     asked.current = null;
-    if (lastLine.show && ASKS_WHERE.test(q.words)) show(a, lastLine);
+    // (How the site looks, changed from her face; and a door to a page for what she can't do from here, unless she's
+    // taking them there now.)
+    if (lastLine.show && ASKS_WHERE.test(q.words)) { show(a, lastLine); if (lastLine.look) applyLook(lastLine.look); }
+    else oliveDoes(lastLine);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a.chat.length, working]);
   const stop = (job?: string) => void post({ op: "stop", id: a.id, ...(job ? { job } : {}) });
@@ -453,6 +460,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
             {/* What it did to get there: what it made or changed (each to open), and the rest folded away. */}
             {!!l.steps?.length && <Trail steps={l.steps} took={l.took} tokens={l.tokens} plan={l.plan} />}
             {/* A place it showed: shown again on a press, and the picture it kept. */}
+            {l.portal && <button type="button" onClick={() => router.push(goUrl(l.portal!.go))} className="press mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-[#4b56a8] hover:bg-[#eef0fb]"><Icon name="arrow" size={12} /> {l.portal.say}</button>}
             {l.show && <button type="button" onClick={() => show(a, l)} className="press mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-[#4b56a8] hover:bg-[#eef0fb]"><Icon name="eye" size={12} /> Show me{l.shot ? " again" : ""}</button>}
             {l.shot && <a href={l.shot} target="_blank" rel="noreferrer" className="mt-1.5 block w-fit"><img src={l.shot} alt="Where it is, on the page" className="max-h-60 max-w-full rounded-xl border border-line" /></a>}
             {l.file && (() => { const f = a.files?.find((x) => x.name === l.file); return f ? (
