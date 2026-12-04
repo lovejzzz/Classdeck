@@ -360,9 +360,33 @@ export const openverse: Connector = {
         last = e;
       }
     }
+    // Openverse turns some servers away (a challenge page, 403): open photos from Wikimedia Commons instead.
+    const items = await commonsPhotos(q).catch(() => []);
+    if (items.length) {
+      const result: ToolResult = { render: "gallery", items };
+      openverseCache.set(q, { at: Date.now(), result });
+      return result;
+    }
     throw last instanceof ConnectorError ? last : new ConnectorError("upstream", "Image search is slow right now. Try again in a moment.");
   },
 };
+
+/** Openly licensed photos from Wikimedia Commons for some words (pictures only, about 1200px wide, with credit). */
+async function commonsPhotos(q: string) {
+  const u = `https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch=${encodeURIComponent(`${q} filetype:bitmap`)}&gsrnamespace=6&gsrlimit=12&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1200&iiextmetadatafilter=Artist|LicenseShortName|ObjectName`;
+  const data = (await fetchJson(u, { timeoutMs: 12_000, headers: { "User-Agent": "Questhand/1.0 (https://questhand.com)" } })) as {
+    query?: { pages?: Record<string, { index?: number; title?: string; imageinfo?: { thumburl?: string; descriptionurl?: string; extmetadata?: Record<string, { value?: string }> }[] }> };
+  };
+  const plain = (s?: string) => (s ?? "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+  return Object.values(data.query?.pages ?? {})
+    .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+    .flatMap((p) => {
+      const i = p.imageinfo?.[0], image = i?.thumburl?.split("?")[0];
+      if (!image?.startsWith("https://") || !/\.(jpe?g|png|webp)$/i.test(image)) return [];
+      const m = i?.extmetadata ?? {};
+      return [{ title: plain(m.ObjectName?.value) || (p.title ?? "Image").replace(/^File:/, "").replace(/\.\w+$/, ""), image, url: i?.descriptionurl, credit: `${plain(m.Artist?.value).slice(0, 80) || "Unknown"} · ${plain(m.LicenseShortName?.value) || "open licence"}` }];
+    });
+}
 
 // —— YouTube search (needs a key) ——
 

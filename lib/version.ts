@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.25",
+    date: "2026-12-04",
+    changes: [
+      "Pictures Olive finds for cards and covers come from Wikimedia Commons when the usual open-photo search turns the site away, so \"put a photo of a campfire on it\" works first time.",
+      "Ask Olive to connect Questhand to Claude or ChatGPT and her door now opens straight onto that part of Settings, not the AI key.",
+    ],
+  },
+  {
     version: "0.5.24",
     date: "2026-12-04",
     changes: [

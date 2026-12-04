@@ -57,14 +57,14 @@ export const SPOT_IDS = [...new Set(SPOTS.map((s) => s.page))].map((p) => `${PLA
 export const SPOTS_PROMPT = SPOTS.map((s) => `- ${s.id} (${s.page === "any" ? "every page" : s.page === "editor" ? "in an open card" : s.page === "inbox" ? "in the Inbox, once it's open" : `on the ${s.page} page`}): ${s.what}`).join("\n") + "\n- card:<exact card title> (on the course page): a card on the map";
 
 /** Where an assistant can take its teacher first (then show a spot there). */
-export type Go = { page: "home" } | { page: "library" } | { page: "settings"; section?: "ai" } | { page: "course"; course: string; tab?: "map" | "students" | "schedule" | "settings" } | { page: "card"; course: string; card: string };
+export type Go = { page: "home" } | { page: "library" } | { page: "settings"; section?: "ai" | "mcp" | "tools" } | { page: "course"; course: string; tab?: "map" | "students" | "schedule" | "settings" } | { page: "card"; course: string; card: string };
 export function cleanGo(v: unknown): Go | undefined {
   if (!v || typeof v !== "object") return undefined;
   const g = v as Record<string, unknown>;
   const id = (x: unknown) => (typeof x === "string" && /^[\w-]{1,80}$/.test(x) ? x : undefined);
   if (g.page === "home") return { page: "home" };
   if (g.page === "library") return { page: "library" };
-  if (g.page === "settings") return { page: "settings", ...(g.section === "ai" ? { section: "ai" as const } : {}) };
+  if (g.page === "settings") return { page: "settings", ...(g.section === "ai" || g.section === "mcp" || g.section === "tools" ? { section: g.section } : {}) };
   if (g.page === "course" && id(g.course)) return { page: "course", course: id(g.course)!, ...(["map", "students", "schedule", "settings"].includes(String(g.tab)) ? { tab: g.tab as "map" } : {}) };
   if (g.page === "card" && id(g.course) && id(g.card)) return { page: "card", course: id(g.course)!, card: id(g.card)! };
   return undefined;
