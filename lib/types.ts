@@ -312,6 +312,11 @@ export interface Module {
   peersIn?: "group" | "some";
   /** With peersIn "some": the students who give feedback. */
   peersBy?: string[];
+  /** A Page only some get (dealt by an answer, or for some students): everyone in the class gives feedback, not only
+   *  those who got it. The others find it on their board as a card to give feedback on, once someone has handed in. */
+  peersAll?: boolean;
+  /** On a student's board: a card they didn't get, there only to give feedback on classmates' pages (peersAll). */
+  reviewOnly?: boolean;
   /** A classmate's feedback comes in three parts: what I noticed, the effect it had, one thing to try next. */
   peerPrompts?: boolean;
   /** Guided feedback's parts, as the teacher named them (lib/peerparts); unset: the three it starts with. */

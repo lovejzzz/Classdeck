@@ -39,6 +39,21 @@ export function othersPages(course: Course, m: Module, me: string): { sid: strin
   return out.sort((a, b) => a.at - b.at);
 }
 
+/**
+ * A card this student didn't get, on their board only to give feedback (the card's Access lets everyone in the class
+ * give feedback): once someone who has it has handed in, and only in a lesson they have.
+ */
+export function reviewOnly(course: Course, m: Module, sid: string, lessonShown?: boolean): boolean {
+  if (!m.peersAll || m.peers !== "comment" || m.writers === "class" || m.peersIn) return false;
+  if (!course.students.some((s) => s.id === sid) || onBoard(course, sid, m.id)) return false;
+  if (lessonShown === false) return false;
+  if (lessonShown === undefined) {
+    const found = findModule(course, m.id);
+    if (!found || !found.lesson.modules.some((x) => x.id !== m.id && x.type !== "group" && onBoard(course, sid, x.id))) return false;
+  }
+  return othersPages(course, m, sid).length > 0;
+}
+
 /** May this student see classmates' pages on this card yet? */
 export const seesPages = (m: Module, p?: Progress) => !!m.peers && (m.peersNow || p?.status === "done");
 

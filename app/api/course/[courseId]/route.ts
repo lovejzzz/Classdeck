@@ -29,7 +29,7 @@ import { holdCards, overlay, type Held, withHeld } from "@/lib/held";
 import { deleteCards, putInTrash, restoreEntry, rewireUnit, unitEntry } from "@/lib/trash";
 import { markCopied } from "@/lib/copied";
 import { readCourseFile } from "@/lib/coursefile";
-import { begun, feedbackLeft, keepWriters, notesFor, othersPages, pageText, peerWorkFor, seesPages, sharers as sharersOf } from "@/lib/pages";
+import { begun, feedbackLeft, keepWriters, notesFor, othersPages, pageText, peerWorkFor, reviewOnly, seesPages, sharers as sharersOf } from "@/lib/pages";
 import { cleanAttachment, cleanCard } from "@/lib/cleancard";
 import { DEFAULT_GROUPING, DEMO_PREFIX, DEMO_STUDENTS, demoStudent, givesFeedback, groupFor, isDemoStudent, nameGroups, nextDemoName, repliesNeeded, signupGroupId, signupGroupingId, syncSignup, version } from "@/lib/shared";
 
@@ -96,6 +96,19 @@ const scoreView = (m: Module, modules: Module[], p?: Progress) => {
 /** The course's tree as one student sees it. */
 /** Replies a student owes on a discussion, counting only classmates who have the card. */
 const needed = (course: Course, m: Module, sid: string) => repliesNeeded(course, m, sid, (id) => onBoard(course, id, m.id));
+
+/**
+ * A lesson's cards on a student's board, with those they didn't get but give feedback on (a Page whose Access lets the
+ * whole class give feedback, once someone has handed in): in their places, marked reviewOnly.
+ */
+function withReviews(course: Course, l: Lesson, shown: Module[], sid: string): Module[] {
+  if (!shown.length) return shown;
+  const ids = new Set(shown.map((m) => m.id));
+  const extra = l.modules.filter((m) => m.peersAll && !ids.has(m.id) && reviewOnly(course, m, sid, true));
+  if (!extra.length) return shown;
+  const at = new Map(l.modules.map((m, i) => [m.id, i]));
+  return [...shown, ...extra.map((m) => ({ ...m, reviewOnly: true }))].sort((a, b) => at.get(a.id)! - at.get(b.id)!);
+}
 
 /** What a student receives: only their cards, no answer keys, no version labels, their own work. */
 function forStudent(full: Course, studentId: string, chosen: Record<string, string>): Course {
@@ -183,7 +196,7 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
             })) : undefined;
           })(),
         })),
-        modules: visibleModules(l, studentId, chosen, tree, course).map((m) => ({
+        modules: withReviews(course, l, visibleModules(l, studentId, chosen, tree, course), studentId).map((m) => ({
           ...m,
           bands: undefined,
           dealtFor: (tree.dealt.has(m.id) && tree.own?.has(m.id)) || undefined,
@@ -210,7 +223,7 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
           paths: paths.get(m.id),
           audience: { kind: "all" as const },
           peersBy: undefined,
-          personal: m.audience?.kind !== "all" && !m.choice && !m.picked,
+          personal: m.audience?.kind !== "all" && !m.choice && !m.picked && !m.reviewOnly,
           questions: asked(m).length ? asked(m).map(publicQuestion) : undefined,
         })),
       })),
@@ -333,6 +346,14 @@ function view(request: Request, courseId: string): Response {
       }
       own[mid] = view;
     }
+    // Cards there only to give feedback: done once they've given what the card asks (at least one).
+    for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) {
+      if (!m.peersAll || own[m.id] || !reviewOnly(course, m, as)) continue;
+      const pages = othersPages(course, m, as);
+      const given = pages.filter((x) => all[x.sid]?.[m.id]?.peerNotes?.some((n) => n.by === as)).length;
+      const left = Math.max(0, Math.min(Math.max(1, m.peerReplies ?? 0), pages.length) - given);
+      own[m.id] = { status: left ? (given ? "doing" : "todo") : "done", updatedAt: 0, ...(m.peerReplies ? { peerLeft: left } : {}) };
+    }
     progress = { [as]: own };
   }
   // Classmates' pages on cards that share them: right away, or once this student has handed in their own.
@@ -340,7 +361,11 @@ function view(request: Request, courseId: string): Response {
   let peersWaiting: CourseState["peersWaiting"];
   if (as) {
     for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) {
-      if (!givesFeedback(m, as) || !onBoard(course, as, m.id)) continue;
+      if (!givesFeedback(m, as)) continue;
+      // (A card they didn't get, there only to give feedback: the pages are what it's for.)
+      const only = !onBoard(course, as, m.id);
+      if (only && !reviewOnly(course, m, as)) continue;
+      if (only) { (peerWork ??= {})[m.id] = peerWorkFor(course, m, as); continue; }
       // A discussion where you post first: only how many have posted (and who), not what, until yours is in.
       if (!seesPages(m, all[as]?.[m.id])) {
         if (m.peers === "comment" && faceOf(m) === "discussion") {
@@ -474,7 +499,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
   if (body.studentId !== undefined && body.studentId !== null && !teacherPost && !isStudent(body.studentId)) return fail("No such student");
   if (body.moduleId !== undefined && body.moduleId !== null && body.moduleId !== "" && !(typeof body.moduleId === "string" && findModule(course, body.moduleId))) return fail("This card was changed or removed by your teacher. Close it and look at your board again.");
   // A student only acts on cards that are on their own board.
-  if (actor && actor !== "teacher" && typeof body.moduleId === "string" && body.moduleId && !canTeach(session, course) && !onBoard(course, actor, body.moduleId)) return fail("That card isn’t on your board");
+  if (actor && actor !== "teacher" && typeof body.moduleId === "string" && body.moduleId && !canTeach(session, course) && !onBoard(course, actor, body.moduleId)
+    // (A card there only to give feedback: feedback, and nothing else.)
+    && !(["peerNote", "removePeerNote"].includes(body.op) && reviewOnly(course, findModule(course, body.moduleId)!.mod, actor))) return fail("That card isn’t on your board");
   // React, reply and editing a post name the post: the same rule, by the card it's on.
   if (actor && actor !== "teacher" && ["react", "comment", "editPost"].includes(body.op) && !canTeach(session, course)) {
     const post = (d.posts[courseId] ?? []).find((p) => p.id === (body.op === "react" ? body.id : body.postId));
@@ -1156,7 +1183,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const q = all[to]?.[body.moduleId];
       const replyTo = typeof body.replyTo === "string" && body.replyTo ? body.replyTo : undefined;
       if (own && !replyTo) return fail("Pick a classmate’s work");
-      if (!asTeacher && !own && !seesPages(m, all[body.studentId]?.[body.moduleId])) return fail("Hand in your own first");
+      if (!asTeacher && !own && !seesPages(m, all[body.studentId]?.[body.moduleId]) && !reviewOnly(course, m, body.studentId)) return fail("Hand in your own first");
       if (q?.status !== "done" && !own) return fail("They haven’t handed in yet");
       if (!own && !asTeacher && !othersPages(course, m, body.studentId).some((x) => x.ids.includes(to))) return fail("Pick a classmate’s work");
       if (replyTo && !q?.peerNotes?.some((n) => n.id === replyTo)) return fail("That comment isn’t there any more");

@@ -76,10 +76,12 @@ export function CardDetail(p: DetailProps) {
   const meta = TYPE_META[m.type];
   // A discussion: a thread. What the teacher wrote is its opening post (not words on yours), each page is a post.
   const discussion = faceOf(m) === "discussion";
+  // A card they didn't get, there only to give feedback on classmates' pages: nothing of their own to write or hand in.
+  const reviewing = !!m.reviewOnly;
   // A Page with words to start from: their own, written as formatted text.
-  const personal = writesOwn(m) && !discussion;
+  const personal = writesOwn(m) && !discussion && !reviewing;
   // A Page a group (or the class) writes together, live.
-  const shared = sharedDoc(m);
+  const shared = sharedDoc(m) && !reviewing;
   // A discussion: yours is posted among the others (right away, or once you've posted if you post first).
   const open = (openPage(m) || discussion) && !shared;
   const start = m.start ?? "";
@@ -109,14 +111,14 @@ export function CardDetail(p: DetailProps) {
   const kind = kindOf(m);
   // Only a Q&A card has a box to write in. A Content card is to take in (it gets a plain Done button), and a Choice
   // card is done once it's answered.
-  const hasOutput = (!!meta.outputLabel && kind === "answer" && !shared) || personal;
+  const hasOutput = (!!meta.outputLabel && kind === "answer" && !shared && !reviewing) || personal;
   // Python in the answer (found, not marked): the box turns into a code box and gets a Run button.
   const code = hasOutput && !personal ? pythonIn(output) : "";
   // The Python on their own page (a ```python block, or lines that read as Python): run it under the page.
   const pageCode = personal && !m.choice ? pythonIn(output) : "";
-  const doneOnly = familyOf(kind) === "content" && !personal && !shared;
+  const doneOnly = familyOf(kind) === "content" && !personal && !shared && !reviewing;
   // A vote or a multiple-choice answer is the whole response: no recording or file box under it.
-  const showWork = WORK_TYPES.has(m.type) && !m.choice && kind !== "choice" && !shared;
+  const showWork = WORK_TYPES.has(m.type) && !m.choice && kind !== "choice" && !shared && !reviewing;
   // Recordings and files handed in on the student's other cards, to use again here (their best take, for feedback).
   const earlierTakes = showWork ? p.course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).flatMap((x) => (x.id === m.id ? [] : (p.mine[x.id]?.work ?? []).filter((w) => w.kind !== "link").map((w) => ({ from: x.title, work: w })))).reverse().slice(0, 20) : [];
   const skills = (m.skills ?? []).map((id) => p.course.skills?.find((s) => s.id === id)?.name).filter(Boolean);
@@ -293,7 +295,7 @@ export function CardDetail(p: DetailProps) {
             </div>
             <h2 className={`mt-2 font-semibold tracking-tight ${p.big ? "text-[28px]" : "text-[22px]"}`}>{m.title}</h2>
           </div>
-          {!m.choice && (
+          {!m.choice && !reviewing && (
             <button onClick={star} aria-pressed={starred} aria-label={starred ? "Unstar" : "Star this card"} title={starred ? "Starred: it's under Starred on your board" : "Star it to find it later under Starred"}
               className={`btn press -mt-1 h-9 w-9 justify-center px-0 ${starred ? "text-[#d39b1f]" : "btn-quiet"}`}>
               <svg width="17" height="17" viewBox="0 0 24 24" fill={starred ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="M11.5 2.8a.6.6 0 0 1 1 0l2.6 5.3 5.8.8a.6.6 0 0 1 .3 1l-4.2 4.1 1 5.8a.6.6 0 0 1-.8.6L12 17.7l-5.2 2.7a.6.6 0 0 1-.8-.6l1-5.8-4.2-4.1a.6.6 0 0 1 .3-1l5.8-.8z" /></svg>
@@ -314,7 +316,7 @@ export function CardDetail(p: DetailProps) {
         )}
 
         {review && !m.choice && <ReviewNote review={review} note={isNote(p.progress)} big={p.big} skills={p.course.skills} levels={p.course.levels} grading={m.grade} />}
-        {p.progress?.ai ? <AiNote ai={p.progress.ai} work={p.progress.work} again={handed && m.aiFeedback && p.progress.ai.state !== "working" && p.progress.updatedAt > p.progress.ai.at + 2000 ? () => save("done", true) : undefined} /> : m.aiFeedback && (
+        {p.progress?.ai ? <AiNote ai={p.progress.ai} work={p.progress.work} again={handed && m.aiFeedback && p.progress.ai.state !== "working" && p.progress.updatedAt > p.progress.ai.at + 2000 ? () => save("done", true) : undefined} /> : m.aiFeedback && !reviewing && (
           <p className="mt-5 flex items-center gap-1.5 text-[12px] text-ink-3"><Icon name="sparkles" size={11} /> AI feedback when you hand in</p>
         )}
         {!m.choice && <EarlierFeedback earlier={p.progress?.earlier} />}
@@ -528,6 +530,7 @@ export function CardDetail(p: DetailProps) {
             <FeedThread courseId={p.courseId} m={m} to={p.studentId} name="your" notes={p.progress.peerNotes} me={p.studentId} canStart={false} onChanged={p.onChanged} />
           </section>
         )}
+        {reviewing && <p className="mt-6 rounded-xl bg-lane px-4 py-3 text-[13.5px] text-ink-2">Classmates who got this card wrote on it. Read what they handed in and give them feedback.</p>}
         {m.peers && p.peerWork && <PeerWork courseId={p.courseId} studentId={p.studentId} m={m} peers={p.peerWork} left={p.progress?.peerLeft} onChanged={p.onChanged} thread={discussion} />}
         {discussion && !p.peerWork && !shared && <PostFirst waiting={p.peersWaiting} />}
 

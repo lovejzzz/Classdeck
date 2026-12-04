@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.04",
+    date: "2026-12-04",
+    changes: [
+      "A Page only some students get (dealt by an answer, or for some students) can now get feedback from the whole class: Access → Classmates offers Everyone who got this card, or Everyone.",
+      "With Everyone, classmates who didn't get the card find it on their board once someone hands in, marked Give feedback: they read the pages and give feedback, with nothing of their own to write. It's done once they've given what the card asks.",
+    ],
+  },
+  {
     version: "0.5.03",
     date: "2026-12-04",
     changes: [

@@ -197,7 +197,7 @@ export function asKind(m: Module, k: CardKind, poll?: boolean): Module {
   next.writers = k === "answer" && (m.writers === "group" || m.writers === "class") ? m.writers : undefined;
   // A Page turned into something else keeps the words students started from, in its text.
   if (k !== "answer" && kindOf(m) === "answer" && m.start?.trim()) next.body = [m.body, m.start].filter((x) => x?.trim()).join("\n\n");
-  if (k !== "answer") for (const f of ["start", "peersNow", "peersIn", "peersBy", "peerPrompts", "peerParts"] as const) delete next[f];
+  if (k !== "answer") for (const f of ["start", "peersNow", "peersIn", "peersBy", "peersAll", "peerPrompts", "peerParts"] as const) delete next[f];
   if (k === "answer" || k === "discussion" || next.submitTo === "studio") next.submitTo = undefined;
   return next;
 }

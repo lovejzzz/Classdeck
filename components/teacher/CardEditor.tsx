@@ -450,13 +450,17 @@ export function CardEditor({
   // In groups: who's in none of them (they write on their own), and groups only part of which has the card.
   const groupsOn = page && (writes === "group" || m.peersIn === "group") && course ? groupingOf(course, m)?.groups ?? [] : [];
   const haveIt = a.kind === "student" ? reachIds : students.map((s) => s.id);
-  // Which classmates give feedback: no one, everyone, those in their group, or some students (who have the card).
-  const peersWho = !m.peers ? "none" : m.peersIn === "group" && writes === "each" ? "group" : m.peersIn === "some" ? "some" : "all";
+  // A Page only some get (dealt by an answer, or for some students): its feedback can come from the whole class.
+  const fewGetIt = page && writes !== "class" && (dealtBy.length > 0 || a.kind === "student");
+  // Which classmates give feedback: no one, everyone who has the card, the whole class (on a card only some get), those
+  // in their group, or some students (who have the card).
+  const peersWho = !m.peers ? "none" : m.peersIn === "group" && writes === "each" ? "group" : m.peersIn === "some" ? "some" : m.peersAll && fewGetIt && m.peers === "comment" ? "class" : "all";
   const peersBy = (m.peersBy ?? []).filter((id) => haveIt.includes(id) && students.some((s) => s.id === id));
-  const pickPeers = (who: "none" | "all" | "group" | "some") => {
+  const pickPeers = (who: "none" | "all" | "class" | "group" | "some") => {
     if (who === peersWho) return;
     set({
-      peers: who === "none" ? undefined : m.peers ?? "comment",
+      peers: who === "none" ? undefined : who === "class" ? "comment" : m.peers ?? "comment",
+      peersAll: who === "class" || undefined,
       peersIn: who === "group" || who === "some" ? who : undefined,
       peersBy: who === "some" ? m.peersBy ?? [] : undefined,
       ...(who === "none" ? { peersNow: undefined, peerReplies: undefined } : m.peers ? {} : { peersNow: true }),
@@ -914,7 +918,7 @@ export function CardEditor({
                     <button onClick={() => toggleFlow("peers")} aria-expanded={flowOpen === "peers"}
                       className={`press flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left ${flowOpen === "peers" ? "border-ink shadow-[0_0_0_3px_rgba(27,27,26,0.08)]" : m.peers ? "border-line hover:border-line-strong" : "border-dashed border-line-strong bg-white/60 hover:border-ink-3"}`}>
                       <span className="text-[12.5px] font-medium md:flex-1">Classmates</span>
-                      <span className={`max-w-full truncate text-[11px] ${peersWho === "some" && !peersBy.length ? "text-warn" : "text-ink-3"}`}>{peersWho === "none" ? "no one" : peersWho === "all" ? "everyone" : peersWho === "group" ? "their group" : !peersBy.length ? "no one yet" : peersBy.length === 1 ? students.find((s) => s.id === peersBy[0])?.name : `${peersBy.length} students`}</span>
+                      <span className={`max-w-full truncate text-[11px] ${peersWho === "some" && !peersBy.length ? "text-warn" : "text-ink-3"}`}>{peersWho === "none" ? "no one" : peersWho === "all" ? (fewGetIt ? "who got it" : "everyone") : peersWho === "class" ? "everyone" : peersWho === "group" ? "their group" : !peersBy.length ? "no one yet" : peersBy.length === 1 ? students.find((s) => s.id === peersBy[0])?.name : `${peersBy.length} students`}</span>
                     </button>
                   ) : (
                     <div className="flex flex-col items-center gap-1 rounded-xl border border-line bg-white px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left">
@@ -1131,7 +1135,7 @@ export function CardEditor({
                         <div className="text-[12.5px] text-ink-2">
                           {/* Which classmates, first; then one sentence says when they see pages and what each gives. */}
                           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Classmates who give feedback">
-                            {([["none", "No one"], ["all", "Everyone"], ...(writes === "each" ? [["group", "Their group"] as const] : []), ["some", "Some students"]] as const).map(([v, label]) => (
+                            {([["none", "No one"], ["all", fewGetIt ? "Everyone who got this card" : "Everyone"], ...(fewGetIt ? [["class", "Everyone"] as const] : []), ...(writes === "each" ? [["group", "Their group"] as const] : []), ["some", "Some students"]] as const).map(([v, label]) => (
                               <button key={v} role="radio" aria-checked={peersWho === v} onClick={() => pickPeers(v)}
                                 className={`press inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 ${peersWho === v ? "border-ink bg-ink/[0.04] font-medium text-ink" : "border-line text-ink-2 hover:border-line-strong"}`}>{label}{peersWho === v && <Icon name="check" size={11} />}</button>
                             ))}
@@ -1159,6 +1163,7 @@ export function CardEditor({
                               {m.peers === "see" ? <>{" "}and only look.</> : "."}
                             </p>
                           )}
+                          {peersWho === "class" && <p className="mt-2 text-[11.5px] text-ink-3">Classmates who didn’t get this card find it on their board once someone hands in, to read their pages and give feedback. They don’t write on it.</p>}
                           {peersWho !== "none" && m.peers !== "see" && <PeerFeedback m={m} set={set} />}
                         </div>
                       )}
