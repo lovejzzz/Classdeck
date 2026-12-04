@@ -209,8 +209,8 @@ export type Media = { bytes: Buffer; mime: string; name?: string };
 export const IMAGE_MIMES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const isPdf = (m: Media) => m.mime === "application/pdf";
 
-/** Models that turned down an answer as JSON only (asked plainly from then on). */
-const noJson = new Set<string>();
+/** Models that turned down an answer as JSON only, or being told not to call functions (asked plainly from then on). */
+const noJson = new Set<string>(), noCalls = new Set<string>();
 export async function ask(provider: AiProvider, key: string, model: string, system: string, text: string, video?: Video, thinking?: Thinking, media: Media[] = [], /** The answer is JSON (an assistant's turn): Google is told so, which keeps it from trying a tool call of its own and saying nothing. */ json = false): Promise<string> {
   if (isLocalCli(provider, key)) return cliAsk(model, system, text, media);
   if (provider === "anthropic") {
@@ -269,28 +269,37 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
   parts.push({ text });
   try {
     // How hard it thinks, when the teacher has set it; a model that doesn't take that level is asked again without it.
-    const call = (level?: Thinking, asJson = json && !noJson.has(model)) => {
-      const config = { ...(level ? { thinkingConfig: { thinkingLevel: level } } : {}), ...(asJson ? { responseMimeType: "application/json" } : {}) };
+    // An assistant's turn is JSON it writes itself: Google is told so, and told not to call functions of its own
+    // (it tries, with none declared, and then says nothing). A model that turns either down is asked without it.
+    const call = (level?: Thinking) => {
+      const config = { ...(level ? { thinkingConfig: { thinkingLevel: level } } : {}), ...(json && !noJson.has(model) ? { responseMimeType: "application/json" } : {}) };
       return send(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-        body: JSON.stringify({ system_instruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], ...(Object.keys(config).length ? { generationConfig: config } : {}) }),
+        body: JSON.stringify({ system_instruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], ...(Object.keys(config).length ? { generationConfig: config } : {}), ...(json && !noCalls.has(model) ? { toolConfig: { functionCallingConfig: { mode: "NONE" } } } : {}) }),
       });
     };
-    let r = await call(thinking);
-    if (r && r.status === 400 && (thinking || (json && !noJson.has(model)))) {
+    let level = thinking;
+    let r = await call(level);
+    for (let tries = 0; r && r.status === 400 && tries < 3; tries++) {
       const said = await r.clone().text().catch(() => "");
-      // A model that doesn't take that thinking level, or an answer as JSON only, is asked again without it.
-      const level = thinking && /thinking/i.test(said) ? undefined : thinking;
-      const plain = json && !noJson.has(model) && /mime|json/i.test(said);
-      if (plain) { noJson.add(model); console.warn(`[ai] ${model} doesn't take JSON-only answers: ${said.slice(0, 200).replace(/\s+/g, " ")}`); }
-      if (level !== thinking || plain) r = await call(level);
+      const before = `${level}|${noJson.has(model)}|${noCalls.has(model)}`;
+      if (level && /thinking/i.test(said)) level = undefined;
+      else if (json && !noCalls.has(model)) { noCalls.add(model); console.warn(`[ai] ${model} doesn't take "no function calls": ${said.slice(0, 200).replace(/\s+/g, " ")}`); }
+      else if (json && !noJson.has(model)) { noJson.add(model); console.warn(`[ai] ${model} doesn't take JSON-only answers: ${said.slice(0, 200).replace(/\s+/g, " ")}`); }
+      if (before === `${level}|${noJson.has(model)}|${noCalls.has(model)}`) break;
+      r = await call(level);
     }
     if (!r) throw new AiError("Google didn’t answer in time. Hand it in again to retry.");
     if (!r.ok) throw await refusal(r, "Google");
-    const j = (await r.json()) as { candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[]; promptFeedback?: unknown; usageMetadata?: unknown };
-    const said = (j.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
-    // Nothing said (it happens: a stop for its own reasons, or all of its room spent thinking): noted here, so the cause can be read.
-    if (!said) console.warn(`[ai] ${model} gave no text: finish ${j.candidates?.[0]?.finishReason ?? "none"}, parts ${JSON.stringify((j.candidates?.[0]?.content?.parts ?? []).map((p) => Object.keys(p)))}, feedback ${JSON.stringify(j.promptFeedback ?? null)}, usage ${JSON.stringify(j.usageMetadata ?? null)}`);
+    const j = (await r.json()) as { candidates?: { finishReason?: string; finishMessage?: string; content?: { parts?: { text?: string; thought?: boolean; functionCall?: { name?: string; args?: unknown } }[] } }[]; promptFeedback?: unknown; usageMetadata?: unknown };
+    const got = j.candidates?.[0]?.content?.parts ?? [];
+    const said = got.filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
+    if (said) return said;
+    // It called a function its own way instead of writing the JSON: the same call, put the way an assistant writes it.
+    const calls = got.flatMap((p) => (p.functionCall?.name ? [{ name: p.functionCall.name.replace(/^.*[.:]/, ""), args: p.functionCall.args && typeof p.functionCall.args === "object" ? p.functionCall.args : {} }] : []));
+    if (json && calls.length) return JSON.stringify({ reply: "", tools: calls });
+    // Nothing said (a stop for its own reasons, or all of its room spent thinking): noted here, so the cause can be read.
+    console.warn(`[ai] ${model} gave no text: finish ${j.candidates?.[0]?.finishReason ?? "none"}${j.candidates?.[0]?.finishMessage ? ` (${j.candidates[0].finishMessage.slice(0, 300).replace(/\s+/g, " ")})` : ""}, parts ${JSON.stringify(got.map((p) => Object.keys(p)))}, feedback ${JSON.stringify(j.promptFeedback ?? null)}, usage ${JSON.stringify(j.usageMetadata ?? null)}`);
     return said;
   } finally {
     // The video isn't kept at Google longer than the feedback takes.

@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.83",
+    date: "2026-12-03",
+    changes: [
+      "Olive on Gemini uses her tools reliably: Gemini sometimes made a tool call its own way and she came back empty-handed (“I wasn’t able to look that up in this turn”). That call is now understood, and Gemini is told not to do it.",
+    ],
+  },
+  {
     version: "0.4.82",
     date: "2026-12-03",
     changes: [
