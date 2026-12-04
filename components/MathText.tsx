@@ -57,7 +57,9 @@ const GREEK: Record<string, string> = {
 };
 
 /** Under a field in the editor: how its math will look to students. Nothing when there's no math. */
-export function MathPreview({ text }: { text: string }) {
+export function MathPreview({ text: all }: { text: string }) {
+  // (Code isn't math, whatever $ signs it has: a script's ${…}, a price in a program.)
+  const text = all.replace(/^\s*```[^\n]*\n[\s\S]*?^\s*```\s*$/gm, "").replace(/`[^`\n]+`/g, "");
   if (!hasMath(text)) return null;
   return (
     <div className="mt-1.5 rounded-lg bg-lane px-3 py-2 text-[13px] leading-relaxed text-ink-2" aria-label="How the math looks">

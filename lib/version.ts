@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.11",
+    date: "2026-12-04",
+    changes: [
+      "Code in a card's text no longer sets off the math preview under the editor (a script's ${…} isn't math).",
+    ],
+  },
+  {
     version: "0.5.10",
     date: "2026-12-04",
     changes: [
