@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.92",
+    date: "2026-12-03",
+    changes: [
+      "Change a saved card in the Library and its button reads Update. Close it with changes not kept and you're asked: Update, or Discard changes.",
+      "Share no longer flashes white: the sharing screen fades in, and the pack already knows your name.",
+      "The Library's side panel for a saved card is simpler: Edit, Share and Delete. Rename and Use in a course are gone, and when it was saved sits on its own line.",
+    ],
+  },
+  {
     version: "0.4.91",
     date: "2026-12-03",
     changes: [

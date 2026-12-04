@@ -200,13 +200,16 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, students, open, onChange, onClose, onDeal, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave,
+  lesson, module: m, students, open, onChange, onClose, onDeal, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave, dirty = false, onUpdate,
 }: {
   /** A saved card, opened in the Library: no Hold or Deal (its changes are kept when it closes), and Share on the card. */
   library?: boolean;
   onShare?: () => unknown;
   /** (The Library) Its star, filled: pressed, it asks before taking the card out of Saved cards. */
   onUnsave?: () => unknown;
+  /** (The Library) Changed and not kept yet: Update keeps it. */
+  dirty?: boolean;
+  onUpdate?: () => unknown;
   /** Delete another card (one in this group's hand): asks first, and offers Undo. */
   onDeleteCard?: (id: string) => void;
   /** The course, for the groups a card can use (Each group); and refreshing it after groups change. */
@@ -1177,8 +1180,9 @@ export function CardEditor({
       </div>
       <div className="flex flex-none items-center justify-end gap-2 border-t border-line bg-white px-4 py-2.5 sm:px-6">
         {library ? <>
-          <span className="min-w-0 flex-1 truncate text-[12px] text-ink-3">Changes are kept in your Saved cards.</span>
-          <button onClick={onClose} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5">Done</button>
+          <span className="min-w-0 flex-1 truncate text-[12px] text-ink-3">{dirty ? "Not kept yet" : ""}</span>
+          {dirty ? <button onClick={() => void onUpdate?.()} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5">Update</button>
+            : <button onClick={onClose} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5">Done</button>}
         </> : <>
         {fresh && <button onClick={onKeep} disabled={!heldNow} aria-pressed={holding} title={holding ? "Students don’t have this. It’s kept until you deal it." : undefined}
           className={`btn press h-9 min-w-[5.5rem] justify-center px-4 disabled:opacity-40 ${holding ? "bg-[#a0561f]/10 font-medium text-[#8a4818]" : "btn-ghost"}`}>{holding ? "Holding" : "Hold"}</button>}

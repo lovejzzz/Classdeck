@@ -7,7 +7,7 @@ import { Inbox, type InboxData } from "./MessageThread";
 import { Icon } from "./Icon";
 import { hasShortcuts, showShortcuts } from "./ShortcutHelp";
 import { PhotoButton } from "./PhotoPicker";
-import { PackArrivals } from "./CardPack";
+import { PackArrivals, rememberName } from "./CardPack";
 
 type Me = { kind: "teacher" | "student" | null; name?: string; email?: string; picture?: string | null; courseId?: string; studentId?: string; courseTitle?: string };
 
@@ -25,7 +25,7 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
   const loadInbox = useCallback(() => { fetch("/api/inbox").then((r) => (r.ok ? r.json() : null)).then((d) => d && setInbox(d)).catch(() => {}); }, []);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    fetch("/api/auth").then((r) => r.json()).then(setMe).catch(() => {});
+    fetch("/api/auth").then((r) => r.json()).then((j) => { rememberName(j?.name); setMe(j); }).catch(() => {});
   }, []);
   useEffect(() => {
     if (!me?.kind) return;

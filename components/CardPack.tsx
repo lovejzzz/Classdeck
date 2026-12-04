@@ -27,9 +27,16 @@ function PackCard({ m, el }: { m: Module; el: React.RefObject<HTMLDivElement | n
 }
 
 /** The stage: a canvas under the card (shadows) and one over it (the foil). */
+/** Who's signed in (their name, for the pack's "from"): known from the page's photo, so Share opens at once. */
+let myName: string | null = null;
+export const rememberName = (name?: string) => { if (name) myName = name; };
+
 function Stage({ children, root, back, front, onKey, dim }: { children: React.ReactNode; root: React.RefObject<HTMLDivElement | null>; back: React.RefObject<HTMLCanvasElement | null>; front: React.RefObject<HTMLCanvasElement | null>; onKey?: (e: React.KeyboardEvent) => void; dim: number }) {
+  // The page under it fades back rather than going white in one frame.
+  const [shown, setShown] = useState(false);
+  useEffect(() => { const r = requestAnimationFrame(() => setShown(true)); return () => cancelAnimationFrame(r); }, []);
   return createPortal(
-    <div ref={root} tabIndex={-1} onKeyDown={onKey} className="fixed inset-0 z-[60] touch-none select-none outline-none" style={{ background: `rgba(246,245,241,${dim})`, transition: "background .35s" }}>
+    <div ref={root} tabIndex={-1} onKeyDown={onKey} className="fixed inset-0 z-[60] touch-none select-none outline-none" style={{ background: `rgba(246,245,241,${shown ? dim : 0})`, transition: "background .35s" }}>
       <canvas ref={back} className="pointer-events-none absolute left-0 top-0" style={{ zIndex: 0 }} />
       <canvas ref={front} className="pointer-events-none absolute left-0 top-0" style={{ zIndex: 2 }} />
       {children}
@@ -55,8 +62,8 @@ export function SendPack({ card, onClose }: { card: { id: string; name: string; 
   useEffect(() => { close.current = onClose; }, [onClose]);
   const sentTo = useRef("");
   // The pack says who it's from (you), so the paper is made once your name is known.
-  const [me, setMe] = useState<string | null>(null);
-  useEffect(() => { fetch("/api/auth").then((r) => r.json()).then((j) => setMe(j.name ?? "")).catch(() => setMe("")); }, []);
+  const [me, setMe] = useState<string | null>(myName);
+  useEffect(() => { if (myName === null) fetch("/api/auth").then((r) => r.json()).then((j) => { rememberName(j.name); setMe(j.name ?? ""); }).catch(() => setMe("")); }, []);
   useEffect(() => { fetch("/api/inbox").then((r) => r.json()).then((j) => setContacts((j.contacts ?? []).filter((c: Contact) => c.person))).catch(() => setContacts([])); }, []);
   useEffect(() => {
     if (me === null || !root.current || !back.current || !front.current || !el.current) return;

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardFace } from "@/components/cards/CardFace";
 import { CourseCover } from "@/components/CourseCover";
 import { Icon } from "@/components/Icon";
-import { ask } from "@/components/Confirm";
+import { ask, choose } from "@/components/Confirm";
 import { TemplatePreview } from "@/components/TemplatePreview";
 import { ShareTemplate } from "@/components/teacher/ShareTemplate";
 import { loadLibrary } from "@/components/teacher/NewCardFan";
@@ -115,7 +115,6 @@ export default function LibraryPage() {
   const [renaming, setRenaming] = useState(false);
   const [sharing, setSharing] = useState<TemplateInfo | null>(null);
   const [packing, setPacking] = useState<SavedCard | null>(null);
-  const [using, setUsing] = useState(false);
   const [back, setBack] = useState<string | null>(null);
   // Undo, redo and history of the saved cards since the page opened (templates are changed inside their courses).
   const [past, setPast] = useState<Step[]>([]);
@@ -316,11 +315,23 @@ export default function LibraryPage() {
     const kept = await keepEdits();
     if (kept) setPacking(kept);
   }
-  async function closeEditor() {
-    const id = ed?.id;
-    await keepEdits();
+  // Changed in the editor and not kept yet: its button is Update, and closing asks.
+  const edDirty = !!ed && !!edSc && JSON.stringify(edited(edSc, ed.lesson)) !== JSON.stringify(edSc);
+  const asking = useRef(false);
+  async function closeEditor(keep?: boolean) {
+    if (!ed || asking.current) return;
+    const id = ed.id;
+    if (keep) { if (!(await keepEdits())) return; }
+    else if (edDirty) {
+      asking.current = true;
+      const c = await choose({ title: `Update “${edSc?.name ?? "this card"}”?`, body: "You changed it and haven’t kept the changes.", options: [{ id: "discard", label: "Discard changes", danger: true }, { id: "update", label: "Update", main: true }] });
+      asking.current = false;
+      // (Closed without an answer: the editor stays open.)
+      if (!c) return;
+      if (c === "update" && !(await keepEdits())) return;
+    }
     setEd(null);
-    if (id) setPicked(`c:${id}`);
+    setPicked(`c:${id}`);
   }
   /** Pick another: changes not yet kept are asked about first. */
   async function pick(key: string | null) {
@@ -493,7 +504,8 @@ export default function LibraryPage() {
               <button onClick={() => void pick(null)} aria-label="Close" className="btn btn-quiet press h-8 w-8 justify-center px-0 lg:hidden"><Icon name="x" size={14} /></button>
             </div>
             <p className="mt-1 text-[12px] text-ink-3">
-              {sel.kind === "course" ? `Course template · ${size(sel.t.outline)}` : `${sel.kind === "card" ? faceMeta(sel.sc.module as Module).name : sel.kind === "lesson" ? "Lesson" : "Card group"}${sel.sc.from ? ` · from ${sel.sc.from.title}` : ""}`} · saved {day(atOf(sel))}
+              {sel.kind === "course" ? `Course template · ${size(sel.t.outline)}` : `${sel.kind === "card" ? faceMeta(sel.sc.module as Module).name : sel.kind === "lesson" ? "Lesson" : "Card group"}${sel.sc.from ? ` · from ${sel.sc.from.title}` : ""}`}
+              <span className="block">Saved {day(atOf(sel))}</span>
             </p>
             <div className="mt-4 flex justify-center">
               {sel.kind === "course" ? <div className="w-full"><TemplatePreview t={sel.t} rows={8} compact /></div>
@@ -510,9 +522,8 @@ export default function LibraryPage() {
                 : <>
                   <button onClick={() => openEditor(sel.sc)} className="btn btn-dark press h-8 px-3 text-[12.5px]"><Icon name="pencil" size={12} /> Edit</button>
                   <button onClick={() => setPacking(sel.sc)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="share" size={12} /> Share</button>
-                  <button onClick={() => setUsing(true)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="plus" size={12} /> Use in a course…</button>
                 </>}
-              <button onClick={() => setRenaming(true)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="pencil" size={12} /> Rename</button>
+              {sel.kind === "course" && <button onClick={() => setRenaming(true)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="pencil" size={12} /> Rename</button>}
               {sel.kind === "course" && <button onClick={() => setSharing(sel.t)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="send" size={12} /> Share</button>}
               <button onClick={() => void remove(sel)} className="btn btn-quiet press h-8 px-2.5 text-[12.5px] hover:!text-bad"><Icon name="trash" size={12} /> Delete</button>
             </div>
@@ -520,11 +531,10 @@ export default function LibraryPage() {
         )}
       </div>
       {sharing && <ShareTemplate t={sharing} onClose={() => setSharing(null)} />}
-      {using && sel && sel.kind !== "course" && <UseIn sc={sel.sc} onClose={() => setUsing(false)} onGo={(course, lesson) => router.push(`/teach/${course}?use=${encodeURIComponent(sel.sc.id)}&lesson=${encodeURIComponent(lesson)}`)} />}
       {ed && edSc && edM && (
         <CardEditor library lesson={ed.lesson} module={edM} students={[]} open allCards={ed.lesson.modules}
           onChange={(lesson) => setEd((e) => e && { ...e, lesson })}
-          onClose={() => void closeEditor()}
+          onClose={() => void closeEditor()} dirty={edDirty} onUpdate={() => void closeEditor(true)}
           onOpen={(id) => setEd((e) => e && { ...e, cur: id })}
           onPrev={edPrev} onNext={edNext}
           onDeal={() => {}} onKeep={() => {}} heldNow={false} fresh={false} holding={false}
@@ -533,60 +543,5 @@ export default function LibraryPage() {
       )}
       {packing && <SendPack card={{ id: packing.id, name: packing.name, module: packing.module as Module, count: packing.set ? packing.set.modules.filter((m) => m.type !== "group").length : 1 }} onClose={() => setPacking(null)} />}
     </main>
-  );
-}
-
-/** Pick a course, then a lesson in it: the course's map opens with a copy put in that lesson, on Hold. */
-function UseIn({ sc, onClose, onGo }: { sc: SavedCard; onClose: () => void; onGo: (course: string, lesson: string) => void }) {
-  const [courses, setCourses] = useState<{ id: string; title: string }[] | null>(null);
-  const [course, setCourse] = useState<string | null>(null);
-  const [weeks, setWeeks] = useState<{ title: string; lessons: Lesson[] }[] | null>(null);
-  useEffect(() => {
-    fetch("/api/courses").then((r) => r.json()).then((j: { courses?: { id: string; title: string; role?: string; sample?: boolean }[] }) =>
-      setCourses((j.courses ?? []).filter((c) => !c.sample && c.role && c.role !== "viewer"))).catch(() => setCourses([]));
-  }, []);
-  useEffect(() => {
-    if (!course) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- a new course: its lessons load
-    setWeeks(null);
-    fetch(`/api/course/${course}`).then((r) => r.json()).then((j) => setWeeks(((j.course ?? j).weeks ?? []) as { title: string; lessons: Lesson[] }[])).catch(() => setWeeks([]));
-  }, [course]);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); onClose(); } };
-    window.addEventListener("keydown", k, true);
-    return () => window.removeEventListener("keydown", k, true);
-  }, [onClose]);
-  const one = sc.set?.kind === "lesson" ? "this lesson’s cards" : sc.set ? "this card group" : "this card";
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/25 p-4 pt-[10vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={`Use “${sc.name}” in a course`} className="pop w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)]">
-        <div className="flex items-center gap-2 px-5 pb-2 pt-5">
-          {course && <button onClick={() => setCourse(null)} aria-label="Back" className="btn btn-quiet press h-8 w-8 justify-center px-0"><Icon name="back" size={14} /></button>}
-          <h2 className="flex-1 text-[17px] font-medium tracking-tight">{course ? "Which lesson?" : `Use “${sc.name}” in…`}</h2>
-          <button onClick={onClose} aria-label="Close" className="btn btn-quiet press h-8 w-8 justify-center px-0"><Icon name="x" size={14} /></button>
-        </div>
-        <p className="px-5 text-[12.5px] text-ink-2">{course ? `A copy of ${one} goes at the end of the lesson, on Hold until you Deal.` : "Pick a course."}</p>
-        <div className="max-h-[56vh] overflow-y-auto px-3 pb-4 pt-2">
-          {!course ? (
-            courses === null ? <div className="skeleton m-2 h-24 rounded-xl" />
-              : !courses.length ? <p className="px-2 py-4 text-[13px] text-ink-3">You don’t teach any courses yet.</p>
-              : courses.map((c) => (
-                <button key={c.id} onClick={() => setCourse(c.id)} className="press flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[13.5px] hover:bg-lane">
-                  <span className="min-w-0 flex-1 truncate">{c.title}</span><Icon name="chevron" size={12} className="-rotate-90 text-ink-3" />
-                </button>
-              ))
-          ) : weeks === null ? <div className="skeleton m-2 h-24 rounded-xl" /> : weeks.map((w, wi) => (
-            <div key={wi} className="mt-1">
-              <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">{w.title}</p>
-              {w.lessons.map((l) => (
-                <button key={l.id} onClick={() => onGo(course, l.id)} className="press flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13.5px] hover:bg-lane">
-                  <span className="min-w-0 flex-1 truncate">{l.title}</span><span className="text-[11.5px] text-ink-3">{l.modules.length} card{l.modules.length === 1 ? "" : "s"}</span>
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
   );
 }
