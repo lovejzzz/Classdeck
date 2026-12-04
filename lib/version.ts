@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.95",
+    date: "2026-12-04",
+    changes: [
+      "On the course map, pressing a card's cover picture opens the card, like pressing anywhere else on it. (A video on the cover still plays.)",
+      "A card on the map no longer greys its title band when the pointer is over it: the whole card looks the same wherever you point.",
+    ],
+  },
+  {
     version: "0.4.94",
     date: "2026-12-04",
     changes: [
@@ -12,13 +20,6 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
       "She's been taught when a picture helps and when words are enough, which kind fits which idea, and how to make one teach: one idea at a time, a guess before the slider moves, named axes, and a question to ask the class.",
       "Three more ready 3D models: a cube's net that folds up into the cube, an angle that opens and closes, and a sphere inside the cylinder that just holds it.",
       "The colours in pictures come in an order colour-blind readers can still tell apart.",
-    ],
-  },
-  {
-    version: "0.4.94",
-    date: "2026-12-03",
-    changes: [
-      "On the course map, pressing a card's cover picture opens the card, like pressing anywhere else on it. (A video on the cover still plays.)",
     ],
   },
   {
