@@ -25,7 +25,7 @@ export const NEW_KINDS: CardKind[] = FAMILIES.map((f) => f.start);
 export const copyOfSaved = (sc: SavedCard): Module => ({ ...structuredClone(sc.module), id: makeCard(kindOf(sc.module as Module), "").id, audience: { kind: "all" }, collected: sc.id } as Module);
 
 /**
- * What a new card can be: Content, Question, or one of the teacher's Saved cards (from Collect, in any of their
+ * What a new card can be: Content, Question, or one of the teacher's Saved cards (from Save, in any of their
  * courses). Saved cards open a list in the same place, with a way back. The map's + Card and a card group's
  * "Add a card" both use it, so adding a card is the same everywhere.
  */

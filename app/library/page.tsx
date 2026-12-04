@@ -21,8 +21,6 @@ import type { Lesson, Module } from "@/lib/types";
 
 /** One thing in the Library: a course template, or a saved card, card group or lesson. */
 type Item = { key: string; kind: "course"; t: TemplateInfo } | { key: string; kind: "lesson" | "group" | "card"; sc: SavedCard };
-type Shelf = "all" | "course" | "lesson" | "group" | "card";
-const SHELVES: [Shelf, string][] = [["all", "Everything"], ["course", "Courses"], ["lesson", "Lessons"], ["group", "Card groups"], ["card", "Cards"]];
 const nameOf = (x: Item) => (x.kind === "course" ? x.t.name : x.sc.name);
 const atOf = (x: Item) => (x.kind === "course" ? x.t.at : x.sc.at);
 const day = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -65,16 +63,15 @@ function Thumb({ x, w = 116 }: { x: Item; w?: number }) {
 }
 
 /**
- * The Library: everything a teacher keeps to use again, in one place. Course templates (from a course's Settings →
- * Save as template) and the cards, card groups and lessons they starred. Kinds and the courses things came from on
- * the left, the things in the middle, the one picked on the right: big enough to read, with what can be done with it.
+ * The Library: what a teacher keeps to use again, in two parts. Templates (whole courses, from a course's Settings →
+ * Save as template) start new courses; Saved cards (cards, and card groups and lessons, starred) go into a lesson.
+ * The one picked shows on the right, big enough to read, with what can be done with it.
  */
 export default function LibraryPage() {
   const router = useRouter();
   const [templates, setTemplates] = useState<TemplateInfo[] | null>(null);
   const [cards, setCards] = useState<SavedCard[] | null>(null);
   const [out, setOut] = useState(false);
-  const [shelf, setShelf] = useState<Shelf>("all");
   const [from, setFrom] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
@@ -102,14 +99,17 @@ export default function LibraryPage() {
     ...(templates ?? []).map((t) => ({ key: `t:${t.id}`, kind: "course" as const, t })),
     ...(cards ?? []).map((sc) => ({ key: `c:${sc.id}`, kind: sc.set ? sc.set.kind : ("card" as const), sc })),
   ].sort((a, b) => atOf(b) - atOf(a)), [templates, cards]);
-  const count = (s: Shelf) => items.filter((x) => s === "all" || x.kind === s).length;
-  // The courses things were saved from (by the title they had then).
+  const savedOnly = items.filter((x): x is Exclude<Item, { kind: "course" }> => x.kind !== "course");
+  // Search, and the courses cards came from, only once there are enough to need them.
+  const many = savedOnly.length > 12;
   const froms = useMemo(() => {
     const m = new Map<string, { title: string; n: number }>();
     for (const x of items) if (x.kind !== "course" && x.sc.from) { const f = m.get(x.sc.from.course); m.set(x.sc.from.course, { title: x.sc.from.title, n: (f?.n ?? 0) + 1 }); }
     return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
   }, [items]);
-  const shown = items.filter((x) => (shelf === "all" || x.kind === shelf) && (!from || (x.kind !== "course" && x.sc.from?.course === from)) && (!q.trim() || nameOf(x).toLowerCase().includes(q.trim().toLowerCase())));
+  const match = (x: Item) => !q.trim() || nameOf(x).toLowerCase().includes(q.trim().toLowerCase());
+  const shownT = (templates ?? []).filter((t) => !q.trim() || t.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = savedOnly.filter((x) => match(x) && (!from || x.sc.from?.course === from));
   const sel = items.find((x) => x.key === picked) ?? null;
 
   async function rename(x: Item, name: string) {
@@ -151,56 +151,67 @@ export default function LibraryPage() {
       <Link href={back ?? "/"} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"><Icon name="back" size={13} /> {back ? "Back" : "Your courses"}</Link>
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <h1 className="rise flex-1 text-[24px] font-semibold tracking-tight">Library</h1>
-        <label className="relative">
+        {many && <label className="relative">
           <span className="sr-only">Search your Library</span>
           <Icon name="search" size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="field h-9 w-56 pl-8 text-[13px]" />
-        </label>
+        </label>}
       </div>
-      <p className="mt-1 text-[13px] text-ink-2">What you keep to use again: courses saved as templates, and the cards, groups and lessons you starred.</p>
+      <p className="mt-1 text-[13px] text-ink-2">Templates start new courses. Saved cards go into a lesson.</p>
 
-      <div className="mt-6 grid gap-6 md:grid-cols-[176px_minmax(0,1fr)] lg:grid-cols-[176px_minmax(0,1fr)_268px]">
-        {/* Kinds, and the courses things came from. On a phone, a row of chips. */}
-        <nav aria-label="Library shelves" className="flex gap-1.5 overflow-x-auto md:block md:space-y-0.5">
-          {SHELVES.map(([s, label]) => (
-            <button key={s} onClick={() => { setShelf(s); setFrom(null); }} aria-pressed={shelf === s && !from}
-              className={`press flex flex-none items-center justify-between gap-3 rounded-lg px-3 py-1.5 text-left text-[13px] md:w-full ${shelf === s && !from ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.07)]" : "text-ink-2 hover:bg-lane"}`}>
-              {label}<span className="text-[12px] text-ink-3">{loading ? "" : count(s)}</span>
-            </button>
-          ))}
-          {froms.length > 0 && <p className="hidden px-3 pb-1 pt-4 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-3 md:block">From</p>}
-          {froms.map(([id, f]) => (
-            <button key={id} onClick={() => { setFrom(id); setShelf("all"); }} aria-pressed={from === id}
-              className={`press flex flex-none items-center justify-between gap-3 rounded-lg px-3 py-1.5 text-left text-[13px] md:w-full ${from === id ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.07)]" : "text-ink-2 hover:bg-lane"}`}>
-              <span className="truncate">{f.title}</span><span className="text-[12px] text-ink-3">{f.n}</span>
-            </button>
-          ))}
-        </nav>
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_268px]">
+        <div className="min-w-0">
+          {loading ? <div className="skeleton h-64 rounded-2xl" aria-busy="true" /> : <>
+          {/* Templates: whole courses, a few at most, each wide with its lessons drawn small. */}
+          <section aria-labelledby="lib-templates">
+            <h2 id="lib-templates" className="flex items-baseline gap-2 text-[15px] font-semibold">Templates<span className="text-[12.5px] font-normal text-ink-3">{templates!.length}</span></h2>
+            {!templates!.length ? (
+              <p className="mt-2 rounded-xl border border-dashed border-line-strong px-4 py-3 text-[13px] text-ink-2">None yet. To keep a whole course, open its Settings → Course and press Save as template.</p>
+            ) : !shownT.length ? <p className="mt-2 text-[13px] text-ink-3">No template matches.</p> : (
+              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                {shownT.map((t) => { const key = `t:${t.id}`; return (
+                  <li key={t.id}>
+                    <button onClick={() => { setPicked(key); setRenaming(false); }} aria-pressed={picked === key} aria-label={t.name}
+                      className={`press block w-full rounded-xl text-left transition-shadow ${picked === key ? "shadow-[0_0_0_2px_#4b56a8]" : "hover:shadow-[0_6px_16px_-10px_rgba(20,20,18,0.4)]"}`}>
+                      <TemplatePreview t={t} rows={3} compact />
+                    </button>
+                  </li>
+                ); })}
+              </ul>
+            )}
+          </section>
 
-        {/* The things themselves. */}
-        <section aria-label="In your Library">
-          {loading ? <div className="skeleton h-64 rounded-2xl" aria-busy="true" />
-            : !items.length ? (
-              <div className="rounded-2xl border border-dashed border-line-strong px-6 py-12 text-center">
-                <p className="text-[14px] font-medium">Nothing here yet</p>
-                <p className="mx-auto mt-1.5 max-w-md text-[13px] leading-relaxed text-ink-2">Open a card and press the star in its corner to keep it here. To keep a whole course, open its Settings → Course and press Save as template.</p>
-              </div>
-            ) : !shown.length ? <p className="py-10 text-center text-[13px] text-ink-3">Nothing matches.</p>
+          {/* Saved cards: cards, and card groups and lessons drawn as small stacks. */}
+          <section aria-labelledby="lib-saved" className="mt-9">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h2 id="lib-saved" className="flex-1 text-[15px] font-semibold">Saved cards<span className="ml-2 text-[12.5px] font-normal text-ink-3">{savedOnly.length}</span></h2>
+              {many && froms.length > 1 && (
+                <select value={from ?? ""} onChange={(e) => setFrom(e.target.value || null)} aria-label="From which course" className="field h-8 py-0 text-[12.5px]">
+                  <option value="">From any course</option>
+                  {froms.map(([id, f]) => <option key={id} value={id}>From {f.title} ({f.n})</option>)}
+                </select>
+              )}
+            </div>
+            {!savedOnly.length ? (
+              <p className="mt-2 rounded-xl border border-dashed border-line-strong px-4 py-3 text-[13px] text-ink-2">None yet. Open a card and press the star in its corner to save it here.</p>
+            ) : !shown.length ? <p className="py-8 text-center text-[13px] text-ink-3">Nothing matches.</p>
             : (
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-x-4 gap-y-6">
+              <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-x-4 gap-y-6">
                 {shown.map((x) => (
                   <li key={x.key}>
                     <button onClick={() => { setPicked(x.key); setRenaming(false); }} aria-pressed={picked === x.key} aria-label={nameOf(x)}
                       className={`press group flex w-full flex-col items-center rounded-2xl px-1 pb-2 pt-3 ${picked === x.key ? "bg-white shadow-[inset_0_0_0_2px_#4b56a8]" : "hover:bg-white/70"}`}>
                       <span className="transition-transform group-hover:-translate-y-0.5"><Thumb x={x} /></span>
                       <span className="mt-2.5 block w-full truncate px-1 text-center text-[12.5px] font-medium">{nameOf(x)}</span>
-                      <span className="block w-full truncate px-1 text-center text-[11px] text-ink-3">{x.kind === "course" ? size(x.t.outline) : x.kind === "card" ? faceMeta(x.sc.module as Module).name : x.kind === "lesson" ? "Lesson" : "Card group"}</span>
+                      <span className="block w-full truncate px-1 text-center text-[11px] text-ink-3">{x.kind === "card" ? faceMeta(x.sc.module as Module).name : x.kind === "lesson" ? "Lesson" : x.kind === "group" ? "Card group" : ""}</span>
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-        </section>
+          </section>
+          </>}
+        </div>
 
         {/* The one picked: big enough to read, and what can be done with it. On narrower screens, a sheet over the page. */}
         {sel && (

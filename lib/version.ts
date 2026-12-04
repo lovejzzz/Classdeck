@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.73",
+    date: "2026-12-03",
+    changes: [
+      "The Library has two parts: Templates on top (each with its lessons drawn small) start new courses, and Saved cards below go into a lesson. No more side list of kinds; search and a From course filter show up once you have more than 12 saved cards.",
+      "A card’s ⋯ says Save (and Saved), the same word as Saved cards; it said Collect.",
+    ],
+  },
+  {
     version: "0.4.72",
     date: "2026-12-03",
     changes: [

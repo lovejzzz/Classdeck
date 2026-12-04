@@ -473,7 +473,7 @@ export function CardEditor({
   const noTeacher = m.teacherFeedback === false && !openAnswers(m);
   const teachersLabel = noTeacher ? "no one" : teachers.length <= 1 ? "you" : !reviewers.length ? "all" : reviewers.length === 1 ? mine(reviewers[0]) : `${reviewers.length} of ${teachers.length}`;
   const [mini, setMini] = useKept("editor-card-small"), [wide, setWide] = useKept("editor-wide");
-  // In Saved cards (the star, and Collect in the ⋯).
+  // In Saved cards (the star, and Save in the ⋯).
   const savedNow = useLibrary(open), starred = !!m.collected && savedNow.some((c) => c.id === m.collected);
   // The red dot is for the teachers who give feedback on this card.
   const waiting = feedbackTab && reviewsCard(m, me?.email) ? waitingCount(course!, m, progress!) : 0;
@@ -523,7 +523,7 @@ export function CardEditor({
               <button role="menuitem" onClick={() => { setMore(false); onDuplicate(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="layers" size={13} /> Duplicate</button>
               {onSaveToLibrary && (
                 <button role="menuitemcheckbox" aria-checked={starred} onClick={() => { setMore(false); void onSaveToLibrary(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane">
-                  <Icon name="star" size={13} className={starred ? "text-[#d39b1f]" : ""} /> {starred ? "Collected" : "Collect"}{starred && <Icon name="check" size={12} className="ml-auto text-ink-3" />}
+                  <Icon name="star" size={13} className={starred ? "text-[#d39b1f]" : ""} /> {starred ? "Saved" : "Save"}{starred && <Icon name="check" size={12} className="ml-auto text-ink-3" />}
                 </button>
               )}
               {kind === "content" && <button role="menuitem" onClick={() => { setMore(false); toKind(other.start); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="swap" size={13} /> Make it a {other.name} card</button>}
