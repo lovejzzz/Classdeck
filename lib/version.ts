@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.96",
+    date: "2026-12-04",
+    changes: [
+      "Templates in the Library can be held too: they sway, each with − to delete it. A template goes only once you type its name, since it's a whole course.",
+      "To rename a template, press its name at the top of the panel on the right; the Rename button is gone.",
+    ],
+  },
+  {
     version: "0.4.95",
     date: "2026-12-04",
     changes: [

@@ -6,7 +6,7 @@ import { fromCourse, info, MAX_TEMPLATE_BYTES, MAX_TEMPLATES, seedCaps } from "@
 // The signed-in teacher's templates.
 //   GET                                   → { templates: TemplateInfo[] } (newest first; the files themselves stay here)
 //   POST { action: "save", courseId }     → a copy of the course as it is now, named after it
-//   POST { action: "rename", id, name }   ·   POST { action: "delete", id }
+//   POST { action: "rename", id, name }   ·   POST { action: "delete", id, confirm: name }
 //   POST { action: "share", id }          → { share } a copy of the template as it is now, kept once, to send in
 //                                           messages (POST /api/inbox { action: "send", person, share })
 
@@ -59,6 +59,8 @@ export async function POST(request: Request) {
     if (!name) return fail("Give the template a name");
     t.name = name;
   } else if (body.action === "delete") {
+    // A template is a whole course: it goes only when its name is typed.
+    if (String(body.confirm ?? "").trim() !== t.name.trim()) return fail("Type the template’s name exactly to delete it");
     m.d.templates[u.id] = list.filter((x) => x !== t);
   } else return fail("Unknown action");
   save(u.id);

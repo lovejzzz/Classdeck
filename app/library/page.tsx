@@ -123,6 +123,7 @@ export default function LibraryPage() {
   // Hold a saved card (as on the map): they jiggle, each with − to delete it and ⧉ to group it with others.
   const [jiggle, setJiggle] = useState(false);
   const [gather, setGather] = useState<string[] | null>(null);
+  const tgrid = useRef<HTMLUListElement>(null);
   const grid = useRef<HTMLUListElement>(null);
   // The picked card as it's being changed in the panel; Update keeps it.
   // A saved card open in the card editor (as on the map): its cards as a lesson, and the one showing.
@@ -223,11 +224,14 @@ export default function LibraryPage() {
   // The jiggle runs on each card's `rotate`, as on the map; Esc or a press away from the cards ends it.
   useEffect(() => {
     if (!jiggle) return;
-    const runs = matchMedia("(prefers-reduced-motion: reduce)").matches ? [] : [...(grid.current?.querySelectorAll<HTMLElement>("[data-lib-card]") ?? [])].map((el, i) => el.animate([{ rotate: "-0.9deg" }, { rotate: "0.9deg" }], { duration: 260, iterations: Infinity, direction: "alternate", easing: "ease-in-out", delay: -(i % 5) * 70 }));
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Templates are wide, so they sway less.
+    const sway = (els: HTMLElement[], deg: number) => (still ? [] : els.map((el, i) => el.animate([{ rotate: `-${deg}deg` }, { rotate: `${deg}deg` }], { duration: 260, iterations: Infinity, direction: "alternate", easing: "ease-in-out", delay: -(i % 5) * 70 })));
+    const runs = [...sway([...(grid.current?.querySelectorAll<HTMLElement>("[data-lib-card]") ?? [])], 0.9), ...sway([...(tgrid.current?.querySelectorAll<HTMLElement>("[data-lib-card]") ?? [])], 0.35)];
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[data-confirm]")) { setJiggle(false); setGather(null); } };
     window.addEventListener("keydown", esc);
     return () => { runs.forEach((a) => a.cancel()); window.removeEventListener("keydown", esc); };
-  }, [jiggle, cards?.length]);
+  }, [jiggle, cards?.length, templates?.length]);
   const held = useRef(false);
   function press(e: React.PointerEvent) {
     if (e.button !== 0 || jiggle) return;
@@ -352,8 +356,8 @@ export default function LibraryPage() {
   }
   async function remove(x: Item) {
     if (x.kind !== "course") return deleteSaved(x.sc);
-    if (!await ask({ title: `Delete “${x.t.name}”?`, body: "Courses already made from it stay as they are.", confirm: "Delete", danger: true })) return;
-    const r = await post("/api/templates", "POST", { action: "delete", id: x.t.id });
+    if (!await ask({ title: `Delete “${x.t.name}”?`, body: "The whole template goes, for good. Courses already made from it stay as they are.", confirm: "Delete", danger: true, typeToConfirm: x.t.name })) return;
+    const r = await post("/api/templates", "POST", { action: "delete", id: x.t.id, confirm: x.t.name });
     if (!r.ok) return toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
     toast(`Deleted “${nameOf(x)}”`);
     setPicked(null);
@@ -407,10 +411,18 @@ export default function LibraryPage() {
             {!templates!.length ? (
               <p className="mt-2 rounded-xl border border-dashed border-line-strong px-4 py-3 text-[13px] text-ink-2">None yet. To keep a whole course, open its Settings → Course and press Save as template.</p>
             ) : !shownT.length ? <p className="mt-2 text-[13px] text-ink-3">No template matches.</p> : (
-              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+              <ul ref={tgrid} className="mt-3 grid gap-3 sm:grid-cols-2"
+                onPointerDown={(e) => { if (jiggle && !gather && !(e.target as HTMLElement).closest("[data-lib-card]")) setJiggle(false); }}>
                 {shownT.map((t) => { const key = `t:${t.id}`; return (
-                  <li key={t.id}>
-                    <button onClick={() => void pick(key)} aria-pressed={picked === key} aria-label={t.name}
+                  <li key={t.id} data-lib-card className="relative">
+                    {jiggle && !gather && (
+                      <button onClick={() => void remove({ key, kind: "course", t })} aria-label={`Delete ${t.name}`}
+                        className="pop absolute -left-2.5 -top-2.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#6f6f6c] text-white shadow-md hover:bg-bad">
+                        <span className="block h-[2.5px] w-3 rounded-full bg-white" />
+                      </button>
+                    )}
+                    <button onPointerDown={press} onContextMenu={(e) => e.preventDefault()}
+                      onClick={() => { if (held.current) { held.current = false; return; } if (jiggle || gather) return; void pick(key); }} aria-pressed={picked === key} aria-label={t.name}
                       className={`press block w-full rounded-xl text-left transition-[box-shadow,transform] duration-200 ${picked === key ? "-translate-y-0.5" : "hover:-translate-y-0.5 hover:shadow-[0_10px_22px_-14px_rgba(20,20,18,0.45)]"}`}
                       style={picked === key ? { boxShadow: PICKED } : undefined}>
                       <TemplatePreview t={t} rows={3} compact />
@@ -440,7 +452,7 @@ export default function LibraryPage() {
                   <button onClick={() => { setGather(null); setJiggle(false); }} className="btn btn-quiet press h-8 px-3 text-[12.5px]">Cancel</button>
                   <button onClick={() => void makeGroup(gather)} disabled={gather.length < 2} className="btn btn-dark press h-8 px-4 text-[12.5px] disabled:opacity-40">Make a group</button>
                 </> : <>
-                  <span className="text-ink-2">Tap <span className="inline-flex h-4 w-4 -translate-y-[1px] items-center justify-center rounded-full bg-[#6f6f6c] align-middle"><span className="block h-[2px] w-2 rounded-full bg-white" /></span> to delete a card, <span className="inline-flex h-4 w-4 -translate-y-[1px] items-center justify-center rounded-full bg-[#4b56a8] align-middle text-white"><Icon name="layers" size={9} /></span> to group it with others</span>
+                  <span className="text-ink-2">Tap <span className="inline-flex h-4 w-4 -translate-y-[1px] items-center justify-center rounded-full bg-[#6f6f6c] align-middle"><span className="block h-[2px] w-2 rounded-full bg-white" /></span> to delete, <span className="inline-flex h-4 w-4 -translate-y-[1px] items-center justify-center rounded-full bg-[#4b56a8] align-middle text-white"><Icon name="layers" size={9} /></span> to group cards</span>
                   <button onClick={() => setJiggle(false)} className="btn btn-dark press h-8 px-4 text-[12.5px]">Done</button>
                 </>}
               </div>
@@ -494,10 +506,12 @@ export default function LibraryPage() {
             <div className="flex items-start gap-2">
               {renaming ? (
                 <form className="flex flex-1 gap-1.5" onSubmit={(e) => { e.preventDefault(); void rename(sel, String(new FormData(e.currentTarget).get("name") ?? "")); }}>
-                  <input name="name" defaultValue={nameOf(sel)} autoFocus aria-label="Name" onKeyDown={(e) => e.key === "Escape" && setRenaming(false)} className="field h-8 min-w-0 flex-1 text-[13px]" />
+                  <input name="name" defaultValue={nameOf(sel)} autoFocus onFocus={(e) => e.currentTarget.select()} aria-label="Name" onKeyDown={(e) => e.key === "Escape" && setRenaming(false)} onBlur={(e) => { if (!e.relatedTarget?.closest("form")) void rename(sel, e.currentTarget.value); }} className="field h-8 min-w-0 flex-1 text-[13px]" />
                   <button className="btn btn-dark press h-8 px-3 text-[12.5px]">Save</button>
                 </form>
-              ) : <h2 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug">{nameOf(sel)}</h2>}
+              ) : sel.kind === "course"
+                ? <h2 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug"><button onClick={() => setRenaming(true)} title="Press to rename" className="-mx-1.5 -my-0.5 cursor-text rounded-md px-1.5 py-0.5 text-left hover:bg-lane">{nameOf(sel)}</button></h2>
+                : <h2 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug">{nameOf(sel)}</h2>}
               <button onClick={() => void pick(null)} aria-label="Close" className="btn btn-quiet press h-8 w-8 justify-center px-0 lg:hidden"><Icon name="x" size={14} /></button>
             </div>
             <p className="mt-1 text-[12px] text-ink-3">
@@ -520,7 +534,6 @@ export default function LibraryPage() {
                   <button onClick={() => openEditor(sel.sc)} className="btn btn-dark press h-8 px-3 text-[12.5px]"><Icon name="pencil" size={12} /> Edit</button>
                   <button onClick={() => setPacking(sel.sc)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="share" size={12} /> Share</button>
                 </>}
-              {sel.kind === "course" && <button onClick={() => setRenaming(true)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="pencil" size={12} /> Rename</button>}
               {sel.kind === "course" && <button onClick={() => setSharing(sel.t)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="send" size={12} /> Share</button>}
               <button onClick={() => void remove(sel)} className="btn btn-quiet press h-8 px-2.5 text-[12.5px] hover:!text-bad"><Icon name="trash" size={12} /> Delete</button>
             </div>
