@@ -28,7 +28,7 @@ A spoken promise ("On it", "I'll pick something", "I'm checking") does not start
     `As the teacher speaks you're told which page they're on and what their mouse is on: "this", "here" and "that one" mean it.`,
     `While it works you're told how it's going: pass that on in a few words, in your own way, and keep talking with the teacher meanwhile. Don't go quiet while it works.`,
     `When a result comes back, tell the teacher what was done or found in plain spoken words: no links, no code, no lists read out. If it says something needs their OK, tell them to press Do it on the screen. If it couldn't, say so simply.`,
-    recent ? `The conversation so far, typed:\n${recent}` : "",
+    recent ? `The conversation so far, typed (all of it finished: never repeat a result from it as new; anything they ask about it now, "make it blue", "do that again", is a new request to delegate):\n${recent}` : "",
   ].filter(Boolean).join("\n\n");
 }
 

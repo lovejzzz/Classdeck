@@ -208,7 +208,7 @@ function cleanup() {
   unmeter();
   unpoint?.();
   pc = dc = mic = out = null; unpoint = null;
-  heard = pointed = "";
+  heard = pointed = ""; clearTimeout(promiseCheck);
   call = { state: "off", ended: call.since ? Date.now() - call.since : undefined }; subs.forEach((f) => f());
   dlog("call", { state: "off", lasted: call.ended ? `${Math.round(call.ended / 1000)}s` : undefined });
 }
@@ -230,7 +230,24 @@ let lastNote = "";
 let asks = 0, running: { n: number; words: string } | null = null;
 const replaced = new Set<number>();
 
-async function handOn(id: string, a: { id: string; name: string }) {
+/** When the voice last handed a request on; and a check, a moment after she stops speaking, that she didn't promise
+ *  work without handing it on ("On it, I'll find…" and nothing delegated): then the page hands their words on itself. */
+let delegatedAt = 0, promiseCheck = 0;
+const PROMISE = /\b(on it|i'll|i will|let me|i'm (going|getting|looking|checking|finding|making|changing|adding|on))\b/i;
+function checkPromise(a: { id: string; name: string }) {
+  clearTimeout(promiseCheck);
+  promiseCheck = window.setTimeout(() => {
+    const hers = said.at(-1)?.from === "ai" ? said.at(-1)!.text : "";
+    const words = heard.trim();
+    if (call.state !== "on" || Date.now() - delegatedAt < 6000 || !PROMISE.test(hers.slice(-200)) || words.split(/\s+/).length < 3) return;
+    dlog("olive", "promised without handing on: the page hands it on", words);
+    delegatedAt = Date.now();
+    void handOn(null, a);
+  }, 1500);
+}
+
+async function handOn(id: string | null, a: { id: string; name: string }) {
+  delegatedAt = Date.now();
   // She's at the card open or pointed at the moment she says "on it" (writing in a box, or a card from the mirror, show
   // themselves).
   const here = boxThen || slotThen ? null : startOn(hovered);
@@ -367,7 +384,7 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
         hear("me", e.delta);
         set({ caption: { who: "me", text: (call.caption?.who === "me" ? call.caption.text : "") + e.delta } });
       }
-      else if (e.type === "session.output_transcript.delta" && e.delta) { hear("ai", e.delta); set({ caption: { who: "ai", text: ((call.caption?.who === "ai" ? call.caption.text : "") + e.delta).slice(-240) } }); }
+      else if (e.type === "session.output_transcript.delta" && e.delta) { hear("ai", e.delta); checkPromise(who); set({ caption: { who: "ai", text: ((call.caption?.who === "ai" ? call.caption.text : "") + e.delta).slice(-240) } }); }
       else if (e.type === "session.delegation.created" && e.delegation) void handOn(e.delegation.id, who);
       else if (e.type === "session.closed") {
         // (Not hung up here: a minute with nobody speaking ends it on OpenAI's side. Said, so it isn't a mystery.)
