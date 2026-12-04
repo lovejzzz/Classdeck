@@ -63,7 +63,7 @@ export function blankCard(m: Module): boolean {
 /** A kind's own picture that looks like one of the pictures to pick from (so it isn't offered twice). */
 const TWIN: Record<string, string> = { read: "edu-book" };
 
-export function TiltPreview({ m, group, onLook, onTitle, onSave, mini = false, onMini }: { m: Module; /** A card group's cards: it wears their colours. */ group?: Module[]; onLook?: (look: Module["look"]) => void; /** Typing the title straight onto the card. */ onTitle?: (title: string) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
+export function TiltPreview({ m, group, onLook, onTitle, onSave, mini = false, onMini, lookBelow = false }: { /** Its picture and colour are edited in a box the page keeps open under it: no ⋮ on the card. */ lookBelow?: boolean; m: Module; /** A card group's cards: it wears their colours. */ group?: Module[]; onLook?: (look: Module["look"]) => void; /** Typing the title straight onto the card. */ onTitle?: (title: string) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
   const library = useLibrary();
   const looks = group && !cardColor(m) ? { tints: group.map((c) => suitOfCard(c).tint), count: group.length } : group ? { tints: [], count: group.length } : undefined;
   const tint = looks?.tints[0] ?? suitOfCard(m).tint;
@@ -140,7 +140,7 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, mini = false, o
         {onMini && !mini && <MiniTrigger tint={tint} onMini={() => { setMenu(false); onMini(); }} />}
         {/* The ⋮ and the star are on the card, so they tilt with it. */}
         {onSave && !mini && <SaveStar saved={!!m.collected && library.some((c) => c.id === m.collected)} onSave={onSave} tint={tint} />}
-        {onLook && !mini && <LookTrigger tint={tint} open={menu} onToggle={() => setMenu((v) => !v)} />}
+        {onLook && !mini && !lookBelow && <LookTrigger tint={tint} open={menu} onToggle={() => setMenu((v) => !v)} />}
       </div>
       {mini && <MiniCover tint={tint} onBig={() => { if (ref.current) ref.current.style.transform = ""; onMini?.(); }} />}
       {onLook && menu && !mini && <LookPanel m={m} onLook={onLook} onClose={() => setMenu(false)} />}

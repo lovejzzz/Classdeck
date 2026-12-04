@@ -62,7 +62,7 @@ export function SaveStar({ saved, onSave, tint }: { saved: boolean; onSave: () =
  * Beside the card (to its right, or under it where there is no room; never over it), a tall panel: a picture for the card (upload one, or use one of its
  * own), then its colour, three to a row: nine soft washes, gold, silver and platinum, and three holographic foils.
  */
-export function LookPanel({ m, onLook, onClose }: { m: Module; onLook: (look: Module["look"]) => void; onClose: () => void }) {
+export function LookPanel({ m, onLook, onClose, inline = false }: { m: Module; onLook: (look: Module["look"]) => void; onClose: () => void; /** Always open, in the page under the card (the Library), not a menu. */ inline?: boolean }) {
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -74,14 +74,15 @@ export function LookPanel({ m, onLook, onClose }: { m: Module; onLook: (look: Mo
   const put = (next: Module["look"]) => onLook(next && Object.values(next).some((v) => v !== undefined) ? next : undefined);
 
   // Under the card (a phone), it may open out of sight.
-  useEffect(() => { void box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, []);
+  useEffect(() => { if (!inline) void box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [inline]);
   useEffect(() => {
+    if (inline) return;
     const away = (e: PointerEvent) => { const t = e.target as HTMLElement; if (!box.current?.contains(t) && !t.closest("[data-look-trigger]")) onClose(); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
     window.addEventListener("pointerdown", away);
     window.addEventListener("keydown", esc, true);
     return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc, true); };
-  }, [onClose]);
+  }, [onClose, inline]);
 
   async function upload(f: File) {
     if (!f.type.startsWith("image/")) return toast("Pick a picture (JPG, PNG, GIF or WebP)", { icon: "image", tone: "plain" });
@@ -93,8 +94,8 @@ export function LookPanel({ m, onLook, onClose }: { m: Module; onLook: (look: Mo
   }
 
   return (
-    <div ref={box} role="menu" aria-label="Card picture and colour"
-      className="pop absolute inset-x-0 top-[calc(100%+12px)] z-20 mx-auto flex w-[132px] scroll-mb-6 after:absolute after:top-full after:h-6 after:w-px after:content-[''] lg:after:hidden flex-col gap-2 rounded-2xl border border-line bg-white p-2 lg:inset-x-auto lg:left-[calc(100%+8px)] lg:top-0 lg:w-[110px] shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]">
+    <div ref={box} role={inline ? "group" : "menu"} aria-label="Card picture and colour"
+      className={inline ? "flex w-full flex-col gap-2 rounded-2xl border border-line bg-white p-2.5" : "pop absolute inset-x-0 top-[calc(100%+12px)] z-20 mx-auto flex w-[132px] scroll-mb-6 after:absolute after:top-full after:h-6 after:w-px after:content-[''] lg:after:hidden flex-col gap-2 rounded-2xl border border-line bg-white p-2 lg:inset-x-auto lg:left-[calc(100%+8px)] lg:top-0 lg:w-[110px] shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]"}>
       {/* Picture, and beside it (once the card has a picture of its own) the way back to its own art. */}
       <div className="flex gap-1.5">
         {/* With the way back beside it, Picture is just its icon and the two share the row. */}
@@ -108,7 +109,7 @@ export function LookPanel({ m, onLook, onClose }: { m: Module; onLook: (look: Mo
         )}
       </div>
       {pictures.length > 0 && (
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className={`grid gap-1.5 ${inline ? "grid-cols-6" : "grid-cols-3"}`}>
           {pictures.slice(0, 6).map((a) => (
             <button key={a.id} role="menuitem" onClick={() => put({ ...look, image: a.url, pos: undefined })} aria-label={`Use ${a.name || "this picture"}`} title={`Use ${a.name || "this picture"}`}
               className="press aspect-square overflow-hidden rounded-md ring-1 ring-line hover:ring-2 hover:ring-[#4b56a8]/50">
@@ -118,7 +119,7 @@ export function LookPanel({ m, onLook, onClose }: { m: Module; onLook: (look: Mo
           ))}
         </div>
       )}
-      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Card colour">
+      <div className={`grid gap-1.5 ${inline ? "grid-cols-6 px-0.5" : "grid-cols-3"}`} role="group" aria-label="Card colour">
         {CARD_COLORS.map((c) => {
           // The family's own colour is the one a card has with no colour set.
           const own = !c.foil && c.tint === family.tint;

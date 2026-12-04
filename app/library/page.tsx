@@ -11,6 +11,8 @@ import { TemplatePreview } from "@/components/TemplatePreview";
 import { ShareTemplate } from "@/components/teacher/ShareTemplate";
 import { loadLibrary } from "@/components/teacher/NewCardFan";
 import { TiltPreview } from "@/components/teacher/CardEditor";
+import { LookPanel } from "@/components/teacher/CardLookMenu";
+import { AccountMenu } from "@/components/AccountMenu";
 import { History, UndoIcon } from "@/components/teacher/Deck";
 import { RichBodyEditor } from "@/components/teacher/RichBodyEditor";
 import { mapSlot } from "@/lib/branching";
@@ -307,7 +309,11 @@ export default function LibraryPage() {
   const loading = templates === null || cards === null;
   return (
     <main className="mx-auto min-h-screen w-full max-w-6xl flex-1 px-4 py-8">
-      <Link href={back ?? "/"} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"><Icon name="back" size={13} /> {back ? "Back" : "Your courses"}</Link>
+      <header className="flex items-center gap-3">
+        <Link href={back ?? "/"} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"><Icon name="back" size={13} /> {back ? "Back" : "Your courses"}</Link>
+        <span className="flex-1" />
+        <AccountMenu />
+      </header>
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <h1 className="rise flex-1 text-[24px] font-semibold tracking-tight">Library</h1>
         <span className="flex items-center gap-1 text-ink-3">
@@ -435,9 +441,11 @@ export default function LibraryPage() {
             </p>
             <div className="mt-4 flex justify-center">
               {sel.kind === "course" ? <div className="w-full"><TemplatePreview t={sel.t} rows={8} compact /></div>
-                : draft ? <TiltPreview key={sel.key} m={draft} group={selSc?.set ? selSc.set.modules.filter((c) => draft.members?.includes(c.id)) : undefined} onLook={(look) => setDraft((d) => ({ ...d, look }))} onTitle={(title) => setDraft((d) => ({ ...d, title }))} />
+                : draft ? <TiltPreview key={sel.key} m={draft} group={selSc?.set ? selSc.set.modules.filter((c) => draft.members?.includes(c.id)) : undefined} onLook={(look) => setDraft((d) => ({ ...d, look }))} onTitle={(title) => setDraft((d) => ({ ...d, title }))} lookBelow />
                 : <Thumb x={sel} w={176} />}
             </div>
+            {/* Its picture and colour, always open under it. */}
+            {draft && <div className="mt-4"><LookPanel m={draft} inline onLook={(look) => setDraft((d) => ({ ...d, look }))} onClose={() => {}} /></div>}
             {/* A card's words, as in its Details. */}
             {draft && !selSc?.set && (
               <div className="mt-4"><RichBodyEditor key={sel.key} value={draft.body} onChange={(body) => setDraft((d) => ({ ...d, body }))} placeholder="What students should read, watch or do" /></div>
