@@ -10,7 +10,7 @@ import type { Assistant } from "@/lib/assistants";
 import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
-import { MagicLayer, PortalDoor, Presence, boxOf, fieldFrom, oliveDoes, oliveStarts, typeInto } from "./OliveHand";
+import { MagicLayer, PortalDoor, Presence, boxOf, fieldFrom, oliveDoes, oliveStarts, sendPage, typeInto } from "./OliveHand";
 import { readA11y } from "@/lib/prefs";
 import { Mirror, summoning, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
@@ -157,6 +157,7 @@ async function handOn(id: string, a: { id: string; name: string }) {
   const before = assistantsNow()?.find((x) => x.id === a.id)?.chat.length ?? 0;
   const r = await fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "talk", id: a.id, text: words, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where, voice: true }) }).then((x) => x.json()).catch(() => ({ ok: false }));
   if (!r.ok) closeSummon(summon);
+  else void sendPage(pageNow());
   if (!r.ok) return tell(id, r.error ? `It couldn't be passed on: ${r.error}` : "That couldn't be passed on just now: say so, and that it can be typed instead.");
   // Everyone showing the conversation (the Inbox, a card's panel) sees the request, and her at work.
   const list = assistantsNow();

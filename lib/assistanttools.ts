@@ -236,6 +236,7 @@ export function describeCall(t: Tool, args: Record<string, unknown>, form: Form 
     case "invite_students": return `${v("invite")} ${Array.isArray(args.emails) ? args.emails.length : "some"} student${Array.isArray(args.emails) && args.emails.length === 1 ? "" : "s"}${inCourse ? ` to ${course}` : ""}`;
     case "let_in": return `${args.allow === false ? (form === "ing" ? "Turning away" : form === "do" ? "Turn away" : "Turned away") : v("letIn")} students${inCourse}`;
     case "remove_student": return `${v("remove")} ${namesIn(cid, args.student_id)}${inCourse ? ` from ${course}` : ""}`;
+    case "look_at_page": return `${v("look")} your screen`;
     case "set_course_settings": return `${v("change")} the settings${inCourse}`;
     case "give_certificate": return `${v("give")} ${namesIn(cid, args.student_id)} the certificate`;
     case "open_to_everyone": return `${v("give")} a kept-back part to everyone${inCourse}`;

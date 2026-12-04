@@ -14,6 +14,8 @@ import { baseOf } from "../merge";
 import { same } from "../held";
 import { publish } from "../bus";
 import { uid } from "../profile";
+import { CARD_COLORS } from "../ui";
+import { CARD_ICONS } from "../cards";
 import { db, save, type User } from "../store";
 import { getConnector } from "../connectors/registry";
 import { keepFile } from "./files";
@@ -156,6 +158,7 @@ const CARD_PROPS: Record<string, unknown> = {
   teacher_feedback: { type: "boolean", description: "page: false when no teacher gives feedback (only the AI or classmates, or no one): it never waits for a teacher, and handing it in finishes it. Default true. A card with open questions always has the teacher." },
   grade: { type: "object", properties: { by: { type: "string", enum: ["points", "percent"] }, out_of: { type: "integer", description: "points: what it's out of (1–1000)" } }, required: ["by"], description: "How the card is graded (left out: not graded, the default). points: out of out_of; percent: a percentage. On a page the teacher gives the grade with their feedback; a quiz marks itself (its share of right answers)." },
   due: { type: "string", description: "YYYY-MM-DD (optional)" },
+  look: { type: "object", properties: { colour: { type: "string", enum: CARD_COLORS.map((c) => c.id) }, label: { type: "string", description: "the word above its title, in place of its kind" }, icon: { type: "string", enum: CARD_ICONS.map(([id]) => id) } }, description: "How the card looks on the map, when the course gives its cards their own (get_course says): match theirs. null on update_card: back to the usual." },
   show: { type: "object", description: "Something students try right on the card: a ready picture {\"type\": …}, a page of your own {\"piece\": {\"title\", \"html\"}}, or a 3D model {\"model\": {\"shape\", \"set\"} or {\"title\", \"kiln\"}}; as a Questhand assistant, also {\"sent\": \"last\" or its name}. Nothing students do in it is saved" },
 };
 export const CARD_SCHEMA = { type: "object", properties: CARD_PROPS, required: ["kind", "title"] };
@@ -166,7 +169,7 @@ type CardIn = {
   videos?: { title?: string; url?: string; optional?: boolean }[]; attach?: { url?: string; name?: string }[]; checklist?: string[]; prompts?: string[];
   questions?: QIn[]; signup?: { max_per_option?: number }; form?: { title?: string; questions?: { text?: string; options?: string[] }[]; finish?: boolean };
   writers?: string; start?: string; feedback?: string; feedback_when?: string; feedback_prompts?: boolean; replies?: number; tools?: { tool?: string; action?: string }[]; cards?: CardIn[]; attempts?: number; scoring?: string; score_deals?: { min?: number; deals?: string | null }[];
-  optional?: boolean; ai_feedback?: boolean; due?: string; teacher_feedback?: boolean; groups_from?: string; grade?: { by?: string; out_of?: number }; show?: unknown;
+  optional?: boolean; ai_feedback?: boolean; due?: string; look?: unknown; teacher_feedback?: boolean; groups_from?: string; grade?: { by?: string; out_of?: number }; show?: unknown;
 };
 /** A card's grading from an AI's card: points out of a whole number, or a percentage. */
 function gradeOf(g: CardIn["grade"], where: string): Module["grade"] {
@@ -298,6 +301,7 @@ function toModules(x: CardIn, where: string): Module[] {
     ...(typeof x.criteria === "string" && x.criteria.trim() ? { criteria: x.criteria.trim().slice(0, 500) } : {}),
     ...(x.optional ? { optional: true } : {}),
     ...(day(x.due) ? { due: day(x.due) } : {}),
+    ...(lookIn(x.look) ? { look: lookIn(x.look) } : {}),
     ...(x.grade ? { grade: gradeOf(x.grade, where) } : {}),
     ...(x.teacher_feedback === false ? { teacherFeedback: false } : {}),
     ...(x.show !== undefined ? { [SHOW]: x.show } : {}),
@@ -444,6 +448,36 @@ export function wiringOf(c: Course) {
 }
 
 /** A card as an AI reads it: the small shape it writes, plus everything else the card holds, so it can build on it. */
+/** A card's look as asked for (colour, label, icon), kept to what the site has. */
+function lookIn(v: unknown): Module["look"] | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const g = v as Record<string, unknown>;
+  const color = CARD_COLORS.some((c) => c.id === g.colour) ? String(g.colour) : undefined;
+  const label = typeof g.label === "string" && g.label.trim() ? g.label.replace(/\s+/g, " ").trim().slice(0, 40) : undefined;
+  const icon = CARD_ICONS.some(([id]) => id === g.icon) ? String(g.icon) : undefined;
+  return color || label || icon ? { ...(color ? { color } : {}), ...(label ? { label } : {}), ...(icon ? { icon } : {}) } : undefined;
+}
+
+/** How a course looks, in a few lines: its cover, its cards' colours and pictures, how its text is set. For matching it. */
+export function styleOf(c: Course): string {
+  const cards = c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules));
+  const tally = (xs: (string | undefined)[]) => { const n = new Map<string, number>(); for (const x of xs) if (x) n.set(x, (n.get(x) ?? 0) + 1); return [...n].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} ×${v}`).join(", "); };
+  const bodies = cards.map((m) => `${m.body ?? ""}\n${m.start ?? ""}`);
+  const marks = bodies.flatMap((b) => [...b.matchAll(/\{:([a-z]+(?: \d+)?(?: [a-z]+)?)\}/g)].map((x) => x[1]));
+  const has = (re: RegExp) => bodies.filter((b) => re.test(b)).length;
+  const kinds = tally(cards.map((m) => cardOut(m).kind));
+  const cover = c.cover?.image ? `a photo${c.cover.credit ? ` (${c.cover.credit})` : ""}` : c.cover?.motif ? `a paper scene: ${c.cover.motif}${c.cover.color ? `, ${c.cover.color}` : ""}` : "the automatic one";
+  const lens = cards.map((m) => (m.body ?? "").length).filter(Boolean).sort((a, b) => a - b);
+  return [
+    `Cover: ${cover}.`,
+    `Cards: ${cards.length} (${kinds})${lens.length ? `; text about ${lens[Math.floor(lens.length / 2)]} characters on a typical card` : ""}.`,
+    tally(cards.map((m) => m.look?.color)) ? `Card colours: ${tally(cards.map((m) => m.look?.color))}.` : "",
+    cards.some((m) => m.look?.image || m.look?.icon || m.look?.label) ? `Cards with their own picture: ${cards.filter((m) => m.look?.image).length}; own icon: ${cards.filter((m) => m.look?.icon).length}; own label: ${tally(cards.map((m) => m.look?.label))}.` : "",
+    marks.length ? `Text set with: ${tally(marks)}.` : "",
+    [has(/^#{1,3} /m) && `headings on ${has(/^#{1,3} /m)} cards`, has(/^\|.*\|/m) && `tables on ${has(/^\|.*\|/m)}`, has(/!\[[^\]]*\]\(/) && `pictures in the text on ${has(/!\[[^\]]*\]\(/)}`, has(/\{center\}/) && `centred lines on ${has(/\{center\}/)}`, has(/```/) && `code on ${has(/```/)}`, cards.filter((m) => m.playlist?.length || m.attachments?.some((x) => x.kind === "link")).length && `videos or links on ${cards.filter((m) => m.playlist?.length || m.attachments?.some((x) => x.kind === "link")).length}`].filter(Boolean).join("; ").replace(/^./, (x) => x.toUpperCase()),
+  ].filter(Boolean).join("\n");
+}
+
 export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>) {
   const k = kindOf(m);
   const kind = k === "choice" ? (m.poll ? "poll" : "quiz") : k === "answer" ? "page" : k;
@@ -461,6 +495,7 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>) {
       ...(m.poll || q.poll ? {} : { answer: q.answerSet ?? q.answer, accept: q.accept, explain: q.explain }),
       ...(q.next?.some(Boolean) && w ? { deals: q.next.map((n, i) => (n ? `${q.options[i]} → ${[n].flat().map((id) => w.title.get(id) ?? id).join(", ")}` : null)).filter(Boolean) } : {}),
     })),
+    look: m.look && (m.look.color || m.look.image || m.look.label || m.look.icon) ? { colour: m.look.color, picture: m.look.image ? "its own picture" : undefined, label: m.look.label, icon: m.look.icon } : undefined,
     checklist: m.checklist?.length ? m.checklist : undefined,
     prompts: m.prompts?.length ? m.prompts : undefined,
     videos: m.playlist?.length ? m.playlist.map((v) => `${v.title}: ${v.url}${v.optional ? " (optional)" : ""}`) : undefined,
@@ -549,6 +584,7 @@ export const TOOLS: Tool[] = [
         groupings.length ? `Student groups: ${groupings.join("; ")}` : "",
         c.certificate?.percent ? `Certificate at ${c.certificate.percent}% of cards done` : "",
         c.currentLessonId ? `Today’s lesson: ${lessonsOf(c).find((x) => x.l.id === c.currentLessonId)?.l.title ?? "—"}` : "",
+        `How it looks:\n${styleOf(c)}`,
         "Legend: ↳ a card inside a card group; ⤷ a card only dealt to some students (by an answer or score); [kind] content, page, choice/quiz/poll, discussion (an older wall of posts), group.",
       ].filter(Boolean);
       const names = new Map(marked(c.weeks).map((x) => [x.id, x.title]));
@@ -803,6 +839,7 @@ export const TOOLS: Tool[] = [
       // grade: an object sets it; null takes it away (not graded).
       if (ch.grade !== undefined) next.grade = ch.grade === null ? undefined : gradeOf(ch.grade, "changes");
       if (ch.due !== undefined) next.due = day(ch.due);
+      if (ch.look !== undefined) { const l = lookIn(ch.look); next.look = ch.look === null ? (m.look?.image ? { image: m.look.image, pos: m.look.pos } : undefined) : l ? { ...m.look, ...l } : m.look; }
       if (ch.due_time !== undefined) next.dueTime = typeof ch.due_time === "string" && /^\d{2}:\d{2}$/.test(ch.due_time) ? ch.due_time : undefined;
       // A new link (and its clip) replaces the card's link; files are added; the rest replace what the card had.
       const extra: Record<string, unknown> = {};

@@ -13,7 +13,7 @@ import { DraftCards } from "./CardDraft";
 import { LivePiece } from "../LivePiece";
 import { startCall, useCall, VoiceBar } from "./VoiceTalk";
 import { CourseCardById, coursesChanged } from "../CourseCard";
-import { applyLook, noteAssistants, oliveDoes } from "./OliveHand";
+import { applyLook, noteAssistants, oliveDoes, sendPage } from "./OliveHand";
 import { useRouter } from "next/navigation";
 import { readA11y } from "@/lib/prefs";
 import { goUrl } from "@/lib/spots";
@@ -378,6 +378,8 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     const editor = document.querySelector("[data-editor-window]");
     const where = { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), look: readA11y() };
     const r = await post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where });
+    // (What they're looking at, for her to see if she needs to.)
+    if (r.ok) void sendPage();
     setSending(false);
     if (!r.ok) { replace(a); setText(words); toast(r.error ?? "Your assistant couldn’t answer just now.", { icon: "x", tone: "bad" }); return false; }
     // It's working now, on its own: the page watches (above) until its answer is in the conversation.

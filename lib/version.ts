@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.21",
+    date: "2026-12-04",
+    changes: [
+      "Olive sees what you see: when you ask her something, she can look at your screen (the course map, an open card, any page) and say how it looks as well as what's in it. The picture is kept in memory for a few minutes, never saved, and looked at with your own AI only when she needs it.",
+      "Ask her what she thinks of your course, for ideas, or to keep going: she reads it first (its outline, the lessons around where she'll work, and how it looks), says what she sees, gives ideas that grow out of it, and builds on in your pattern, voice and look.",
+      "Olive now knows a course's look (its cover, card colours, labels and icons, the fonts and sizes in its text, tables and pictures), and can give the cards she makes the same colours, labels and icons.",
+    ],
+  },
+  {
     version: "0.5.20",
     date: "2026-12-04",
     changes: [

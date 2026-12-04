@@ -369,3 +369,34 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
     document.body,
   );
 }
+
+// ——— What she sees: a picture of the screen as they ask, sent along (kept in memory a little while) for look_at_page.
+// Of what they're looking at: the open card's window, or the page, as it is on screen; never the Inbox or her own things.
+let snapping = false;
+export async function sendPage(what?: string) {
+  if (snapping || typeof document === "undefined") return;
+  snapping = true;
+  try {
+    await new Promise((r) => setTimeout(r, 60));
+    const { toCanvas } = await import("html-to-image");
+    const box = (document.querySelector("[data-editor-window]") as HTMLElement | null) ?? (document.querySelector("main") as HTMLElement | null) ?? document.body;
+    const r = box.getBoundingClientRect();
+    const view = { x: Math.max(0, -r.left), y: Math.max(0, -r.top), w: Math.min(r.width, innerWidth - Math.max(0, r.left)), h: Math.min(r.height, innerHeight - Math.max(0, r.top)) };
+    if (view.w < 40 || view.h < 40) return;
+    const hide = (n: Node) => !(n instanceof HTMLElement && (n.matches("[role=dialog][aria-label=Inbox], [data-olive-dock], .olive-here, .olive-here-glow, .olive-door, .mirror, .magic-swap, [data-assistant-show]")));
+    const ratio = Math.min(1.5, window.devicePixelRatio || 1);
+    // (A see-through page would come out black: it's laid on the page's own colour.)
+    const bg = [box, document.body, document.documentElement].map((e) => getComputedStyle(e).backgroundColor).find((c) => c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c)) ?? "#ffffff";
+    const full = await toCanvas(box, { pixelRatio: ratio, cacheBust: false, filter: hide, backgroundColor: bg, imagePlaceholder: "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#d9d8d2"/></svg>') });
+    // Only what's on screen, at most 1400 wide.
+    const k = Math.min(1, 1400 / (view.w * ratio));
+    const out = document.createElement("canvas");
+    out.width = Math.round(view.w * ratio * k); out.height = Math.round(view.h * ratio * k);
+    const g2 = out.getContext("2d");
+    if (g2) { g2.fillStyle = bg; g2.fillRect(0, 0, out.width, out.height); }
+    g2?.drawImage(full, view.x * ratio, view.y * ratio, view.w * ratio, view.h * ratio, 0, 0, out.width, out.height);
+    const data = out.toDataURL("image/jpeg", 0.72);
+    if (process.env.NODE_ENV !== "production") (window as unknown as { qhLastShot?: string }).qhLastShot = data;
+    await fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "page", data, what: what ?? document.title }) });
+  } catch { /* (No picture: she reads it instead.) */ } finally { snapping = false; }
+}

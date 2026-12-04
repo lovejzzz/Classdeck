@@ -2,6 +2,7 @@
 // changed and let go. Each is the teacher's own and works on any of their cards.
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { AiError, aiOf, ask } from "@/lib/aifeedback";
+import { keepShot } from "@/lib/pageshot";
 import { answerProposal, assistantsOf, cleanLook, isLive, newAssistant, talk, type ChatLine, type Field, type Live, type Slot } from "@/lib/assistants";
 import { publicOrigin } from "@/lib/origin";
 import { save } from "@/lib/store";
@@ -175,6 +176,13 @@ export async function POST(request: Request) {
       const { answerSuggestion } = await import("@/lib/assistantmind");
       answerSuggestion(a, String(body.suggest ?? ""), body.answer);
       return Response.json({ ok: true, assistant: a });
+    }
+    case "page": {
+      // A picture of their screen as they asked (for look_at_page): kept in memory, a little while, never saved.
+      const m = typeof body.data === "string" ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(body.data) : null;
+      if (!m || m[2].length > 3_000_000) return Response.json({ ok: false, error: "That isn't a picture" }, { status: 400 });
+      keepShot(t.id, Buffer.from(m[2], "base64"), m[1], typeof body.what === "string" ? body.what.slice(0, 300) : "");
+      return Response.json({ ok: true });
     }
     case "shot": {
       // A picture it took of a place it showed: kept on that line of the conversation.
