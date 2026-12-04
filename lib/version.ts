@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.80",
+    date: "2026-12-03",
+    changes: [
+      "A student’s Up next card is hidden while it’s open as itself, as before, now without reading the page during drawing (two code errors fixed; nothing looks different).",
+    ],
+  },
+  {
     version: "0.4.79",
     date: "2026-12-03",
     changes: [

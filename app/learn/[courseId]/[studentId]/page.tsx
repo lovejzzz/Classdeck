@@ -67,6 +67,8 @@ interface LiftState {
   wasDone?: boolean;
   /** The card it was opened from, so it can turn into the open card. */
   el?: HTMLElement;
+  /** Opened from the big Up next card (which hides while it's open). */
+  hero?: boolean;
 }
 
 const FIXED_PROFILE: Profile = { preset: "custom", density: "comfortable", autonomy: "free", horizon: "term", entry: "code" };
@@ -339,7 +341,11 @@ export default function LearnPage() {
 
   function open(lessonId: string, id: string, el: HTMLElement) {
     setFresh((f) => (f.has(id) ? new Set([...f].filter((x) => x !== id)) : f));
-    setLift({ id, lessonId, from: el.getBoundingClientRect(), open: true, completed: false, el, wasDone: statusOf(id) === "done" });
+    setLift({ id, lessonId, from: el.getBoundingClientRect(), open: true, completed: false, el, hero: el === heroRef.current, wasDone: statusOf(id) === "done" });
+  }
+  /** Open a card from a list (Needs you): from its own place on the page if it has one, else from the Up next card. */
+  function openFromList(lessonId: string, mid: string) {
+    reveal(mid, (el) => open(lessonId, mid, el), heroRef.current);
   }
   function close(completed = false) {
     setLift((l) => (l ? { ...l, open: false, completed } : l));
@@ -723,7 +729,7 @@ export default function LearnPage() {
                       </div>
                       <div className="mt-5 max-w-xl overflow-hidden rounded-2xl border border-line bg-white empty:hidden">
                         <NeedsYou rows skip={undefined} state={state} studentId={studentId}
-                          onOpen={(lessonId, mid) => reveal(mid, (el) => open(lessonId, mid, el), heroRef.current)} />
+                          onOpen={openFromList} />
                       </div>
                     </div>
                   );
@@ -736,7 +742,7 @@ export default function LearnPage() {
                         w={narrow ? CARD_SIZE.comfortable.w : CARD_SIZE.spacious.w}
                         h={narrow ? CARD_SIZE.comfortable.h : CARD_SIZE.spacious.h}
                         label={`Up next: ${upNext.m.title}`}
-                        hidden={lift?.id === upNext.m.id && lift.el === heroRef.current}
+                        hidden={lift?.id === upNext.m.id && !!lift.hero}
                         onClick={() => heroRef.current && open(upNext.lesson.id, upNext.m.id, heroRef.current)}
                       >
                         <CardFace m={upNext.m} big={!narrow} status={statusOf(upNext.m.id)} index={upNext.lesson.modules.indexOf(upNext.m)} total={upNext.lesson.modules.length} personal={upNext.m.personal} due={dueOf(upNext.m, now)} badge={revising(upNext.m.id) ? "Revise" : undefined} />
@@ -800,7 +806,7 @@ export default function LearnPage() {
                             );
                           })()}
                           <NeedsYou rows skip={upNext?.m.id} state={state} studentId={studentId}
-                            onOpen={(lessonId, mid) => reveal(mid, (el) => open(lessonId, mid, el), heroRef.current)} />
+                            onOpen={openFromList} />
                         </div>
                       </>
                     )}
