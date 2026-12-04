@@ -10,7 +10,7 @@ import "./owl.css";
  * and reads it (and fetches another from the shelf); while it's being written to it comes close and listens; when it's
  * done it cheers; and it can wave. Drawn here, part by part, so each part moves on its own (owl.css).
  */
-export type OwlMood = "idle" | "working" | "listening" | "done" | "wave" | "sleep" | "wake";
+export type OwlMood = "idle" | "working" | "listening" | "speaking" | "done" | "wave" | "sleep" | "wake";
 type Depth = "mid" | "close" | "near" | "peek" | "far" | "shelf" | "desk";
 /** One beat of what it does: the move, where in the room (null: where it stands for this mood), and for how long. */
 type Beat = [act: string, depth: Depth | null, ms: number];
@@ -39,6 +39,8 @@ const WORK: Beat[][] = [
   [["", null, 2400]], [["turn", null, 700]], [["think", null, 1900]], [["turn", null, 700], ["", null, 1400]],
   [["walk", "shelf", 950], ["look-up", "shelf", 800], ["walk", null, 950], ["turn", null, 700]],
 ];
+/** Talking (on a call): its beak goes with its voice (owl.css, from --lv); between, a nod, a wing to make a point, a tilt. */
+const SPEAK: Beat[][] = [[["nod", null, 900]], [["point", null, 1100]], [["tilt-l", null, 1100]], [["tilt-r", null, 1100]], [["blink", null, 450]], [["look-up", null, 800]]];
 const WORK_FACE: Beat[][] = [[["", null, 2200]], [["think", null, 1500]], [["turn", null, 700]]];
 
 export function OwlLens({ color, size, mood, className = "" }: { color: string; size: number; /** What it's up to. Left out: it sits still (a face beside a name in a list). */ mood?: OwlMood; className?: string }) {
@@ -50,11 +52,11 @@ export function OwlLens({ color, size, mood, className = "" }: { color: string; 
   useEffect(() => {
     if (!mood || mood === "listening" || mood === "wave" || mood === "sleep" || mood === "wake") return;
     if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const plays = mood === "done" ? [[["cheer", small ? null : "near", 1500] as Beat]] : mood === "working" ? (small ? WORK_FACE : WORK) : small ? FACE : ROOM;
+    const plays = mood === "done" ? [[["cheer", small ? null : "near", 1500] as Beat]] : mood === "working" ? (small ? WORK_FACE : WORK) : mood === "speaking" ? SPEAK : small ? FACE : ROOM;
     let t: ReturnType<typeof setTimeout>, over = false;
     const play = (beats: Beat[], i: number) => {
       if (over) return;
-      if (i >= beats.length) { setNow(null); t = setTimeout(next, mood === "working" ? 300 + Math.random() * 900 : 900 + Math.random() * 2800); return; }
+      if (i >= beats.length) { setNow(null); t = setTimeout(next, mood === "working" || mood === "speaking" ? 300 + Math.random() * 900 : 900 + Math.random() * 2800); return; }
       setNow({ mood, beat: beats[i] });
       t = setTimeout(() => play(beats, i + 1), beats[i][2]);
     };
@@ -63,7 +65,7 @@ export function OwlLens({ color, size, mood, className = "" }: { color: string; 
     return () => { over = true; clearTimeout(t); };
   }, [mood, small]);
   const beat = now && now.mood === mood ? now.beat : null;
-  const home: Depth = mood === "listening" ? "near" : small || mood === "wave" || mood === "sleep" || mood === "wake" ? "close" : mood === "working" ? "desk" : "mid";
+  const home: Depth = mood === "listening" ? "near" : mood === "speaking" ? "close" : small || mood === "wave" || mood === "sleep" || mood === "wake" ? "close" : mood === "working" ? "desk" : "mid";
   const brown = "#8a5a3c", dark = "#6c4229", cream = "#f6e8d2", gold = "#f2a03d";
   return (
     <span aria-hidden="true" className={`owl-lens ${className}`} style={{ width: size, height: size, ["--c" as string]: color }}
@@ -118,7 +120,8 @@ export function OwlLens({ color, size, mood, className = "" }: { color: string; 
                 {/* Lids: from above (a blink, a doze), and from below (a smile). */}
                 <circle className="owl-lid owl-lid-l" cx="41.5" cy="40" r="7" fill="#c79d76" /><circle className="owl-lid owl-lid-r" cx="58.5" cy="40" r="7" fill="#c79d76" />
                 <circle className="owl-smile owl-smile-l" cx="41.5" cy="40" r="7.1" fill={cream} /><circle className="owl-smile owl-smile-r" cx="58.5" cy="40" r="7.1" fill={cream} />
-                <path d="M50 42.5L46.6 46L50 51L53.4 46Z" fill={gold} /><path d="M46.6 46h6.8" stroke="#c9792a" strokeWidth=".7" />
+                {/* The beak in two, so it can open as it talks. */}
+                <path className="owl-beak-lo" d="M46.6 46L50 51L53.4 46Z" fill="#d98a2e" /><path d="M50 42.5L46.6 46L53.4 46Z" fill={gold} /><path d="M46.6 46h6.8" stroke="#c9792a" strokeWidth=".7" />
               </g>
             </g>
           </g>

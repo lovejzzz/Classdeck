@@ -84,9 +84,8 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
       {me.kind === "teacher" && <><PackArrivals /><BoxArrivals /></>}
       <button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`Account: ${me.name}`}
         className="press relative flex h-9 w-9 items-center justify-center rounded-full ring-1 ring-line hover:ring-line-strong">
-        {face(32)}
-        {/* On a call: green round their photo, moving with their voice. */}
-        {talking && <span data-level="me" className="olive-voice-ring" aria-hidden="true" />}
+        {/* On a call: their photo grows a little with their voice. */}
+        {talking ? <span data-level="me" className="olive-speak flex rounded-full">{face(32)}</span> : face(32)}
         {unread > 0 && <span className="mono absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#d64545] px-1 text-[10px] font-semibold text-white ring-2 ring-white" aria-label={`${unread} unread messages`}>{unread}</span>}
       </button>
       {/* Their assistant, asleep by the photo until pressed (and on a call, here from page to page). */}

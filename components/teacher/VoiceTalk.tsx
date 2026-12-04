@@ -55,7 +55,7 @@ function meter(stream: MediaStream, who: "me" | "ai") {
       document.querySelectorAll<HTMLElement>(`[data-level="${who}"]`).forEach((el) => el.style.setProperty("--lv", lv[who].toFixed(3)));
     }
     // (Either of them: the dots between them light with whoever is speaking.)
-    document.querySelectorAll<HTMLElement>('[data-level="any"]').forEach((el) => el.style.setProperty("--lv", Math.max(lv.me, lv.ai).toFixed(3)));
+    document.querySelectorAll<HTMLElement>('[data-level="any"]').forEach((el) => { el.style.setProperty("--me", lv.me.toFixed(3)); el.style.setProperty("--ai", lv.ai.toFixed(3)); });
     metering = requestAnimationFrame(loop);
   };
   metering = requestAnimationFrame(loop);
@@ -374,6 +374,20 @@ export function OliveDock() {
     if (onNow && !wasOn.current) { const s = setTimeout(() => setAwake(false)); wasOn.current = true; return () => clearTimeout(s); }
     wasOn.current = onNow;
   }, [onNow]);
+  // On a call, a moment of her own now and then: a wave as she picks up, a cheer when she's finished something.
+  const [moment, setMoment] = useState<"hello" | "done" | null>(null);
+  const busyNow = work.on || (onNow && !!c.waiting), wasBusy = useRef(false);
+  useEffect(() => {
+    if (!c.since) return;
+    const s = setTimeout(() => setMoment("hello")), t = setTimeout(() => setMoment(null), 1600);
+    return () => { clearTimeout(s); clearTimeout(t); };
+  }, [c.since]);
+  useEffect(() => {
+    const was = wasBusy.current; wasBusy.current = busyNow;
+    if (!was || busyNow || !onNow) return;
+    const s = setTimeout(() => setMoment("done")), t = setTimeout(() => setMoment(null), 1500);
+    return () => { clearTimeout(s); clearTimeout(t); };
+  }, [busyNow, onNow]);
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   // (Asked again when they come back to the tab: a key added in Settings shows at once.)
@@ -415,18 +429,20 @@ export function OliveDock() {
         {(stage === "dial" || stage === "hang") && <span className={`olive-slot-in olive-signal ${stage === "hang" ? "olive-signal-back" : ""}`} aria-label={stage === "dial" ? "Calling" : "Hanging up"}>{LINK_DOTS.map((_, i) => <i key={i} style={{ "--c": i % 9 } as React.CSSProperties} />)}</span>}
         {stage === "on" && (
           <span className="olive-slot-in" aria-hidden="true">
-            <span data-level="any" className="olive-link-dots">{LINK_DOTS.map((k, i) => <i key={i} style={{ "--k": k, animationDelay: `${(i * 0.137) % 0.6}s` } as React.CSSProperties} />)}</span>
+            <span data-level="any" className="olive-link-dots">{LINK_DOTS.map((k, i) => <i key={i} style={{ "--k": k, "--c": i % 9, animationDelay: `${(i * 0.137) % 0.6}s` } as React.CSSProperties} />)}</span>
             <span className="olive-link-time"><CallClock since={c.since} /></span>
           </span>
         )}
       </span>
       <button type="button" onClick={press} aria-expanded={onCall ? undefined : !!awake} aria-label={label} data-tip={stage === "sleep" ? (busy ? `${who.name} is working` : `${who.name} · press to wake her`) : undefined}
         className="olive-face press relative flex h-9 w-9 flex-none items-center justify-center rounded-full">
-        <span className={`olive-bed ${stage !== "sleep" || busy ? "olive-bed-up" : ""}`} data-tuck={tuck || undefined}>
-          <AssistantFace face={who.face} size={32} mood={busy ? "working" : onCall ? (c.caption?.who === "me" ? "listening" : "idle") : awake === "waking" ? "wake" : awake ? "wave" : "sleep"} />
+        {/* (Her face grows a little with her voice on a call; asleep, the mouse on her has her peep out, a star over her.) */}
+        <span className={`olive-bed ${stage !== "sleep" || busy ? "olive-bed-up" : ""} ${stage === "on" ? "olive-speak" : ""}`} data-level={stage === "on" ? "ai" : undefined} data-tuck={tuck || undefined}>
+          <AssistantFace face={who.face} size={32} mood={busy ? "working" : onCall ? (moment === "hello" ? "wave" : moment === "done" ? "done" : stage !== "on" ? "idle" : c.caption?.who === "me" ? "listening" : c.caption?.who === "ai" ? "speaking" : "idle") : awake === "waking" ? "wake" : awake ? "wave" : "sleep"} />
           <span className="olive-quilt" aria-hidden="true" />
         </span>
-        {(stage === "on" || busy) && <span data-level="ai" className={`olive-voice-ring ${busy ? "olive-voice-working" : ""}`} aria-hidden="true" />}
+        {busy && <span className="olive-voice-ring olive-voice-working" aria-hidden="true" />}
+        {stage === "sleep" && !busy && <span className="olive-star" aria-hidden="true">✦</span>}
         {c.since && stage === "on" && <span key={c.since} className="olive-call-hello" aria-hidden="true" />}
         {(stage === "on" || stage === "dial") && <span className="olive-hangup-x" aria-hidden="true"><Icon name="x" size={15} /></span>}
       </button>

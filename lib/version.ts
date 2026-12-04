@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.31",
+    date: "2026-12-04",
+    changes: [
+      "On a call, whoever is talking grows a touch with their voice (your photo or Olive's face), and the dots between you shine brighter on the side of whoever is speaking. No green ring.",
+      "Olive talks with her whole face: her beak opens with her voice, her eyes smile, she nods and lifts a wing to make a point. She waves as she picks up, leans in to listen while you talk, holds her card while she works, and cheers when she's finished something.",
+      "Asleep, the mouse on her has her quilt slip down so she peeks out, with a little star twinkling over her.",
+    ],
+  },
+  {
     version: "0.5.30",
     date: "2026-12-04",
     changes: [
