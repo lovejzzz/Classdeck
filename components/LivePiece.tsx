@@ -37,7 +37,9 @@ const TALLEST = 720;
 // What a piece draws with (public/piece-kit.js), read once and written into each piece's own page: the frame loads
 // nothing from anywhere, this site included.
 let kitText: Promise<string> | null = null;
-const kit = () => (kitText ??= fetch(`/piece-kit.js?v=${VERSION}`).then((r) => (r.ok ? r.text() : Promise.reject(new Error("no kit")))).catch((e) => { kitText = null; throw e; }));
+const kitFile = (f: string) => fetch(`/${f}?v=${VERSION}`).then((r) => (r.ok ? r.text() : Promise.reject(new Error("no kit"))));
+// (The ready visualizations, Q.viz, come after what they draw with.)
+const kit = () => (kitText ??= Promise.all([kitFile("piece-kit.js"), kitFile("viz-kit.js")]).then((t) => t.join("\n;\n")).catch((e) => { kitText = null; throw e; }));
 
 // What a piece's page may do: run its own script and style, show pictures it carries itself; nothing from anywhere.
 const RULES = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'";

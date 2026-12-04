@@ -3,6 +3,18 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.94",
+    date: "2026-12-04",
+    changes: [
+      "Olive draws thirteen kinds of pictures right in her answers, ready-made so she only has to say what goes in them: fractions as bars or circles, a number line with a point to drag, a graph with a slider for each letter, bar, line and pie charts, Venn diagrams, timelines, the steps of a process, words to sort into groups or match up (with a Check button), a calculator from a formula, coins, dice and spinners to try many times, and a set of choices for you to pick from. Each costs her a few hundred tokens instead of thousands, and works the same every time.",
+      "She can chart your own class from Questhand: how far each student is, which cards most have finished, who's late, whose work is waiting. The numbers come straight from the course; she never copies them.",
+      "Ask her to change a picture and she changes only that part. Ask her to keep one and she'll use it again by name.",
+      "She's been taught when a picture helps and when words are enough, which kind fits which idea, and how to make one teach: one idea at a time, a guess before the slider moves, named axes, and a question to ask the class.",
+      "Three more ready 3D models: a cube's net that folds up into the cube, an angle that opens and closes, and a sphere inside the cylinder that just holds it.",
+      "The colours in pictures come in an order colour-blind readers can still tell apart.",
+    ],
+  },
+  {
     version: "0.4.93",
     date: "2026-12-03",
     changes: [

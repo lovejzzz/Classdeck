@@ -22,7 +22,8 @@
 
   var el = function (t) { var x = typeof t === "string" ? document.querySelector(t) : t; if (!x) throw new Error("Q: nothing to draw in (" + t + ")"); return x; };
   var INK = "#1b1b1a", MUTED = "#8a8a84", LINE = "#e4e3de", ACCENT = "#4b56a8";
-  var PALETTE = ["#4b56a8", "#d6336c", "#2f9e6e", "#e08a1e", "#7a4fd0", "#1f8fb3", "#b5472f"];
+  // (In an order that colour-blind readers can still tell apart, the first few above all: blue, orange, green, pink.)
+  var PALETTE = ["#4b56a8", "#e08a1e", "#2f9e6e", "#d6336c", "#1f8fb3", "#7a4fd0", "#b5472f"];
 
   /** A canvas that fills its box's width, sharp on any screen; `draw(ctx, w, h)` runs whenever it must be drawn again. */
   function canvasIn(target, height, draw) {

@@ -255,6 +255,36 @@ async function main() {
   await talk(user, a, "Thanks, that's all for today.", undefined, false, "http://x");
   check("a model that doesn't build, sent untold, goes back with how to write one", asked.length === 2 && /The model in your last answer can't be shown/.test(asked[1]) && /How to send a 3D model/.test(asked[1]), asked[1]?.slice(-300));
 
+  // —— Ready visualizations: a few words of JSON, checked, drawn by the site; changed by what changes; kept to use again ——
+  script = [
+    { reply: "Here.", viz: { type: "graph", fns: [{ f: "m*x + c" }], sliders: { m: [-3, 3, 0.5, 1] }, xLabel: "x", yLabel: "y" } },
+    { reply: "Here's a line: move m and c.", viz: { type: "graph", title: "A straight line", fns: [{ f: "m*x + c" }], sliders: { m: [-3, 3, 0.5, 1], c: [-5, 5, 1, 0] }, xLabel: "x", yLabel: "y" } },
+  ];
+  asked = [];
+  await talk(user, a, "Show my class how m and c change a straight line.", undefined, false, "http://x");
+  check("a viz that can't be drawn goes back with why, and the one put right is kept, as a piece that draws it", asked.length === 2 && /no value for c/.test(asked[1]) && a.chat.at(-1)!.piece?.viz?.type === "graph" && /Q\.viz\("#v"/.test(a.chat.at(-1)!.piece!.html), [asked.length, asked[1]?.slice(-300), a.chat.at(-1)!.piece]);
+  check("how to write a page of its own isn't told on a turn that doesn't need it", !/How a page of your own \(a piece\) is written/.test(asked[0]));
+  script = [{ reply: "Steeper now.", viz: { from: "last", set: { sliders: { m: [-6, 6, 1, 3], c: [-5, 5, 1, 0] } } } }];
+  asked = [];
+  await talk(user, a, "Let m go up to 6.", undefined, false, "http://x");
+  check("the last viz is there as its description, and changed by what changes", /With it you sent a viz: \{"type":"graph"/.test(asked[0]) && JSON.stringify(a.chat.at(-1)!.piece?.viz?.sliders) === '{"m":[-6,6,1,3],"c":[-5,5,1,0]}' && a.chat.at(-1)!.piece?.title === "A straight line", a.chat.at(-1)!.piece?.viz);
+  script = [{ reply: "", tools: [{ name: "keep_piece", args: { name: "line explorer" } }] }, { reply: "Kept." }];
+  await talk(user, a, "Keep that one.", undefined, false, "http://x");
+  check("keep_piece keeps it under a name", !!a.kept?.some((k) => k.name === "line explorer" && k.piece.viz?.type === "graph"), a.kept);
+  script = [{ reply: "Here it is again, as a parabola.", viz: { from: "line explorer", set: { title: "A parabola", fns: [{ f: "m*x^2 + c" }] } } }];
+  asked = [];
+  await talk(user, a, "Same idea for a parabola.", undefined, false, "http://x");
+  check("what's kept is listed, and used again by name", /Pieces you kept \(use one again with "from": its name\): line explorer \(graph\)/.test(asked[0]) && !!a.chat.at(-1)!.piece?.viz?.fns && JSON.stringify(a.chat.at(-1)!.piece!.viz!.fns) === '[{"f":"m*x^2 + c"}]' && a.chat.at(-1)!.piece?.title === "A parabola", a.chat.at(-1)!.piece);
+  script = [{ reply: "A sphere now.", piece: { from: "cube", changes: [{ find: "type: 'box'", put: "type: 'sphere'" }] } }];
+  await talk(user, a, "Make the cube a sphere.", undefined, false, "http://x");
+  check("a page of its own is changed by what changes, not written again", /type: 'sphere'/.test(a.chat.at(-1)!.piece?.html ?? "") && a.chat.at(-1)!.piece?.title === "A cube", a.chat.at(-1)!.piece);
+  script = [{ reply: "Here.", piece: { from: "cube", changes: [{ find: "not in it", put: "x" }] } }, { reply: "Sorry, here it is.", viz: { type: "class", course: live.id, show: "progress" } }];
+  asked = [];
+  await talk(user, a, "Show me who's done what.", undefined, false, "http://x");
+  check("a change to text that isn't there goes back with why", /isn't there to change/.test(asked[1] ?? ""), asked[1]?.slice(-300));
+  const cls = a.chat.at(-1)!.piece?.viz;
+  check("a class chart is drawn from the course itself", cls?.type === "chart" && Array.isArray(cls.labels) && (cls.labels as string[]).length > 0 && /each student/.test(String(cls.caption)), cls);
+
   // —— A 3D model: a ready shape by name costs it nothing; its own program is built first, and goes back with the report ——
   // (How to send one is told only on a turn that calls for it: every other turn doesn't pay for it.)
   script = [{ reply: "Nothing is waiting." }];

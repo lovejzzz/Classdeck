@@ -29,6 +29,7 @@ export type Step = { text: string; past?: string; done: boolean;
 /** What it's doing right now, for the teacher to watch (and stop). */
 /** A step of its plan for a longer job: what, and how far along. */
 import { PIECE_HOW, PIECE_SAY, checkedPiece, type Piece } from "./pieces";
+import { VIZ_PROMPT, VIZ_TEACHER, classChart, vizLine, vizOf, vizPiece } from "./viz";
 import { MODEL_HOW, buildModel, sentModel, wantsModel, type Model } from "./kiln";
 export type PlanStep = { text: string; state: "done" | "doing" | "todo" };
 export type Live = { /** Its plan for the job, when it's more than a step or two (it ticks them off as it goes). */ plan?: PlanStep[]; /** What it's cost so far: tokens read and written. */ tokens?: number;
@@ -71,6 +72,8 @@ export interface Assistant {
   about?: Memory[];
   chat: ChatLine[];
   files?: AssistantFile[];
+  /** Pieces it kept to use again (keep_piece), by name. */
+  kept?: { name: string; piece: Piece; at: number }[];
   /** What it may do, by area (lib/assistanttools): unset, building yes and reaching students only when asked. */
   may?: { build?: "do" | "ask" | "never"; students?: "do" | "ask" | "never" };
   /** What it asked to do and is waiting on (and what was answered, lately). */
@@ -177,14 +180,17 @@ const ACTS = `You are talking with your teacher, who is setting you up to give f
 - role: a new few-word description of who you are, if it changes.
 - style: a new description of how you talk and give feedback, when they change your personality.
 - plan: for a job of three steps or more (building, working through a class, anything that takes a while), your plan, which your teacher watches you work through: [{"text": "Read the course", "state": "done"}, {"text": "Write the three quizzes", "state": "doing"}, {"text": "Check them", "state": "todo"}]. Three to seven steps, a few plain words each, in the order you'll do them; exactly one "doing" while you work. Send it with your first tools, and send the whole list again each time a step is finished or the plan changes. With your answer, send it one last time with everything you did "done" (what you couldn't do stays "todo", and your answer says why). No plan for a question, a lookup or a one-step job: null.
-- piece: something live in your message, for when showing or trying beats telling: a calculator or converter to use, a graph that moves with a slider, a timeline or a process to step through, a sorter, a little simulation, a chooser for what they want from you. {"title": "a few words on what it is", "html": "…"}. Whenever a picture or something to try would explain it better than a paragraph, send one (with a line or two of words, not instead of them); one per answer. For plain numbers over categories or time, a table with a [chart: bar] line under it is enough; for one card to place, show_card; for a solid or any 3D object, a model (below), which costs you far less to send. The html is ${PIECE_HOW}
-${PIECE_SAY}
+- viz: something to look at or try in your message, when seeing it or trying it explains better than words; never for a plain question or what a sentence makes clear. One per answer, with a line or two of words (never instead of them). Pick the plainest that shows the idea: fractions → fractions or numberline; a formula or a rate → graph; numbers compared → chart; a process → steps; history → timeline; kinds of things → sort or venn; terms and meanings → match; working something out → calc; probability → chance; a solid → model (below).
+${VIZ_PROMPT}
+${VIZ_TEACHER}
+Make it teach: one idea in each; ask them to guess before they move a slider or press Check; axes named, with units; plain words a student understands; then one question to ask the class with it. A course's own numbers: class, never numbers you copied. To change one you sent: "viz": {"from": "last" (or its title, or a name you kept it under), "set": {only what changes}}. keep_piece keeps one under a name, to use again the same way.
+- piece: only when no viz fits (a simulation, a diagram of your own, a game): a page you write, {"title": "…", "html": "…"}. Call piece_guide first: it says what a page can use. To change one: "piece": {"from": "last" (or its title, or a kept name), "changes": [{"find": "exact text in it", "put": "what replaces it"}]}, only what changes, never the whole page again.
 - model: a real 3D object in your message, built exactly: turned around with a finger, a slider for each of its sizes, its measurements (volume) shown as the sliders move. For solids and their volume, a cut-away or a cross-section, counting cubes, a fraction of a whole, a mechanism. How to send one is put before you when your teacher's words call for it; when it isn't there and a model would help, call the tool kiln_guide first. When what you need is names on corners and edges, or buttons of your own, that's a piece (Q.scene3d), not a model.
 - choices: only when they'd really help the teacher answer you, up to three short replies they might give (each under 6 words, in their voice), shown as buttons. Most of the time, none.
 - file: when they ask you to make a document (a rubric, a model answer, a checklist, a handout, guidelines for feedback…) or slides, write it in Markdown: {"name": "Colour wheel rubric", "text": "…", "slides": false}. Headings, lists, **bold** and tables all work. For slides, set "slides": true and put a line with just --- between slides, each starting with "# its title", a few short lines each. It's kept in your files and you'll use it; your teacher can download it as a Word document, print it or save it as a PDF, or present the slides. Say in your reply that you made it.
 - show: when your teacher asks how to do something in Questhand or where something is, show them on the page: {"spot": "…", "say": "one short line, what to do there", "magnify": true if it's small and a closer look helps, "shot": true to keep a picture of it in your conversation (when they might want it later, or ask for one), "press": true to press it for them (only tabs and the map's zoom: never anything that changes their course)}. One place per reply; for a few steps, show the first and say the rest in words. If the place is on another page, take them there first with "go" in show: {"page": "course", "course": "<course id>", "tab": "students"} (tab: map, students, schedule or settings), {"page": "card", "course": "<course id>", "card": "<card id>"} (opens that card; then "press" a tab of it, like access-tab, to open it), {"page": "settings", "section": "ai"} or {"page": "home"}. Ids come from your tools (list_courses, get_course). Without "go", show something on the page they're on: if what they need is inside a card and no card is open, show the card to open on the map (card:<its title>). In your words, call things what the page calls them ("Fit the map", "the Access tab"), never by these ids. Spots you can show (how_questhand_works tells you what each one is, with its answer): ${SPOT_IDS}, and card:<exact card title> (on the course page: that card on the map).
 - face: a new look when they ask you to change how you look or draw yourself: {"svg": "<svg viewBox=\\"0 0 100 100\\" xmlns=\\"http://www.w3.org/2000/svg\\">…</svg>", "color": "#rrggbb"}. Draw a simple, friendly, flat portrait of yourself filling a 100 by 100 square (shapes and paths only: no text, images, scripts or styles). Or {"emoji": "🦉", "color": "#rrggbb"}.
-Reply with JSON only, no other text: {"reply": "…", "tools": []}, and with them only the others you're using this time (doing, plan, piece, model, choices, show, remember, forget, name, role, style, face, file): leave out what you aren't.`;
+Reply with JSON only, no other text: {"reply": "…", "tools": []}, and with them only the others you're using this time (doing, plan, viz, piece, model, choices, show, remember, forget, name, role, style, face, file): leave out what you aren't.`;
 
 /** Something said to an assistant: it answers, and does what it was asked (remember, forget, rename, a new face). */
 export type CardContext = { title: string; text?: string; course?: string };
@@ -193,7 +199,7 @@ export type Where = { path?: string; editor?: boolean; tab?: string };
 const whereLine = (w?: Where) => (w?.path ? `(Your teacher is on ${w.path === "/" ? "Your courses (the home page)" : /^\/teach\//.test(w.path) ? `a course page (${w.path})` : w.path}${w.editor ? `, with a card open${w.tab ? ` on its ${w.tab} tab` : ""}` : ""}.)` : "");
 const cardLine = (card?: CardContext) => card ? `(They're talking to you from the card “${card.title}”${card.course ? ` in the course “${card.course}”` : ""}${card.text ? `, which says:\n${card.text.slice(0, 1500)}` : ""})` : "";
 
-type Said = { piece?: unknown; model?: unknown; plan?: unknown; reply?: unknown; doing?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
+type Said = { piece?: unknown; viz?: unknown; model?: unknown; plan?: unknown; reply?: unknown; doing?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
 
 /** What one answer asked for, done: remember, forget, a new name or way of talking, a file, a new face. */
 function apply(a: Assistant, out: Said, did: string[], now: number): string | undefined {
@@ -316,7 +322,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   // every step of every turn.)
   const lastPiece = tail.slice(-2).findLast((l) => l.piece);
   const lastModel = tail.slice(-2).findLast((l) => l.model);
-  const recent = tail.map((l, i) => `${l.from === "me" ? "Teacher" : a.name}${l.card ? ` (on “${l.card}”)` : ""}: ${l.text.length > (i >= tail.length - 6 ? 1400 : 500) ? `${l.text.slice(0, i >= tail.length - 6 ? 1400 : 500)}…` : l.text}${l.work && i >= tail.length - 8 ? `\n  (What you did then: ${l.work.replace(/\n/g, "\n  ")})` : ""}${l.piece ? (l === lastPiece ? `\n  (With it you sent a live piece, “${l.piece.title ?? "untitled"}”. Its html, as you wrote it:\n${l.piece.html.slice(0, 12_000)}\n  )` : `\n  (With it you sent a live piece: “${l.piece.title ?? "untitled"}”. get_sent gives you its html.)`) : ""}${l.model ? (l.model.shape ? `\n  (With it you sent a 3D model, “${l.model.title ?? "untitled"}”: the ready shape ${l.model.shape}${l.model.set ? `, set ${JSON.stringify(l.model.set)}` : ""}.)` : l === lastModel ? `\n  (With it you sent a 3D model, “${l.model.title ?? "untitled"}”. Its Kiln program, as you wrote it:\n${l.model.kiln.slice(0, 6000)}\n  )` : `\n  (With it you sent a 3D model: “${l.model.title ?? "untitled"}”. get_sent gives you its program.)`) : ""}`).join("\n");
+  const recent = tail.map((l, i) => `${l.from === "me" ? "Teacher" : a.name}${l.card ? ` (on “${l.card}”)` : ""}: ${l.text.length > (i >= tail.length - 6 ? 1400 : 500) ? `${l.text.slice(0, i >= tail.length - 6 ? 1400 : 500)}…` : l.text}${l.work && i >= tail.length - 8 ? `\n  (What you did then: ${l.work.replace(/\n/g, "\n  ")})` : ""}${l.piece ? (l.piece.viz ? (l === lastPiece ? `\n  (With it you sent a viz: ${vizLine(l.piece.viz)})` : `\n  (With it you sent a viz: “${l.piece.title ?? l.piece.viz.type}”. get_sent gives it back.)`) : l === lastPiece ? `\n  (With it you sent a live piece, “${l.piece.title ?? "untitled"}”. Its html, as you wrote it:\n${l.piece.html.slice(0, 12_000)}\n  )` : `\n  (With it you sent a live piece: “${l.piece.title ?? "untitled"}”. get_sent gives you its html.)`) : ""}${l.model ? (l.model.shape ? `\n  (With it you sent a 3D model, “${l.model.title ?? "untitled"}”: the ready shape ${l.model.shape}${l.model.set ? `, set ${JSON.stringify(l.model.set)}` : ""}.)` : l === lastModel ? `\n  (With it you sent a 3D model, “${l.model.title ?? "untitled"}”. Its Kiln program, as you wrote it:\n${l.model.kiln.slice(0, 6000)}\n  )` : `\n  (With it you sent a 3D model: “${l.model.title ?? "untitled"}”. get_sent gives you its program.)`) : ""}`).join("\n");
   // What it asked to do lately, and what its teacher answered (pressed under its answers, so not in the lines above).
   const asks = (a.pending ?? []).filter((x) => now - x.at < 36 * 3600_000).slice(-8).map((x) => `- ${x.title}: ${x.state === "waiting" ? "still waiting for their OK" : x.state === "done" ? "they said yes, and it's done" : "they said no (or it didn't work)"}`).join("\n");
   const mind = hello ? null : await import("./assistantmind");
@@ -324,7 +330,10 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const system = [personaOf(a), `What you remember now (id: text):\n${a.memory.map((x) => `${x.id}: ${x.text}${x.card ? ` (on “${x.card}”)` : ""}`).join("\n") || "(nothing yet)"}`, knowIndex(a), knowledgeOf(a, undefined, true), ACTS, tools && may ? tools.toolsPrompt(may) : "", mind ? mind.OWN_TOOLS : "", mind ? mind.madeIndex(a) : "", hello ? "" : WAY].filter(Boolean).join("\n\n");
   // (How to send a 3D model: told only on a turn that may want one, where it costs nothing on all the others.)
   const modelTold = !hello && (wantsModel(said) || !!lastModel);
-  const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", recent ? `Your conversation so far:\n${recent}` : "", asks ? `What you asked your teacher's OK for lately:\n${asks}` : "", modelTold ? MODEL_HOW : "", cardLine(card), whereLine(opt.where), hello
+  // (How to write a page of its own: only on a turn after it sent one, when it's likely to be changed; else piece_guide.)
+  const pageTold = !hello && !!lastPiece && !lastPiece.piece?.viz;
+  const keptLine = a.kept?.length ? `Pieces you kept (use one again with "from": its name): ${a.kept.map((k) => `${k.name} (${k.piece.viz ? k.piece.viz.type : "page"})`).join(", ")}` : "";
+  const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", recent ? `Your conversation so far:\n${recent}` : "", asks ? `What you asked your teacher's OK for lately:\n${asks}` : "", modelTold ? MODEL_HOW : "", pageTold ? `How a page of your own (a piece) is written: ${PIECE_HOW}\n${PIECE_SAY}` : "", keptLine, cardLine(card), whereLine(opt.where), hello
     ? `This is the first time you meet your teacher${card ? `, on the card “${card.title}”` : ""}. Say hello in one or two short sentences, easy and natural, like a new colleague: who you are, and that you're here when they want you. No list of what you can do, no sales pitch, and no questions: just hello. No choices.`
     : opt.job ? `This is “${opt.job}”, a task your teacher asked you to do on your own. It's running now and your teacher isn't here, so don't ask them anything. Do it with your tools, then write your teacher a short report (that's your reply): what you found or did, plainly. Anything that needs their OK: call it anyway, it will wait for them.${a.tz ? ` (It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)` : ""} What to do:\n${said}`
     : `${a.tz ? `(It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)\n\n` : ""}Teacher: ${said}`].filter(Boolean).join("\n\n");
@@ -345,6 +354,49 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       if (w.key) ran.delete(w.key);
     }
     return works.map((w) => w.text).join("\n");
+  };
+  // What it sent before, to change or keep: by name if it kept it, by its title, or the last one.
+  const sentBefore = (from: unknown): Piece | undefined => {
+    const want = typeof from === "string" ? from.trim().toLowerCase() : "";
+    const k = (a.kept ?? []).find((x) => x.name.toLowerCase() === want);
+    if (k) return k.piece;
+    const sent = [...before.filter((l) => l.piece).map((l) => l.piece!), ...(piece ? [piece] : [])];
+    return !want || want === "last" ? sent.at(-1) : sent.findLast((p) => (p.title ?? p.viz?.type ?? "").toLowerCase().includes(want));
+  };
+  /** What it sent to see, read: a ready visualization (or a change to one), a change to a page of its own, or a new page. */
+  const shown = async (gp: unknown, gv: unknown): Promise<{ piece?: Piece; problem?: string }> => {
+    if (gv != null && gv !== false && gv !== "") {
+      const o = (typeof gv === "object" ? gv : {}) as Record<string, unknown>;
+      let spec: unknown = gv;
+      if (o.from !== undefined && o.type === undefined) {
+        const base = sentBefore(o.from);
+        if (!base?.viz) return { problem: `There's no viz “${String(o.from)}” you sent or kept: send it whole, with its type.` };
+        spec = { ...base.viz, ...(o.set && typeof o.set === "object" ? o.set : {}), ...(typeof o.title === "string" ? { title: o.title } : {}) };
+      }
+      const r = vizOf(spec, true);
+      if (!r.viz) return r;
+      let viz = r.viz;
+      if (viz.type === "class") {
+        try { viz = classChart(viz, kit.courseData(user, origin, viz.course)); }
+        catch { return { problem: `There's no course “${String(viz.course)}” of your teacher's: use an id from their courses above.` }; }
+      }
+      return { piece: vizPiece(viz) };
+    }
+    const o = (gp && typeof gp === "object" ? gp : {}) as Record<string, unknown>;
+    if (o.from !== undefined && typeof o.html !== "string") {
+      const base = sentBefore(o.from);
+      if (!base) return { problem: `There's no piece “${String(o.from)}” you sent or kept: send it whole.` };
+      if (base.viz) return { problem: `“${base.title ?? base.viz.type}” is a viz: change it with "viz": {"from": "${String(o.from)}", "set": {…}}.` };
+      let html = base.html;
+      for (const c of (Array.isArray(o.changes) ? o.changes : []).slice(0, 20) as { find?: unknown; put?: unknown }[]) {
+        if (typeof c?.find !== "string" || !c.find) continue;
+        const at = html.indexOf(c.find);
+        if (at < 0) return { problem: `In “${base.title ?? "the piece"}”, “${c.find.slice(0, 80)}” isn't there to change: "find" has to be its exact text (get_sent shows the page).` };
+        html = html.slice(0, at) + (typeof c.put === "string" ? c.put : "") + html.slice(at + c.find.length);
+      }
+      return checkedPiece({ title: typeof o.title === "string" ? o.title : base.title, html });
+    }
+    return checkedPiece(gp);
   };
   let broken = 0;
   // Up to twelve steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
@@ -371,8 +423,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       break;
     }
     // Something live with it: looked over first. One that can't be shown goes back to it, with why (twice at most).
-    if (got.piece != null && !hello) {
-      const looked = await checkedPiece(got.piece);
+    if ((got.piece != null || got.viz != null) && !hello) {
+      const looked = await shown(got.piece, got.viz);
       if (looked.problem && mended++ < 2) {
         thinking.text = "Putting the piece right";
         works.push({ text: `(The piece in your last answer can't be shown: ${looked.problem} Nothing else in that answer was done either. Answer again, with the piece put right, or without one.)` });
@@ -418,12 +470,28 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         works.push({ key, text: `${head}${modelTold ? "It's above already (“How to send a 3D model”)." : MODEL_HOW}` });
         continue;
       }
+      if (name === "piece_guide") {
+        begin({ text: "Reading how to write a page of my own", past: "Read how to write a page of my own", kind: "read", done: false });
+        works.push({ key, text: `${head}${pageTold ? "It's above already (“How a page of your own is written”)." : `${PIECE_HOW}\n${PIECE_SAY}`}` });
+        continue;
+      }
+      if (name === "keep_piece") {
+        const nm = typeof args.name === "string" ? args.name.trim().slice(0, 40) : "";
+        const base = sentBefore(args.from ?? "last");
+        begin({ text: "Keeping it to use again", past: `Kept “${nm || base?.title || "a piece"}” to use again`, kind: "did", done: false });
+        if (!nm || !base) works.push({ key, text: `${head}${!nm ? "Give it a name." : "There's no piece or viz of yours to keep."}` });
+        else {
+          a.kept = [...(a.kept ?? []).filter((k) => k.name.toLowerCase() !== nm.toLowerCase()), { name: nm, piece: base, at: now }].slice(-30);
+          works.push({ key, text: `${head}Kept as “${nm}”. Use it again with "${base.viz ? "viz" : "piece"}": {"from": "${nm}", ${base.viz ? `"set": {…what's new}` : `"changes": [{"find", "put"}]`}}.` });
+        }
+        continue;
+      }
       if (name === "get_sent") {
         begin({ text: "Finding what I sent before", past: "Found what I sent before", kind: "read", done: false });
         const want = typeof args.title === "string" ? args.title.trim().toLowerCase() : "";
         const sent = before.filter((l) => l.piece || l.model);
         const l = (want ? sent.findLast((x) => (x.piece?.title ?? x.model?.title ?? "").toLowerCase().includes(want)) : undefined) ?? sent.at(-1);
-        works.push({ key, text: `${head}${!l ? "You haven't sent a piece or a model in this conversation." : l.piece ? `The live piece “${l.piece.title ?? "untitled"}”, its html:\n${l.piece.html.slice(0, 12_000)}` : l.model?.shape ? `The 3D model “${l.model.title ?? "untitled"}”: the ready shape ${l.model.shape}${l.model.set ? `, set ${JSON.stringify(l.model.set)}` : ""}.` : `The 3D model “${l.model?.title ?? "untitled"}”, its Kiln program:\n${(l.model?.kiln ?? "").slice(0, 6000)}`}` });
+        works.push({ key, text: `${head}${!l ? "You haven't sent a piece or a model in this conversation." : l.piece?.viz ? `The viz “${l.piece.title ?? l.piece.viz.type}”: ${vizLine(l.piece.viz)}` : l.piece ? `The live piece “${l.piece.title ?? "untitled"}”, its html:\n${l.piece.html.slice(0, 12_000)}` : l.model?.shape ? `The 3D model “${l.model.title ?? "untitled"}”: the ready shape ${l.model.shape}${l.model.set ? `, set ${JSON.stringify(l.model.set)}` : ""}.` : `The 3D model “${l.model?.title ?? "untitled"}”, its Kiln program:\n${(l.model?.kiln ?? "").slice(0, 6000)}`}` });
         continue;
       }
       if (name === "check_model") {
@@ -510,7 +578,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       const last = parse(await askAi(system, `${opening}\n\nWhat you've done so far this turn:\n${workText() || "(nothing)"}\n\nNow answer your teacher, using what you found and did. No more tools: put your answer in "reply" (and a place in "show" if it helps).${asked.length ? " Say in a few words what's waiting for their OK (they can read the full text under your answer)." : ""} If something they asked for isn't done yet, say so plainly.`));
       if (!last.broken && typeof last.reply === "string" && last.reply.trim()) {
         out = { ...last, tools: [] }; planned(out.plan); made = apply(a, out, did, now) ?? made;
-        if (last.piece != null) piece = (await checkedPiece(last.piece)).piece ?? piece;
+        if (last.piece != null || last.viz != null) piece = (await shown(last.piece, last.viz)).piece ?? piece;
         if (last.model != null) model = (await sentModel(last.model, false)).model ?? model;
       }
       else out = { ...out, reply: said_ };
