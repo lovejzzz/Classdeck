@@ -86,9 +86,9 @@ export async function POST(request: Request) {
       return Response.json({ ok: true, said, assistant: a });
     }
     case "may": {
-      // What it may do, by area: do it, ask me, never.
+      // What it may do, by area: do all, auto, ask me, never.
       if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
-      if (!["build", "students"].includes(body.area) || !["do", "ask", "never"].includes(body.level)) return Response.json({ ok: false, error: "Unknown setting" }, { status: 400 });
+      if (!["build", "students"].includes(body.area) || !["all", "do", "ask", "never"].includes(body.level)) return Response.json({ ok: false, error: "Unknown setting" }, { status: 400 });
       a.may = { ...a.may, [body.area]: body.level };
       save();
       return Response.json({ ok: true, assistant: a });

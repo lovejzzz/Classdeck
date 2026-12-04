@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.07",
+    date: "2026-12-04",
+    changes: [
+      "What your assistant may do now has four choices for building and for reaching students: Do all (everything, without asking), Auto (small things she just does; big things ask you first), Ask me (everything asks first) and Never. Big things are deleting, dealing, and changing who's in a class or who it's shared with. Building starts on Auto, reaching students on Ask me, as before.",
+    ],
+  },
+  {
     version: "0.5.06",
     date: "2026-12-04",
     changes: [

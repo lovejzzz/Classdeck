@@ -597,15 +597,15 @@ export function AssistantKnows({ a, onFile }: { a: Assistant; onFile: (f: Assist
             <div key={area} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-white px-2.5 py-2">
               <span className="min-w-0 flex-1"><span className="block font-medium">{name}</span><span className="block text-[11.5px] text-ink-3">{what}</span></span>
               <span className="inline-flex rounded-[8px] bg-lane p-[2px]" role="radiogroup" aria-label={`${a.name} may: ${name}`}>
-                {([["do", "Do it"], ["ask", "Ask me"], ["never", "Never"]] as const).map(([v, label]) => (
-                  <button key={v} type="button" role="radio" aria-checked={level === v} onClick={() => void drop({ op: "may", area, level: v })}
+                {([["all", "Do all", "Does everything here without asking, big things too"], ["do", "Auto", "Does small things, asks you before big ones"], ["ask", "Ask me", "Asks you before everything here"], ["never", "Never", "Won’t do anything here"]] as const).map(([v, label, tip]) => (
+                  <button key={v} type="button" role="radio" aria-checked={level === v} title={tip} onClick={() => void drop({ op: "may", area, level: v })}
                     className={`press h-6 rounded-[6px] px-2 text-[11.5px] ${level === v ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>{label}</button>
                 ))}
               </span>
             </div>
           );
         })}
-        <p className="text-[11.5px] text-ink-3">Reading your courses and students’ work is always fine. Only you can delete, invite or let in students, change grades, or change your account.</p>
+        <p className="text-[11.5px] text-ink-3">Big things are deleting, dealing, and changing who’s in a class or who it’s shared with: Auto asks you first. Reading is always fine. Only you can delete a whole course or change your account.</p>
       </div>
       <span className="pt-1.5 text-ink-2">{a.name}’s files</span>
       <div>

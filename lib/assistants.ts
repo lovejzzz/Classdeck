@@ -75,7 +75,7 @@ export interface Assistant {
   /** Pieces it kept to use again (keep_piece), by name. */
   kept?: { name: string; piece: Piece; at: number }[];
   /** What it may do, by area (lib/assistanttools): unset, building yes and reaching students only when asked. */
-  may?: { build?: "do" | "ask" | "never"; students?: "do" | "ask" | "never" };
+  may?: { build?: "all" | "do" | "ask" | "never"; students?: "all" | "do" | "ask" | "never" };
   /** What it asked to do and is waiting on (and what was answered, lately). */
   pending?: Proposal[];
   /** What it's doing right now (while it works on a reply), step by step, for the teacher to watch. */
@@ -570,8 +570,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       const t = tools.toolNamed(name);
       if (!t) { works.push({ text: `\n${name}: there's no such tool.` }); continue; }
       const area = tools.areaOf(t, args);
-      // A deletion always waits for the teacher's Do it, whatever she may do otherwise.
-      const level = area === "read" ? "do" : tools.asksFirst(t) && may[area] === "do" ? "ask" : may[area];
+      // A big thing (a deletion, dealing, who's in) waits for the teacher's Do it unless they've said Do all.
+      const level = tools.levelFor(t, args, may);
       if (level === "never") { works.push({ text: `\n${name}: not allowed (your teacher has said never for this).` }); begin({ text: tools.describeCall(t, args), past: `Didn’t ${tools.describeCall(t, args, "do").replace(/^./, (x) => x.toLowerCase())}`, kind: "fail", note: "You’ve set what she may do here to Never.", done: false }); continue; }
       if (level === "ask") {
         // It needs an OK: it waits under the answer (who it reaches, and the words), and the rest goes on.
@@ -586,7 +586,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         continue;
       }
       const s = begin({ text: tools.describeCall(t, args), past: tools.describeCall(t, args, "past"), kind: area === "read" ? "read" : "did", done: false });
-      const result = await tools.runTool(user, origin, name, args, a.name);
+      const result = await tools.runTool(user, origin, name, tools.runArgs(t, args), a.name);
       works.push({ key, text: `${head}${seen(result)}` });
       if (/^That didn't work|^There's no tool/.test(result)) { s.kind = "fail"; s.past = `Couldn’t ${tools.describeCall(t, args, "do").replace(/^./, (x) => x.toLowerCase())}`; s.note = result.replace(/^That didn't work:?\s*/, "").slice(0, 220); continue; }
       s.href = tools.hrefOf(t, args, result, origin);
@@ -682,8 +682,8 @@ export async function answerProposal(user: User, a: Assistant, id: string, yes: 
     const t = tools.toolNamed(pr.name);
     const area = t ? tools.areaOf(t, pr.args) : "students";
     if (area !== "read" && tools.mayOf(a.may)[area] === "never") { pr.state = "declined"; pr.result = "You’ve set this to Never."; save(); return "That's no longer allowed."; }
-    // (The teacher pressing Do it is the yes a deletion waits for.)
-    const result = await tools.runTool(user, origin, pr.name, t && tools.asksFirst(t) ? { ...pr.args, confirmed: true } : pr.args, a.name);
+    // (The teacher pressing Do it is the yes a big thing waits for.)
+    const result = await tools.runTool(user, origin, pr.name, t ? tools.runArgs(t, pr.args) : pr.args, a.name);
     const worked = !/^That didn't work|^There's no tool/.test(result);
     pr.state = worked ? "done" : "declined";
     pr.result = worked ? tools.noteOf(result) : result.replace(/^That didn't work:?\s*/, "").slice(0, 300);

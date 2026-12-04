@@ -8,7 +8,7 @@ import { makeCourse } from "../lib/newcourse";
 import { cleanCard } from "../lib/cleancard";
 import { sealKey } from "../lib/aifeedback";
 import { answerProposal, assistantsOf, talk } from "../lib/assistants";
-import { runTool, toolNamed } from "../lib/assistanttools";
+import { levelFor, runArgs, runTool, toolNamed, type Level } from "../lib/assistanttools";
 import { op } from "../lib/mcp/tools";
 import type { Module, Progress } from "../lib/types";
 
@@ -146,6 +146,28 @@ async function main() {
   check("Do it deals it", ids(c).includes("m-q"));
   check("every confirming tool is marked to ask", ["deal_cards", "discard_held", "invite_students", "let_in", "remove_student", "set_joining", "share_course"].every((n) => !!toolNamed(n)?.asks));
   check("still no tool deletes a course", !toolNamed("delete_course"));
+
+  // —— What she may do: Do all, Auto, Ask me, Never ——
+  const deal = toolNamed("deal_cards")!, dates = toolNamed("set_dates")!, args = { course_id: c.id };
+  const lv = (l: Level, t = deal) => levelFor(t, args, { build: l, students: l });
+  check("Do all deals without asking", lv("all") === "do");
+  check("Auto asks before dealing but just sets days", lv("do") === "ask" && lv("do", dates) === "do");
+  check("Ask me asks for everything", lv("ask") === "ask" && lv("ask", dates) === "ask");
+  check("Never is never", lv("never") === "never");
+  check("reading is always fine", levelFor(toolNamed("list_held")!, args, { build: "never", students: "never" }) === "do");
+  check("Do all runs a big thing as said yes to", runArgs(deal, { a: 1 }).confirmed === true && runArgs(dates, { a: 1 }).confirmed === undefined);
+  a.may = { build: "all", students: "all" };
+  d.held[c.id] = [{ id: "h-all", at: Date.now(), kept: true, cards: { "m-all": { lesson: "l1", after: null, now: card("m-all", "Dealt at once") } } }];
+  const waiting = a.pending?.length ?? 0;
+  script = [{ tools: [{ name: "deal_cards", args: { course_id: c.id, unit_ids: ["h-all"] } }] }, { reply: "Dealt." }];
+  await talk(user, a, "Deal it.", undefined, false, origin);
+  check("on Do all Olive deals at once", ids(c).includes("m-all") && (a.pending?.length ?? 0) === waiting, a.pending?.slice(-1));
+  a.may = { build: "do", students: "do" };
+  d.held[c.id] = [{ id: "h-auto", at: Date.now(), kept: true, cards: { "m-auto": { lesson: "l1", after: null, now: card("m-auto", "Waits") } } }];
+  const own = (await import("../lib/assistantmind")).ownTool(user, a, "run_code", { code: "try { tool('deal_cards', { course_id: input.id, unit_ids: ['h-auto'] }); return 'dealt'; } catch (e) { return 'no: ' + e.message; }", input: { id: c.id } }, { origin, background: false, may: { build: "do", students: "do" } });
+  const fromCode = own ? (await own.run()) : "";
+  check("on Auto her code can't deal", /no: .*OK/.test(fromCode) && !ids(c).includes("m-auto"), fromCode);
+  a.may = undefined;
 
   console.log(`${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.log(`  ✗ ${f}`);
