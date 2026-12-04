@@ -4,7 +4,7 @@ import { CodeBlock } from "./CodeBlock";
 import { createContext, Fragment, useContext, useMemo } from "react";
 import { blocks, computed, inline, type Block } from "@/lib/markdown";
 import { TableChart } from "./TableChart";
-import { BASE_SIZE } from "@/lib/fonts";
+import { BASE_SIZE, colorCss } from "@/lib/fonts";
 import { FAMILY } from "./fonts";
 import { MathText } from "./MathText";
 
@@ -37,7 +37,7 @@ function Line({ text }: { text: string }) {
         if (x.i) el = <em>{el}</em>;
         if (x.s) el = <s>{el}</s>;
         if (x.href) el = <a href={x.href} target="_blank" rel="noopener noreferrer" className="text-[#4b56a8] underline underline-offset-2 hover:text-ink">{el}</a>;
-        if (x.style) el = <span style={{ fontFamily: x.style.font ? FAMILY[x.style.font] : undefined, fontSize: x.style.size ? `${x.style.size / BASE_SIZE}em` : undefined }}>{el}</span>;
+        if (x.style) el = <span style={{ fontFamily: x.style.font ? FAMILY[x.style.font] : undefined, fontSize: x.style.size ? `${x.style.size / BASE_SIZE}em` : undefined, color: x.style.color ? colorCss(x.style.color) : undefined }}>{el}</span>;
         return <Fragment key={i}>{el}</Fragment>;
       })}
     </>

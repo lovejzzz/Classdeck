@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.09",
+    date: "2026-12-04",
+    changes: [
+      "Text colour, first on the card editor's toolbar: eight colours and Default. Each has a lighter shade in the dark theme, so it stays readable.",
+    ],
+  },
+  {
     version: "0.5.08",
     date: "2026-12-04",
     changes: [

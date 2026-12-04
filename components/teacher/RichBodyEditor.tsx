@@ -12,7 +12,7 @@ import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import type { Doc } from "yjs";
 import { Icon } from "../Icon";
 import { RichText } from "../RichText";
-import { StyleTools, TextStyle } from "./TextStyle";
+import { ColorTool, StyleTools, TextStyle } from "./TextStyle";
 import { AlignedHeading, AlignedParagraph, AlignLine, AlignTools } from "./TextAlign";
 import { unlinkJustTyped } from "./PlainUrl";
 import { RichTable } from "./RichTable";
@@ -126,6 +126,8 @@ function Toolbar({ editor }: { editor: Editor }) {
   const c = () => editor.chain().focus();
   return (
     <div className="flex flex-wrap items-center gap-0.5 border-b border-line px-1.5 py-1">
+      <ColorTool editor={editor} />
+      <span className="mx-0.5 h-4 w-px bg-line" />
       <StyleTools editor={editor} />
       <AlignTools editor={editor} />
       <span className="mx-0.5 h-4 w-px bg-line" />

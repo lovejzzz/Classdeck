@@ -97,6 +97,13 @@ const pu = inline("see https:\u2060//x.com/a and https://y.com.");
 check("a kept-plain address isn't a link", pu[0].t === "see https:\u2060//x.com/a and " && !pu[0].href);
 check("an address is still a link", pu.some((x) => x.href === "https://y.com"));
 
+// Colours: {:red}…{:}, with a font and a size too.
+const red = inline("a {:red}warm{:} and {:georgia 18 blue}cool{:} day");
+check("a coloured word", red.some((x) => x.t === "warm" && x.style?.color === "red"));
+check("font, size and colour together", red.some((x) => x.t === "cool" && x.style?.font === "georgia" && x.style?.size === 18 && x.style?.color === "blue"));
+check("colours aren't in the plain words", unstyled("a {:red}warm{:} day") === "a warm day");
+check("an unknown colour is just words", inline("{:mauve}x{:}").map((x) => x.t).join("") === "{:mauve}x{:}");
+
 for (const [name, ok] of rows) console.log(`${ok ? "✓" : "✗"} ${name}`);
 const failed = rows.filter(([, ok]) => !ok).length;
 console.log(`\n${rows.length - failed} passed, ${failed} failed`);

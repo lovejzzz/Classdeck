@@ -1,5 +1,11 @@
 /* ───────────── Accessibility (Settings → Accessibility; set on <html> by lib/prefs.ts) ───────────── */
 
+/* Text colours a teacher picked (lib/fonts COLORS); the dark theme below has lighter ones. */
+:root {
+  --tc-red: #c62828; --tc-orange: #c25e00; --tc-green: #2e7d32; --tc-teal: #00796b;
+  --tc-blue: #1a5fc2; --tc-purple: #6a3db8; --tc-pink: #c2185b; --tc-grey: #6b6a65;
+}
+
 /* Dark theme: the same quiet greys, turned down. "Paper" is what white cards and buttons become. */
 [data-theme="dark"] {
   color-scheme: dark;
@@ -15,6 +21,9 @@
   --color-ok: #5cc184;
   --color-warn: #e0b04f;
   --color-bad: #f0716b;
+  /* Text colours a teacher picked (lib/fonts COLORS), lighter so they read on dark. */
+  --tc-red: #f28b82; --tc-orange: #f6ae6b; --tc-green: #7fcf8f; --tc-teal: #5fcfc2;
+  --tc-blue: #8ab4f8; --tc-purple: #c4a5f5; --tc-pink: #f49ac8; --tc-grey: #a8a7a1;
 }
 [data-theme="dark"] .bg-white, [data-theme="dark"] .card, [data-theme="dark"] .btn-ghost, [data-theme="dark"] .field { background-color: var(--paper); }
 [data-theme="dark"] [class*="bg-white/"] { background-color: color-mix(in srgb, var(--paper) 88%, transparent); }
