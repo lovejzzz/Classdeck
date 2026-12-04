@@ -386,24 +386,23 @@ export function OliveDock() {
   );
   const pick = (f: () => void) => { setAwake(false); f(); };
   return (
-    <div ref={box} data-olive-dock className="relative flex">
-      <button type="button" onClick={() => setAwake((x) => (x ? false : "waking"))} aria-expanded={!!awake} aria-haspopup="menu"
-        aria-label={awake ? `${a!.name}` : working ? `${a!.name} is working` : `${a!.name} is asleep: press to wake her`} data-tip={awake ? undefined : working ? `${a!.name} is working` : `${a!.name} · press to wake her`}
-        className="press relative flex h-9 w-9 items-center justify-center rounded-full">
+    // Awake, she opens into a bar right where she is: her face, then Call, then Text.
+    <div ref={box} data-olive-dock className="olive-dock relative flex items-center rounded-full" data-open={awake ? "" : undefined}>
+      <button type="button" onClick={() => setAwake((x) => (x ? false : "waking"))} aria-expanded={!!awake}
+        aria-label={awake ? `${a!.name}: press to let her sleep` : working ? `${a!.name} is working` : `${a!.name} is asleep: press to wake her`} data-tip={awake ? undefined : working ? `${a!.name} is working` : `${a!.name} · press to wake her`}
+        className="olive-dock-face press relative flex h-9 w-9 flex-none items-center justify-center rounded-full">
         <span className={`olive-bed ${awake || working ? "olive-bed-up" : ""}`} data-tuck={tuck || undefined}>
           <AssistantFace face={a!.face} size={32} mood={awake === "waking" ? "wake" : awake ? "wave" : working ? "working" : "sleep"} />
           <span className="olive-quilt" aria-hidden="true" />
         </span>
         {!awake && !working && <span className="olive-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>}
       </button>
-      {awake && (
-        <div role="menu" aria-label={a!.name} className="olive-offer absolute right-0 top-11 z-40 flex items-center gap-1 rounded-full border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]">
-          <button role="menuitem" type="button" onClick={() => pick(() => openInboxAt(a!.id, router.push))} aria-label={`Write to ${a!.name}`} data-tip="Text"
-            className="press flex h-9 w-9 items-center justify-center rounded-full text-ink-2 hover:bg-lane hover:text-ink"><Icon name="message" size={16} /></button>
-          {d!.voice && <button role="menuitem" type="button" onClick={() => pick(() => void startCall(a!))} aria-label={`Talk with ${a!.name}`} data-tip="Call"
-            className="press flex h-9 w-9 items-center justify-center rounded-full bg-[#4b56a8] text-white hover:bg-[#3d478f]"><Icon name="mic" size={16} /></button>}
-        </div>
-      )}
+      <div className="olive-dock-more flex items-center gap-1" aria-hidden={!awake} inert={!awake}>
+        {d!.voice && <button type="button" onClick={() => pick(() => void startCall(a!))} aria-label={`Call ${a!.name}`} data-tip="Call"
+          className="press flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[#4b56a8] text-white hover:bg-[#3d478f]"><Icon name="mic" size={15} /></button>}
+        <button type="button" onClick={() => pick(() => openInboxAt(a!.id, router.push))} aria-label={`Write to ${a!.name}`} data-tip="Text"
+          className="press flex h-8 w-8 flex-none items-center justify-center rounded-full text-ink-2 hover:bg-lane hover:text-ink"><Icon name="message" size={15} /></button>
+      </div>
       {hers}
     </div>
   );

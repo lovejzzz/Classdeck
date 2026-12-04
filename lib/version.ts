@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.27",
+    date: "2026-12-04",
+    changes: [
+      "Press Olive at the top of the page and she opens into a small bar right where she is: Call, then Text, to her right. No more menu dropping below her.",
+      "Her keyboard focus ring is round like her face, not a square around it.",
+    ],
+  },
+  {
     version: "0.5.26",
     date: "2026-12-04",
     changes: [
