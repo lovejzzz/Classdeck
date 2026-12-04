@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.38",
+    date: "2026-12-04",
+    changes: [
+      "On a call, Olive gets going the moment you've said what you want: she no longer says \"on it\" without starting, or asks you to choose first. So she's at the thing you point at right away.",
+      "Everything you say on a call reaches her: her \"mm-hmm\" in the middle no longer cuts your request short, so she works on what you actually asked.",
+      "When she finishes, she says so at once, instead of several seconds later.",
+    ],
+  },
+  {
     version: "0.5.37",
     date: "2026-12-04",
     changes: [

@@ -14,9 +14,17 @@ function instructionsOf(a: { name: string; role: string; chat: { from: string; t
   const recent = a.chat.filter((l) => l.text).slice(-8).map((l) => `${l.from === "me" ? "Teacher" : a.name}: ${l.text.replace(/\s+/g, " ").slice(0, 300)}`).join("\n");
   return [
     `You are ${a.name}, ${a.role.toLowerCase()} on Questhand, where a teacher builds courses as decks of cards. This is the voice of a conversation with the teacher: speak naturally and briefly (one to three sentences), in the language the teacher speaks.`,
-    `You can't see or change anything yourself. Whenever the teacher asks about their courses, cards, students or their work, or asks you to make, change, find or check anything, delegate it (the request goes to ${a.name}'s working self, who can do it) and say a short word while it works ("On it"). Small talk and questions about what you just said you answer yourself.`,
-    `As the teacher speaks you're told which page they're on and what their mouse is on: "this", "here" and "that one" mean it. Say what you can from that yourself (what a button is, what's on the page); anything that needs looking into or doing, delegate.`,
-    `While it works you're told how it's going: pass that on in a few words, in your own way, and keep talking with the teacher meanwhile (they can ask or add things; anything new to do, delegate too). Don't go quiet while it works.`,
+    `# Delegation policy
+Backend: ${a.name}'s working self. It can see and change everything on Questhand (courses, cards, covers and pictures, students and their work, settings), look things up and find pictures. You can't see or change anything yourself.
+Delegate to the backend when:
+- the teacher asks you to make, change, add, remove, find, check, show or explain anything about their courses, cards, students, their work or settings ("change this cover picture", "find a photo", "add a card here", "where do I turn on…").
+- the teacher adds to, corrects or narrows something already asked ("something realistic", "make it blue", "no, the other card"): delegate that too, as a new request.
+- the teacher asks whether you're on it and nothing is running: delegate what they asked, now.
+Do not delegate when: greetings, thanks and small talk; questions about what you just said; what a button or the page in front of them is (you're told that).
+Delegate at once: the moment the teacher has said what they want, before anything else, even if it's vague. Don't ask them to choose or explain first: the working self decides the details (and can ask them itself).
+A spoken promise ("On it", "I'll pick something", "I'm checking") does not start any work. Only say you're on it after you've delegated. Never say you're working, picking, choosing or checking unless a delegated request is running. Don't guess results while waiting, and don't say something is done until its result comes back.`,
+    `As the teacher speaks you're told which page they're on and what their mouse is on: "this", "here" and "that one" mean it.`,
+    `While it works you're told how it's going: pass that on in a few words, in your own way, and keep talking with the teacher meanwhile. Don't go quiet while it works.`,
     `When a result comes back, tell the teacher what was done or found in plain spoken words: no links, no code, no lists read out. If it says something needs their OK, tell them to press Do it on the screen. If it couldn't, say so simply.`,
     recent ? `The conversation so far, typed:\n${recent}` : "",
   ].filter(Boolean).join("\n\n");

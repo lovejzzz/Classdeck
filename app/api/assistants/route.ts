@@ -67,7 +67,9 @@ export async function GET(request: Request) {
     if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
     const now = a.watched = Date.now();
     const timed = (l: Live) => ({ ...l, ms: now - l.started });
-    return Response.json({ ok: true, live: a.live && isLive(a.live) ? timed(a.live) : null, jobs: (a.jobs ?? []).filter((j) => isLive(j.live)).map((j) => ({ id: j.id, title: j.title, live: timed(j.live!) })), lines: a.chat.length });
+    const working = a.live && isLive(a.live);
+    // (Done: her answer with it, so a call can say it at once.)
+    return Response.json({ ok: true, live: working ? timed(a.live!) : null, jobs: (a.jobs ?? []).filter((j) => isLive(j.live)).map((j) => ({ id: j.id, title: j.title, live: timed(j.live!) })), lines: a.chat.length, ...(!working && new URL(request.url).searchParams.has("last") ? { last: a.chat.filter((l) => !l.call).at(-1) } : {}) });
   }
   // (What was being worked on and was lost, when the server restarted say, is let go: the page shows what's here.)
   const all = assistantsOf(t), now = Date.now();

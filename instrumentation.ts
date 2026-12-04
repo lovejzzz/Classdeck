@@ -7,5 +7,13 @@ export async function register() {
     // Assistants' scheduled tasks, and looking back at the teacher's feedback to learn from it.
     const { startAssistants } = await import("./lib/assistantmind");
     startAssistants();
+    // Whether the server ever stops answering (one long piece of work holding everything up): logged when it's held up
+    // for more than 0.4s, with how much memory it's using, so a slow moment can be told from a slow network.
+    let last = performance.now();
+    setInterval(() => {
+      const now = performance.now(), held = now - last - 100;
+      last = now;
+      if (held > 400) console.warn(`[lag] the server was held up ${Math.round(held)}ms (heap ${Math.round(process.memoryUsage().heapUsed / 1e6)}MB)`);
+    }, 100).unref?.();
   }
 }

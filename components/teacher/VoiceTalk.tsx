@@ -73,8 +73,6 @@ let heard = "", pointed = "";
 let mx = -1, my = -1, slotThen: MapSlot | null = null;
 /** The box they were writing in (or pointing at) as they began speaking. */
 let boxThen: Element | null = null;
-/** The voice has spoken since the teacher last did: whatever they say next is a new thing. */
-let aiSpoke = false, grace = 0;
 /** The whole call, word for word, kept for when it's hung up (summed up in the conversation). */
 let said: { from: "me" | "ai"; text: string }[] = [], began = 0;
 const hear = (from: "me" | "ai", d: string) => {
@@ -193,7 +191,7 @@ function cleanup() {
   // What was said goes in the conversation, as one line she sums up (once).
   const whole = said.filter((l) => l.text.trim()), who = call.id, took = Date.now() - began;
   if (said.length) saidLine(said[said.length - 1]);
-  said = []; aiSpoke = false; slotThen = null;
+  said = []; slotThen = null; lastNote = "";
   if (who && whole.length) void fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "call", id: who, lines: whole, ms: took }) })
     .then((r) => r.json()).then(async (r) => {
       if (!r?.ok) return;
@@ -219,8 +217,11 @@ function beganSpeaking() {
   slotThen = mx >= 0 ? slotAt(mx, my) : null;
   boxThen = boxOf(document.activeElement) ?? boxOf(hovered);
   pointed = [slotThen ? slotWords(slotThen) : describe(hovered), sel ? `words they've selected: “${sel}”` : ""].filter(Boolean).join("; ");
-  note(`The teacher is on ${pageNow()}.${pointed ? ` Their mouse is on ${pointed}: "this", "here", "that" mean it.` : ""}`);
+  // (Only when it's changed: each note cancels the voice's own "on it" if it's about to say it.)
+  const now = `The teacher is on ${pageNow()}.${pointed ? ` Their mouse is on ${pointed}: "this", "here", "that" mean it.` : ""}`;
+  if (now !== lastNote) { lastNote = now; note(now); }
 }
+let lastNote = "";
 
 async function handOn(id: string, a: { id: string; name: string }) {
   // She's at the card open or pointed at the moment she says "on it" (writing in a box, or a card from the mirror, show
@@ -263,7 +264,7 @@ async function handOn(id: string, a: { id: string; name: string }) {
   const lines = Math.max(before + 1, (r.assistant as Assistant | undefined)?.chat.length ?? 0);
   for (let i = 0; i < 600 && call.state !== "off"; i++) {
     await new Promise((res) => setTimeout(res, 1000));
-    const w = await fetch(`/api/assistants?live=${encodeURIComponent(a.id)}`).then((x) => x.json()).catch(() => null);
+    const w = await fetch(`/api/assistants?live=${encodeURIComponent(a.id)}&last=1`).then((x) => x.json()).catch(() => null);
     if (summon && w?.ok) summonLive(summon, w.live);
     // How it's going, said as it goes (a new step, now and then: not every second), so the call never goes quiet.
     const now = (w?.live?.steps as { text?: string }[] | undefined)?.at(-1)?.text;
@@ -273,9 +274,9 @@ async function handOn(id: string, a: { id: string; name: string }) {
       tell(id, `Progress, still working (say it in a few words, in your own way, and keep talking with the teacher if they speak): ${now}`);
     }
     if (!w?.ok || w.live || w.lines <= lines) continue;
-    await refreshAssistants();
-    // (Her answer: the last thing she said that isn't a call summed up.)
-    const last = assistantsNow()?.find((x) => x.id === a.id)?.chat.filter((l) => !l.call).at(-1);
+    // (Her answer comes with the check itself, so she can say it at once; everything else catches up meanwhile.)
+    const last: Assistant["chat"][number] | undefined = w.last ?? (await refreshAssistants(), assistantsNow()?.find((x) => x.id === a.id)?.chat.filter((l) => !l.call).at(-1));
+    if (w.last) void refreshAssistants();
     set({ waiting: false, step: undefined });
     if (summon) summonAnswered(summon, !!last?.proposals?.length);
     if (!last || last.from !== "ai") return;
@@ -297,7 +298,7 @@ async function handOn(id: string, a: { id: string; name: string }) {
 /** Begin a call with this assistant (one at a time). */
 export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
   if (call.state !== "off") return;
-  said = []; began = Date.now(); aiSpoke = false;
+  said = []; began = Date.now();
   set({ state: "starting", id: a.id, name: a.name, face: a.face, caption: undefined, since: undefined, step: undefined, ending: false, ended: undefined });
   ring();
   try {
@@ -321,15 +322,15 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
       if (!e.type.endsWith(".delta")) dlog("voice", e.type, e.type === "error" ? e.error : e.type === "session.delegation.created" ? e.delegation : "");
       if (e.type === "session.started") { stopRing(); chime(); set({ state: "on", since: Date.now() }); note(`The teacher is on ${pageNow()}.`); }
       else if (e.type === "session.input_transcript.delta" && e.delta) {
-        // Something new after the voice has answered: what was heard before was dealt with (small talk it answered).
-        if (aiSpoke && Date.now() > grace) { heard = ""; aiSpoke = false; }
-        if (!heard.trim()) beganSpeaking();
-        heard += e.delta;
+        // (Everything they've said since the last request was handed on is kept: the voice's "mm-hmm" and "on it" in
+        // between don't cut a request short. A new turn of theirs looks again at what they point at.)
+        if (said.at(-1)?.from !== "me") beganSpeaking();
+        heard = (heard + e.delta).slice(-1200);
         hear("me", e.delta);
         set({ caption: { who: "me", text: (call.caption?.who === "me" ? call.caption.text : "") + e.delta } });
       }
-      else if (e.type === "session.output_transcript.delta" && e.delta) { aiSpoke = true; hear("ai", e.delta); set({ caption: { who: "ai", text: ((call.caption?.who === "ai" ? call.caption.text : "") + e.delta).slice(-240) } }); }
-      else if (e.type === "session.delegation.created" && e.delegation) { grace = Date.now() + 1200; void handOn(e.delegation.id, who); }
+      else if (e.type === "session.output_transcript.delta" && e.delta) { hear("ai", e.delta); set({ caption: { who: "ai", text: ((call.caption?.who === "ai" ? call.caption.text : "") + e.delta).slice(-240) } }); }
+      else if (e.type === "session.delegation.created" && e.delegation) void handOn(e.delegation.id, who);
       else if (e.type === "session.closed") cleanup();
       else if (e.type === "error") console.warn("[voice]", e.error?.message ?? e);
     };
