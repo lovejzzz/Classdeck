@@ -124,6 +124,38 @@ async function main() {
   await talk(user, a, "How many lessons?", undefined, false, "http://x");
   check("an empty answer is asked again, not given up on", a.chat.at(-1)!.text === "It has one lesson." && a.chat.at(-1)!.steps?.length === 1 && script.length === 0, a.chat.at(-1));
 
+  // —— No tool for it: it writes its own (run where it can't touch anything), keeps it, and uses it again ——
+  script = [
+    { doing: "Counting with code of my own", tools: [{ name: "run_code", args: { code: "const c = data(input.id); return c.weeks.reduce((n, w) => n + w.lessons.length, 0) + ' lessons, ' + c.students.length + ' students; ' + tool('get_course', { course_id: input.id }).length;", input: { id: draft.id } } }] },
+    { tools: [{ name: "make_tool", args: { name: "Lesson count", what: "How many lessons a course has", input: "id: the course's id", code: "return data(input.id).weeks.reduce((n, w) => n + w.lessons.length, 0);" } }] },
+    { tools: [{ name: "use_tool", args: { name: "lesson_count", input: { id: draft.id } } }, { name: "lesson_count", args: { id: draft.id } }] },
+    { reply: "One lesson." },
+  ];
+  await talk(user, a, "How many lessons? Work it out yourself.", undefined, false, "http://x");
+  const own = a.chat.at(-1)!.steps ?? [];
+  check("it runs code of its own, with the course as data and the tools to hand", own[0]?.past === "Worked it out with a tool I wrote" && own[0]?.kind === "read", own);
+  check("it keeps a tool it made, and uses it (by use_tool, or by its name)", a.tools?.length === 1 && a.tools[0].name === "lesson_count" && a.tools[0].used === 2 && own[1]?.kind === "did" && own[2]?.past === "Used my tool “lesson_count”" && own.length === 4, { tools: a.tools, own });
+  // Code can't do what needs the teacher's OK, can't run for ever, and has no way out of its box.
+  a.may = { build: "ask", students: "ask" };
+  script = [
+    { tools: [{ name: "run_code", args: { code: "try { tool('update_lesson', { course_id: input.id, lesson_id: 'l1', title: 'Sneaked' }); return 'changed'; } catch (e) { return 'no: ' + e.message; }", input: { id: draft.id } } }] },
+    { tools: [{ name: "run_code", args: { code: "return [typeof process, typeof require, typeof fetch].join();" } }] },
+    { reply: "Checked." },
+  ];
+  await talk(user, a, "Try it from code.", undefined, false, "http://x");
+  const { runCode } = await import("../lib/assistantcode");
+  const loop = await runCode("while (true) {}", null, {}, { ms: 400 });
+  const box = await runCode("return [typeof process, typeof require, typeof fetch].join();", null, {});
+  const asksOnly = await (await import("../lib/assistantmind")).ownTool(user, a, "run_code", { code: "try { tool('update_lesson', { course_id: input.id, lesson_id: 'l1', title: 'Sneaked' }); return 'changed'; } catch (e) { return 'no: ' + e.message; }", input: { id: draft.id } }, { origin: "http://x", background: false, may: { build: "ask", students: "ask" } })!.run();
+  check("code can't do what needs the teacher's OK", /^no: update_lesson needs your teacher's OK/.test(asksOnly) && !JSON.stringify(db().courses[draft.id]).includes("Sneaked"), asksOnly);
+  check("code that never ends is stopped, and has no way out of its box", !loop.ok && /out of time/.test(loop.error) && box.ok && box.value === "undefined,undefined,undefined", { loop, box });
+  a.may = undefined;
+  // Code that changes something (where it may): the change is said, as something it did.
+  script = [{ tools: [{ name: "run_code", args: { code: "return tool('update_lesson', { course_id: input.id, lesson_id: 'l1', title: 'By code' });", input: { id: draft.id } } }] }, { reply: "Renamed." }];
+  await talk(user, a, "Rename it from code.", undefined, false, "http://x");
+  const byCode = a.chat.at(-1)!.steps?.[0];
+  check("what code changed is said as done", byCode?.kind === "did" && /Changed the lesson/.test(byCode.past ?? "") && JSON.stringify(db().courses[draft.id]).includes("By code"), byCode);
+
   // —— The AI fails: it says so in the conversation (what was asked stays), and nothing is left running ——
   script = [() => new Response("no", { status: 401 })];
   await talk(user, a, "Hello?", undefined, false, "http://x");

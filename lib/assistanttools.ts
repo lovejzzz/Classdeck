@@ -3,7 +3,7 @@
 // teacher. What it may do is the teacher's to set, in two areas: building (on courses no real student is in yet), and
 // what reaches students (or costs money). Each is "do" (it just does it), "ask" (it asks first, and the teacher presses
 // Do it), or "never". Reading is always allowed; some tools (testing, acting as a demo student) aren't offered at all.
-import { INSTRUCTIONS, TOOLS as BASE, ToolError, type Ctx, type Tool } from "./mcp/tools";
+import { INSTRUCTIONS, TOOLS as BASE, ToolError, courseFor, rowsOf, type Ctx, type Tool } from "./mcp/tools";
 import { MORE_TOOLS } from "./mcp/tools2";
 import { db, type User } from "./store";
 
@@ -54,6 +54,23 @@ export async function runTool(user: User, origin: string, name: string, args: Re
   const ctx: Ctx = { user, origin };
   try { return await t.run(args, ctx); }
   catch (e) { return e instanceof ToolError ? `That didn't work: ${e.message}` : "That didn't work (something went wrong)."; }
+}
+
+/**
+ * A course as data, for code the assistant writes itself (lib/assistantcode): its weeks, lessons and cards, and each
+ * student with what they've done, card by card. Only a course this teacher teaches; nothing a teacher's page doesn't show.
+ */
+export function courseData(user: User, origin: string, courseId: unknown) {
+  const c = courseFor({ user, origin }, courseId);
+  const prog = db().progress[c.id] ?? {};
+  return {
+    id: c.id, title: c.title,
+    weeks: c.weeks.map((w) => ({ id: w.id, title: w.title, lessons: w.lessons.map((l) => ({ id: l.id, title: l.title, cards: l.modules.map((m) => ({ id: m.id, title: m.title, kind: m.type, optional: !!m.optional })) })) })),
+    students: rowsOf(c).map((r) => ({
+      id: r.st.id, name: r.st.name, demo: !!r.st.demo, done: r.done, total: r.total, late: r.late, waiting: r.waiting,
+      cards: Object.fromEntries(Object.entries(prog[r.st.id] ?? {}).map(([id, x]) => [id, { status: x.status, ...(typeof x.score === "number" ? { score: x.score } : {}), chars: typeof x.output === "string" ? x.output.length : 0 }])),
+    })),
+  };
 }
 
 // —— What a call is, in words, for the teacher watching it work (and reading back over what was done) ——

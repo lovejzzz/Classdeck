@@ -494,6 +494,24 @@ export function AssistantKnows({ a, onFile }: { a: Assistant; onFile: (f: Assist
           </ul>
         )}
       </div>
+      {/* Tools it wrote for itself (for a job it had no tool for), kept to use again: listed once there are some. */}
+      {!!a.tools?.length && <>
+        <span className="pt-1.5 text-ink-2">Own tools<span className="block text-[11.5px] text-ink-3">made for jobs it had no tool for</span></span>
+        <ul className="space-y-1">
+          {a.tools.map((t) => (
+            <li key={t.id} className="group/kh rounded-lg border border-line bg-white">
+              <div className="flex items-start gap-2 px-2.5 py-1.5">
+                <button type="button" onClick={() => setKnowOpen((v) => (v === t.id ? null : t.id))} aria-expanded={knowOpen === t.id} className="min-w-0 flex-1 text-left">
+                  <span className="mono block text-[12.5px] font-medium">{t.name}{!!t.used && <span className="ml-1.5 font-sans text-[11px] font-normal text-ink-3">used {t.used}×</span>}</span>
+                  <span className="block text-[11.5px] text-ink-3">{t.what}</span>
+                </button>
+                <button type="button" onClick={() => void drop({ op: "dropTool", tool: t.id })} aria-label={`Remove “${t.name}”`} title="Remove this tool" className="press grid h-5 w-5 flex-none place-items-center rounded text-ink-3 opacity-0 hover:text-ink focus-visible:opacity-100 group-hover/kh:opacity-100 pointer-coarse:opacity-100"><Icon name="x" size={11} /></button>
+              </div>
+              {knowOpen === t.id && <pre className="mono max-h-56 overflow-auto border-t border-line px-2.5 py-2 text-[11.5px] leading-relaxed whitespace-pre-wrap">{t.code}</pre>}
+            </li>
+          ))}
+        </ul>
+      </>}
       <span className="pt-1.5 text-ink-2">On a schedule</span>
       <div>
         {!a.jobs?.length ? <p className="pt-1.5 text-[12.5px] text-ink-3">Ask {a.name} for something regular (“every Friday, tell me who hasn’t handed in”) and it shows here.</p> : (

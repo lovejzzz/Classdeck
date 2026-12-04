@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.82",
+    date: "2026-12-03",
+    changes: [
+      "Olive makes her own tools. When nothing she has does what you ask (count across a class, compare, sort, find who fits, build a table), she writes a few lines of code and runs it. The code runs in a closed box: it can only read your courses and do what she may already do without asking.",
+      "Code she’ll want again she keeps as a tool of her own, with a name, and runs it when you ask again. They’re listed in What they keep → Own tools, where you can read each one or remove it.",
+      "Consider it done: she finishes what you ask instead of handing it back, tries another way when something doesn’t work, checks what she made before she answers, and asks only what only you can decide. What needs your OK still waits for it.",
+      "She can take a couple more steps in one go.",
+    ],
+  },
+  {
     version: "0.4.81",
     date: "2026-12-03",
     changes: [

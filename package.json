@@ -26,6 +26,7 @@
     "mediabunny": "1.65.2",
     "next": "16.4.6",
     "qrcode-generator": "^2.0.4",
+    "quickjs-emscripten": "0.32.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "unpdf": "2.1.0",

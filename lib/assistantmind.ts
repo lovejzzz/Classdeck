@@ -11,7 +11,8 @@
 // - Its own tools: read its know-how, search the whole conversation, set up tasks it does on a schedule (a summary
 //   every Friday, a reminder before a due date) or once in the background (a long job), and report back.
 import { aiOf, ask } from "./aifeedback";
-import { assistantsOf, talk, uid, type Assistant, type Correction, type Job, type JobRule, type KnowHow, type Memory } from "./assistants";
+import { assistantsOf, talk, uid, type Assistant, type Correction, type Job, type JobRule, type KnowHow, type MadeTool, type Memory } from "./assistants";
+import type { May } from "./assistanttools";
 import { db, save, type User } from "./store";
 
 /** How much it keeps about its teacher and of what it's been told, in characters (tidied, not piled up). */
@@ -33,14 +34,97 @@ export const OWN_TOOLS = `Your own tools (use them like the others, in "tools"):
 - schedule: set up a task you'll do on your own and report back on, when your teacher asks for something regular or later ("every Friday, tell me who hasn't handed in", "remind me tomorrow at 8"). Write the prompt so it makes sense on its own, later, with no conversation. args: {"title": "Friday hand-in check", "prompt": "…", "when": {"every": "week", "day": "fri", "time": "16:00"}}. "when" is one of: {"every": "once", "date": "2026-12-05", "time": "09:00"} · {"every": "once", "in": 120} (minutes from now) · {"every": "day", "time": "08:00"} · {"every": "weekday", "time": "08:00"} · {"every": "week", "day": "mon", "time": "09:00"} · {"every": "hours", "hours": 6}. Times are your teacher's.
 - list_schedule: your scheduled tasks (id, when, next run). args: {}
 - unschedule: stop one. args: {"id": "…"}
-- work_in_background: a long job (feedback on all the work waiting, building a whole unit): you do it on your own, now, with more steps, and report here when it's done, so your teacher doesn't wait. Say so in your reply. args: {"title": "…", "prompt": "everything you'll need to know to do it"}`;
+- work_in_background: a long job (feedback on all the work waiting, building a whole unit): you do it on your own, now, with more steps, and report here when it's done, so your teacher doesn't wait. Say so in your reply. args: {"title": "…", "prompt": "everything you'll need to know to do it"}
+- run_code: when no tool does what's needed, write your own: a few lines of JavaScript, run at once, where it can't reach the internet or anything outside Questhand. Good for counting, totalling, sorting, comparing, finding who or what fits, working through every student or card in one go, or building a table or the text of a file. args: {"code": "…", "input": {…}}. The code is the body of a function of input: return what you want back (console.log(…) comes back too). In it: data(course_id) gives a course as JSON, {id, title, weeks: [{id, title, lessons: [{id, title, cards: [{id, title, kind, optional}]}]}], students: [{id, name, demo, done, total, late, waiting, cards: {card_id: {status, score, chars}}}]}; tool(name, args) runs a Questhand tool from the list above and gives back its text (what you may do without asking; for what needs your teacher's OK, call that tool yourself in "tools"). 20 seconds and 80 calls a run. Example: {"code": "const c = data(input.course_id); return c.students.filter(s => !s.demo && s.late > 0).sort((a, b) => b.late - a.late).map(s => s.name + ': ' + s.late + ' late');", "input": {"course_id": "…"}}
+- make_tool: keep code you'll want again as a tool of your own. args: {"name": "late_by_week", "what": "one line on what it gives back", "input": "what to pass it: course_id", "code": "…"} (the same kind of code as run_code)
+- use_tool: run a tool you made. args: {"name": "…", "input": {…}}
+- drop_tool: remove a tool you made. args: {"name": "…"}`;
+
+/** The tools it has made, as it's told about them. */
+export const madeIndex = (a: Assistant) => (a.tools?.length ? `Tools you've made (run one with use_tool):\n${a.tools.map((t) => `- ${t.name}: ${t.what}${t.input ? ` · input: ${t.input}` : ""}`).join("\n")}` : "");
+const TOOLS_MAX = 16, CODE_CHARS = 8000;
+
+/**
+ * Its own code, run (lib/assistantcode): what the code can reach is what it may already do as its teacher. Reading,
+ * always; a change only where its teacher lets it just do that (what needs their OK is never done from code: it has
+ * to be asked for in the open, where they see it). What it changed is noted, to be said.
+ */
+async function runOwn(user: User, ctx: { origin: string; may?: May; stop?: () => boolean }, code: string, input: unknown): Promise<{ text: string; ok: boolean; changed: string[] }> {
+  const [{ runCode }, kit] = await Promise.all([import("./assistantcode"), import("./assistanttools")]);
+  const changed: string[] = [];
+  const ran = await runCode(code, input, {
+    data: (courseId) => kit.courseData(user, ctx.origin, courseId),
+    tool: async (name, args) => {
+      const t = typeof name === "string" ? kit.toolNamed(name) : undefined;
+      if (!t) throw new Error(`There's no Questhand tool called ${String(name)}.`);
+      const a = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
+      const area = kit.areaOf(t, a);
+      if (area !== "read" && (ctx.may ?? kit.DEFAULT_MAY)[area] !== "do") throw new Error(`${t.name} needs your teacher's OK here: call it yourself in "tools", not from code.`);
+      const out = await kit.runTool(user, ctx.origin, t.name, a);
+      if (area !== "read" && !/^That didn't work/.test(out)) changed.push(kit.describeCall(t, a, "past"));
+      return out;
+    },
+  }, { stop: ctx.stop });
+  const log = ran.log ? `\nPrinted:\n${ran.log}` : "";
+  const did = changed.length ? `\nChanged from this code: ${changed.slice(0, 12).join("; ")}${changed.length > 12 ? ` and ${changed.length - 12} more` : ""}.` : "";
+  return ran.ok ? { ok: true, changed, text: `${ran.value}${log}${did}` } : { ok: false, changed, text: `That didn't work: ${ran.error}${log}${did}\n(Fix the code and run it again, or do it another way.)` };
+}
 
 type Own = { doing: string; /** Said once it's done. */ past?: string; did?: string; run: () => Promise<string> };
 
 /** One of its own tools, if that's what was called. */
-export function ownTool(user: User, a: Assistant, name: string, args: Record<string, unknown>, ctx: { origin: string; background: boolean }): Own | undefined {
+export function ownTool(user: User, a: Assistant, name: string, args: Record<string, unknown>, ctx: { origin: string; background: boolean; may?: May; stop?: () => boolean }): Own | undefined {
   const str = (v: unknown, n = 2000) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+  // A tool it made, called by its own name, is used.
+  const mine = a.tools?.find((t) => t.name === name);
+  if (mine) { args = { name, input: args }; name = "use_tool"; }
+  /** Its code, run: what came back, and what it changed (said in the steps, and kept for the next turns). */
+  const coded = (doing: string, past: string, code: string, input: unknown, after?: () => void): Own => {
+    const own: Own = { doing, past, run: async () => {
+      if (!code.trim()) return "That didn't work: there's no code to run.";
+      const r = await runOwn(user, ctx, code, input);
+      if (r.changed.length) own.did = `${past}: ${r.changed.slice(0, 3).join("; ")}${r.changed.length > 3 ? ` and ${r.changed.length - 3} more` : ""}`;
+      if (r.ok) after?.();
+      return r.text;
+    } };
+    return own;
+  };
   switch (name) {
+    case "run_code":
+      return coded("Writing myself a tool for this", "Worked it out with a tool I wrote", typeof args.code === "string" ? args.code.slice(0, CODE_CHARS) : "", args.input ?? null);
+    case "use_tool": {
+      const t = a.tools?.find((x) => x.name === args.name || x.id === args.name);
+      if (!t) return { doing: "Looking for a tool of mine", past: "Looked for a tool of mine", run: async () => `You haven't made a tool called ${str(args.name, 60) || "that"}.${a.tools?.length ? ` Yours: ${a.tools.map((x) => x.name).join(", ")}.` : " Make one with make_tool, or use run_code."}` };
+      return coded(`Using my tool “${t.name}”`, `Used my tool “${t.name}”`, t.code, args.input ?? null, () => { t.used = (t.used ?? 0) + 1; save(); });
+    }
+    case "make_tool": {
+      const nm = str(args.name, 40).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""), what = str(args.what, 200), code = typeof args.code === "string" ? args.code.slice(0, CODE_CHARS) : "";
+      return { doing: `Keeping a tool of my own${nm ? `: “${nm}”` : ""}`, did: `Made a tool of my own: ${nm}`, run: async () => {
+        if (!/^[a-z][a-z0-9_]{2,39}$/.test(nm)) return "That didn't work: give it a name of 3 to 40 letters, digits or _ (like late_by_week).";
+        if (!what || !code.trim()) return "That didn't work: a tool needs \"what\" (one line on what it gives back) and \"code\".";
+        const kit = await import("./assistanttools");
+        if (kit.toolNamed(nm) || /^(run_code|make_tool|use_tool|drop_tool|schedule|unschedule|list_schedule|work_in_background|read_know_how|search_conversation|how_questhand_works)$/.test(nm)) return "That didn't work: there's a tool with that name already. Pick another name.";
+        // It has to read as code before it's kept (it isn't run here: that's what use_tool is for).
+        const { runCode } = await import("./assistantcode");
+        const check = await runCode(`new Function("input", ${JSON.stringify(code)}); return "ok";`, null, {});
+        if (!check.ok) return `That didn't work: the code can't be read (${check.error}). Fix it and make the tool again.`;
+        const kept: MadeTool = { id: uid("mt-"), name: nm, what, ...(str(args.input, 300) ? { input: str(args.input, 300) } : {}), code, at: clock() };
+        const others = (a.tools ?? []).filter((x) => x.name !== nm);
+        if (others.length >= TOOLS_MAX) return `That didn't work: you have ${TOOLS_MAX} tools already. Drop one you don't use (drop_tool) first.`;
+        a.tools = [...others, kept];
+        save();
+        return `Kept as “${nm}”. Run it with use_tool: {"name": "${nm}", "input": {…}}.`;
+      } };
+    }
+    case "drop_tool": {
+      const t = a.tools?.find((x) => x.name === args.name || x.id === args.name);
+      return { doing: "Tidying my tools", past: "Tidied my tools", did: t ? `Dropped my tool: ${t.name}` : undefined, run: async () => {
+        if (!t) return "You haven't made a tool with that name.";
+        a.tools = a.tools!.filter((x) => x !== t);
+        save();
+        return `Dropped “${t.name}”.`;
+      } };
+    }
     case "read_know_how": {
       const k = a.know?.find((x) => x.id === args.id || x.title === args.id);
       return { doing: `Reading my notes${k ? ` on ${k.title.toLowerCase()}` : ""}`, past: `Read my notes${k ? ` on ${k.title.toLowerCase()}` : ""}`, run: async () => (k ? `${k.title}\n${k.text}` : "There's no know-how with that id.") };

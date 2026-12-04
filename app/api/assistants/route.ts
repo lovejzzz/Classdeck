@@ -147,6 +147,13 @@ export async function POST(request: Request) {
       save();
       return Response.json({ ok: true, assistant: a });
     }
+    case "dropTool": {
+      // A tool it made for itself, taken away by its teacher.
+      if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
+      a.tools = (a.tools ?? []).filter((x) => x.id !== body.tool);
+      save();
+      return Response.json({ ok: true, assistant: a });
+    }
     case "forgetKnow": {
       if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
       a.know = (a.know ?? []).filter((k) => k.id !== body.know);

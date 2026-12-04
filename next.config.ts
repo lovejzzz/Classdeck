@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The sandbox an assistant's own code runs in (lib/assistantcode) is WebAssembly it finds beside its own files:
+  // left as it is in node_modules, not bundled.
+  serverExternalPackages: ["quickjs-emscripten", "quickjs-emscripten-core"],
   // Basic protections: other sites can't frame Questhand, browsers don't guess file types,
   // and only this site may use the camera and microphone (for recording).
   async headers() {

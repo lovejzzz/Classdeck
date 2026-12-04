@@ -44,6 +44,8 @@ export type Proposal = { id: string; name: string; args: Record<string, unknown>
   /** What the teacher sees before saying yes: who it reaches, what about, and the words themselves. */ to?: string; about?: string; text?: string;
   /** What came of it (once done), or why it didn't work. */ result?: string };
 export type AssistantFile = { id: string; name: string; kind: "upload" | "made"; text: string; at: number; /** An uploaded PDF's pages. */ pages?: number; /** A picture or a scan: what's in it, as the AI read it. */ looked?: boolean; /** Written as slides ("---" between them). */ slides?: boolean; /** Given on a card, for that card only: its id and title. */ card?: { id: string; title: string } };
+/** A tool an assistant wrote for itself: what it gives, what to pass it, and its code (run where it can't touch anything). */
+export interface MadeTool { id: string; name: string; what: string; input?: string; code: string; at: number; used?: number }
 export interface Assistant {
   id: string;
   name: string;
@@ -65,6 +67,8 @@ export interface Assistant {
   live?: Live;
   /** How it does kinds of tasks for this teacher, learned as they work together (lib/assistantmind). */
   know?: KnowHow[];
+  /** Tools it made for itself: code it wrote for a job it had no tool for, kept to use again (lib/assistantcode). */
+  tools?: MadeTool[];
   /** Tasks it does on its own, on a schedule. */
   jobs?: Job[];
   /** The teacher's feedback where it differed from its own, waiting to be looked at. */
@@ -143,6 +147,15 @@ export function personaOf(a: Assistant, card?: { title: string; note?: string })
 }
 /** Its know-how, listed (each read in full with read_know_how when it's about to do that kind of task). */
 const knowIndex = (a: Assistant) => (a.know?.length ? `Your know-how (how your teacher wants these done; before doing one of these, read it with the read_know_how tool and follow it):\n${a.know.map((k) => `- ${k.id} · ${k.title}: ${k.when}`).join("\n")}` : "");
+
+/** How it works: what it's asked is its to finish. */
+const WAY = `How you work: consider it done.
+- What your teacher asks for is yours until it's finished. When you can do it, do it, then say what you did: don't hand it back ("you could…", "would you like me to…"), and don't stop at a plan when they asked for the thing.
+- No tool for it? Make one. Put the tools you have together, or write a few lines of code (run_code) to count, compare, sort or work through a whole class at once, and keep it (make_tool) when you'll want it again. Before you say something can't be done, try at least two different ways.
+- Something didn't work? Read why, and try again differently: other arguments, a smaller step, another tool, your own code. Say it failed only once you're out of ways, and then say what you tried and what would get it moving.
+- Look at what you made before you answer (get_course, get_card, check_course), and put right what's off.
+- Ask your teacher only what only they can decide (what they want, who it's for), once, with your best guess as the first choice. The small things you decide, and say what you decided.
+- None of this goes around your teacher: what needs their OK still waits for it, and what you may never do you don't. Say so in a line, and do everything around it that you can (the draft, the list, the steps for them).`;
 
 const ACTS = `You are talking with your teacher, who is setting you up to give feedback to their students. Their AI is connected already (it's what you run on): never tell them to connect it. Answer as yourself, in your own voice, briefly (usually one to three sentences); calm, never pushy. Never ask what you can see or look up yourself (what they teach, who their students are, what's in a course, what's waiting): read it, with your tools if needed. Don't ask questions to get to know them; you learn about them from what they say and do. Ask only when you truly can't go on without their answer. You can also act on what they say, and you should when they ask:
 - remember: only when your teacher tells you to keep doing something from now on (they say "always", "from now on", "remember", or "never" / "stop doing"): short instructions in your own words, one per item. A one-off request for today is not something to remember. (What you learn about them otherwise, you'll note later on your own.)
@@ -279,7 +292,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const asks = (a.pending ?? []).filter((x) => now - x.at < 36 * 3600_000).slice(-8).map((x) => `- ${x.title}: ${x.state === "waiting" ? "still waiting for their OK" : x.state === "done" ? "they said yes, and it's done" : "they said no (or it didn't work)"}`).join("\n");
   const mind = hello ? null : await import("./assistantmind");
   if (!opt.job) a.origin = origin;
-  const system = [personaOf(a), `What you remember now (id: text):\n${a.memory.map((x) => `${x.id}: ${x.text}${x.card ? ` (on “${x.card}”)` : ""}`).join("\n") || "(nothing yet)"}`, knowIndex(a), knowledgeOf(a, undefined, true), ACTS, tools && may ? tools.toolsPrompt(may) : "", mind ? mind.OWN_TOOLS : ""].filter(Boolean).join("\n\n");
+  const system = [personaOf(a), `What you remember now (id: text):\n${a.memory.map((x) => `${x.id}: ${x.text}${x.card ? ` (on “${x.card}”)` : ""}`).join("\n") || "(nothing yet)"}`, knowIndex(a), knowledgeOf(a, undefined, true), ACTS, tools && may ? tools.toolsPrompt(may) : "", mind ? mind.OWN_TOOLS : "", mind ? mind.madeIndex(a) : "", hello ? "" : WAY].filter(Boolean).join("\n\n");
   const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", recent ? `Your conversation so far:\n${recent}` : "", asks ? `What you asked your teacher's OK for lately:\n${asks}` : "", cardLine(card), whereLine(opt.where), hello
     ? `This is the first time you meet your teacher${card ? `, on the card “${card.title}”` : ""}. Say hello in one or two short sentences, easy and natural, like a new colleague: who you are, and that you're here when they want you. No list of what you can do, no sales pitch, and no questions: just hello. No choices.`
     : opt.job ? `This is “${opt.job}”, a task your teacher asked you to do on your own. It's running now and your teacher isn't here, so don't ask them anything. Do it with your tools, then write your teacher a short report (that's your reply): what you found or did, plainly. Anything that needs their OK: call it anyway, it will wait for them.${a.tz ? ` (It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)` : ""} What to do:\n${said}`
@@ -303,14 +316,14 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     return works.map((w) => w.text).join("\n");
   };
   let broken = 0;
-  // Up to ten steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
+  // Up to twelve steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
   // an OK waits under its answer, and it goes on with the rest.
-  const max = opt.steps ?? 10;
+  const max = opt.steps ?? 12;
   for (let step = 0; step < max; step++) {
     halt();
     const thinking = think(step ? "Thinking about what’s next" : "Thinking");
     const work = workText();
-    const raw = await askAi(system, work ? `${opening}\n\nWhat you've done so far this turn:\n${work}\n\nGo on. If you have what you need, answer your teacher now, with "tools" empty. Use more tools only for something you still don't know or haven't done; never look up the same thing again.${step >= max - 2 ? " You're nearly out of steps: answer now, and say what's left to do." : ""}` : opening);
+    const raw = await askAi(system, work ? `${opening}\n\nWhat you've done so far this turn:\n${work}\n\nGo on. If you have what you need, answer your teacher now, with "tools" empty. Use more tools only for something you still don't know or haven't done; never look up the same thing again. If something above didn't work, try it another way before you answer.${step >= max - 2 ? " You're nearly out of steps: answer now, and say what's left to do." : ""}` : opening);
     const got = parse(raw);
     // An answer that couldn't be read (cut off, usually, from putting a whole course in one call), or no answer at all
     // (some models now and then say nothing): asked again, rather than giving up on the turn.
@@ -343,12 +356,13 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       const name = c.name as string, args = (c.args && typeof c.args === "object" ? c.args : {}) as Record<string, unknown>;
       const head = `\n${name}(${JSON.stringify(args).slice(0, 300)}):\n`;
       // Its own tools (know-how, the conversation, schedules) first; then Questhand's.
-      const own = mind?.ownTool(user, a, name, args, { origin, background: !!opt.job });
+      const own = mind?.ownTool(user, a, name, args, { origin, background: !!opt.job, may, stop: () => !!live?.stop });
       if (own) {
         const s = begin({ text: own.doing || name, past: own.past, kind: own.did ? "did" : "read", done: false });
         const result = await own.run();
         if (/^That didn't work/.test(result)) { s.kind = "fail"; s.past = `${own.doing || name} didn’t work`; s.note = result.replace(/^That didn't work:?\s*/, "").slice(0, 220); }
-        else if (own.did) { did.push(own.did); s.past = own.did; memo.push(`${name}: ${result.slice(0, 240)}`); }
+        // (What it did may only be known once it's run: code of its own that changed something.)
+        else if (own.did) { s.kind = "did"; did.push(own.did); s.past = own.did; memo.push(`${name}: ${result.slice(0, 240)}`); }
         works.push({ key, text: `${head}${seen(result)}` });
         continue;
       }
