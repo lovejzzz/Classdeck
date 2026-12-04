@@ -209,6 +209,26 @@ export type Media = { bytes: Buffer; mime: string; name?: string };
 export const IMAGE_MIMES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const isPdf = (m: Media) => m.mime === "application/pdf";
 
+/**
+ * What a model wrote when Google took it for a function call it couldn't read ("Malformed function call: call: {…}",
+ * or "call:google:run_code ```json {…} ```"): the answer it meant, as the JSON an assistant writes. "" when there's
+ * nothing whole in it.
+ */
+export function miscalled(message: string): string {
+  let s = message.replace(/^\s*Malformed function call:\s*/i, "").trim();
+  if (!s) return "";
+  const named = /^(?:call\s*:\s*)?(?:[\w-]+\s*[:.]\s*)*?([a-z][\w-]*)\s*(?=```|\{)/i.exec(s);
+  s = s.replace(/^call\s*:\s*/i, "");
+  const from = s.indexOf("{"), to = s.lastIndexOf("}");
+  if (from < 0 || to <= from) return "";
+  let o: unknown;
+  try { o = JSON.parse(s.slice(from, to + 1)); } catch { return ""; }
+  if (!o || typeof o !== "object" || Array.isArray(o)) return "";
+  if ("reply" in o || "tools" in o) return JSON.stringify(o);
+  const name = named?.[1] && !/^call$/i.test(named[1]) ? named[1] : "";
+  return name ? JSON.stringify({ reply: "", tools: [{ name, args: o }] }) : "";
+}
+
 /** Models that turned down an answer as JSON only, or being told not to call functions (asked plainly from then on). */
 const noJson = new Set<string>(), noCalls = new Set<string>();
 export async function ask(provider: AiProvider, key: string, model: string, system: string, text: string, video?: Video, thinking?: Thinking, media: Media[] = [], /** The answer is JSON (an assistant's turn): Google is told so, which keeps it from trying a tool call of its own and saying nothing. */ json = false): Promise<string> {
@@ -298,8 +318,14 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
     // It called a function its own way instead of writing the JSON: the same call, put the way an assistant writes it.
     const calls = got.flatMap((p) => (p.functionCall?.name ? [{ name: p.functionCall.name.replace(/^.*[.:]/, ""), args: p.functionCall.args && typeof p.functionCall.args === "object" ? p.functionCall.args : {} }] : []));
     if (json && calls.length) return JSON.stringify({ reply: "", tools: calls });
+    // …or a call with no name, the whole answer inside it; or one Google couldn't read as a call of its own, and
+    // handed back as words: what was written is there to be read.
+    const whole = got.map((p) => p.functionCall?.args).find((a) => a && typeof a === "object" && ("reply" in a || "tools" in a));
+    if (json && whole) return JSON.stringify(whole);
+    const meant = json ? miscalled(j.candidates?.[0]?.finishMessage ?? "") : "";
+    if (meant) return meant;
     // Nothing said (a stop for its own reasons, or all of its room spent thinking): noted here, so the cause can be read.
-    console.warn(`[ai] ${model} gave no text: finish ${j.candidates?.[0]?.finishReason ?? "none"}${j.candidates?.[0]?.finishMessage ? ` (${j.candidates[0].finishMessage.slice(0, 300).replace(/\s+/g, " ")})` : ""}, parts ${JSON.stringify(got.map((p) => Object.keys(p)))}, feedback ${JSON.stringify(j.promptFeedback ?? null)}, usage ${JSON.stringify(j.usageMetadata ?? null)}`);
+    console.warn(`[ai] ${model} gave no text: finish ${j.candidates?.[0]?.finishReason ?? "none"}${j.candidates?.[0]?.finishMessage ? ` (${j.candidates[0].finishMessage.length} chars: ${j.candidates[0].finishMessage.slice(0, 300).replace(/\s+/g, " ")} … ${j.candidates[0].finishMessage.slice(-80).replace(/\s+/g, " ")})` : ""}, parts ${JSON.stringify(got.map((p) => (p.functionCall ? JSON.stringify(p.functionCall).slice(0, 300) : Object.keys(p))))}, feedback ${JSON.stringify(j.promptFeedback ?? null)}, usage ${JSON.stringify(j.usageMetadata ?? null)}`);
     return said;
   } finally {
     // The video isn't kept at Google longer than the feedback takes.

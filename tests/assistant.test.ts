@@ -5,7 +5,7 @@
 //   d=$(mktemp -d) && (cd "$d" && npx tsx --tsconfig <repo>/tsconfig.json <repo>/tests/assistant.test.ts)
 import { db } from "../lib/store";
 import { makeCourse } from "../lib/newcourse";
-import { sealKey } from "../lib/aifeedback";
+import { miscalled, sealKey } from "../lib/aifeedback";
 import { cleanCard } from "../lib/cleancard";
 import { answerProposal, assistantsOf, isLive, talk } from "../lib/assistants";
 import { describeCall, hrefOf, noteOf, previewOf, toolNamed } from "../lib/assistanttools";
@@ -173,6 +173,11 @@ async function main() {
   const done = await Promise.race([turn.then(() => true), tick(3000).then(() => false)]);
   check("Stop ends the turn at once", done);
   check("and what it had done stays with its last line", a.chat.at(-1)!.stopped === true && a.chat.at(-1)!.steps?.[0].past === "Changed the lesson “Third name”" && a.live === undefined, a.chat.at(-1));
+
+  // An answer Google took for a function call it couldn't read is still read (the words are in what it handed back).
+  check("a whole answer handed back as a misread call is read", miscalled('Malformed function call: call: {"reply": "", "tools": [{"name": "run_code", "args": {"code": "const c = 1;\\nreturn {a: c};"}}]}') === '{"reply":"","tools":[{"name":"run_code","args":{"code":"const c = 1;\\nreturn {a: c};"}}]}');
+  check("so is one tool named its way", miscalled('Malformed function call: call:google:run_code ```json { "code": "return 1;", "input": {"course_id":"x"} } ```') === '{"reply":"","tools":[{"name":"run_code","args":{"code":"return 1;","input":{"course_id":"x"}}}]}');
+  check("one that was cut off is not made up", miscalled('Malformed function call: call: {"reply": "", "tools": [{"name": "run_code", "args": {"code": "const') === "" && miscalled("Model generated function call(s).") === "");
 
   console.log(`${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.log(`  ✗ ${f}`);
