@@ -224,7 +224,7 @@ export default function LibraryPage() {
   // The jiggle runs on each card's `rotate`, as on the map; Esc or a press away from the cards ends it.
   useEffect(() => {
     if (!jiggle) return;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = (document.documentElement.dataset.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches);
     // Templates are wide, so they sway less.
     const sway = (els: HTMLElement[], deg: number) => (still ? [] : els.map((el, i) => el.animate([{ rotate: `-${deg}deg` }, { rotate: `${deg}deg` }], { duration: 260, iterations: Infinity, direction: "alternate", easing: "ease-in-out", delay: -(i % 5) * 70 })));
     const runs = [...sway([...(grid.current?.querySelectorAll<HTMLElement>("[data-lib-card]") ?? [])], 0.9), ...sway([...(tgrid.current?.querySelectorAll<HTMLElement>("[data-lib-card]") ?? [])], 0.35)];
@@ -529,13 +529,13 @@ export default function LibraryPage() {
                 {sel.sc.set.modules.filter((m) => m.type !== "group").map((m, i) => <li key={i}><button onClick={() => openEditor(sel.sc, m.id)} className="press flex w-full gap-2 rounded-md px-1 py-0.5 text-left hover:bg-lane"><span className="w-4 flex-none text-right text-ink-3">{i + 1}</span><span className="min-w-0 flex-1 truncate">{m.title || "Untitled card"}</span><span className="text-ink-3">{faceMeta(m).name}</span></button></li>)}
               </ol>
             )}
-            <div className="mt-5 flex flex-wrap gap-1.5">
+            {/* The main action in the middle; Delete apart, in the corner. */}
+            <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+              <span />
               {sel.kind === "course"
-                ? <button onClick={() => void newCourse(sel.t)} className="btn btn-dark press h-8 px-3 text-[12.5px]"><Icon name="plus" size={12} /> New course from it</button>
-                : <>
-                  <button onClick={() => openEditor(sel.sc)} className="btn btn-dark press h-8 px-3 text-[12.5px]"><Icon name="pencil" size={12} /> Edit</button>
-                </>}
-              <button onClick={() => void remove(sel)} className="btn btn-quiet press h-8 px-2.5 text-[12.5px] hover:!text-bad"><Icon name="trash" size={12} /> Delete</button>
+                ? <button onClick={() => void newCourse(sel.t)} className="btn btn-dark press h-9 px-4 text-[13px]"><Icon name="plus" size={12} /> New course from it</button>
+                : <button onClick={() => openEditor(sel.sc)} className="btn btn-dark press h-9 min-w-[6rem] justify-center px-4 text-[13px]"><Icon name="pencil" size={12} /> Edit</button>}
+              <button onClick={() => void remove(sel)} aria-label={`Delete ${nameOf(sel)}`} title="Delete" className="btn btn-ghost press h-9 w-9 justify-self-end justify-center px-0 text-ink-2 hover:!text-bad"><Icon name="trash" size={14} /></button>
             </div>
           </aside>
         )}

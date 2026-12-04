@@ -195,7 +195,7 @@ export default function LearnPage() {
       // Out of sight (All cards opens at the top): brought into view first.
       const seen = cards.some((el) => { const r = el.getBoundingClientRect(); return r.top > 60 && r.bottom < innerHeight; });
       if (!seen) cards[0].scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
-      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      if ((document.documentElement.dataset.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
       cards.forEach((el, i) => el.animate(
         [{ transform: "translateY(0)" }, { transform: `translateY(-12px) rotate(${i % 2 ? 2 : -2}deg)`, offset: 0.4 }, { transform: "translateY(0)" }],
         { duration: 480, delay: (seen ? 0 : 450) + i * 90, easing: "ease-in-out", composite: "add" }));
@@ -221,7 +221,7 @@ export default function LearnPage() {
     const was = flipFrom.current;
     if (!was) return;
     flipFrom.current = null;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if ((document.documentElement.dataset.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
     const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
     document.querySelectorAll<HTMLElement>("[data-seg]").forEach((el) => {
       const a = was.get(el.dataset.seg!);

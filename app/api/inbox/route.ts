@@ -7,6 +7,7 @@ import { deliverPending } from "@/lib/pending";
 import { sendShareInvite, takeAllowance } from "@/lib/mail";
 import { publicOrigin } from "@/lib/origin";
 import { size } from "@/lib/templatesize";
+import { coverOf } from "@/lib/coverlib";
 import type { Course, DirectMessage, Nudge } from "@/lib/types";
 
 // The inbox: the account's conversations, one per person. A conversation with someone you share a course with also
@@ -20,6 +21,7 @@ import type { Course, DirectMessage, Nudge } from "@/lib/types";
 //   POST { action: "send", person, text, share? }  ·  { action: "read", person }  ·  { action: "addTemplate", letter }
 //   POST { action: "send" | "read", course, me, with, text }   (inside a course)
 //   GET  /api/inbox?packs=1                 → { packs } cards sent to you sealed in a pack, not opened yet
+//   GET  /api/inbox?boxes=1                 → { boxes } templates sent to you, not added or read yet (they arrive in a box)
 //   POST { action: "pack", person, card, text }  ·  { action: "keepPack", letter }   (a saved card, sent in a pack)
 
 type Msg = { id: string; text: string; at: number; mine: boolean; read: boolean; course?: { id: string; title: string }; share?: unknown; added?: string | null; letter?: string };
@@ -142,6 +144,20 @@ function packsFor(me: User) {
   return out.sort((a, b) => a.at - b.at);
 }
 
+/** Templates sent to an account that arrive over the page in a box: not added yet, and the letter not read yet
+ *  (opened in the Inbox, it's there to add instead). Oldest first. */
+function boxesFor(me: User) {
+  const d = db(), out: { letter: string; from: string; text: string; at: number; template: ReturnType<typeof info> }[] = [];
+  for (const [k, list] of Object.entries(d.letters)) {
+    if (!k.split("~").includes(me.id)) continue;
+    for (const l of list) {
+      const s = l.share && !l.added && !l.read && l.from !== me.id ? d.shares[l.share] : undefined;
+      if (s) out.push({ letter: l.id, from: nameOf(d.users[l.from]), text: l.text, at: l.at, template: { ...info(s.template), from: undefined } });
+    }
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
 const nameOf = (u?: User) => u?.name ?? "Someone";
 
 /** The trash keeps a conversation for 30 days; after that it's as if it were deleted for good. */
@@ -178,6 +194,7 @@ export async function GET(request: Request) {
   }
 
   if (q.get("packs") !== null) return Response.json({ packs: me ? packsFor(me) : [] });
+  if (q.get("boxes") !== null) return Response.json({ boxes: me ? boxesFor(me) : [] });
 
   if (q.get("find") !== null) {
     // A confirmed account by its exact address (both of you confirmed): a name search never lists strangers.
@@ -350,7 +367,9 @@ export async function POST(request: Request) {
       if (l.added && (d.templates[me.id] ?? []).some((t) => t.id === l.added)) return Response.json({ ok: true, template: l.added });
       const list = ((d.templates ??= {})[me.id] ??= []);
       if (list.length >= MAX_TEMPLATES) return fail(`You have ${MAX_TEMPLATES} templates, the most there can be. Delete one in Settings → Templates first.`);
-      const t = { ...structuredClone(s.template), id: uid("tp-"), at: Date.now(), from: undefined };
+      // Its cover as the sender saw it (a cover nobody chose takes its colour from the id, and the copy gets a new one).
+      const { motif, color, seed } = coverOf({ id: s.template.id, title: s.template.name, subtitle: s.template.subtitle, cover: s.template.cover });
+      const t = { ...structuredClone(s.template), id: uid("tp-"), at: Date.now(), from: undefined, cover: { ...s.template.cover, motif, color, seed } };
       list.push(t);
       l.added = t.id;
       save(me.id); save(k);

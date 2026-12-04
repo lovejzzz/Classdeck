@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.02",
+    date: "2026-12-04",
+    changes: [
+      "Sharing a template now packs it in a box: the course flies off the page, the box's drawer slides out, and its cards drop in behind their weeks' tabs while you pick who it's for. Send, and the drawer is pushed shut and the box goes.",
+      "A template sent to you arrives over the page in its box. Open it and the cards go back to their places week by week; the drawer closes, the box goes in a puff of smoke, and the course lands on its tile in your Library, with the cover it had. Later keeps it for your next visit (it also waits in the Inbox).",
+      "Settings → Accessibility: a light or dark theme (or follow your computer), larger text, less motion, an easier-to-read font, underlined links and more contrast.",
+      "Library: the template panel's main button is centred, and Delete is a quiet button in its corner.",
+      "Your photo no longer pops in when you come back to your courses.",
+    ],
+  },
+  {
     version: "0.5.01",
     date: "2026-12-04",
     changes: [

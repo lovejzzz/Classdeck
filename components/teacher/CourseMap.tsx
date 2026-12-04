@@ -287,7 +287,7 @@ function useGlide(target: Map<string, { x: number; y: number }>, spawnAt: (id: s
   const [pos, setPos] = useState(target);
   const cur = useRef(target);
   useEffect(() => {
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const reduce = document.documentElement.dataset.motion === "reduce" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const from = new Map<string, { x: number; y: number }>();
     for (const [id, p] of target) from.set(id, cur.current.get(id) ?? spawnAt(id, cur.current) ?? p);
     const same = [...target].every(([id, p]) => { const f = from.get(id)!; return f.x === p.x && f.y === p.y; });

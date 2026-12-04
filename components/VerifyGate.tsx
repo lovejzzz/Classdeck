@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { GoogleButton } from "./GoogleButton";
+import { forgetMe } from "./AccountMenu";
 
 /**
  * A new account confirms its email before going on: a six-digit code was sent to it at sign-up. Send again, sign in
@@ -56,7 +57,7 @@ export function VerifyGate() {
         <div className="mt-4 border-t border-line pt-4">
           <p className="mb-2 text-[12.5px] text-ink-3">Or sign in with Google using this address instead:</p>
           <GoogleButton onCredential={async (credential) => { const r = await post({ action: "google", credential }); if (r.ok) window.location.reload(); else setError(r.error ?? "Google sign-in didn’t work"); }} />
-          <button onClick={async () => { await post({ action: "logout" }); window.location.href = "/"; }} className="mt-3 text-[12.5px] text-ink-3 underline underline-offset-2 hover:text-ink">Sign out</button>
+          <button onClick={async () => { await post({ action: "logout" }); forgetMe(); window.location.href = "/"; }} className="mt-3 text-[12.5px] text-ink-3 underline underline-offset-2 hover:text-ink">Sign out</button>
         </div>
       </div>
     </div>

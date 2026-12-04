@@ -3,7 +3,10 @@
 @theme inline {
   --font-sans: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", monospace;
+}
 
+/* Colours are plain theme variables (not inlined), so the dark theme below can swap them. */
+@theme {
   --color-canvas: #f6f6f5;
   --color-lane: #f0f0ee;
   --color-line: #e6e6e3;
@@ -16,7 +19,7 @@
   --color-bad: #bf3e39;
 }
 
-html { background: var(--color-canvas); }
+html { background: var(--color-canvas); color-scheme: light; }
 body {
   color: var(--color-ink);
   background: var(--color-canvas);

@@ -2,18 +2,35 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Inbox, type InboxData } from "./MessageThread";
 import { Icon } from "./Icon";
 import { hasShortcuts, showShortcuts } from "./ShortcutHelp";
 import { PhotoButton } from "./PhotoPicker";
 import { PackArrivals, rememberName } from "./CardPack";
+import { BoxArrivals } from "./BoxArrivals";
 
 type Me = { kind: "teacher" | "student" | null; name?: string; email?: string; picture?: string | null; courseId?: string; studentId?: string; courseTitle?: string };
 
+// Who's signed in, kept for the whole visit: every page's photo shows at once instead of waiting for /api/auth again.
+let known: Me | null = null;
+const knownSubs = new Set<() => void>();
+const KEY = "qh-me";
+function knownNow() {
+  if (known === null && typeof window !== "undefined") { try { const s = sessionStorage.getItem(KEY); if (s) known = JSON.parse(s); } catch {} }
+  return known;
+}
+function setKnown(m: Me | null) {
+  known = m;
+  try { if (m) sessionStorage.setItem(KEY, JSON.stringify(m)); else sessionStorage.removeItem(KEY); } catch {}
+  knownSubs.forEach((f) => f());
+}
+/** Forget who was signed in (signing out). */
+export const forgetMe = () => setKnown(null);
+
 /** The signed-in person's photo (or initial) with a small menu: who they are, and Sign out. Shows nothing when signed out. */
 export function AccountMenu({ className = "", inboxElsewhere = false }: { className?: string; /** The page has its own Inbox button: no count on the photo, no Inbox in the menu. */ inboxElsewhere?: boolean }) {
-  const [me, setMe] = useState<Me | null>(null);
+  const me = useSyncExternalStore((f) => { knownSubs.add(f); return () => knownSubs.delete(f); }, knownNow, () => null);
   const [open, setOpen] = useState(false);
   const onBoard = usePathname()?.startsWith("/learn/") ?? false;
   // (Only drawn in the open menu, after the page has loaded, so reading it here is safe.)
@@ -25,7 +42,7 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
   const loadInbox = useCallback(() => { fetch("/api/inbox").then((r) => (r.ok ? r.json() : null)).then((d) => d && setInbox(d)).catch(() => {}); }, []);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    fetch("/api/auth").then((r) => r.json()).then((j) => { rememberName(j?.name); setMe(j); }).catch(() => {});
+    fetch("/api/auth").then((r) => r.json()).then((j) => { rememberName(j?.name); if (JSON.stringify(j) !== JSON.stringify(known)) setKnown(j); }).catch(() => {});
   }, []);
   useEffect(() => {
     if (!me?.kind) return;
@@ -49,6 +66,7 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
   if (!me.kind || !me.name) return <div aria-hidden="true" className={`h-9 w-0 ${className}`} />;
   async function signOut() {
     await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) });
+    forgetMe();
     window.location.href = "/";
   }
   const face = (size: number) =>
@@ -61,7 +79,7 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
   return (
     <div ref={box} className={`relative ${className}`}>
       {/* Cards someone sent sealed in a pack open over the page, and are kept into this photo. */}
-      {me.kind === "teacher" && <PackArrivals />}
+      {me.kind === "teacher" && <><PackArrivals /><BoxArrivals /></>}
       <button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`Account: ${me.name}`}
         className="press relative flex h-9 w-9 items-center justify-center rounded-full ring-1 ring-line hover:ring-line-strong">
         {face(32)}
@@ -72,7 +90,7 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
           <div className="flex items-center gap-2.5 px-2.5 py-2">
             {me.kind === "teacher" ? (
               // Press the photo to choose another.
-              <PhotoButton picture={me.picture} onPicked={(u) => { setBroken(false); setMe((m) => (m ? { ...m, picture: u } : m)); }} iconSize={13}>{face(36)}</PhotoButton>
+              <PhotoButton picture={me.picture} onPicked={(u) => { setBroken(false); if (me) setKnown({ ...me, picture: u }); }} iconSize={13}>{face(36)}</PhotoButton>
             ) : face(36)}
             <div className="min-w-0">
               <div className="truncate text-[13.5px] font-medium">{me.name}</div>

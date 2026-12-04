@@ -30,13 +30,14 @@ function PackCard({ m, el }: { m: Module; el: React.RefObject<HTMLDivElement | n
 /** Who's signed in (their name, for the pack's "from"): known from the page's photo, so Share opens at once. */
 let myName: string | null = null;
 export const rememberName = (name?: string) => { if (name) myName = name; };
+export const knownName = () => myName;
 
 function Stage({ children, root, back, front, onKey, dim }: { children: React.ReactNode; root: React.RefObject<HTMLDivElement | null>; back: React.RefObject<HTMLCanvasElement | null>; front: React.RefObject<HTMLCanvasElement | null>; onKey?: (e: React.KeyboardEvent) => void; dim: number }) {
   // The page under it fades back rather than going white in one frame.
   const [shown, setShown] = useState(false);
   useEffect(() => { const r = requestAnimationFrame(() => setShown(true)); return () => cancelAnimationFrame(r); }, []);
   return createPortal(
-    <div ref={root} tabIndex={-1} onKeyDown={onKey} className="fixed inset-0 z-[60] touch-none select-none outline-none" style={{ background: `rgba(246,245,241,${shown ? dim : 0})`, transition: "background .35s" }}>
+    <div ref={root} tabIndex={-1} onKeyDown={onKey} className="fixed inset-0 z-[60] touch-none select-none outline-none" style={{ background: `color-mix(in srgb, var(--color-canvas) ${(shown ? dim : 0) * 100}%, transparent)`, transition: "background .35s" }}>
       <canvas ref={back} className="pointer-events-none absolute left-0 top-0" style={{ zIndex: 0 }} />
       <canvas ref={front} className="pointer-events-none absolute left-0 top-0" style={{ zIndex: 2 }} />
       {children}

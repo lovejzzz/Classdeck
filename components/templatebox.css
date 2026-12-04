@@ -1,0 +1,23 @@
+/* The template box (lib/templatebox.ts): a rigid box with a drawer, in CSS 3D. Every class starts tb- so nothing here
+   meets the site's own .card, .row, .panel… (and the dark theme's rules don't repaint it). */
+.tb-stage { position: fixed; inset: 0; z-index: 60; overflow: hidden; }
+.tb-scene { position: absolute; inset: 0; perspective: 1600px; pointer-events: none; }
+.tb-g { position: absolute; left: 0; top: 0; transform-style: preserve-3d; }
+.tb-f { position: absolute; backface-visibility: hidden; opacity: var(--tb-o, 1); }
+.tb-panel { position: absolute; width: 440px; }
+.tb-shadow { position: absolute; width: 420px; height: 80px; left: -210px; top: -40px; border-radius: 50%; background: radial-gradient(closest-side, rgba(20, 20, 18, 0.3), transparent); }
+.tb-notch { position: absolute; left: 50%; top: -1px; width: 44px; height: 22px; margin-left: -22px; border-radius: 0 0 22px 22px; background: rgba(10, 40, 35, 0.55); }
+.tb-label { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; color: #3f3a7a; white-space: nowrap; font-family: var(--font-sans); }
+.tb-q { font-size: 12px; font-weight: 700; letter-spacing: 3px; }
+.tb-band { margin-top: 6px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; background: #2e7d6f; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; padding: 4px 10px; border-radius: 2px; text-transform: uppercase; }
+.tb-from { margin-top: 5px; font-size: 10px; font-weight: 600; }
+.tb-divider { position: absolute; backface-visibility: visible; transform-origin: 50% 100%; opacity: var(--tb-o, 1); border-radius: 2px; box-shadow: 0 0 0 0.6px rgba(0, 0, 0, 0.08); background: #efe7d5; }
+.tb-tab { position: absolute; border-radius: 4px 4px 0 0; background: #e4d8bd; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0 0 0.6px rgba(0, 0, 0, 0.1); color: #3d3a33; font: 650 7.2px/15px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; letter-spacing: 0.01em; }
+.tb-tab b { display: inline-block; min-width: 10px; height: 10px; line-height: 10px; margin-right: 3px; border-radius: 2px; background: #2e7d6f; color: #fff; font-size: 6.5px; text-align: center; vertical-align: 1px; padding: 0 1px; }
+.tb-card { position: absolute; left: -9.5px; top: -13px; width: 19px; height: 26px; backface-visibility: visible; will-change: transform; }
+.tb-card > span { display: block; }
+.tb-ghost { position: absolute; width: 19px; height: 26px; border-radius: 4px; border: 1px dashed var(--color-line-strong); opacity: 0; pointer-events: none; }
+.tb-puffs { position: absolute; inset: 0; pointer-events: none; }
+.tb-puff { position: absolute; left: 0; top: 0; width: 110px; height: 110px; border-radius: 50%; opacity: 0; background: radial-gradient(circle at 50% 50%, rgba(238, 235, 228, 0.95), rgba(238, 235, 228, 0.55) 45%, rgba(238, 235, 228, 0) 70%); filter: blur(1.5px); }
+[data-theme="dark"] .tb-puff { background: radial-gradient(circle at 50% 50%, rgba(120, 118, 112, 0.9), rgba(120, 118, 112, 0.45) 45%, rgba(120, 118, 112, 0) 70%); }
+.tb-flat { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; z-index: 3; }

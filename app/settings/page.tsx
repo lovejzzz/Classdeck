@@ -15,6 +15,8 @@ import { providerMeta, type AiProvider } from "@/lib/aimeta";
 import { McpSettings } from "@/components/teacher/McpSettings";
 import { splitName } from "@/lib/namesplit";
 import { lastPage } from "@/components/LastPage";
+import { forgetMe } from "@/components/AccountMenu";
+import { A11ySettings } from "@/components/A11ySettings";
 
 const EXAMPLE = `{
   "id": "holidays",
@@ -87,10 +89,11 @@ export default function SettingsPage() {
       </Link>
       <h1 className="rise mt-4 text-[24px] font-semibold tracking-tight">Settings</h1>
       {studying === undefined ? <div className="card skeleton mt-6 h-64" aria-busy="true" />
-        : studying ? <StudentSettings studying={studying} />
+        : studying ? <><StudentSettings studying={studying} /><A11ySettings /></>
         : (
           <>
             <AccountTab />
+            <A11ySettings />
             <TeachingRows open={open} onOpen={(o) => go(open === o ? null : o)} />
           </>
         )}
@@ -113,6 +116,7 @@ function StudentSettings({ studying }: { studying: Studying[] }) {
   const post = (body: object) => fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Can’t reach the server" }));
   async function signOut() {
     await post({ action: "logout" });
+    forgetMe();
     window.location.href = "/";
   }
   const methods = [me.signIn?.google && "Google", me.signIn?.password && "email and password"].filter(Boolean).join(" or ") || "email";
@@ -363,6 +367,7 @@ function AccountTab() {
   const post = (body: object) => fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Can’t reach the server" }));
   async function signOut() {
     await post({ action: "logout" });
+    forgetMe();
     window.location.href = "/";
   }
   const methods = [me.signIn?.google && "Google", me.signIn?.password && "email and password"].filter(Boolean).join(" or ") || "email";

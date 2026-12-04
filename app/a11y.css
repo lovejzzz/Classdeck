@@ -1,0 +1,99 @@
+/* ───────────── Accessibility (Settings → Accessibility; set on <html> by lib/prefs.ts) ───────────── */
+
+/* Dark theme: the same quiet greys, turned down. "Paper" is what white cards and buttons become. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #1f1f1d;
+  --paper-2: #262624;
+  --color-canvas: #161615;
+  --color-lane: #1b1b1a;
+  --color-line: #31312e;
+  --color-line-strong: #43433f;
+  --color-ink: #ecebe7;
+  --color-ink-2: #b9b8b2;
+  --color-ink-3: #9d9c96;
+  --color-ok: #5cc184;
+  --color-warn: #e0b04f;
+  --color-bad: #f0716b;
+}
+[data-theme="dark"] .bg-white, [data-theme="dark"] .card, [data-theme="dark"] .btn-ghost, [data-theme="dark"] .field { background-color: var(--paper); }
+[data-theme="dark"] [class*="bg-white/"] { background-color: color-mix(in srgb, var(--paper) 88%, transparent); }
+[data-theme="dark"] .btn-ghost:hover:not(:disabled), [data-theme="dark"] .bg-\[\#fafaf9\], [data-theme="dark"] .hover\:bg-\[\#fafaf9\]:hover, [data-theme="dark"] .chip, [data-theme="dark"] .bg-\[\#f3f3f1\] { background-color: var(--paper-2); }
+[data-theme="dark"] .btn-quiet:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+/* Dark buttons turn light, so their white words turn dark. */
+[data-theme="dark"] .btn-dark, [data-theme="dark"] .bg-ink.text-white, [data-theme="dark"] .bg-ink .text-white { color: #161615; }
+/* Shades over the page stay dark. */
+[data-theme="dark"] [class*="bg-ink/"] { background-color: rgb(0 0 0 / 0.55); }
+[data-theme="dark"] .card, [data-theme="dark"] .shadow-sm, [data-theme="dark"] .shadow, [data-theme="dark"] .shadow-md, [data-theme="dark"] .shadow-lg { --tw-shadow-color: rgb(0 0 0 / 0.5); }
+/* The indigo accent, lifted so it reads on dark. */
+[data-theme="dark"] .text-\[\#4b56a8\] { color: #a3abf0; }
+[data-theme="dark"] .border-\[\#4b56a8\] { border-color: #8891e0; }
+[data-theme="dark"] .bg-\[\#eef0fb\], [data-theme="dark"] .bg-\[\#f4f2fb\], [data-theme="dark"] .bg-\[\#e3e6f8\] { background-color: #262a45; }
+[data-theme="dark"] .border-\[\#c9cdee\] { border-color: #3c4270; }
+[data-theme="dark"] .text-\[\#353532\] { color: var(--color-ink); }
+[data-theme="dark"] .text-\[\#3d6f91\] { color: #8fc0e0; }
+[data-theme="dark"] .text-\[\#a0561f\], [data-theme="dark"] .text-\[\#8a4818\] { color: #e9a46e; }
+[data-theme="dark"] .text-\[\#7a5a00\] { color: #e7c25a; }
+[data-theme="dark"] .bg-\[\#eef3f7\], [data-theme="dark"] .bg-\[\#f5f8fb\], [data-theme="dark"] .bg-\[\#dfe6ec\] { background-color: #1e2a33; }
+[data-theme="dark"] .bg-\[\#fff2c7\], [data-theme="dark"] .bg-\[\#fdf7ea\] { background-color: #3a3220; }
+[data-theme="dark"] .bg-\[\#e8e8e5\] { background-color: #2c2c29; }
+[data-theme="dark"] .tree-sleeve { background: linear-gradient(180deg, rgba(31, 31, 29, 0.8), rgba(31, 31, 29, 0.95) 96px, var(--paper) 160px); }
+[data-theme="dark"] .pile-name { background: rgba(22, 22, 21, 0.9); }
+[data-theme="dark"] .add-half > svg path { fill: var(--paper); stroke: var(--color-line-strong); }
+[data-theme="dark"] .rich-editor-content pre { background: var(--paper-2); }
+[data-theme="dark"] .assistant-think { background: var(--paper); }
+[data-theme="dark"] img:not([src$=".svg"]) { filter: brightness(0.94); }
+
+/* Larger text: everything grows together, so layouts keep their shape. */
+[data-text="2"] .qh-page { zoom: 1.12; }
+[data-text="3"] .qh-page { zoom: 1.25; }
+
+/* Less movement: nothing slides, pops, sways or spins; things simply appear. */
+[data-motion="reduce"] *, [data-motion="reduce"] *::before, [data-motion="reduce"] *::after {
+  animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+  transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+}
+
+/* An easier-to-read typeface. */
+[data-font="readable"] body { --font-sans: var(--font-readable), system-ui, sans-serif; font-family: var(--font-readable), system-ui, sans-serif; letter-spacing: 0.01em; }
+
+/* Links always underlined, not only on hover. */
+[data-links="underline"] a:not(.btn):not([role="button"]) { text-decoration: underline; text-underline-offset: 2px; }
+
+/* More contrast: darker greys, firmer lines, a strong focus ring. */
+[data-contrast="more"] { --color-ink-2: #3a3a37; --color-ink-3: #4a4a46; --color-line: #b9b9b3; --color-line-strong: #8f8f89; }
+[data-contrast="more"][data-theme="dark"] { --color-ink-2: #dddcd6; --color-ink-3: #c9c8c2; --color-line: #5a5a55; --color-line-strong: #7a7a74; }
+[data-contrast="more"] :focus-visible { outline: 3px solid var(--color-ink) !important; outline-offset: 2px !important; }
+/* Dark theme, the map and its pieces. */
+[data-theme="dark"] .tree-canvas { background-color: #191918; background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px); }
+[data-theme="dark"] .tree-lesson { background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015) 140px, transparent); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
+[data-theme="dark"] .sign-post path[fill="#fff"], [data-theme="dark"] svg [fill="#fff"]:not(.keep-white) { fill: var(--paper); }
+[data-theme="dark"] .skeleton { background: linear-gradient(90deg, #222220 25%, #2a2a28 50%, #222220 75%); background-size: 200% 100%; }
+[data-theme="dark"] .bg-\[\#f7f6f3\], [data-theme="dark"] .bg-\[\#fffefb\] { background-color: var(--paper-2); }
+/* Dark theme: the light tints used across the site (generated from the class names in use). */
+[data-theme="dark"] .bg-\[\#dfe3f7\], [data-theme="dark"] .bg-\[\#dfe6ec\], [data-theme="dark"] .bg-\[\#e3e6f6\], [data-theme="dark"] .bg-\[\#eef0fb\], [data-theme="dark"] .hover\:bg-\[\#e3e6f8\]:hover, [data-theme="dark"] .hover\:bg-\[\#e9ecf9\]:hover, [data-theme="dark"] .hover\:bg-\[\#eef0fb\]:hover { background-color: #262a45; }
+[data-theme="dark"] .bg-\[\#e6e7e6\], [data-theme="dark"] .bg-\[\#e9e8e3\], [data-theme="dark"] .bg-\[\#e9e8e4\], [data-theme="dark"] .bg-\[\#ececea\], [data-theme="dark"] .bg-\[\#eef3f7\], [data-theme="dark"] .bg-\[\#efefeb\], [data-theme="dark"] .bg-\[\#f0f0ee\], [data-theme="dark"] .bg-\[\#f3f3f1\], [data-theme="dark"] .bg-\[\#f4f3ef\], [data-theme="dark"] .hover\:bg-\[\#e8e8e5\]:hover { background-color: #2b2b29; }
+[data-theme="dark"] .bg-\[\#f4f2fb\], [data-theme="dark"] .bg-\[\#f5f8fb\], [data-theme="dark"] .bg-\[\#f6f6f9\], [data-theme="dark"] .bg-\[\#f6f7fd\], [data-theme="dark"] .bg-\[\#f7f6f3\], [data-theme="dark"] .bg-\[\#f7f7f5\], [data-theme="dark"] .bg-\[\#f7f8fe\], [data-theme="dark"] .bg-\[\#f7f9fb\], [data-theme="dark"] .bg-\[\#fafaf8\], [data-theme="dark"] .bg-\[\#fafaf9\], [data-theme="dark"] .bg-\[\#fbfbf9\], [data-theme="dark"] .bg-\[\#fbfbfa\], [data-theme="dark"] .bg-\[\#fffdf6\], [data-theme="dark"] .bg-\[\#fffefb\], [data-theme="dark"] .hover\:bg-\[\#f4f5fb\]:hover, [data-theme="dark"] .hover\:bg-\[\#fafaf8\]:hover, [data-theme="dark"] .hover\:bg-\[\#fafaf9\]:hover { background-color: var(--paper-2); }
+[data-theme="dark"] .bg-\[\#fbf3dd\], [data-theme="dark"] .bg-\[\#fbf3ee\], [data-theme="dark"] .bg-\[\#fdf7ea\], [data-theme="dark"] .bg-\[\#ffecd9\], [data-theme="dark"] .bg-\[\#fff1b8\], [data-theme="dark"] .bg-\[\#fff2c7\], [data-theme="dark"] .bg-\[\#fff6c8\], [data-theme="dark"] .bg-\[\#fff6e5\], [data-theme="dark"] .bg-\[\#fff7dc\], [data-theme="dark"] .bg-\[\#fff8df\], [data-theme="dark"] .bg-\[\#fffbea\], [data-theme="dark"] .hover\:bg-\[\#f4ebe2\]:hover { background-color: #3a3220; }
+/* Dark theme: dark text colours lifted to the same hue, lighter. */
+[data-theme="dark"] .hover\:text-\[\#4b56a8\]:hover { color: #a3a9d6; }
+[data-theme="dark"] .text-\[\#256e44\] { color: #9bddb7; }
+[data-theme="dark"] .text-\[\#287670\] { color: #9bddd8; }
+[data-theme="dark"] .text-\[\#2a2a28\] { color: var(--color-ink); }
+[data-theme="dark"] .text-\[\#353532\] { color: var(--color-ink); }
+[data-theme="dark"] .text-\[\#3c468f\] { color: #a1a8d7; }
+[data-theme="dark"] .text-\[\#3d4796\] { color: #a0a7d8; }
+[data-theme="dark"] .text-\[\#3d6f91\] { color: #a1c1d7; }
+[data-theme="dark"] .text-\[\#4b56a8\] { color: #a3a9d6; }
+[data-theme="dark"] .text-\[\#59616f\] { color: var(--color-ink); }
+[data-theme="dark"] .text-\[\#6d6d66\] { color: var(--color-ink); }
+[data-theme="dark"] .text-\[\#7a5a00\] { color: #eed48a; }
+[data-theme="dark"] .text-\[\#8a4818\] { color: #ebb58e; }
+[data-theme="dark"] .text-\[\#8c6a10\] { color: #eed38a; }
+[data-theme="dark"] .text-\[\#8f630b\] { color: #eecd8a; }
+[data-theme="dark"] .text-\[\#a0561f\] { color: #e9b68f; }
+[data-theme="dark"] .text-\[\#b08a2e\] { color: #e3cc95; }
+[data-theme="dark"] .text-\[\#b3262c\] { color: #e79195; }
+[data-theme="dark"] .text-\[\#bf3f39\] { color: #e09c98; }
+[data-theme="dark"] .text-\[\#d39b1f\] { color: #eecf8b; }
+[data-theme="dark"] .seg-on { background-color: #3a3a36; }
