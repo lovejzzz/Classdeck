@@ -9,7 +9,7 @@ import { hasShortcuts, showShortcuts } from "./ShortcutHelp";
 import { PhotoButton } from "./PhotoPicker";
 import { PackArrivals, rememberName } from "./CardPack";
 import { BoxArrivals } from "./BoxArrivals";
-import { OliveDock } from "./teacher/VoiceTalk";
+import { OliveDock, useCall } from "./teacher/VoiceTalk";
 
 type Me = { kind: "teacher" | "student" | null; name?: string; email?: string; picture?: string | null; courseId?: string; studentId?: string; courseTitle?: string };
 
@@ -33,6 +33,7 @@ export const forgetMe = () => setKnown(null);
 export function AccountMenu({ className = "", inboxElsewhere = false }: { className?: string; /** The page has its own Inbox button: no count on the photo, no Inbox in the menu. */ inboxElsewhere?: boolean }) {
   const me = useSyncExternalStore((f) => { knownSubs.add(f); return () => knownSubs.delete(f); }, knownNow, () => null);
   const [open, setOpen] = useState(false);
+  const callNow = useCall(), talking = callNow.state === "on";
   const onBoard = usePathname()?.startsWith("/learn/") ?? false;
   // (Only drawn in the open menu, after the page has loaded, so reading it here is safe.)
   const [canAsk, setCanAsk] = useState(() => typeof Notification !== "undefined" && Notification.permission === "default");
@@ -84,6 +85,8 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
       <button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`Account: ${me.name}`}
         className="press relative flex h-9 w-9 items-center justify-center rounded-full ring-1 ring-line hover:ring-line-strong">
         {face(32)}
+        {/* On a call: green round their photo, moving with their voice. */}
+        {talking && <span data-level="me" className="olive-voice-ring" aria-hidden="true" />}
         {unread > 0 && <span className="mono absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#d64545] px-1 text-[10px] font-semibold text-white ring-2 ring-white" aria-label={`${unread} unread messages`}>{unread}</span>}
       </button>
       {/* Their assistant, asleep by the photo until pressed (and on a call, here from page to page). */}

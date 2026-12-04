@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.28",
+    date: "2026-12-04",
+    changes: [
+      "Calling Olive shows \"Calling\" with three hopping dots; when she picks up, green flashes out from her and a timer starts.",
+      "On a call, your own photo glows green with your voice, and the ring round her face glows with hers.",
+      "While she works on a call, the bar says what she's doing right now, with light running through the words.",
+      "The hang-up ✕ only comes out when your mouse is on her (on a touch screen it stays).",
+      "Hang up and \"Call ended · 3 min\" shows under her a moment as she goes back to sleep. No more z's while she sleeps.",
+    ],
+  },
+  {
     version: "0.5.27",
     date: "2026-12-04",
     changes: [

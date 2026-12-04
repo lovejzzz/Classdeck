@@ -18,7 +18,9 @@ import { Mirror, summoning, beginSummon, closeSummon, slotAt, slotWords, summonA
 const shared = () => import("./AiAssistant");
 
 type Event = { type: string; delta?: string; delegation?: { id: string }; error?: { message?: string } };
-export type Call = { state: "off" | "starting" | "on"; id?: string; name?: string; face?: Assistant["face"]; caption?: { who: "me" | "ai"; text: string }; waiting?: boolean };
+export type Call = { state: "off" | "starting" | "on"; id?: string; name?: string; face?: Assistant["face"]; caption?: { who: "me" | "ai"; text: string }; waiting?: boolean;
+  /** When she picked up; what she's doing now, while she works; hanging up; and, just after, how long it lasted (ms). */
+  since?: number; step?: string; ending?: boolean; ended?: number };
 
 // ——— The call: one per page, outside any component, so it outlives the Inbox. ———
 let call: Call = { state: "off" };
@@ -154,7 +156,7 @@ function cleanup() {
   unpoint?.();
   pc = dc = mic = out = null; unpoint = null;
   heard = pointed = "";
-  call = { state: "off" }; subs.forEach((f) => f());
+  call = { state: "off", ended: call.since ? Date.now() - call.since : undefined }; subs.forEach((f) => f());
 }
 
 /** The teacher began to say something: what they're looking at and pointing at, now, for the voice and the request. */
@@ -210,6 +212,7 @@ async function handOn(id: string, a: { id: string; name: string }) {
     if (summon && w?.ok) summonLive(summon, w.live);
     // How it's going, said as it goes (a new step, now and then: not every second), so the call never goes quiet.
     const now = (w?.live?.steps as { text?: string }[] | undefined)?.at(-1)?.text;
+    if (now && now !== call.step) set({ step: now });
     if (now && now !== toldStep && Date.now() - toldAt > 6000) {
       toldStep = now; toldAt = Date.now();
       tell(id, `Progress, still working (say it in a few words, in your own way, and keep talking with the teacher if they speak): ${now}`);
@@ -218,7 +221,7 @@ async function handOn(id: string, a: { id: string; name: string }) {
     await refreshAssistants();
     // (Her answer: the last thing she said that isn't a call summed up.)
     const last = assistantsNow()?.find((x) => x.id === a.id)?.chat.filter((l) => !l.call).at(-1);
-    set({ waiting: false });
+    set({ waiting: false, step: undefined });
     if (summon) summonAnswered(summon, !!last?.proposals?.length);
     if (!last || last.from !== "ai") return;
     // Words for the box they're in: typed in now, as they watch.
@@ -232,7 +235,7 @@ async function handOn(id: string, a: { id: string; name: string }) {
     const ok = last.proposals?.length ? ` (${last.proposals.length === 1 ? "One thing waits" : "Some things wait"} for the teacher's OK: Do it, in the Inbox.)` : "";
     return tell(id, `${a.name}'s answer: ${speakable(last.text)}${ok}`);
   }
-  set({ waiting: false });
+  set({ waiting: false, step: undefined });
   closeSummon(summon);
 }
 
@@ -240,7 +243,7 @@ async function handOn(id: string, a: { id: string; name: string }) {
 export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
   if (call.state !== "off") return;
   said = []; began = Date.now(); aiSpoke = false;
-  set({ state: "starting", id: a.id, name: a.name, face: a.face, caption: undefined });
+  set({ state: "starting", id: a.id, name: a.name, face: a.face, caption: undefined, since: undefined, step: undefined, ending: false, ended: undefined });
   try {
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     const stream = mic;
@@ -259,7 +262,7 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
     ch.onmessage = (m) => {
       let e: Event;
       try { e = JSON.parse(m.data); } catch { return; }
-      if (e.type === "session.started") { set({ state: "on" }); note(`The teacher is on ${pageNow()}.`); }
+      if (e.type === "session.started") { set({ state: "on", since: Date.now() }); note(`The teacher is on ${pageNow()}.`); }
       else if (e.type === "session.input_transcript.delta" && e.delta) {
         // Something new after the voice has answered: what was heard before was dealt with (small talk it answered).
         if (aiSpoke && Date.now() > grace) { heard = ""; aiSpoke = false; }
@@ -288,7 +291,7 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
 
 /** Hang up: the session is closed (so it stops costing), then the connection. */
 export function endCall() {
-  if (dc?.readyState === "open") { send({ type: "session.close" }); setTimeout(cleanup, 2500); set({ state: "starting", caption: undefined }); }
+  if (dc?.readyState === "open") { send({ type: "session.close" }); setTimeout(cleanup, 2500); set({ ending: true, caption: undefined }); }
   else cleanup();
 }
 // Leaving the site (or reloading) hangs up too.
@@ -336,6 +339,14 @@ function openInboxAt(id: string, go: (href: string) => void) {
 /** By the teacher's photo on every page, when their AI is connected: their assistant, asleep. A press wakes her (she gets
  *  up) and offers Text (the Inbox, at her) and Call (talking out loud, with a ChatGPT key). On a call she's awake and
  *  alive with it, and a press hangs up. */
+/** How long the call has been on: 0:00, ticking. */
+function CallClock({ since }: { since?: number }) {
+  const took = () => (since ? Math.max(0, Math.floor((Date.now() - since) / 1000)) : 0);
+  const [s, setS] = useState(took);
+  useEffect(() => { const t = setInterval(() => setS(took()), 1000); return () => clearInterval(t); });
+  return <span className="tabular-nums">{Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</span>;
+}
+
 export function OliveDock() {
   const c = useCall();
   const d = useSyncExternalStore((f) => { dockSubs.add(f); return () => dockSubs.delete(f); }, () => dock, () => null);
@@ -343,10 +354,17 @@ export function OliveDock() {
   const [working, setWorking] = useState(false);
   // Hung up: she goes back to bed (tucked in, a moment), rather than the call chip just going.
   const [tuck, setTuck] = useState(false);
+  // (And how long the call was, said under her a moment as she goes back.)
+  const [ended, setEnded] = useState<number | null>(null);
   const wasOn = useRef(false);
   const onNow = c.state !== "off" && !!c.face;
   useEffect(() => {
-    if (wasOn.current && !onNow) { setTuck(true); const t = setTimeout(() => setTuck(false), 1800); wasOn.current = false; return () => clearTimeout(t); }
+    if (wasOn.current && !onNow) {
+      wasOn.current = false;
+      const took = call.ended;
+      const s = setTimeout(() => { setTuck(true); if (took) setEnded(took); }), t = setTimeout(() => setTuck(false), 1800), u = setTimeout(() => setEnded(null), 2600);
+      return () => { clearTimeout(s); clearTimeout(t); clearTimeout(u); };
+    }
     wasOn.current = onNow;
   }, [onNow]);
   const router = useRouter();
@@ -370,15 +388,21 @@ export function OliveDock() {
   if (onCall) return (
     <>
       <div data-olive-dock className="relative flex">
-      <button type="button" onClick={endCall} aria-label={`Talking with ${c.name}: press to hang up`} data-tip={`Talking with ${c.name} · press to hang up`}
-        className="press group relative flex h-9 items-center gap-1.5 rounded-full border border-line bg-white py-1 pl-1 pr-2.5 shadow-[0_4px_14px_-10px_rgba(20,20,18,0.35)] hover:border-[#c4462f]">
-        <span className="relative flex">
-          <AssistantFace face={c.face!} size={28} mood={c.waiting ? "working" : c.caption?.who === "me" ? "listening" : "idle"} />
-          {/* Round her face: green, moving with her voice as she speaks; while she works, the swirl of the frame she works in. */}
-          <span data-level="ai" className={`olive-voice-ring ${c.waiting ? "olive-voice-working" : ""}`} aria-hidden="true" />
+      {/* On a call: her face (green round it as she speaks, the swirl while she works), then how it's going; the
+          hang-up ✕ comes out when the mouse is on her (always there on a touch screen). */}
+      <button type="button" onClick={endCall} aria-label={c.state === "starting" ? `Calling ${c.name}: press to stop` : `Talking with ${c.name}: press to hang up`}
+        className="olive-call press group relative flex h-9 items-center rounded-full border border-line bg-white p-[1px] pr-1 shadow-[0_8px_24px_-14px_rgba(20,20,18,0.45)]">
+        <span className="relative flex flex-none">
+          <AssistantFace face={c.face!} size={32} mood={c.waiting ? "working" : c.caption?.who === "me" ? "listening" : "idle"} />
+          {c.state === "on" && <span data-level="ai" className={`olive-voice-ring ${c.waiting ? "olive-voice-working" : ""}`} aria-hidden="true" />}
+          {c.since && <span key={c.since} className="olive-call-hello" aria-hidden="true" />}
         </span>
-        <span className="group-hover:hidden"><Bars /></span>
-        <span className="hidden items-center text-[#c4462f] group-hover:flex"><Icon name="x" size={13} /></span>
+        <span className="flex min-w-0 items-center px-2 text-[12px] text-ink-2" aria-live="polite">
+          {c.ending ? "Hanging up…" : c.state === "starting" ? <>Calling<span className="olive-dots" aria-hidden="true"><i /><i /><i /></span></>
+            : c.waiting ? <span className="olive-step max-w-[170px] truncate">{c.step ?? "Working on it…"}</span>
+            : <CallClock since={c.since} />}
+        </span>
+        <span className="olive-call-end flex h-[30px] w-[30px] flex-none items-center justify-center rounded-full bg-[#c4462f] text-white" aria-hidden="true"><Icon name="x" size={14} /></span>
       </button>
       {hers}
       </div>
@@ -395,7 +419,6 @@ export function OliveDock() {
           <AssistantFace face={a!.face} size={32} mood={awake === "waking" ? "wake" : awake ? "wave" : working ? "working" : "sleep"} />
           <span className="olive-quilt" aria-hidden="true" />
         </span>
-        {!awake && !working && <span className="olive-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>}
       </button>
       <div className="olive-dock-more flex items-center gap-1" aria-hidden={!awake} inert={!awake}>
         {d!.voice && <button type="button" onClick={() => pick(() => void startCall(a!))} aria-label={`Call ${a!.name}`} data-tip="Call"
@@ -403,6 +426,7 @@ export function OliveDock() {
         <button type="button" onClick={() => pick(() => openInboxAt(a!.id, router.push))} aria-label={`Write to ${a!.name}`} data-tip="Text"
           className="press flex h-8 w-8 flex-none items-center justify-center rounded-full text-ink-2 hover:bg-lane hover:text-ink"><Icon name="message" size={15} /></button>
       </div>
+      {ended && <span className="olive-ended pointer-events-none absolute right-0 top-11 z-40 whitespace-nowrap rounded-full border border-line bg-white px-2.5 py-1 text-[11.5px] text-ink-2 shadow-[0_8px_24px_-14px_rgba(20,20,18,0.45)]" role="status">Call ended · {ended < 60000 ? `${Math.max(1, Math.round(ended / 1000))} s` : `${Math.round(ended / 60000)} min`}</span>}
       {hers}
     </div>
   );
@@ -417,4 +441,6 @@ if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") {
     await handOn("try", a);
     set({ state: "off" });
   };
+  // (And any moment of a call, to look at it: qhCall({ state: "on", since: Date.now(), … }), or qhCall(null) to end.)
+  (window as unknown as { qhCall: unknown }).qhCall = (c: Partial<Call> | null) => (c ? set(c) : cleanup());
 }
