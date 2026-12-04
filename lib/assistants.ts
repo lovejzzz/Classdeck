@@ -288,6 +288,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   // What its tools gave back this turn. When that gets long, the oldest are cut short (and may be looked up again).
   const works: { key?: string; text: string }[] = [];
   const ran = new Set<string>();
+  // A whole result, as long as the tools give it (a long course's outline is well past 8,000 characters, and half an
+  // outline reads as half a course); what's kept across a long turn is trimmed below, oldest first.
+  const seen = (r: string) => (r.length > 24_500 ? `${r.slice(0, 24_500)}\n… (cut here: ask for less, e.g. one lesson or one card)` : r);
   const workText = () => {
     let total = works.reduce((n, w) => n + w.text.length, 0);
     for (let i = 0; total > 70_000 && i < works.length - 2; i++) {
@@ -336,7 +339,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         const result = await own.run();
         if (/^That didn't work/.test(result)) { s.kind = "fail"; s.past = `${own.doing || name} didn’t work`; s.note = result.replace(/^That didn't work:?\s*/, "").slice(0, 220); }
         else if (own.did) { did.push(own.did); s.past = own.did; memo.push(`${name}: ${result.slice(0, 240)}`); }
-        works.push({ key, text: `${head}${result.slice(0, 8000)}` });
+        works.push({ key, text: `${head}${seen(result)}` });
         continue;
       }
       const t = tools.toolNamed(name);
@@ -358,7 +361,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       }
       const s = begin({ text: tools.describeCall(t, args), past: tools.describeCall(t, args, "past"), kind: area === "read" ? "read" : "did", done: false });
       const result = await tools.runTool(user, origin, name, args);
-      works.push({ key, text: `${head}${result.slice(0, 8000)}` });
+      works.push({ key, text: `${head}${seen(result)}` });
       if (/^That didn't work|^There's no tool/.test(result)) { s.kind = "fail"; s.past = `Couldn’t ${tools.describeCall(t, args, "do").replace(/^./, (x) => x.toLowerCase())}`; s.note = result.replace(/^That didn't work:?\s*/, "").slice(0, 220); continue; }
       s.href = tools.hrefOf(t, args, result, origin);
       // (Said again now it's done: a card or lesson it renamed goes by its new name.)
