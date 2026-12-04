@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.97",
+    date: "2026-12-04",
+    changes: [
+      "In the Library, Share sits in the top-right corner of the panel on the right, for saved cards and templates alike, with the same share arrow as on a card.",
+    ],
+  },
+  {
     version: "0.4.96",
     date: "2026-12-04",
     changes: [

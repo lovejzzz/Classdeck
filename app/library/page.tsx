@@ -512,7 +512,9 @@ export default function LibraryPage() {
               ) : sel.kind === "course"
                 ? <h2 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug"><button onClick={() => setRenaming(true)} title="Press to rename" className="-mx-1.5 -my-0.5 cursor-text rounded-md px-1.5 py-0.5 text-left hover:bg-lane">{nameOf(sel)}</button></h2>
                 : <h2 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug">{nameOf(sel)}</h2>}
-              <button onClick={() => void pick(null)} aria-label="Close" className="btn btn-quiet press h-8 w-8 justify-center px-0 lg:hidden"><Icon name="x" size={14} /></button>
+              <button onClick={() => (sel.kind === "course" ? setSharing(sel.t) : setPacking(sel.sc))} aria-label={`Share ${nameOf(sel)}`} title="Share"
+                className="btn btn-ghost press -mr-1 -mt-1 h-8 w-8 flex-none justify-center px-0"><Icon name="share" size={14} /></button>
+              <button onClick={() => void pick(null)} aria-label="Close" className="btn btn-quiet press -mt-1 h-8 w-8 justify-center px-0 lg:hidden"><Icon name="x" size={14} /></button>
             </div>
             <p className="mt-1 text-[12px] text-ink-3">
               {sel.kind === "course" ? `Course template · ${size(sel.t.outline)}` : `${sel.kind === "card" ? faceMeta(sel.sc.module as Module).name : sel.kind === "lesson" ? "Lesson" : "Card group"}${sel.sc.from ? ` · from ${sel.sc.from.title}` : ""}`}
@@ -532,9 +534,7 @@ export default function LibraryPage() {
                 ? <button onClick={() => void newCourse(sel.t)} className="btn btn-dark press h-8 px-3 text-[12.5px]"><Icon name="plus" size={12} /> New course from it</button>
                 : <>
                   <button onClick={() => openEditor(sel.sc)} className="btn btn-dark press h-8 px-3 text-[12.5px]"><Icon name="pencil" size={12} /> Edit</button>
-                  <button onClick={() => setPacking(sel.sc)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="share" size={12} /> Share</button>
                 </>}
-              {sel.kind === "course" && <button onClick={() => setSharing(sel.t)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]"><Icon name="send" size={12} /> Share</button>}
               <button onClick={() => void remove(sel)} className="btn btn-quiet press h-8 px-2.5 text-[12.5px] hover:!text-bad"><Icon name="trash" size={12} /> Delete</button>
             </div>
           </aside>
