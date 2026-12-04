@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.10",
+    date: "2026-12-04",
+    changes: [
+      "A code block that's a web page (HTML with its own style and script, starting with <) now runs right in the card: a calculator, a small animation, a game. It runs sealed off from the site, and See the code shows how it's made. Python still gets its Run button.",
+      "Clear formatting: ⌘\\ (Ctrl+\\), or the last line of the font list. Bold, italic, fonts, sizes, colours and alignment go; links stay.",
+    ],
+  },
+  {
     version: "0.5.09",
     date: "2026-12-04",
     changes: [

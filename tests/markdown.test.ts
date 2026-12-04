@@ -104,6 +104,10 @@ check("font, size and colour together", red.some((x) => x.t === "cool" && x.styl
 check("colours aren't in the plain words", unstyled("a {:red}warm{:} day") === "a warm day");
 check("an unknown colour is just words", inline("{:mauve}x{:}").map((x) => x.t).join("") === "{:mauve}x{:}");
 
+// A web page made with code is left out of the plain words (a card's preview); Python stays.
+check("a web page isn't in the preview", plainText("Try it:\n\n```python\n<button>Hi</button>\n```") === "Try it:");
+check("Python is", plainText("```python\nprint(1)\n```") === "print(1)");
+
 for (const [name, ok] of rows) console.log(`${ok ? "✓" : "✗"} ${name}`);
 const failed = rows.filter(([, ok]) => !ok).length;
 console.log(`\n${rows.length - failed} passed, ${failed} failed`);

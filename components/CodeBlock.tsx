@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
+import { LivePiece } from "./LivePiece";
 import { splitCode } from "@/lib/code";
 import { runPython, type RunEvent } from "@/lib/pyrun";
 
@@ -66,8 +67,27 @@ export function CodeRun({ code, onRan, label = "Run", compact = false }: { code:
   );
 }
 
-/** Code as code: monospace, indentation kept, scrolls sideways if long; Python gets a Run button. */
+/** A web page written as code (HTML, with its CSS and JavaScript): it starts with "<". Python never does. */
+export const isWebPage = (code: string) => /^\s*</.test(code);
+
+/**
+ * A web page made with code, running in its own sealed box (a calculator, a small animation, a game of its own): it
+ * can draw and answer clicks, but can't reach the site, the person's account or anywhere else (LivePiece).
+ */
+export function WebRun({ code }: { code: string }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div data-web-page className="my-1">
+      <LivePiece html={code} title="Made with code" />
+      <button type="button" onClick={() => setShown(!shown)} className="btn btn-quiet press mt-1 h-7 gap-1.5 px-2.5 text-[12px]"><span className="font-mono text-[11px]">{"</>"}</span>{shown ? "Hide the code" : "See the code"}</button>
+      {shown && <pre className="mt-1.5 max-h-80 overflow-auto rounded-lg border border-line bg-white px-3 py-2.5 font-mono text-[12.5px] leading-relaxed text-ink">{code}</pre>}
+    </div>
+  );
+}
+
+/** Code as code: monospace, indentation kept, scrolls sideways if long; Python gets a Run button, a web page runs. */
 export function CodeBlock({ code, lang, runnable = true, onRan }: { code: string; lang: "python" | "other"; runnable?: boolean; onRan?: (r: RunResult) => void }) {
+  if (runnable && isWebPage(code)) return <WebRun code={code} />;
   return (
     <div data-code className="my-1">
       <pre className="overflow-x-auto rounded-lg border border-line bg-white px-3 py-2.5 font-mono text-[12.5px] leading-relaxed text-ink">{code}</pre>

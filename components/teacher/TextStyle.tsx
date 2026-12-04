@@ -97,6 +97,18 @@ export function setStyle(editor: Editor, change: { font?: string | null; size?: 
   }).run();
 }
 
+/** Clear formatting (⌘\): bold, italic, struck, code, fonts, sizes, colours and alignment go; links and @names stay. */
+export function clearFormatting(editor: Editor) {
+  editor.chain().focus().command(({ state, tr, dispatch }) => {
+    const { from, to, empty } = state.selection;
+    if (empty || !dispatch) return !empty;
+    const keep = new Set(["link", "mention"]);
+    for (const m of Object.values(state.schema.marks)) if (!keep.has(m.name)) tr.removeMark(from, to, m);
+    state.doc.nodesBetween(from, to, (n, pos) => { if (n.attrs?.align) tr.setNodeMarkup(pos, undefined, { ...n.attrs, align: null }); });
+    return true;
+  }).run();
+}
+
 /** The toolbar's font, and its size: − 16 +. */
 export function StyleTools({ editor }: { editor: Editor }) {
   const st = useEditorState({ editor, selector: ({ editor: e }) => styleOf(e) });
@@ -146,6 +158,9 @@ export function StyleTools({ editor }: { editor: Editor }) {
             <button key={f.id} type="button" role="option" aria-selected={!st.many.font && (st.font ?? "") === f.id} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(f.id || null)}
               className="press flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-[14px] hover:bg-lane focus:bg-lane aria-selected:bg-lane"><span className="flex-1 truncate" style={{ fontFamily: FAMILY[f.id] }}>{f.name}</span>{!st.many.font && (st.font ?? "") === f.id && <Icon name="check" size={12} />}</button>
           ))}
+          <div className="my-1 h-px bg-line" />
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setOpen(null); clearFormatting(editor); }}
+            className="press flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-[13px] text-ink-2 hover:bg-lane hover:text-ink focus:bg-lane"><span className="flex-1">Clear formatting</span><span className="text-[11.5px] text-ink-3">⌘\</span></button>
         </div>, document.body)}
     </>
   );

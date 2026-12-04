@@ -273,7 +273,8 @@ export function plainText(src: string, { tables = true }: { tables?: boolean } =
       case "ul": case "ol": { let n = (b.start ?? 1) - 1; return b.items.map((x) => `${"  ".repeat(x.d)}${b.k === "ol" && !x.d ? `${++n}.` : "•"} ${flat(x.t)}`).join("\n"); }
       case "quote": return b.lines.map(flat).join("\n");
       case "hr": return "";
-      case "code": return b.text;
+      // (A web page made with code is something to use, not words: a preview leaves it out.)
+      case "code": return /^\s*</.test(b.text) ? "" : b.text;
       case "table": if (!tables) return ""; return [b.head, ...computed(b).rows].map((r) => r.map(flat).join(" · ")).join("\n");
       case "chart": return "";
     }

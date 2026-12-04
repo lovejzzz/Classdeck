@@ -12,7 +12,7 @@ import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import type { Doc } from "yjs";
 import { Icon } from "../Icon";
 import { RichText } from "../RichText";
-import { ColorTool, StyleTools, TextStyle } from "./TextStyle";
+import { clearFormatting, ColorTool, StyleTools, TextStyle } from "./TextStyle";
 import { AlignedHeading, AlignedParagraph, AlignLine, AlignTools } from "./TextAlign";
 import { unlinkJustTyped } from "./PlainUrl";
 import { RichTable } from "./RichTable";
@@ -138,7 +138,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       <Tool label="Bulleted list" on={st.ul} onClick={() => c().toggleBulletList().run()}><span className="text-[15px] leading-none">•</span></Tool>
       <Tool label="Numbered list" on={st.ol} onClick={() => c().toggleOrderedList().run()}><span className="font-mono text-[11px]">1.</span></Tool>
       <Tool label="Divider" onClick={() => c().setHorizontalRule().run()}><span className="font-mono">—</span></Tool>
-      <Tool label="Code" title="Code: kept exactly as typed, Tab indents (or type ``` and a space)" on={st.code} onClick={() => c().toggleCodeBlock({ language: "python" }).run()}><span className="font-mono text-[11px]">{"</>"}</span></Tool>
+      <Tool label="Code" title="Code: Python gets a Run button; a web page (HTML, starting with <) runs right in the card, as a calculator, an animation… Tab indents" on={st.code} onClick={() => c().toggleCodeBlock({ language: "python" }).run()}><span className="font-mono text-[11px]">{"</>"}</span></Tool>
       <Tool label="Table" title="Add a table" on={st.table} onClick={() => (st.table ? undefined : c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}><Icon name="addtable" size={15} /></Tool>
     </div>
   );
@@ -224,6 +224,8 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
         const afterSpace = lastKey.current === " ";
         lastKey.current = e.key;
         if (e.key === "Backspace" && afterSpace && !e.metaKey && !e.altKey && !e.ctrlKey && unlinkJustTyped(view)) return true;
+        // ⌘\\ (Ctrl+\\): clear formatting, as in Google Docs.
+        if (e.key === "\\" && (e.metaKey || e.ctrlKey) && editorRef.current) { e.preventDefault(); clearFormatting(editorRef.current); return true; }
         // Choosing whom to @mention: arrows move, Enter or Tab picks, Escape closes.
         const { mq: q, people: list } = mention.current;
         if (q) {
