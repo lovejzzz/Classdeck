@@ -209,7 +209,9 @@ export type Media = { bytes: Buffer; mime: string; name?: string };
 export const IMAGE_MIMES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const isPdf = (m: Media) => m.mime === "application/pdf";
 
-export async function ask(provider: AiProvider, key: string, model: string, system: string, text: string, video?: Video, thinking?: Thinking, media: Media[] = []): Promise<string> {
+/** Models that turned down an answer as JSON only (asked plainly from then on). */
+const noJson = new Set<string>();
+export async function ask(provider: AiProvider, key: string, model: string, system: string, text: string, video?: Video, thinking?: Thinking, media: Media[] = [], /** The answer is JSON (an assistant's turn): Google is told so, which keeps it from trying a tool call of its own and saying nothing. */ json = false): Promise<string> {
   if (isLocalCli(provider, key)) return cliAsk(model, system, text, media);
   if (provider === "anthropic") {
     const client = new Anthropic({ apiKey: key, timeout: 180_000, maxRetries: 2 });
@@ -267,14 +269,21 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
   parts.push({ text });
   try {
     // How hard it thinks, when the teacher has set it; a model that doesn't take that level is asked again without it.
-    const call = (level?: Thinking) => send(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-      body: JSON.stringify({ system_instruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], ...(level ? { generationConfig: { thinkingConfig: { thinkingLevel: level } } } : {}) }),
-    });
+    const call = (level?: Thinking, asJson = json && !noJson.has(model)) => {
+      const config = { ...(level ? { thinkingConfig: { thinkingLevel: level } } : {}), ...(asJson ? { responseMimeType: "application/json" } : {}) };
+      return send(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+        body: JSON.stringify({ system_instruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], ...(Object.keys(config).length ? { generationConfig: config } : {}) }),
+      });
+    };
     let r = await call(thinking);
-    if (thinking && r && r.status === 400) {
+    if (r && r.status === 400 && (thinking || (json && !noJson.has(model)))) {
       const said = await r.clone().text().catch(() => "");
-      if (/thinking/i.test(said)) r = await call();
+      // A model that doesn't take that thinking level, or an answer as JSON only, is asked again without it.
+      const level = thinking && /thinking/i.test(said) ? undefined : thinking;
+      const plain = json && !noJson.has(model) && /mime|json/i.test(said);
+      if (plain) { noJson.add(model); console.warn(`[ai] ${model} doesn't take JSON-only answers: ${said.slice(0, 200).replace(/\s+/g, " ")}`); }
+      if (level !== thinking || plain) r = await call(level);
     }
     if (!r) throw new AiError("Google didn’t answer in time. Hand it in again to retry.");
     if (!r.ok) throw await refusal(r, "Google");

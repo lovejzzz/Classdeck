@@ -284,7 +284,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     ? `This is the first time you meet your teacher${card ? `, on the card “${card.title}”` : ""}. Say hello in one or two short sentences, easy and natural, like a new colleague: who you are, and that you're here when they want you. No list of what you can do, no sales pitch, and no questions: just hello. No choices.`
     : opt.job ? `This is “${opt.job}”, a task your teacher asked you to do on your own. It's running now and your teacher isn't here, so don't ask them anything. Do it with your tools, then write your teacher a short report (that's your reply): what you found or did, plainly. Anything that needs their OK: call it anyway, it will wait for them.${a.tz ? ` (It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)` : ""} What to do:\n${said}`
     : `${a.tz ? `(It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)\n\n` : ""}Teacher: ${said}`].filter(Boolean).join("\n\n");
-  const askAi = (sys: string, txt: string) => unlessStopped(ask(setup.provider, setup.key, setup.model, sys, txt, undefined, setup.thinking));
+  const askAi = (sys: string, txt: string) => unlessStopped(ask(setup.provider, setup.key, setup.model, sys, txt, undefined, setup.thinking, [], true));
   // What its tools gave back this turn. When that gets long, the oldest are cut short (and may be looked up again).
   const works: { key?: string; text: string }[] = [];
   const ran = new Set<string>();
