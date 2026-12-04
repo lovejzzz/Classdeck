@@ -153,7 +153,7 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
       </button>
       {open && createPortal(
         <div className="fixed inset-0 z-[70] flex justify-end bg-black/20" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-          <section role="dialog" aria-label="Inbox" className="flex h-full w-full max-w-[44rem] bg-white shadow-[-20px_0_60px_-30px_rgba(20,20,18,0.5)] max-sm:flex-col" style={{ animation: "panel-in 0.3s var(--ease-out) both" }}>
+          <section role="dialog" aria-label="Inbox" className={`flex h-full w-full bg-white shadow-[-20px_0_60px_-30px_rgba(20,20,18,0.5)] transition-[max-width] duration-200 max-sm:flex-col ${view.kind === "assistant" && !talking && !picking ? "max-w-[52rem]" : "max-w-[44rem]"}`} style={{ animation: "panel-in 0.3s var(--ease-out) both" }}>
             {/* The rail: what to look at. On a phone, a row across the top. */}
             <nav aria-label="Inbox sections" className="flex w-48 flex-none flex-col gap-0.5 overflow-y-auto border-r border-line bg-[#fafaf9] p-2 max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:border-b max-sm:border-r-0">
               {railItem({ kind: "all" }, "All", count, "submit")}

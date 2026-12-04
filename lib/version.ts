@@ -3,7 +3,7 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
-    version: "0.4.75",
+    version: "0.4.76",
     date: "2026-12-03",
     changes: [
       "Watch Olive work: in the Inbox, each step shows as she takes it, in her own words (what she’s reading, making or changing), with how long it’s been and Stop. The send button turns into Stop too.",
@@ -12,6 +12,14 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
       "You can close the Inbox or leave the page while she works: she carries on, the steps are still there when you come back, and the Inbox counts her answer as new. Tasks she does in the background or on a schedule show their steps too, with their own Stop.",
       "She does more in one go (more steps, longer answers), remembers what she made on the turns before and what you said yes or no to, and knows today’s date.",
       "When the AI can’t answer she says so in the conversation, with Try again; a step that didn’t work says so instead of looking done. The Inbox is wider when you talk with her.",
+    ],
+  },
+  {
+    version: "0.4.75",
+    date: "2026-12-03",
+    changes: [
+      "The Library has your account menu at the top right, like every other page.",
+      "A saved card’s picture and colour are always open under it in the Library, instead of behind a menu on the card.",
     ],
   },
   {

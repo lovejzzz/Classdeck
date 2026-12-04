@@ -40,7 +40,8 @@ export function toolsPrompt(may: May): string {
 
 You can act in Questhand with these tools, as your teacher. To use one, put it in "tools" as {"name": "…", "args": {…}}; you'll get back what it did, and can use more after. Read before you change (list_courses, get_course).
 What you may do: reading, always. Building (making and changing courses, lessons and cards in courses no real student is in yet): ${say(may.build)}. Anything that reaches students (giving feedback, reminders, changing a course students are in) or costs money (videos): ${say(may.students)}. Never delete anything.
-When something needs the teacher's OK, call it anyway: it will wait for them, and your reply should say plainly what you'd do.
+When something needs the teacher's OK, call it anyway: it waits for them under your answer, where they see who it reaches and its full text, with a Do it button. Don't wait for it and don't call it again: go on with whatever else was asked, then answer, saying in a few words what's waiting for their OK (no need to repeat the text).
+Whenever you use tools, also put in "doing" a few plain words on what you're about to do and why, for your teacher to read while you work ("Reading the waiting work first").
 
 Tools:
 ${list}`;
@@ -55,22 +56,124 @@ export async function runTool(user: User, origin: string, name: string, args: Re
   catch (e) { return e instanceof ToolError ? `That didn't work: ${e.message}` : "That didn't work (something went wrong)."; }
 }
 
-/** What a call is doing, in a few words, for the teacher watching it work. */
-export function describeCall(t: Tool, args: Record<string, unknown>): string {
-  const q = (v: unknown) => (typeof v === "string" && v.trim() ? `“${v.trim().slice(0, 60)}”` : "");
-  const course = typeof args.course_id === "string" ? db().courses[args.course_id]?.title : undefined;
+// —— What a call is, in words, for the teacher watching it work (and reading back over what was done) ——
+
+const courseOf = (id: unknown) => (typeof id === "string" ? db().courses[id] : undefined);
+const q = (v: unknown, n = 60) => (typeof v === "string" && v.trim() ? `“${v.trim().slice(0, n)}”` : "");
+function cardIn(courseId: unknown, id: unknown) {
+  const c = courseOf(courseId);
+  if (c && typeof id === "string") for (const w of c.weeks) for (const l of w.lessons) { const m = l.modules.find((x) => x.id === id); if (m) return m; }
+  return undefined;
+}
+function lessonIn(courseId: unknown, id: unknown) {
+  const c = courseOf(courseId);
+  if (c && typeof id === "string") for (const w of c.weeks) { const l = w.lessons.find((x) => x.id === id); if (l) return l; }
+  return undefined;
+}
+const weekIn = (courseId: unknown, id: unknown) => courseOf(courseId)?.weeks.find((w) => w.id === id);
+/** Students by their names: "Omar", "Omar and Sam", "Omar, Sam and 3 more". */
+function namesIn(courseId: unknown, ids: unknown): string {
+  const c = courseOf(courseId);
+  const list = (Array.isArray(ids) ? ids : [ids]).filter((x): x is string => typeof x === "string").map((id) => c?.students.find((s) => s.id === id)?.name ?? "a student");
+  if (!list.length) return "students";
+  return list.length <= 3 ? list.join(", ").replace(/, ([^,]*)$/, " and $1") : `${list.slice(0, 2).join(", ")} and ${list.length - 2} more`;
+}
+
+/** How a call is said: while it's happening ("Reading…"), as something to do ("Read…"), or once it's done ("Read…"). */
+export type Form = "ing" | "do" | "past";
+const VERBS: Record<string, [string, string, string]> = {
+  look: ["Looking at", "Look at", "Looked at"], read: ["Reading", "Read", "Read"], make: ["Making", "Make", "Made"], add: ["Adding", "Add", "Added"],
+  change: ["Changing", "Change", "Changed"], rename: ["Renaming", "Rename", "Renamed"], move: ["Moving", "Move", "Moved"], copy: ["Copying", "Copy", "Copied"],
+  give: ["Giving", "Give", "Gave"], remind: ["Reminding", "Remind", "Reminded"], find: ["Looking for", "Look for", "Looked for"], record: ["Recording", "Record", "Recorded"],
+  check: ["Checking", "Check", "Checked"], turn: ["Turning on", "Turn on", "Turned on"],
+};
+
+/** What a call is doing, in a few words, naming what it's about (the course, the card, the student). */
+export function describeCall(t: Tool, args: Record<string, unknown>, form: Form = "ing"): string {
+  const v = (k: keyof typeof VERBS) => VERBS[k][form === "ing" ? 0 : form === "do" ? 1 : 2];
+  const cid = args.course_id;
+  const course = q(courseOf(cid)?.title);
+  const card = q(cardIn(cid, args.card_id)?.title);
+  const lesson = q(lessonIn(cid, args.lesson_id)?.title);
+  const week = q(weekIn(cid, args.week_id)?.title);
+  const inCourse = course ? ` in ${course}` : "";
   const cards = Array.isArray(args.cards) ? args.cards.length : 0;
   switch (t.name) {
-    case "list_courses": return "Looking at your courses";
-    case "get_course": return `Reading ${course ? q(course) : "the course"}`;
-    case "get_card": case "get_lesson": return `Reading ${course ? `in ${q(course)}` : "a card"}`;
-    case "create_course": return `Making the course ${q(args.title)}`;
-    case "add_lesson": return `Adding the lesson ${q(args.title)}`;
-    case "add_cards": return `Adding ${cards || "some"} card${cards === 1 ? "" : "s"}${course ? ` to ${q(course)}` : ""}`;
-    case "update_card": return "Changing a card";
-    case "update_lesson": return "Changing a lesson";
-    case "give_feedback": return "Giving feedback";
-    case "send_reminder": return "Sending a reminder";
-    default: return t.title;
+    case "list_courses": return `${v("look")} your courses`;
+    case "get_course": return `${v("read")} ${course || "the course"}`;
+    case "get_card": return `${v("read")} the card ${card || "(one card)"}`;
+    case "get_lesson": return `${v("read")} the lesson ${lesson || ""}`.trim();
+    case "list_students": return `${v("look")} the class${inCourse}`;
+    case "review_queue": return `${v("read")} the work waiting for feedback${inCourse}`;
+    case "get_work": return `${v("read")} ${args.student_id ? `${namesIn(cid, args.student_id)}’s work` : "everyone’s work"}${card ? ` on ${card}` : inCourse}`;
+    case "get_discussion": return `${v("read")} the discussion ${card}`.trim();
+    case "list_questions": return `${v("read")} every question${inCourse}`;
+    case "check_course": return `${v("check")} ${course || "the course"} for problems`;
+    case "student_view": return `${v("look")} what ${namesIn(cid, args.student_id)} sees`;
+    case "find_videos": return `${v("find")} videos: ${q(args.query)}`;
+    case "create_course": return `${v("make")} the course ${q(args.title)}`;
+    case "add_lesson": return `${v("add")} the lesson ${q(args.title)}${cards ? ` (${cards} card${cards === 1 ? "" : "s"})` : ""}${inCourse ? ` to ${course}` : ""}`;
+    case "add_cards": return `${v("add")} ${cards || "some"} card${cards === 1 ? "" : "s"}${lesson ? ` to ${lesson}` : inCourse ? ` to ${course}` : ""}`;
+    case "update_card": return `${v("change")} the card ${card || ""}`.trim();
+    case "update_lesson": return `${v("change")} the lesson ${lesson || ""}`.trim();
+    case "update_week": return `${v(typeof args.title === "string" ? "rename" : "change")} ${week || "a week"}`;
+    case "update_course": return `${v("rename")} ${course || "the course"}`;
+    case "move_card": return `${v("move")} the card ${card || ""}`.trim();
+    case "move_lesson": return `${v("move")} the lesson ${lesson || ""}`.trim();
+    case "move_week": return `${v("move")} ${week || "a week"}`;
+    case "copy_lesson": return `${v("copy")} the lesson ${lesson || ""}`.trim();
+    case "copy_week": return `${v("copy")} ${week || "a week"}`;
+    case "give_feedback": return `${v("give")} ${namesIn(cid, args.student_id)} feedback${card ? ` on ${card}` : ""}`;
+    case "send_reminder": return `${v("remind")} ${namesIn(cid, args.student_ids)}${card ? ` about ${card}` : ""}`;
+    case "make_narration": return `${v("record")} narration${card ? ` for ${card}` : ""}`;
+    case "make_video": return `${v("make")} a video${card ? ` for ${card}` : ""}`;
+    case "check_video": return `${v("check")} on the video`;
+    case "demo_students": return `${v("turn")} demo students${inCourse}`;
+    default: return `${t.title}${inCourse}`;
+  }
+}
+
+/** Where on the site to see what a call read or made (a path), when there's such a place. */
+export function hrefOf(t: Tool, args: Record<string, unknown>, result: string, origin: string): string | undefined {
+  const cid = typeof args.course_id === "string" && courseOf(args.course_id) ? args.course_id : undefined;
+  if (cid && ["give_feedback", "get_work", "review_queue", "list_students", "send_reminder", "student_view"].includes(t.name)) return `/teach/${cid}?tab=students`;
+  if (cid && typeof args.card_id === "string" && cardIn(cid, args.card_id)) return `/teach/${cid}?card=${args.card_id}`;
+  // A link the tool gave back (a new course, the lesson it added to).
+  const at = result.indexOf(`${origin}/teach/`);
+  if (at >= 0) { const path = result.slice(at + origin.length).match(/^\/teach\/[\w-]+(?:\?[\w=&-]+)?/)?.[0]; if (path) return path; }
+  return cid ? `/teach/${cid}` : undefined;
+}
+
+/** What came of a call, in a line a teacher can read: its first line, without ids and addresses. */
+export function noteOf(result: string): string {
+  const line = result.split("\n").find((l) => l.trim()) ?? "";
+  return line.replace(/\s*(?:Open it:\s*)?https?:\/\/\S+/g, "").replace(/\s*\((?:(?:lesson |week |card |student )?id )?[a-z]{0,6}-?[a-z0-9]*\d[a-z0-9-]*\)/gi, "").replace(/\s+([.,:])/g, "$1").replace(/[:,]\s*$/, ".").trim().slice(0, 220);
+}
+
+/** What the teacher is shown before saying yes to a call that needs their OK: who it reaches, what about, and the words. */
+export function previewOf(t: Tool, args: Record<string, unknown>): { to?: string; about?: string; text?: string } {
+  const cid = args.course_id;
+  const card = cardIn(cid, args.card_id)?.title, course = courseOf(cid)?.title;
+  const text = (v: unknown, n = 5000) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : undefined);
+  const titles = (v: unknown) => (Array.isArray(v) ? v.map((c) => (c && typeof c === "object" && typeof (c as { title?: unknown }).title === "string" ? (c as { title: string }).title : "")).filter(Boolean) : []);
+  switch (t.name) {
+    case "give_feedback": return {
+      to: namesIn(cid, args.student_id),
+      about: [card ? `“${card}”` : "", args.verdict === "revise" ? "asks them to revise" : "approves it", args.grade !== undefined ? `grade ${String(args.grade)}` : ""].filter(Boolean).join(" · "),
+      text: text(args.text),
+    };
+    case "send_reminder": return { to: namesIn(cid, args.student_ids), about: card ? `about “${card}”` : course ? `in “${course}”` : undefined, text: text(args.text, 300) };
+    case "make_video": return { about: [card ? `on “${card}”` : "", "costs money on your AI key"].filter(Boolean).join(" · "), text: text(args.prompt, 1500) };
+    case "make_narration": return { about: [card ? `on “${card}”` : "", "costs a little on your AI key"].filter(Boolean).join(" · "), text: text(args.text, 1500) };
+    case "update_card": {
+      const ch = (args.changes && typeof args.changes === "object" ? args.changes : {}) as Record<string, unknown>;
+      const what = Object.keys(ch).map((k) => (k === "body" ? "text" : k.replace(/_/g, " ")));
+      return { about: [course ? `in “${course}” (students are in it)` : "", what.length ? `changes its ${what.join(", ")}` : ""].filter(Boolean).join(" · "), text: [text(ch.title, 120) ? `**${text(ch.title, 120)}**` : "", text(ch.body, 1500) ?? ""].filter(Boolean).join("\n\n") || undefined };
+    }
+    case "add_cards": case "add_lesson": {
+      const list = titles(args.cards);
+      return { about: course ? `in “${course}” (students are in it)` : undefined, text: list.length ? list.map((x) => `- ${x}`).join("\n") : undefined };
+    }
+    default: return { about: course ? `in “${course}” (students are in it)` : undefined };
   }
 }

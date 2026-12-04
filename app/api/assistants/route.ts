@@ -1,8 +1,8 @@
 // A teacher's AI assistants (lib/assistants): listed (the three they start with, the first time), talked to, made,
 // changed and let go. Each is the teacher's own and works on any of their cards.
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
-import { AiError } from "@/lib/aifeedback";
-import { answerProposal, assistantsOf, newAssistant, talk } from "@/lib/assistants";
+import { AiError, aiOf } from "@/lib/aifeedback";
+import { answerProposal, assistantsOf, isLive, newAssistant, talk, type Live } from "@/lib/assistants";
 import { save } from "@/lib/store";
 
 
@@ -18,7 +18,19 @@ function cardOf(c: unknown) {
 export async function GET(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
-  return Response.json({ ok: true, assistants: assistantsOf(t) });
+  // While one works: just what it's doing now (asked for every second), not every conversation.
+  const watch = new URL(request.url).searchParams.get("live");
+  if (watch) {
+    const a = assistantsOf(t).find((x) => x.id === watch);
+    if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
+    const now = a.watched = Date.now();
+    const timed = (l: Live) => ({ ...l, ms: now - l.started });
+    return Response.json({ ok: true, live: a.live && isLive(a.live) ? timed(a.live) : null, jobs: (a.jobs ?? []).filter((j) => isLive(j.live)).map((j) => ({ id: j.id, title: j.title, live: timed(j.live!) })), lines: a.chat.length });
+  }
+  // (What was being worked on and was lost, when the server restarted say, is let go: the page shows what's here.)
+  const all = assistantsOf(t), now = Date.now();
+  for (const a of all) { if (a.live && !isLive(a.live)) a.live = undefined; else if (a.live) a.live.ms = now - a.live.started; for (const j of a.jobs ?? []) { if (j.live && !isLive(j.live)) j.live = undefined; else if (j.live) j.live.ms = now - j.live.started; } }
+  return Response.json({ ok: true, assistants: all });
 }
 
 export async function POST(request: Request) {
@@ -37,14 +49,24 @@ export async function POST(request: Request) {
       const text = typeof body.text === "string" ? body.text.trim() : "";
       if (!text) return Response.json({ ok: false, error: "Say something first" }, { status: 400 });
       if (typeof body.tz === "string" && body.tz.length < 60) a.tz = body.tz;
-      try {
-        const w = body.where && typeof body.where === "object" ? body.where : {};
-        const where = { path: typeof w.path === "string" ? w.path.slice(0, 200) : undefined, editor: w.editor === true, tab: typeof w.tab === "string" ? w.tab.slice(0, 20) : undefined };
-        const r = await talk(t, a, text, cardOf(body.card), false, new URL(request.url).origin, { where });
-        return Response.json({ ok: true, ...r, assistant: a });
-      } catch (e) {
-        return Response.json({ ok: false, error: e instanceof AiError ? e.message : "Your assistant couldn’t answer just now." }, { status: 502 });
-      }
+      if (!aiOf(t)) return Response.json({ ok: false, error: "Connect your AI in Settings first: your assistants use it." }, { status: 400 });
+      if (isLive(a.live)) return Response.json({ ok: false, error: `${a.name} is still working. Send it when she’s done, or press Stop.` }, { status: 409 });
+      const w = body.where && typeof body.where === "object" ? body.where : {};
+      const where = { path: typeof w.path === "string" ? w.path.slice(0, 200) : undefined, editor: w.editor === true, tab: typeof w.tab === "string" ? w.tab.slice(0, 20) : undefined };
+      // It works on its own from here (the page watches what it's doing, and may be closed meanwhile): its answer, or
+      // that it couldn't, goes in the conversation.
+      void talk(t, a, text, cardOf(body.card), false, new URL(request.url).origin, { where }).catch((e) => console.error("[assistant] talk", e instanceof AiError ? e.message : e));
+      a.watched = Date.now();
+      return Response.json({ ok: true, started: true, assistant: a });
+    }
+    case "stop": {
+      // Stop what it's working on (a conversation's turn, or a task on its own): it ends where it is and says so.
+      if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
+      const live = typeof body.job === "string" ? a.jobs?.find((x) => x.id === body.job)?.live : a.live;
+      if (live) live.stop = true;
+      // (A turn that was lost, when the server restarted say, has nothing left to stop itself: it's let go here.)
+      if (live && live === a.live) setTimeout(() => { if (a.live === live) a.live = undefined; }, 4000);
+      return Response.json({ ok: true });
     }
     case "hello": {
       // The first time they meet: it says hello in its own words, for this card, with things to do first.

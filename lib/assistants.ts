@@ -12,7 +12,22 @@ export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** It ask
   /** Something it noticed and asks to keep doing (from the teacher's own feedback): Always / Just on this card / No. */ suggest?: Suggestion;
   /** Said by a scheduled task (its title), or work it did in the background, not in answer to the teacher just now. */ job?: string;
   /** A place on the site it shows the teacher (lib/spots): highlighted, maybe looked at closer, or pressed for them; first taking them to another page when it's there. */ show?: { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean; go?: import("./spots").Go };
-  /** A picture it took of that place, kept in the conversation. */ shot?: string };
+  /** A picture it took of that place, kept in the conversation. */ shot?: string;
+  /** What it did to get to this answer, step by step (what it read, made and changed, each with where to see it). */ steps?: Step[];
+  /** How long that took, in milliseconds. */ took?: number;
+  /** Things it asks to do, each waiting for the teacher's OK (Proposals' ids). */ proposals?: string[];
+  /** It couldn't answer (the AI didn't, or something broke): said plainly, with a way to try again. */ failed?: boolean;
+  /** The teacher stopped it partway. */ stopped?: boolean;
+  /** What it made and changed on this turn, with ids (for itself, on the turns after: never shown). */ work?: string };
+/** One thing it does while working on an answer: said as it happens, and as it was once done. */
+export type Step = { text: string; past?: string; done: boolean;
+  /** Looking something up, making or changing something, asking for an OK, or something that didn't work (unset: thinking). */ kind?: "read" | "did" | "ask" | "fail";
+  /** Where on the site to see it. */ href?: string; /** What came of it, in a line. */ note?: string };
+/** What it's doing right now, for the teacher to watch (and stop). */
+export type Live = { /** When it last moved on. */ at: number; started: number; steps: Step[]; stop?: boolean; /** How long it's been at it, by the server's clock (told to the page, whose own clock may differ). */ ms?: number };
+/** After this long without moving on, a turn is taken as lost (the server restarted, say). */
+export const LIVE_STALE = 6 * 60_000;
+export const isLive = (l?: Live) => !!l && Date.now() - l.at < LIVE_STALE;
 /** A rule it noticed, waiting for the teacher to say whether to keep it. */
 export type Suggestion = { id: string; rule: string; card?: string; state: "waiting" | "always" | "card" | "no" };
 /** How it does a kind of task for this teacher (its know-how): what it's for, and the steps and preferences. */
@@ -20,12 +35,14 @@ export type KnowHow = { id: string; title: string; when: string; text: string; a
 /** When a scheduled task runs: once (at a date and time, or so many minutes from now), every day, weekday or week (at a time), or every so many hours. */
 export type JobRule = { every: "once" | "day" | "weekday" | "week" | "hours"; time?: string; day?: string; date?: string; in?: number; hours?: number };
 /** A task it does on its own, on a schedule (or once, in the background), reporting back in the conversation. */
-export type Job = { id: string; title: string; prompt: string; rule: JobRule; next: number; last?: number; paused?: boolean; running?: boolean; at: number };
+export type Job = { id: string; title: string; prompt: string; rule: JobRule; next: number; last?: number; paused?: boolean; running?: boolean; at: number; /** What it's doing on it right now. */ live?: Live };
 /** The teacher's own feedback on work it gave feedback on too: what it said, and what the teacher said. */
 export type Correction = { id: string; courseId: string; card: string; ai: string; teacher: string; at: number };
 /** Something an assistant reads: a file the teacher gave it (its words, taken out), or one it wrote itself. */
 /** Something it would do that needs the teacher's OK: the tool and what it'd send, until they answer. */
-export type Proposal = { id: string; name: string; args: Record<string, unknown>; title: string; at: number; state: "waiting" | "done" | "declined" };
+export type Proposal = { id: string; name: string; args: Record<string, unknown>; title: string; at: number; state: "waiting" | "done" | "declined";
+  /** What the teacher sees before saying yes: who it reaches, what about, and the words themselves. */ to?: string; about?: string; text?: string;
+  /** What came of it (once done), or why it didn't work. */ result?: string };
 export type AssistantFile = { id: string; name: string; kind: "upload" | "made"; text: string; at: number; /** An uploaded PDF's pages. */ pages?: number; /** A picture or a scan: what's in it, as the AI read it. */ looked?: boolean; /** Written as slides ("---" between them). */ slides?: boolean; /** Given on a card, for that card only: its id and title. */ card?: { id: string; title: string } };
 export interface Assistant {
   id: string;
@@ -45,7 +62,7 @@ export interface Assistant {
   /** What it asked to do and is waiting on (and what was answered, lately). */
   pending?: Proposal[];
   /** What it's doing right now (while it works on a reply), step by step, for the teacher to watch. */
-  live?: { at: number; steps: { text: string; done: boolean }[] };
+  live?: Live;
   /** How it does kinds of tasks for this teacher, learned as they work together (lib/assistantmind). */
   know?: KnowHow[];
   /** Tasks it does on its own, on a schedule. */
@@ -59,6 +76,8 @@ export interface Assistant {
   origin?: string;
   /** Lines it said on its own (a scheduled task, a suggestion) that the teacher hasn't seen yet. */
   unread?: number;
+  /** When the page last asked what it's doing (so an answer that comes while no one's watching counts as new). */
+  watched?: number;
   createdAt: number;
 }
 
@@ -136,7 +155,7 @@ const ACTS = `You are talking with your teacher, who is setting you up to give f
 - show: when your teacher asks how to do something in Questhand or where something is, show them on the page: {"spot": "…", "say": "one short line, what to do there", "magnify": true if it's small and a closer look helps, "shot": true to keep a picture of it in your conversation (when they might want it later, or ask for one), "press": true to press it for them (only tabs and the map's zoom: never anything that changes their course)}. One place per reply; for a few steps, show the first and say the rest in words. If the place is on another page, take them there first with "go" in show: {"page": "course", "course": "<course id>", "tab": "students"} (tab: map, students, schedule or settings), {"page": "card", "course": "<course id>", "card": "<card id>"} (opens that card; then "press" a tab of it, like access-tab, to open it), {"page": "settings", "section": "ai"} or {"page": "home"}. Ids come from your tools (list_courses, get_course). Without "go", show something on the page they're on: if what they need is inside a card and no card is open, show the card to open on the map (card:<its title>). In your words, call things what the page calls them ("Fit the map", "the Access tab"), never by these ids. Spots you can show:
 ${SPOTS_PROMPT}
 - face: a new look when they ask you to change how you look or draw yourself: {"svg": "<svg viewBox=\\"0 0 100 100\\" xmlns=\\"http://www.w3.org/2000/svg\\">…</svg>", "color": "#rrggbb"}. Draw a simple, friendly, flat portrait of yourself filling a 100 by 100 square (shapes and paths only: no text, images, scripts or styles). Or {"emoji": "🦉", "color": "#rrggbb"}.
-Reply with JSON only, no other text: {"reply": "…", "tools": [], "choices": [], "show": null, "remember": [], "forget": [], "name": null, "role": null, "style": null, "face": null, "file": null}`;
+Reply with JSON only, no other text: {"reply": "…", "tools": [], "doing": null, "choices": [], "show": null, "remember": [], "forget": [], "name": null, "role": null, "style": null, "face": null, "file": null}`;
 
 /** Something said to an assistant: it answers, and does what it was asked (remember, forget, rename, a new face). */
 export type CardContext = { title: string; text?: string; course?: string };
@@ -145,7 +164,7 @@ export type Where = { path?: string; editor?: boolean; tab?: string };
 const whereLine = (w?: Where) => (w?.path ? `(Your teacher is on ${w.path === "/" ? "Your courses (the home page)" : /^\/teach\//.test(w.path) ? `a course page (${w.path})` : w.path}${w.editor ? `, with a card open${w.tab ? ` on its ${w.tab} tab` : ""}` : ""}.)` : "");
 const cardLine = (card?: CardContext) => card ? `(They're talking to you from the card “${card.title}”${card.course ? ` in the course “${card.course}”` : ""}${card.text ? `, which says:\n${card.text.slice(0, 1500)}` : ""})` : "";
 
-type Said = { reply?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
+type Said = { reply?: unknown; doing?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
 
 /** What one answer asked for, done: remember, forget, a new name or way of talking, a file, a new face. */
 function apply(a: Assistant, out: Said, did: string[], now: number): string | undefined {
@@ -214,7 +233,9 @@ function toolCalls(v: unknown): { name: string; args: Record<string, unknown> }[
  * and acts in Questhand with its tools, a few steps at a time: reading, building where it may, and stopping to ask
  * the teacher before anything that needs their OK (a Do it button under its answer).
  */
-export type TalkOptions = { /** A task running on its own (scheduled, or in the background): its title. No one's waiting. */ job?: string; steps?: number; where?: Where };
+export type TalkOptions = { /** A task running on its own (scheduled, or in the background): its title. No one's waiting. */ job?: string; steps?: number; where?: Where; /** Where its steps show while it works (a job's own; a conversation's is the assistant's). */ live?: Live };
+/** The teacher pressed Stop. */
+class Stopped extends Error {}
 export async function talk(user: User, a: Assistant, text: string, card?: CardContext, hello = false, origin = "http://localhost", opt: TalkOptions = {}): Promise<{ reply: string; did: string[] }> {
   const setup = aiOf(user);
   if (!setup) throw new AiError("Connect your AI in Settings first: your assistants use it.");
@@ -225,36 +246,71 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const mine: ChatLine | undefined = hello || opt.job ? undefined : { from: "me", text: said, at: now, ...on };
   const before = a.chat.slice();
   if (mine) a.chat.push(mine);
+  // What it's doing, as it does it (the page asks every second while it works): there from the first moment.
+  const live: Live | undefined = opt.live ?? (opt.job ? undefined : (a.live = { at: now, started: now, steps: [] }));
+  const did: string[] = [];
+  /** What it did on this turn, kept with its answer: every tool it used (thinking isn't kept). */
+  const trail: Step[] = [];
+  const settle = () => live?.steps.forEach((x) => { x.done = true; });
+  const think = (text: string) => { settle(); const s: Step = { text, done: false }; if (live) { live.steps.push(s); live.at = Date.now(); } return s; };
+  const begin = (s: Step) => { settle(); trail.push(s); if (live) { live.steps.push(s); live.at = Date.now(); } return s; };
+  const halt = () => { if (live?.stop) throw new Stopped(); };
+  /** An answer from the AI, unless the teacher presses Stop first (the wait ends at once; what comes back late is dropped). */
+  const unlessStopped = <T,>(p: Promise<T>): Promise<T> => {
+    if (!live) return p;
+    let timer: ReturnType<typeof setInterval>;
+    const stop = new Promise<never>((_, no) => { timer = setInterval(() => { if (live.stop) no(new Stopped()); }, 300); });
+    return Promise.race([p, stop]).finally(() => clearInterval(timer));
+  };
+  let out: Said = {}, made: string | undefined, said_: string | undefined, show_: unknown, answered = false, stopped = false, failed: string | undefined;
+  const asked: Proposal[] = [];
+  /** What it made and changed, with ids: what it knows about this turn on the next ones. */
+  const memo: string[] = [];
+  try {
   const kit = await import("./assistanttools");
   const tools = hello ? null : kit;
   // What it can see already, so it never has to ask: the teacher's courses, as they are now.
   const theirs = await kit.runTool(user, origin, "list_courses", {}).catch(() => "");
   const may = tools?.mayOf(a.may);
-  const recent = before.slice(-12).map((l) => `${l.from === "me" ? "Teacher" : a.name}${l.card ? ` (on “${l.card}”)` : ""}: ${l.text}`).join("\n");
+  // The last lines of the conversation, each with what it did then (so it still knows the ids of what it made).
+  const tail = before.slice(-16);
+  const recent = tail.map((l, i) => `${l.from === "me" ? "Teacher" : a.name}${l.card ? ` (on “${l.card}”)` : ""}: ${l.text.slice(0, 1400)}${l.work && i >= tail.length - 8 ? `\n  (What you did then: ${l.work.replace(/\n/g, "\n  ")})` : ""}`).join("\n");
+  // What it asked to do lately, and what its teacher answered (pressed under its answers, so not in the lines above).
+  const asks = (a.pending ?? []).filter((x) => now - x.at < 36 * 3600_000).slice(-8).map((x) => `- ${x.title}: ${x.state === "waiting" ? "still waiting for their OK" : x.state === "done" ? "they said yes, and it's done" : "they said no (or it didn't work)"}`).join("\n");
   const mind = hello ? null : await import("./assistantmind");
   if (!opt.job) a.origin = origin;
   const system = [personaOf(a), `What you remember now (id: text):\n${a.memory.map((x) => `${x.id}: ${x.text}${x.card ? ` (on “${x.card}”)` : ""}`).join("\n") || "(nothing yet)"}`, knowIndex(a), knowledgeOf(a, undefined, true), ACTS, tools && may ? tools.toolsPrompt(may) : "", mind ? mind.OWN_TOOLS : ""].filter(Boolean).join("\n\n");
-  const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", recent ? `Your conversation so far:\n${recent}` : "", cardLine(card), whereLine(opt.where), hello
+  const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", recent ? `Your conversation so far:\n${recent}` : "", asks ? `What you asked your teacher's OK for lately:\n${asks}` : "", cardLine(card), whereLine(opt.where), hello
     ? `This is the first time you meet your teacher${card ? `, on the card “${card.title}”` : ""}. Say hello in one or two short sentences, easy and natural, like a new colleague: who you are, and that you're here when they want you. No list of what you can do, no sales pitch, and no questions: just hello. No choices.`
-    : opt.job ? `This is “${opt.job}”, a task your teacher asked you to do on your own. It's running now and your teacher isn't here, so don't ask them anything. Do it with your tools, then write your teacher a short report (that's your reply): what you found or did, plainly. Anything that needs their OK: call it anyway, it will wait for them. What to do:\n${said}`
-    : `Teacher: ${said}`].filter(Boolean).join("\n\n");
-  const did: string[] = [];
-  const askAi = (sys: string, txt: string) => ask(setup.provider, setup.key, setup.model, sys, txt, undefined, setup.thinking);
-  let work = "", out: Said = {}, made: string | undefined, asking: Proposal | undefined, said_: string | undefined, show_: unknown;
+    : opt.job ? `This is “${opt.job}”, a task your teacher asked you to do on your own. It's running now and your teacher isn't here, so don't ask them anything. Do it with your tools, then write your teacher a short report (that's your reply): what you found or did, plainly. Anything that needs their OK: call it anyway, it will wait for them.${a.tz ? ` (It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)` : ""} What to do:\n${said}`
+    : `${a.tz ? `(It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)\n\n` : ""}Teacher: ${said}`].filter(Boolean).join("\n\n");
+  const askAi = (sys: string, txt: string) => unlessStopped(ask(setup.provider, setup.key, setup.model, sys, txt, undefined, setup.thinking));
+  // What its tools gave back this turn. When that gets long, the oldest are cut short (and may be looked up again).
+  const works: { key?: string; text: string }[] = [];
   const ran = new Set<string>();
+  const workText = () => {
+    let total = works.reduce((n, w) => n + w.text.length, 0);
+    for (let i = 0; total > 70_000 && i < works.length - 2; i++) {
+      const w = works[i];
+      if (w.text.length <= 900) continue;
+      total -= w.text.length - 900;
+      w.text = `${w.text.slice(0, 900)}\n… (cut short: look it up again if you need the rest)`;
+      if (w.key) ran.delete(w.key);
+    }
+    return works.map((w) => w.text).join("\n");
+  };
   let broken = 0;
-  // What it's doing, as it does it (the page asks every second while it works).
-  if (!opt.job) a.live = { at: now, steps: [] };
-  const doing = (text: string) => { if (opt.job) return; a.live?.steps.forEach((x) => { x.done = true; }); a.live?.steps.push({ text, done: false }); };
-  // Up to six steps (more on its own): it reads, builds, reads what it built… and answers when it's done (or something
-  // needs an OK).
-  try {
-  for (let step = 0; step < (opt.steps ?? 6); step++) {
-    doing(step ? "Thinking about what's next" : "Thinking");
-    const got = parse(await askAi(system, work ? `${opening}\n\nWhat you've done so far this turn:\n${work}\n\nGo on. If you have what you need, answer your teacher now, with "tools" empty. Use more tools only for something you still don't know or haven't done; never look up the same thing again.` : opening));
+  // Up to ten steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
+  // an OK waits under its answer, and it goes on with the rest.
+  const max = opt.steps ?? 10;
+  for (let step = 0; step < max; step++) {
+    halt();
+    const thinking = think(step ? "Thinking about what’s next" : "Thinking");
+    const work = workText();
+    const got = parse(await askAi(system, work ? `${opening}\n\nWhat you've done so far this turn:\n${work}\n\nGo on. If you have what you need, answer your teacher now, with "tools" empty. Use more tools only for something you still don't know or haven't done; never look up the same thing again.${step >= max - 2 ? " You're nearly out of steps: answer now, and say what's left to do." : ""}` : opening));
     // An answer that couldn't be read (cut off, usually, from putting a whole course in one call): asked again, smaller.
     if (got.broken) {
-      if (broken++ < 2) { work += `\n(Your last answer couldn't be read: it was cut off or wasn't valid JSON, so nothing was done. Answer again with valid JSON only, and keep each tool call small: for a new course, create_course with every week and lesson but at most two short cards per lesson, then fill lessons in with add_cards.)`; continue; }
+      if (broken++ < 2) { works.push({ text: `(Your last answer couldn't be read: it was cut off or wasn't valid JSON, so nothing was done. Answer again with valid JSON only, and keep each tool call small: for a new course, create_course with every week and lesson but at most two short cards per lesson, then fill lessons in with add_cards.)` }); continue; }
       break;
     }
     out = got;
@@ -263,71 +319,115 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     if (typeof out.reply === "string" && out.reply.trim()) said_ = out.reply.trim();
     if (out.show && typeof out.show === "object") show_ = out.show;
     // A call it already made this turn isn't made again (it has the answer above): only new ones run.
-    const calls = tools && Array.isArray(out.tools) ? (out.tools as { name?: unknown; args?: unknown }[]).filter((c) => typeof c?.name === "string" && !ran.has(JSON.stringify([c.name, c.args ?? {}]))).slice(0, 4) : [];
-    if (!calls.length || !tools || !may) break;
+    const calls = tools && Array.isArray(out.tools) ? (out.tools as { name?: unknown; args?: unknown }[]).filter((c) => typeof c?.name === "string" && !ran.has(JSON.stringify([c.name, c.args ?? {}]))).slice(0, 6) : [];
+    if (!calls.length || !tools || !may) { answered = typeof out.reply === "string" && !!out.reply.trim(); break; }
+    // What it's about to do, in its own words, where "Thinking" was.
+    if (typeof out.doing === "string" && out.doing.trim()) thinking.text = out.doing.trim().replace(/[.…]+$/, "").slice(0, 140);
     for (const c of calls) {
-      ran.add(JSON.stringify([c.name, c.args ?? {}]));
+      halt();
+      const key = JSON.stringify([c.name, c.args ?? {}]);
+      ran.add(key);
       const name = c.name as string, args = (c.args && typeof c.args === "object" ? c.args : {}) as Record<string, unknown>;
+      const head = `\n${name}(${JSON.stringify(args).slice(0, 300)}):\n`;
       // Its own tools (know-how, the conversation, schedules) first; then Questhand's.
       const own = mind?.ownTool(user, a, name, args, { origin, background: !!opt.job });
-      if (own) { doing(own.doing); const result = await own.run(); work += `\n${name}(${JSON.stringify(args).slice(0, 300)}):\n${result.slice(0, 6000)}`; if (own.did) did.push(own.did); continue; }
+      if (own) {
+        const s = begin({ text: own.doing || name, past: own.past, kind: own.did ? "did" : "read", done: false });
+        const result = await own.run();
+        if (/^That didn't work/.test(result)) { s.kind = "fail"; s.past = `${own.doing || name} didn’t work`; s.note = result.replace(/^That didn't work:?\s*/, "").slice(0, 220); }
+        else if (own.did) { did.push(own.did); s.past = own.did; memo.push(`${name}: ${result.slice(0, 240)}`); }
+        works.push({ key, text: `${head}${result.slice(0, 8000)}` });
+        continue;
+      }
       const t = tools.toolNamed(name);
-      if (!t) { work += `\n${name}: there's no such tool.`; continue; }
+      if (!t) { works.push({ text: `\n${name}: there's no such tool.` }); continue; }
       const area = tools.areaOf(t, args);
       const level = area === "read" ? "do" : may[area];
-      if (level === "never") { work += `\n${name}: not allowed (your teacher has said never for this).`; continue; }
+      if (level === "never") { works.push({ text: `\n${name}: not allowed (your teacher has said never for this).` }); begin({ text: tools.describeCall(t, args), past: `Didn’t ${tools.describeCall(t, args, "do").replace(/^./, (x) => x.toLowerCase())}`, kind: "fail", note: "You’ve set what she may do here to Never.", done: false }); continue; }
       if (level === "ask") {
-        asking = { id: uid("pr-"), name, args, title: t.title, at: now, state: "waiting" };
-        (a.pending ??= []).push(asking);
-        a.pending = a.pending.slice(-20);
-        break;
+        // It needs an OK: it waits under the answer (who it reaches, and the words), and the rest goes on.
+        if (asked.length >= (opt.job ? 30 : 12)) { works.push({ text: `${head}Too many things are waiting for your teacher's OK already: stop here and tell them.` }); continue; }
+        const title = tools.describeCall(t, args, "do");
+        const pr: Proposal = { id: uid("pr-"), name, args, title, at: now, state: "waiting", ...tools.previewOf(t, args) };
+        (a.pending ??= []).push(pr);
+        a.pending = a.pending.slice(-80);
+        asked.push(pr);
+        begin({ text: `Asking you: ${title.replace(/^./, (x) => x.toLowerCase())}`, past: `Asked you: ${title.replace(/^./, (x) => x.toLowerCase())}`, kind: "ask", done: false });
+        works.push({ key, text: `${head}This needs your teacher's OK, and it's waiting for them now (they see who it reaches and its text, with a Do it button under your answer). Don't call it again and don't wait: go on with anything else that's left, then answer.` });
+        continue;
       }
-      doing(tools.describeCall(t, args));
+      const s = begin({ text: tools.describeCall(t, args), past: tools.describeCall(t, args, "past"), kind: area === "read" ? "read" : "did", done: false });
       const result = await tools.runTool(user, origin, name, args);
-      work += `\n${name}(${JSON.stringify(args).slice(0, 300)}):\n${result.slice(0, 6000)}`;
-      if (area !== "read" && !/^That didn't work/.test(result)) did.push(`${t.title}`);
+      works.push({ key, text: `${head}${result.slice(0, 8000)}` });
+      if (/^That didn't work|^There's no tool/.test(result)) { s.kind = "fail"; s.past = `Couldn’t ${tools.describeCall(t, args, "do").replace(/^./, (x) => x.toLowerCase())}`; s.note = result.replace(/^That didn't work:?\s*/, "").slice(0, 220); continue; }
+      s.href = tools.hrefOf(t, args, result, origin);
+      // (Said again now it's done: a card or lesson it renamed goes by its new name.)
+      s.past = tools.describeCall(t, args, "past");
+      if (area !== "read") { s.note = tools.noteOf(result); did.push(s.past ?? t.title); memo.push(`${name}: ${result.replace(/\nNext:[\s\S]*$/, "").slice(0, 400)}`); }
     }
-    if (asking) break;
   }
-    // Out of steps (or done with tools) and still nothing said: one more ask, for the answer alone.
-    if (!asking && !(typeof out.reply === "string" && out.reply.trim()) && !said_) {
-      doing("Writing to you");
-      out = parse(await askAi(system, `${opening}\n\nWhat you've done so far this turn:\n${work || "(nothing)"}\n\nNow answer your teacher, using what you found. No more tools: put your answer in "reply" (and a place in "show" if it helps).`));
-      made = apply(a, out, did, now) ?? made;
+    // Out of steps (or done with tools) without a last word: one more ask, for the answer alone.
+    if (!answered) {
+      halt();
+      think("Writing to you");
+      const last = parse(await askAi(system, `${opening}\n\nWhat you've done so far this turn:\n${workText() || "(nothing)"}\n\nNow answer your teacher, using what you found and did. No more tools: put your answer in "reply" (and a place in "show" if it helps).${asked.length ? " Say in a few words what's waiting for their OK (they can read the full text under your answer)." : ""} If something they asked for isn't done yet, say so plainly.`));
+      if (!last.broken && typeof last.reply === "string" && last.reply.trim()) { out = { ...last, tools: [] }; made = apply(a, out, did, now) ?? made; }
+      else out = { ...out, reply: said_ };
     }
-  } catch (e) { if (mine) a.chat = a.chat.filter((l) => l !== mine); throw e; }
-  finally { if (!opt.job) a.live = undefined; }
-  const reply = (typeof out.reply === "string" && out.reply.trim() ? out.reply.trim() : said_ ?? (asking ? `I'd like to: ${asking.title}.` : "Done.")).slice(0, 1500);
+  } catch (e) {
+    if (e instanceof Stopped) stopped = true;
+    // Saying hello, or working on its own: whoever asked hears of it. In a conversation, it says so itself.
+    else if (hello || opt.job) { if (mine) a.chat = a.chat.filter((l) => l !== mine); throw e; }
+    else { failed = e instanceof AiError ? e.message : "I couldn’t answer just now."; if (!(e instanceof AiError)) console.error("[assistant] talk", e); }
+  }
+  finally { settle(); if (a.live === live) a.live = undefined; }
+  const steps = trail.slice(0, 60).map((x) => ({ ...x, done: true }));
+  const kept = { ...(steps.length ? { steps } : {}), took: Date.now() - now, ...(asked.length ? { proposals: asked.map((x) => x.id) } : {}), ...(memo.length ? { work: memo.join("\n").slice(0, 1800) } : {}) };
+  if (failed) {
+    a.chat.push({ from: "ai", text: failed, at: Date.now(), ...on, failed: true, ...kept });
+    a.chat = a.chat.slice(-CHAT_KEPT);
+    save();
+    return { reply: failed, did };
+  }
+  const lastWord = typeof out.reply === "string" && out.reply.trim() ? out.reply.trim() : said_;
+  const reply = (stopped ? (did.length || asked.length ? "I stopped there. What I’d done by then is below." : "Stopped.")
+    : lastWord ?? (asked.length ? `I’d like to: ${asked.map((x) => x.title.replace(/^./, (c) => c.toLowerCase())).join("; ")}.` : "Done.")).slice(0, 4000);
   if (!(out.show && typeof out.show === "object") && show_) out.show = show_;
   // A place to show them: one it knows, with a short line.
-  const sh = !opt.job && out.show && typeof out.show === "object" ? out.show as Record<string, unknown> : undefined;
+  const sh = !opt.job && !stopped && out.show && typeof out.show === "object" ? out.show as Record<string, unknown> : undefined;
   const show = sh && typeof sh.spot === "string" && spotOf(sh.spot) ? { spot: sh.spot.slice(0, 140), ...(typeof sh.say === "string" && sh.say.trim() ? { say: sh.say.trim().slice(0, 200) } : {}), ...(sh.magnify === true ? { magnify: true } : {}), ...(sh.shot === true ? { shot: true } : {}), ...(sh.press === true ? { press: true } : {}), ...(cleanGo(sh.go) ? { go: cleanGo(sh.go) } : {}) } : undefined;
-  const choices = !asking && Array.isArray(out.choices) ? out.choices.filter((c): c is string => typeof c === "string" && !!c.trim()).map((c) => c.trim().slice(0, 60)).slice(0, 3) : [];
-  a.chat.push({ from: "ai", text: reply, at: Date.now(), ...on, ...(choices.length && !opt.job ? { choices } : {}), ...(made ? { file: made } : {}), ...(asking ? { proposal: asking.id } : {}), ...(opt.job ? { job: opt.job } : {}), ...(show ? { show } : {}) });
-  if (opt.job) a.unread = (a.unread ?? 0) + 1;
+  const choices = !asked.length && !stopped && Array.isArray(out.choices) ? out.choices.filter((c): c is string => typeof c === "string" && !!c.trim()).map((c) => c.trim().slice(0, 60)).slice(0, 3) : [];
+  a.chat.push({ from: "ai", text: reply, at: Date.now(), ...on, ...(choices.length && !opt.job ? { choices } : {}), ...(made ? { file: made } : {}), ...(opt.job ? { job: opt.job } : {}), ...(show ? { show } : {}), ...(stopped ? { stopped: true } : {}), ...kept });
+  // New to the teacher: what a task on its own said, and an answer that came after they'd stopped watching.
+  if (opt.job || (!hello && Date.now() - (a.watched ?? 0) > 5000)) a.unread = (a.unread ?? 0) + 1;
   a.chat = a.chat.slice(-CHAT_KEPT);
   save();
   // Now and then, it looks back over what was said to learn from it (in the background: the teacher doesn't wait).
-  if (mind && !opt.job) mind.afterTurn(user, a);
+  const mind = hello || opt.job ? null : await import("./assistantmind");
+  if (mind) mind.afterTurn(user, a);
   return { reply, did };
 }
 
-/** The teacher's answer to something it asked to do: done (and said so), or not. */
+/** The teacher's answer to something it asked to do: done (and what came of it), or not. */
+const answering = new Set<string>();
 export async function answerProposal(user: User, a: Assistant, id: string, yes: boolean, origin: string): Promise<string> {
   const pr = a.pending?.find((x) => x.id === id);
-  if (!pr || pr.state !== "waiting") return "That's been answered already.";
-  if (!yes) { pr.state = "declined"; a.chat.push({ from: "ai", text: "OK, I won't.", at: Date.now() }); save(); return "OK, I won't."; }
-  const tools = await import("./assistanttools");
-  const t = tools.toolNamed(pr.name);
-  const area = t ? tools.areaOf(t, pr.args) : "students";
-  if (area !== "read" && tools.mayOf(a.may)[area] === "never") { pr.state = "declined"; save(); return "That's no longer allowed."; }
-  const result = await tools.runTool(user, origin, pr.name, pr.args);
-  pr.state = /^That didn't work/.test(result) ? "declined" : "done";
-  const text = pr.state === "done" ? `Done: ${pr.title}.` : result;
-  a.chat.push({ from: "ai", text, at: Date.now() });
-  a.chat = a.chat.slice(-CHAT_KEPT);
-  save();
-  return text;
+  // (Pressed twice, or Do all while one is pressed: it's done once. Taken here, before anything is waited for.)
+  if (!pr || pr.state !== "waiting" || answering.has(pr.id)) return "That's been answered already.";
+  if (!yes) { pr.state = "declined"; save(); return "OK, I won't."; }
+  answering.add(pr.id);
+  try {
+    const tools = await import("./assistanttools");
+    const t = tools.toolNamed(pr.name);
+    const area = t ? tools.areaOf(t, pr.args) : "students";
+    if (area !== "read" && tools.mayOf(a.may)[area] === "never") { pr.state = "declined"; pr.result = "You’ve set this to Never."; save(); return "That's no longer allowed."; }
+    const result = await tools.runTool(user, origin, pr.name, pr.args);
+    const worked = !/^That didn't work|^There's no tool/.test(result);
+    pr.state = worked ? "done" : "declined";
+    pr.result = worked ? tools.noteOf(result) : result.replace(/^That didn't work:?\s*/, "").slice(0, 300);
+    save();
+    return pr.result;
+  } finally { answering.delete(pr.id); }
 }
 
 /** The assistant a card uses: the one picked on it, or the teacher's first. */

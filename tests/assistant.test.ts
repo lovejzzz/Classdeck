@@ -1,0 +1,144 @@
+// The assistant's work on a turn (lib/assistants talk), against a stand-in AI: what it does is kept with its answer
+// (each step, with where to see it), what needs an OK waits with who it reaches and its words while the rest goes on,
+// it can be stopped, and when the AI fails it says so. No real keys, nothing sent anywhere.
+// Runs in a throwaway folder so it never touches real data:
+//   d=$(mktemp -d) && (cd "$d" && npx tsx --tsconfig <repo>/tsconfig.json <repo>/tests/assistant.test.ts)
+import { db } from "../lib/store";
+import { makeCourse } from "../lib/newcourse";
+import { sealKey } from "../lib/aifeedback";
+import { cleanCard } from "../lib/cleancard";
+import { answerProposal, assistantsOf, isLive, talk } from "../lib/assistants";
+import { describeCall, hrefOf, noteOf, previewOf, toolNamed } from "../lib/assistanttools";
+import type { Module, Progress } from "../lib/types";
+
+if (!process.cwd().includes("tmp") && !process.cwd().includes("T/")) { console.error("Run this from a temporary folder (see the top of the file)."); process.exit(1); }
+
+let passed = 0;
+const failures: string[] = [];
+const check = (name: string, ok: boolean, detail?: unknown) => { if (ok) passed++; else failures.push(`${name} — ${JSON.stringify(detail)?.slice(0, 400)}`); };
+const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+// The stand-in AI: each request gets the next answer in the script (as the JSON the assistant is asked to write).
+let script: (object | string | (() => Promise<Response> | Response))[] = [];
+let asked: string[] = [];
+globalThis.fetch = (async (_url: string | URL, init?: RequestInit) => {
+  asked.push(String(JSON.parse(String(init?.body ?? "{}")).messages?.[1]?.content ?? ""));
+  const next = script.shift();
+  if (typeof next === "function") return next();
+  const content = typeof next === "string" ? next : JSON.stringify(next ?? { reply: "(out of script)" });
+  return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+}) as typeof fetch;
+
+async function main() {
+  const d = db();
+  d.users["u-as"] = { id: "u-as", email: "as@example.test", name: "Teacher", hash: "", salt: "", createdAt: Date.now() };
+  const user = d.users["u-as"];
+  user.ai = { provider: "openai", model: "gpt-new", key: sealKey("sk-teacher"), tail: "cher" };
+  const card = cleanCard({ id: "m-plan", type: "submit", kind: "answer", title: "Plan a lesson", body: "Write your plan.", audience: { kind: "all" }, tools: [] } as Module);
+  // A course with a real student in it (changing it, or giving feedback, reaches them: it asks first), and one with none.
+  const live = makeCourse("u-as", "Live course", [{ id: "w1", title: "Week 1", lessons: [{ id: "l1", title: "First lesson", branches: {}, modules: [card] }] }]);
+  live.students = [{ id: "s1", name: "Omar Haddad" } as never, { id: "s2", name: "Sam Okafor" } as never];
+  ((d.progress[live.id] ??= {})["s1"] ??= {})["m-plan"] = { status: "done", output: "Fractions with pizza.", handedAt: Date.now(), updatedAt: Date.now() } as Progress;
+  const draft = makeCourse("u-as", "Draft course", [{ id: "w1", title: "Week 1", lessons: [{ id: "l1", title: "Old name", branches: {}, modules: [] }] }]);
+  const a = assistantsOf(user)[0];
+  a.chat.push({ from: "ai", text: "Hello.", at: Date.now() - 1000 });
+
+  // —— What a call is, in words ——
+  const t = (n: string) => toolNamed(n)!;
+  check("a read names what it reads", describeCall(t("get_card"), { course_id: live.id, card_id: "m-plan" }) === "Reading the card “Plan a lesson”", describeCall(t("get_card"), { course_id: live.id, card_id: "m-plan" }));
+  check("feedback names the student and the card", describeCall(t("give_feedback"), { course_id: live.id, student_id: "s1", card_id: "m-plan" }, "do") === "Give Omar Haddad feedback on “Plan a lesson”");
+  check("a reminder names who", describeCall(t("send_reminder"), { course_id: live.id, student_ids: ["s1", "s2"] }, "past") === "Reminded Omar Haddad and Sam Okafor");
+  check("a card opens at the card", hrefOf(t("update_card"), { course_id: live.id, card_id: "m-plan" }, "", "http://x") === `/teach/${live.id}?card=m-plan`);
+  check("work opens on Students", hrefOf(t("review_queue"), { course_id: live.id }, "", "http://x") === `/teach/${live.id}?tab=students`);
+  check("a new course opens from the link it gave", hrefOf(t("create_course"), { title: "New" }, "Made “New” (id new-1): 2 weeks. Open it: http://x/teach/new-1\nNext: …", "http://x") === "/teach/new-1");
+  check("a result reads without ids or addresses", noteOf("Added “Comparing” (lesson id l-9f3a2b) with 3 cards. http://x/teach/c?lesson=l-9f3a2b\nNext: more") === "Added “Comparing” with 3 cards.", noteOf("Added “Comparing” (lesson id l-9f3a2b) with 3 cards. http://x/teach/c?lesson=l-9f3a2b\nNext: more"));
+  const pv = previewOf(t("give_feedback"), { course_id: live.id, student_id: "s1", card_id: "m-plan", verdict: "revise", text: "Say more." });
+  check("an OK shows who it reaches, what about, and the words", pv.to === "Omar Haddad" && /Plan a lesson/.test(pv.about ?? "") && /revise/.test(pv.about ?? "") && pv.text === "Say more.", pv);
+
+  // —— A turn: it reads, asks for two OKs (and goes on), changes a draft course, then answers ——
+  script = [
+    { reply: "I'll read the work first.", doing: "Reading the waiting work first", tools: [{ name: "review_queue", args: { course_id: live.id } }] },
+    { tools: [
+      { name: "give_feedback", args: { course_id: live.id, student_id: "s1", card_id: "m-plan", verdict: "revise", text: "A good start: say what students will do." } },
+      { name: "send_reminder", args: { course_id: live.id, student_ids: ["s2"], text: "Sam, hand in when you can." } },
+      { name: "update_lesson", args: { course_id: draft.id, lesson_id: "l1", title: "New name" } },
+    ] },
+    { reply: "I renamed the lesson. The feedback and the reminder wait for your OK." },
+  ];
+  asked = [];
+  let seenLive = false;
+  // (Its last answer takes a moment, so the page has time to look.)
+  const lastAnswer = script.pop()!;
+  script.push(async () => { await tick(80); return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(lastAnswer) } }] }), { status: 200 }); });
+  const watch = setInterval(() => { if ((a.live?.steps.length ?? 0) >= 4 && a.live!.steps.some((x) => x.text === "Reading the waiting work first")) seenLive = true; }, 5);
+  await talk(user, a, "Give Omar feedback, remind Sam, and rename the draft lesson.", undefined, false, "http://x");
+  clearInterval(watch);
+  const line = a.chat.at(-1)!;
+  check("while it works, its steps can be watched (in its own words, where it said them)", seenLive);
+  check("and nothing is left running after", a.live === undefined && !isLive(a.live));
+  check("its last word is the answer (not what it said along the way)", line.text === "I renamed the lesson. The feedback and the reminder wait for your OK.", line.text);
+  check("what it did is kept with the answer, in order", line.steps?.map((x) => x.kind).join() === "read,ask,ask,did", line.steps);
+  check("a change says what it's called now, and where to open it", line.steps?.[3].past === "Changed the lesson “New name”" && !!line.steps[3].href?.startsWith(`/teach/${draft.id}`), line.steps?.[3]);
+  check("the draft course was changed at once", draft.weeks[0].lessons[0].title === "New name");
+  check("both things that reach students wait, with their words", line.proposals?.length === 2 && a.pending?.filter((x) => x.state === "waiting").length === 2 && a.pending.at(-2)?.text === "A good start: say what students will do." && a.pending.at(-2)?.to === "Omar Haddad", a.pending);
+  check("nothing reached a student yet", !d.progress[live.id].s1["m-plan"].review && !(d.nudges[live.id] ?? []).length);
+  check("it was told the OKs are waiting, and to go on", /waiting for them now/.test(asked[2] ?? ""), asked[2]?.slice(-600));
+  check("it keeps what it made for the next turn", /update_lesson/.test(line.work ?? ""), line.work);
+
+  // The teacher says yes to one, no to the other: no new lines, just what came of each.
+  const lines = a.chat.length;
+  const fb = a.pending!.at(-2)!, rem = a.pending!.at(-1)!;
+  // (Pressed twice at once, as Do all and Do it can be: it's sent once.)
+  const twice = await Promise.all([answerProposal(user, a, fb.id, true, "http://x"), answerProposal(user, a, fb.id, true, "http://x")]);
+  check("pressing Do it twice sends once", twice.filter((x) => /Sent to/.test(x)).length === 1 && twice.some((x) => /answered already/.test(x)), twice);
+  await answerProposal(user, a, fb.id, true, "http://x");
+  await answerProposal(user, a, rem.id, false, "http://x");
+  check("Do it sends the feedback, and says what came of it", fb.state === "done" && /Sent to Omar Haddad/.test(fb.result ?? "") && d.progress[live.id].s1["m-plan"].review?.text === "A good start: say what students will do.", fb);
+  check("Not now sends nothing", rem.state === "declined" && !(d.nudges[live.id] ?? []).length);
+  check("answering adds no lines to the conversation", a.chat.length === lines);
+
+  // The next turn knows what was answered, and what it did before.
+  script = [{ reply: "Yes." }];
+  asked = [];
+  await talk(user, a, "Did the feedback go?", undefined, false, "http://x");
+  check("the next turn is told what was answered", /they said yes, and it's done/.test(asked[0]) && /they said no/.test(asked[0]), asked[0]?.slice(0, 1200));
+  check("and what it did on the turn before", /What you did then: update_lesson/.test(asked[0]));
+
+  // —— Out of steps without a last word: it's asked once more for the answer alone ——
+  script = [
+    { reply: "Looking.", tools: [{ name: "get_course", args: { course_id: draft.id } }] },
+    { tools: [{ name: "list_students", args: { course_id: draft.id } }] },
+    { reply: "Here is what I found." },
+  ];
+  await talk(user, a, "Look around.", undefined, false, "http://x", { steps: 2 });
+  check("out of steps, it still ends with an answer", a.chat.at(-1)!.text === "Here is what I found." && a.chat.at(-1)!.steps?.length === 2, a.chat.at(-1));
+
+  // —— A call that doesn't work says so (not that it was done) ——
+  script = [{ tools: [{ name: "update_card", args: { course_id: draft.id, card_id: "m-nope", changes: { title: "X" } } }] }, { reply: "That card isn't there." }];
+  await talk(user, a, "Change a card that isn't there.", undefined, false, "http://x");
+  const miss = a.chat.at(-1)!.steps?.[0];
+  check("a failed step reads as one", miss?.kind === "fail" && /^Couldn’t change the card/.test(miss.past ?? "") && /No card with that id/.test(miss.note ?? ""), miss);
+
+  // —— The AI fails: it says so in the conversation (what was asked stays), and nothing is left running ——
+  script = [() => new Response("no", { status: 401 })];
+  await talk(user, a, "Hello?", undefined, false, "http://x");
+  check("a failure is said plainly, as a line to try again from", a.chat.at(-1)!.failed === true && /didn’t accept the key/.test(a.chat.at(-1)!.text) && a.chat.at(-2)!.text === "Hello?" && a.live === undefined, a.chat.slice(-2));
+
+  // —— Stop: the wait for the AI ends at once, and what was done by then is kept ——
+  script = [
+    { tools: [{ name: "update_lesson", args: { course_id: draft.id, lesson_id: "l1", title: "Third name" } }] },
+    () => new Promise<Response>(() => { /* never answers */ }),
+  ];
+  const turn = talk(user, a, "Rename it again, then think for ever.", undefined, false, "http://x");
+  for (let i = 0; i < 100 && (a.live?.steps.length ?? 0) < 3; i++) await tick(20);
+  check("it's mid-turn, waiting on the AI", (a.live?.steps.length ?? 0) >= 3, a.live);
+  a.live!.stop = true;
+  const done = await Promise.race([turn.then(() => true), tick(3000).then(() => false)]);
+  check("Stop ends the turn at once", done);
+  check("and what it had done stays with its last line", a.chat.at(-1)!.stopped === true && a.chat.at(-1)!.steps?.[0].past === "Changed the lesson “Third name”" && a.live === undefined, a.chat.at(-1));
+
+  console.log(`${passed} passed, ${failures.length} failed`);
+  for (const f of failures) console.log(`  ✗ ${f}`);
+  process.exit(failures.length ? 1 : 0);
+}
+void main();

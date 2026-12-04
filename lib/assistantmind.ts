@@ -35,7 +35,7 @@ export const OWN_TOOLS = `Your own tools (use them like the others, in "tools"):
 - unschedule: stop one. args: {"id": "…"}
 - work_in_background: a long job (feedback on all the work waiting, building a whole unit): you do it on your own, now, with more steps, and report here when it's done, so your teacher doesn't wait. Say so in your reply. args: {"title": "…", "prompt": "everything you'll need to know to do it"}`;
 
-type Own = { doing: string; did?: string; run: () => Promise<string> };
+type Own = { doing: string; /** Said once it's done. */ past?: string; did?: string; run: () => Promise<string> };
 
 /** One of its own tools, if that's what was called. */
 export function ownTool(user: User, a: Assistant, name: string, args: Record<string, unknown>, ctx: { origin: string; background: boolean }): Own | undefined {
@@ -43,12 +43,12 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
   switch (name) {
     case "read_know_how": {
       const k = a.know?.find((x) => x.id === args.id || x.title === args.id);
-      return { doing: `Reading my notes${k ? ` on ${k.title.toLowerCase()}` : ""}`, run: async () => (k ? `${k.title}\n${k.text}` : "There's no know-how with that id.") };
+      return { doing: `Reading my notes${k ? ` on ${k.title.toLowerCase()}` : ""}`, past: `Read my notes${k ? ` on ${k.title.toLowerCase()}` : ""}`, run: async () => (k ? `${k.title}\n${k.text}` : "There's no know-how with that id.") };
     }
     case "how_questhand_works":
-      return { doing: "Looking it up in the Questhand guide", run: async () => guide(str(args.question, 300)) };
+      return { doing: "Looking it up in the Questhand guide", past: `Looked it up in the Questhand guide${str(args.question, 60) ? `: “${str(args.question, 60)}”` : ""}`, run: async () => guide(str(args.question, 300)) };
     case "search_conversation":
-      return { doing: "Looking back through what we said", run: async () => searchTalk(a, str(args.query, 200)) };
+      return { doing: "Looking back through what we said", past: `Looked back through what we said${str(args.query, 60) ? `: “${str(args.query, 60)}”` : ""}`, run: async () => searchTalk(a, str(args.query, 200)) };
     case "schedule": {
       const title = str(args.title, 80) || "A task", prompt = str(args.prompt, 3000);
       return {
@@ -67,10 +67,10 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
       };
     }
     case "list_schedule":
-      return { doing: "Looking at my schedule", run: async () => (a.jobs?.length ? a.jobs.map((j) => `- ${j.id} · ${j.title} · ${describeRule(j.rule)}${j.paused ? " · paused" : ` · next ${when(j.next, a.tz)}`}`).join("\n") : "Nothing scheduled.") };
+      return { doing: "Looking at my schedule", past: "Looked at my schedule", run: async () => (a.jobs?.length ? a.jobs.map((j) => `- ${j.id} · ${j.title} · ${describeRule(j.rule)}${j.paused ? " · paused" : ` · next ${when(j.next, a.tz)}`}`).join("\n") : "Nothing scheduled.") };
     case "unschedule": {
       const j = a.jobs?.find((x) => x.id === args.id);
-      return { doing: "Changing my schedule", did: j ? `Stopped: ${j.title}` : undefined, run: async () => {
+      return { doing: "Changing my schedule", past: "Changed my schedule", did: j ? `Stopped: ${j.title}` : undefined, run: async () => {
         if (!j) return "There's no scheduled task with that id.";
         a.jobs = a.jobs!.filter((x) => x !== j);
         save();
@@ -201,13 +201,16 @@ export const when = (t: number, tz?: string) => new Intl.DateTimeFormat("en-GB",
 export async function runJob(user: User, a: Assistant, job: Job): Promise<void> {
   if (job.running) return;
   job.running = true;
+  // What it's doing shows in the conversation while it works (and can be stopped there).
+  const live = job.live = { at: clock(), started: clock(), steps: [] };
   try {
-    await talk(user, a, job.prompt, undefined, false, a.origin ?? "http://localhost:3000", { job: job.title, steps: 16 });
+    await talk(user, a, job.prompt, undefined, false, a.origin ?? "http://localhost:3000", { job: job.title, steps: 24, live });
   } catch (e) {
     a.chat.push({ from: "ai", text: `I couldn't do “${job.title}” just now (${e instanceof Error ? e.message.slice(0, 160) : "something went wrong"}). I'll try again next time.`, at: clock(), job: job.title });
     a.unread = (a.unread ?? 0) + 1;
   } finally {
     job.running = false;
+    job.live = undefined;
     job.last = clock();
     const next = job.rule.every === "once" ? undefined : nextRun(job.rule, a.tz, clock());
     if (next) job.next = next; else a.jobs = (a.jobs ?? []).filter((x) => x !== job);
@@ -342,6 +345,8 @@ export function startAssistants() {
   const g = globalThis as unknown as { __qhAssistants?: boolean };
   if (g.__qhAssistants) return;
   g.__qhAssistants = true;
+  // Nothing is being worked on when the server starts: what was (before it stopped) is let go, so it can run again.
+  for (const u of Object.values(db().users)) for (const a of u.assistants ?? []) { a.live = undefined; for (const j of a.jobs ?? []) { j.running = false; j.live = undefined; } }
   const tick = () => {
     const now = clock();
     for (const u of Object.values(db().users)) {

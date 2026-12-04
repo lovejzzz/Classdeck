@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Module } from "@/lib/types";
-import type { Assistant, AssistantFile, JobRule } from "@/lib/assistants";
+import type { Assistant, AssistantFile, JobRule, Live, Proposal, Step } from "@/lib/assistants";
 import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
@@ -39,9 +39,17 @@ export function useAssistants(enabled = true): Assistant[] | null {
 }
 export const post = (body: object) => fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Couldn’t reach Questhand." }));
 const replace = (a: Assistant) => publish((cache ?? []).map((x) => (x.id === a.id ? a : x)));
+/** Change one assistant as the page has it now (not as it was when something began). */
+const patch = (id: string, f: (a: Assistant) => Assistant) => publish((cache ?? []).map((x) => (x.id === id ? f(x) : x)));
+/** Still at work (the server says: it drops a turn that was lost, so the page's own clock is never asked). */
+const atWork = (l?: Live) => !!l;
+/** How long something took: 38s, 2m 10s. */
+const tookText = (ms: number) => { const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ""}`; };
 
 // What each assistant is up to on this page: working (its face moves, and says what it's doing), listening (the
 // teacher is typing to it), or just done (a little bounce). Shared, so every face of it shows the same.
+/** The time now (for what was just said, and how long it's been working). */
+function clock() { return Date.now(); }
 type Mood = "working" | "listening" | "done";
 const moods = new Map<string, Mood>();
 const watchers = new Set<() => void>();
@@ -99,8 +107,6 @@ export function LiveStatus({ a, className = "" }: { a: Assistant; className?: st
 /** The assistant on a card: the one picked, or the teacher's first. */
 export const assistantOn = (list: Assistant[] | null, m: Pick<Module, "aiAssistant">) => list?.find((x) => x.id === m.aiAssistant) ?? list?.[0];
 
-/** The time now (for what was just said). */
-const clock = () => Date.now();
 /** Assistants that have said hello this session (so it's asked once). */
 const greeted = new Set<string>();
 
@@ -122,28 +128,146 @@ export async function letGo(x: Assistant): Promise<boolean> {
   return true;
 }
 
+/** One step, as a row: ticked (or spinning, or crossed), what it was, what came of it, and where to see it. */
+function StepRow({ x, now = false }: { x: Step; now?: boolean }) {
+  const text = x.done ? x.past ?? x.text : x.text;
+  return (
+    <li className={`flex items-start gap-2 ${x.kind === "fail" ? "text-warn" : x.done && x.kind !== "did" ? "text-ink-3" : "text-ink"}`}>
+      <span className="mt-[3px] grid h-3 w-3 flex-none place-items-center">
+        {now ? <span className="h-3 w-3 animate-spin rounded-full border-2 border-[#c9cdee] border-t-[#4b56a8]" />
+          : x.kind === "fail" ? <Icon name="x" size={11} /> : x.kind === "ask" ? <Icon name="clock" size={11} /> : <Icon name="check" size={12} className={x.kind === "did" ? "text-ok" : ""} />}
+      </span>
+      <span className="min-w-0 flex-1 leading-snug">
+        {text}{now ? "…" : ""}
+        {x.href && x.done && <a href={x.href} className="ml-1.5 whitespace-nowrap text-[#4b56a8] hover:underline">Open →</a>}
+        {x.note && x.kind === "fail" && <span className="block text-[11.5px] opacity-80">{x.note}</span>}
+      </span>
+    </li>
+  );
+}
+
+/** While it works: every step it takes, as it takes it (the newest spinning), how long it's been, and Stop. */
+function Working({ live, title, name, onStop }: { live: Live; title?: string; name: string; onStop: () => void }) {
+  const [stopping, setStopping] = useState(false);
+  return (
+    <div className="rounded-[4px_14px_14px_14px] border border-[#dfe2f6] bg-[#f7f8fe] px-3 py-2.5 text-[12.5px]" aria-label={`${name} is working`}>
+      <div className="mb-1.5 flex items-center gap-2 text-[11.5px] text-ink-3">
+        <span className="min-w-0 flex-1 truncate">{title ? <><Icon name="clock" size={11} className="mr-1 inline" />{title}</> : `${name} is working`}{live.ms ? ` · ${tookText(live.ms)}` : ""}</span>
+        <button type="button" disabled={stopping} onClick={() => { setStopping(true); onStop(); }} className="press inline-flex h-6 items-center gap-1 rounded-md border border-line bg-white px-2 text-[11.5px] text-ink-2 hover:border-line-strong hover:text-ink disabled:opacity-60">
+          <span className="h-2 w-2 rounded-[2px] bg-current" aria-hidden="true" /> {stopping ? "Stopping…" : "Stop"}
+        </button>
+      </div>
+      <ul className="space-y-1">
+        {live.steps.length ? live.steps.map((x, i) => <StepRow key={i} x={x} now={!x.done} />) : <StepRow x={{ text: "Thinking", done: false }} now />}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Under an answer: what it did to get there. What it made or changed shows at once (each with a way to open it);
+ * what it only looked at folds into one quiet line ("6 steps · 38s") that opens the whole list in order.
+ */
+function Trail({ steps, took }: { steps: Step[]; took?: number }) {
+  const [open, setOpen] = useState(false);
+  const loud = steps.filter((x) => x.kind === "did" || x.kind === "fail");
+  const shown = open ? steps : loud;
+  return (
+    <div className="mt-1.5 max-w-[92%] pl-1 text-[12.5px]">
+      {shown.length > 0 && <ul className="space-y-1">{shown.map((x, i) => <StepRow key={i} x={x} />)}</ul>}
+      {(steps.length > loud.length || open) && (
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="press mt-1 inline-flex items-center gap-1 rounded-md py-0.5 text-[11.5px] text-ink-3 hover:text-ink">
+          <Icon name="chevron" size={10} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+          {open ? "Fewer" : `${steps.length} step${steps.length === 1 ? "" : "s"}${took ? ` · ${tookText(took)}` : ""}`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What it asks to do, each waiting for an OK: who it reaches and what about, the words themselves (so nothing is sent
+ * unread), and Do it or Not now. Several at once can be done together.
+ */
+function Asks({ a, ids, connected }: { a: Assistant; ids: string[]; connected: boolean }) {
+  const [going, setGoing] = useState<string[]>([]);
+  const list = ids.map((id) => a.pending?.find((x) => x.id === id)).filter((x): x is Proposal => !!x);
+  const waiting = list.filter((x) => x.state === "waiting");
+  if (!list.length) return null;
+  async function answer(pr: Proposal, yes: boolean) {
+    setGoing((g) => [...g, pr.id]);
+    const r = await post({ op: "answer", id: a.id, proposal: pr.id, yes });
+    setGoing((g) => g.filter((x) => x !== pr.id));
+    if (r.ok) replace(r.assistant); else toast(r.error ?? "Couldn’t do that", { icon: "x", tone: "bad" });
+  }
+  async function all() { for (const pr of waiting) await answer(pr, true); }
+  return (
+    <div className="mt-2 max-w-[92%] space-y-2">
+      {waiting.length > 1 && (
+        <div className="flex items-center gap-2 text-[12px] text-ink-3">
+          <span className="flex-1">{waiting.length} things wait for your OK</span>
+          <button type="button" disabled={!connected || going.length > 0} onClick={() => void all()} className="btn btn-dark press h-7 px-3 text-[12px]">Do all {waiting.length}</button>
+        </div>
+      )}
+      {list.map((pr) => (
+        <div key={pr.id} className={`rounded-xl border bg-white px-3 py-2.5 ${pr.state === "waiting" ? "border-line-strong" : "border-line"}`} role="group" aria-label={`${a.name} asks to: ${pr.title}`}>
+          <p className="font-medium leading-snug">{pr.title}</p>
+          {(pr.to || pr.about) && <p className="mt-0.5 text-[12px] text-ink-3">{[pr.to ? `To ${pr.to}` : "", pr.about ?? ""].filter(Boolean).join(" · ")}</p>}
+          {pr.text && <div className="mt-2 max-h-52 overflow-y-auto rounded-lg bg-lane px-2.5 py-2 text-[13px] leading-relaxed [&_p+p]:mt-1.5"><RichText text={pr.text} /></div>}
+          {pr.state === "waiting" ? (
+            <div className="mt-2.5 flex items-center gap-1.5">
+              <button type="button" disabled={!connected || going.includes(pr.id)} onClick={() => void answer(pr, true)} className="btn btn-dark press h-8 px-3.5 text-[12.5px]">{going.includes(pr.id) ? "Doing it…" : "Do it"}</button>
+              <button type="button" disabled={going.includes(pr.id)} onClick={() => void answer(pr, false)} className="btn btn-ghost press h-8 px-3 text-[12.5px]">Not now</button>
+            </div>
+          ) : pr.state === "done"
+            ? <p className="mt-2 flex items-start gap-1.5 text-[12px] text-ink-3"><Icon name="check" size={12} className="mt-[2px] flex-none text-ok" />{pr.result || "Done"}</p>
+            : <p className={`mt-2 text-[12px] ${pr.result ? "text-warn" : "text-ink-3"}`}>{pr.result ? `Didn’t work: ${pr.result}` : "Not done"}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
  * Talking with an assistant: the one conversation it has with its teacher (the same on every card and in the Inbox),
  * its replies' choices as buttons, files it made, and a box to say something. From a card, it knows which card; what
- * was said on other cards is marked with theirs.
+ * was said on other cards is marked with theirs. While it works, every step shows as it's taken (and can be stopped);
+ * after, what it did stays under its answer, with a way to open each thing it made or changed.
  */
 export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a: Assistant; card?: TalkCard; connected: boolean; tall?: boolean; onFile: (f: AssistantFile) => void }) {
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [did, setDid] = useState<string[]>([]);
+  const [sending, setSending] = useState(false);
   const [reading, setReading] = useState(false);
+  const [more, setMore] = useState(0);
   const end = useRef<HTMLDivElement>(null);
   const pickFile = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  // While it works, what it's doing (asked for every second), shown step by step.
+  /** What was just asked (to show a place once the answer comes, when they asked where). */
+  const asked = useRef<{ words: string; lines: number } | null>(null);
+  // At work: on an answer (wherever it was asked, even before this page was opened), or on a task of its own.
+  const working = atWork(a.live);
+  const jobs = (a.jobs ?? []).filter((j) => atWork(j.live));
+  const busy = sending || working;
+  const watching = working || jobs.length > 0;
+  // While it works, what it's doing (asked for every second: just that, not every conversation), step by step.
   useEffect(() => {
-    if (!busy) return;
-    const t = setInterval(() => void load(), 1000);
-    return () => clearInterval(t);
-  }, [busy]);
+    if (!watching) return;
+    let off = false;
+    const t = setInterval(async () => {
+      const r = await fetch(`/api/assistants?live=${encodeURIComponent(a.id)}`).then((x) => x.json()).catch(() => null);
+      if (off || !r?.ok) return;
+      const mine = cache?.find((x) => x.id === a.id);
+      // It said something new (its answer, a task's report): the whole conversation is read again.
+      if (mine && (r.lines !== mine.chat.length || (!r.live && mine.live))) { await load(); return; }
+      patch(a.id, (x) => ({ ...x, live: r.live ?? undefined, jobs: x.jobs?.map((j) => ({ ...j, live: (r.jobs as { id: string; live: Live }[]).find((y) => y.id === j.id)?.live })) }));
+    }, 1000);
+    return () => { off = true; clearInterval(t); };
+  }, [watching, a.id]);
   // The box grows with what's typed (up to a few lines), and back when it's sent.
   useEffect(() => { const el = box.current; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }, [text]);
-  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [a.chat.length, busy, a.id]);
+  // The newest thing stays in view: a new line, and each new step while it works.
+  const stepCount = (a.live?.steps.length ?? 0) + jobs.reduce((n, j) => n + (j.live?.steps.length ?? 0), 0);
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [a.chat.length, busy, a.id, stepCount]);
   // The first time they meet: it says hello itself (for this card, if it's met on one), once.
   const fresh = !a.chat.length;
   useEffect(() => {
@@ -151,9 +275,9 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     greeted.add(a.id);
     // (Its answer goes to the shared list, so it shows wherever they are by then.)
     void (async () => {
-      setBusy(true);
+      setSending(true);
       const r = await post({ op: "hello", id: a.id, card });
-      setBusy(false);
+      setSending(false);
       if (r.ok) replace(r.assistant); else greeted.delete(a.id);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -162,24 +286,32 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
   useEffect(() => { setWorking(a.id, busy); }, [busy, a.id]);
   async function say(words: string) {
     if (!words.trim()) return;
-    if (busy) return void toast(`${a.name} is still writing. Send it when she’s done.`, { icon: "clock" });
+    if (busy) return void toast(`${a.name} is still working. Send it when she’s done, or press Stop.`, { icon: "clock" });
     setListening(a.id, false);
-    setBusy(true); setDid([]); setText("");
+    setSending(true); setText("");
     // What was said shows at once; the answer comes when it's ready.
     replace({ ...a, chat: [...a.chat, { from: "me", text: words.trim(), at: clock(), ...(card ? { card: card.title } : {}) }] });
     // Where they are on the site, so it can show them things there.
     const editor = document.querySelector("[data-editor-window]");
     const where = { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim() };
     const r = await post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where });
-    setBusy(false);
+    setSending(false);
     if (!r.ok) { replace(a); setText(words); return toast(r.error ?? "Your assistant couldn’t answer just now.", { icon: "x", tone: "bad" }); }
+    // It's working now, on its own: the page watches (above) until its answer is in the conversation.
+    asked.current = { words, lines: (r.assistant as Assistant).chat.length };
     replace(r.assistant);
-    setDid(r.did ?? []);
-    // It wants to show them something: when they asked how or where, it does, now; otherwise the answer stays on
-    // screen to be read, with Show me under it.
-    const last = (r.assistant as Assistant).chat.at(-1);
-    if (last?.from === "ai" && last.show && ASKS_WHERE.test(words)) show(r.assistant, last);
   }
+  // Its answer came. It wants to show them something: when they asked how or where, it does, now; otherwise the answer
+  // stays on screen to be read, with Show me under it.
+  const lastLine = a.chat.at(-1);
+  useEffect(() => {
+    const q = asked.current;
+    if (!q || working || !lastLine || lastLine.from !== "ai" || a.chat.length <= q.lines) return;
+    asked.current = null;
+    if (lastLine.show && ASKS_WHERE.test(q.words)) show(a, lastLine);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [a.chat.length, working]);
+  const stop = (job?: string) => void post({ op: "stop", id: a.id, ...(job ? { job } : {}) });
   /** Show the place a line points to (and keep the picture, if it took one). */
   function show(x: Assistant, l: Assistant["chat"][number]) {
     if (!l.show) return;
@@ -190,23 +322,17 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
       if (k.ok) replace(k.assistant);
     });
   }
-  const shown = a.chat.slice(tall ? -40 : -12);
+  const shown = a.chat.slice(-((tall ? 40 : 12) + more));
   async function suggest(id: string, answer: "always" | "card" | "no") {
     const r = await post({ op: "suggest", id: a.id, suggest: id, answer });
     if (r.ok) replace(r.assistant); else toast(r.error ?? "Couldn’t do that", { icon: "x", tone: "bad" });
   }
   // What it said on its own is seen once it's on screen.
   const unread = a.unread ?? 0;
-  useEffect(() => { if (unread > 0) void post({ op: "seen", id: a.id }).then((r) => { if (r.ok) replace(r.assistant); }); }, [unread, a.id]);
-  async function answer(id: string, yes: boolean) {
-    setBusy(true);
-    const r = await post({ op: "answer", id: a.id, proposal: id, yes });
-    setBusy(false);
-    if (r.ok) replace(r.assistant); else toast(r.error ?? "Couldn’t do that", { icon: "x", tone: "bad" });
-  }
+  useEffect(() => { if (unread > 0) void post({ op: "seen", id: a.id }).then((r) => { if (r.ok) patch(a.id, (x) => ({ ...x, unread: 0 })); }); }, [unread, a.id]);
   async function read(f: File) {
     setReading(true);
-    if (await giveFile(a, f)) setDid([`Read ${f.name}`]);
+    if (await giveFile(a, f)) toast(`${a.name} has read “${f.name}”`, { icon: "check" });
     setReading(false);
   }
   return (
@@ -215,6 +341,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
         {!a.chat.length && !busy && !connected && (
           <p className="w-fit max-w-[92%] rounded-[4px_14px_14px_14px] bg-[#eef0fb] px-3 py-2 leading-relaxed">I’m {a.name}, {a.role.toLowerCase()}. Once your AI is connected in Settings, we can talk.</p>
         )}
+        {a.chat.length > shown.length && <button type="button" onClick={() => setMore((n) => n + 40)} className="press mx-auto block rounded-full px-3 py-1 text-[12px] text-ink-3 hover:bg-lane hover:text-ink">Earlier</button>}
         {shown.map((l, i) => (
           <div key={`${l.at}-${i}`}>
             {/* Said on another card (or, here in the Inbox, on any card): which. */}
@@ -222,7 +349,15 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
             {l.job && <p className="mb-1 flex items-center gap-1 text-[11px] text-ink-3"><Icon name="clock" size={11} /> {l.job} · {new Date(l.at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}</p>}
             {l.from === "me"
               ? <p className="ml-auto w-fit max-w-[92%] whitespace-pre-wrap rounded-[14px_4px_14px_14px] bg-ink px-3 py-2 leading-relaxed text-white">{l.text}</p>
-              : <div className="w-fit max-w-[92%] rounded-[4px_14px_14px_14px] bg-[#eef0fb] px-3 py-2 leading-relaxed [&_p+p]:mt-1.5"><RichText text={l.text} /></div>}
+              : l.failed
+                // It couldn't answer: said plainly, with a way to try again (what was asked is still above).
+                ? <div className="w-fit max-w-[92%] rounded-[4px_14px_14px_14px] border border-[#ecd9b8] bg-[#fdf7ea] px-3 py-2 leading-relaxed">
+                    <p>{l.text}</p>
+                    {i === shown.length - 1 && !busy && (() => { const before = shown.slice(0, i).reverse().find((x) => x.from === "me"); return before ? <button type="button" disabled={!connected} onClick={() => void say(before.text)} className="btn btn-ghost press mt-1.5 h-7 px-2.5 text-[12px]"><Icon name="reset" size={11} /> Try again</button> : null; })()}
+                  </div>
+                : <div className="w-fit max-w-[92%] rounded-[4px_14px_14px_14px] bg-[#eef0fb] px-3 py-2 leading-relaxed [&_p+p]:mt-1.5"><RichText text={l.text} /></div>}
+            {/* What it did to get there: what it made or changed (each to open), and the rest folded away. */}
+            {!!l.steps?.length && <Trail steps={l.steps} took={l.took} />}
             {/* A place it showed: shown again on a press, and the picture it kept. */}
             {l.show && <button type="button" onClick={() => show(a, l)} className="press mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-[#4b56a8] hover:bg-[#eef0fb]"><Icon name="eye" size={12} /> Show me{l.shot ? " again" : ""}</button>}
             {l.shot && <a href={l.shot} target="_blank" rel="noreferrer" className="mt-1.5 block w-fit"><img src={l.shot} alt="Where it is, on the page" className="max-h-60 max-w-full rounded-xl border border-line" /></a>}
@@ -238,18 +373,8 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
                 <button type="button" onClick={() => void suggest(l.suggest!.id, "no")} className="btn btn-ghost press h-8 px-3 text-[12.5px]">No</button>
               </div>
             ) : <p className="mt-1 text-[11.5px] text-ink-3">{l.suggest.state === "no" ? "Not kept" : l.suggest.state === "card" ? `✓ Kept for “${l.suggest.card}”` : "✓ Kept"}</p>)}
-            {/* It asks to do something: Do it, or Not now (answered: what came of it). */}
-            {l.proposal && (() => {
-              const pr = a.pending?.find((x) => x.id === l.proposal);
-              if (!pr) return null;
-              return pr.state === "waiting" ? (
-                <div className="mt-2 flex items-center gap-1.5" role="group" aria-label={`${a.name} asks to: ${pr.title}`}>
-                  <button type="button" disabled={busy || !connected} onClick={() => void answer(pr.id, true)} className="btn btn-dark press h-8 px-3.5 text-[12.5px]">Do it</button>
-                  <button type="button" disabled={busy} onClick={() => void answer(pr.id, false)} className="btn btn-ghost press h-8 px-3 text-[12.5px]">Not now</button>
-                  <span className="ml-1 text-[11.5px] text-ink-3">{pr.title}</span>
-                </div>
-              ) : <p className="mt-1 text-[11.5px] text-ink-3">{pr.state === "done" ? `✓ ${pr.title}: done` : `${pr.title}: not done`}</p>;
-            })()}
+            {/* What it asks to do: each with who it reaches and its words, and Do it or Not now. */}
+            {(l.proposals?.length || l.proposal) && <Asks a={a} ids={l.proposals ?? [l.proposal!]} connected={connected} />}
             {/* The replies it offers, under its latest message only: a short numbered list (press one, or its
                 number), and "Something else" to write your own. */}
             {l.from === "ai" && i === shown.length - 1 && !busy && !!l.choices?.length && (
@@ -270,18 +395,11 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
             )}
           </div>
         ))}
-        {busy && (a.live?.steps.length ? (
-          // Live: each step it takes, ticked as it's done.
-          <ul className="space-y-1 pl-1 text-[12.5px]" aria-label={`${a.name} is writing`}>
-            {a.live.steps.map((x, i) => (
-              <li key={i} className={`flex items-center gap-2 ${x.done ? "text-ink-3" : "text-ink"}`}>
-                {x.done ? <Icon name="check" size={12} className="text-ok" /> : <span className="h-3 w-3 animate-spin rounded-full border-2 border-[#c9cdee] border-t-[#4b56a8]" />}
-                {x.text}{x.done ? "" : "…"}
-              </li>
-            ))}
-          </ul>
-        ) : <p className="flex w-fit gap-1 rounded-[4px_14px_14px_14px] bg-[#eef0fb] px-3 py-3" aria-label={`${a.name} is writing`}>{[0, 1, 2].map((k) => <span key={k} className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#4b56a8]" style={{ animationDelay: `${k * 150}ms` }} />)}</p>)}
-        {did.length > 0 && <ul className="space-y-0.5 pl-1 text-[12px] text-ink-3">{did.map((d, i) => <li key={i} className="flex items-center gap-1.5"><Icon name="check" size={11} className="text-ok" />{d}</li>)}</ul>}
+        {/* At work on an answer: each step as it's taken. (Just sent, or saying hello: three dots.) */}
+        {working && a.live ? <Working live={a.live} name={a.name} onStop={() => stop()} />
+          : sending && <p className="flex w-fit gap-1 rounded-[4px_14px_14px_14px] bg-[#eef0fb] px-3 py-3" aria-label={`${a.name} is writing`}>{[0, 1, 2].map((k) => <span key={k} className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#4b56a8]" style={{ animationDelay: `${k * 150}ms` }} />)}</p>}
+        {/* At work on a task of its own (scheduled, or in the background): the same, under the task's name. */}
+        {jobs.map((j) => <Working key={j.id} live={j.live!} title={j.title} name={a.name} onStop={() => stop(j.id)} />)}
         <div ref={end} />
       </div>
       {/* One quiet box at the bottom: + gives it a file to read; Enter sends (Shift+Enter, a new line). */}
@@ -293,10 +411,17 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
           onKeyDown={(e) => { const pick = !text && /^[1-3]$/.test(e.key) ? shown.at(-1)?.choices?.[Number(e.key) - 1] : undefined; if (pick && shown.at(-1)?.from === "ai" && !busy) { e.preventDefault(); void say(pick); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void say(text); } }}
           placeholder={connected ? `Reply to ${a.name}…` : "Connect your AI in Settings to talk"} aria-label={`Tell ${a.name} something`}
           className="max-h-40 min-h-8 flex-1 resize-none bg-transparent px-1 py-1.5 text-[13.5px] leading-snug outline-none placeholder:text-ink-3" />
-        <button type="submit" disabled={busy || !text.trim() || !connected} aria-label="Send" title="Send"
-          className="press grid h-8 w-8 flex-none place-items-center rounded-full bg-ink text-white transition-colors disabled:bg-line-strong">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
-        </button>
+        {/* While it works, the send button is Stop. */}
+        {working ? (
+          <button type="button" onClick={() => stop()} aria-label={`Stop ${a.name}`} title="Stop" className="press grid h-8 w-8 flex-none place-items-center rounded-full bg-ink text-white">
+            <span className="h-2.5 w-2.5 rounded-[2px] bg-white" aria-hidden="true" />
+          </button>
+        ) : (
+          <button type="submit" disabled={busy || !text.trim() || !connected} aria-label="Send" title="Send"
+            className="press grid h-8 w-8 flex-none place-items-center rounded-full bg-ink text-white transition-colors disabled:bg-line-strong">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
+          </button>
+        )}
       </form>
     </div>
   );
@@ -642,6 +767,7 @@ export function AssistantRail({ current, onPick }: { current?: string; onPick: (
           className={`press flex w-full flex-none items-center gap-2 whitespace-nowrap rounded-lg px-2 py-1.5 text-left text-[13px] max-sm:w-auto ${current === x.id ? "bg-white font-medium text-ink shadow-[0_0_0_1px_var(--color-line,#e6e6e3)]" : "text-ink-2 hover:bg-black/[0.04]"}`}>
           <AssistantFace face={x.face} size={20} />
           <span className="min-w-0 flex-1 truncate">{x.name}</span>
+          {(atWork(x.live) || x.jobs?.some((j) => atWork(j.live))) && <span className="h-3 w-3 flex-none animate-spin rounded-full border-2 border-[#c9cdee] border-t-[#4b56a8]" aria-label="Working" />}
           {!!x.unread && current !== x.id && <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#4b56a8] px-1 text-[10.5px] font-semibold text-white" aria-label={`${x.unread} new`}>{x.unread}</span>}
         </button>
       ))}
