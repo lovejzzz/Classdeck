@@ -2,7 +2,8 @@
 // is, which page it's on, and how the page finds it (by its role and accessible name, the way a person reads it).
 // Shared by the server (told to the AI) and the page (the spotlight finds it).
 
-export type Spot = { id: string; what: string; page: "home" | "course" | "editor" | "settings" | "inbox" | "any"; role?: string; name: RegExp };
+/** tab: on a course page, the tab it's on (a show from elsewhere in the course goes there first). */
+export type Spot = { id: string; what: string; page: "home" | "course" | "editor" | "settings" | "inbox" | "any"; role?: string; name: RegExp; tab?: "students" | "schedule" | "settings" };
 
 export const SPOTS: Spot[] = [
   { id: "inbox", what: "the Inbox: messages, notifications and your teaching assistants", page: "any", role: "button", name: /^Inbox/ },
@@ -37,7 +38,7 @@ export const SPOTS: Spot[] = [
   { id: "hold", what: "Hold: keep the card back from students for now", page: "editor", role: "button", name: /^(Hold|Holding)$/ },
   { id: "answer-dot", what: "an answer's dot on a question card: press it to deal a new card, or one already made, to students who pick that answer", page: "course", role: "button", name: /^(Deal a card for answer A|Answer A deals)/ },
   { id: "grade-weight", what: "on a card's Grade tab: how much of the course grade the card counts for", page: "editor", role: "field", name: /^Percent of the course grade/ },
-  { id: "export", what: "Export the grades (a spreadsheet) on the Students tab", page: "course", role: "button", name: /^Export$/ },
+  { id: "export", what: "Export the grades (a spreadsheet) on the Students tab", page: "course", tab: "students", role: "button", name: /^Export$/ },
   { id: "inbox-talk", what: "in the Inbox, with your assistant: the conversation", page: "inbox", role: "tab", name: /^Talk$/ },
   { id: "inbox-keeps", what: "in the Inbox, with your assistant: their notebook (what they know about you, know-how, schedule, what they may do, files)", page: "inbox", role: "tab", name: /^Notebook$/ },
   { id: "new-assistant", what: "make another teaching assistant (in the Inbox)", page: "inbox", role: "button", name: /^New assistant$/ },

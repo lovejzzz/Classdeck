@@ -17,6 +17,7 @@ import { uid } from "../profile";
 import { CARD_COLORS } from "../ui";
 import { CARD_ICONS } from "../cards";
 import { db, save, type User } from "../store";
+import { addDays, lessonDates, weekStarts } from "../dates";
 import { getConnector } from "../connectors/registry";
 import { keepFile } from "./files";
 import { vizOf, vizPiece } from "../viz";
@@ -595,11 +596,15 @@ export const TOOLS: Tool[] = [
       const weeks = typeof a.week_id === "string" && a.week_id ? c.weeks.filter((wk) => wk.id === a.week_id) : c.weeks;
       if (!weeks.length) throw new ToolError(`No week ${a.week_id} in this course: its weeks are ${c.weeks.map((wk) => `${names.get(wk.id)} (${wk.id})`).join(", ")}`);
       // The whole outline, with the start of each card's text; too long, titles only; still too long, the weeks that fit.
+      const starts = weekStarts(c), days = lessonDates(c);
       const outline = (snippets: boolean) => weeks.map((wk) => {
-        const only = (u: { id: string; off?: boolean }) => (w.dealtBy.has(u.id) ? ` · only for students dealt it by ${w.dealtBy.get(u.id)!.join(" / ")}` : u.off ? " · kept back: nobody gets it until an answer deals it" : "");
-        const lines = [`\n## ${names.get(wk.id)} (week id ${wk.id})${only(wk)}`];
+        const only = (u: { id: string; off?: boolean }) => (w.dealtBy.has(u.id) ? ` · only for students dealt it by ${w.dealtBy.get(u.id)!.join(" / ")}` : u.off ? " · kept back: nobody gets it (until it's given to everyone, or an answer deals it)" : "");
+        // (Its days: the week's start, given or following the week before, and each lesson's, its own or by the pattern.)
+        const st = starts.get(wk.id);
+        const lines = [`\n## ${names.get(wk.id)} (week id ${wk.id})${st ? ` · starts ${st.date}${st.own ? "" : " (following the week before)"} to ${addDays(st.date, 6)}` : ""}${only(wk)}`];
         for (const l of wk.lessons) {
-          lines.push(`### ${l.title} (lesson id ${l.id})${only(l)}${l.date ? ` · ${l.date}` : ""}${l.goal ? ` · goal: ${l.goal}` : ""}`);
+          const ld = days.get(l.id);
+          lines.push(`### ${l.title} (lesson id ${l.id})${only(l)}${ld ? ` · ${ld.date}${ld.own ? "" : " (by the pattern)"}` : ""}${l.goal ? ` · goal: ${l.goal}` : ""}`);
           for (const m of l.modules) {
             const k = cardOut(m, w);
             const mark = `${w.inGroup.has(m.id) ? "  ↳ " : "- "}${w.dealtBy.has(m.id) ? "⤷ " : ""}`;
@@ -930,7 +935,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "give_feedback", title: "Give feedback", annotations: { ...reachesStudents, title: "Give feedback" },
-    description: "Send your feedback on a student's handed-in work (they see it on the card at once). verdict “good” approves it; “revise” asks them to change it and puts the card back in their hand. Write it as the teacher, warm and specific. Show the teacher the text and get their OK before sending (not for a demo student: just send it).",
+    description: "Send your feedback on a student's handed-in work (they see it on the card at once). verdict “good” approves it (a tip for next time is still good); “revise” asks them to change it and puts the card back in their hand: only when the teacher asks for a redo or the work isn't done. Write it as the teacher, warm and specific. Show the teacher the text and get their OK before sending (not for a demo student: just send it).",
     inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, card_id: { type: "string" }, verdict: { type: "string", enum: ["good", "revise"] }, text: { type: "string" }, grade: { type: "number", description: "On a graded card (get_card shows its grade): the grade, in its terms (points out of its total, or a percentage). Agree it with the teacher." } }, ["course_id", "student_id", "card_id", "verdict", "text"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);

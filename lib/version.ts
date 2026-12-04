@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.49",
+    date: "2026-12-04",
+    changes: [
+      "\"Show me what Demo Student A sees\" now really opens the door to Student View (she said she had, and nothing opened).",
+      "Asked to export the grades from the map, Olive takes you to the Students tab and presses Export there.",
+      "Olive keeps track of every card she drew that's still waiting for you, however long ago, so \"draw a picture for that card\" finds it.",
+      "Olive sees when each week starts and each lesson's day, so dates she sets land inside the right week.",
+      "Asked for kind feedback with a tip, Olive approves the work: she sends it back to redo only when you ask for that.",
+    ],
+  },
+  {
     version: "0.5.48",
     date: "2026-12-04",
     changes: [
