@@ -4,6 +4,14 @@
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
     version: "0.4.90",
+    date: "2026-12-03",
+    changes: [
+      "A saved card opened in the Library has its star again, in its bottom-left corner, filled: it's in your Saved cards. Press it and you're asked before it's taken out (with Undo).",
+      "A card's editor fits its window: the box you write in is sized to what's left, so Link, Upload, Draw and Record show without scrolling the page. Long text scrolls inside the box.",
+    ],
+  },
+  {
+    version: "0.4.90",
     date: "2026-12-04",
     changes: [
       "When a model Olive writes herself can't be built and she hadn't been shown how to write one, she's shown how along with what went wrong, so her second try is a real one rather than a guess.",

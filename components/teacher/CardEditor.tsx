@@ -63,7 +63,7 @@ export function blankCard(m: Module): boolean {
 /** A kind's own picture that looks like one of the pictures to pick from (so it isn't offered twice). */
 const TWIN: Record<string, string> = { read: "edu-book" };
 
-export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, mini = false, onMini, lookBelow = false }: { /** Send it to someone (the Library): a button in its bottom-right corner. */ onShare?: () => unknown; /** Its picture and colour are edited in a box the page keeps open under it: no ⋮ on the card. */ lookBelow?: boolean; m: Module; /** A card group's cards: it wears their colours. */ group?: Module[]; onLook?: (look: Module["look"]) => void; /** Typing the title straight onto the card. */ onTitle?: (title: string) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
+export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved, mini = false, onMini, lookBelow = false }: { /** In Saved cards already (the Library): the star is filled, whatever the card says. */ saved?: boolean; /** Send it to someone (the Library): a button in its bottom-right corner. */ onShare?: () => unknown; /** Its picture and colour are edited in a box the page keeps open under it: no ⋮ on the card. */ lookBelow?: boolean; m: Module; /** A card group's cards: it wears their colours. */ group?: Module[]; onLook?: (look: Module["look"]) => void; /** Typing the title straight onto the card. */ onTitle?: (title: string) => void; onSave?: () => unknown; /** Folded away: small, at the side. */ mini?: boolean; onMini?: () => void }) {
   const library = useLibrary();
   const looks = group && !cardColor(m) ? { tints: group.map((c) => suitOfCard(c).tint), count: group.length } : group ? { tints: [], count: group.length } : undefined;
   const tint = looks?.tints[0] ?? suitOfCard(m).tint;
@@ -139,7 +139,7 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, mini =
             pick: { open: icons, onToggle: () => { setMenu(false); if (ref.current) ref.current.style.transform = ""; setIcons((v) => !v); } } } : undefined} />
         {onMini && !mini && <MiniTrigger tint={tint} onMini={() => { setMenu(false); onMini(); }} />}
         {/* The ⋮ and the star are on the card, so they tilt with it. */}
-        {onSave && !mini && <SaveStar saved={!!m.collected && library.some((c) => c.id === m.collected)} onSave={onSave} tint={tint} />}
+        {onSave && !mini && <SaveStar saved={saved ?? (!!m.collected && library.some((c) => c.id === m.collected))} onSave={onSave} tint={tint} />}
         {onShare && !mini && <ShareCorner onShare={onShare} tint={tint} />}
         {onLook && !mini && !lookBelow && <LookTrigger tint={tint} open={menu} onToggle={() => setMenu((v) => !v)} />}
       </div>
@@ -200,11 +200,13 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, students, open, onChange, onClose, onDeal, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare,
+  lesson, module: m, students, open, onChange, onClose, onDeal, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave,
 }: {
   /** A saved card, opened in the Library: no Hold or Deal (its changes are kept when it closes), and Share on the card. */
   library?: boolean;
   onShare?: () => unknown;
+  /** (The Library) Its star, filled: pressed, it asks before taking the card out of Saved cards. */
+  onUnsave?: () => unknown;
   /** Delete another card (one in this group's hand): asks first, and offers Undo. */
   onDeleteCard?: (id: string) => void;
   /** The course, for the groups a card can use (Each group); and refreshing it after groups change. */
@@ -663,7 +665,7 @@ export function CardEditor({
             )}
           </Panel>
           {/* The card itself beside what's on it, as students see it in their hand; its look can be changed here. */}
-          <div className={`editor-side py-2 md:sticky md:top-0 ${mini ? "is-mini" : ""}`}><div className="editor-mini"><TiltPreview m={m} group={m.type === "group" ? (m.members ?? []).map((id) => lesson.modules.find((x) => x.id === id)).filter((x): x is Module => !!x) : undefined} mini={mini} onMini={() => setMini(!mini)} onLook={(look) => set({ look })} onTitle={(title) => set({ title })} onSave={onSaveToLibrary} onShare={onShare} /></div></div>
+          <div className={`editor-side py-2 md:sticky md:top-0 ${mini ? "is-mini" : ""}`}><div className="editor-mini"><TiltPreview m={m} group={m.type === "group" ? (m.members ?? []).map((id) => lesson.modules.find((x) => x.id === id)).filter((x): x is Module => !!x) : undefined} mini={mini} onMini={() => setMini(!mini)} onLook={(look) => set({ look })} onTitle={(title) => set({ title })} onSave={library ? onUnsave : onSaveToLibrary} saved={library ? true : undefined} onShare={onShare} /></div></div>
           </div>}
 
           {tab === "answers" && kind !== "group" && <div className="hidden"><AttachMenu teacher zone={zone} onAdd={addAttachment} /></div>}

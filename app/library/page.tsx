@@ -306,6 +306,12 @@ export default function LibraryPage() {
     const copy = { ...structuredClone(kept), id: uid("my-"), name: `${kept.name} (copy)`.slice(0, 60), at: stamp() };
     if (await commit([copy, ...list], `Duplicated ${said(kept.name)}`, list)) { setEd(null); setPicked(`c:${copy.id}`); toast("Duplicated", { icon: "layers", action: { label: "Undo", run: undo } }); }
   }
+  /** The star on the card, pressed: out of Saved cards, once they say so (Undo in the toast). */
+  async function unsaveEdited() {
+    if (!edSc || !(await ask({ title: `Take “${edSc.name}” out of Saved cards?`, body: "It goes from your Library. Courses it's already in keep their copy.", confirm: "Take it out" }))) return;
+    setEd(null);
+    void deleteSaved(edSc);
+  }
   async function shareEdited() {
     const kept = await keepEdits();
     if (kept) setPacking(kept);
@@ -523,7 +529,7 @@ export default function LibraryPage() {
           onPrev={edPrev} onNext={edNext}
           onDeal={() => {}} onKeep={() => {}} heldNow={false} fresh={false} holding={false}
           onDuplicate={() => void duplicateEdited()} onDelete={deleteEdited} onDeleteCard={dropCard}
-          onShare={() => void shareEdited()} />
+          onShare={() => void shareEdited()} onUnsave={() => void unsaveEdited()} />
       )}
       {packing && <SendPack card={{ id: packing.id, name: packing.name, module: packing.module as Module, count: packing.set ? packing.set.modules.filter((m) => m.type !== "group").length : 1 }} onClose={() => setPacking(null)} />}
     </main>

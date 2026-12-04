@@ -212,7 +212,7 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
     contentType: "markdown",
     immediatelyRender: false,
     editorProps: {
-      attributes: { "aria-label": label, class: `rich-editor-content ${compact ? "min-h-[3.25rem]" : tall === "short" ? "min-h-[14rem]" : tall ? "min-h-[max(18rem,calc(90vh-22rem))]" : "min-h-[7.5rem]"} px-3 py-2.5 outline-none` },
+      attributes: { "aria-label": label, class: `rich-editor-content ${compact ? "min-h-[3.25rem]" : tall === "short" ? "min-h-[14rem]" : tall ? "min-h-[max(12rem,calc(min(90vh,900px)-26rem))]" : "min-h-[7.5rem]"} px-3 py-2.5 outline-none` },
       handleKeyDown: (_view, e) => {
         // Choosing whom to @mention: arrows move, Enter or Tab picks, Escape closes.
         const { mq: q, people: list } = mention.current;
@@ -270,9 +270,9 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
       {/* Until the editor is ready (a moment after the panel opens), its toolbar's and text's room is kept, so
           nothing under it jumps down when it arrives. */}
       {editor ? <Toolbar editor={editor} /> : <div className="h-[37px] border-b border-line" aria-hidden="true" />}
-      <div className={`${tall ? "max-h-[max(28rem,calc(90vh-20rem))] text-[15px]" : "max-h-[28rem] text-[13.5px]"} overflow-y-auto leading-relaxed`}>
+      <div className={`${tall ? "max-h-[max(12rem,calc(min(90vh,900px)-26rem))] text-[15px]" : "max-h-[28rem] text-[13.5px]"} overflow-y-auto leading-relaxed`}>
         <div ref={page} className="relative"><EditorContent editor={editor} />{editor && <TableTools editor={editor} box={page} />}</div>
-        {!editor && <div className={compact ? "min-h-[3.25rem]" : tall === "short" ? "min-h-[14rem]" : tall ? "min-h-[max(18rem,calc(90vh-22rem))]" : "min-h-[7.5rem]"} aria-hidden="true" />}
+        {!editor && <div className={compact ? "min-h-[3.25rem]" : tall === "short" ? "min-h-[14rem]" : tall ? "min-h-[max(12rem,calc(min(90vh,900px)-26rem))]" : "min-h-[7.5rem]"} aria-hidden="true" />}
       </div>
       {mq && hits.length > 0 && editor && createPortal(
         // On the page itself: a dialog's transform would move a fixed box inside it.
