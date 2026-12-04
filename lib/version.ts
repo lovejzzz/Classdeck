@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.4.90",
+    date: "2026-12-04",
+    changes: [
+      "When a model Olive writes herself can't be built and she hadn't been shown how to write one, she's shown how along with what went wrong, so her second try is a real one rather than a guess.",
+      "A model that measures more than one part says which number is which (“Volume of top”, “Volume of legs”).",
+    ],
+  },
+  {
     version: "0.4.89",
     date: "2026-12-03",
     changes: [
@@ -26,7 +34,7 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
       "Questhand has a 3D modeler of its own now (Kiln), and Olive uses it: ask her for a solid and you get the real thing in the conversation, lit and shaded, to turn around with a finger, with a slider for each of its sizes and its volume shown as the sliders move.",
       "Eleven models are ready, sent by name with nothing for her to write: a cube, a box, a prism, a pyramid, a cylinder, a cone, a sphere, a block of unit cubes to count, a cake cut into equal parts with some shaded, a cone cut by a tilting plane, and two gears that mesh. For anything else (a nut with a hole, a cup, a bridge) she writes the model herself; it is built and checked before you see it.",
       "A model is drawn only while it is on screen and only when it moves, so a long conversation with several of them stays light. The page still scrolls when your finger is on one; open it larger to zoom.",
-      "Olive does the same work on far fewer tokens. What she reads on every step is a little over half what it was: her tools are described once and in fewer words, how to build 3D models is told to her only on a turn that calls for one, and older lines of a long conversation are kept short. She takes fewer steps for small jobs too. A quiz drafted for a lesson cost about half the tokens it did the day before.",
+      "Olive does the same work on far fewer tokens. What she reads on every step is a little over half what it was: her tools are described once and in fewer words, how to build 3D models is told to her only on a turn that calls for one, and older lines of a long conversation are kept short. She takes fewer steps for small jobs too. On Gemini 4 Neon, a quiz drafted for a lesson now takes a step fewer and about a fifth fewer tokens.",
       "A 3D model too heavy to check is stopped at once, before it can slow the site down.",
     ],
   },

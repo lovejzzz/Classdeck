@@ -35,13 +35,19 @@ function build(src: string, sets: Record<string, number>): Promise<Answer> {
 const noop = () => () => {};
 const nice = (n: number) => String(Number(n.toFixed(3)));
 const word = (s: string) => s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-/** What the model measured, in plain words: "volume(can) = 6.283185" → "Volume 6.283". */
-function measured(q: string): string | null {
-  const m = q.match(/^(\w+)\(([^)]*)\)\s*=\s*(>?\s*-?[\d.]+)/);
-  if (!m) return null;
-  const name = { volume: "Volume", section: "Slice area", gap: "Gap" }[m[1]];
-  return name ? `${name} ${m[3].replace(/-?[\d.]+/, (x) => nice(Number(x)))}` : null;
+/**
+ * What the model measured, in plain words: "volume(can) = 6.283185" → "Volume 6.283". When it measured the same thing
+ * of more than one part, each says which: "Volume of top 0.068", "Volume of legs 0.012".
+ */
+function measuredAll(qs: string[]): string[] {
+  const read = qs.map((q) => q.match(/^(\w+)\(([^)]*)\)\s*=\s*(>?\s*-?[\d.]+)/)).filter((m): m is RegExpMatchArray => !!m && m[1] in KINDS);
+  return read.map((m) => {
+    const many = read.filter((x) => x[1] === m[1]).length > 1;
+    const what = m[2].split(",").map((x) => x.trim()).filter((x) => x && !/^-?[\d.]+$/.test(x)).map((x) => x.replace(/_/g, " ")).join(" and ");
+    return `${KINDS[m[1]]}${many && what ? ` of ${what}` : ""} ${m[3].replace(/-?[\d.]+/, (x) => nice(Number(x)))}`;
+  });
 }
+const KINDS: Record<string, string> = { volume: "Volume", section: "Slice area", gap: "Gap" };
 
 /** The eight corners of the box around some parts (none when there's nothing in them). */
 function cornersOf(parts: Part[]): [number, number, number][] {
@@ -168,7 +174,7 @@ export function KilnModel({ kiln, title, onFix, className = "" }: { kiln: string
   const broken = state.error && !state.ok ? state.error : null;
   if (!mounted) return null;
   if (broken && !onFix) return null;
-  const facts = (state.queries ?? []).map(measured).filter((x): x is string => !!x);
+  const facts = measuredAll(state.queries ?? []);
   const controls = (
     <>
       {sliders.length > 0 && (

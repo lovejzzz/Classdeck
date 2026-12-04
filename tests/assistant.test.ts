@@ -242,6 +242,18 @@ async function main() {
   asked = [];
   await talk(user, a, "Make it bigger.", undefined, false, "http://x");
   check("it still has the piece it sent, to change", /With it you sent a live piece, “A cube”\. Its html, as you wrote it:\n<div id=b>/.test(asked[0]), asked[0]?.slice(-700));
+  // (An older one is there by name, and get_sent gives it back whole.)
+  script = [{ reply: "", tools: [{ name: "get_sent", args: { title: "cube" } }] }, { reply: "Blue now." }];
+  asked = [];
+  await talk(user, a, "Make the cube blue.", undefined, false, "http://x");
+  check("an older piece is there by name, not in full", /live piece: “A cube”\. get_sent gives you its html/.test(asked[0]) && !/Its html, as you wrote it/.test(asked[0]), asked[0]?.slice(-500));
+  check("get_sent gives an older piece back whole", /The live piece “A cube”, its html:\n<div id=b>/.test(asked[1] ?? ""), asked[1]?.slice(-400));
+
+  // (A model written without being told how: when it doesn't build, how to write one goes back with the report.)
+  script = [{ reply: "Here it is.", model: { title: "A thing", kiln: "a = nothing(1" } }, { reply: "Here it is, in words." }];
+  asked = [];
+  await talk(user, a, "Thanks, that's all for today.", undefined, false, "http://x");
+  check("a model that doesn't build, sent untold, goes back with how to write one", asked.length === 2 && /The model in your last answer can't be shown/.test(asked[1]) && /How to send a 3D model/.test(asked[1]), asked[1]?.slice(-300));
 
   // —— A 3D model: a ready shape by name costs it nothing; its own program is built first, and goes back with the report ——
   // (How to send one is told only on a turn that calls for it: every other turn doesn't pay for it.)
@@ -260,6 +272,8 @@ async function main() {
   ];
   asked = [];
   await talk(user, a, "Show me a cup.", undefined, false, "http://x");
+  // (Now and then it also looks back over the conversation, in an ask of its own: not one of this turn's steps.)
+  asked = asked.filter((x) => !/What was said since you last looked back/.test(x));
   check("its own model: the language is told when it asks, a model with a warning goes back with the report, and the sound one is kept", asked.length === 3 && /Solids \(centered on origin\)/.test(asked[1]) && /can't be shown\. It builds, with warnings[\s\S]*removed nothing/.test(asked[2]) && a.chat.at(-1)!.text === "A cup, hollow now." && /z0=0\.2/.test(a.chat.at(-1)!.model?.kiln ?? "") && !a.chat.at(-1)!.model?.shape, [asked.length, asked[2]?.slice(-500), a.chat.at(-1)]);
   script = [{ reply: "Wider now." }];
   asked = [];

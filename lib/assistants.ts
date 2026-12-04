@@ -298,7 +298,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   /** Something live it sent with its answer (the last one it sent that can be shown), and how often one was sent back to be put right. */
   let piece: Piece | undefined, mended = 0;
   /** A 3D model it sent with its answer, and how often one was sent back to be put right. */
-  let model: Model | undefined, rebuilt = 0;
+  let model: Model | undefined, rebuilt = 0, guided = false;
   const planned = (v: unknown) => { const p = planOf(v); if (p) { plan = p; if (live) live.plan = p; } };
   const asked: Proposal[] = [];
   /** What it made and changed, with ids: what it knows about this turn on the next ones. */
@@ -386,7 +386,10 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       const looked = await sentModel(got.model, rebuilt < 2);
       if (looked.problem && rebuilt++ < 2) {
         thinking.text = "Putting the model right";
-        works.push({ text: `(The model in your last answer can't be shown. ${looked.problem}\nNothing else in that answer was done either. Answer again, with the model put right, or without one.)` });
+        // (If it wrote one without being told how, it's told now, once: putting it right blind only wastes a step.)
+        const how = !modelTold && !guided ? `\n${MODEL_HOW}` : "";
+        guided = true;
+        works.push({ text: `(The model in your last answer can't be shown. ${looked.problem}\nNothing else in that answer was done either. Answer again, with the model put right, or without one.)${how}` });
         continue;
       }
       if (looked.model) model = looked.model;
@@ -410,6 +413,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       const head = `\n${name}(${JSON.stringify(args).slice(0, 300)}):\n`;
       // 3D models: how to write one (told only when it's about to), and a draft built to see what the engine says.
       if (name === "kiln_guide") {
+        guided = true;
         begin({ text: "Reading how to build a 3D model", past: "Read how to build a 3D model", kind: "read", done: false });
         works.push({ key, text: `${head}${modelTold ? "It's above already (“How to send a 3D model”)." : MODEL_HOW}` });
         continue;
