@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Atkinson_Hyperlegible, Geist, Geist_Mono } from "next/font/google";
 import { A11Y_SCRIPT } from "@/lib/prefs";
 import { LastPage } from "@/components/LastPage";
+import { DebugRecorder } from "@/components/DebugRecorder";
 import { SkipLink } from "@/components/SkipLink";
 import { Toaster } from "@/components/Toaster";
 import { ConfirmHost } from "@/components/Confirm";
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ConfirmHost />
         <AssistantShowLayer />
         <LastPage />
+        <DebugRecorder />
       </body>
     </html>
   );

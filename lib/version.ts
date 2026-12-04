@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.36",
+    date: "2026-12-04",
+    changes: [
+      "A hidden recorder for showing a problem: Control, Option, Shift and the key left of 1 open a small window in the bottom right. It records the tab with its sound and your voice, with a log of everything the page does (Olive's calls, every word said, her steps, requests, errors, clicks). Kept, both go to your Downloads; nothing is sent to the server.",
+    ],
+  },
+  {
     version: "0.5.35",
     date: "2026-12-04",
     changes: [

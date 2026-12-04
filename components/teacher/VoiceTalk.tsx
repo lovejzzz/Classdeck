@@ -5,6 +5,7 @@
 // the words heard since the last one go to the assistant as if typed, with where the teacher is and what the mouse is on
 // as they speak; what it answers is given back to the voice to tell, in a few spoken words.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { dlog, dlogging } from "@/lib/debuglog";
 import { useRouter } from "next/navigation";
 import type { Assistant } from "@/lib/assistants";
 import { toast } from "@/lib/toast";
@@ -25,7 +26,12 @@ export type Call = { state: "off" | "starting" | "on"; id?: string; name?: strin
 // ——— The call: one per page, outside any component, so it outlives the Inbox. ———
 let call: Call = { state: "off" };
 const subs = new Set<() => void>();
-const set = (c: Partial<Call>) => { call = { ...call, ...c }; subs.forEach((f) => f()); };
+const set = (c: Partial<Call>) => {
+  // (For a debug recording's log: how the call went, without the word-by-word captions; whole turns are logged below.)
+  if (dlogging()) { const rest = { ...c, caption: undefined, face: undefined }; if (Object.values(rest).some((v) => v !== undefined)) dlog("call", rest); }
+  call = { ...call, ...c };
+  subs.forEach((f) => f());
+};
 export const useCall = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => call, () => call);
 
 let pc: RTCPeerConnection | null = null, dc: RTCDataChannel | null = null, mic: MediaStream | null = null, out: HTMLAudioElement | null = null;
@@ -71,7 +77,13 @@ let boxThen: Element | null = null;
 let aiSpoke = false, grace = 0;
 /** The whole call, word for word, kept for when it's hung up (summed up in the conversation). */
 let said: { from: "me" | "ai"; text: string }[] = [], began = 0;
-const hear = (from: "me" | "ai", d: string) => { const last = said.at(-1); if (last?.from === from) last.text += d; else said.push({ from, text: d }); };
+const hear = (from: "me" | "ai", d: string) => {
+  const last = said.at(-1);
+  if (last?.from === from) last.text += d;
+  else { if (last) saidLine(last); said.push({ from, text: d }); }
+};
+/** A whole turn of the call, in the debug log. */
+const saidLine = (l: { from: "me" | "ai"; text: string }) => dlog(l.from === "me" ? "you said" : "olive said", l.text.trim());
 let unpoint: (() => void) | null = null;
 
 /** An answer as words to say: no Markdown, links, code or tables; short enough for one spoken result. */
@@ -180,6 +192,7 @@ function cleanup() {
   stopRing();
   // What was said goes in the conversation, as one line she sums up (once).
   const whole = said.filter((l) => l.text.trim()), who = call.id, took = Date.now() - began;
+  if (said.length) saidLine(said[said.length - 1]);
   said = []; aiSpoke = false; slotThen = null;
   if (who && whole.length) void fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "call", id: who, lines: whole, ms: took }) })
     .then((r) => r.json()).then(async (r) => {
@@ -197,6 +210,7 @@ function cleanup() {
   pc = dc = mic = out = null; unpoint = null;
   heard = pointed = "";
   call = { state: "off", ended: call.since ? Date.now() - call.since : undefined }; subs.forEach((f) => f());
+  dlog("call", { state: "off", lasted: call.ended ? `${Math.round(call.ended / 1000)}s` : undefined });
 }
 
 /** The teacher began to say something: what they're looking at and pointing at, now, for the voice and the request. */
@@ -216,6 +230,7 @@ async function handOn(id: string, a: { id: string; name: string }) {
   // The last words of the request can arrive just after the voice decides to hand it on.
   await new Promise((r) => setTimeout(r, 700));
   const words = heard.trim();
+  dlog("olive", "handed on:", words || "(no words)");
   // Where they point: an empty place on the map now (the mouse may still be on it), or where it was as they began.
   const slot = (mx >= 0 ? slotAt(mx, my) : null) ?? slotThen;
   const pointing = slot && !slotThen ? slotWords(slot) : pointed;
@@ -303,6 +318,7 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
     ch.onmessage = (m) => {
       let e: Event;
       try { e = JSON.parse(m.data); } catch { return; }
+      if (!e.type.endsWith(".delta")) dlog("voice", e.type, e.type === "error" ? e.error : e.type === "session.delegation.created" ? e.delegation : "");
       if (e.type === "session.started") { stopRing(); chime(); set({ state: "on", since: Date.now() }); note(`The teacher is on ${pageNow()}.`); }
       else if (e.type === "session.input_transcript.delta" && e.delta) {
         // Something new after the voice has answered: what was heard before was dealt with (small talk it answered).

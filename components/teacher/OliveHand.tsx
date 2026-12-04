@@ -4,6 +4,7 @@
 // in at once. (2) What she changes while she works (a course's cover, a card on the map) changes through the magic
 // mirror: a glass covers it, swirls, and it comes back new with a flash.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { dlog } from "@/lib/debuglog";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
 import { readA11y, saveA11y, type A11y } from "@/lib/prefs";
@@ -438,7 +439,7 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
   useEffect(() => { work.current = onWork; }, [onWork]);
   // What she's doing: asked every second while she may be at work, now and then otherwise.
   useEffect(() => {
-    let off = false, last = 0, t: ReturnType<typeof setTimeout>, seen = false;
+    let off = false, last = 0, t: ReturnType<typeof setTimeout>, seen = false, lastSteps = "";
     // Handed a request just now: she's at what was open or pointed at, at once, while the server catches up.
     const start = () => { seen = false; if (early) setStep({ text: "On it", done: false, on: early.on }); clearTimeout(t); last = 0; void tick(); };
     window.addEventListener("olive-starts", start);
@@ -452,6 +453,9 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
         if (at) busyUntil = Math.max(busyUntil, Date.now() + 8_000);
         const steps: LiveStep[] = [...(w?.live?.steps ?? []), ...((w?.jobs ?? []) as { live?: { steps?: LiveStep[] } }[]).flatMap((j) => j.live?.steps ?? [])];
         work.current?.(at, at ? steps : []);
+        // (For a debug recording's log: her steps, each time they change.)
+        const sig = steps.map((x) => `${x.done ? "✓" : "…"} ${x.text}`).join(" | ");
+        if (sig !== lastSteps) { lastSteps = sig; dlog("olive", at ? `working: ${sig || "(no steps yet)"}` : "not working"); }
         const found = at ? [...steps].reverse().find((x) => x.on && !x.done) ?? [...steps].reverse().find((x) => x.on) ?? null : null;
         const wasSeen = seen;
         if (at) seen = true;
