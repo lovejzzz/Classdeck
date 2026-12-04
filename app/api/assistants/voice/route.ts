@@ -53,9 +53,9 @@ export async function POST(request: Request) {
         instructions: instructionsOf(a),
         audio: { output: { voice: "marin" } },
         delegation: { type: "client", acknowledgement_delay_ms: 300 },
-        // Quiet for three minutes, the call ends (at 30 seconds it ended while the teacher read or looked something
-        // over, or while a longer job was still being done).
-        idle_timeout_s: 180,
+        // Quiet for a minute (the most OpenAI allows), the call ends: at 30 seconds it ended while the teacher read or
+        // looked something over.
+        idle_timeout_s: 60,
       },
       transport: { type: "webrtc", sdp },
     }),

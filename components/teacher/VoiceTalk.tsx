@@ -496,7 +496,12 @@ export function OliveDock() {
   useEffect(() => {
     if (!awake) return;
     const t = awake === "waking" ? setTimeout(() => setAwake(true), 850) : undefined;
-    const off = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setAwake(false); };
+    // (Pressed where she is counts as on her, even under a card's dimmed backdrop: lib/hold's pressedOlive passes it on.)
+    const off = (e: PointerEvent) => {
+      const r = box.current?.getBoundingClientRect();
+      const onHer = box.current?.contains(e.target as Node) || (r && e.clientX >= r.left - 4 && e.clientX <= r.right + 4 && e.clientY >= r.top - 4 && e.clientY <= r.bottom + 4);
+      if (!onHer) setAwake(false);
+    };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAwake(false); };
     window.addEventListener("pointerdown", off); window.addEventListener("keydown", esc);
     return () => { if (t) clearTimeout(t); window.removeEventListener("pointerdown", off); window.removeEventListener("keydown", esc); };

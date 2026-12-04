@@ -15,7 +15,7 @@ import { invokeTool, op } from "@/lib/client";
 import { asked, isOpen as openQ, unchecked, dueAt, fmtSec, isLate, wallProgress, gradedOf, isFree, isVote } from "@/lib/grading";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { visibleModules } from "@/lib/profile";
-import { awaitingFeedback, workState, isNote, faceMeta, faceOf, isPoll, kindOf, reviewableCard, sharedDoc, openPage, waitsOn, writesOwn } from "@/lib/kinds";
+import { awaitingFeedback, workState, isNote, faceMeta, faceOf, kindOf, reviewableCard, sharedDoc, openPage, waitsOn, writesOwn } from "@/lib/kinds";
 import { FeedThread, PageView } from "../student/PeerWork";
 import { docKey, givesFeedback, groupFor, groupingOf, roleOn, repliesNeeded, joined, version } from "@/lib/shared";
 import { SharedDoc } from "../SharedDoc";

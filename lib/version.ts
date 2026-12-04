@@ -3,11 +3,18 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.41",
+    date: "2026-12-04",
+    changes: [
+      "Calling Olive works again (0.5.40 stopped calls from connecting). A quiet call now stays on for a minute.",
+      "With a card open, Olive's Call and Text buttons work too, not just her face.",
+    ],
+  },
+  {
     version: "0.5.40",
     date: "2026-12-04",
     changes: [
-      "A call with Olive no longer hangs up after half a minute of quiet: it stays on while you read, look things over or wait for her.",
-      "With a card open, pressing Olive's face at the top wakes or calls her, instead of closing the card.",
+            "With a card open, pressing Olive's face at the top wakes or calls her, instead of closing the card.",
       "When you ask Olive to change what she just made (\"make it blue\"), she keeps the rest of it and changes only that.",
       "She says the button she pressed by its name (Deal or Update), without guessing what comes up after.",
     ],
