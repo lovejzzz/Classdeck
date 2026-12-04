@@ -7,16 +7,18 @@ import type { Course } from "@/lib/types";
  */
 export function CourseCover({ c, className = "" }: { c: { id: string; title: string; subtitle?: string; cover?: Course["cover"] }; className?: string }) {
   const v = coverOf(c);
+  // (Marked with what it shows: when an assistant changes it, it changes through the mirror.)
+  const magic = { "data-magic": `cover:${c.id}`, "data-magic-v": v.image ?? `${v.motif}-${v.color}-${v.seed}` };
   if (v.image) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={v.image} alt="" draggable={false} className={`h-full w-full object-cover ${className}`} title={v.credit} />;
+    return <img {...magic} src={v.image} alt="" draggable={false} className={`h-full w-full object-cover ${className}`} title={v.credit} />;
   }
-  return <PaperCover motif={v.motif} color={v.color} seed={v.seed} className={className} />;
+  return <PaperCover {...magic} motif={v.motif} color={v.color} seed={v.seed} className={className} />;
 }
 
-export function PaperCover({ motif, color, seed = 0, className = "" }: { motif: string; color: string; seed?: number; className?: string }) {
+export function PaperCover({ motif, color, seed = 0, className = "", ...rest }: { motif: string; color: string; seed?: number; className?: string; "data-magic"?: string; "data-magic-v"?: string }) {
   return (
-    <div className={`relative h-full w-full overflow-hidden ${className}`} style={{ background: mix(color, "#ffffff", 0.88) }} aria-hidden="true">
+    <div {...rest} className={`relative h-full w-full overflow-hidden ${className}`} style={{ background: mix(color, "#ffffff", 0.88) }} aria-hidden="true">
       <svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full" dangerouslySetInnerHTML={{ __html: scene(motif, color, seed) }} />
     </div>
   );

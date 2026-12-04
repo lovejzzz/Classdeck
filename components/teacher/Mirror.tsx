@@ -74,6 +74,9 @@ export function closeSummon(key?: number) {
   setTimeout(() => { if (now?.key === k) put(null); }, 700);
 }
 
+/** A card is coming out of the pointed mirror (the mirror shows it, not the swap). */
+export const summoning = () => !!now && now.phase !== "closing";
+
 const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The mirror, drawn into the course map (so it moves and zooms with it). On every teacher page; shows only on the map. */

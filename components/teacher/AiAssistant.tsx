@@ -13,6 +13,7 @@ import { DraftCards } from "./CardDraft";
 import { LivePiece } from "../LivePiece";
 import { startCall, useCall, VoiceBar } from "./VoiceTalk";
 import { CourseCardById, coursesChanged } from "../CourseCard";
+import { noteAssistants } from "./OliveHand";
 import { KilnModel } from "@/components/KilnModel";
 import { uploadFile } from "@/lib/client";
 import { PartsEditor, Seg } from "./PeerFeedback";
@@ -33,9 +34,16 @@ export const publish = (a: Assistant[]) => {
   const now = new Set(a.flatMap((x) => x.chat.slice(-20).flatMap((l) => (l.steps ?? []).map(madeCourse).filter((id): id is string => !!id))));
   const fresh = made && [...now].some((id) => !made!.has(id));
   made = now;
+  // Something changed by an assistant (a step done, in its work now or its last answer): the courses are read again.
+  // (Its work now: how many things it's done; and when it last said something, the answer that ends the work.)
+  const doneNow = a.map((x) => `${x.id}:${(x.live?.steps ?? []).filter((s) => s.kind === "did").length}:${x.chat.at(-1)?.at ?? 0}`).join(",");
+  const changed = didCount !== null && doneNow !== didCount;
+  didCount = doneNow;
   cache = a; listeners.forEach((f) => f(a));
-  if (fresh) coursesChanged();
+  noteAssistants(a);
+  if (fresh || changed) coursesChanged();
 };
+let didCount: string | null = null;
 /** Ask again (the Inbox does, now and then: a scheduled task may have reported back). */
 export const refreshAssistants = () => load();
 /** The assistants as the page has them now. */

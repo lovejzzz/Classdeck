@@ -2,7 +2,7 @@
 // changed and let go. Each is the teacher's own and works on any of their cards.
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { AiError, aiOf, ask } from "@/lib/aifeedback";
-import { answerProposal, assistantsOf, isLive, newAssistant, talk, type ChatLine, type Live, type Slot } from "@/lib/assistants";
+import { answerProposal, assistantsOf, isLive, newAssistant, talk, type ChatLine, type Field, type Live, type Slot } from "@/lib/assistants";
 import { publicOrigin } from "@/lib/origin";
 import { save } from "@/lib/store";
 
@@ -26,6 +26,13 @@ async function sumUpCall(t: NonNullable<ReturnType<typeof teacherOf>>, name: str
     const out = await ask(setup.provider, setup.key, setup.model, `You are ${name}, a teacher's assistant on Questhand. You just had a call (out loud) with your teacher; below is what was said, from speech recognition (read past misheard words). Sum it up for the conversation, in your own voice, in the language of the call: two or three short sentences at most, or a few bullets if several things were settled. Say what you talked about, what was decided or done, and anything left to do. No greeting, no heading, nothing about it being a summary.`, said, undefined, setup.thinking);
     line.text = out.trim().slice(0, 1200) || plain;
   } catch (e) { console.error("[call] sum up", e instanceof AiError ? e.message : e); line.text = plain; }
+}
+
+/** The box the teacher is writing in (as the page sent it). */
+function fieldOf(v: unknown): Field | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>;
+  return typeof o.id === "string" && /^f\d{1,6}$/.test(o.id) ? { id: o.id, label: typeof o.label === "string" ? o.label.slice(0, 120) : undefined, text: typeof o.text === "string" ? o.text.slice(0, 6000) : "", rich: o.rich === true } : undefined;
 }
 
 /** The place in a lesson the teacher pointed at (ids and titles, as the page sent them). */
@@ -80,7 +87,7 @@ export async function POST(request: Request) {
       if (isLive(a.live)) return Response.json({ ok: false, error: `${a.name} is still working. Send it when she’s done, or press Stop.` }, { status: 409 });
       const w = body.where && typeof body.where === "object" ? body.where : {};
       const where = { path: typeof w.path === "string" ? w.path.slice(0, 200) : undefined, editor: w.editor === true, tab: typeof w.tab === "string" ? w.tab.slice(0, 20) : undefined,
-        page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined, slot: slotOf(w.slot) };
+        page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined, slot: slotOf(w.slot), field: fieldOf(w.field) };
       // It works on its own from here (the page watches what it's doing, and may be closed meanwhile): its answer, or
       // that it couldn't, goes in the conversation.
       void talk(t, a, text, cardOf(body.card), false, publicOrigin(request), { where, voice: body.voice === true }).catch((e) => console.error("[assistant] talk", e instanceof AiError ? e.message : e));

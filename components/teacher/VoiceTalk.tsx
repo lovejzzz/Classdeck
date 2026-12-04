@@ -10,7 +10,8 @@ import type { Assistant } from "@/lib/assistants";
 import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
-import { Mirror, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
+import { MagicLayer, boxOf, fieldFrom, oliveStarts, typeInto } from "./OliveHand";
+import { Mirror, summoning, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
 const shared = () => import("./AiAssistant");
 
@@ -27,6 +28,8 @@ let pc: RTCPeerConnection | null = null, dc: RTCDataChannel | null = null, mic: 
 let heard = "", pointed = "";
 /** Where the mouse is, on the screen; and the empty place on the course map it was on as they began speaking. */
 let mx = -1, my = -1, slotThen: MapSlot | null = null;
+/** The box they were writing in (or pointing at) as they began speaking. */
+let boxThen: Element | null = null;
 /** The voice has spoken since the teacher last did: whatever they say next is a new thing. */
 let aiSpoke = false, grace = 0;
 /** The whole call, word for word, kept for when it's hung up (summed up in the conversation). */
@@ -55,6 +58,20 @@ const clip = (s: string | null | undefined, n = 120) => (s ?? "").replace(/\s+/g
 /** The thing under the mouse, said the way the page says it: a button, a card, a heading, a cell, some words. */
 export function describe(el: Element | null): string {
   if (!el || el === document.body) return "";
+  // Things with a name of their own on the site: said with their ids, so "this" needs no guessing.
+  const cover = el.closest("[data-magic^='cover:']");
+  if (cover) {
+    const id = cover.getAttribute("data-magic")!.slice(6);
+    const title = clip(cover.closest("a, [data-course-title]")?.querySelector(".line-clamp-2, h1, h2, h3")?.textContent || document.querySelector("h1")?.textContent, 80);
+    return `the cover picture of the course${title ? ` “${title}”` : ""} (course_id ${id})`;
+  }
+  const node = el.closest("[data-node]") as HTMLElement | null;
+  if (node) {
+    const lesson = node.dataset.nodeLesson ? document.querySelector(`[data-lesson-band="${CSS.escape(node.dataset.nodeLesson)}"]`)?.getAttribute("data-lesson-title") : "";
+    return `the card “${clip(node.dataset.nodeTitle, 100)}” (card_id ${node.dataset.node}) on the course map${lesson ? `, in the lesson “${lesson}”` : ""}`;
+  }
+  const tile = el.closest("a[href^='/teach/']") as HTMLAnchorElement | null;
+  if (tile && /^\/teach\/[\w-]+$/.test(tile.getAttribute("href") ?? "")) return `the course “${clip(tile.querySelector(".line-clamp-2")?.textContent || tile.innerText, 80)}” (course_id ${tile.getAttribute("href")!.slice(7)}), as a card on Your courses`;
   const named = el.closest("button, a, [role=button], [role=tab], [role=menuitem], input, select, textarea, label, img, td, th, li, h1, h2, h3, h4, p, [aria-label]");
   if (!named) return "";
   const tags: Record<string, string> = { A: "link", BUTTON: "button", IMG: "picture", TD: "table cell", TH: "table heading", LI: "list item", P: "words", LABEL: "label", INPUT: "field", SELECT: "menu", TEXTAREA: "text box" };
@@ -68,7 +85,7 @@ export function describe(el: Element | null): string {
 /** The page in a line: its path, main heading, and a card open on it. */
 function pageNow(): string {
   const card = document.querySelector("[data-editor-window]");
-  const cardTitle = card ? clip((card.querySelector("input[type=text]") as HTMLInputElement | null)?.value || card.querySelector("h1, h2")?.textContent, 80) : "";
+  const cardTitle = card ? clip((card.querySelector("input:not([type]), input[type=text]") as HTMLInputElement | null)?.value || card.querySelector("h1, h2")?.textContent, 80) : "";
   const tab = card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim();
   const h = clip(document.querySelector("main h1, h1")?.textContent, 80);
   return `${location.pathname}${h ? ` (“${h}”)` : ""}${cardTitle ? `, with the card “${cardTitle}” open${tab ? ` on its ${tab} tab` : ""}` : ""}`;
@@ -109,6 +126,7 @@ function cleanup() {
 function beganSpeaking() {
   const sel = clip(window.getSelection()?.toString(), 300);
   slotThen = mx >= 0 ? slotAt(mx, my) : null;
+  boxThen = boxOf(document.activeElement) ?? boxOf(hovered);
   pointed = [slotThen ? slotWords(slotThen) : describe(hovered), sel ? `words they've selected: “${sel}”` : ""].filter(Boolean).join("; ");
   note(`The teacher is on ${pageNow()}.${pointed ? ` Their mouse is on ${pointed}: "this", "here", "that" mean it.` : ""}`);
 }
@@ -120,10 +138,13 @@ async function handOn(id: string, a: { id: string; name: string }) {
   // Where they point: an empty place on the map now (the mouse may still be on it), or where it was as they began.
   const slot = (mx >= 0 ? slotAt(mx, my) : null) ?? slotThen;
   const pointing = slot && !slotThen ? slotWords(slot) : pointed;
-  heard = ""; slotThen = null;
+  const field = fieldFrom(boxOf(boxThen) ?? boxOf(document.activeElement) ?? boxOf(hovered));
+  heard = ""; slotThen = null; boxThen = null;
   if (!words) return tell(id, "Nothing was heard to pass on: ask the teacher to say it again.");
   const card = document.querySelector("[data-editor-window]");
-  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}) };
+  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}) };
+  // From now, what changes on the page is hers (through the mirror).
+  oliveStarts();
   // A card asked for at a place on the map: a mirror opens there, and it comes out of it as it's made.
   const summon = slot ? beginSummon(slot, a.name) : 0;
   const { publish, refreshAssistants, assistantsNow } = await shared();
@@ -148,6 +169,8 @@ async function handOn(id: string, a: { id: string; name: string }) {
     set({ waiting: false });
     if (summon) summonAnswered(summon, !!last?.proposals?.length);
     if (!last || last.from !== "ai") return;
+    // Words for the box they're in: typed in now, as they watch.
+    if (last.write) typeInto(last.write.field, last.write.text, { name: a.name, color: call.face?.color ?? "#4b56a8" });
     const ok = last.proposals?.length ? ` (${last.proposals.length === 1 ? "One thing waits" : "Some things wait"} for the teacher's OK: Do it, in the Inbox.)` : "";
     return tell(id, `${a.name}'s answer: ${speakable(last.text)}${ok}`);
   }
@@ -234,6 +257,8 @@ export function VoiceBar() {
   );
 }
 
+const skipSummoned = (el: Element) => el.hasAttribute("data-node") && summoning();
+
 // ——— Olive at the top of every page: asleep until pressed; awake, she offers to write or to talk. ———
 type Dock = { ai: boolean; voice: boolean; assistant: Pick<Assistant, "id" | "name" | "face"> | null };
 let dock: Dock | null = null, asking: Promise<void> | null = null;
@@ -269,7 +294,7 @@ export function OliveDock() {
   }, [awake]);
   const onCall = c.state !== "off" && !!c.face;
   const a = d?.assistant;
-  if (!onCall && !(d?.ai && a)) return <Mirror />;
+  if (!onCall && !(d?.ai && a)) return <><Mirror /><MagicLayer skip={skipSummoned} /></>;
   if (onCall) return (
     <>
       <button type="button" onClick={endCall} aria-label={`Talking with ${c.name}: press to hang up`} data-tip={`Talking with ${c.name} · press to hang up`}
@@ -281,7 +306,7 @@ export function OliveDock() {
         <span className="group-hover:hidden"><Bars on={c.state === "on"} /></span>
         <span className="hidden items-center text-[#c4462f] group-hover:flex"><Icon name="x" size={13} /></span>
       </button>
-      <Mirror />
+      <Mirror /><MagicLayer skip={skipSummoned} />
     </>
   );
   const pick = (f: () => void) => { setAwake(false); f(); };
@@ -301,7 +326,7 @@ export function OliveDock() {
             className="press flex h-9 w-9 items-center justify-center rounded-full bg-[#4b56a8] text-white hover:bg-[#3d478f]"><Icon name="mic" size={16} /></button>}
         </div>
       )}
-      <Mirror />
+      <Mirror /><MagicLayer skip={skipSummoned} />
     </div>
   );
 }
@@ -311,7 +336,7 @@ export function OliveDock() {
 if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") {
   (window as unknown as { qhSay: unknown }).qhSay = async (a: Pick<Assistant, "id" | "name" | "face">, words: string, x: number, y: number) => {
     set({ state: "on", id: a.id, name: a.name, face: a.face });
-    mx = x; my = y; heard = words; beganSpeaking();
+    mx = x; my = y; hovered = document.elementFromPoint(x, y); heard = words; beganSpeaking();
     await handOn("try", a);
     set({ state: "off" });
   };

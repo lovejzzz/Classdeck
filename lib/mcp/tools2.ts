@@ -9,6 +9,7 @@ import { actAs } from "../auth";
 import { allConnectors, describe, getConnector } from "../connectors/registry";
 import { kindOf, reviewableCard } from "../kinds";
 import { meetingOf } from "../media";
+import { COVER_COLORS, MOTIFS, isCoverColor, isMotif } from "../coverlib";
 import { baseOf } from "../merge";
 import { db } from "../store";
 import type { Course, Module, Progress } from "../types";
@@ -276,6 +277,35 @@ export const MORE_TOOLS: Tool[] = [
       await op(ctx, c.id, { op: "setCourseInfo", title: typeof a.title === "string" ? a.title : "", subtitle: typeof a.subtitle === "string" ? a.subtitle : c.subtitle ?? "" });
       const n = db().courses[c.id]!;
       return `Now “${n.title}”${n.subtitle ? ` — ${n.subtitle}` : ""}.`;
+    },
+  },
+
+  {
+    name: "set_cover", title: "Change a course's cover", annotations: { ...change, title: "Change a course's cover" },
+    description: `Change the cover a course shows on Your courses: an open photo found with a few search words (photo: "old film camera"; pick: which of the photos found, from 0), or a paper scene (motif: ${MOTIFS.map((m) => m.id).join(", ")}; color: one of ${COVER_COLORS.join(", ")}), or reset: true for the automatic one.`,
+    inputSchema: obj({ ...COURSE_ID, photo: { type: "string", description: "A few words to find a photo with" }, pick: { type: "number" }, motif: { type: "string" }, color: { type: "string" }, reset: { type: "boolean" } }, ["course_id"]),
+    async run(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      if (a.reset === true) { await op(ctx, c.id, { op: "setCover", cover: null }); return `“${c.title}” has its automatic cover again.`; }
+      if (typeof a.photo === "string" && a.photo.trim()) {
+        const ov = getConnector("openverse")!;
+        // Very specific words find few open photos: fewer words until some are found.
+        let words = a.photo.trim().split(/\s+/).slice(0, 8), items: { image?: string; credit?: string; title?: string }[] = [];
+        for (;;) {
+          try { items = (((await ov.invoke("search", { q: words.join(" ") }, {})) as { items?: typeof items }).items ?? []).filter((x) => x.image); } catch { items = []; }
+          if (items.length || words.length < 2) break;
+          words = words.slice(0, -1);
+        }
+        if (!items.length) throw new ToolError("No open photos found for those words: try other words, or a paper scene (motif).");
+        const i = Math.max(0, Math.min(items.length - 1, Math.round(Number(a.pick) || 0)));
+        const it = items[i];
+        await op(ctx, c.id, { op: "setCover", cover: { image: it.image, credit: it.credit } });
+        return `The cover of “${c.title}” is now a photo: “${it.title ?? words.join(" ")}” (${it.credit ?? "open licence"}), photo ${i} of ${items.length} found for “${words.join(" ")}” (pick another by number to change it).`;
+      }
+      if (!isMotif(a.motif) && !isCoverColor(a.color)) throw new ToolError("Give photo (search words), or motif and color, or reset: true");
+      const now = c.cover?.image ? {} : c.cover ?? {};
+      await op(ctx, c.id, { op: "setCover", cover: { motif: isMotif(a.motif) ? a.motif : now.motif, color: isCoverColor(a.color) ? a.color : now.color, seed: Math.floor(Math.random() * 1000) } });
+      return `The cover of “${c.title}” is now a paper scene${isMotif(a.motif) ? ` (${a.motif})` : ""}${isCoverColor(a.color) ? ` in ${a.color}` : ""}.`;
     },
   },
 

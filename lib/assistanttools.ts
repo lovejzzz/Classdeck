@@ -208,6 +208,7 @@ export function describeCall(t: Tool, args: Record<string, unknown>, form: Form 
     case "update_lesson": return `${v("change")} the lesson ${lesson || ""}`.trim();
     case "update_week": return `${v(typeof args.title === "string" ? "rename" : "change")} ${week || "a week"}`;
     case "update_course": return `${v("rename")} ${course || "the course"}`;
+    case "set_cover": return `${v("change")} the cover of ${course || "the course"}`;
     case "move_card": return `${v("move")} the card ${card || ""}`.trim();
     case "move_lesson": return `${v("move")} the lesson ${lesson || ""}`.trim();
     case "move_week": return `${v("move")} ${week || "a week"}`;

@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.18",
+    date: "2026-12-04",
+    changes: [
+      "Olive writes in any box on the site: on a call, ask for help with the box you're in (or pointing at), and her cursor types it in live, from where your words stop. A click or a key in the box puts the rest in at once.",
+      "What Olive changes while she works (a course's cover, a card on the map, a card she adds) changes through the magic mirror: a glass covers it, swirls, and it comes back new with a flash.",
+      "Olive can change a course's cover: an open photo she finds, a paper scene, or back to the automatic one.",
+      "Point at something and say \"this\": a course's cover, a course or a card on the map is named to her exactly, so she knows which one.",
+    ],
+  },
+  {
     version: "0.5.17",
     date: "2026-12-04",
     changes: [

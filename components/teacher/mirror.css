@@ -74,3 +74,28 @@
   .mirror, .mirror * { animation: none !important; transition: none !important; }
   .mirror[data-phase="closing"], .mirror[data-flash] .mirror-frame { opacity: 0; }
 }
+
+/* Writing in a box (OliveHand): a glow round it while she writes, her cursor with her name on a flag. */
+.olive-writing { position: fixed; z-index: 90; pointer-events: none; border-radius: 14px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 70%, white), 0 0 22px 2px color-mix(in srgb, var(--c) 45%, transparent); animation: olive-writing-in .35s ease both, olive-writing-pulse 1.8s ease-in-out .35s infinite; overflow: hidden; }
+@keyframes olive-writing-in { from { opacity: 0; transform: scale(1.03); } }
+@keyframes olive-writing-pulse { 50% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 85%, white), 0 0 30px 6px color-mix(in srgb, var(--c) 35%, transparent); } }
+.olive-writing-done { animation: olive-writing-flash 1.2s ease-out both; }
+.olive-writing-done::after { content: ""; position: absolute; inset: -10% -50%; background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, .85) 50%, transparent 58%); animation: mirror-glint .8s ease-in-out both; }
+@keyframes olive-writing-flash { 0% { background: rgba(255, 255, 255, 0); } 15% { background: color-mix(in srgb, var(--c) 18%, transparent); box-shadow: 0 0 0 3px #fff, 0 0 40px 10px color-mix(in srgb, var(--c) 55%, transparent); } 100% { opacity: 0; box-shadow: 0 0 0 2px transparent, 0 0 60px 20px transparent; } }
+.olive-caret { position: fixed; z-index: 91; pointer-events: none; width: 2px; transition: left 60ms linear, top 120ms ease; }
+.olive-caret i { position: absolute; inset: 0; border-radius: 1px; background: var(--c); box-shadow: 0 0 8px var(--c); animation: olive-caret-blink 1s steps(2) infinite; }
+.olive-caret span { position: absolute; left: 0; bottom: 100%; margin-bottom: 2px; padding: 1px 6px; border-radius: 6px 6px 6px 0; background: var(--c); color: #fff; font: 600 10.5px/1.5 system-ui, sans-serif; white-space: nowrap; box-shadow: 0 4px 10px -4px rgba(0, 0, 0, .4); }
+@keyframes olive-caret-blink { 50% { opacity: .35; } }
+.olive-caret-out { animation: mirror-fade-out .5s ease .4s both; }
+
+/* Something she changed, through the mirror: a glass over it, a swirl, then it comes back new with a flash. */
+.magic-swap { position: fixed; z-index: 85; pointer-events: none; overflow: hidden; animation: magic-swap-out .5s ease 1.45s both; }
+.magic-swap-rim { position: absolute; inset: 0; border-radius: inherit; padding: 2px; background: conic-gradient(from var(--mirror-turn, 0deg), #f7d58b, #fff7e0, #b49255, #e9eef9, #8f7bd8, #f7d58b); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: mirror-turn 1.6s linear infinite; z-index: 2; }
+.magic-swap-glass { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; background: radial-gradient(120% 90% at 50% 40%, #3b3d8f, #17183f 60%, #08081c); animation: magic-swap-glass 1.6s cubic-bezier(.6, 0, .2, 1) both; }
+.magic-swap-glass .mirror-ripple { animation-duration: 1.2s; }
+@keyframes magic-swap-glass { 0% { clip-path: inset(0 50% 0 50%); opacity: .2; } 25% { clip-path: inset(0 0 0 0); opacity: 1; } 62% { opacity: 1; transform: none; filter: none; } 80% { opacity: 0; transform: scale(1.06); filter: brightness(2.5); } 100% { opacity: 0; } }
+.magic-swap-bloom { position: absolute; inset: 0; background: radial-gradient(closest-side, #fff, rgba(255, 255, 255, .7) 50%, transparent); opacity: 0; animation: mirror-bloom .8s cubic-bezier(.1, .8, .3, 1) .95s both; mix-blend-mode: screen; }
+.magic-swap-glint { position: absolute; inset: 0; overflow: hidden; }
+.magic-swap-glint::after { content: ""; position: absolute; inset: -20% -60%; background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, .9) 50%, transparent 60%); animation: mirror-glint .8s ease-in-out 1.15s both; }
+@keyframes magic-swap-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .olive-writing, .olive-caret, .magic-swap, .magic-swap * { animation: none !important; } .magic-swap { display: none; } }
