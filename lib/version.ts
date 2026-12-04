@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.30",
+    date: "2026-12-04",
+    changes: [
+      "Olive at the top of the page, without any box: press her and Text and Call (Call nearest her) appear in the space between your photo and her.",
+      "Calling her, a little light runs along the dots from you to her; when she picks up they turn green and light with your voices; hanging up, the light runs back and she goes to sleep. No more \"Call ended\" note.",
+      "While she works, a small list under her face shows what she just finished (✓) and what she's doing now, starting with what she heard you ask, so there's always something there.",
+      "Her steps read as work going on: \"Working out how to do it\", \"Looking over what I found\", \"Checking what I changed\".",
+    ],
+  },
+  {
     version: "0.5.29",
     date: "2026-12-04",
     changes: [

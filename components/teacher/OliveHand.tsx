@@ -415,7 +415,7 @@ export function PortalDoor({ go }: { go: (url: string) => void }) {
 }
 
 // ——— Where she is: at the thing she's working on now, like someone else's cursor in a shared doc. ———
-type LiveStep = { text: string; done: boolean; on?: { course?: string; lesson?: string; card?: string } };
+export type LiveStep = { text: string; past?: string; done: boolean; on?: { course?: string; lesson?: string; card?: string } };
 /** The thing on this page a step is about: a card (its window, or on the map), a lesson, a course's cover. */
 function targetOf(on: NonNullable<LiveStep["on"]>): Element | null {
   const esc = (x: string) => CSS.escape(x);
@@ -430,7 +430,7 @@ function targetOf(on: NonNullable<LiveStep["on"]>): Element | null {
 }
 /** Her face and what she's doing, by what she's working on (on any page: come to where she's working and she's there);
  *  a glow round the thing itself. `onWork` says whether she's working at all (the dock's face shows it). */
-export function Presence({ id, face, onWork }: { id: string; face: React.ReactNode; onWork?: (on: boolean) => void }) {
+export function Presence({ id, face, onWork }: { id: string; face: React.ReactNode; onWork?: (on: boolean, steps: LiveStep[]) => void }) {
   // (Starting just now, before this was on the page: there already.)
   const [step, setStep] = useState<LiveStep | null>(() => (early && Date.now() - early.at < 8000 ? { text: "On it", done: false, on: early.on } : null));
   const tag = useRef<HTMLDivElement>(null), glow = useRef<HTMLDivElement>(null);
@@ -450,8 +450,8 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
         if (off) return;
         const at = !!(w?.live || w?.jobs?.some((j: { live?: unknown }) => j.live));
         if (at) busyUntil = Math.max(busyUntil, Date.now() + 8_000);
-        work.current?.(at);
         const steps: LiveStep[] = [...(w?.live?.steps ?? []), ...((w?.jobs ?? []) as { live?: { steps?: LiveStep[] } }[]).flatMap((j) => j.live?.steps ?? [])];
+        work.current?.(at, at ? steps : []);
         const found = at ? [...steps].reverse().find((x) => x.on && !x.done) ?? [...steps].reverse().find((x) => x.on) ?? null : null;
         const wasSeen = seen;
         if (at) seen = true;

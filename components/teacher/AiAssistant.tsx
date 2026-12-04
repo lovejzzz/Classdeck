@@ -208,7 +208,7 @@ function Working({ live, title, name, onStop }: { live: Live; title?: string; na
   // With a plan, the steps fold behind it (the plan says where it is); without one, they're the list.
   const [open, setOpen] = useState(false);
   const now = live.steps.findLast((x) => !x.done) ?? { text: "Thinking", done: false };
-  const past = live.steps.filter((x) => x.done);
+  const past = live.steps.filter((x) => x.done && !x.heard);
   return (
     <div className="rounded-[4px_14px_14px_14px] border border-[#dfe2f6] bg-[#f7f8fe] px-3 py-2.5 text-[12.5px]" aria-label={`${name} is working`}>
       <div className="mb-2 flex items-center gap-2 text-[11.5px] text-ink-3">

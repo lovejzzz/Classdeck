@@ -98,47 +98,52 @@
 .assistant-hello { animation: as-hello 1.1s ease-in-out infinite; transform-origin: 50% 90%; }
 @keyframes as-hello { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
 @media (prefers-reduced-motion: reduce) { .assistant-hello { animation: none; } }
-/* Awake: she opens into a bar where she is, her face first, then Call and Text sliding out to her right. */
-.olive-dock { border: 1px solid transparent; padding: 1px; margin: -2px; transition: background-color .25s, border-color .25s, box-shadow .25s; }
-.olive-dock[data-open] { background: #fff; border-color: var(--color-line); box-shadow: 0 8px 24px -14px rgba(20, 20, 18, .45); }
-[data-theme="dark"] .olive-dock[data-open] { background: var(--paper); }
-.olive-dock-more { max-width: 0; overflow: clip; overflow-clip-margin: 40px; opacity: 0; transition: max-width .38s cubic-bezier(.3, .8, .3, 1), opacity .2s, padding .38s; }
-.olive-dock[data-open] .olive-dock-more { max-width: 90px; opacity: 1; padding: 0 2px 0 4px; }
-.olive-dock-more > * { transform: translateX(-8px); opacity: 0; transition: transform .35s cubic-bezier(.3, .8, .3, 1), opacity .25s, background-color .18s, color .18s; }
-.olive-dock[data-open] .olive-dock-more > * { transform: none; opacity: 1; }
-.olive-dock[data-open] .olive-dock-more > * + * { transition-delay: .05s, .05s, 0s, 0s; }
-/* Her face is round, so is the ring when it has the keyboard's focus (not the page's square one). */
-.olive-dock-face:focus-visible { outline-offset: 1px; border-radius: 50%; }
-@media (prefers-reduced-motion: reduce) { .olive-dock, .olive-dock-more, .olive-dock-more > * { transition: none; } }
-
-/* On a call: the dots between the two of them light with whoever speaks; the mouse on them shows the time instead,
-   and turns her face into the hang-up ✕ (on a touch screen, a small ✕ on her all along). */
+/* ——— Olive at the top of the page (OliveDock). Everything happens in the little space between the teacher's photo and
+   her face: no frame round any of it. ——— */
+.olive-slot { display: block; height: 34px; width: 0; transition: width .3s cubic-bezier(.3, .8, .3, 1); }
+.olive-d:not([data-stage="sleep"]) .olive-slot { width: 66px; margin-right: 2px; }
+.olive-slot-in { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; animation: olive-slot-in .25s cubic-bezier(.3, .8, .3, 1) both; }
+@keyframes olive-slot-in { from { opacity: 0; transform: scale(.9); } }
+/* Awake: Text, then Call (by her), bare icons; a ring of dots round one under the mouse. */
+.olive-ghost { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--color-ink-2); transition: color .15s; }
+.olive-ghost:hover { color: var(--color-ink); }
+.olive-ghost-call { color: #4b56a8; } [data-theme="dark"] .olive-ghost-call { color: #a3abf0; }
+.olive-ghost::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1.5px dotted currentColor; opacity: 0; transform: scale(.8); transition: opacity .15s, transform .2s; }
+.olive-ghost:hover::after, .olive-ghost:focus-visible::after { opacity: .75; transform: none; }
+.olive-ghost:focus-visible { outline: none; }
+/* Ringing: a bright dot runs along the middle row, from the teacher to her, again and again; hanging up, it runs back and goes out. */
+.olive-signal, .olive-link-dots { display: grid; grid-template-columns: repeat(9, 3px); grid-template-rows: repeat(3, 3px); gap: 2px; place-content: center; }
+.olive-signal i { width: 3px; height: 3px; border-radius: 50%; background: #7b87e6; opacity: .14; }
+.olive-signal i:nth-child(n+10):nth-child(-n+18) { opacity: .2; animation: olive-run 1s linear infinite; animation-delay: calc(var(--c) * .1s); }
+@keyframes olive-run { 0%, 100% { opacity: .15; } 10% { opacity: 1; box-shadow: 0 0 4px #7b87e6; } 30% { opacity: .15; } }
+.olive-signal-back i { background: var(--color-ink-3); animation: olive-fade .9s ease .5s forwards; }
+.olive-signal-back i:nth-child(n+10):nth-child(-n+18) { animation: olive-runback .9s linear forwards; animation-delay: calc((8 - var(--c)) * .08s); }
+@keyframes olive-runback { 0% { opacity: .15; } 30% { opacity: .9; } 100% { opacity: 0; } }
+@keyframes olive-fade { to { opacity: 0; } }
+/* On: the dots light with whoever speaks. The mouse there: the time instead, and her face turns into the ✕ to hang up
+   (on a touch screen, a small ✕ on her all along). */
 @property --f { syntax: "<number>"; inherits: false; initial-value: 1; }
-.olive-link-dots { display: grid; grid-template-columns: repeat(9, 3px); grid-template-rows: repeat(3, 3px); gap: 2px; transition: opacity .2s; }
+.olive-link-dots { transition: opacity .2s; }
 .olive-link-dots i { width: 3px; height: 3px; border-radius: 50%; background: rgb(52, 199, 89); opacity: calc(.14 + var(--lv, 0) * var(--k, 1) * var(--f)); animation: olive-flicker .45s ease-in-out infinite alternate; }
 .olive-link-dots i:nth-child(n+10):nth-child(-n+18) { opacity: calc(.42 + var(--lv, 0) * var(--k, 1) * var(--f)); }
 @keyframes olive-flicker { from { --f: .35; } to { --f: 1.2; } }
-.olive-link-time { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; font-weight: 600; color: #2f9e55; opacity: 0; transform: scale(.85); transition: opacity .2s, transform .2s; }
+.olive-link-time { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12.5px; font-weight: 600; color: #2f9e55; opacity: 0; transform: scale(.85); transition: opacity .2s, transform .2s; }
 [data-theme="dark"] .olive-link-time { color: #4cd07a; }
-.olive-on:hover .olive-link-dots { opacity: 0; } .olive-on:hover .olive-link-time { opacity: 1; transform: none; }
-/* (No photo before her, as on Settings: no dots from nowhere.) */
-[data-olive-dock]:first-child .olive-link { display: none; }
+.olive-d[data-stage="on"]:hover .olive-link-dots { opacity: 0; } .olive-d[data-stage="on"]:hover .olive-link-time { opacity: 1; transform: none; }
 .olive-hangup-x { position: absolute; inset: 2px; border-radius: 50%; display: grid; place-items: center; background: rgba(196, 70, 47, .94); color: #fff; opacity: 0; transform: scale(.7); transition: opacity .18s, transform .22s cubic-bezier(.3, 1.4, .5, 1); }
-.olive-on:hover .olive-hangup-x, .olive-hangup:focus-visible .olive-hangup-x { opacity: 1; transform: none; }
-.olive-hangup:focus-visible { outline-offset: 1px; border-radius: 50%; }
+.olive-d:hover .olive-hangup-x, .olive-face:focus-visible .olive-hangup-x { opacity: 1; transform: none; }
 @media (hover: none) { .olive-hangup-x { inset: auto -3px -3px auto; width: 15px; height: 15px; opacity: 1; transform: none; box-shadow: 0 0 0 2px var(--color-canvas); } .olive-hangup-x svg { width: 9px; height: 9px; } }
-/* Calling… */
-.olive-dots { display: inline-flex; gap: 3px; margin-left: 5px; }
-.olive-dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: olive-hop 1s ease-in-out infinite; }
-.olive-dots i:nth-child(2) { animation-delay: .15s; } .olive-dots i:nth-child(3) { animation-delay: .3s; }
-@keyframes olive-hop { 0%, 60%, 100% { transform: none; opacity: .4; } 30% { transform: translateY(-3px); opacity: 1; } }
+/* Her face is round, so is the ring when it has the keyboard's focus. */
+.olive-face:focus-visible { outline-offset: 1px; border-radius: 50%; }
 /* She picked up: green flashes out from her once. */
-.olive-call-hello { position: absolute; inset: -3px; border-radius: 50%; pointer-events: none; animation: olive-hello 1.1s ease-out both; }
+.olive-call-hello { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; animation: olive-hello 1.1s ease-out both; }
 @keyframes olive-hello { from { box-shadow: 0 0 0 0 rgba(52, 199, 89, .9); } to { box-shadow: 0 0 0 12px rgba(52, 199, 89, 0); } }
-/* What she's doing as she works, with light running through it. */
-.olive-step { background: linear-gradient(90deg, currentColor 30%, #8f98e8 50%, currentColor 70%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: olive-shine 1.8s linear infinite; }
+/* At work: her little list under her face, what she last finished (✓) and what she's at, light running through it. */
+.olive-list-done { color: var(--color-ink-3); animation: olive-list-in .35s cubic-bezier(.3, .8, .3, 1) both; }
+.olive-list-done::before { content: "✓ "; color: rgb(52, 199, 89); }
+.olive-list-now { animation: olive-list-in .35s cubic-bezier(.3, .8, .3, 1) both, olive-shine 1.8s linear infinite; }
+@keyframes olive-list-in { from { opacity: 0; transform: translateY(5px); } }
+.olive-step { color: var(--color-ink-2); background: linear-gradient(90deg, currentColor 30%, #8f98e8 50%, currentColor 70%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 @keyframes olive-shine { from { background-position: 100% 0; } to { background-position: -50% 0; } }
-/* Hung up: how long it was, a moment under her. */
-.olive-ended { animation: olive-ended 2.6s ease both; }
-@keyframes olive-ended { 0% { opacity: 0; transform: translateY(-4px); } 12%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .olive-hangup-x, .olive-link-dots i, .olive-call-hello, .olive-dots i, .olive-step, .olive-ended { animation: none; transition: none; } }
+.olive-list-done { text-shadow: 0 0 6px var(--color-canvas), 0 0 2px var(--color-canvas); }
+@media (prefers-reduced-motion: reduce) { .olive-slot, .olive-slot-in, .olive-ghost::after, .olive-signal i, .olive-link-dots i, .olive-hangup-x, .olive-call-hello, .olive-list-done, .olive-list-now { animation: none !important; transition: none; } }

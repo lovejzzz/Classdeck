@@ -4,14 +4,14 @@
 // The microphone and the voice go straight between this page and OpenAI (WebRTC). When the voice hands a request on,
 // the words heard since the last one go to the assistant as if typed, with where the teacher is and what the mouse is on
 // as they speak; what it answers is given back to the voice to tell, in a few spoken words.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { Assistant } from "@/lib/assistants";
 import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
 import { showSpot } from "./AssistantShow";
-import { MagicLayer, PortalDoor, Presence, boxOf, fieldFrom, oliveDoes, oliveStarts, openCardNow, sendPage, startOn, typeInto } from "./OliveHand";
+import { MagicLayer, PortalDoor, Presence, boxOf, fieldFrom, oliveDoes, oliveStarts, openCardNow, sendPage, startOn, typeInto, type LiveStep } from "./OliveHand";
 import { readA11y } from "@/lib/prefs";
 import { Mirror, summoning, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
@@ -356,20 +356,22 @@ export function OliveDock() {
   const c = useCall();
   const d = useSyncExternalStore((f) => { dockSubs.add(f); return () => dockSubs.delete(f); }, () => dock, () => null);
   const [awake, setAwake] = useState<false | "waking" | true>(false);
-  const [working, setWorking] = useState(false);
-  // Hung up: she goes back to bed (tucked in, a moment), rather than the call chip just going.
+  // Working (here or on a call): and her steps, for the little list under her face.
+  const [work, setWork] = useState<{ on: boolean; steps: LiveStep[] }>({ on: false, steps: [] });
+  const onWork = useCallback((on: boolean, steps: LiveStep[]) => setWork((w) => (!on && !w.on ? w : { on, steps })), []);
+  const working = work.on;
+  // Hung up: she goes back to bed (tucked in, a moment).
   const [tuck, setTuck] = useState(false);
-  // (And how long the call was, said under her a moment as she goes back.)
-  const [ended, setEnded] = useState<number | null>(null);
   const wasOn = useRef(false);
   const onNow = c.state !== "off" && !!c.face;
   useEffect(() => {
     if (wasOn.current && !onNow) {
       wasOn.current = false;
-      const took = call.ended;
-      const s = setTimeout(() => { setTuck(true); if (took) setEnded(took); }), t = setTimeout(() => setTuck(false), 1800), u = setTimeout(() => setEnded(null), 2600);
-      return () => { clearTimeout(s); clearTimeout(t); clearTimeout(u); };
+      const s = setTimeout(() => setTuck(true)), t = setTimeout(() => setTuck(false), 1800);
+      return () => { clearTimeout(s); clearTimeout(t); };
     }
+    // (A call from anywhere: Text and Call are put away, so she goes back to bed after it, not to them.)
+    if (onNow && !wasOn.current) { const s = setTimeout(() => setAwake(false)); wasOn.current = true; return () => clearTimeout(s); }
     wasOn.current = onNow;
   }, [onNow]);
   const router = useRouter();
@@ -387,57 +389,53 @@ export function OliveDock() {
   const onCall = c.state !== "off" && !!c.face;
   const a = d?.assistant;
   if (!onCall && !(d?.ai && a)) return <><Mirror /><MagicLayer skip={skipSummoned} /></>;
+  const who = onCall ? { id: c.id!, name: c.name!, face: c.face! } : { id: a!.id, name: a!.name, face: a!.face };
   // Where she's working (on whatever page this is), and a door she opened under her face.
-  const who = onCall ? { id: c.id!, face: c.face! } : { id: a!.id, face: a!.face };
-  const hers = <><Mirror /><MagicLayer skip={skipSummoned} /><Presence id={who.id} face={<AssistantFace face={who.face} size={30} mood="working" />} onWork={setWorking} /><PortalDoor go={router.push} /></>;
-  if (onCall) return (
-    <>
-      {/* On a call: dots between the teacher's photo and her face, lighting up as either of them speaks. The mouse on
-          them: the dots turn into how long it's been, and her face into the hang-up ✕. (Before she picks up, while she
-          works and as it ends, a few words to her right say so.) */}
-      <div data-olive-dock className="olive-on group relative flex items-center">
-        {c.state === "on" && !c.ending && (
-          <span className="olive-link relative grid h-8 w-[52px] flex-none place-items-center" aria-hidden="true">
+  const hers = <><Mirror /><MagicLayer skip={skipSummoned} /><Presence id={who.id} face={<AssistantFace face={who.face} size={30} mood="working" />} onWork={onWork} /><PortalDoor go={router.push} /></>;
+  // Everything happens in the little space between the teacher's photo and her face: Text and Call when she's awake;
+  // a signal running to her as it rings; dots lighting with their voices once she's on (the mouse on them: the time,
+  // and her face turns into the ✕ to hang up); the signal running back as it ends.
+  const stage = onCall ? (c.ending ? "hang" : c.state === "starting" ? "dial" : "on") : awake ? "awake" : "sleep";
+  const busy = working || (onCall && !!c.waiting);
+  // Her list: the last thing she finished, and what she's at now (never empty while she works).
+  const done = [...work.steps].reverse().find((x) => x.done && x.past)?.past;
+  const now = [...work.steps].reverse().find((x) => !x.done)?.text ?? (onCall ? c.step : undefined) ?? "Working on it";
+  const pick = (f: () => void) => { setAwake(false); f(); };
+  const press = () => { if (onCall) endCall(); else setAwake((x) => (x ? false : "waking")); };
+  const label = stage === "dial" ? `Calling ${who.name}: press to stop` : stage === "on" ? `Talking with ${who.name}: press to hang up` : stage === "hang" ? `Hanging up` : awake ? `${who.name}: press to let her sleep` : busy ? `${who.name} is working` : `${who.name} is asleep: press to wake her`;
+  return (
+    <div ref={box} data-olive-dock data-stage={stage} className="olive-d relative flex items-center">
+      <span className="olive-slot relative flex-none" aria-live="polite">
+        {stage === "awake" && (
+          <span className="olive-slot-in gap-1.5">
+            <button type="button" onClick={() => pick(() => openInboxAt(a!.id, router.push))} aria-label={`Write to ${who.name}`} data-tip="Text" className="olive-ghost"><Icon name="message" size={15} /></button>
+            {d?.voice && <button type="button" onClick={() => pick(() => void startCall(a!))} aria-label={`Call ${who.name}`} data-tip="Call" className="olive-ghost olive-ghost-call"><Icon name="mic" size={15} /></button>}
+          </span>
+        )}
+        {(stage === "dial" || stage === "hang") && <span className={`olive-slot-in olive-signal ${stage === "hang" ? "olive-signal-back" : ""}`} aria-label={stage === "dial" ? "Calling" : "Hanging up"}>{LINK_DOTS.map((_, i) => <i key={i} style={{ "--c": i % 9 } as React.CSSProperties} />)}</span>}
+        {stage === "on" && (
+          <span className="olive-slot-in" aria-hidden="true">
             <span data-level="any" className="olive-link-dots">{LINK_DOTS.map((k, i) => <i key={i} style={{ "--k": k, animationDelay: `${(i * 0.137) % 0.6}s` } as React.CSSProperties} />)}</span>
             <span className="olive-link-time"><CallClock since={c.since} /></span>
           </span>
         )}
-        <button type="button" onClick={endCall} aria-label={c.state === "starting" ? `Calling ${c.name}: press to stop` : `Talking with ${c.name}: press to hang up`}
-          className="olive-hangup press relative flex h-9 w-9 flex-none items-center justify-center rounded-full">
-          <AssistantFace face={c.face!} size={32} mood={c.waiting ? "working" : c.caption?.who === "me" ? "listening" : "idle"} />
-          {c.state === "on" && <span data-level="ai" className={`olive-voice-ring ${c.waiting ? "olive-voice-working" : ""}`} aria-hidden="true" />}
-          {c.since && <span key={c.since} className="olive-call-hello" aria-hidden="true" />}
-          <span className="olive-hangup-x" aria-hidden="true"><Icon name="x" size={15} /></span>
-        </button>
-        {(c.ending || c.state === "starting" || c.waiting) && (
-          <span className="flex min-w-0 items-center pl-2 text-[12px] text-ink-2" aria-live="polite">
-            {c.ending ? "Hanging up…" : c.state === "starting" ? <>Calling<span className="olive-dots" aria-hidden="true"><i /><i /><i /></span></>
-              : <span className="olive-step max-w-[170px] truncate">{c.step ?? "Working on it…"}</span>}
-          </span>
-        )}
-        {hers}
-      </div>
-    </>
-  );
-  const pick = (f: () => void) => { setAwake(false); f(); };
-  return (
-    // Awake, she opens into a bar right where she is: her face, then Call, then Text.
-    <div ref={box} data-olive-dock className="olive-dock relative flex items-center rounded-full" data-open={awake ? "" : undefined}>
-      <button type="button" onClick={() => setAwake((x) => (x ? false : "waking"))} aria-expanded={!!awake}
-        aria-label={awake ? `${a!.name}: press to let her sleep` : working ? `${a!.name} is working` : `${a!.name} is asleep: press to wake her`} data-tip={awake ? undefined : working ? `${a!.name} is working` : `${a!.name} · press to wake her`}
-        className="olive-dock-face press relative flex h-9 w-9 flex-none items-center justify-center rounded-full">
-        <span className={`olive-bed ${awake || working ? "olive-bed-up" : ""}`} data-tuck={tuck || undefined}>
-          <AssistantFace face={a!.face} size={32} mood={awake === "waking" ? "wake" : awake ? "wave" : working ? "working" : "sleep"} />
+      </span>
+      <button type="button" onClick={press} aria-expanded={onCall ? undefined : !!awake} aria-label={label} data-tip={stage === "sleep" ? (busy ? `${who.name} is working` : `${who.name} · press to wake her`) : undefined}
+        className="olive-face press relative flex h-9 w-9 flex-none items-center justify-center rounded-full">
+        <span className={`olive-bed ${stage !== "sleep" || busy ? "olive-bed-up" : ""}`} data-tuck={tuck || undefined}>
+          <AssistantFace face={who.face} size={32} mood={busy ? "working" : onCall ? (c.caption?.who === "me" ? "listening" : "idle") : awake === "waking" ? "wake" : awake ? "wave" : "sleep"} />
           <span className="olive-quilt" aria-hidden="true" />
         </span>
+        {(stage === "on" || busy) && <span data-level="ai" className={`olive-voice-ring ${busy ? "olive-voice-working" : ""}`} aria-hidden="true" />}
+        {c.since && stage === "on" && <span key={c.since} className="olive-call-hello" aria-hidden="true" />}
+        {(stage === "on" || stage === "dial") && <span className="olive-hangup-x" aria-hidden="true"><Icon name="x" size={15} /></span>}
       </button>
-      <div className="olive-dock-more flex items-center gap-1" aria-hidden={!awake} inert={!awake}>
-        {d!.voice && <button type="button" onClick={() => pick(() => void startCall(a!))} aria-label={`Call ${a!.name}`} data-tip="Call"
-          className="press flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[#4b56a8] text-white hover:bg-[#3d478f]"><Icon name="mic" size={15} /></button>}
-        <button type="button" onClick={() => pick(() => openInboxAt(a!.id, router.push))} aria-label={`Write to ${a!.name}`} data-tip="Text"
-          className="press flex h-8 w-8 flex-none items-center justify-center rounded-full text-ink-2 hover:bg-lane hover:text-ink"><Icon name="message" size={15} /></button>
-      </div>
-      {ended && <span className="olive-ended pointer-events-none absolute right-0 top-11 z-40 whitespace-nowrap rounded-full border border-line bg-white px-2.5 py-1 text-[11.5px] text-ink-2 shadow-[0_8px_24px_-14px_rgba(20,20,18,0.45)]" role="status">Call ended · {ended < 60000 ? `${Math.max(1, Math.round(ended / 1000))} s` : `${Math.round(ended / 60000)} min`}</span>}
+      {busy && (
+        <span className="olive-list pointer-events-none absolute right-0 top-[42px] z-40 text-right text-[11.5px] leading-[1.55] whitespace-nowrap" role="status">
+          {done && <span key={done} className="olive-list-done block max-w-[260px] truncate">{done}</span>}
+          <span key={now} className="olive-step olive-list-now block max-w-[260px] truncate">{now}</span>
+        </span>
+      )}
       {hers}
     </div>
   );

@@ -29,7 +29,7 @@ export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** It ask
   /** A call, once hung up: what was said, word for word (folded away under the line's text, which sums it up), and how long it took. */ call?: { lines: { from: "me" | "ai"; text: string }[]; ms: number; summing?: boolean };
   /** What it made and changed on this turn, with ids (for itself, on the turns after: never shown). */ work?: string };
 /** One thing it does while working on an answer: said as it happens, and as it was once done. */
-export type Step = { text: string; past?: string; done: boolean;
+export type Step = { text: string; past?: string; done: boolean; /** What they asked, as heard (only for the list under her face). */ heard?: boolean;
   /** Looking something up, making or changing something, asking for an OK, or something that didn't work (unset: thinking). */ kind?: "read" | "did" | "ask" | "fail";
   /** Where on the site to see it. */ href?: string; /** What came of it, in a line. */ note?: string;
   /** What it's working on, by id (the page shows her there while she does it). */ on?: { course?: string; lesson?: string; card?: string } };
@@ -319,6 +319,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   if (mine) a.chat.push(mine);
   // What it's doing, as it does it (the page asks every second while it works): there from the first moment.
   const live: Live | undefined = opt.live ?? (opt.job ? undefined : (a.live = { at: now, started: now, steps: [] }));
+  // (Her list under her face is never empty: first, done at once, what she heard them ask, in their words.)
+  if (live && mine && said) { const gist = said.replace(/\s+/g, " "); live.steps.push({ text: "Got it", heard: true, past: `Heard you: “${gist.length > 44 ? `${gist.slice(0, 42).trimEnd()}…` : gist}”`, done: true }); }
   const did: string[] = [];
   /** What it did on this turn, kept with its answer: every tool it used (thinking isn't kept). */
   const trail: Step[] = [];
@@ -461,7 +463,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const max = opt.steps ?? 12;
   for (let step = 0; step < max; step++) {
     halt();
-    const thinking = think(step ? "Thinking about what’s next" : "Thinking");
+    // (Said as what she's at, so her list reads as work going on: after reading, she looks it over; after a change, she checks it.)
+    const lastDone = trail.at(-1)?.kind;
+    const thinking = think(!step ? "Working out how to do it" : lastDone === "read" ? "Looking over what I found" : lastDone === "did" ? "Checking what I changed" : "Thinking about what’s next");
     const work = workText();
     const raw = await askAi(system, work ? `${opening}\n\nWhat you've done so far this turn:\n${work}\n\nGo on. If you have what you need, answer your teacher now, with "tools" empty. Use more tools only for something you still don't know or haven't done; never look up the same thing again. If something above didn't work, try it another way before you answer.${step >= max - 2 ? " You're nearly out of steps: answer now, and say what's left to do." : ""}` : opening);
     const got = parse(raw);
