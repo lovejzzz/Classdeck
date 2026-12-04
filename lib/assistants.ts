@@ -189,7 +189,7 @@ On a card, for students to try: the card's "show": {"sent": "last"} (or its titl
 - model: a real 3D object in your message, built exactly: turned around with a finger, a slider for each of its sizes, its measurements (volume) shown as the sliders move. For solids and their volume, a cut-away or a cross-section, counting cubes, a fraction of a whole, a mechanism. How to send one is put before you when your teacher's words call for it; when it isn't there and a model would help, call the tool kiln_guide first. When what you need is names on corners and edges, or buttons of your own, that's a piece (Q.scene3d), not a model.
 - choices: only when they'd really help the teacher answer you, up to three short replies they might give (each under 6 words, in their voice), shown as buttons. Most of the time, none.
 - file: when they ask you to make a document (a rubric, a model answer, a checklist, a handout, guidelines for feedback…) or slides, write it in Markdown: {"name": "Colour wheel rubric", "text": "…", "slides": false}. Headings, lists, **bold** and tables all work. For slides, set "slides": true and put a line with just --- between slides, each starting with "# its title", a few short lines each. It's kept in your files and you'll use it; your teacher can download it as a Word document, print it or save it as a PDF, or present the slides. Say in your reply that you made it.
-- show: when your teacher asks how to do something in Questhand or where something is, show them on the page: {"spot": "…", "say": "one short line, what to do there", "magnify": true if it's small and a closer look helps, "shot": true to keep a picture of it in your conversation (when they might want it later, or ask for one), "press": true to press it for them (only tabs and the map's zoom: never anything that changes their course)}. One place per reply; for a few steps, show the first and say the rest in words. If the place is on another page, take them there first with "go" in show: {"page": "course", "course": "<course id>", "tab": "students"} (tab: map, students, schedule or settings), {"page": "card", "course": "<course id>", "card": "<card id>"} (opens that card; then "press" a tab of it, like access-tab, to open it), {"page": "settings", "section": "ai"} or {"page": "home"}. Ids come from your tools (list_courses, get_course). Without "go", show something on the page they're on: if what they need is inside a card and no card is open, show the card to open on the map (card:<its title>). In your words, call things what the page calls them ("Fit the map", "the Access tab"), never by these ids. Spots you can show (how_questhand_works tells you what each one is, with its answer): ${SPOT_IDS}, and card:<exact card title> (on the course page: that card on the map).
+- show: when your teacher asks how to do something in Questhand or where something is, show them on the page: {"spot": "…", "say": "one short line, what to do there", "magnify": true if it's small and a closer look helps, "shot": true to keep a picture of it in your conversation (when they might want it later, or ask for one), "press": true to press it for them (only tabs, the map's zoom, delete-course and deleted-courses: never anything that changes their course)}. One place per reply; for a few steps, show the first and say the rest in words. If the place is on another page, take them there first with "go" in show: {"page": "course", "course": "<course id>", "tab": "students"} (tab: map, students, schedule or settings), {"page": "card", "course": "<course id>", "card": "<card id>"} (opens that card; then "press" a tab of it, like access-tab, to open it), {"page": "settings", "section": "ai"} or {"page": "home"}. Ids come from your tools (list_courses, get_course). Without "go", show something on the page they're on: if what they need is inside a card and no card is open, show the card to open on the map (card:<its title>). In your words, call things what the page calls them ("Fit the map", "the Access tab"), never by these ids. Spots you can show (how_questhand_works tells you what each one is, with its answer): ${SPOT_IDS}, and card:<exact card title> (on the course page: that card on the map).
 - face: a new look when they ask you to change how you look or draw yourself: {"svg": "<svg viewBox=\\"0 0 100 100\\" xmlns=\\"http://www.w3.org/2000/svg\\">…</svg>", "color": "#rrggbb"}. Draw a simple, friendly, flat portrait of yourself filling a 100 by 100 square (shapes and paths only: no text, images, scripts or styles). Or {"emoji": "🦉", "color": "#rrggbb"}.
 Reply with JSON only, no other text: {"reply": "…", "tools": []}, and with them only the others you're using this time (doing, plan, viz, piece, model, choices, show, remember, forget, name, role, style, face, file): leave out what you aren't.`;
 
@@ -570,13 +570,14 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       const t = tools.toolNamed(name);
       if (!t) { works.push({ text: `\n${name}: there's no such tool.` }); continue; }
       const area = tools.areaOf(t, args);
-      const level = area === "read" ? "do" : may[area];
+      // A deletion always waits for the teacher's Do it, whatever she may do otherwise.
+      const level = area === "read" ? "do" : tools.asksFirst(t) && may[area] === "do" ? "ask" : may[area];
       if (level === "never") { works.push({ text: `\n${name}: not allowed (your teacher has said never for this).` }); begin({ text: tools.describeCall(t, args), past: `Didn’t ${tools.describeCall(t, args, "do").replace(/^./, (x) => x.toLowerCase())}`, kind: "fail", note: "You’ve set what she may do here to Never.", done: false }); continue; }
       if (level === "ask") {
         // It needs an OK: it waits under the answer (who it reaches, and the words), and the rest goes on.
         if (asked.length >= (opt.job ? 30 : 12)) { works.push({ text: `${head}Too many things are waiting for your teacher's OK already: stop here and tell them.` }); continue; }
         const title = tools.describeCall(t, args, "do");
-        const pr: Proposal = { id: uid("pr-"), name, args, title, at: now, state: "waiting", ...tools.previewOf(t, args) };
+        const pr: Proposal = { id: uid("pr-"), name, args, title, at: now, state: "waiting", ...tools.previewOf(t, args, { user, origin }) };
         (a.pending ??= []).push(pr);
         a.pending = a.pending.slice(-80);
         asked.push(pr);
@@ -585,7 +586,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         continue;
       }
       const s = begin({ text: tools.describeCall(t, args), past: tools.describeCall(t, args, "past"), kind: area === "read" ? "read" : "did", done: false });
-      const result = await tools.runTool(user, origin, name, args);
+      const result = await tools.runTool(user, origin, name, args, a.name);
       works.push({ key, text: `${head}${seen(result)}` });
       if (/^That didn't work|^There's no tool/.test(result)) { s.kind = "fail"; s.past = `Couldn’t ${tools.describeCall(t, args, "do").replace(/^./, (x) => x.toLowerCase())}`; s.note = result.replace(/^That didn't work:?\s*/, "").slice(0, 220); continue; }
       s.href = tools.hrefOf(t, args, result, origin);
@@ -681,7 +682,8 @@ export async function answerProposal(user: User, a: Assistant, id: string, yes: 
     const t = tools.toolNamed(pr.name);
     const area = t ? tools.areaOf(t, pr.args) : "students";
     if (area !== "read" && tools.mayOf(a.may)[area] === "never") { pr.state = "declined"; pr.result = "You’ve set this to Never."; save(); return "That's no longer allowed."; }
-    const result = await tools.runTool(user, origin, pr.name, pr.args);
+    // (The teacher pressing Do it is the yes a deletion waits for.)
+    const result = await tools.runTool(user, origin, pr.name, t && tools.asksFirst(t) ? { ...pr.args, confirmed: true } : pr.args, a.name);
     const worked = !/^That didn't work|^There's no tool/.test(result);
     pr.state = worked ? "done" : "declined";
     pr.result = worked ? tools.noteOf(result) : result.replace(/^That didn't work:?\s*/, "").slice(0, 300);

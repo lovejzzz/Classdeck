@@ -137,6 +137,13 @@ export function exchange(form: URLSearchParams) {
 }
 
 /** Whose access token this is (or nobody's). */
+/** The name of the app an access token belongs to ("Claude"), to say who did something. */
+export function appOfAccess(u: User, t: string | null | undefined): string | undefined {
+  if (!t || !/^qha_[\w-]{40,60}$/.test(t)) return undefined;
+  const h = hash(t);
+  return u.mcpApps?.find((x) => x.access === h)?.name;
+}
+
 export function userOfAccess(t: string | null | undefined): User | null {
   if (!t || !/^qha_[\w-]{40,60}$/.test(t)) return null;
   const h = hash(t);

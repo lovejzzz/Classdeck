@@ -9,6 +9,7 @@ import { kindWeeks, waitsOn } from "./kinds";
 import { quizWeeks } from "./quizgroups";
 import { nameGroups } from "./shared";
 import { todayLessonId } from "./dates";
+import { randomCode } from "./uploads";
 import { seedChoices, seedCollab, seedCourse, seedEvents, seedMarks, seedNudges, seedPlans, seedPosts, seedProgress, seedStudio, seedUptake } from "./seed";
 import type { Module, ClassEvent, Course, DirectMessage, Feedback, Live, Mark, Nudge, Plan, Post, Progress, ProgressMap, StudioPost, ToolLogEntry } from "./types";
 import type { Manifest } from "./connectors/types";
@@ -162,6 +163,8 @@ export interface DB {
   pending: Record<string, Pending[]>;
   /** Cards held back (lib/held.ts), by course. Only teachers who can edit the course get them. */
   held: Record<string, Held[]>;
+  /** Deleted courses, by their id: everything kept for each, waiting 30 days in their teacher's trash (binCourse). */
+  binned: Record<string, Binned>;
   /** Shared Text cards' documents (lib/collab.ts), by course, then by document. */
   collab: Record<string, Record<string, unknown>>;
   /** Student PIN hashes: course → student → "salt:hash". Never sent to a browser. */
@@ -184,7 +187,7 @@ const OLD_FILE = path.join(DIR, "classdeck.db");
 const LEGACY = path.join(DIR, "db.json");
 // One row per id. Mostly per course; "templates" is per teacher (by user id), "letters" per pair of accounts, "shares"
 // per shared template, "pending" per email address (none of those ids can match a course id).
-const PER_COURSE = ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "pins", "uptake", "nudges", "plans", "demo", "dms", "collab", "held", "templates", "letters", "shares", "pending", "coverIdeas"] as const;
+const PER_COURSE = ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "pins", "uptake", "nudges", "plans", "demo", "dms", "collab", "held", "templates", "letters", "shares", "pending", "coverIdeas", "binned"] as const;
 const GLOBAL = ["users", "sessions", "customConnectors", "uploads"] as const;
 
 const g = globalThis as unknown as { __lmsdb?: DB; __lmsfilled?: boolean; __lmssql?: DatabaseSync; __lmswritten?: Map<string, string>; __preview?: DB; __previews?: Map<string, { at: number; data: Record<string, unknown> }> };
@@ -209,6 +212,7 @@ function fresh(custom: Manifest[] = []): DB {
     dms: { [course.id]: [] },
     collab: { [course.id]: seedCollab() },
     held: {},
+    binned: {},
     templates: {},
     coverIdeas: {},
     letters: {},
@@ -364,33 +368,108 @@ export function save(courseId?: string) {
 /** Removes a course and everything kept for it. Returns the uploaded file names it used, for the caller to delete. */
 export function removeCourse(id: string): string[] {
   const d = db();
-  const c = d.courses[id];
-  // Everyone in it: its teachers (by email), and its students and those waiting to be let in (by account).
-  const emails = new Set((c?.people ?? []).map((p) => p.email.toLowerCase()));
-  const members = new Set([c?.ownerId, ...[...(c?.students ?? []), ...(c?.waiting ?? [])].map((s) => s.userId), ...Object.values(d.users).filter((u) => emails.has(u.email.toLowerCase())).map((u) => u.id)].filter(Boolean).map((u) => `u:${u}`));
-  const files = new Set<string>();
-  for (const k of PER_COURSE) {
-    const v = (d[k] as Record<string, unknown>)[id];
-    if (v !== undefined) for (const m of JSON.stringify(v).matchAll(/\/api\/upload\/([a-z0-9]+\.[a-z0-9]{1,5})/g)) files.add(m[1]);
-    delete (d[k] as Record<string, unknown>)[id];
-  }
-  // Sign out students of this course everywhere.
-  for (const [k, s] of Object.entries(d.sessions)) if (s.courseId === id) delete d.sessions[k];
-  // Shared documents open in memory would write themselves back for a course that's gone.
-  const open = (globalThis as unknown as { __collab?: Map<string, unknown> }).__collab;
-  for (const k of [...(open?.keys() ?? [])]) if (k.startsWith(`${id}/`)) open!.delete(k);
+  // Everyone in it (its teachers by email, its students and those waiting by account), and the files it points to.
+  const data = Object.fromEntries(PER_COURSE.map((k) => [k, (d[k] as Record<string, unknown>)[id]]));
+  const { members, files } = courseFiles(id, data);
+  for (const k of PER_COURSE) delete (d[k] as Record<string, unknown>)[id];
+  // Its students signed out everywhere; its shared documents open in memory closed (they'd write themselves back).
+  closeCourse(id);
   // Only files that belong to this course go: uploaded by someone in it, and used nowhere else.
   // A link to someone else's file (pasted into a card) is left alone.
-  // Still used by another course, by a card a teacher saved to reuse, or as someone's photo.
-  const saved = JSON.stringify(Object.values(d.users).map((u) => [u.cards ?? [], u.picture ?? ""]));
-  const elsewhere = (f: string) => saved.includes(`/api/upload/${f}`) || PER_COURSE.some((k) => Object.values(d[k] as Record<string, unknown>).some((v) => JSON.stringify(v ?? null).includes(`/api/upload/${f}`)));
   const mine = [...files].filter((f) => {
     const by = d.uploads[f]?.by;
-    return !!by && (by.startsWith(`s:${id}:`) || members.has(by)) && !elsewhere(f);
+    return !!by && (by.startsWith(`s:${id}:`) || members.has(by)) && !usedElsewhere(f);
   });
   for (const f of mine) delete d.uploads[f];
   save();
   return mine;
+}
+
+/** A deleted course in the trash: all that was kept for it, as it was, to put back. */
+export interface Binned { at: number; ownerId: string; title: string; /** An AI that deleted it, by name. */ by?: string; data: Record<string, unknown> }
+
+/** Everyone in a course, as uploads name them, and the uploaded files its data points to. */
+function courseFiles(id: string, data: Record<string, unknown>) {
+  const d = db();
+  const c = data.courses as Course | undefined;
+  const emails = new Set((c?.people ?? []).map((p) => p.email.toLowerCase()));
+  const members = new Set([c?.ownerId, ...[...(c?.students ?? []), ...(c?.waiting ?? [])].map((s) => s.userId), ...Object.values(d.users).filter((u) => emails.has(u.email.toLowerCase())).map((u) => u.id)].filter(Boolean).map((u) => `u:${u}`));
+  const files = new Set<string>();
+  for (const v of Object.values(data)) if (v !== undefined) for (const m of JSON.stringify(v).matchAll(/\/api\/upload\/([a-z0-9]+\.[a-z0-9]{1,5})/g)) files.add(m[1]);
+  return { members, files };
+}
+
+/** Sign a course's students out and close its shared pages: it's gone from the site (for now, or for good). */
+function closeCourse(id: string) {
+  const d = db();
+  for (const [k, s] of Object.entries(d.sessions)) if (s.courseId === id) delete d.sessions[k];
+  const open = (globalThis as unknown as { __collab?: Map<string, unknown> }).__collab;
+  for (const k of [...(open?.keys() ?? [])]) if (k.startsWith(`${id}/`)) open!.delete(k);
+}
+
+/**
+ * Delete a course into its teacher's trash: everything kept for it is set aside as it is, and it's gone from the site
+ * (its students are signed out). Restored within 30 days, it's back as it was; after that it's deleted for good.
+ */
+export function binCourse(id: string, by?: string, now = Date.now()) {
+  const d = db();
+  const c = d.courses[id];
+  if (!c || !c.ownerId) return false;
+  if (d.binned?.[id]) return false; // never over another course already waiting there
+  // Set aside first, whole; only then taken out of the site.
+  const data: Record<string, unknown> = {};
+  for (const k of PER_COURSE) {
+    const v = k === "binned" ? undefined : (d[k] as Record<string, unknown> | undefined)?.[id];
+    if (v !== undefined) data[k] = v;
+  }
+  (d.binned ??= {})[id] = { at: now, ownerId: c.ownerId, title: c.title, ...(by ? { by } : {}), data };
+  for (const k of PER_COURSE) if (k !== "binned") delete (d[k] as Record<string, unknown> | undefined)?.[id];
+  closeCourse(id);
+  save(id);
+  return true;
+}
+
+/** Put a course back from the trash, as it was. Students sign in again; a join code someone else took meanwhile is new. */
+export function restoreCourse(id: string): string | null {
+  const d = db();
+  const b = d.binned?.[id];
+  if (!b) return "That course isn’t in the trash any more";
+  if (d.courses[id]) return "That course is already back";
+  const c = b.data.courses as Course;
+  if (c.joinCode && Object.values(d.courses).some((x) => x.joinCode === c.joinCode)) {
+    const codes = new Set(Object.values(d.courses).map((x) => x.joinCode));
+    do c.joinCode = randomCode(6); while (codes.has(c.joinCode));
+  }
+  for (const [k, v] of Object.entries(b.data)) if ((PER_COURSE as readonly string[]).includes(k) && k !== "binned") ((d as unknown as Record<string, Record<string, unknown>>)[k] ??= {})[id] = v;
+  delete d.binned[id];
+  // Brought up to date like everything else (it may have waited through a release).
+  g.__lmsfilled = false;
+  save(id);
+  return null;
+}
+
+/** The courses in a teacher's trash, newest first. */
+export const binnedOf = (ownerId: string) => Object.entries(db().binned ?? {}).filter(([, b]) => b.ownerId === ownerId).map(([id, b]) => ({ id, ...b })).sort((a, b) => b.at - a.at);
+
+/** Delete a course in the trash for good (its 30 days are up, or its teacher said so). Returns its files, to delete. */
+export function purgeCourse(id: string): string[] {
+  const d = db();
+  const b = d.binned?.[id];
+  if (!b) return [];
+  // Out of the trash first, so its own files don't count as used elsewhere.
+  delete d.binned[id];
+  const { members, files } = courseFiles(id, b.data);
+  const mine = [...files].filter((f) => { const by = d.uploads[f]?.by; return !!by && (by.startsWith(`s:${id}:`) || members.has(by)) && !usedElsewhere(f); });
+  for (const f of mine) delete d.uploads[f];
+  save(id);
+  return mine;
+}
+
+/** Still used by a course, a course in the trash, a card a teacher saved to reuse, or as someone's photo. */
+function usedElsewhere(f: string) {
+  const d = db();
+  const saved = JSON.stringify(Object.values(d.users).map((u) => [u.cards ?? [], u.picture ?? ""]));
+  return saved.includes(`/api/upload/${f}`) || PER_COURSE.some((k) => Object.values(d[k] as Record<string, unknown>).some((v) => JSON.stringify(v ?? null).includes(`/api/upload/${f}`)));
 }
 
 /** Files demo visitors uploaded; cleared with each reset so the demo's upload allowance starts fresh. */

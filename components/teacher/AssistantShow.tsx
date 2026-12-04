@@ -12,8 +12,9 @@ import { AssistantFace } from "../AssistantFace";
 export type Show = { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean; go?: Go };
 /** Who's showing: enough to draw them in the bubble. */
 type Who = Pick<Assistant, "name" | "face">;
-/** Places it may press for the teacher: moving around, never changing anything. */
-const PRESSABLE = new Set(["map-tab", "students-tab", "schedule-tab", "settings-tab", "zoom-in", "zoom-out", "fit-map", "search-cards", "details-tab", "answers-tab", "grade-tab", "access-tab"]);
+/** Places it may press for the teacher: moving around, never changing anything. (Delete course… only opens the box
+ *  where the teacher types the course's name: deleting it stays theirs.) */
+const PRESSABLE = new Set(["delete-course", "deleted-courses", "map-tab", "students-tab", "schedule-tab", "settings-tab", "zoom-in", "zoom-out", "fit-map", "search-cards", "details-tab", "answers-tab", "grade-tab", "access-tab"]);
 
 /** The place on the page, read the way a person reads it (its role and name), never inside the Inbox. */
 export function findSpot(s: Spot): HTMLElement | undefined {

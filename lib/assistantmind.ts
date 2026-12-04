@@ -65,7 +65,7 @@ async function runOwn(user: User, ctx: { origin: string; may?: May; stop?: () =>
       if (!t) throw new Error(`There's no Questhand tool called ${String(name)}.`);
       const a = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
       const area = kit.areaOf(t, a);
-      if (area !== "read" && (ctx.may ?? kit.DEFAULT_MAY)[area] !== "do") throw new Error(`${t.name} needs your teacher's OK here: call it yourself in "tools", not from code.`);
+      if (kit.asksFirst(t) || (area !== "read" && (ctx.may ?? kit.DEFAULT_MAY)[area] !== "do")) throw new Error(`${t.name} needs your teacher's OK here: call it yourself in "tools", not from code.`);
       const out = await kit.runTool(user, ctx.origin, t.name, a);
       if (area !== "read" && !/^That didn't work/.test(out)) changed.push(kit.describeCall(t, a, "past"));
       return out;

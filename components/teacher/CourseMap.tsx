@@ -26,6 +26,7 @@ import { EDITOR_EASE, EDITOR_MS, editorLeft } from "@/lib/editorslot";
 import { MapPop } from "./MapPop";
 import { KindPick, copyOfSaved } from "./KindPick";
 import type { SavedCard } from "@/lib/store";
+import { daysLeft } from "@/lib/trash";
 
 // Fixed sizes, so ports and wires are placed from numbers, not by measuring the page.
 // A card on the map is a playing card: 5 wide by 7 tall. Only a card group (a stack) can grow taller.
@@ -2742,8 +2743,8 @@ function TrashBin({ entries, hot, dragging, onRestore, onForget }: { entries: Tr
       </button>
       {open && (
         <div className="pop absolute bottom-10 right-0 z-30 w-80 max-w-[calc(100vw-24px)] rounded-2xl border border-line bg-white p-2 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]">
-          <div className="px-2 pb-1.5 pt-0.5 text-[12px] font-medium text-ink">Deleted cards</div>
-          {!list.length && <div className="px-2 pb-2 text-[12px] text-ink-3">Nothing here. Drag a card onto the trash to delete it; it waits here in case you want it back.</div>}
+          <div className="px-2 pb-1.5 pt-0.5 text-[12px] font-medium text-ink">Deleted <span className="font-normal text-ink-3">· kept 30 days</span></div>
+          {!list.length && <div className="px-2 pb-2 text-[12px] text-ink-3">Nothing here. Drag a card onto the trash to delete it; it waits here for 30 days in case you want it back.</div>}
           <div className="max-h-72 overflow-auto">
             {list.map((e) => {
               const n = e.lessons.reduce((k, l) => k + l.cards.filter((c) => c.m.type !== "group").length, 0);
@@ -2751,7 +2752,7 @@ function TrashBin({ entries, hot, dragging, onRestore, onForget }: { entries: Tr
                 <div key={e.id} className="flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-lane">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[12.5px] font-medium text-ink">{e.title}</span>
-                    <span className="block truncate text-[11px] text-ink-3">{n > 1 ? `${n} cards · ` : ""}{e.lessons.map((l) => l.lessonTitle).join(", ")} · {ago(e.at)}</span>
+                    <span className="block truncate text-[11px] text-ink-3">{e.unit ? `${e.unit.kind === "week" ? `Week, ${e.lessons.length} lesson${e.lessons.length === 1 ? "" : "s"}` : "Lesson"}${n ? `, ${n} card${n === 1 ? "" : "s"}` : ""}` : `${n > 1 ? `${n} cards · ` : ""}${e.lessons.map((l) => l.lessonTitle).join(", ")}`} · {ago(e.at)}{e.by ? ` by ${e.by}` : ""} · {daysLeft(e.at, now)}</span>
                   </span>
                   {onRestore && <button onClick={() => { onRestore(e); setOpen(false); }} className="press h-7 flex-none rounded-lg bg-[#eef0fb] px-2 text-[12px] font-medium text-[#4b56a8] hover:bg-[#e3e6f8]">Restore</button>}
                   {onForget && <button onClick={() => onForget(e.id)} aria-label={`Delete “${e.title}” for good`} title="Delete for good" className="press flex h-7 w-7 flex-none items-center justify-center rounded-lg text-ink-3 hover:bg-white hover:text-bad"><Icon name="x" size={12} /></button>}

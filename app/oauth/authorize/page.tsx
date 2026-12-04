@@ -43,8 +43,9 @@ export default function Authorize() {
           <h1 className="mt-6 text-[22px] font-semibold leading-snug tracking-tight">Let {app.name} work in your courses?</h1>
           <ul className="mt-4 space-y-2 text-[13.5px] text-ink-2">
             <li className="flex gap-2"><Icon name="check" size={14} className="mt-0.5 flex-none text-ok" />Build and change courses and cards, as you</li>
-            <li className="flex gap-2"><Icon name="check" size={14} className="mt-0.5 flex-none text-ok" />Read students’ work and draft feedback</li>
-            <li className="flex gap-2"><Icon name="x" size={14} className="mt-0.5 flex-none text-ink-3" />It can’t delete anything, change your class list or see your password</li>
+            <li className="flex gap-2"><Icon name="check" size={14} className="mt-0.5 flex-none text-ok" />Read students’ work and grades; with your yes, send feedback and messages, set grades and groups</li>
+            <li className="flex gap-2"><Icon name="check" size={14} className="mt-0.5 flex-none text-ok" />With your yes, delete cards, lessons and weeks: they wait in the trash for 30 days</li>
+            <li className="flex gap-2"><Icon name="x" size={14} className="mt-0.5 flex-none text-ink-3" />It can’t delete a course, change your class list or see your password</li>
           </ul>
           <div className="mt-6 flex gap-2">
             <button onClick={() => void answer(true)} disabled={busy} className="btn btn-dark press h-10 flex-1 text-[14px]">Allow</button>

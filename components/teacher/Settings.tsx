@@ -204,7 +204,7 @@ function SettingsPage({ course, onChanged, readOnly, me, owner, info, access, gu
     <div className="flex flex-col gap-5 md:flex-row md:items-start">
       <nav aria-label="Settings" className="flex gap-1 overflow-x-auto md:sticky md:top-4 md:w-44 md:flex-none md:flex-col">
         {parts.map((p) => (
-          <button key={p.id} type="button" onClick={() => setPart(p.id)} aria-current={part === p.id ? "page" : undefined}
+          <button key={p.id} type="button" onClick={() => setPart(p.id)} aria-current={part === p.id ? "page" : undefined} aria-label={p.id === "delete" ? "Delete this course" : undefined}
             className={`press whitespace-nowrap rounded-[9px] px-3 py-2 text-left text-[14px] ${part === p.id ? "border border-line bg-white font-medium shadow-[0_1px_2px_rgba(0,0,0,0.04)]" : "border border-transparent text-ink-2 hover:bg-white/60"} ${p.id === "delete" ? "text-bad md:mt-4" : ""}`}>
             {p.label}
           </button>

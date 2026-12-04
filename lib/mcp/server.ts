@@ -4,12 +4,13 @@ import { throttled } from "../auth";
 import { publicOrigin } from "../origin";
 import { VERSION } from "../version";
 import { userOfToken } from "./token";
-import { userOfAccess } from "./oauth";
+import { appOfAccess, userOfAccess } from "./oauth";
 import { INSTRUCTIONS, TOOLS as BASE_TOOLS, ToolError, type Ctx } from "./tools";
 import { MORE_TOOLS } from "./tools2";
 import { EXTRA_TOOLS, PROMPTS } from "./tools3";
+import { POWER_TOOLS } from "./tools4";
 
-const TOOLS = [...BASE_TOOLS, ...MORE_TOOLS, ...EXTRA_TOOLS];
+const TOOLS = [...BASE_TOOLS, ...MORE_TOOLS, ...POWER_TOOLS, ...EXTRA_TOOLS];
 
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
@@ -83,7 +84,7 @@ export async function handleMcp(request: Request, tokenFromPath?: string, signIn
   if (!user) return json(err(Array.isArray(body) ? null : (body as Rpc)?.id, -32001, "This Questhand link doesn’t work any more. Copy the current one from Questhand → Settings → AI."), 401);
   // Plenty for an AI working through a course, not enough to hammer the site.
   if (throttled(`mcp:${user.id}`, 300, 60_000)) return json(err((body as Rpc)?.id, -32002, "Too many requests at once. Wait a minute and try again."), 429);
-  const ctx: Ctx = { user, origin: publicOrigin(request) };
+  const ctx: Ctx = { user, origin: publicOrigin(request), by: appOfAccess(user, bearer) ?? "your AI" };
   const list = Array.isArray(body) ? (body as Rpc[]) : [body as Rpc];
   const out = (await Promise.all(list.map((m) => answer(m ?? {}, ctx)))).filter((x) => x !== null);
   if (!out.length) return new Response(null, { status: 202 });

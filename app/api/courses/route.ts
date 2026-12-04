@@ -2,11 +2,7 @@ import type { Course } from "@/lib/types";
 import { DEMO, getSession, isAdmin, roleOf, teacherOf, unauthorized } from "@/lib/auth";
 import { cloneWeek } from "@/lib/clone";
 import { uid } from "@/lib/profile";
-import fs from "fs/promises";
-import path from "path";
-import { r2Ready, remove } from "@/lib/blob";
-import { db, listCourses, removeCourse, save } from "@/lib/store";
-import { UPLOAD_DIR } from "@/lib/uploads";
+import { binCourse, db, listCourses, save } from "@/lib/store";
 import { capsFlow1, capsFlow2 } from "@/lib/capsflows";
 import { makeCourse } from "@/lib/newcourse";
 import { cleanCourseWiring, treeView } from "@/lib/branching";
@@ -153,7 +149,7 @@ export async function PUT(request: Request) {
   return Response.json({ ok: true });
 }
 
-/** Delete one of your courses, with its students, their work, and the files uploaded to it. */
+/** Delete one of your courses: into your trash for 30 days, with its students' work and its files, to restore. */
 export async function DELETE(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
@@ -161,8 +157,6 @@ export async function DELETE(request: Request) {
   const c = db().courses[String(body.id ?? "")];
   if (!c || c.id === DEMO || c.ownerId !== t.id) return Response.json({ ok: false, error: "You can only delete your own courses" }, { status: 403 });
   if (String(body.confirm ?? "").trim() !== c.title) return Response.json({ ok: false, error: "Type the course name exactly to confirm" }, { status: 400 });
-  const files = removeCourse(c.id);
-  // Files are removed after the course is gone; a file that fails to delete is only left behind in storage.
-  await Promise.all(files.map((f) => (r2Ready() ? remove(f) : fs.unlink(path.join(/*turbopackIgnore: true*/ UPLOAD_DIR, f))).catch(() => {})));
-  return Response.json({ ok: true, files: files.length });
+  if (!binCourse(c.id)) return Response.json({ ok: false, error: "That didn’t work — try again in a moment" }, { status: 409 });
+  return Response.json({ ok: true, trash: true });
 }

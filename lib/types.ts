@@ -506,10 +506,16 @@ export interface TrashEntry {
   inbound: { from: string; q: string; option: number; to: string }[];
   /** It was deleted while held (students never had it): put back, it's held. */
   held?: boolean;
+  /** A whole lesson or week (its cards are in `lessons` too, to show), and where it was. */
+  unit?: { kind: "lesson"; weekId: string; index: number; lesson: Lesson } | { kind: "week"; index: number; week: Week };
+  /** What was on Hold for these cards or lessons, put back with them. */
+  heldParts?: import("./held").Held[];
+  /** Who deleted it, when it wasn't the teacher by hand ("Claude", or an assistant's name). */
+  by?: string;
 }
 
 export interface Course {
-  /** Deleted cards, newest last (at most 30). Never sent to students. */
+  /** Deleted cards, lessons and weeks, newest last, each kept 30 days (lib/trash.ts). Never sent to students. */
   trash?: TrashEntry[];
   id: string;
   /** The teacher account that owns this course. The demo course has none. */

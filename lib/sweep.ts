@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { r2Ready, remove } from "./blob";
-import { db, inPreview, save } from "./store";
+import { db, inPreview, purgeCourse, save } from "./store";
+import { goneAt, keepTrash } from "./trash";
 import { UPLOAD_DIR } from "./uploads";
 
 /** How long a file nothing points to is kept before it's deleted: room to undo, or to save a card it's on. */
@@ -24,8 +25,17 @@ export async function sweepUploads(now = Date.now()): Promise<{ marked: number; 
   const saved = JSON.stringify(Object.fromEntries(Object.entries(d).filter(([k]) => k !== "uploads" && k !== "sessions")));
   const used = new Set<string>();
   for (const m of saved.matchAll(/\/api\/upload\/([a-z0-9]+\.[a-z0-9]{1,5})/gi)) used.add(m[1]);
+  // The trash first: courses, and cards, lessons and weeks, past their 30 days, are deleted for good (their files then
+  // go below, once nothing points to them for a week).
+  const binnedFiles: string[] = [];
+  for (const [id, b] of Object.entries(d.binned ?? {})) if (goneAt(b.at) <= now) { binnedFiles.push(...purgeCourse(id)); console.log(`[sweep] course “${b.title}” (${id}) deleted for good after 30 days in the trash`); }
+  for (const c of Object.values(d.courses)) {
+    if (!c.trash?.length) continue;
+    const left = keepTrash(c.trash, now);
+    if ((left?.length ?? 0) !== c.trash.length) { c.trash = left; save(c.id); }
+  }
   let marked = 0, kept = 0;
-  const deleted: string[] = [];
+  const deleted: string[] = [...binnedFiles];
   for (const [name, u] of Object.entries(d.uploads)) {
     if (used.has(name)) {
       if (u.unused) { delete u.unused; kept++; }

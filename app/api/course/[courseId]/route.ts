@@ -26,6 +26,7 @@ import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
 import { docKey, entryOf, setText } from "@/lib/collab";
 import { earlierPages, findModule, groupsBefore, groupsChanged, onBoard, treeOf, writersHaving } from "@/lib/board";
 import { holdCards, overlay, type Held, withHeld } from "@/lib/held";
+import { deleteCards, putInTrash, restoreEntry, unitEntry } from "@/lib/trash";
 import { markCopied } from "@/lib/copied";
 import { readCourseFile } from "@/lib/coursefile";
 import { begun, feedbackLeft, keepWriters, notesFor, othersPages, pageText, peerWorkFor, seesPages, sharers as sharersOf } from "@/lib/pages";
@@ -52,6 +53,9 @@ const AUTO_LESSON = /^Lesson \d+$/;
 const STRUCTURAL = new Set(["addLesson", "addWeek", "duplicateLesson", "duplicateWeek", "insertWeek", "insertWeeks", "insertLesson", "deleteLesson", "deleteWeek", "moveLesson", "moveWeek", "renameWeek"]);
 
 /** Lessons still named "Lesson N" take their place in the course as their number; named lessons keep their names. */
+/** Who deleted something, when it wasn't the teacher by hand: an AI's name, said by the tool that asked. */
+const byOf = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 40) : undefined);
+
 function renumberLessons(course: Course) {
   const numbers = lessonNumbers(course.weeks);
   for (const w of course.weeks) for (const l of w.lessons) if (AUTO_LESSON.test(l.title)) l.title = `Lesson ${numbers.get(l.id)!.n}`;
@@ -799,7 +803,38 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!e || typeof e.id !== "string" || !Array.isArray(e.lessons) || !Array.isArray(e.inbound)) return fail("Nothing to keep");
       if (JSON.stringify(e).length > 300_000) return fail("Too much to keep in the trash");
       const entry = { id: e.id.slice(0, 40), at: Date.now(), title: String(e.title ?? "").slice(0, 120), lessons: e.lessons, inbound: e.inbound, ...(e.held === true ? { held: true } : {}) };
-      course.trash = [...(course.trash ?? []).filter((x) => x.id !== entry.id), entry].slice(-30);
+      putInTrash(course, entry);
+      break;
+    }
+    case "deleteCards": {
+      // —— teacher —— Cards (each with the follow-ups only it deals) into the trash, done here rather than in the page:
+      // for a teacher's AI. What was on Hold for them goes with them.
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).slice(0, 200);
+      const have = new Set(course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => m.id))));
+      const missing = ids.filter((id) => !have.has(id));
+      if (!ids.length || missing.length) return fail(missing.length ? `No such card: ${missing.join(", ")}` : "Nothing to delete");
+      const r = deleteCards(course, d.held[courseId], ids, () => uid("t-"), byOf(body.by));
+      const after = new Map(r.lessons.map((l) => [l.id, l]));
+      for (const w of course.weeks) w.lessons = w.lessons.map((l) => after.get(l.id) ?? l);
+      if (r.held.length) d.held[courseId] = r.held; else delete d.held[courseId];
+      putInTrash(course, r.entry);
+      cleanCourseWiring(course.weeks);
+      extra = { trashId: r.entry.id, title: r.entry.title, cards: r.entry.lessons.reduce((n, l) => n + l.cards.length, 0) };
+      break;
+    }
+    case "trashRestore": {
+      // —— teacher —— Put something from the trash back where it was (a lesson or week on the server; the map puts
+      // cards back itself, with Undo).
+      const e = (course.trash ?? []).find((x) => x.id === body.id);
+      if (!e) return fail("That isn’t in the trash any more");
+      const r = restoreEntry(course, d.held[courseId], e, () => uid("h-"));
+      if ("error" in r) return fail(r.error);
+      if (r.held.length) d.held[courseId] = r.held; else delete d.held[courseId];
+      course.trash = (course.trash ?? []).filter((x) => x.id !== e.id);
+      if (!course.trash.length) course.trash = undefined;
+      renumberLessons(course);
+      cleanCourseWiring(course.weeks);
+      extra = { title: e.title, held: !!e.held };
       break;
     }
     case "hold": {
@@ -1042,6 +1077,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
         if (x) { if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) x.date = v; else delete x.date; }
       }
       dropHeld(gone);
+      // Undone: a lesson or week that's back isn't in the trash any more.
+      if (add.size && course.trash?.some((e) => e.unit && add.has(e.unit.kind === "week" ? e.unit.week.id : e.unit.lesson.id))) {
+        course.trash = course.trash.filter((e) => !e.unit || !add.has(e.unit.kind === "week" ? e.unit.week.id : e.unit.lesson.id));
+        if (!course.trash.length) course.trash = undefined;
+      }
       const there = course.weeks.flatMap((w) => w.lessons);
       const cur = [String(body.current ?? ""), course.currentLessonId].find((id) => there.some((l) => l.id === id));
       course.currentLessonId = cur ?? there[0].id;
@@ -1871,8 +1911,14 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const w = course.weeks.find((x) => x.lessons.some((l) => l.id === body.lessonId));
       if (!w) return fail("No such lesson");
       if (course.weeks.reduce((n, x) => n + x.lessons.length, 0) <= 1) return fail("A course needs at least one lesson");
+      // Into the trash first (with what was on Hold in it), for 30 days. A week's last lesson takes its week along,
+      // so restoring brings the week back too, where it was.
+      const last = w.lessons.length === 1;
+      const t = unitEntry(course, d.held[courseId], last ? "week" : "lesson", last ? w.id : String(body.lessonId), () => uid("t-"), byOf(body.by))!;
+      putInTrash(course, t.entry);
       w.lessons = w.lessons.filter((l) => l.id !== body.lessonId);
-      dropHeld(new Set([body.lessonId]));
+      if (t.held.length) d.held[courseId] = t.held; else delete d.held[courseId];
+      extra = { trashId: t.entry.id };
       if (!w.lessons.length) course.weeks = course.weeks.filter((x) => x !== w);
       if (course.currentLessonId === body.lessonId) course.currentLessonId = course.weeks[0].lessons[0].id;
       break;
@@ -1882,8 +1928,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!course.weeks.some((x) => x.id === body.weekId)) return fail("No such week");
       if (course.weeks.length <= 1) return fail("A course needs at least one week");
       const gone = new Set(course.weeks.find((x) => x.id === body.weekId)!.lessons.map((l) => l.id));
+      const t = unitEntry(course, d.held[courseId], "week", String(body.weekId), () => uid("t-"), byOf(body.by))!;
+      putInTrash(course, t.entry);
       course.weeks = course.weeks.filter((x) => x.id !== body.weekId);
-      dropHeld(gone);
+      if (t.held.length) d.held[courseId] = t.held; else delete d.held[courseId];
+      extra = { trashId: t.entry.id };
       if (gone.has(course.currentLessonId)) course.currentLessonId = course.weeks[0].lessons[0].id;
       break;
     }

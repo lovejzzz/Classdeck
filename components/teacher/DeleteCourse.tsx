@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "@/lib/toast";
 import type { Course } from "@/lib/types";
-import { Icon } from "../Icon";
 
 /** What goes with a course, and typing its name to delete it. */
 function DeleteForm({ id, title, students, onDone, onCancel }: { id: string; title: string; students: number; onDone: () => void; onCancel: () => void }) {
@@ -18,23 +17,24 @@ function DeleteForm({ id, title, students, onDone, onCancel }: { id: string; tit
     const r = await fetch("/api/courses", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, confirm: name }) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Can’t reach the server" }));
     setBusy(false);
     if (!r.ok) return toast(r.error, { icon: "x", tone: "bad" });
-    toast(`Deleted “${title}”`, { icon: "trash" });
+    toast(`Deleted “${title}”: it’s in your trash for 30 days`, { icon: "trash" });
     onDone();
   }
   return (
     <form onSubmit={del}>
-      <p className="text-[13.5px] text-ink-2">This can’t be undone. Deleted for good, for everyone in it:</p>
+      <p className="text-[13.5px] text-ink-2">It goes from the site for everyone in it, and waits in your trash for 30 days (on your courses page) before it’s deleted for good:</p>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-[13.5px] text-ink-2">
         <li>every week, lesson and card, also those on Hold</li>
         <li>{students ? `the class list (${students} student${students === 1 ? "" : "s"}), and all their work, scores, feedback and messages` : "the class list, with all work, scores, feedback and messages"}</li>
         <li>every video, recording, picture and file uploaded to it, unless it’s also used somewhere else</li>
       </ul>
+      <p className="mt-2 text-[12.5px] text-ink-3">Restored, it’s back as it was; students sign in again.</p>
       <label className="mt-4 grid gap-1 text-[13px] text-ink-2"><span>Type <span className="select-text break-words font-medium text-ink">{title}</span> to confirm</span>
         <input value={name} onChange={(e) => setName(e.target.value)} autoFocus autoComplete="off" spellCheck={false} className="field h-10" aria-label="Course name to confirm" />
       </label>
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="btn btn-quiet press h-9">Cancel</button>
-        <button disabled={busy || name.trim() !== title} className="btn press h-9 bg-bad text-white disabled:opacity-40">{busy ? "Deleting…" : "Delete for good"}</button>
+        <button disabled={busy || name.trim() !== title} className="btn press h-9 bg-bad text-white disabled:opacity-40">{busy ? "Deleting…" : "Delete course"}</button>
       </div>
     </form>
   );
@@ -56,17 +56,14 @@ export function DeleteCourseDialog({ course, onDone, onClose }: { course: { id: 
     </div>, document.body);
 }
 
-/** The end of Settings: delete the course for good, after typing its name. */
+/** Settings → Delete: the box to delete the course (into the trash for 30 days), open at once: typing its name is the step. */
 export function DeleteCourse({ course }: { course: Course }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   return (
     <section className="card border-bad/30 p-6" aria-label="Delete this course">
       <h3 className="text-[15px] font-medium text-bad">Delete this course</h3>
-      {!open ? <>
-        <p className="mt-1 text-[13px] text-ink-3">Export the course first if you might want its cards again.</p>
-        <button onClick={() => setOpen(true)} className="btn btn-ghost press mt-4 h-9 hover:!border-bad hover:!text-bad"><Icon name="trash" size={13} /> Delete course…</button>
-      </> : <div className="rise mt-3 max-w-md"><DeleteForm id={course.id} title={course.title} students={course.students.length} onDone={() => router.push("/")} onCancel={() => setOpen(false)} /></div>}
+      <p className="mt-1 text-[13px] text-ink-3">Export the course first if you might want its cards again somewhere else.</p>
+      <div className="mt-3 max-w-md"><DeleteForm id={course.id} title={course.title} students={course.students.length} onDone={() => router.push("/")} onCancel={() => router.push(`/teach/${course.id}`)} /></div>
     </section>
   );
 }

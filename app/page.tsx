@@ -8,6 +8,7 @@ import { AccountMenu } from "@/components/AccountMenu";
 import { InboxCenter } from "@/components/InboxCenter";
 import { CourseGrid } from "@/components/CourseGrid";
 import { DeleteCourseDialog } from "@/components/teacher/DeleteCourse";
+import { CourseTrash } from "@/components/teacher/CourseTrash";
 import { toast } from "@/lib/toast";
 import { CourseCover } from "@/components/CourseCover";
 import type { Course } from "@/lib/types";
@@ -49,6 +50,8 @@ export default function Home() {
   // Hold a course and they come loose: drag them into order, × deletes one (after typing its name).
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState<CourseTile | null>(null);
+  // Bumped when a course goes in the trash, so the list of deleted courses looks again.
+  const [binned, setBinned] = useState(0);
   useEffect(() => {
     if (!editing || deleting) return;
     const key = (e: KeyboardEvent) => e.key === "Escape" && setEditing(false);
@@ -168,6 +171,7 @@ export default function Home() {
         <button onClick={() => setJoining(true)} className="mt-8 text-[13px] text-ink-2 hover:text-ink">Joining a class as a student? Enter its class code <Icon name="arrow" size={12} className="inline" /></button>
       )}
 
+      <CourseTrash stamp={binned} onRestored={load} />
       {unclaimed.length > 0 && (
         <section className="mt-10">
           <h2 className="text-[13px] font-medium text-ink-2">Courses made before accounts</h2>
@@ -184,7 +188,7 @@ export default function Home() {
           </div>
         </section>
       )}
-      {deleting && <DeleteCourseDialog course={deleting} onClose={() => setDeleting(null)} onDone={() => { const id = deleting.id; setDeleting(null); setEditing(false); setCourses((l) => (l ?? []).filter((c) => c.id !== id)); }} />}
+      {deleting && <DeleteCourseDialog course={deleting} onClose={() => setDeleting(null)} onDone={() => { const id = deleting.id; setDeleting(null); setEditing(false); setCourses((l) => (l ?? []).filter((c) => c.id !== id)); setBinned((n) => n + 1); }} />}
       {creating && <NewCourse from={newFrom || undefined} onClose={() => { setCreating(false); setNewClosed(true); if (newFrom) router.replace("/"); }} />}
     </main>
     <SiteFooter />

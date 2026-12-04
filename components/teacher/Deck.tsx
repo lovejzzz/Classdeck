@@ -688,6 +688,14 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   };
   /** Put cards from the trash back where they were (or at the end of the first lesson, if theirs is gone). */
   async function restoreTrash(e: TrashEntry) {
+    // A lesson or a week (or cards an AI deleted): put back on the server, where it was.
+    if (e.unit || e.heldParts?.length || e.by) {
+      await flushAll();
+      const r = await op<{ ok?: boolean; error?: string }>(course.id, { op: "trashRestore", id: e.id });
+      if (r.ok === false) return toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
+      await onRefresh();
+      return toast(`Restored “${e.title}”`, { icon: "reset" });
+    }
     const lessons = allLessons();
     const have = new Set(lessons.flatMap((l) => l.modules.map((m) => m.id)));
     const changed = new Map<string, Lesson>();
@@ -910,7 +918,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     toast(`Duplicated ${what}, on Hold`, { icon: "layers" });
   }
 
-  /** Delete a lesson or a whole week, after asking. It can't be undone; students' work on the cards stays saved. */
+  /** Delete a lesson or a whole week, after asking: into the trash for 30 days (and Undo). Students' work on the cards stays saved. */
   async function remove(what: "lesson" | "week", id: string, title: string, cards: number) {
     const lessons = what === "week" ? course.weeks.find((x) => x.id === id)?.lessons.length ?? 0 : 1;
     const n = (k: number, word: string) => `${k} ${word}${k === 1 ? "" : "s"}`;
@@ -918,7 +926,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     const one = items.length === 1 && /^1 /.test(items[0]);
     const ok = await ask({
       title: `Delete “${title}”?`,
-      body: `${pathNote((what === "week" ? course.weeks.find((x) => x.id === id)?.lessons ?? [] : [lessonOf(id)]).flatMap((l) => [l.id, id, ...lessonOf(l.id).modules.map((m) => m.id)])).trimStart()}${items.length ? `Its ${items.join(" and ")} ${one ? "goes" : "go"} with it. ` : ""}Students’ work on its cards stays saved, and you can undo this.`,
+      body: `${pathNote((what === "week" ? course.weeks.find((x) => x.id === id)?.lessons ?? [] : [lessonOf(id)]).flatMap((l) => [l.id, id, ...lessonOf(l.id).modules.map((m) => m.id)])).trimStart()}${items.length ? `Its ${items.join(" and ")} ${one ? "goes" : "go"} with it. ` : ""}Students’ work on its cards stays saved. It waits in the trash for 30 days.`,
       confirm: "Delete", danger: true,
     });
     if (!ok) return;

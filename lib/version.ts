@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.01",
+    date: "2026-12-04",
+    changes: [
+      "Everything deleted waits in the trash for 30 days before it's gone for good: cards, and now lessons and whole weeks too (the map's trash bin, with how many days each has left), and whole courses (Deleted courses, on your courses page, to Restore or delete for good). A restored course is back as it was; its students sign in again.",
+      "Settings → Delete opens the box to type the course's name at once.",
+      "Your Questhand assistant and AIs you connect can now, after asking you: delete cards, lessons and weeks (into the trash), put them back, message students, read grades and set a student's overall grade, and set groups. Your assistant always waits for your Do it, which says what goes and whose work is on it; connected AIs are told to show you first and ask. Neither can delete a whole course: your assistant opens the box for you to type its name.",
+    ],
+  },
+  {
     version: "0.5.0",
     date: "2026-12-04",
     changes: [

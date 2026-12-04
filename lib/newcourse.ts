@@ -18,7 +18,7 @@ export function makeCourse(ownerId: string, title: string, weeks: Week[], extra:
   const d = db();
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24).replace(/-+$/, "") || "course";
   let id = slug;
-  while (d.courses[id]) id = `${slug}-${randomCode(4).toLowerCase()}`;
+  while (d.courses[id] || d.binned?.[id]) id = `${slug}-${randomCode(4).toLowerCase()}`;
   const codes = new Set(Object.values(d.courses).map((c) => c.joinCode));
   let code = "";
   do code = randomCode(6); while (codes.has(code));
