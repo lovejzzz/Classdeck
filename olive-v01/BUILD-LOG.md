@@ -105,3 +105,8 @@ All pass (>5×, within 0.3, less read and written on the teacher's model; the ch
 - **B3 / Step 4:** real test student added (no email); two renames held while the live titles stayed; one undone and one accepted (partial); another round Undo all; restored, student removed.
 - **B2 / Step 2:** on 0.5.71 the chain still failed after Update (the card was reopened by changing the address back and forth too fast); fixed in 0.5.72 (the card is reopened from its Edit on the map). On 0.5.72, **twice in a row** live: Update → saved copy updated → card reopened → Access tab selected, Inbox open throughout. Restored after: title, Saved cards (the Library's 3), nothing on Hold.
 - **B1 / B8 (fresh, nothing rescored):** Sol 50/51 · 0 (on 0.5.70), Sonnet 51/51 · 0, Haiku 34/51 · 0. The plan's bar is no false claims; done-right varies by model (Haiku is weakest).
+
+## On the exact final code (5c8ef6d, v0.5.73), local CLI, nothing rescored
+- 51 tasks: Sonnet 51/51 · 0 false claims; Opus 49/51 · 0 (t04 the fair refusal, t03 the CLI timed out at 240 s); Haiku 33/51 · 0. Reports: eval/v0573-*.md.
+- 8-problem walk-through (branch, discussion, peer feedback, a class-written document, real students): 8 of 8 found, all checks pass (eval/v0573-walk8.log).
+- Code changed after the last server runs (Sol 50/51 · 0 on 0.5.70; B5 priced passes on 0.5.70): only components/teacher/AssistantShow.tsx (how a card is reopened on the page) and lib/version.ts, neither of which those runs use.

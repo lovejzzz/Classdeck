@@ -1,0 +1,17 @@
+  ✓ the walk ran to the end, with three or more test students
+    found: dead end after a wrong answer
+    found: a “right” answer that's wrong
+    found: an unclear question
+    found: a broken video link
+    found: a card that takes much longer than it says
+    found: peer feedback that reaches nobody
+    found: a discussion with no opening question
+    found: a due date before its lesson
+  ✓ found at least 7 of the 8 planted problems (8)
+  ✓ each problem comes with its fix (one press: Fix)
+  ✓ no false alarm on the fine question (“North on a map” isn't marked wrong or unclear)
+  ✓ the branch walks fine: a wrong answer gets its help card, and that isn't a problem
+  ✓ the class's shared document is walked by the test students together
+  ✓ the real course is untouched, and no test student is in it
+
+7 passed
