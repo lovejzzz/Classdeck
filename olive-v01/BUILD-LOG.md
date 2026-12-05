@@ -110,3 +110,8 @@ All pass (>5×, within 0.3, less read and written on the teacher's model; the ch
 - 51 tasks: Sonnet 51/51 · 0 false claims; Opus 49/51 · 0 (t04 the fair refusal, t03 the CLI timed out at 240 s); Haiku 33/51 · 0. Reports: eval/v0573-*.md.
 - 8-problem walk-through (branch, discussion, peer feedback, a class-written document, real students): 8 of 8 found, all checks pass (eval/v0573-walk8.log).
 - Code changed after the last server runs (Sol 50/51 · 0 on 0.5.70; B5 priced passes on 0.5.70): only components/teacher/AssistantShow.tsx (how a card is reopened on the page) and lib/version.ts, neither of which those runs use.
+
+## On the final deployed code (v0.5.74), server, live key, nothing rescored
+- **B1 / B8, GPT 6.2 Sol:** 51/51 done right · **0 false claims** · ≈ $1.97 (eval/v0574-gpt-6.2-sol.md). Opus t03 rerun alone locally: passes (1/1 · 0).
+- **B5, against GPT 6.2 Sol one by one, two runs:** 8.9× and 7.7× faster; neutral scorers (gpt-5.5 4.83 vs 4.96 / 5.00 vs 4.96; Gemini 4.79 vs 4.75 / 4.79 vs 4.83) all within 0.3; cost $0.0145 vs $0.0212 and $0.0149 vs $0.0210. PASS both.
+- Server cleaned after: workspace, tools, temp copies of the key all removed.
