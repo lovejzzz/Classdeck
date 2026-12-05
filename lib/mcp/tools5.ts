@@ -112,7 +112,9 @@ export const ADMIN_TOOLS: Tool[] = [
       for (const l of touched) {
         const before = live.find((x) => x.id === l.id)!;
         // Only what's dealt goes in: other units on Hold in the same lesson stay held.
-        const only = overlay([before], [dealing])[0];
+        // (Just this lesson's: a card that goes to another lesson would land here, at the end, as if its place were gone.)
+        const here: Held = { ...dealing, cards: Object.fromEntries(Object.entries(dealing.cards).filter(([id, x]) => x.lesson === l.id || before.modules.some((m) => m.id === id))) };
+        const only = overlay([before], [here])[0];
         await op(ctx, c.id, { op: "saveLesson", lesson: { ...only, modules: only.modules.map((m) => (dealing.cards[m.id] ? withoutBlanks(m) : m)) }, base: baseOf(before) });
       }
       await op(ctx, c.id, { op: "hold", put: [], drop: us.map((h) => h.id) });

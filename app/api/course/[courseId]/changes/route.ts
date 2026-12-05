@@ -10,6 +10,14 @@ import { db, save } from "@/lib/store";
 
 type Ctx = { params: Promise<{ courseId: string }> };
 
+/** (B6) What the teacher took back of hers, kept with her: she looks back over it and learns how they want things. */
+function remember(t: NonNullable<ReturnType<typeof teacherOf>>, x: Change, what: string) {
+  const a = t.assistants?.find((y) => y.name === x.by) ?? t.assistants?.[0];
+  if (!a) return;
+  a.about = [...(a.about ?? []), { id: `ab-${Date.now().toString(36)}`, text: `When they asked “${x.asked.slice(0, 120)}”, they ${what}.`, at: Date.now() }].slice(-60);
+  save();
+}
+
 function gate(request: Request, courseId: string) {
   const session = getSession(request);
   const t = teacherOf(session);
@@ -62,11 +70,14 @@ export async function POST(request: Request, { params }: Ctx) {
     }
     case "undo": {
       const r = undoRound(course, x);
+      remember(g.t, x, "took back everything I did");
       return Response.json({ ok: true, kept: r.kept, round: shown(x, courseId) });
     }
     case "undoCard": {
       if (typeof body.card !== "string") return Response.json({ ok: false, error: "Which card?" }, { status: 400 });
+      const title = diffOf(x, course).cards.find((c) => c.id === body.card)?.title;
       undoCard(course, x, body.card);
+      remember(g.t, x, `took back my change to “${title ?? "a card"}”`);
       return Response.json({ ok: true, round: shown(x, courseId) });
     }
   }

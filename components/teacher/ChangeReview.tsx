@@ -25,10 +25,9 @@ const KIND: Record<Card["kind"], string> = { new: "New", changed: "Changed", rem
 export function ChangeReview({ course, round, mode, name }: { course: string; round: string; mode: "card" | "tray"; name: string }) {
   const [r, setR] = useState<Round | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  // (Come in under the latest answer: brought into view, as the answer itself is.)
-  const seen = useRef(false);
-  useEffect(() => { if (r && !seen.current && box.current) { seen.current = true; const all = document.querySelectorAll("[data-change-review]"); if (all[all.length - 1] === box.current) box.current.scrollIntoView({ block: "nearest" }); } }, [r]);
+  // (It comes into view with the conversation: the chat keeps to its newest line as things load.)
   const load = useCallback(() => { fetch(`/api/course/${encodeURIComponent(course)}/changes?round=${encodeURIComponent(round)}`).then((x) => (x.ok ? x.json() : null)).then((j) => setR(j?.rounds?.[0] ?? null)).catch(() => {}); }, [course, round]);
   useEffect(() => { load(); }, [load]);
   const act = async (op: "accept" | "undo" | "undoCard", card?: string) => {
@@ -43,6 +42,9 @@ export function ChangeReview({ course, round, mode, name }: { course: string; ro
   const done = r.state === "accepted" || r.state === "undone";
   const cards = r.cards.filter((c) => !r.declined.includes(c.id));
   const n = cards.length + r.other.length;
+  // (A big round, a whole week: one line a card, the first few, and the rest a press away.)
+  const many = cards.length > 4;
+  const shown = many && !all ? cards.slice(0, 5) : cards;
   const buttons = !done && (
     <div className="flex items-center gap-2">
       <button type="button" disabled={!!busy} onClick={() => void act("accept")} className="btn btn-dark press h-8 px-3.5 text-[12.5px]">{busy === "accept" ? "…" : r.waits ? "Accept" : "Keep"}</button>
@@ -58,18 +60,21 @@ export function ChangeReview({ course, round, mode, name }: { course: string; ro
         <span className="text-ink-3">· {r.state === "accepted" ? "accepted" : r.state === "undone" ? "taken back" : r.waits ? "waits for you" : "live (demo students only)"}</span>
       </div>
       <ul className="divide-y divide-line">
-        {cards.map((c) => (
-          <li key={c.id} className="px-3 py-2">
+        {shown.map((c) => (
+          <li key={c.id} className={many ? "px-3 py-1.5" : "px-3 py-2"}>
             <div className="flex items-center gap-2">
               <span className="rounded-md bg-lane px-1.5 py-[1px] text-[10.5px] font-semibold uppercase tracking-[0.04em] text-ink-2">{KIND[c.kind]}</span>
               <span className="min-w-0 flex-1 truncate font-medium text-ink">“{c.title}”</span>
               {!done && <button type="button" disabled={!!busy} onClick={() => void act("undoCard", c.id)} className="press rounded-md px-1.5 py-0.5 text-[11.5px] text-ink-3 hover:bg-lane hover:text-ink">{busy === "undoCard" + c.id ? "…" : "Undo"}</button>}
             </div>
-            {c.fields.filter((f) => c.kind !== "new" || f.name !== "Text").slice(0, 6).map((f) => (
+            {c.fields.filter((f) => c.kind !== "new" || (!many && f.name !== "Text")).slice(0, 6).map((f) => (
               <div key={f.name} className="mt-1 grid grid-cols-[5.5rem_1fr] gap-2 leading-relaxed"><span className="text-[11.5px] text-ink-3">{f.name}</span><Marks f={f} /></div>
             ))}
           </li>
         ))}
+        {shown.length < cards.length && (
+          <li><button type="button" onClick={() => setAll(true)} className="press w-full px-3 py-1.5 text-left text-[12px] text-[#4b56a8] hover:bg-lane">Show all {cards.length} cards</button></li>
+        )}
         {r.other.map((o, i) => (
           <li key={`o${i}`} className="grid grid-cols-[5.5rem_1fr] gap-2 px-3 py-2 leading-relaxed"><span className="text-[11.5px] text-ink-3">{o.name}</span><Marks f={{ name: o.name, before: o.before, after: o.after, marks: null }} /></li>
         ))}

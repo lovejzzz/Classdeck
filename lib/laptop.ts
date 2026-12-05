@@ -14,13 +14,26 @@ export type Snag = { id: string; card?: string; cardTitle?: string; lesson?: str
 /** What counts as a thing to fix (not an idea, not a card she skipped, not set aside). */
 export const toFix = (s: Snag) => s.state !== "dismissed" && !s.idea && s.kind !== "skipped";
 export type LapStudent = { key: string; id?: string; name: string; color: string; how: string };
+/** A long job's plan (B4): the weeks to make, each with its lessons and cards, and which part of the material it takes
+ *  (the brackets on the material's outline). */
+export type PlanWeek = { title: string; from?: number[]; lessons: { title: string; goal?: string; cards: { kind: string; title: string; brief?: string }[] }[]; built?: string; round?: string };
+/** Feedback drafted by her assistants (N3), waiting for the teacher to send. */
+export type Draft = { student: string; name: string; card: string; cardTitle: string; text: string; verdict: "good" | "revise"; model?: string; state: "draft" | "sent" | "dropped" };
 export type LapJob = {
-  id: string; kind: "walk"; title: string;
+  id: string; kind: "walk" | "plan" | "feedback"; title: string;
   /** The course it's about, and the hidden copy it works in (while it does). */
   course: string; sandbox?: string;
   /** Whose (the teacher's user id) and which assistant (its name). */
   teacher: string; assistant: string;
-  state: "running" | "paused" | "done" | "failed" | "cancelled";
+  state: "running" | "paused" | "waiting" | "done" | "failed" | "cancelled";
+  /** A plan job: what was asked, the material's outline (sections) and the plan; the notes taken into it so far. */
+  goal?: string; sections?: string[]; plan?: PlanWeek[]; noted?: number; material?: string;
+  /** A feedback job: the drafts. */
+  drafts?: Draft[];
+  /** Her assistants on this job: each one's piece, model, state (for the laptop's Assistants view). */
+  assistants?: { key: string; piece: string; model?: string; state: "waiting" | "working" | "done" | "redone" | "failed" }[];
+  /** What it cost (lib/pool). */
+  spent?: import("./pool").Spend;
   /** The plan: each step, and how far along. `at`: which card of the walk it got to (to go on from after a restart). */
   steps: { text: string; state: "todo" | "doing" | "done" }[]; at: number;
   /** What the walk covers: the lessons (ids) and their cards in order. */
@@ -87,12 +100,14 @@ export function startWalk(user: User, assistant: string, courseId: string, lesso
 }
 
 /** What the teacher said about a job from the Inbox (through her): pause, go on, stop, faster, skip a card. */
-export function steer(userId: string, id: string, what: "pause" | "resume" | "cancel" | "faster" | "skip", card?: string): string {
+export function steer(userId: string, id: string, what: "pause" | "resume" | "cancel" | "faster" | "skip" | "go" | "note", card?: string): string {
   const j = jobOf(userId, id);
   if (!j) return "There's no such job on the laptop.";
-  if (what === "pause") { if (j.state === "running") j.state = "paused"; }
+  if (what === "go") { if (j.state === "waiting") { j.state = "running"; void kick(userId, id); } }
+  else if (what === "note" && card) { j.notes.push(card.slice(0, 600)); j.events.push({ at: lastAt(j), who: "teacher", kind: "teacher", text: `You: ${card.slice(0, 160)}` }); if (j.state === "waiting") void kick(userId, id); }
+  else if (what === "pause") { if (j.state === "running") j.state = "paused"; }
   else if (what === "resume") { if (j.state === "paused") { j.state = "running"; void kick(userId, id); } }
-  else if (what === "cancel") { if (j.state === "running" || j.state === "paused") { j.state = "cancelled"; void cleanUp(j); } }
+  else if (what === "cancel") { if (j.state === "running" || j.state === "paused" || j.state === "waiting") { j.state = "cancelled"; void cleanUp(j); } }
   else if (what === "faster") j.speed = Math.min(8, j.speed * 2);
   else if (what === "skip" && card) {
     const t = card.toLowerCase();
@@ -111,13 +126,14 @@ async function kick(userId: string, id: string) {
   const key = `${userId}:${id}`;
   if (running.has(key)) return;
   running.add(key);
-  try { const j = jobOf(userId, id); if (j) await walk(j); }
+  try { const j = jobOf(userId, id); if (j) await (j.kind === "plan" ? planRun(j) : j.kind === "feedback" ? feedbackRun(j) : walk(j)); }
   catch (e) { const j = jobOf(userId, id); if (j) { j.state = "failed"; j.error = String((e as Error).message ?? e).slice(0, 300); saveJob(j); void cleanUp(j); } console.error("[laptop]", e); }
   finally { running.delete(key); }
 }
 
 /** After a restart: jobs that were running go on; copies left behind by jobs that are over are cleared away. */
 export function resumeLaptop() {
+  // (A plan waiting for the teacher's go stays waiting; feedback drafts stay drafts.)
   for (const [uidv, list] of Object.entries(all())) for (const j of list) {
     if (j.state === "running") void kick(uidv, j.id);
     else if (j.sandbox && db().courses[j.sandbox]) void cleanUp(j);
@@ -273,12 +289,259 @@ export function summary(j: LapJob): string {
 }
 
 /** The result, to the Inbox: a line in her conversation (with the laptop's job), new for the teacher. */
-function report(j: LapJob) {
+function report(j: LapJob, rounds?: { course: string; round: string; mode: "tray" }[]) {
   const u = db().users[j.teacher];
   const a = u?.assistants?.find((x) => x.name === j.assistant) ?? u?.assistants?.[0];
   if (!a || j.sent) return;
-  a.chat.push({ from: "ai", text: j.result ?? summary(j), at: Date.now(), job: j.title, laptop: j.id } as never);
+  a.chat.push({ from: "ai", text: j.result ?? summary(j), at: Date.now(), job: j.title, laptop: j.id, ...(rounds?.length ? { rounds } : {}) } as never);
   a.unread = (a.unread ?? 0) + 1;
   j.sent = true;
   save();
+}
+
+
+// ——— A long job with a plan (B4, N2): a plan first, the teacher's go, then the weeks built by her assistants ———
+
+const CARD_HOW = `Each card is JSON. Content to read: {"kind": "content", "title": "…", "body": "markdown, under 180 words", "minutes": 5}. A question with right answers: {"kind": "quiz", "title": "…", "body": "one line", "questions": [{"text": "…", "options": ["…", "…", "…"], "answer": 1}]} (answer: the right option's index). Students make something: {"kind": "answer", "title": "…", "body": "the task, in two or three sentences", "minutes": 15}. Titles say what the card is about (never "Quiz" or "Reading"). Plain words a student understands.`;
+
+/** Start a long job: a plan for the goal (from material the teacher gave, if any), shown before anything is built. */
+export function startPlan(user: User, assistant: string, courseId: string, goal: string, material?: { name: string; text: string }): LapJob {
+  const c = db().courses[courseId];
+  if (!c) throw new Error("There's no such course.");
+  const j: LapJob = {
+    id: uid("lj-"), kind: "plan", title: `Plan: ${goal.replace(/\s+/g, " ").slice(0, 70)}`, course: courseId, teacher: user.id, assistant,
+    state: "running", at: 0, lessons: [], path: [], students: [], events: [], snags: [], skip: [], speed: 1, notes: [], started: Date.now(), updated: Date.now(),
+    goal: goal.slice(0, 1200), ...(material ? { material: `${material.name}\n${material.text}`.slice(0, 60_000) } : {}),
+    steps: [
+      { text: material ? `Reading “${material.name}” and making a plan` : "Making a plan", state: "todo" },
+      { text: "Waiting for your go (or your changes)", state: "todo" },
+      { text: "Building the weeks with my assistants", state: "todo" },
+      { text: "Checking what they made", state: "todo" },
+    ],
+  };
+  (all()[user.id] ??= []).push(j);
+  all()[user.id] = all()[user.id].slice(-12);
+  save();
+  void kick(user.id, j.id);
+  return j;
+}
+
+const outline = (c: Course) => c.weeks.map((w) => `${w.title}: ${w.lessons.map((l) => `${l.title} (${l.modules.length} cards)`).join("; ")}`).join("\n");
+
+async function planRun(j: LapJob) {
+  const user = db().users[j.teacher];
+  if (!user) throw new Error("The teacher's account isn't here.");
+  const pool = await import("./pool");
+  j.spent ??= pool.spend();
+  const c = db().courses[j.course];
+  if (!c) throw new Error("The course isn't here any more.");
+  // 1 · The plan (and again, with what the teacher said, until it's built).
+  const unbuilt = (j.plan ?? []).filter((w) => !w.built);
+  if (!j.plan || ((j.noted ?? 0) < j.notes.length && unbuilt.length)) {
+    step(j, 0);
+    const said = j.notes.length ? `\nYour teacher has said, about the plan (do what they ask, keep the rest):\n${j.notes.map((n) => `- ${n}`).join("\n")}` : "";
+    const kept = j.plan?.filter((w) => w.built).map((w) => w.title) ?? [];
+    const sys = `You plan course weeks for a teacher on Questhand (self-paced online courses: weeks, lessons, cards). Reply with JSON only.`;
+    const text = `What they asked: ${j.goal}\n\nThe course now:\n${outline(c)}\n${j.material ? `\nThe material (its first part):\n${j.material.slice(0, 40_000)}\n` : ""}${j.plan ? `\nThe plan so far:\n${JSON.stringify(j.plan.map((w) => ({ title: w.title, from: w.from, lessons: w.lessons })))}\n${kept.length ? `Already built (keep them as they are): ${kept.join(", ")}\n` : ""}` : ""}${said}\n\nReply with {"sections": ["the material's parts, in order, a few words each (empty if there's no material)"], "weeks": [{"title": "Week N · topic (go on from the course's last week number)", "from": [indexes of the sections it covers], "lessons": [{"title": "…", "goal": "one line", "cards": [{"kind": "content|quiz|answer", "title": "…", "brief": "what it covers, a few words"}]}]}]}. 1–3 lessons a week, 3–6 cards a lesson, ending each lesson with a quiz or answer card.`;
+    const r = await pool.askAs(user, "judge", sys, text, j.spent);
+    const got = pool.json<{ sections?: string[]; weeks?: PlanWeek[] }>(r.text);
+    if (!got?.weeks?.length) throw new Error("The plan didn't come out right: try asking again in other words.");
+    const done = new Map((j.plan ?? []).filter((w) => w.built).map((w) => [w.title, w]));
+    j.plan = got.weeks.slice(0, 12).map((w) => done.get(w.title) ?? { title: String(w.title).slice(0, 80), from: Array.isArray(w.from) ? w.from.filter((x) => Number.isInteger(x)) : undefined, lessons: (w.lessons ?? []).slice(0, 4).map((l) => ({ title: String(l.title).slice(0, 80), goal: l.goal ? String(l.goal).slice(0, 200) : undefined, cards: (l.cards ?? []).slice(0, 8).map((x) => ({ kind: String(x.kind), title: String(x.title).slice(0, 90), brief: x.brief ? String(x.brief).slice(0, 160) : undefined })) })) });
+    if (got.sections?.length) j.sections = got.sections.slice(0, 40).map((x) => String(x).slice(0, 90));
+    j.noted = j.notes.length;
+    j.events.push({ at: lastAt(j) + 1, who: "olive", kind: "step", text: `${j.plan.length} week${j.plan.length === 1 ? "" : "s"} planned${j.notes.length ? ", with what you said" : ""}` });
+    j.steps[2].text = `Building ${j.plan.length} week${j.plan.length === 1 ? "" : "s"} with my assistants`;
+    // Waiting for the go, the first time: the plan goes to the Inbox.
+    if (!j.plan.some((w) => w.built) && j.state === "running") {
+      j.state = "waiting"; step(j, 1); saveJob(j);
+      j.title = `Plan: ${j.plan.length === 1 ? j.plan[0].title : `${j.plan.length} weeks, ${j.plan[0].title.split(" · ")[0]} to ${j.plan.at(-1)!.title.split(" · ")[0]}`}`.slice(0, 90);
+      saveJob(j);
+      say(j, `Here's the plan:\n${j.plan.map((w) => `- ${w.title}: ${w.lessons.map((l) => l.title).join("; ")}`).join("\n")}\nSay go, or tell me what to change (you can see it, with the material it covers, on my laptop).`);
+      return;
+    }
+  }
+  if (j.state !== "running") return;
+  // 2 · The weeks, each by an assistant (on the bulk model), side by side; what doesn't pass is done again on the
+  // teacher's model. Then each is put in the course as one round of her changes (on Hold where students would see it).
+  step(j, 2);
+  const tools = await import("./mcp/tools");
+  const todo = j.plan!.map((w, i) => ({ w, i })).filter((x) => !x.w.built);
+  j.assistants = j.plan!.map((w, i) => j.assistants?.[i] ?? { key: `a${i + 1}`, piece: w.title, state: w.built ? "done" : "waiting" });
+  saveJob(j);
+  const made = await pool.together(todo, 3, async ({ w, i }) => {
+    if (j.state !== "running" || overBudget(j, user)) return null;
+    const a = j.assistants![i];
+    a.state = "working"; saveJob(j);
+    const sys = `You write the cards of a course week for a teacher on Questhand. Reply with JSON only. ${CARD_HOW}`;
+    const text = `The week: ${w.title}\nIts lessons (title, goal, the cards to write):\n${JSON.stringify(w.lessons)}\n${j.material && w.from?.length ? `\nThe material it covers:\n${pickSections(j.material, j.sections ?? [], w.from).slice(0, 20_000)}\n` : ""}\nWhat the teacher asked for the whole course: ${j.goal}\nReply with {"lessons": [{"title": "…", "goal": "…", "cards": [ …cards as above… ]}]}`;
+    let why = "";
+    const tryIt = async (role: "bulk" | "judge") => {
+      const r = await pool.askAs(user, role, sys, why ? `${text}\n\n(A first try didn't pass: ${why}. Avoid that.)` : text, j.spent!);
+      a.model = r.model;
+      const got = pool.json<{ lessons?: { title: string; goal?: string; cards: unknown[] }[] }>(r.text);
+      if (!got?.lessons?.length) { why = "the answer wasn't JSON with lessons"; return null; }
+      // Her check: every lesson's cards must be cards the course can take (and each lesson ends with a question).
+      for (const l of got.lessons) { tools.cardsIn(l.cards, `${w.title}: ${l.title}`); if (!l.cards.length) return null; }
+      return got.lessons;
+    };
+    const note = (e: unknown) => { why = (e as Error)?.message?.slice(0, 200) || why || "it failed"; return null; };
+    let lessons = await tryIt("bulk").catch(note);
+    if (!lessons) {
+      a.state = "redone";
+      j.events.push({ at: lastAt(j) + 1, who: a.key, kind: "snag", text: `${w.title}: the first try (${a.model}) didn't pass my check (${why}), so I'm writing it again on your model` });
+      saveJob(j);
+      lessons = await tryIt("judge").catch(note);
+    }
+    a.state = lessons ? (a.state === "redone" ? "redone" : "done") : "failed";
+    j.events.push({ at: lastAt(j) + 1, who: a.key, kind: lessons ? "done" : "snag", text: lessons ? `${w.title}: ${lessons.reduce((n, l) => n + l.cards.length, 0)} cards written (${a.model})` : `${w.title}: couldn't be written` });
+    saveJob(j);
+    return lessons ? { w, lessons } : null;
+  });
+  // Into the course, one week at a time (writes go one by one), each as a round of her changes.
+  const ch = await import("./changes");
+  const { runTool } = await import("./assistanttools");
+  for (const x of made) {
+    if (!x || j.state !== "running") continue;
+    const course = db().courses[j.course]!;
+    const round = ch.roundFor(course, `ch-${j.id.slice(3)}-${j.plan!.indexOf(x.w)}`, j.assistant, user.email, `${j.goal} — ${x.w.title}`);
+    const prev = structuredClone(course.weeks.flatMap((w) => w.lessons));
+    const first = await runTool(user, "http://localhost", "add_lesson", { course_id: j.course, new_week_title: x.w.title, title: x.lessons[0].title, goal: x.lessons[0].goal, cards: x.lessons[0].cards }, j.assistant);
+    const weekId = db().courses[j.course]!.weeks.find((w) => w.title === x.w.title)?.id;
+    const did = [`Added “${x.w.title}”`];
+    if (!/^That didn't work/.test(first) && weekId) for (const l of x.lessons.slice(1)) {
+      const r = await runTool(user, "http://localhost", "add_lesson", { course_id: j.course, week_id: weekId, title: l.title, goal: l.goal, cards: l.cards }, j.assistant);
+      if (!/^That didn't work/.test(r)) did.push(`Added the lesson “${l.title}”`);
+    }
+    ch.holdHers(db().courses[j.course]!, round, prev);
+    ch.closeRound(db().courses[j.course]!, round, did);
+    x.w.built = weekId; x.w.round = round.id;
+    saveJob(j);
+  }
+  if (j.state !== "running") return;
+  step(j, 3);
+  const built = j.plan!.filter((w) => w.built);
+  j.steps.forEach((s) => { s.state = "done"; });
+  j.state = "done"; j.finished = Date.now();
+  j.result = `${j.title}: ${built.length} of ${j.plan!.length} week${j.plan!.length === 1 ? "" : "s"} made (${built.map((w) => w.title).join(", ")}). ${j.assistants!.some((a) => a.state === "redone") ? "Some were written again on your own model when the first try didn't pass my check. " : ""}${realStudentsIn(j.course) ? "Their cards wait on Hold for your Accept." : "They're in the course now (demo students only), and can be taken back."}${j.spent?.tokens ? ` It used about ${Math.round(j.spent.tokens / 1000)}k tokens${j.spent.usd ? ` (≈$${j.spent.usd.toFixed(2)})` : ""}.` : ""}`;
+  saveJob(j);
+  report(j, built.map((w) => ({ course: j.course, round: w.round!, mode: "tray" as const })).filter((x) => x.round));
+}
+const realStudentsIn = (cid: string) => !!db().courses[cid]?.students.some((s) => !s.demo);
+/** The material's text for some of its sections (by the outline's words, roughly). */
+function pickSections(material: string, sections: string[], from: number[]): string {
+  if (!sections.length) return material;
+  const lower = material.toLowerCase();
+  const at = (i: number) => { const w = sections[i]?.toLowerCase().split(/\s+/).slice(0, 4).join(" "); const k = w ? lower.indexOf(w) : -1; return k; };
+  const parts = from.map((i) => { const a = at(i), b = at(i + 1); return a >= 0 ? material.slice(a, b > a ? b : a + 12_000) : ""; }).filter(Boolean);
+  return parts.length ? parts.join("\n\n") : material;
+}
+
+// ——— Feedback for everything waiting (N3): drafted by her assistants, checked together by her, sent by the teacher ———
+
+export async function startFeedback(user: User, assistant: string, courseId: string, cardId?: string): Promise<LapJob> {
+  const c = db().courses[courseId];
+  if (!c) throw new Error("There's no such course.");
+  const { waitsOn } = await import("./kinds");
+  const prog = db().progress[courseId] ?? {};
+  const cards = c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).filter((m) => !cardId || m.id === cardId);
+  const drafts: Draft[] = [];
+  for (const m of cards) for (const s of c.students) { const p = prog[s.id]?.[m.id]; if (p && waitsOn(m, p)) drafts.push({ student: s.id, name: s.name, card: m.id, cardTitle: m.title, text: "", verdict: "good", state: "draft" }); }
+  if (!drafts.length) throw new Error("Nothing handed in is waiting for feedback there.");
+  const j: LapJob = {
+    id: uid("lj-"), kind: "feedback", title: `Feedback: ${drafts.length} piece${drafts.length === 1 ? "" : "s"} of work${cardId ? ` on “${cards[0]?.title}”` : ""}`, course: courseId, teacher: user.id, assistant,
+    state: "running", at: 0, lessons: [], path: [], students: [], events: [], snags: [], skip: [], speed: 1, notes: [], started: Date.now(), updated: Date.now(), drafts,
+    steps: [{ text: `Drafting ${drafts.length} with my assistants`, state: "todo" }, { text: "Reading them together, so they're fair and alike", state: "todo" }, { text: "Waiting for you to send", state: "todo" }],
+  };
+  (all()[user.id] ??= []).push(j);
+  all()[user.id] = all()[user.id].slice(-12);
+  save();
+  void kick(user.id, j.id);
+  return j;
+}
+
+async function feedbackRun(j: LapJob) {
+  const user = db().users[j.teacher];
+  if (!user) throw new Error("The teacher's account isn't here.");
+  const pool = await import("./pool");
+  j.spent ??= pool.spend();
+  const c = db().courses[j.course]!;
+  const a = user.assistants?.find((x) => x.name === j.assistant) ?? user.assistants?.[0];
+  const how = (a?.know ?? []).filter((k) => k.forFeedback).map((k) => `${k.title}: ${k.text}`).join("\n").slice(0, 2500);
+  const style = a?.style ?? "Warm and specific.";
+  step(j, 0);
+  j.assistants = j.drafts!.map((d, i) => j.assistants?.[i] ?? { key: `a${i + 1}`, piece: `${d.name} · ${d.cardTitle}`, state: d.text ? "done" : "waiting" });
+  saveJob(j);
+  await pool.together(j.drafts!.map((d, i) => ({ d, i })).filter((x) => !x.d.text), 4, async ({ d, i }) => {
+    if (j.state !== "running" || overBudget(j, user)) return;
+    const as = j.assistants![i];
+    as.state = "working"; saveJob(j);
+    const m = c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).find((x) => x.id === d.card);
+    const p = db().progress[j.course]?.[d.student]?.[d.card];
+    const sys = `You draft a teacher's feedback on a student's handed-in work, as the teacher. ${style} Two to four sentences: one thing that works, then one or two concrete next steps. Never rewrite the work for them. Reply with JSON only: {"verdict": "good" or "revise" (revise only if the work isn't done or misses the task), "text": "…"}`;
+    const text = `The card: “${m?.title}”\n${(m?.body ?? "").slice(0, 2500)}${m?.criteria ? `\nDone when: ${m.criteria}` : ""}\n${how ? `\nHow this teacher gives feedback:\n${how}\n` : ""}\nThe student's work:\n${String(p?.output ?? (p?.responses ?? []).join("\n") ?? "").slice(0, 4000) || "(no text: a file or recording)"}`;
+    const tryIt = async (role: "bulk" | "judge") => { const r = await pool.askAs(user, role, sys, text, j.spent!); as.model = r.model; const got = pool.json<{ verdict?: string; text?: string }>(r.text); return got?.text && got.text.length > 20 ? got : null; };
+    let got = await tryIt("bulk").catch(() => null);
+    if (!got) { as.state = "redone"; got = await tryIt("judge").catch(() => null); }
+    if (got) { d.text = got.text!.slice(0, 1500); d.verdict = got.verdict === "revise" ? "revise" : "good"; d.model = as.model; as.state = as.state === "redone" ? "redone" : "done"; }
+    else { d.state = "dropped"; as.state = "failed"; }
+    j.events.push({ at: lastAt(j) + 1, who: as.key, kind: got ? "done" : "snag", text: `${d.name} on “${d.cardTitle}”: ${got ? "drafted" : "couldn't be drafted"}` });
+    saveJob(j);
+  });
+  if (j.state !== "running") return;
+  // Her check, all together: the same thing said the same way, nothing unfair, nothing that rewrites the work.
+  step(j, 1);
+  const ready = j.drafts!.filter((d) => d.text && d.state === "draft");
+  if (ready.length > 1) {
+    const r = await pool.askAs(user, "judge", `You check a teacher's drafted feedback for a class, all together, before the teacher sends it: the same strength or problem is put the same way for everyone, nothing is unfair or harsher for one student, nothing rewrites the work for them. Reply with JSON only: {"changes": [{"i": index, "text": "the better text"}]} (only the ones to change; [] if they're fine).`, ready.map((d, i) => `${i}. ${d.name} on “${d.cardTitle}” (${d.verdict}): ${d.text}`).join("\n"), j.spent!).catch(() => null);
+    const got = r ? pool.json<{ changes?: { i: number; text: string }[] }>(r.text) : null;
+    for (const x of got?.changes ?? []) if (ready[x.i] && typeof x.text === "string" && x.text.length > 20) ready[x.i].text = x.text.slice(0, 1500);
+    j.events.push({ at: lastAt(j) + 1, who: "olive", kind: "step", text: `Read them together: ${got?.changes?.length ? `made ${got.changes.length} fairer or more alike` : "they're fair and alike"}` });
+  }
+  j.steps[0].state = "done"; j.steps[1].state = "done"; j.steps[2].state = "doing";
+  j.state = "waiting";
+  j.result = `${j.title}: ${ready.length} drafted, read together for fairness. Nothing is sent: look them over on my laptop (Drafts) and send all, or one by one.${j.spent?.tokens ? ` It used about ${Math.round(j.spent.tokens / 1000)}k tokens${j.spent.usd ? ` (≈$${j.spent.usd.toFixed(2)})` : ""}.` : ""}`;
+  saveJob(j);
+  report(j);
+}
+
+/** The teacher sends drafts (all, or one): through give_feedback, their press being the OK. */
+export async function sendDrafts(userId: string, id: string, which?: number): Promise<string> {
+  const j = jobOf(userId, id), user = db().users[userId];
+  if (!j?.drafts || !user) return "There's nothing to send.";
+  const { runTool } = await import("./assistanttools");
+  let sent = 0;
+  for (const [i, d] of j.drafts.entries()) {
+    if (d.state !== "draft" || !d.text || (which !== undefined && which !== i)) continue;
+    const r = await runTool(user, "http://localhost", "give_feedback", { course_id: j.course, student_id: d.student, card_id: d.card, verdict: d.verdict, text: d.text, confirmed: true }, j.assistant);
+    if (!/^That didn't work/.test(r)) { d.state = "sent"; sent++; }
+  }
+  if (!j.drafts.some((d) => d.state === "draft")) { j.state = "done"; j.finished = Date.now(); j.steps.forEach((s) => { s.state = "done"; }); }
+  saveJob(j);
+  return `Sent ${sent}.`;
+}
+export function editDraft(userId: string, id: string, i: number, text?: string, drop?: boolean) {
+  const d = jobOf(userId, id)?.drafts?.[i];
+  if (!d || d.state !== "draft") return false;
+  if (drop) d.state = "dropped"; else if (typeof text === "string" && text.trim()) d.text = text.trim().slice(0, 1500);
+  save();
+  return true;
+}
+
+/** Something she says in the Inbox about a job (not the result: that's report). */
+function say(j: LapJob, text: string) {
+  const u = db().users[j.teacher];
+  const a = u?.assistants?.find((x) => x.name === j.assistant) ?? u?.assistants?.[0];
+  if (!a) return;
+  a.chat.push({ from: "ai", text, at: Date.now(), job: j.title, laptop: j.id } as never);
+  a.unread = (a.unread ?? 0) + 1;
+  save();
+}
+
+/** Over the most a job may cost (the teacher's limit, Settings on her laptop): paused, and said in the Inbox. */
+function overBudget(j: LapJob, user: User): boolean {
+  const cap = user.oliveModels?.budget;
+  if (!cap || !j.spent || j.spent.usd < cap) return false;
+  if (j.state === "running") { j.state = "paused"; saveJob(j); say(j, `“${j.title}” has used about $${j.spent.usd.toFixed(2)}, your limit for a job, so I've paused it. Say go on to finish it, or stop it.`); }
+  return true;
 }

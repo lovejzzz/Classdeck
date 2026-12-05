@@ -355,6 +355,21 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
   // The newest thing stays in view: a new line, and each new step while it works.
   const stepCount = (a.live?.steps.length ?? 0) + jobs.reduce((n, j) => n + (j.live?.steps.length ?? 0), 0);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [a.chat.length, busy, a.id, stepCount]);
+  // What loads after (a list of changes, a picture) doesn't pull the conversation away from its end, if they were there.
+  const [listEl, list] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = listEl;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let atEnd = true;
+    const onScroll = () => { atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40; };
+    const ro = new ResizeObserver(() => { if (atEnd) el.scrollTop = el.scrollHeight; });
+    el.addEventListener("scroll", onScroll, { passive: true });
+    Array.from(el.children).forEach((c) => ro.observe(c));
+    const mo = new MutationObserver(() => { Array.from(el.children).forEach((c) => ro.observe(c)); if (atEnd) el.scrollTop = el.scrollHeight; });
+    mo.observe(el, { childList: true });
+    el.scrollTop = el.scrollHeight;
+    return () => { ro.disconnect(); mo.disconnect(); el.removeEventListener("scroll", onScroll); };
+  }, [listEl, a.id]);
   // The first time they meet: it says hello itself (for this card, if it's met on one), once.
   const fresh = !a.chat.length;
   useEffect(() => {
@@ -451,7 +466,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
   }
   return (
     <div className={`flex min-h-0 flex-col ${tall ? "flex-1" : ""}`}>
-      <div className={`min-h-0 space-y-2.5 overflow-y-auto pr-1 ${tall ? "flex-1" : "max-h-72"}`} aria-label={`Talking with ${a.name}`} aria-live="polite">
+      <div ref={list} className={`min-h-0 space-y-2.5 overflow-y-auto pr-1 ${tall ? "flex-1" : "max-h-72"}`} aria-label={`Talking with ${a.name}`} aria-live="polite">
         {!a.chat.length && !busy && !connected && (
           <p className="w-fit max-w-[92%] rounded-[4px_14px_14px_14px] bg-[#eef0fb] px-3 py-2 leading-relaxed">I’m {a.name}, {a.role.toLowerCase()}. Once your AI is connected in Settings, we can talk.</p>
         )}

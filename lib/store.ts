@@ -62,6 +62,8 @@ export interface User {
   mcpApps?: import("./mcp/oauth").McpApp[];
   /** What's being tried out on their account before everyone gets it (lib/labs). */
   labs?: string[];
+  /** Olive v0.1 (B5): models her assistants may not use (off), and the most a job may cost (US dollars). */
+  oliveModels?: { off?: string[]; budget?: number };
   /** Their AI assistants (lib/assistants): each a name, a face, a persona and what it remembers; used on any card. */
   assistants?: import("./assistants").Assistant[];
   ai?: {

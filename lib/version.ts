@@ -3,6 +3,19 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.57",
+    date: "2026-12-05",
+    changes: [
+      "Olive v0.1: ask her to turn material (or a topic) into weeks and she plans first on her laptop: the weeks, their lessons and cards, and which part of the material each covers. Nothing is built until you say go, and what you tell her meanwhile goes into the plan.",
+      "After the go, her assistants write the weeks side by side on the lowest-cost model your AI service offers; a week that doesn't pass her check is written again on your own model. Each week comes to the Inbox as one list of changes to Accept or Undo (on Hold while students could see it).",
+      "Feedback for everything waiting: her assistants draft it, she reads the drafts together for fairness, and nothing is sent until you send it (one at a time, edited, left out, or all at once) from the Drafts app on her laptop.",
+      "Her laptop's Settings: which models her assistants may use, and the most a job may cost. A job that reaches it pauses and says so; each job shows what it has used.",
+      "When you take back something she did, she keeps a note of it and learns how you like things.",
+      "Fixed: accepting cards for several lessons at once put them all in the first lesson.",
+      "The Inbox stays at its newest line as lists of changes load, and a long list (a whole week) shows one line a card, the first few and \"Show all\".",
+    ],
+  },
+  {
     version: "0.5.56",
     date: "2026-12-05",
     changes: [

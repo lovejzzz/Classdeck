@@ -55,7 +55,9 @@ export const OWN_TOOLS = `Your own tools (use them like the others, in "tools"):
 export const V01_TOOLS = `- my_changes: your recent rounds of changes in a course (each request of your teacher's that changed it is one round), with what each changed, card by card. args: {"course_id": "…"}
 - undo_my_changes: take a whole round of yours back, the course as it was before it (what someone else changed since is kept, and said). The last round unless you name one. When your teacher says "undo that", "put it back", "not like that": use this, not the map's Undo (that's theirs). args: {"course_id": "…", "round": "last"}
 - walk_as_students: walk a week (or some lessons) of a course as students, before students meet it: on your laptop, in a hidden copy, with three test students marked as yours (Ava careful, Ben quick, Kai who answers wrong on purpose), interacting where cards need classmates; you find where they get stuck and what to fix, then everything is cleared away. Use it when your teacher asks you to try a week as a student, test it, or check it before students start. It runs by itself (a minute or two) and reports to the Inbox: start it and answer at once. args: {"course_id": "…", "week": "week id"} or {"course_id": "…", "lessons": ["lesson id", …]}
-- laptop_job: what's on your laptop, and steering it as your teacher asks: pause, resume, cancel, faster, skip (a card, by its title, during a walk-through), or status. args: {"do": "status"|"pause"|"resume"|"cancel"|"faster"|"skip", "card": "…", "job": "…"}
+- plan_job: a big piece of work with a plan first, on your laptop: make weeks of a course from a goal, or from material your teacher gave you (a file of yours, by name: a textbook chapter, a syllabus), e.g. "turn chapter 4 into three weeks". You plan it (the plan goes to your teacher; nothing is built until they say go), then your assistants write the weeks side by side, each checked, each week one round of changes your teacher accepts. Start it and answer at once. args: {"course_id": "…", "goal": "what they asked, in full", "file": "a file's name (optional)"}
+- feedback_job: draft feedback for all handed-in work that waits for it (a course, or one card), on your laptop: your assistants draft each, you read them together so they're fair and alike; nothing is sent until your teacher sends them. args: {"course_id": "…", "card_id": "… (optional)"}
+- laptop_job: what's on your laptop, and steering it as your teacher asks: pause, resume, cancel, faster, skip (a card, by its title, during a walk-through), go (start building a plan they're happy with), note (a change to a plan, in their words: "make week 3 shorter"), send (feedback drafts, when they say send them), or status. args: {"do": "status"|"pause"|"resume"|"cancel"|"faster"|"skip"|"go"|"note"|"send", "card": "…", "text": "…", "job": "…"}
 - whats_new: what changed on Questhand lately, from its changelog, newest first. Use it when your teacher asks what's new or why something looks different, and when something on their page isn't how you remember it: the site is right, your memory isn't. args: {"versions": 4}`;
 export const madeIndex = (a: Assistant) => (a.tools?.length ? `Tools you've made (run one with use_tool):\n${a.tools.map((t) => `- ${t.name}: ${t.what}${t.input ? ` · input: ${t.input}` : ""}`).join("\n")}` : "");
 const TOOLS_MAX = 16, CODE_CHARS = 8000;
@@ -188,15 +190,41 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
         } catch (e) { return `That didn't work: ${String((e as Error).message ?? e)}`; }
       } };
     }
+    case "plan_job": {
+      if (!hasLab(user, "olive01")) return undefined;
+      const cid = str(args.course_id, 80), goal = str(args.goal, 1200), fname = str(args.file, 120).toLowerCase();
+      return { doing: "Starting the plan on my laptop", past: "Started the plan on my laptop", did: "Started a long job on my laptop", run: async () => {
+        const { startPlan } = await import("./laptop");
+        const f = fname ? (a.files ?? []).find((x) => x.id === fname || x.name.toLowerCase().includes(fname)) : undefined;
+        if (fname && !f) return `That didn't work: there's no file like “${fname}” (your files: ${(a.files ?? []).map((x) => x.name).join(", ") || "none"}).`;
+        try {
+          const j = startPlan(user, a.name, cid, goal, f ? { name: f.name, text: f.text } : undefined);
+          return `Started on your laptop: “${j.title}” (job ${j.id}). First a plan, which comes to your teacher in the Inbox; nothing is built until they say go (or change it). Tell them that, in a sentence. Don't wait for it.`;
+        } catch (e) { return `That didn't work: ${String((e as Error).message ?? e)}`; }
+      } };
+    }
+    case "feedback_job": {
+      if (!hasLab(user, "olive01")) return undefined;
+      const cid = str(args.course_id, 80), card = str(args.card_id, 80) || undefined;
+      return { doing: "Starting the feedback drafts on my laptop", past: "Started drafting feedback on my laptop", did: "Started drafting feedback on my laptop", run: async () => {
+        const { startFeedback } = await import("./laptop");
+        try {
+          const j = await startFeedback(user, a.name, cid, card);
+          return `Started on your laptop: “${j.title}” (job ${j.id}): your assistants draft each one, then you read them all together for fairness. Nothing is sent: your teacher sends them from the laptop (Drafts), all or one by one. Tell them that, in a sentence. Don't wait for it.`;
+        } catch (e) { return `That didn't work: ${String((e as Error).message ?? e)}`; }
+      } };
+    }
     case "laptop_job": {
       if (!hasLab(user, "olive01")) return undefined;
-      const what = str(args.do, 20) as "pause" | "resume" | "cancel" | "faster" | "skip" | "status";
+      const what = str(args.do, 20) as "pause" | "resume" | "cancel" | "faster" | "skip" | "status" | "go" | "note" | "send";
       return { doing: "Checking my laptop", past: what === "status" ? "Checked my laptop" : `On my laptop: ${what}`, run: async () => {
         const { jobsOf, steer } = await import("./laptop");
         const list = jobsOf(user.id);
         const j = str(args.job, 40) ? list.find((x) => x.id === str(args.job, 40)) : [...list].reverse().find((x) => x.state === "running" || x.state === "paused") ?? list.at(-1);
         if (!j) return "Nothing is on your laptop.";
-        if (what === "status" || !["pause", "resume", "cancel", "faster", "skip"].includes(what)) return `${j.title} (job ${j.id}): ${j.state}; ${j.steps.map((s) => `${s.state === "done" ? "✓" : s.state === "doing" ? "…" : "·"} ${s.text}`).join("; ")}; ${j.snags.filter((s) => s.state === "open").length} things to fix so far.${j.state === "done" ? `\n${j.result ?? ""}` : ""}`;
+        if (what === "send") { const { sendDrafts } = await import("./laptop"); return sendDrafts(user.id, j.id); }
+        if (what === "note") return steer(user.id, j.id, "note", str(args.text, 600) || str(args.card, 600));
+        if (what === "status" || !["pause", "resume", "cancel", "faster", "skip", "go"].includes(what)) return `${j.title} (job ${j.id}): ${j.state}; ${j.steps.map((s) => `${s.state === "done" ? "✓" : s.state === "doing" ? "…" : "·"} ${s.text}`).join("; ")}; ${j.snags.filter((s) => s.state === "open").length} things to fix so far.${j.state === "done" ? `\n${j.result ?? ""}` : ""}`;
         return steer(user.id, j.id, what, str(args.card, 120) || undefined);
       } };
     }
