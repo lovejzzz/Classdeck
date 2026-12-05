@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.68",
+    date: "2026-12-05",
+    changes: [
+      "Olive v0.1: her check of a class's feedback drafts also rewrites any that's weaker than she'd write it herself (vaguer, or a weaker next step), not only ones that are wrong. Scored blind by two other models, her drafts match one model writing every one, still about 8× faster.",
+      "When she shows you a place in a card whose window has just closed (after Update, say), she opens the card again first, instead of saying it isn't there.",
+    ],
+  },
+  {
     version: "0.5.67",
     date: "2026-12-05",
     changes: [

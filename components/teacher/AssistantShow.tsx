@@ -127,12 +127,23 @@ export function AssistantShowLayer() {
     if (!showing) return;
     const spot = spotOf(showing.show.spot);
     let gone = false, placed = false;
-    const el = spot && findSpot(spot);
+    let el = spot && findSpot(spot);
     // (A button that only shows on hover, like a card's ⋮, shows while it's pointed at.)
     const hidden = el && getComputedStyle(el).opacity === "0" ? el : null;
     if (hidden) hidden.style.setProperty("opacity", "1", "important");
     void (async () => {
       setRect(null); setMissing(false); setCloser(null); setNoPic(false);
+      // (A place in a card whose window has just closed, after Update, say, while the address still names the card: the
+      // card is opened again in the page, and the place looked for once it's up.)
+      const card = new URLSearchParams(location.search).get("card");
+      if (!el && spot?.page === "editor" && card && !document.querySelector("[data-editor-window]") && softGo) {
+        const go = softGo, here = location.pathname + location.search;
+        go(location.pathname);
+        await new Promise((r) => setTimeout(r, 250));
+        go(here);
+        for (let i = 0; i < 30 && !gone && !(el = findSpot(spot)); i++) await new Promise((r) => setTimeout(r, 100));
+        if (gone) return;
+      }
       if (!el) { setMissing(true); return; }
       el.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
       await new Promise((r) => setTimeout(r, 450));

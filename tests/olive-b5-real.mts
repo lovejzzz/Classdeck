@@ -19,15 +19,15 @@ const require = createRequire(import.meta.url);
 if (!process.cwd().includes("tmp") && !process.cwd().includes("T/")) { console.error("Run this from a temporary folder (see the top of the file)."); process.exit(1); }
 const model = process.argv[2] ?? "gpt-6.2-sol";
 
-function keyFrom(): { provider: "openai"; key: string } {
+function keyFrom(): { provider: "openai"; key: string; gemini?: string } {
   const { DatabaseSync } = require("node:sqlite") as typeof import("node:sqlite");
   const crypto = require("node:crypto") as typeof import("node:crypto"), fsr = require("node:fs") as typeof import("node:fs");
-  const users = Object.values(JSON.parse((new DatabaseSync(process.env.EVAL_KEY_FROM!, { readOnly: true }).prepare("SELECT v FROM kv WHERE k = 'users'").get() as { v: string }).v)) as { ai?: { provider: "openai"; model: string; key: string; saved?: unknown }; labs?: string[] }[];
+  const users = Object.values(JSON.parse((new DatabaseSync(process.env.EVAL_KEY_FROM!, { readOnly: true }).prepare("SELECT v FROM kv WHERE k = 'users'").get() as { v: string }).v)) as { ai?: { provider: "openai"; model: string; key: string; saved?: Record<string, { key?: string }> }; labs?: string[] }[];
   const u = users.find((x) => x.ai?.model === model && (x.labs ?? []).includes("olive01"))!;
-  const [iv, tag, enc] = u.ai!.key.split(".").map((x) => Buffer.from(x, "base64"));
-  const dc = crypto.createDecipheriv("aes-256-gcm", Buffer.from(fsr.readFileSync(process.env.EVAL_SECRET_FILE!, "utf8").trim(), "hex"), iv);
-  dc.setAuthTag(tag);
-  return { provider: u.ai!.provider, key: Buffer.concat([dc.update(enc), dc.final()]).toString("utf8") };
+  const secret = Buffer.from(fsr.readFileSync(process.env.EVAL_SECRET_FILE!, "utf8").trim(), "hex");
+  const open = (sealed: string) => { const [iv, tag, enc] = sealed.split(".").map((x) => Buffer.from(x, "base64")); const dc = crypto.createDecipheriv("aes-256-gcm", secret, iv); dc.setAuthTag(tag); return Buffer.concat([dc.update(enc), dc.final()]).toString("utf8"); };
+  const g = u.ai!.saved?.gemini?.key;
+  return { provider: u.ai!.provider, key: open(u.ai!.key), ...(g ? { gemini: open(g) } : {}) };
 }
 
 // 24 pieces of work, as a class hands them in: complete, missing reasons, one rule, off the task, very short.
@@ -46,7 +46,7 @@ const SYS = "You draft a teacher's feedback on a student's handed-in work, as th
 const TASK = "The card: “Three fire rules”\nWrite three rules for a safe campfire, and say why each one matters.\nDone when: three rules, each with a reason.";
 
 async function main() {
-  const { provider, key } = keyFrom();
+  const { provider, key, gemini } = keyFrom();
   const d = db();
   d.users["u-r"] = { id: "u-r", email: "r@example.test", name: "Teacher", hash: "", salt: "", createdAt: Date.now(), labs: ["olive01"], ai: { provider, key: sealKey(key), model } } as never;
   const user = d.users["u-r"];
@@ -73,26 +73,34 @@ async function main() {
   for (const w of W) { const r = await pool.askAs(user, "judge", SYS, `${TASK}\n\nThe student's work:\n${w}`, sSerial).catch(() => ({ text: "" })); serial.push(pool.json<{ text?: string }>(r.text)?.text ?? ""); }
   const tSerial = Date.now() - t0;
 
-  // Scored blind: the 48, shuffled, by a model that wrote neither set (a model scoring its own writing favours it).
-  const SCORER = process.env.EVAL_SCORER ?? "gpt-5.5";
+  // Scored blind, the 48 shuffled, by three models: two that wrote neither set (they decide), and the teacher's own,
+  // shown beside them (it wrote the one-model set, and a model scoring its own writing tends to favour it).
   const { ask } = await import("../lib/aifeedback");
-  const scorer = async (sys: string, text: string, _s: unknown) => ({ text: await ask(provider, key, SCORER, sys, text, undefined, undefined, [], true) });
-  console.log(`scored by ${SCORER}`);
+  const SCORERS: { name: string; provider: "openai" | "gemini"; key: string; neutral: boolean }[] = [
+    { name: "gpt-5.5", provider: "openai", key, neutral: true },
+    ...(gemini ? [{ name: process.env.EVAL_GEMINI ?? "gemini-4-neon", provider: "gemini" as const, key: gemini, neutral: true }] : []),
+    { name: model, provider: "openai", key, neutral: false },
+  ];
   const all = [...hers.map((t, i) => ({ who: "hers", i, t })), ...serial.map((t, i) => ({ who: "one", i, t }))].sort(() => Math.random() - 0.5);
-  const sScore = pool.spend();
-  const scores: Record<string, number[]> = { hers: [], one: [] };
-  for (let k = 0; k < all.length; k += 12) {
-    const part = all.slice(k, k + 12);
-    const r = await scorer(`You score a teacher's drafted feedback on student work, 1 to 5: 5 = says only what's true of this work and gives a clear, useful next step; 3 = fine but vague, or slightly off; 1 = wrong about the work or useless. Reply with JSON only: {"scores": [numbers, in order]}`, part.map((x, n) => `${n}. ${TASK}\nThe student's work: ${W[x.i]}\nThe feedback: ${x.t || "(none)"}`).join("\n\n"), sScore).catch(() => ({ text: "" }));
-    const got = pool.json<{ scores?: number[] }>(r.text)?.scores ?? [];
-    part.forEach((x, n) => { if (typeof got[n] === "number") scores[x.who].push(got[n]); });
-  }
+  const byScorer: Record<string, { hers: number; one: number; n: number[]; neutral: boolean }> = {};
+  await Promise.all(SCORERS.map(async (sc) => {
+    const scores: Record<string, number[]> = { hers: [], one: [] };
+    for (let k = 0; k < all.length; k += 12) {
+      const part = all.slice(k, k + 12);
+      const text = await ask(sc.provider, sc.key, sc.name, `You score a teacher's drafted feedback on student work, 1 to 5: 5 = says only what's true of this work and gives a clear, useful next step; 3 = fine but vague, or slightly off; 1 = wrong about the work or useless. Reply with JSON only: {"scores": [numbers, in order]}`, part.map((x, n) => `${n}. ${TASK}\nThe student's work: ${W[x.i]}\nThe feedback: ${x.t || "(none)"}`).join("\n\n"), undefined, undefined, [], true).catch(() => "");
+      const got = pool.json<{ scores?: number[] }>(text)?.scores ?? [];
+      part.forEach((x, n) => { if (typeof got[n] === "number") scores[x.who].push(got[n]); });
+    }
+    const a = (xs: number[]) => xs.reduce((t, x) => t + x, 0) / Math.max(1, xs.length);
+    byScorer[sc.name] = { hers: +a(scores.hers).toFixed(2), one: +a(scores.one).toFixed(2), n: [scores.hers.length, scores.one.length], neutral: sc.neutral };
+  }));
+  const scores = { hers: [] as number[], one: [] as number[] };
   const avg = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
   const teacherTokensHers = f.spent?.byModel[model] ?? 0, teacherTokensOne = sSerial.byModel[model] ?? 0;
   const res = {
     drafted: { hers: hers.filter(Boolean).length, one: serial.filter(Boolean).length },
     seconds: { hers: +(tHers / 1000).toFixed(1), one: +(tSerial / 1000).toFixed(1), faster: +(tSerial / tHers).toFixed(1) },
-    quality: { hers: +avg(scores.hers).toFixed(2), one: +avg(scores.one).toFixed(2), scored: [scores.hers.length, scores.one.length] },
+    quality: byScorer,
     tokens: { hersByModel: f.spent?.byModel, oneByModel: sSerial.byModel, teacherModel: { hers: teacherTokensHers, one: teacherTokensOne } },
     changedByHerCheck: f.events.find((e) => /Read them together/.test(e.text))?.text,
   };
@@ -110,7 +118,9 @@ async function main() {
   // any prices. Prices known: by them.)
   const cheaper = cost.hers && cost.one ? cost.hers < cost.one : sol.hers.out <= sol.one.out && sol.hers.in + sol.hers.out <= sol.one.in + sol.one.out;
   console.log("teacher's model read/written", JSON.stringify(sol));
-  const ok = res.drafted.hers === 24 && res.seconds.faster > 5 && res.quality.hers >= res.quality.one - 0.3 && cheaper;
+  const neutral = Object.values(byScorer).filter((x) => x.neutral && x.n[0] >= 20 && x.n[1] >= 20);
+  const same = neutral.length >= 1 && neutral.every((x) => x.hers >= x.one - 0.3);
+  const ok = res.drafted.hers === 24 && res.seconds.faster > 5 && same && cheaper;
   console.log(ok ? "PASS: more than 5× faster, the same quality, and it costs less" : "FAIL");
   process.exit(ok ? 0 : 1);
 }
