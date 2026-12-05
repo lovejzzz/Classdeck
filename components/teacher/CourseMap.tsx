@@ -416,6 +416,13 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const scroller = useRef<HTMLDivElement>(null);
   // Playing-card sized cards are tall: start a little zoomed out so a lesson shows several at once.
   const [zoom, setZoom] = useState(1);
+  /**
+   * How much bigger the page is drawn than it's laid out: a bigger text size zooms the whole page (a11y.css). What's
+   * measured on screen (pointers, getBoundingClientRect) is in screen pixels; scrolling, sizes and transforms in the map
+   * are in its own: on-screen distances are divided by this before they're used in the map, and the map's are multiplied
+   * by it before they're used on screen.
+   */
+  const pageZoom = () => { const el = scroller.current; return el && el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth || 1 : 1; };
   const level = levelOf(zoom);
   /** Where the open menu's button or dot is now, on screen; null once it's scrolled out of the map. */
   const menuAnchor = () => {
@@ -425,7 +432,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     // + Card floats at the map's right edge: the menu belongs to the button itself.
     const b = "add" in menu ? el.querySelector(`[data-map-add="${menu.add}"]`)?.getBoundingClientRect() : undefined;
     if ("add" in menu && !b) return null;
-    const at = b ?? ("x" in menu ? { left: r.left + menu.x * zoom - el.scrollLeft, top: r.top + menu.y * zoom - el.scrollTop, width: 0, height: 0 } : r);
+    const k = pageZoom();
+    const at = b ?? ("x" in menu ? { left: r.left + (menu.x * zoom - el.scrollLeft) * k, top: r.top + (menu.y * zoom - el.scrollTop) * k, width: 0, height: 0 } : r);
     if (at.left + at.width < r.left - 20 || at.left > r.right + 20 || at.top + at.height < r.top - 20 || at.top > r.bottom + 20) return null;
     return { left: at.left, top: at.top, right: at.left + at.width + (b ? 0 : 6), bottom: at.top + at.height };
   };
@@ -643,22 +651,26 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   function glideTo(apply: (el: HTMLElement) => void) {
     const el = scroller.current, box = inner.current;
     if (!el || !box) return;
-    const a = box.getBoundingClientRect(), from = a.width / box.offsetWidth;
+    // (In the map's own pixels: with a bigger text size the page is zoomed, and the transform is drawn zoomed too.)
+    const k = pageZoom();
+    const a = box.getBoundingClientRect(), from = a.width / box.offsetWidth / k;
     gliding.current?.cancel();
     apply(el);
-    const b = box.getBoundingClientRect(), to = b.width / box.offsetWidth;
+    const b = box.getBoundingClientRect(), to = b.width / box.offsetWidth / k;
     if (reducedMotion() || (Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1 && Math.abs(from - to) < 0.005)) return;
-    gliding.current = box.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${from})` }, { transform: `scale(${to})` }], { duration: EDITOR_MS, easing: EDITOR_EASE });
+    gliding.current = box.animate([{ transform: `translate(${(a.left - b.left) / k}px, ${(a.top - b.top) / k}px) scale(${from})` }, { transform: `scale(${to})` }], { duration: EDITOR_MS, easing: EDITOR_EASE });
   }
   /** Put a card in the room left of the editor's window. False where there's none (a small screen). */
   function toSlot(id: string): boolean {
     const el = scroller.current, n = nodes.get(nodeOf(id)), edge = editorLeft(window.innerWidth);
     if (!el || !n || edge == null) return false;
-    const r = el.getBoundingClientRect();
-    const from = Math.max(0, r.left) + 6, room = edge - 12 - from;
+    // On screen (the window's edge is), then in the map's own pixels for scrolling and zoom (see pageZoom).
+    const k = pageZoom(), s0 = el.getBoundingClientRect();
+    const r = { left: s0.left / k, top: s0.top / k, bottom: s0.bottom / k };
+    const from = Math.max(0, r.left) + 6 / k, room = (edge - 12) / k - from;
     // Zoomed in too far for a card to fit there: zoomed out while the window is open.
     const z = W * zoom > room && room > 120 ? Math.floor((room / W) * 100) / 100 : zoom;
-    const top = Math.max(0, r.top) - r.top, see = Math.min(r.bottom, window.innerHeight) - Math.max(0, r.top), fan = n.m.type === "group" ? FAN * z : 0;
+    const top = Math.max(0, r.top) - r.top, see = Math.min(r.bottom, window.innerHeight / k) - Math.max(0, r.top), fan = n.m.type === "group" ? FAN * z : 0;
     glideTo((x) => {
       if (z !== zoom) flushSync(() => setZoom(z));
       x.scrollLeft = Math.max(0, n.x * z - (from - r.left) - (room - W * z) / 2);
@@ -899,8 +911,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   };
 
   const toCanvas = (cx: number, cy: number) => {
-    const r = scroller.current!.getBoundingClientRect();
-    return { x: (cx - r.left + scroller.current!.scrollLeft) / zoom, y: (cy - r.top + scroller.current!.scrollTop) / zoom };
+    const r = scroller.current!.getBoundingClientRect(), k = pageZoom();
+    return { x: ((cx - r.left) / k + scroller.current!.scrollLeft) / zoom, y: ((cy - r.top) / k + scroller.current!.scrollTop) / zoom };
   };
   // A card inside a group has its ports on the group's node.
   const portPos = (port: Port) => {
@@ -1314,7 +1326,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       const anim = i === 0
         ? copy.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.985)" }], { duration: 360, delay: 140, easing: "ease-out", fill: "forwards" })
         : (() => {
-            const dx = (to.left - r.left) / zoom, dy = (to.top - r.top) / zoom;
+            const dx = (to.left - r.left) / zoom / pageZoom(), dy = (to.top - r.top) / zoom / pageZoom();
             return copy.animate([
               { transform: "none", opacity: 1, boxShadow: "0 0 0 rgba(20,20,18,0)" },
               { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 18}px) rotate(${i % 2 ? -2 : 2}deg) scale(0.92)`, opacity: 1, boxShadow: "0 26px 50px -20px rgba(20,20,18,0.45)", offset: 0.5 },

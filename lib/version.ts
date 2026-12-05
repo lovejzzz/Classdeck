@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.79",
+    date: "2026-12-05",
+    changes: [
+      "With a bigger text size, opening a card no longer makes the map jump bigger and back: it glides over to make room beside the window, as it does at the usual size. Menus on the map, dragging cards and making a bundle land in the right place at every text size too.",
+    ],
+  },
+  {
     version: "0.5.78",
     date: "2026-12-05",
     changes: [
