@@ -537,3 +537,12 @@ button:disabled { cursor: not-allowed; }
 .assistant-bubble { animation: as-bubble .28s cubic-bezier(.3, 1.5, .5, 1); }
 @keyframes as-bubble { from { opacity: 0; transform: translateY(6px) scale(.96); } }
 @media (prefers-reduced-motion: reduce) { .assistant-spot, .assistant-bubble { animation: none; } }
+
+/* The Inbox icon (InboxCenter's InboxGlyph): its corner lights up, and an assistant's face there glows and blinks. */
+.inbox-glyph-pop { transform-box: fill-box; transform-origin: center; animation: inbox-glyph-pop .5s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes inbox-glyph-pop { from { transform: scale(.3); opacity: 0; } }
+.inbox-glyph-glow { animation: inbox-glyph-glow 2.4s ease-in-out infinite; }
+@keyframes inbox-glyph-glow { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+.inbox-glyph-blink { transform-box: fill-box; transform-origin: center; animation: inbox-glyph-blink 3.6s ease-in-out infinite; }
+@keyframes inbox-glyph-blink { 0%, 44%, 52%, 100% { transform: scaleY(1); } 48% { transform: scaleY(.1); } }
+@media (prefers-reduced-motion: reduce) { .inbox-glyph-pop, .inbox-glyph-glow, .inbox-glyph-blink { animation: none !important; } }

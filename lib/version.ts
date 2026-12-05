@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.51",
+    date: "2026-12-05",
+    changes: [
+      "The Inbox button tells you what's waiting by its icon alone, with no number beside it: an empty speech bubble when nothing is new, a blue dot lit in its corner when something is, and when Olive has answered, her small face looks out of that corner in her colours.",
+      "When Olive works on a card you can see, its strip shows her progress just above it, and under her face at the top you see only \"Working at\" and a small hanging tag of that card, not her steps twice.",
+      "Scroll the card out of view and her steps come back under her face, with an arrow that takes you back to the card.",
+    ],
+  },
+  {
     version: "0.5.50",
     date: "2026-12-05",
     changes: [

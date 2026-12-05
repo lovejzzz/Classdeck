@@ -14,7 +14,7 @@ import { AssistantFace } from "../AssistantFace";
 import { showSpot } from "./AssistantShow";
 import { MagicLayer, PortalDoor, Presence, boxOf, buttonsNow, screenNow, fieldFrom, oliveDoes, oliveStarts, openCardNow, sendPage, startOn, typeInto, type LiveStep } from "./OliveHand";
 import { readA11y } from "@/lib/prefs";
-import { Mirror, summoning, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
+import { Mirror, summoning, useWorkTag, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
 const shared = () => import("./AiAssistant");
 
@@ -275,7 +275,7 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
   // From now, what changes on the page is hers (through the mirror).
   oliveStarts(slot || field ? null : here);
   // A card asked for at a place on the map: a mirror opens there, and it comes out of it as it's made.
-  const summon = slot ? beginSummon(slot, a.name) : 0;
+  const summon = slot ? beginSummon(slot, a.name, call.face) : 0;
   const { publish, refreshAssistants, assistantsNow } = await shared();
   const before = assistantsNow()?.find((x) => x.id === a.id)?.chat.length ?? 0;
   const ask = (text: string) => fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "talk", id: a.id, text, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where, voice: true }) })
@@ -485,6 +485,9 @@ export function OliveDock() {
   const [work, setWork] = useState<{ on: boolean; steps: LiveStep[] }>({ on: false, steps: [] });
   const onWork = useCallback((on: boolean, steps: LiveStep[]) => setWork((w) => (!on && !w.on ? w : { on, steps })), []);
   const working = work.on;
+  // A card she's at (making one on the map, or working on one): what she's doing shows on it, so up here she only says
+  // where she's at, unless that's off screen.
+  const tag = useWorkTag();
   // Hung up: she goes back to bed (tucked in, a moment). Called while asleep: she gets up as it rings.
   const [tuck, setTuck] = useState(false);
   const [fromSleep, setFromSleep] = useState(false);
@@ -579,8 +582,19 @@ export function OliveDock() {
         {c.since && stage === "on" && <span key={c.since} className="olive-call-hello" aria-hidden="true" />}
         {(stage === "on" || stage === "dial") && <span className="olive-hangup-x" aria-hidden="true"><Icon name="x" size={15} /></span>}
       </button>
-      {busy && (
-        <span className="olive-list pointer-events-none absolute right-0 top-[42px] z-40 text-right text-[11.5px] leading-[1.55] whitespace-nowrap" role="status">
+      {tag && (
+        <span className="olive-tag absolute right-0 top-[38px] z-40 flex items-start gap-2" role="status">
+          {!tag.seen && tag.go && (
+            <button type="button" onClick={() => tag.go?.(router.push)} className="olive-tag-go press" aria-label="Go to the card she's working on" data-dir={tag.dir}>
+              <Icon name="arrow" size={11} strokeWidth={2.2} />
+            </button>
+          )}
+          <span className="olive-tag-say"><small>Working at</small><b>{tag.title}</b></span>
+          <span className="olive-tag-hang" aria-hidden="true"><span className="olive-tag-card" style={tag.tint ? { ["--tint" as string]: tag.tint } : undefined}><i /><i /></span></span>
+        </span>
+      )}
+      {busy && !(tag?.seen) && (
+        <span className={`olive-list pointer-events-none absolute right-0 ${tag ? "top-[92px]" : "top-[42px]"} z-40 text-right text-[11.5px] leading-[1.55] whitespace-nowrap`} role="status">
           {done && <span key={done} className="olive-list-done block max-w-[260px] truncate">{done}</span>}
           <span key={now} className="olive-step olive-list-now block max-w-[260px] truncate">{now}</span>
         </span>

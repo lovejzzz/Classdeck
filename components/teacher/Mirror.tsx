@@ -3,8 +3,9 @@
 // light that widens into an arched glass), and as the assistant works it fills: what's in the glass takes shape as fast
 // as the card is really being made. When the card lands in the lesson, the mirror glides onto it, turns into it, and it
 // flashes into being. If no card comes (it asks first, or couldn't), the mirror says so, or closes back into a line.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { createPortal } from "react-dom";
+import { AssistantFace } from "../AssistantFace";
 import "./mirror.css";
 
 const W = 230, H = Math.round((W * 7) / 5), TOP = 78;
@@ -39,7 +40,9 @@ export const slotWords = (s: MapSlot) => `an empty place on the course map, in t
 
 // ——— What's being called up: one at a time, for the whole page. ———
 type Phase = "open" | "forming" | "waiting" | "arrived" | "closing";
-type Summon = { key: number; slot: MapSlot; known: string[]; phase: Phase; caption?: string; started: number; formed?: number; who?: string };
+type Step = { text: string; past?: string; kind?: string; done: boolean };
+type Face = { emoji?: string; svg?: string; color: string };
+type Summon = { key: number; slot: MapSlot; known: string[]; phase: Phase; caption?: string; started: number; formed?: number; who?: string; face?: Face; steps: Step[] };
 let now: Summon | null = null;
 const subs = new Set<() => void>();
 const put = (s: Summon | null) => { now = s; subs.forEach((f) => f()); };
@@ -47,17 +50,18 @@ const useSummon = () => useSyncExternalStore((f) => { subs.add(f); return () => 
 let keys = 0;
 
 /** A card is asked for at this place: the mirror opens. Its key, for what comes after. */
-export function beginSummon(slot: MapSlot, who: string): number {
+export function beginSummon(slot: MapSlot, who: string, face?: Face): number {
   const key = ++keys;
-  put({ key, slot, known: cardsIn(slot.lesson).map((n) => n.dataset.node!), phase: "open", started: Date.now(), who, caption: `${who} is listening…` });
+  put({ key, slot, known: cardsIn(slot.lesson).map((n) => n.dataset.node!), phase: "open", started: Date.now(), who, face, steps: [], caption: `${who} is listening…` });
+  seenNow(true);
   return key;
 }
 /** What the assistant is doing now (its live steps): the glass fills as it builds. */
-export function summonLive(key: number, live: { steps?: { text: string; kind?: string; done: boolean }[] } | null) {
+export function summonLive(key: number, live: { steps?: Step[] } | null) {
   if (!now || now.key !== key || now.phase === "arrived" || now.phase === "closing") return;
   const step = live?.steps?.at(-1);
   const building = live?.steps?.some((x) => x.kind === "did" || /\b(add|mak|writ|build|draw)/i.test(x.text));
-  put({ ...now, caption: step?.text ?? now.caption, ...(building && now.phase === "open" ? { phase: "forming" as const, formed: Date.now() } : {}) });
+  put({ ...now, caption: step?.text ?? now.caption, steps: live?.steps?.length ? live.steps : now.steps, ...(building && now.phase === "open" ? { phase: "forming" as const, formed: Date.now() } : {}) });
 }
 /** Its answer is in: a card that was made lands any moment; one waiting for an OK waits; otherwise the mirror closes. */
 export function summonAnswered(key: number, waitsForOk: boolean) {
@@ -77,6 +81,55 @@ export function closeSummon(key?: number) {
 /** A card is coming out of the pointed mirror (the mirror shows it, not the swap). */
 export const summoning = () => !!now && now.phase !== "closing";
 
+// ——— Whether its tab (the steps, over the card) is on screen: when it is, her face up top only says where she's at. ———
+export type Seen = { seen: boolean; dir?: "up" | "down" | "left" | "right" };
+let seen: Seen = { seen: true };
+const seenSubs = new Set<() => void>();
+let unseenSoon: ReturnType<typeof setTimeout> | undefined;
+/** (Gone off screen: said a moment later, so scrolling past doesn't flicker; back on screen: at once.) */
+function seenNow(on: boolean, dir?: Seen["dir"]) {
+  clearTimeout(unseenSoon);
+  const pub = (v: Seen) => { if (v.seen !== seen.seen || v.dir !== seen.dir) { seen = v; seenSubs.forEach((f) => f()); } };
+  if (on) pub({ seen: true });
+  else unseenSoon = setTimeout(() => pub({ seen: false, dir }), 300);
+}
+const quoted = (t: string) => [...t.matchAll(/“([^”]+)”/g)].map((m) => m[1]);
+/** The card she's at, for the tag under her face: its name and colour, whether what she's doing there shows on screen
+ *  (if not, which way it is), and how to get back to it. */
+export type WorkTag = { title: string; tint?: string; seen: boolean; dir?: Seen["dir"]; go?: (push: (url: string) => void) => void };
+
+// (Working on a card that's already there: Presence says which, and whether her bubble on it is on screen.)
+let cardWork: WorkTag | null = null, pending: WorkTag | null = null, cardSoon: ReturnType<typeof setTimeout> | undefined;
+const cardSubs = new Set<() => void>();
+export function setCardWork(w: WorkTag | null) {
+  const same = (a: WorkTag | null, b: WorkTag | null) => a === b || (!!a && !!b && a.title === b.title && a.tint === b.tint && a.seen === b.seen && a.dir === b.dir);
+  const pub = (v: WorkTag | null) => { if (!same(v, cardWork)) { cardWork = v; cardSubs.forEach((f) => f()); } };
+  if (w && !w.seen && cardWork?.seen && cardWork.title === w.title) { if (!cardSoon) cardSoon = setTimeout(() => { cardSoon = undefined; pub(pending); }, 300); pending = w; return; }
+  clearTimeout(cardSoon); cardSoon = undefined;
+  pub(w);
+}
+
+/** Where she's at, for under her face: a card being made (its name, once a step says it) or one she's working on. */
+export function useWorkTag(): WorkTag | null {
+  const s = useSummon();
+  const v = useSyncExternalStore((f) => { seenSubs.add(f); return () => seenSubs.delete(f); }, () => seen, () => seen);
+  const c = useSyncExternalStore((f) => { cardSubs.add(f); return () => cardSubs.delete(f); }, () => cardWork, () => null);
+  if (!s || s.phase === "closing" || s.phase === "arrived") return s ? null : c;
+  const lesson = s.slot.lessonTitle;
+  // (Not the teacher's own words, said back: "Heard you: “…”".)
+  const named = s.steps.filter((x) => !/^(heard|hearing|asking|asked) you/i.test(x.past ?? x.text)).flatMap((x) => quoted(x.past ?? x.text)).filter((q) => !q.endsWith("…")).filter((q) => q !== lesson && q !== s.slot.afterTitle && q !== s.slot.beforeTitle).at(-1);
+  // (Its tab is only on the map: on another tab or page, it's not on screen.)
+  const onMap = courseHere() === s.slot.course && !!canvas();
+  return { title: named ?? (lesson ? `A new card in “${lesson}”` : "A new card"), seen: onMap && v.seen, dir: onMap ? v.dir : undefined, go: goToSummon };
+}
+/** Back to the card she's making: on the map, scrolled to it. */
+export function goToSummon(go: (url: string) => void) {
+  if (!now) return;
+  const el = document.querySelector<HTMLElement>(".mirror");
+  if (el && courseHere() === now.slot.course) el.scrollIntoView({ block: "center", inline: "center", behavior: still() ? "auto" : "smooth" });
+  else go(`/teach/${now.slot.course}`);
+}
+
 const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The mirror, drawn into the course map (so it moves and zooms with it). On every teacher page; shows only on the map. */
@@ -87,6 +140,7 @@ export function Mirror() {
   const [to, setTo] = useState<{ x: number; y: number; h: number } | null>(null);
   const [flash, setFlash] = useState(false);
   const hidden = useRef<Animation[]>([]);
+  const tab = useRef<HTMLDivElement>(null);
   const key = s?.key;
   // The map, while this course's is on screen (it comes and goes with its tab).
   useEffect(() => {
@@ -125,6 +179,20 @@ export function Mirror() {
     mo.observe(host, { childList: true, subtree: true });
     return () => mo.disconnect();
   }, [host, s]);
+  // Its tab on screen or not (half of it, under the page's header): for her face up top.
+  const shown = !!(s && host);
+  useEffect(() => {
+    const el = tab.current;
+    if (!shown || !el) return;
+    const top = Math.round(document.querySelector("header")?.getBoundingClientRect().bottom ?? 0);
+    const io = new IntersectionObserver(([e]) => {
+      if (e.intersectionRatio >= 0.5) return seenNow(true);
+      const r = e.boundingClientRect, h = innerHeight, w = innerWidth;
+      seenNow(false, r.bottom < top + h * 0.1 ? "up" : r.top > h * 0.9 ? "down" : r.right < w / 2 ? "left" : r.left > w / 2 ? "right" : r.top < h / 2 ? "up" : "down");
+    }, { rootMargin: `-${top}px 0px 0px 0px`, threshold: [0, 0.25, 0.5, 0.75, 1] });
+    io.observe(el);
+    return () => { io.disconnect(); seenNow(false); };
+  }, [shown, key]);
   // Leaving before it's done: nothing is left hidden.
   useEffect(() => () => { hidden.current.forEach((a) => a.cancel()); }, []);
   if (!s || !host) return null;
@@ -156,8 +224,32 @@ export function Mirror() {
       </span>
       {flash && <span className="mirror-burst" aria-hidden="true"><span className="mirror-bloom" /><span className="mirror-ring" /><span className="mirror-glint" />
         {Array.from({ length: 14 }, (_, i) => <span key={i} className="mirror-spark" style={{ ["--a" as string]: `${i * (360 / 14) + (i % 2) * 9}deg`, ["--r" as string]: `${120 + (i % 4) * 34}px` }} />)}</span>}
-      {s.caption && s.phase !== "arrived" && <span className="mirror-caption">{s.caption}</span>}
+      <MirrorTab ref={tab} s={s} p={p} />
     </div>,
     host,
   );
 }
+
+/** Its tab, on top of it: her face and name, how far it's come, and her last three steps rolling up. */
+function MirrorTab({ s, p, ref }: { s: Summon; p: number; ref: Ref<HTMLDivElement> }) {
+  const rows: { k: string; text: string; done: boolean }[] = s.steps.map((x, i) => ({ k: `${i}`, text: x.done ? (x.past ?? x.text) : x.text, done: x.done }));
+  if (!rows.length) rows.push({ k: "c", text: s.caption ?? "Listening…", done: false });
+  if (s.phase === "waiting") rows.push({ k: "w", text: "Waiting for your OK, in the Inbox", done: false });
+  if (s.phase === "arrived") rows.push({ k: "a", text: "Here it is", done: true });
+  const cells = Math.round(p * 5);
+  return (
+    <div ref={ref} className="mirror-tab" role="status">
+      <div className="mirror-tab-head">
+        {s.face && <span className="mirror-tab-face"><AssistantFace face={s.face} size={16} mood="working" /></span>}
+        <b>{s.who}</b>
+        <span className="mirror-tab-bar" aria-label={`${Math.round(p * 100)}%`}>{"▮".repeat(cells)}{"▯".repeat(5 - cells)} {Math.round(p * 100)}%</span>
+      </div>
+      <div className="mirror-tab-rows">
+        {rows.slice(-3).map((r) => <div key={r.k + r.text} className={r.done ? "mirror-tab-done" : "mirror-tab-now"}>{r.done ? "✓ " : "› "}{r.text}</div>)}
+      </div>
+    </div>
+  );
+}
+
+// (On a computer running Questhand to try it out: a mirror by hand, e.g. qhMirror.begin(qhMirror.slotAt(x, y), "Olive").)
+if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") (window as unknown as { qhMirror: unknown }).qhMirror = { begin: beginSummon, live: summonLive, answered: summonAnswered, close: closeSummon, slotAt, card: setCardWork };

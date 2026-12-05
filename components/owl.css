@@ -171,3 +171,24 @@
 .olive-d[data-stage="sleep"] .olive-face:hover .olive-bed:not(.olive-bed-up) > :first-child { transform: translateY(-2px); }
 .olive-bed > :first-child { transition: transform .35s cubic-bezier(.3, 1.2, .5, 1); }
 @media (prefers-reduced-motion: reduce) { .olive-speak { transform: none; } .olive-star { animation: none !important; } }
+
+/* Where she's at, hung under her face: a little card on a thread, swaying, its name beside it (VoiceTalk's dock). What
+   she's doing is on the card itself; under her face only when that's off screen, with an arrow back to it. */
+.olive-tag { pointer-events: none; animation: olive-list-in .35s cubic-bezier(.3, .8, .3, 1) both; }
+.olive-tag-say { padding-top: 5px; text-align: right; line-height: 1.25; white-space: nowrap; text-shadow: 0 0 6px var(--color-canvas), 0 0 2px var(--color-canvas); }
+.olive-tag-say small { display: block; font-size: 10.5px; color: var(--color-ink-3); }
+.olive-tag-say b { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 600; color: var(--color-ink); }
+.olive-tag-hang { position: relative; flex: none; width: 22px; margin-right: 7px; height: 38px; }
+.olive-tag-hang::before { content: ""; position: absolute; left: 50%; top: -6px; width: 1px; height: 10px; background: #b9b7b0; }
+.olive-tag-card { position: absolute; left: 0; top: 4px; width: 22px; height: 30px; border-radius: 4px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .22); overflow: hidden; transform-origin: 50% -10px; animation: olive-tag-swing 3.2s ease-in-out infinite; }
+.olive-tag-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 13px; background: var(--tint, linear-gradient(135deg, #b9b4ff, #f3c98f)); }
+.olive-tag-card::after { content: ""; position: absolute; left: 7.5px; top: 3.5px; width: 7px; height: 7px; border-radius: 1.5px; background: #fff; }
+.olive-tag-card i { position: absolute; left: 4px; right: 4px; top: 18px; height: 1.5px; border-radius: 1px; background: #d9d8d2; }
+.olive-tag-card i + i { top: 23px; right: 8px; }
+@keyframes olive-tag-swing { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+.olive-tag-go { pointer-events: auto; margin-top: 8px; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--color-ink); color: #fff; }
+.olive-tag-go[data-dir="up"] svg { transform: rotate(-90deg); }
+.olive-tag-go[data-dir="down"] svg { transform: rotate(90deg); }
+.olive-tag-go[data-dir="left"] svg { transform: rotate(180deg); }
+.olive-tag-go:not([data-dir]) svg { transform: none; }
+@media (prefers-reduced-motion: reduce) { .olive-tag, .olive-tag-card { animation: none !important; } }

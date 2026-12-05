@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
 import { readA11y, saveA11y, type A11y } from "@/lib/prefs";
 import { goUrl, type Go } from "@/lib/spots";
-import { summoning } from "./Mirror";
+import { setCardWork, summoning } from "./Mirror";
 import "./mirror.css";
 
 // ——— While she's at work (the page's copy of the assistants says so): what changes now is her doing. ———
@@ -493,10 +493,13 @@ function targetOf(on: NonNullable<LiveStep["on"]>): Element | null {
 }
 /** Her face and what she's doing, by what she's working on (on any page: come to where she's working and she's there);
  *  a glow round the thing itself. `onWork` says whether she's working at all (the dock's face shows it). */
+const tints = new Map<string, string>();
 export function Presence({ id, face, onWork }: { id: string; face: React.ReactNode; onWork?: (on: boolean, steps: LiveStep[]) => void }) {
   // (Starting just now, before this was on the page: there already.)
   const [step, setStep] = useState<LiveStep | null>(() => (early && Date.now() - early.at < 8000 ? { text: "On it", done: false, on: early.on } : null));
   const tag = useRef<HTMLDivElement>(null), glow = useRef<HTMLDivElement>(null);
+  const stepNow = useRef(step);
+  useEffect(() => { stepNow.current = step; }, [step]);
   const work = useRef(onWork);
   useEffect(() => { work.current = onWork; }, [onWork]);
   // What she's doing: asked every second while she may be at work, now and then otherwise.
@@ -541,6 +544,22 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
       if (g && f) {
         // (A card coming out of the mirror: the mirror is where she is, then.)
         const shown = !summoning() && !!el && (() => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; })();
+        // The card she's at, for the tag under her face up top (which then leaves out what she's doing, shown here).
+        if (step.on!.card) {
+          const id = step.on!.card, course = step.on!.course ?? location.pathname.match(/^\/teach\/([\w-]+)/)?.[1];
+          const node = document.querySelector<HTMLElement>(`[data-node="${CSS.escape(id)}"]`);
+          // (Its colour: the picture's, the first coloured thing in it.)
+          const tint = tints.get(id) ?? (node ? [...node.querySelectorAll<HTMLElement>("div")].map((e) => getComputedStyle(e).backgroundColor).find((c) => !/rgba\(.*,\s*0\)$|transparent|rgb\(25[0-5], 25[0-5], 2[45]\d\)/.test(c)) : undefined);
+          if (tint) tints.set(id, tint);
+          const r = el?.getBoundingClientRect();
+          setCardWork({
+            title: node?.dataset.nodeTitle || stepNow.current?.text.match(/“([^”]+)”/)?.[1] || "a card",
+            tint,
+            seen: shown,
+            dir: r && r.width ? (r.bottom <= 0 ? "up" : r.top >= innerHeight ? "down" : undefined) : undefined,
+            go: (push) => { const t = targetOf({ card: id }); if (t) t.scrollIntoView({ block: "center", inline: "center", behavior: still() ? "auto" : "smooth" }); else if (course) push(`/teach/${course}?card=${encodeURIComponent(id)}`); },
+          });
+        } else setCardWork(null);
         g.style.opacity = f.style.opacity = shown ? "1" : "0";
         if (shown) {
           const r = el!.getBoundingClientRect(), big = el!.matches("[data-editor-window], [data-lesson-band]");
@@ -553,7 +572,7 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
       raf = requestAnimationFrame(place);
     };
     raf = requestAnimationFrame(place);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); setCardWork(null); };
   }, [step?.on?.card, step?.on?.lesson, step?.on?.course]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!step?.on || typeof document === "undefined") return null;
   // (Each new thing she's at: there at once, fading in where it is.)

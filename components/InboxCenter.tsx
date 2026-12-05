@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { ago } from "@/lib/time";
 import { Avatar, Icon } from "./Icon";
@@ -192,10 +192,8 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
     <>
       <button onClick={() => { setOpen(true); if (!noMessages) load(); }} aria-label={hello ? `Inbox: ${hello.name} has answered${others ? `, and ${others} more new` : ""}` : `Inbox, ${count} new`} aria-expanded={open}
         className={`btn press relative h-8 gap-1.5 px-2.5 text-[13px] ${open ? "bg-black/[0.06] text-ink" : "btn-quiet"}`}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.4 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.4-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.8 1.1z" /></svg>
+        <InboxGlyph state={hello ? "olive" : count > 0 ? "mail" : "empty"} />
         <span className="max-sm:hidden">Inbox</span>
-        {hello && <span key={hello.id} className="pop -my-1 inline-flex" title={`${hello.name} has answered`}><AssistantFace face={hello.face} size={24} mood="wave" /></span>}
-        {(hello ? others : count) > 0 && <span key={count} className="pop mono flex h-4 min-w-4 items-center justify-center rounded-full bg-[#4f7cf2] px-1 text-[10px] font-medium text-white">{(hello ? others : count) > 99 ? "99" : hello ? others : count}</span>}
       </button>
       {open && createPortal(
         <div className="fixed inset-0 z-[70] flex justify-end bg-black/20" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
@@ -318,5 +316,44 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
         document.body,
       )}
     </>
+  );
+}
+
+/** The Inbox's own icon says what's waiting, with no number beside it: a speech bubble, empty when nothing is new;
+ *  a blue dot lit in its corner (and two lines of words inside) when something is; and when an assistant has answered,
+ *  that corner is her small face in her flowing colours, looking out of the bubble. */
+function InboxGlyph({ state }: { state: "empty" | "mail" | "olive" }) {
+  const id = useId().replace(/:/g, "");
+  if (state === "empty") return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 5h12a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-6.2L7 20.6V17H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z" />
+    </svg>
+  );
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="inbox-glyph overflow-visible">
+      {state === "olive" && <defs>
+        <linearGradient id={`g${id}`} gradientUnits="userSpaceOnUse" x1="15" y1="2" x2="23" y2="10">
+          <stop offset="0" stopColor="#4b56a8" /><stop offset=".35" stopColor="#8f84f0" /><stop offset=".65" stopColor="#f3c98f" /><stop offset="1" stopColor="#b9b4ff" />
+          <animateTransform attributeName="gradientTransform" type="rotate" values="0 19 6;360 19 6" dur="3s" repeatCount="indefinite" />
+        </linearGradient>
+        <filter id={`b${id}`} x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="1.2" /></filter>
+      </defs>}
+      <path d="M6 5h9M21 10.5V14a3 3 0 0 1-3 3h-6.2L7 20.6V17H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M7 9.6h6M7 12.6h4" stroke="currentColor" strokeWidth="1.5" opacity=".55" />
+      {state === "mail" ? (
+        <circle key="mail" className="inbox-glyph-pop" cx="19" cy="6" r="3.2" fill="#4f7cf2" />
+      ) : (
+        <>
+          <circle className="inbox-glyph-glow" cx="19" cy="6" r="4" fill={`url(#g${id})`} filter={`url(#b${id})`} />
+          <g key="olive" className="inbox-glyph-pop">
+            <circle cx="19" cy="6" r="3.8" fill={`url(#g${id})`} />
+            <g className="inbox-glyph-blink">
+              <circle cx="17.7" cy="5.9" r="1" fill="#fff" /><circle cx="20.3" cy="5.9" r="1" fill="#fff" />
+              <circle cx="17.85" cy="6.05" r=".45" fill="#1b1b1a" /><circle cx="20.45" cy="6.05" r=".45" fill="#1b1b1a" />
+            </g>
+          </g>
+        </>
+      )}
+    </svg>
   );
 }
