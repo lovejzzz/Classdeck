@@ -13,7 +13,7 @@ import { DraftCards } from "./CardDraft";
 import { LivePiece } from "../LivePiece";
 import { startCall, useCall, VoiceBar } from "./VoiceTalk";
 import { CourseCardById, coursesChanged } from "../CourseCard";
-import { applyLook, buttonsNow, screenNow, noteAssistants, oliveDoes, oliveStarts, openCardNow, sendPage, startOn } from "./OliveHand";
+import { applyLook, goOn, labsNow, noteAssistants, oliveDoes, oliveStarts, sendPage, startOn, v01, whereNow } from "./OliveHand";
 import { useRouter } from "next/navigation";
 import { readA11y } from "@/lib/prefs";
 import { goUrl } from "@/lib/spots";
@@ -327,6 +327,8 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
   const box = useRef<HTMLTextAreaElement>(null);
   /** What was just asked (to show a place once the answer comes, when they asked where). */
   const asked = useRef<{ words: string; lines: number } | null>(null);
+  /** How many times in a row she's gone on by herself after a press (Olive v0.1). */
+  const chain = useRef(0);
   // At work: on an answer (wherever it was asked, even before this page was opened), or on a task of its own.
   const working = atWork(a.live);
   const jobs = (a.jobs ?? []).filter((j) => atWork(j.live));
@@ -375,8 +377,9 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     // What was said shows at once; the answer comes when it's ready.
     replace({ ...a, chat: [...a.chat, { from: "me", text: words.trim(), at: clock(), ...(card ? { card: card.title } : {}) }] });
     // Where they are on the site, so it can show them things there.
-    const editor = document.querySelector("[data-editor-window]");
-    const where = { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), look: readA11y(), buttons: buttonsNow(), screen: screenNow(), ...(openCardNow() ? { open: openCardNow() } : {}) };
+    await labsNow();
+    chain.current = 0;
+    const where = whereNow(readA11y());
     // She's at the open card at once.
     oliveStarts(startOn());
     const r = await post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where });
@@ -404,6 +407,20 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     // taking them there now.)
     if (lastLine.show && ASKS_WHERE.test(q.words)) { show(a, lastLine); if (lastLine.look) applyLook(lastLine.look); }
     else oliveDoes(lastLine, { who: a });
+    // (Olive v0.1: a press of hers isn't the end. Once the page settles she sees what came up and goes on, a few
+    // times at most, so a request that takes several presses is done in one go.)
+    const pressed = lastLine.update ? "Update" : lastLine.press;
+    if (v01() && pressed && !lastLine.stopped && !lastLine.failed && chain.current < 6) {
+      chain.current++;
+      void (async () => {
+        setSending(true);
+        const r = await goOn(a.id, pressed, readA11y());
+        setSending(false);
+        if (!r.ok) { toast(r.error ?? `${a.name} couldn’t go on.`, { icon: "x", tone: "bad" }); return; }
+        asked.current = { words: q.words, lines: (r.assistant as Assistant).chat.length };
+        replace(r.assistant as Assistant);
+      })();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a.chat.length, working]);
   const stop = (job?: string) => void post({ op: "stop", id: a.id, ...(job ? { job } : {}) });

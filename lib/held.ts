@@ -12,6 +12,8 @@ export interface Held {
   kept?: boolean;
   /** The teacher who started it (their email): on the map, their co-teachers aren't asked to update it. */
   by?: string;
+  /** Olive v0.1: her changes, from this round of hers (lib/changes): they wait for the teacher's Accept. */
+  olive?: string;
   /**
    * Undealt: put back from the trash, waiting to be dealt again. What dealt these cards before (answers, score ranges)
    * deals them again once they're dealt; discarded, they go back to the trash.

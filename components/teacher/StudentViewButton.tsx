@@ -24,7 +24,7 @@ export function StudentViewButton({ courseId, students }: { courseId: string; st
   const href = (id: string) => `/learn/${courseId}/${id}?preview=1`;
   return (
     <div ref={box} className="relative">
-      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu" title="Try the course as one of your students"
+      <button data-olive="Student View: opens the course as a demo student sees it (to try it; nothing reaches real students)" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu" title="Try the course as one of your students"
         className="btn btn-ghost press h-7 gap-1.5 px-2.5 text-[12px]">
         <Icon name="eye" size={13} /> <span className="hidden sm:inline">Student View</span>
       </button>

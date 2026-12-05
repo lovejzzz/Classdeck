@@ -2742,7 +2742,7 @@ function TrashBin({ entries, hot, dragging, onRestore, onForget }: { entries: Tr
   const ago = (t: number) => { const m = Math.round((now - t) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
   return (
     <div ref={box} className="pointer-events-auto relative">
-      <button data-trash="1" onClick={() => { setNow(Date.now()); setOpen((v) => !v); }} aria-expanded={open} aria-label={`Trash${entries.length ? `, ${entries.length} deleted` : ""}`}
+      <button data-trash="1" data-olive="Trash: cards, lessons and weeks deleted from this course, kept 30 days, to bring back" onClick={() => { setNow(Date.now()); setOpen((v) => !v); }} aria-expanded={open} aria-label={`Trash${entries.length ? `, ${entries.length} deleted` : ""}`}
         data-tip={dragging ? "Drop here to delete" : "Trash"}
         className={`press relative grid h-7 w-7 place-items-center rounded-lg transition-[transform,background-color,color] duration-200 ${hot ? "scale-125 bg-bad text-white" : dragging ? "bg-bad/10 text-bad" : open ? "bg-lane text-ink" : "text-ink-2 hover:bg-lane hover:text-ink"}`}>
         <Icon name="trash" size={14} />

@@ -886,7 +886,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         const was = d.held[courseId]?.find((x) => x.id === h.id);
         const by = was?.by ?? teacherOf(session)?.email;
         // (Undealt stays Undealt, whatever the page sends: only the server puts cards back from the trash.)
-        if (Object.keys(cards).length) clean.push({ id: h.id, at: Date.now(), ...(h.kept === true ? { kept: true } : {}), ...(by ? { by } : {}), ...(was?.back ? { back: was.back } : {}), cards });
+        if (Object.keys(cards).length) clean.push({ id: h.id, at: Date.now(), ...(h.kept === true ? { kept: true } : {}), ...(by ? { by } : {}), ...(was?.back ? { back: was.back } : {}), ...(was?.olive ? { olive: was.olive } : {}), cards });
       }
       const goneBack = (d.held[courseId] ?? []).filter((h) => h.back && drop.has(h.id));
       // An Undealt unit joined into another: that one is Undealt too, with what dealt its cards.

@@ -12,7 +12,7 @@ import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
 import { showSpot } from "./AssistantShow";
-import { MagicLayer, PortalDoor, Presence, boxOf, buttonsNow, screenNow, fieldFrom, oliveDoes, oliveStarts, openCardNow, sendPage, startOn, typeInto, type LiveStep } from "./OliveHand";
+import { MagicLayer, PortalDoor, Presence, boxOf, buttonsNow, screenNow, fieldFrom, goOn, labsNow, oliveDoes, oliveStarts, openCardNow, pressablesNow, sendPage, startOn, typeInto, v01, type LiveStep } from "./OliveHand";
 import { readA11y } from "@/lib/prefs";
 import { Mirror, followWork, summoning, useWorkTag, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
@@ -267,8 +267,9 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
   const field = fieldFrom(fieldBox);
   heard = ""; slotThen = null; boxThen = null;
   if (!words) return tell(id, "Nothing was heard to pass on: ask the teacher to say it again.");
+  await labsNow();
   const card = document.querySelector("[data-editor-window]");
-  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y(), buttons: buttonsNow(), screen: screenNow() };
+  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y(), buttons: buttonsNow(), screen: screenNow(), ...(v01() ? { pressable: pressablesNow() } : {}) };
   // (Words she writes into the open card's boxes are changes that will wait for Update, like the teacher's own.)
   const inCard = field && fieldBox?.closest("[data-editor-window]");
   if (where.open && !where.open.waiting && inCard) where.open = { ...where.open, boxes: "update" as const };
@@ -306,7 +307,7 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
   // (The first word about it comes a few seconds in: "On it" was just said.)
   let toldStep = "", toldAt = Date.now(), stepNow = "", stepSince = 0;
   // Her answer: asked for every second until she's done.
-  const lines = Math.max(before + 1, (r.assistant as Assistant | undefined)?.chat.length ?? 0);
+  let lines = Math.max(before + 1, (r.assistant as Assistant | undefined)?.chat.length ?? 0), hops = 0;
   for (let i = 0; i < 600 && call.state !== "off"; i++) {
     await new Promise((res) => setTimeout(res, 1000));
     if (replaced.has(mine)) { replaced.delete(mine); closeSummon(summon); return tell(id, "This was replaced by the teacher's newer words, now being done: say nothing about it."); }
@@ -339,10 +340,18 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
     oliveDoes(last, { who: her });
     // Something to show on this page: her pointer goes to it (another page is the door's).
     if (last.show && !last.show.go) showSpot(her, last.show);
+    // (Olive v0.1: a press of hers isn't the end: once the page settles she sees what came up and goes on.)
+    const pressed = last.update ? "Update" : last.press;
+    if (v01() && pressed && !last.stopped && !last.failed && hops < 6) {
+      hops++;
+      tell(id, `Progress, still working (say it in a few words): ${a.name} pressed “${pressed}” and is going on.`);
+      const g = await goOn(a.id, pressed);
+      if (g.ok) { lines = (g.assistant as Assistant).chat.length; set({ waiting: true }); i = 0; continue; }
+    }
     const ok = last.proposals?.length ? ` (${last.proposals.length === 1 ? "One thing waits" : "Some things wait"} for the teacher's OK: Do it, in the Inbox.)` : "";
     // A press can bring up a question ("Update the saved copy?"): said with the answer, so she asks them about it.
     let then = "";
-    if (last.update || last.press) {
+    if ((last.update || last.press) && !v01()) {
       await new Promise((res) => setTimeout(res, 1500));
       const q = document.querySelector("[role=alertdialog]"), b = q && q !== asking ? buttonsNow() : undefined;
       if (b) then = ` Then a question came up on their screen: “${b.in}”, with ${b.labels.map((l) => `“${l}”`).join(" and ")}. Ask them which; if they say, ask for that button to be pressed.`;

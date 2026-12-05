@@ -416,14 +416,81 @@ export function pressButton(label: string): boolean {
   const want = label.trim().toLowerCase();
   const b = w && (pressables(w).find((x) => wordsOf(x).toLowerCase() === want) ?? pressables(w).find((x) => wordsOf(x).toLowerCase().includes(want)));
   if (!b) return false;
-  void clickOn(b);
+  clicking = clickOn(b);
   return true;
+}
+// ——— Olive v0.1 (lib/labs "olive01"): she reads the whole page, presses anything on it by its words, and goes on by
+// herself after a press. Off, none of this runs. ———
+let labsCache: string[] | null = null, labsAsk: Promise<string[]> | null = null;
+/** Her last press, still on its way (her pointer travels to the button first): waited for before she looks again. */
+let clicking: Promise<unknown> = Promise.resolve();
+/** What's being tried out on this account (asked once per page). */
+export function labsNow(): Promise<string[]> {
+  if (labsCache) return Promise.resolve(labsCache);
+  return (labsAsk ??= fetch("/api/assistants?dock=1").then((r) => r.json()).then((j) => (labsCache = Array.isArray(j?.labs) ? j.labs : [])).catch(() => (labsCache = [])));
+}
+export const v01 = () => !!labsCache?.includes("olive01");
+/** What a thing on the page is, when the page says (data-olive), for her to know before she presses it. */
+const noteOf = (b: HTMLElement) => (b.closest<HTMLElement>("[data-olive]")?.dataset.olive ?? "").replace(/\s+/g, " ").trim().slice(0, 90);
+const ANY = "button:not(:disabled), [role=button]:not([aria-disabled=true]), [role=tab], [role=menuitem], a[href]";
+const visible = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth && getComputedStyle(e).visibility !== "hidden"; };
+/** Everything on their page she can press, by its words: the window in front first, then the rest of the page in view. */
+function pageThings(): HTMLElement[] {
+  const w = frontWindow();
+  const inFront = w ? [...w.querySelectorAll<HTMLElement>(ANY)] : [];
+  // (A question in front of everything: only its buttons can be pressed.)
+  const rest = w?.getAttribute("role") === "alertdialog" ? [] : [...document.querySelectorAll<HTMLElement>(ANY)].filter((e) => !w?.contains(e));
+  return [...inFront, ...rest].filter((b) => visible(b) && wordsOf(b) && !b.closest(NOT_HERS));
+}
+/** The things she can press, said as their words (with what one is for, where the page tells). */
+export function pressablesNow(): string[] {
+  const seen = new Set<string>(), out: string[] = [];
+  for (const b of pageThings()) {
+    const w = wordsOf(b);
+    if (seen.has(w.toLowerCase())) continue;
+    seen.add(w.toLowerCase());
+    const n = noteOf(b);
+    out.push(n ? `${w} (${n})` : w);
+    if (out.length >= 70) break;
+  }
+  return out;
+}
+/** Anything on the page, by its words, pressed for them as they watch: the window in front first. */
+export function pressByName(label: string): boolean {
+  const want = label.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase();
+  if (!want) return false;
+  const all = pageThings();
+  const b = all.find((x) => wordsOf(x).toLowerCase() === want) ?? all.find((x) => wordsOf(x).toLowerCase().startsWith(want)) ?? all.find((x) => wordsOf(x).toLowerCase().includes(want));
+  if (!b) return false;
+  clicking = clickOn(b);
+  return true;
+}
+/** Wait until the page stops changing after a press (a window opening, a question coming up): at most `max` ms. */
+export function settled(max = 2200, quiet = 450): Promise<void> {
+  return new Promise((res) => {
+    let t = setTimeout(done, quiet + 350);
+    const cap = setTimeout(done, max);
+    const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(done, quiet); });
+    mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    function done() { mo.disconnect(); clearTimeout(t); clearTimeout(cap); res(); }
+  });
+}
+/** Where they are now, as sent with what they say (and after a press of hers). */
+export function whereNow(look?: unknown) {
+  const editor = document.querySelector("[data-editor-window]");
+  return { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), ...(look ? { look } : {}), buttons: buttonsNow(), screen: screenNow(), ...(openCardNow() ? { open: openCardNow() } : {}), ...(v01() ? { pressable: pressablesNow() } : {}) };
+}
+/** After a press of hers: wait for the page to settle, then she goes on with the same piece of work, seeing what came up. */
+export async function goOn(id: string, pressed: string, look?: unknown): Promise<{ ok: boolean; assistant?: unknown; error?: string }> {
+  await Promise.race([clicking.catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+  await settled();
+  return fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "talk", id, cont: { pressed }, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where: whereNow(look) }) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Couldn’t reach Questhand." }));
 }
 /** The open card's Update (or Deal) button, pressed for them as they watch: her pointer goes to it and presses it. */
 export function pressUpdate(): boolean {
   const b = document.querySelector<HTMLButtonElement>("[data-editor-window] [data-card-update]:not(:disabled)");
   if (!b) return false;
-  void clickOn(b);
+  clicking = clickOn(b);
   return true;
 }
 /** Her answer just came: what it does on the page, now (how the site looks; a door to another page: one she opened, or
@@ -432,7 +499,7 @@ export function oliveDoes(l: Line, opt: { shown?: boolean; who?: Parameters<type
   handIs(opt.who);
   if (l.look) applyLook(l.look);
   if (l.update) pressUpdate();
-  else if (l.press) pressButton(l.press);
+  else if (l.press) { if (!pressButton(l.press) && v01()) pressByName(l.press); }
   const to = l.portal ?? (l.show?.go && !opt.shown ? { go: l.show.go, say: l.show.say ?? "Go there" } : undefined);
   if (!to) return;
   const url = goUrl(to.go);

@@ -60,6 +60,8 @@ export interface User {
   mcp?: { hash: string; sealed: string; at: number; used?: number };
   /** AI apps they let in by signing in from the app (OAuth, lib/mcp/oauth): each with its tokens' hashes. */
   mcpApps?: import("./mcp/oauth").McpApp[];
+  /** What's being tried out on their account before everyone gets it (lib/labs). */
+  labs?: string[];
   /** Their AI assistants (lib/assistants): each a name, a face, a persona and what it remembers; used on any card. */
   assistants?: import("./assistants").Assistant[];
   ai?: {
@@ -163,6 +165,8 @@ export interface DB {
   pending: Record<string, Pending[]>;
   /** Cards held back (lib/held.ts), by course. Only teachers who can edit the course get them. */
   held: Record<string, Held[]>;
+  /** Olive v0.1: each round of her changes to a course (lib/changes), by course. */
+  changes: Record<string, import("./changes").Change[]>;
   /** Deleted courses, by their id: everything kept for each, waiting 30 days in their teacher's trash (binCourse). */
   binned: Record<string, Binned>;
   /** Shared Text cards' documents (lib/collab.ts), by course, then by document. */
@@ -187,7 +191,7 @@ const OLD_FILE = path.join(DIR, "classdeck.db");
 const LEGACY = path.join(DIR, "db.json");
 // One row per id. Mostly per course; "templates" is per teacher (by user id), "letters" per pair of accounts, "shares"
 // per shared template, "pending" per email address (none of those ids can match a course id).
-const PER_COURSE = ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "pins", "uptake", "nudges", "plans", "demo", "dms", "collab", "held", "templates", "letters", "shares", "pending", "coverIdeas", "binned"] as const;
+const PER_COURSE = ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "pins", "uptake", "nudges", "plans", "demo", "dms", "collab", "held", "templates", "letters", "shares", "pending", "coverIdeas", "binned", "changes"] as const;
 const GLOBAL = ["users", "sessions", "customConnectors", "uploads"] as const;
 
 const g = globalThis as unknown as { __lmsdb?: DB; __lmsfilled?: boolean; __lmssql?: DatabaseSync; __lmswritten?: Map<string, string>; __preview?: DB; __previews?: Map<string, { at: number; data: Record<string, unknown> }> };
@@ -212,6 +216,7 @@ function fresh(custom: Manifest[] = []): DB {
     dms: { [course.id]: [] },
     collab: { [course.id]: seedCollab() },
     held: {},
+    changes: {},
     binned: {},
     templates: {},
     coverIdeas: {},

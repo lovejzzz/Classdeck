@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.53",
+    date: "2026-12-05",
+    changes: [
+      "Olive v0.1 can now be tried on one account before every teacher gets it: the site owner turns it on in Settings (\"Olive v0.1 · trying out\"). With it off, Olive works exactly as before.",
+      "With it on, Olive can press anything on your page by its name (a tab, a button, a link, a question that came up), and after each press she looks again and goes on by herself, so \"open the Access tab, then close the card\" is done in one go, typed or out loud.",
+      "With it on, she checks her own work: after a change she reads back what the card or lesson is now, and if she says something is done when nothing was changed, she's stopped and either does it or says plainly that she hasn't.",
+      "With it on, what she changes on cards in a course with real students waits on Hold, marked as hers, until you accept it (students keep the card they have); each request of yours that she carries out is kept as one round, so \"undo that\" takes the whole round back, keeping anything you changed since.",
+      "With it on, she knows the site from the site itself: what its buttons are for, its pages, and what changed lately (ask her \"what's new?\").",
+    ],
+  },
+  {
     version: "0.5.52",
     date: "2026-12-05",
     changes: [

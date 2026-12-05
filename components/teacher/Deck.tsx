@@ -1012,11 +1012,11 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   // Undo, redo and the history of changes: one set for the whole course, shown above the map and in the card editor.
   const undoBar = (where: "bar" | "editor") => (
     <>
-              <button onClick={undo} disabled={!counts.undo} aria-label="Undo" title="Undo (⌘Z)" className="btn btn-quiet press h-8 w-8 justify-center px-0 disabled:opacity-30"><UndoIcon /></button>
+              <button data-olive="Undo: takes back the teacher's own last change on the map (not Olive's: she undoes hers herself)" onClick={undo} disabled={!counts.undo} aria-label="Undo" title="Undo (⌘Z)" className="btn btn-quiet press h-8 w-8 justify-center px-0 disabled:opacity-30"><UndoIcon /></button>
               <button onClick={redo} disabled={!counts.redo} aria-label="Redo" title="Redo (⇧⌘Z)" className="btn btn-quiet press h-8 w-8 justify-center px-0 disabled:opacity-30"><UndoIcon flip /></button>
               {/* History: every change since the page opened; pick one to go back to before it. */}
               <span className="relative">
-                <button onClick={() => setHistoryOpen((o) => (o === where ? null : where))} disabled={!steps.length} aria-expanded={historyOpen === where} aria-label="History of changes" title="History of changes"
+                <button data-olive="History of changes: the list of changes to the map, to go back to an earlier version" onClick={() => setHistoryOpen((o) => (o === where ? null : where))} disabled={!steps.length} aria-expanded={historyOpen === where} aria-label="History of changes" title="History of changes"
                   className="btn btn-quiet press h-8 w-8 justify-center px-0 disabled:opacity-30"><Icon name="clock" size={15} /></button>
                 {historyOpen === where && steps.length > 0 && (
                   <History steps={steps} onPick={(i) => { undoTo(i); setHistoryOpen(null); }} onClose={() => setHistoryOpen(null)} />

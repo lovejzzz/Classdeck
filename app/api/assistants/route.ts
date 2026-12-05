@@ -1,6 +1,7 @@
 // A teacher's AI assistants (lib/assistants): listed (the three they start with, the first time), talked to, made,
 // changed and let go. Each is the teacher's own and works on any of their cards.
-import { getSession, teacherOf, unauthorized } from "@/lib/auth";
+import { getSession, isAdmin, teacherOf, unauthorized } from "@/lib/auth";
+import { hasLab, LABS } from "@/lib/labs";
 import { AiError, aiOf, ask } from "@/lib/aifeedback";
 import { keepShot } from "@/lib/pageshot";
 import { answerProposal, assistantsOf, cleanLook, isLive, newAssistant, talk, type ChatLine, type Field, type Live, type Slot } from "@/lib/assistants";
@@ -65,7 +66,7 @@ export async function GET(request: Request) {
   if (new URL(request.url).searchParams.has("dock")) {
     const a = aiOf(t) ? assistantsOf(t)[0] : undefined;
     const working = !!a && (isLive(a.live) || !!a.jobs?.some((j) => isLive(j.live)));
-    return Response.json({ ok: true, ai: !!aiOf(t), voice: !!(t.ai?.provider === "openai" ? t.ai.key : t.ai?.saved?.openai?.key), assistant: a ? { id: a.id, name: a.name, face: a.face } : null, working });
+    return Response.json({ ok: true, ai: !!aiOf(t), voice: !!(t.ai?.provider === "openai" ? t.ai.key : t.ai?.saved?.openai?.key), assistant: a ? { id: a.id, name: a.name, face: a.face } : null, working, labs: t.labs ?? [] });
   }
   // While one works: just what it's doing now (asked for every second), not every conversation.
   const watch = new URL(request.url).searchParams.get("live");
@@ -91,6 +92,18 @@ export async function POST(request: Request) {
   const all = assistantsOf(t);
   const a = all.find((x) => x.id === body.id);
   switch (body.op) {
+    case "labs": {
+      // What's being tried out on this account: only the site owner switches these.
+      if (!isAdmin(getSession(request))) return Response.json({ ok: false, error: "Only the site owner can change this" }, { status: 403 });
+      const lab = LABS.find((x) => x.id === body.lab);
+      if (!lab) return Response.json({ ok: false, error: "No such thing to try" }, { status: 400 });
+      const on = new Set(t.labs ?? []);
+      if (body.on === true) on.add(lab.id); else on.delete(lab.id);
+      t.labs = [...on];
+      if (!t.labs.length) delete t.labs;
+      save();
+      return Response.json({ ok: true, labs: t.labs ?? [] });
+    }
     case "new": {
       const made = newAssistant(t);
       return Response.json({ ok: true, assistant: made, assistants: assistantsOf(t) });
@@ -98,16 +111,19 @@ export async function POST(request: Request) {
     case "talk": {
       if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
       const text = typeof body.text === "string" ? body.text.trim() : "";
-      if (!text) return Response.json({ ok: false, error: "Say something first" }, { status: 400 });
+      // (Olive v0.1: going on by herself after a press of hers, with nothing new said.)
+      const cont = hasLab(t, "olive01") && body.cont && typeof body.cont === "object" && typeof body.cont.pressed === "string" && body.cont.pressed.trim() ? { pressed: body.cont.pressed.trim().slice(0, 80) } : undefined;
+      if (!text && !cont) return Response.json({ ok: false, error: "Say something first" }, { status: 400 });
       if (typeof body.tz === "string" && body.tz.length < 60) a.tz = body.tz;
       if (!aiOf(t)) return Response.json({ ok: false, error: "Connect your AI in Settings first: your assistants use it." }, { status: 400 });
       if (isLive(a.live)) return Response.json({ ok: false, error: `${a.name} is still working. Send it when she’s done, or press Stop.` }, { status: 409 });
       const w = body.where && typeof body.where === "object" ? body.where : {};
       const where = { path: typeof w.path === "string" ? w.path.slice(0, 200) : undefined, editor: w.editor === true, tab: typeof w.tab === "string" ? w.tab.slice(0, 20) : undefined,
-        page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined, slot: slotOf(w.slot), field: fieldOf(w.field), open: openOf(w.open), look: cleanLook(w.look), buttons: buttonsOf(w.buttons), screen: typeof w.screen === "string" && w.screen.trim() ? w.screen.slice(0, 1400) : undefined };
+        page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined, slot: slotOf(w.slot), field: fieldOf(w.field), open: openOf(w.open), look: cleanLook(w.look), buttons: buttonsOf(w.buttons), screen: typeof w.screen === "string" && w.screen.trim() ? w.screen.slice(0, 1400) : undefined,
+        ...(hasLab(t, "olive01") && Array.isArray(w.pressable) ? { pressable: w.pressable.filter((x: unknown): x is string => typeof x === "string" && !!x.trim()).map((x: string) => x.trim().slice(0, 160)).slice(0, 70) } : {}) };
       // It works on its own from here (the page watches what it's doing, and may be closed meanwhile): its answer, or
       // that it couldn't, goes in the conversation.
-      void talk(t, a, text, cardOf(body.card), false, publicOrigin(request), { where, voice: body.voice === true }).catch((e) => console.error("[assistant] talk", e instanceof AiError ? e.message : e));
+      void talk(t, a, text, cardOf(body.card), false, publicOrigin(request), { where, voice: body.voice === true, ...(cont ? { cont } : {}) }).catch((e) => console.error("[assistant] talk", e instanceof AiError ? e.message : e));
       a.watched = Date.now();
       return Response.json({ ok: true, started: true, assistant: a });
     }

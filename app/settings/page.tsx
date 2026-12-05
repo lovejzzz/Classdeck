@@ -18,6 +18,7 @@ import { lastPage } from "@/components/LastPage";
 import { forgetMe } from "@/components/AccountMenu";
 import { OliveDock } from "@/components/teacher/VoiceTalk";
 import { A11ySettings } from "@/components/A11ySettings";
+import { LABS } from "@/lib/labs";
 
 const EXAMPLE = `{
   "id": "holidays",
@@ -215,7 +216,29 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
       {row("ai", "AI", aiText, <AiSettings bare onChange={onAi} />, !!ai?.active)}
       {row("mcp", "Use in Claude or ChatGPT", mcpText, <McpSettings bare />, !!mcp?.used || !!mcp?.apps.length)}
       {canAdd && row("tools", "Tools and APIs · site owner", "", <ToolsList />)}
+      {canAdd && <LabsRow />}
     </section>
+  );
+}
+
+/** What's being tried out on this account before every teacher gets it (lib/labs): a switch each, for the site owner. */
+function LabsRow() {
+  const [on, setOn] = useState<string[] | null>(null);
+  useEffect(() => { fetch("/api/assistants?dock=1").then((r) => (r.ok ? r.json() : null)).then((j) => setOn(j?.labs ?? [])).catch(() => setOn([])); }, []);
+  const flip = async (id: string, v: boolean) => {
+    const r = await fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "labs", lab: id, on: v }) }).then((x) => x.json()).catch(() => null);
+    if (r?.ok) { setOn(r.labs); toast(v ? "On for your account" : "Off for your account"); } else toast(r?.error ?? "Couldn’t change it", { icon: "alert" });
+  };
+  return (
+    <div className="border-t border-line">
+      {LABS.map((l) => (
+        <label key={l.id} className="flex cursor-pointer items-center gap-4 px-5 py-4 hover:bg-[#fafaf9]">
+          <span className="w-48 flex-none text-[13.5px] text-ink">{l.name} · trying out</span>
+          <span className="min-w-0 flex-1 text-[12.5px] text-ink-2">{l.what}</span>
+          <input type="checkbox" disabled={on === null} checked={!!on?.includes(l.id)} onChange={(e) => void flip(l.id, e.target.checked)} className="h-4 w-4 flex-none accent-[#4b56a8]" aria-label={`${l.name} on this account`} />
+        </label>
+      ))}
+    </div>
   );
 }
 

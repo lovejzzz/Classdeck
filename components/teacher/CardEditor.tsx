@@ -1198,7 +1198,7 @@ export function CardEditor({
           {dirty ? <button onClick={() => void onUpdate?.()} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5">Update</button>
             : <button onClick={onClose} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5">Done</button>}
         </> : <>
-        {fresh && <button onClick={onKeep} disabled={!heldNow} aria-pressed={holding} title={holding ? "Students don’t have this. It’s kept until you deal it." : undefined}
+        {fresh && <button data-olive="Hold: keeps this new card from students; it waits on the map until you press Deal" onClick={onKeep} disabled={!heldNow} aria-pressed={holding} title={holding ? "Students don’t have this. It’s kept until you deal it." : undefined}
           className={`btn press h-9 min-w-[5.5rem] justify-center px-4 disabled:opacity-40 ${holding ? "bg-[#a0561f]/10 font-medium text-[#8a4818]" : "btn-ghost"}`}>{holding ? "Holding" : "Hold"}</button>}
         <button onClick={async () => {
             // A new card with nothing on it yet: dealt by mistake, more likely than not. Ask first.
@@ -1208,7 +1208,7 @@ export function CardEditor({
             setTab("access");
             if (flowPicked !== "who") toggleFlow("who");
             toast("Pick who gets this card first", { icon: "users", tone: "plain" });
-          }} disabled={!heldNow} data-card-update={fresh ? "deal" : heldNow ? "update" : undefined} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5 disabled:opacity-40">{fresh ? "Deal" : heldNow ? "Update" : "Dealt"}</button>
+          }} disabled={!heldNow} data-card-update={fresh ? "deal" : heldNow ? "update" : undefined} data-olive={fresh ? "Deal: gives this new card to students now" : "Update: students get the card as it is now; until then they keep the old one"} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5 disabled:opacity-40">{fresh ? "Deal" : heldNow ? "Update" : "Dealt"}</button>
         </>}
       </div>
       {editing && <ImageEditor source={editing.url} title={`Edit ${editing.name || "picture"}`} onKeep={(f) => saveEdited(editing, f)} onCancel={() => setEditing(null)} />}

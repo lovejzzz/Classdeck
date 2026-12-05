@@ -10,6 +10,9 @@
 //   (Always / Just on this card / No).
 // - Its own tools: read its know-how, search the whole conversation, set up tasks it does on a schedule (a summary
 //   every Friday, a reminder before a due date) or once in the background (a long job), and report back.
+import { hasLab } from "./labs";
+import { searchManual, whatsNew } from "./manual";
+import { changesOf, sayRound, undoRound } from "./changes";
 import { aiOf, ask } from "./aifeedback";
 import { assistantsOf, talk, uid, type Assistant, type Correction, type Job, type JobRule, type KnowHow, type MadeTool, type Memory } from "./assistants";
 import type { May } from "./assistanttools";
@@ -48,6 +51,10 @@ export const OWN_TOOLS = `Your own tools (use them like the others, in "tools"):
 - show_card: draw a card and hand it to your teacher here in the conversation, as the card itself: they open it, read it through the way their students will, and put it in the lesson with one press (or tell you what to change). Use it whenever your teacher describes a card they want, or asks you to make, write or draft a card or a few ("a quiz on photosynthesis for week 2, lesson 3"). Write the whole card properly (its text, its questions with the right answers, how long it takes), never a sketch; the cards are written exactly as for add_cards. Find the lesson first with get_course ("week 2, lesson 3" is the third lesson of the second week). For two or three versions to choose from, give them all with "pick_one": true: only the one they pick is placed. Asked to change a card you drew, draw the whole card again; but asked for something only a card in the course takes (a picture on it, narration, a video, a grade weight), they want it: put it in yourself (add_cards, the same card, where it was to go) and then do it, never "once you place it". Build straight into the course instead (add_cards, add_lesson, create_course) only when they ask for a lot at once (a lesson, a week, a course) or tell you to just add it. args: {"course_id": "…", "lesson_id": "…", "after_card_id": "optional: right after this card, otherwise at the lesson's end", "cards": [the same cards add_cards takes], "pick_one": false}`;
 
 /** The tools it has made, as it's told about them. */
+/** Olive v0.1's own tools, told only when it's on for the teacher. */
+export const V01_TOOLS = `- my_changes: your recent rounds of changes in a course (each request of your teacher's that changed it is one round), with what each changed, card by card. args: {"course_id": "…"}
+- undo_my_changes: take a whole round of yours back, the course as it was before it (what someone else changed since is kept, and said). The last round unless you name one. When your teacher says "undo that", "put it back", "not like that": use this, not the map's Undo (that's theirs). args: {"course_id": "…", "round": "last"}
+- whats_new: what changed on Questhand lately, from its changelog, newest first. Use it when your teacher asks what's new or why something looks different, and when something on their page isn't how you remember it: the site is right, your memory isn't. args: {"versions": 4}`;
 export const madeIndex = (a: Assistant) => (a.tools?.length ? `Tools you've made (run one with use_tool):\n${a.tools.map((t) => `- ${t.name}: ${t.what}${t.input ? ` · input: ${t.input}` : ""}`).join("\n")}` : "");
 const TOOLS_MAX = 16, CODE_CHARS = 8000;
 
@@ -136,8 +143,40 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
       const k = a.know?.find((x) => x.id === args.id || x.title === args.id);
       return { doing: `Reading my notes${k ? ` on ${k.title.toLowerCase()}` : ""}`, past: `Read my notes${k ? ` on ${k.title.toLowerCase()}` : ""}`, run: async () => (k ? `${k.title}\n${k.text}` : "There's no know-how with that id.") };
     }
-    case "how_questhand_works":
-      return { doing: "Looking it up in the Questhand guide", past: `Looked it up in the Questhand guide${str(args.question, 60) ? `: “${str(args.question, 60)}”` : ""}`, run: async () => `${await guide(str(args.question, 300))}\n\nThe spots you can show your teacher (in "show"):\n${SPOTS_PROMPT}` };
+    case "how_questhand_works": {
+      // (Olive v0.1: what the site's own code says too — notes on its buttons, its places, what changed lately.)
+      const lab = hasLab(user, "olive01");
+      const base = { doing: "Looking it up in the Questhand guide", past: `Looked it up in the Questhand guide${str(args.question, 60) ? `: “${str(args.question, 60)}”` : ""}`, run: async () => `${await guide(str(args.question, 300))}\n\nThe spots you can show your teacher (in "show"):\n${SPOTS_PROMPT}` };
+      if (!lab) return base;
+      return { ...base, run: async () => { const r = await base.run(); const m = searchManual(str(args.question, 300)); return m ? `${r}\n\nFrom the site itself (its pages and what changed lately; where this and the guide differ, this is right):\n${m}` : r; } };
+    }
+    case "my_changes": {
+      if (!hasLab(user, "olive01")) return undefined;
+      const cid = str(args.course_id, 80);
+      return { doing: "Looking at what I changed", past: "Looked at what I changed", run: async () => {
+        const c = db().courses[cid];
+        if (!c) return "That didn't work: there's no such course (use an id from list_courses).";
+        const list = changesOf(cid).filter((x) => x.by === a.name).slice(-6).reverse();
+        return list.length ? list.map((x) => `Round ${x.id} (${new Date(x.at).toISOString().slice(0, 16).replace("T", " ")}, asked: “${x.asked.slice(0, 80)}”, ${x.state}):\n${sayRound(x, c)}`).join("\n\n") : "You haven't changed anything in this course lately.";
+      } };
+    }
+    case "undo_my_changes": {
+      if (!hasLab(user, "olive01")) return undefined;
+      const cid = str(args.course_id, 80), rid = str(args.round, 40);
+      return { doing: "Taking my changes back", past: "Took my changes back", did: "Took my changes back", run: async () => {
+        const c = db().courses[cid];
+        if (!c) return "That didn't work: there's no such course (use an id from list_courses).";
+        const mine = changesOf(cid).filter((x) => x.by === a.name && x.state !== "undone");
+        const x = rid && rid !== "last" ? mine.find((y) => y.id === rid) : mine.at(-1);
+        if (!x) return "That didn't work: there's no round of yours to take back in this course (my_changes lists them).";
+        const what = sayRound(x, c);
+        const r = undoRound(c, x);
+        return `Took back round ${x.id} (asked: “${x.asked.slice(0, 80)}”). It's as it was before:\n${what}${r.kept.length ? `\nKept as they are now (changed again since, by someone else): ${r.kept.map((t) => `“${t}”`).join(", ")}.` : ""}`;
+      } };
+    }
+    case "whats_new":
+      if (!hasLab(user, "olive01")) return undefined;
+      return { doing: "Reading what’s new on Questhand", past: "Read what’s new on Questhand", run: async () => whatsNew(typeof args.versions === "number" ? args.versions : 4) };
     case "search_conversation":
       return { doing: "Looking back through what we said", past: `Looked back through what we said${str(args.query, 60) ? `: “${str(args.query, 60)}”` : ""}`, run: async () => searchTalk(a, str(args.query, 200)) };
     case "schedule": {
