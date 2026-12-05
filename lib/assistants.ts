@@ -109,6 +109,8 @@ export interface Assistant {
   origin?: string;
   /** Lines it said on its own (a scheduled task, a suggestion) that the teacher hasn't seen yet. */
   unread?: number;
+  /** (v0.1) Cards she has offered to fix from the class's answers: each only once. */
+  offered?: string[];
   /** When the page last asked what it's doing (so an answer that comes while no one's watching counts as new). */
   watched?: number;
   createdAt: number;
@@ -398,8 +400,16 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const modelTold = !hello && (wantsModel(said) || !!lastModel);
   // (How to write a page of its own: only on a turn after it sent one, when it's likely to be changed; else piece_guide.)
   const pageTold = !hello && !!lastPiece && !lastPiece.piece?.viz;
+  // (v0.1, N4) Where the class struggles in the course they're in, offered once a card.
+  let dataLine = "";
+  const here = v01 && !hello && !opt.job ? opt.where?.path?.match(/^\/teach\/([\w-]{1,80})/)?.[1] : undefined;
+  if (here && db().courses[here]) {
+    const { struggleLine } = await import("./struggles");
+    const s = struggleLine(db().courses[here], a.offered ?? []);
+    if (s) { dataLine = s.line; a.offered = [...(a.offered ?? []), ...s.cards].slice(-200); }
+  }
   const keptLine = a.kept?.length ? `Pieces you kept (use one again with "from": its name): ${a.kept.map((k) => `${k.name} (${k.piece.viz ? k.piece.viz.type : "page"})`).join(", ")}` : "";
-  const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", recent ? `Your conversation so far:\n${recent}` : "", asks ? `What you asked your teacher's OK for lately:\n${asks}` : "", modelTold ? MODEL_HOW : "", pageTold ? `How a page of your own (a piece) is written: ${PIECE_HOW}\n${PIECE_SAY}` : "", keptLine, cardLine(card), whereLine(opt.where), v01 ? pressLine(opt.where) : "", hello
+  const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", recent ? `Your conversation so far:\n${recent}` : "", asks ? `What you asked your teacher's OK for lately:\n${asks}` : "", modelTold ? MODEL_HOW : "", pageTold ? `How a page of your own (a piece) is written: ${PIECE_HOW}\n${PIECE_SAY}` : "", keptLine, cardLine(card), whereLine(opt.where), v01 ? pressLine(opt.where) : "", dataLine, hello
     ? `This is the first time you meet your teacher${card ? `, on the card “${card.title}”` : ""}. Say hello in one or two short sentences, easy and natural, like a new colleague: who you are, and that you're here when they want you. No list of what you can do, no sales pitch, and no questions: just hello. No choices.`
     : opt.job ? `This is “${opt.job}”, a task your teacher asked you to do on your own. It's running now and your teacher isn't here, so don't ask them anything. Do it with your tools, then write your teacher a short report (that's your reply): what you found or did, plainly. Anything that needs their OK: call it anyway, it will wait for them.${a.tz ? ` (It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)` : ""} What to do:\n${said}`
     : cont ? `What your teacher asked (you're still on it): ${said}\n\n(You just pressed “${cont.pressed}” on their page for them, and the page has settled: their screen now is above. If that finished what they asked, tell them in a line or two what you did, as done. If there's more, go on now: press the next thing (one per reply), or use your tools. If a question came up that only they can answer, ask them in a few words, with the choices as buttons. Don't press the same thing again unless the screen shows it didn't take.)`
@@ -500,6 +510,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     const got = parse(raw);
     // An answer that couldn't be read (cut off, usually, from putting a whole course in one call), or no answer at all
     // (some models now and then say nothing): asked again, rather than giving up on the turn.
+    // (A stand-in for an answer, as a model sometimes writes in place of one — "_json_placeholder", "<reply>" — is none.)
+    if (typeof got.reply === "string" && /^\s*[<{[_]*[\w-]*(placeholder|reply|answer|todo|tbd)[\w-]*[>}\]_]*\s*$/i.test(got.reply)) got.reply = "";
     const empty = !got.broken && !(typeof got.reply === "string" && got.reply.trim()) && !(Array.isArray(got.tools) && got.tools.length)
       && !Object.entries(got).some(([k, v]) => k !== "reply" && k !== "tools" && k !== "doing" && v != null && v !== "" && !(Array.isArray(v) && !v.length));
     if (got.broken || empty) {
@@ -860,8 +872,15 @@ export async function answerProposal(user: User, a: Assistant, id: string, yes: 
     const area = t ? tools.areaOf(t, pr.args) : "students";
     if (area !== "read" && tools.mayOf(a.may)[area] === "never") { pr.state = "declined"; pr.result = "You’ve set this to Never."; save(); return "That's no longer allowed."; }
     // (The teacher pressing Do it is the yes a big thing waits for.)
+    // Olive v0.1 (B3): what it changes in a course is a round of hers too, to see and take back (moved days, say).
+    const cid = typeof pr.args.course_id === "string" ? pr.args.course_id : undefined;
+    const course = hasLab(user, "olive01") && area !== "read" && cid ? db().courses[cid] : undefined;
+    const ch = course ? await import("./changes") : null;
+    const before = course ? JSON.stringify(course.weeks) : "";
+    const round = ch && course ? ch.roundFor(course, `ch-${pr.id}`, a.name, user.email, pr.title ?? pr.name) : undefined;
     const result = await tools.runTool(user, origin, pr.name, t ? tools.runArgs(t, pr.args) : pr.args, a.name);
     const worked = !/^That didn't work|^There's no tool/.test(result);
+    if (ch && course && round) ch.closeRound(db().courses[course.id] ?? course, round, worked && JSON.stringify((db().courses[course.id] ?? course).weeks) !== before ? [t ? tools.describeCall(t, pr.args, "past") : pr.name] : []);
     pr.state = worked ? "done" : "declined";
     pr.result = worked ? tools.noteOf(result) : result.replace(/^That didn't work:?\s*/, "").slice(0, 300);
     if (worked && t) {

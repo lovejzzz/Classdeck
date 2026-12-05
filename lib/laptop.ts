@@ -19,9 +19,11 @@ export type LapStudent = { key: string; id?: string; name: string; color: string
  *  (the brackets on the material's outline). */
 export type PlanWeek = { title: string; from?: number[]; lessons: { title: string; goal?: string; cards: { kind: string; title: string; brief?: string }[] }[]; built?: string; round?: string };
 /** Feedback drafted by her assistants (N3), waiting for the teacher to send. */
-export type Draft = { student: string; name: string; card: string; cardTitle: string; text: string; verdict: "good" | "revise"; model?: string; state: "draft" | "sent" | "dropped" };
+/** A draft of hers for the teacher to send: feedback on a piece of work, a message to a student (N7), or a progress
+ * report the teacher passes on themselves (to a parent, a school: Questhand doesn't send those). */
+export type Draft = { student: string; name: string; card: string; cardTitle: string; text: string; verdict: "good" | "revise"; model?: string; state: "draft" | "sent" | "dropped"; to?: "message" | "report"; facts?: string };
 export type LapJob = {
-  id: string; kind: "walk" | "plan" | "feedback"; title: string;
+  id: string; kind: "walk" | "plan" | "feedback" | "outreach"; title: string;
   /** The course it's about, and the hidden copy it works in (while it does). */
   course: string; sandbox?: string;
   /** Whose (the teacher's user id) and which assistant (its name). */
@@ -35,6 +37,8 @@ export type LapJob = {
   assistants?: { key: string; piece: string; model?: string; state: "waiting" | "working" | "done" | "redone" | "failed" }[];
   /** What it cost (lib/pool). */
   spent?: import("./pool").Spend;
+  /** (B7) The most it may cost before she stops and asks: the teacher's limit, or one for its size; raised when they say go on. */
+  cap?: number;
   /** The plan: each step, and how far along. `at`: which card of the walk it got to (to go on from after a restart). */
   steps: { text: string; state: "todo" | "doing" | "done" }[]; at: number;
   /** What the walk covers: the lessons (ids) and their cards in order. */
@@ -107,7 +111,7 @@ export function steer(userId: string, id: string, what: "pause" | "resume" | "ca
   if (what === "go") { if (j.state === "waiting") { j.state = "running"; void kick(userId, id); } }
   else if (what === "note" && card) { j.notes.push(card.slice(0, 600)); j.events.push({ at: lastAt(j), who: "teacher", kind: "teacher", text: `You: ${card.slice(0, 160)}` }); if (j.state === "waiting") void kick(userId, id); }
   else if (what === "pause") { if (j.state === "running") j.state = "paused"; }
-  else if (what === "resume") { if (j.state === "paused") { j.state = "running"; void kick(userId, id); } }
+  else if (what === "resume") { if (j.state === "paused") { const u = db().users[userId]; if (j.spent && j.spent.usd >= capOf(j, u) * 0.9) j.cap = Math.max(capOf(j, u), j.spent.usd) * 2; j.state = "running"; void kick(userId, id); } }
   else if (what === "cancel") { if (j.state === "running" || j.state === "paused" || j.state === "waiting") { j.state = "cancelled"; void cleanUp(j); } }
   else if (what === "faster") j.speed = Math.min(8, j.speed * 2);
   else if (what === "skip" && card) {
@@ -128,7 +132,7 @@ async function kick(userId: string, id: string) {
   const key = `${userId}:${id}`;
   if (running.has(key)) return;
   running.add(key);
-  try { const j = jobOf(userId, id); if (j) await (j.kind === "plan" ? planRun(j) : j.kind === "feedback" ? feedbackRun(j) : walk(j)); }
+  try { const j = jobOf(userId, id); if (j) await (j.kind === "plan" ? planRun(j) : j.kind === "feedback" ? feedbackRun(j) : j.kind === "outreach" ? outreachRun(j) : walk(j)); }
   catch (e) { const j = jobOf(userId, id); if (j) { j.state = "failed"; j.error = String((e as Error).message ?? e).slice(0, 300); saveJob(j); void cleanUp(j); } console.error("[laptop]", e); }
   finally { running.delete(key); }
 }
@@ -291,6 +295,7 @@ export function summary(j: LapJob): string {
 }
 
 /** The result, to the Inbox: a line in her conversation (with the laptop's job), new for the teacher. */
+const reportLine = (j: LapJob, rounds?: { course: string; round: string; mode: "tray" }[]) => report(j, rounds);
 function report(j: LapJob, rounds?: { course: string; round: string; mode: "tray" }[]) {
   const u = db().users[j.teacher];
   const a = u?.assistants?.find((x) => x.name === j.assistant) ?? u?.assistants?.[0];
@@ -515,10 +520,13 @@ export async function sendDrafts(userId: string, id: string, which?: number): Pr
   let sent = 0;
   for (const [i, d] of j.drafts.entries()) {
     if (d.state !== "draft" || !d.text || (which !== undefined && which !== i)) continue;
-    const r = await runTool(user, "http://localhost", "give_feedback", { course_id: j.course, student_id: d.student, card_id: d.card, verdict: d.verdict, text: d.text, confirmed: true }, j.assistant);
+    if (d.to === "report") continue;
+    const r = d.to === "message"
+      ? await runTool(user, "http://localhost", "message_students", { course_id: j.course, student_ids: [d.student], text: d.text, confirmed: true }, j.assistant)
+      : await runTool(user, "http://localhost", "give_feedback", { course_id: j.course, student_id: d.student, card_id: d.card, verdict: d.verdict, text: d.text, confirmed: true }, j.assistant);
     if (!/^That didn't work/.test(r)) { d.state = "sent"; sent++; }
   }
-  if (!j.drafts.some((d) => d.state === "draft")) { j.state = "done"; j.finished = Date.now(); j.steps.forEach((s) => { s.state = "done"; }); }
+  if (!j.drafts.some((d) => d.state === "draft" && d.to !== "report")) { j.state = "done"; j.finished = Date.now(); j.steps.forEach((s) => { s.state = "done"; }); }
   saveJob(j);
   return `Sent ${sent}.`;
 }
@@ -542,8 +550,112 @@ function say(j: LapJob, text: string) {
 
 /** Over the most a job may cost (the teacher's limit, Settings on her laptop): paused, and said in the Inbox. */
 function overBudget(j: LapJob, user: User): boolean {
-  const cap = user.oliveModels?.budget;
-  if (!cap || !j.spent || j.spent.usd < cap) return false;
-  if (j.state === "running") { j.state = "paused"; saveJob(j); say(j, `“${j.title}” has used about $${j.spent.usd.toFixed(2)}, your limit for a job, so I've paused it. Say go on to finish it, or stop it.`); }
+  const cap = capOf(j, user);
+  // (Stopped a little before the limit: the asks already under way still have to come back.)
+  if (!j.spent || j.spent.usd < cap * 0.9) return false;
+  if (j.state === "running") {
+    j.state = "paused"; saveJob(j);
+    const whose = j.cap ? "what you let it use" : user.oliveModels?.budget ? "your limit for a job" : `the most I let a job like this cost ($${cap.toFixed(2)})`;
+    say(j, `“${j.title}” has used about $${j.spent.usd.toFixed(2)}, close to ${whose}, so I've paused it. Say go on to let it finish (up to about $${(Math.max(cap, j.spent.usd) * 2).toFixed(2)}), or stop it.`);
+  }
   return true;
+}
+/** The most a job may cost: what the teacher let it use, their limit for a job, or one for its size. */
+export function capOf(j: LapJob, user?: User): number {
+  if (j.cap) return j.cap;
+  if (user?.oliveModels?.budget) return user.oliveModels.budget;
+  const n = j.kind === "plan" ? (j.plan?.length ?? 1) : j.kind === "feedback" || j.kind === "outreach" ? (j.drafts?.length ?? 1) : (j.lessons.length || 1);
+  return j.kind === "plan" ? 0.25 + 0.5 * n : j.kind === "walk" ? 0.5 * Math.max(1, Math.ceil(n / 3)) : 0.1 + 0.05 * n;
+}
+
+// ——— Words to students and about them (N7): drafted by her assistants, sent only by the teacher ———
+
+/** What a student's work in a course looks like now, in a few facts (for a message or a report). */
+export async function standing(c: Course, studentId: string, today = new Date().toLocaleDateString("en-CA")) {
+  const { rowsOf } = await import("./mcp/tools");
+  const r = rowsOf(c).find((x) => x.st.id === studentId);
+  if (!r) return null;
+  const prog = db().progress[c.id]?.[studentId] ?? {};
+  const cards = c.weeks.flatMap((w) => w.lessons.filter((l) => !l.off).flatMap((l) => l.modules)).filter((m) => r.has.has(m.id));
+  const overdue = cards.filter((m) => m.due && m.due < today && !m.optional && prog[m.id]?.status !== "done");
+  const next = cards.filter((m) => m.due && m.due >= today && prog[m.id]?.status !== "done").sort((a, b) => (a.due! < b.due! ? -1 : 1))[0];
+  const last = Math.max(0, ...Object.values(prog).map((p) => p.updatedAt ?? 0));
+  const facts = [
+    `${r.done} of ${r.total} cards done`,
+    overdue.length ? `past due and not done: ${overdue.slice(0, 6).map((m) => `“${m.title}” (due ${m.due})`).join(", ")}${overdue.length > 6 ? ` and ${overdue.length - 6} more` : ""}` : "nothing past due",
+    next ? `next due: “${next.title}” on ${next.due}` : "",
+    r.quizPct !== undefined ? `quiz average ${Math.round(r.quizPct * 100)}%` : "",
+    r.gradePct !== undefined ? `grade so far ${r.st.grade ?? `${Math.round(r.gradePct * 100)}%`}` : "",
+    r.waiting ? `${r.waiting} piece${r.waiting === 1 ? "" : "s"} of work waiting for the teacher's feedback` : "",
+    last ? `last worked on the course ${new Date(last).toLocaleDateString("en-CA")}` : "hasn't started yet",
+  ].filter(Boolean).join("; ");
+  return { facts, behind: overdue.length > 0 || (r.total > 0 && !last) };
+}
+
+/** Drafts for some students: a message to each who is behind (or to those named), or a progress report for each. */
+export async function startOutreach(user: User, assistant: string, courseId: string, to: "message" | "report", ids?: string[], about?: string): Promise<LapJob> {
+  const c = db().courses[courseId];
+  if (!c) throw new Error("There's no such course.");
+  const pick = ids?.length ? c.students.filter((s) => ids.includes(s.id)) : c.students.filter((s) => !s.demo).length ? c.students.filter((s) => !s.demo) : c.students;
+  const drafts: Draft[] = [];
+  for (const s of pick) {
+    const st = await standing(c, s.id);
+    if (!st || (to === "message" && !ids?.length && !st.behind)) continue;
+    drafts.push({ student: s.id, name: s.name, card: "", cardTitle: to === "message" ? "a message" : "progress report", text: "", verdict: "good", state: "draft", to, facts: st.facts });
+  }
+  if (!drafts.length) throw new Error(to === "message" ? "Nobody there is behind: no card past due is undone." : "There are no students there to report on.");
+  const j: LapJob = {
+    id: uid("lj-"), kind: "outreach", title: to === "message" ? `Messages to ${drafts.length} student${drafts.length === 1 ? "" : "s"}${ids?.length ? "" : " who are behind"}` : `Progress reports: ${drafts.length} student${drafts.length === 1 ? "" : "s"}`, course: courseId, teacher: user.id, assistant,
+    state: "running", at: 0, lessons: [], path: [], students: [], events: [], snags: [], skip: [], speed: 1, notes: about ? [about.slice(0, 600)] : [], started: Date.now(), updated: Date.now(), drafts,
+    steps: [{ text: `Drafting ${drafts.length} with my assistants`, state: "todo" }, { text: "Reading them together", state: "todo" }, { text: to === "message" ? "Waiting for you to send" : "Ready for you to pass on", state: "todo" }],
+  };
+  (all()[user.id] ??= []).push(j);
+  all()[user.id] = all()[user.id].slice(-12);
+  save();
+  void kick(user.id, j.id);
+  return j;
+}
+
+async function outreachRun(j: LapJob) {
+  const user = db().users[j.teacher];
+  if (!user) throw new Error("The teacher's account isn't here.");
+  const pool = await import("./pool");
+  j.spent ??= pool.spend();
+  const c = db().courses[j.course]!;
+  const a = user.assistants?.find((x) => x.name === j.assistant) ?? user.assistants?.[0];
+  const style = a?.style ?? "Warm and specific.";
+  const report = j.drafts!.some((d) => d.to === "report");
+  step(j, 0);
+  j.assistants = j.drafts!.map((d, i) => j.assistants?.[i] ?? { key: `a${i + 1}`, piece: d.name, state: d.text ? "done" : "waiting" });
+  saveJob(j);
+  const sys = report
+    ? `You draft a short progress report on one student in a course, in the teacher's voice, for the teacher to pass on to the student's parents or school. ${style} Four to six plain sentences: how they're doing, what's going well, what's missing (by name), and one way to help at home. Only the facts given: never invent marks, behaviour or anything not in them. No greeting line or signature. Reply with JSON only: {"text": "…"}`
+    : `You draft a short message from a teacher to one student who has fallen behind in a course, in the teacher's voice. ${style} Two to four sentences: kind, never shaming, name what's missing and the one next thing to do, and offer help. Only the facts given. No signature. Reply with JSON only: {"text": "…"}`;
+  await pool.together(j.drafts!.map((d, i) => ({ d, i })).filter((x) => !x.d.text), 4, async ({ d, i }) => {
+    if (j.state !== "running" || overBudget(j, user)) return;
+    const as = j.assistants![i];
+    as.state = "working"; saveJob(j);
+    const text = `Course: “${c.title}”\nStudent: ${d.name.split(" ")[0]}\nFacts: ${d.facts}${j.notes.length ? `\nThe teacher asked: ${j.notes.join(" / ")}` : ""}`;
+    const tryIt = async (role: "bulk" | "judge") => { const r = await pool.askAs(user, role, sys, text, j.spent!); as.model = r.model; const got = pool.json<{ text?: string }>(r.text); return got?.text && got.text.length > 20 ? got.text : null; };
+    let got = await tryIt("bulk").catch(() => null);
+    if (!got) { as.state = "redone"; got = await tryIt("judge").catch(() => null); }
+    if (got) { d.text = got.slice(0, 1500); d.model = as.model; as.state = as.state === "redone" ? "redone" : "done"; }
+    else { d.state = "dropped"; as.state = "failed"; }
+    j.events.push({ at: lastAt(j) + 1, who: as.key, kind: got ? "done" : "snag", text: `${d.name}: ${got ? "drafted" : "couldn't be drafted"}` });
+    saveJob(j);
+  });
+  if (j.state !== "running") return;
+  step(j, 1);
+  const ready = j.drafts!.filter((d) => d.text && d.state === "draft");
+  if (ready.length > 1) {
+    const r = await pool.askAs(user, "judge", `You check a teacher's drafted ${report ? "progress reports" : "messages to students"}, all together, before the teacher ${report ? "passes them on" : "sends them"}: each says only what its facts say, the same situation is put the same way for everyone, nothing is harsher for one student. Reply with JSON only: {"changes": [{"i": index, "text": "the better text"}]} (only the ones to change; [] if they're fine).`, ready.map((d, i) => `${i}. ${d.name} (facts: ${d.facts}): ${d.text}`).join("\n"), j.spent!).catch(() => null);
+    const got = r ? pool.json<{ changes?: { i: number; text: string }[] }>(r.text) : null;
+    for (const x of got?.changes ?? []) if (ready[x.i] && typeof x.text === "string" && x.text.length > 20) ready[x.i].text = x.text.slice(0, 1500);
+    j.events.push({ at: lastAt(j) + 1, who: "olive", kind: "step", text: `Read them together: ${got?.changes?.length ? `made ${got.changes.length} fairer or more alike` : "they're fair and alike"}` });
+  }
+  j.steps[0].state = "done"; j.steps[1].state = "done"; j.steps[2].state = "doing";
+  j.state = "waiting";
+  j.result = `${j.title}: ${ready.length} drafted. ${report ? "Questhand doesn't send these: copy each from my laptop (Drafts) to pass on." : "Nothing is sent: look them over on my laptop (Drafts) and send all, or one by one."}${j.spent?.tokens ? ` It used about ${Math.round(j.spent.tokens / 1000)}k tokens${j.spent.usd ? ` (≈$${j.spent.usd.toFixed(2)})` : ""}.` : ""}`;
+  saveJob(j);
+  reportLine(j);
 }

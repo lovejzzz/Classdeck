@@ -112,8 +112,11 @@ export const POWER_TOOLS: Tool[] = [
         return `- “${m.title}” (${m.id}, ${m.type}${m.optional ? ", optional" : ""}): finished ${done.length} of ${gets.length}${gets.length < rows.length ? ` (the ${gets.length === 1 ? "one student who gets" : `${gets.length} students who get`} it)` : ""}${notYet.length && notYet.length < gets.length ? `; not yet: ${notYet.slice(0, 15).map((r) => who(r.st.id)).join(", ")}${notYet.length > 15 ? ` and ${notYet.length - 15} more` : ""}` : notYet.length ? "; nobody yet" : ""}${waiting.length ? `; waiting for your feedback: ${waiting.map((r) => who(r.st.id)).join(", ")}` : ""}${avg !== undefined ? `; average score ${avg}% (${scores.slice(0, 15).map((x) => `${who(x.r.st.id)} ${x.pct}%`).join(", ")})` : ""}`;
       })]);
       const hardest = avgs.sort((x, y) => x.pct - y.pct).slice(0, 3);
+      // (Question by question: where most got it wrong the first time.)
+      const { strugglesIn, sayStruggle } = await import("../struggles");
+      const wrongFirst = strugglesIn(c).filter((x) => lessons.some(({ l }) => l.modules.some((m) => m.id === x.card))).slice(0, 5);
       const best = rows.filter((r) => r.quizPct !== undefined || r.gradePct !== undefined).sort((x, y) => (y.gradePct ?? y.quizPct ?? 0) - (x.gradePct ?? x.quizPct ?? 0)).slice(0, 3);
-      return [...lines, hardest.length ? `Hardest (lowest average score): ${hardest.map((x) => `“${x.title}” ${x.pct}%`).join(", ")}` : "No scored cards have scores yet.",
+      return [...lines, wrongFirst.length ? `Most got it wrong the first time: ${wrongFirst.map(sayStruggle).join("; ")}` : "", hardest.length ? `Hardest (lowest average score): ${hardest.map((x) => `“${x.title}” ${x.pct}%`).join(", ")}` : "No scored cards have scores yet.",
         best.length ? `Highest overall: ${best.map((r) => `${who(r.st.id)} ${Math.round((r.gradePct ?? r.quizPct ?? 0) * 100)}%${r.gradePct !== undefined ? " grade" : " quiz average"}, ${r.done}/${r.total} cards`).join("; ")}` : ""].filter(Boolean).join("\n").slice(0, 20000);
     },
   },

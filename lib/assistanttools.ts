@@ -259,6 +259,7 @@ export function describeCall(t: Tool, args: Record<string, unknown>, form: Form 
     case "set_joining": return `${v("change")} how students join${inCourse}`;
     case "share_course": return `${v("share")} ${course || "the course"} with teachers`;
     case "set_dates": return `${v("set")} days${inCourse}`;
+    case "shift_schedule": return `${v("move")} the schedule along${inCourse}`;
     case "list_library": return `${v("look")} your Library`;
     case "save_to_library": return `${v("save")} cards to your Library`;
     case "use_from_library": return `${v("add")} a saved card${lesson ? ` to ${lesson}` : ""}`;

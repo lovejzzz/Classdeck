@@ -167,3 +167,33 @@ export function shortDate(day: string): string {
 
 /** 0 = Sunday … 6 = Saturday, for a YYYY-MM-DD day. */
 export const weekday = (day: string) => new Date(`${day}T12:00:00`).getDay();
+
+export type Move = { id: string; title: string; from: string; to: string };
+/**
+ * A day with no class ("no class next Wednesday"): from that day on, each lesson moves to the next class day (the
+ * lesson after it's day; the last one as far after as the gap before it), and each due date moves as far as the class
+ * day before it did. Or, with `days`, everything from that day on moves that many days. Days are the ones students
+ * see (a lesson's own, or the one it follows from its week).
+ */
+export function shiftFrom(course: Pick<Course, "weeks">, off: string, days?: number): { lessons: Move[]; cards: Move[] } {
+  const when = lessonDates(course);
+  const all = course.weeks.flatMap((w) => w.lessons);
+  const dated = all.flatMap((l) => { const d = when.get(l.id)?.date; return d && d >= off ? [{ l, d }] : []; });
+  const slots = [...new Set(dated.map((x) => x.d))].sort();
+  const to = new Map<string, string>();
+  if (days) for (const s of slots) to.set(s, addDays(s, days));
+  else if (slots.length && slots[0] === off) {
+    const gap = slots.length > 1 ? daysBetween(slots[slots.length - 2], slots[slots.length - 1]) : 7;
+    slots.forEach((s, i) => to.set(s, slots[i + 1] ?? addDays(s, gap || 7)));
+  }
+  if (!to.size && !days) return { lessons: [], cards: [] };
+  // A due date moves as far as the class day before it (on or after `off`), or by `days`.
+  const by = (d: string) => {
+    if (days) return addDays(d, days);
+    const before = slots.filter((s) => s <= d).pop();
+    return before ? addDays(d, daysBetween(before, to.get(before)!)) : d;
+  };
+  const lessons = dated.map(({ l, d }) => ({ id: l.id, title: l.title, from: d, to: to.get(d)! })).filter((x) => x.to && x.to !== x.from);
+  const cards = all.flatMap((l) => l.modules.flatMap((m) => (m.due && m.due >= off ? [{ id: m.id, title: m.title, from: m.due, to: by(m.due) }] : []))).filter((x) => x.to !== x.from);
+  return { lessons, cards };
+}

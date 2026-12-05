@@ -5,7 +5,7 @@
 // teacher's yes: a first call shows exactly what will happen, and only `confirmed: true` does it (a Questhand assistant
 // shows it as a Do it card). Never deleting a whole course: that stays the teacher's, in Settings.
 import { actAs } from "../auth";
-import { addDays, daysBetween, weekStarts } from "../dates";
+import { addDays, daysBetween, shiftFrom, weekStarts } from "../dates";
 import { feedbackInput, aiOf, ask, uploadBytes, videoAi, type Media } from "../aifeedback";
 import { feedbackPrompt } from "../aiprompt";
 import { needsKey, withoutBlanks } from "../grading";
@@ -467,6 +467,29 @@ export const ADMIN_TOOLS: Tool[] = [
       return `Set ${plural(n, "day")}${all ? ` (${plural(all, "card")} due together)` : ""}${along ? ` (${plural(along, "lesson day or due date")} moved along with ${Object.keys(weeks).length === 1 ? "its week" : "their weeks"})` : ""}${r.skipped ? ` (${String(r.skipped)} left as they were)` : ""}. ${ctx.origin}/teach/${c.id}?tab=schedule`;
     },
   },
+  confirmer({
+    name: "shift_schedule", title: "Move the schedule along", annotations: reachesStudents,
+    description: "A day with no class (\"no class next Wednesday\", a snow day, a holiday): from that day on, every lesson moves to the next class day and the last one a class later, and due dates move with them. Or, with days, everything from that day on moves that many days (\"push everything back a week\": 7). Shows each move first. After it's done, offer once to tell the students (message_students, their yes to the exact words).",
+    input: { ...COURSE_ID, off: { type: "string", description: "YYYY-MM-DD: the day with no class (or the day from which everything moves)" }, days: { type: "number", description: "Optional: move by this many days instead of one class" } }, required: ["course_id", "off"],
+    plan(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const off = str(a.off, "off", 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(off) || Number.isNaN(Date.parse(off))) throw new ToolError("off is a day: YYYY-MM-DD.");
+      const days = typeof a.days === "number" && Number.isInteger(a.days) && a.days !== 0 && Math.abs(a.days) <= 120 ? a.days : undefined;
+      const m = shiftFrom(c, off, days);
+      if (!m.lessons.length && !m.cards.length) throw new ToolError(days ? `Nothing in “${c.title}” is on or after ${off}.` : `No lesson in “${c.title}” is on ${off}, so there's no class to move. (To move everything from that day anyway, give days.)`);
+      const line = (x: { title: string; from: string; to: string }) => `- “${x.title}”: ${x.from} → ${x.to}`;
+      return { about: `Moves ${plural(m.lessons.length, "lesson")} and ${plural(m.cards.length, "due date")} in “${c.title}”`, text: [m.lessons.length ? `Lessons:\n${m.lessons.slice(0, 40).map(line).join("\n")}${m.lessons.length > 40 ? `\n…and ${m.lessons.length - 40} more` : ""}` : "", m.cards.length ? `Due dates:\n${m.cards.slice(0, 40).map(line).join("\n")}${m.cards.length > 40 ? `\n…and ${m.cards.length - 40} more` : ""}` : "", "Students see the new days as soon as it's done (it can be taken back)."].filter(Boolean).join("\n") };
+    },
+    async act(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const days = typeof a.days === "number" && Number.isInteger(a.days) && a.days !== 0 && Math.abs(a.days) <= 120 ? a.days : undefined;
+      const m = shiftFrom(c, String(a.off), days);
+      await op(ctx, c.id, { op: "schedule", weeks: {}, lessons: Object.fromEntries(m.lessons.map((x) => [x.id, x.to])), cards: Object.fromEntries(m.cards.map((x) => [x.id, x.to])) });
+      const real = c.students.filter((s) => !s.demo).length;
+      return `Moved ${plural(m.lessons.length, "lesson")} and ${plural(m.cards.length, "due date")}. ${ctx.origin}/teach/${c.id}?tab=schedule${real ? `\nNow offer once to tell the ${plural(real, "student")}: draft a short note in the teacher's voice (the day off, and the first new day and due date), show the exact words, and send it with message_students to all of them only after their yes.` : ""}`;
+    },
+  }),
   {
     name: "list_library", title: "See the Library", annotations: { ...ro, title: "See the Library" },
     description: "The teacher's Library: cards and card sets they saved to use again (each with its id), and their course templates.",

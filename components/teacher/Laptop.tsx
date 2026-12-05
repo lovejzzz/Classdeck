@@ -101,7 +101,7 @@ function Mini({ j, open, onToggle }: { j: LapJob; open: boolean; onToggle: () =>
             <span className="lap-owl" aria-hidden /> <b className="font-semibold text-ink">Nest</b> · {j.title}
             <span className="ml-auto tabular-nums">{Math.round(doneShare(j) * 100)}%</span>
           </div>
-          <p className="mt-1.5 truncate text-[13px] font-semibold text-ink">{j.state === "waiting" ? (j.kind === "plan" ? "The plan is ready: say go" : `${(j.drafts ?? []).filter((d) => d.state === "draft").length} drafts to send`) : j.state === "done" ? (j.kind === "walk" ? (open_ ? `${open_} thing${open_ === 1 ? "" : "s"} to fix` : "Nothing got in their way") : "Done") : stepNow(j)}</p>
+          <p className="mt-1.5 truncate text-[13px] font-semibold text-ink">{j.state === "waiting" ? (j.kind === "plan" ? "The plan is ready: say go" : `${(j.drafts ?? []).filter((d) => d.state === "draft").length} ${(j.drafts ?? []).some((d) => d.to === "report") ? "reports to pass on" : "drafts to send"}`) : j.state === "done" ? (j.kind === "walk" ? (open_ ? `${open_} thing${open_ === 1 ? "" : "s"} to fix` : "Nothing got in their way") : "Done") : stepNow(j)}</p>
           <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-line"><i className="block h-full rounded-full bg-[#6f9a4a] transition-[width] duration-700" style={{ width: `${doneShare(j) * 100}%` }} /></div>
           <div className="mt-2 flex items-center gap-1.5">
             {j.kind !== "walk" && <span className="text-[10.5px] text-ink-3">{(j.assistants ?? []).filter((x) => x.state === "working").length} assistant{(j.assistants ?? []).filter((x) => x.state === "working").length === 1 ? "" : "s"} at work · {(j.assistants ?? []).filter((x) => x.state === "done" || x.state === "redone").length}/{(j.assistants ?? []).length} done</span>}
@@ -117,7 +117,7 @@ function Mini({ j, open, onToggle }: { j: LapJob; open: boolean; onToggle: () =>
 
 /** Nest Stage: the laptop, open, left of the Inbox. */
 function Stage({ a, jobs, j, onPick, onClose }: { a: Assistant; jobs: LapJob[]; j: LapJob; onPick: (id: string) => void; onClose: () => void }) {
-  const home: App = j.kind === "plan" ? "plans" : j.kind === "feedback" ? "drafts" : "walk";
+  const home: App = j.kind === "plan" ? "plans" : j.kind === "feedback" || j.kind === "outreach" ? "drafts" : "walk";
   const [app, setApp] = useState<App>(home);
   const [recent, setRecent] = useState<App[]>([home, "assistants"]);
   useEffect(() => { setApp(home); setRecent((r) => [home, ...r.filter((x) => x !== home)].slice(0, 4)); }, [j.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -158,7 +158,7 @@ function Stage({ a, jobs, j, onPick, onClose }: { a: Assistant; jobs: LapJob[]; 
       {/* Her bar: who, what now, how far, and where to talk to her. */}
       <div className="mx-3 mb-3 flex h-12 flex-none items-center gap-3 rounded-[14px] bg-white px-3 shadow-[0_1px_2px_rgba(20,20,18,.06),0_10px_24px_-16px_rgba(20,20,18,.35)]">
         <span className="lap-owl lap-owl-big" aria-hidden />
-        <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium">{j.state === "done" ? "Done: the result is in your Inbox" : j.state === "waiting" ? (j.kind === "plan" ? "The plan is ready: Go, or tell her changes in the Inbox" : "Drafts ready: look them over and send") : stepNow(j)}</span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium">{j.state === "done" ? "Done: the result is in your Inbox" : j.state === "waiting" ? (j.kind === "plan" ? "The plan is ready: Go, or tell her changes in the Inbox" : (j.drafts ?? []).some((d) => d.to === "report") ? "Reports ready: copy them to pass on" : "Drafts ready: look them over and send") : stepNow(j)}</span>
           <span className="mt-1 block h-[4px] overflow-hidden rounded-full bg-line"><i className="block h-full rounded-full bg-[#4b56a8] transition-[width] duration-700" style={{ width: `${doneShare(j) * 100}%` }} /></span></span>
         {j.state === "waiting" && j.kind === "plan" && <button type="button" onClick={() => void act(j.id, { op: "go" })} className="btn btn-dark press h-8 px-3.5 text-[12px]">Go</button>}
         {(j.state === "running" || j.state === "paused") && <>
@@ -321,20 +321,22 @@ function Helpers({ j }: { j: LapJob }) {
 }
 function Drafts({ j, jobs, onPick }: { j: LapJob; jobs: LapJob[]; onPick: (id: string) => void }) {
   // (Drafts of another job waiting: a way there, whichever job is open.)
-  const others = jobs.filter((x) => x.id !== j.id && x.kind === "feedback" && x.state === "waiting");
+  const others = jobs.filter((x) => x.id !== j.id && (x.kind === "feedback" || x.kind === "outreach") && x.state === "waiting");
   const elsewhere = others.length > 0 && (
     <div className="mb-2 space-y-1.5">{others.map((x) => (
       <button key={x.id} type="button" onClick={() => onPick(x.id)} className="press flex w-full items-center gap-2 rounded-[12px] border border-line bg-white px-3 py-2 text-left text-[12.5px] hover:border-line-strong">
         <span className="font-medium text-ink">{x.title}</span><span className="text-ink-3">· {(x.drafts ?? []).filter((d) => d.state === "draft" && d.text).length} drafts wait for you</span><span className="ml-auto text-[#4b56a8]">Open</span>
       </button>))}</div>
   );
-  if (j.kind === "feedback") {
+  if (j.kind === "feedback" || j.kind === "outreach") {
     const list = (j.drafts ?? []).map((d, i) => ({ d, i })).filter((x) => x.d.state !== "dropped");
+    const reports = list.some((x) => x.d.to === "report");
     const left = list.filter((x) => x.d.state === "draft" && x.d.text).length;
     return (
       <div className="space-y-2 text-[12.5px]">
-        <div className="flex items-center gap-2"><span className="lap-sign">Feedback drafts</span><span className="text-ink-3">{left ? `${left} to send · nothing is sent until you do` : "all sent"}</span>
-          {left > 0 && j.state === "waiting" && <button type="button" onClick={() => void act(j.id, { op: "send" })} className="btn btn-dark press ml-auto h-8 px-3.5 text-[12px]">Send all {left}</button>}</div>
+        <div className="flex items-center gap-2"><span className="lap-sign">{reports ? "Progress reports" : j.kind === "outreach" ? "Messages" : "Feedback drafts"}</span><span className="text-ink-3">{reports ? "to copy and pass on · Questhand doesn't send these" : left ? `${left} to send · nothing is sent until you do` : "all sent"}</span>
+          {reports && left > 0 && <button type="button" onClick={() => void navigator.clipboard?.writeText(list.filter((x) => x.d.text).map((x) => `${x.d.name}\n${x.d.text}`).join("\n\n")).then(() => toast("Copied all"))} className="btn btn-dark press ml-auto h-8 px-3.5 text-[12px]">Copy all</button>}
+          {!reports && left > 0 && j.state === "waiting" && <button type="button" onClick={() => void act(j.id, { op: "send" })} className="btn btn-dark press ml-auto h-8 px-3.5 text-[12px]">Send all {left}</button>}</div>
         {list.map(({ d, i }) => <DraftRow key={i} j={j} d={d} i={i} />)}
       </div>
     );
@@ -350,10 +352,11 @@ function DraftRow({ j, d, i }: { j: LapJob; d: Draft; i: number }) {
   useEffect(() => { setText(d.text); }, [d.text]);
   return (
     <div className="rounded-[12px] border border-line bg-white px-3 py-2">
-      <div className="flex items-center gap-2"><b className="font-medium">{d.name}</b><span className="text-ink-3">· “{d.cardTitle}”</span><span className={`ml-auto rounded-md px-1.5 py-[1px] text-[10.5px] ${d.verdict === "revise" ? "bg-[#fdf3e4] text-[#906313]" : "bg-[#e6f4ea] text-[#1d6b3a]"}`}>{d.verdict === "revise" ? "asks to revise" : "approves"}</span></div>
+      <div className="flex items-center gap-2"><b className="font-medium">{d.name}</b><span className="text-ink-3">· {d.to ? d.cardTitle : `“${d.cardTitle}”`}</span>{!d.to && <span className={`ml-auto rounded-md px-1.5 py-[1px] text-[10.5px] ${d.verdict === "revise" ? "bg-[#fdf3e4] text-[#906313]" : "bg-[#e6f4ea] text-[#1d6b3a]"}`}>{d.verdict === "revise" ? "asks to revise" : "approves"}</span>}</div>
+      {d.facts && <p className="mt-0.5 text-[11.5px] text-ink-3">{d.facts}</p>}
       {d.state === "draft" ? <>
         <textarea value={text} onChange={(e) => setText(e.target.value)} onBlur={() => { if (text !== d.text) void act(j.id, { op: "draft", i, text }); }} rows={3} className="mt-1.5 w-full resize-y rounded-lg border border-line px-2 py-1.5 text-[12.5px] leading-relaxed outline-none focus:border-[#4b56a8]" />
-        <div className="mt-1 flex gap-2"><button type="button" onClick={() => void act(j.id, { op: "send", i })} className="btn btn-ghost press h-7 px-3 text-[12px]">Send</button><button type="button" onClick={() => void act(j.id, { op: "draft", i, drop: true })} className="btn btn-quiet press h-7 px-2.5 text-[12px] text-ink-3">Leave out</button></div>
+        <div className="mt-1 flex gap-2">{d.to === "report" ? <button type="button" onClick={() => void navigator.clipboard?.writeText(text).then(() => toast("Copied"))} className="btn btn-ghost press h-7 px-3 text-[12px]">Copy</button> : <button type="button" onClick={() => void act(j.id, { op: "send", i })} className="btn btn-ghost press h-7 px-3 text-[12px]">Send</button>}<button type="button" onClick={() => void act(j.id, { op: "draft", i, drop: true })} className="btn btn-quiet press h-7 px-2.5 text-[12px] text-ink-3">Leave out</button></div>
       </> : <p className="mt-1 text-ink-2">{d.text} <span className="text-[11px] text-[#1d6b3a]">· sent</span></p>}
     </div>
   );
@@ -379,7 +382,8 @@ function Settings({ j }: { j: LapJob }) {
       </div>
       <div>
         <div className="mb-1.5"><span className="lap-sign">Most a job may cost</span></div>
-        <div className="flex items-center gap-2">{[null, 0.5, 2, 5].map((b) => <button key={String(b)} type="button" onClick={() => void save(off, b)} className={`press h-7 rounded-lg border px-2.5 text-[12px] ${m?.budget === b ? "border-[#4b56a8] bg-[#eef0fb] text-[#4b56a8]" : "border-line bg-white"}`}>{b === null ? "No limit" : `$${b}`}</button>)}</div>
+        <div className="flex items-center gap-2">{[null, 0.5, 2, 5].map((b) => <button key={String(b)} type="button" onClick={() => void save(off, b)} className={`press h-7 rounded-lg border px-2.5 text-[12px] ${m?.budget === b ? "border-[#4b56a8] bg-[#eef0fb] text-[#4b56a8]" : "border-line bg-white"}`}>{b === null ? "By its size" : `$${b}`}</button>)}</div>
+        <p className="mt-1 text-[11.5px] text-ink-3">{m?.budget ? "A job that gets close stops and asks you in the Inbox." : "About $0.50 a week planned or walked, a few cents a draft; a job that gets close stops and asks you in the Inbox."}</p>
       </div>
       <p><b className="text-ink">This job.</b> Runs at ×{j.speed}{j.spent?.asks ? `; so far about ${Math.round(j.spent.tokens / 1000)}k tokens${j.spent.usd ? ` (≈$${j.spent.usd.toFixed(2)})` : ""}` : ""}.</p>
       <p><b className="text-ink">Safe by design.</b> A walk-through happens in a hidden copy with test students marked as hers; her changes wait for your Accept; feedback is never sent until you send it.</p>

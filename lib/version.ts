@@ -3,6 +3,18 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.59",
+    date: "2026-12-05",
+    changes: [
+      "Olive v0.1: \"No class next Wednesday\": she moves every lesson from that day to the next class day (the last one a class later), with due dates, after showing each move for your Do it. Or everything by so many days. The moved days are a round of hers you can take back, and she offers once to tell the students, in words you see first.",
+      "She drafts messages to the students who are behind (a card past due not done), or to those you name, and progress reports on each student to pass on to parents or a school, on her laptop, each from that student's own numbers. Messages go only when you send them; reports you copy (Questhand doesn't send those).",
+      "From the class's own answers she notices a question most students got wrong the first time (and what they picked), says it once, and offers to reword it or split the card. \"How did each card go\" lists those questions too.",
+      "Each job on her laptop has a limit by its size (about $0.50 a week planned or walked, a few cents a draft) unless you set one: close to it she stops and asks, and \"go on\" lets it use more.",
+      "Something you confirm with Do it that changes a course is a round of hers too, to see and take back.",
+      "An answer that's only a stand-in (\"_json_placeholder\") is never shown as her reply: she's asked again.",
+    ],
+  },
+  {
     version: "0.5.58",
     date: "2026-12-05",
     changes: [
