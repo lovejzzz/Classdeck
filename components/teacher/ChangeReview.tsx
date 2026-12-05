@@ -3,7 +3,7 @@
 // changed, card by card and field by field, with words taken out struck through and words put in marked (her "review
 // tray"). When the round changed only the card that's open, it also shows on the card's window itself ("ink on the
 // card"), to accept or undo right there. Accept deals what waits on Hold; Undo takes the round (or one card) back.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
 import { toast } from "@/lib/toast";
@@ -25,6 +25,10 @@ const KIND: Record<Card["kind"], string> = { new: "New", changed: "Changed", rem
 export function ChangeReview({ course, round, mode, name }: { course: string; round: string; mode: "card" | "tray"; name: string }) {
   const [r, setR] = useState<Round | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // (Come in under the latest answer: brought into view, as the answer itself is.)
+  const seen = useRef(false);
+  useEffect(() => { if (r && !seen.current && box.current) { seen.current = true; const all = document.querySelectorAll("[data-change-review]"); if (all[all.length - 1] === box.current) box.current.scrollIntoView({ block: "nearest" }); } }, [r]);
   const load = useCallback(() => { fetch(`/api/course/${encodeURIComponent(course)}/changes?round=${encodeURIComponent(round)}`).then((x) => (x.ok ? x.json() : null)).then((j) => setR(j?.rounds?.[0] ?? null)).catch(() => {}); }, [course, round]);
   useEffect(() => { load(); }, [load]);
   const act = async (op: "accept" | "undo" | "undoCard", card?: string) => {
@@ -47,7 +51,7 @@ export function ChangeReview({ course, round, mode, name }: { course: string; ro
     </div>
   );
   const tray = (
-    <div data-change-review={r.id} className="mt-2 w-full max-w-[92%] overflow-hidden rounded-[14px] border border-line bg-white text-[12.5px]">
+    <div ref={box} data-change-review={r.id} className="mt-2 w-full max-w-[92%] overflow-hidden rounded-[14px] border border-line bg-white text-[12.5px]">
       <div className="flex items-center gap-2 border-b border-line bg-[#fafaf9] px-3 py-2">
         <Icon name="pencil" size={12} className="text-[#4b56a8]" />
         <span className="font-medium text-ink">{n === 1 ? "1 change" : `${n} changes`}</span>

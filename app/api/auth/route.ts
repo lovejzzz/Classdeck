@@ -184,7 +184,7 @@ export async function POST(request: Request) {
       if (!u) return fail("Sign in first", 401);
       if (throttled(`code:${u.id}`, 20)) return fail("Too many attempts. Try again in a few minutes.", 429);
       const code = String(body.code ?? "").trim().toUpperCase();
-      const course = code ? Object.values(d.courses).find((c) => c.joinCode === code && !c.sample && c.id !== DEMO) : undefined;
+      const course = code ? Object.values(d.courses).find((c) => c.joinCode === code && !c.sample && !c.sandbox && c.id !== DEMO) : undefined;
       if (!course) return fail("That class code doesn’t match a class", 404);
       const session = getSession(request);
       if (roleOf(session, course)) return fail("You teach this course. To see it as a student, use Student View.", 409);

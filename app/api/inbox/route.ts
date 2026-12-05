@@ -99,7 +99,7 @@ function coursePairs(session: ReturnType<typeof getSession>) {
   const d = db();
   const out: { c: Course; me: string; other: string; account?: string; name: string; role: "Student" | "Teacher" | "Classmate"; canWrite: boolean }[] = [];
   for (const c of Object.values(d.courses)) {
-    if (c.sample) continue;
+    if (c.sample || c.sandbox) continue;
     for (const me of seatOf(session, c)) {
       const others = me === "teacher" ? c.students.map((s) => s.id) : ["teacher", ...c.students.filter((s) => s.id !== me).map((s) => s.id)];
       for (const other of others) {

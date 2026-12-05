@@ -3,6 +3,18 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.55",
+    date: "2026-12-05",
+    changes: [
+      "With Olive v0.1 on, Olive has a laptop, \"Nest\", at the top of her conversation in the Inbox. Work that takes a while runs there by itself and goes on after a pause or a restart; its small screen shows what she's doing, how far along, and who's at work.",
+      "Press the small screen and the laptop opens left of the Inbox: one app at a time on the bench (Walk-through, Plans, Drafts, Notes, Settings), the others as small cards to swap in, and her current step and progress in a bar at the bottom, with Pause, Faster and Stop. You still talk to her in the Inbox.",
+      "Ask her to walk a week as students (\"walk Week 2 as students before Monday\"): in a hidden copy, three test students marked as hers walk it as different kinds of students (careful Ava, quick Ben, and Kai, who answers wrong on purpose). You can watch them move from card to card, and each one's steps on a shared clock, or just wait for the result in the Inbox.",
+      "She finds where they get stuck: a wrong answer with nothing after it, a discussion asking for more replies than there are classmates, a card that takes longer than its minutes, a due date before its lesson's day, and what Questhand's own course check finds. Each has a Fix button: she makes the fix, and it waits for your Accept like all her changes.",
+      "The copy and the test students are cleared away when she's done; your course, your class list, your exports and your counts never have them.",
+      "A card can now deal a card that waits on Hold with it (a help card she adds and the quiz answer that deals it are accepted together), and when she reads a card that has a version waiting on Hold she's told both.",
+    ],
+  },
+  {
     version: "0.5.54",
     date: "2026-12-05",
     changes: [

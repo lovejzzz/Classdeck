@@ -167,6 +167,8 @@ export interface DB {
   held: Record<string, Held[]>;
   /** Olive v0.1: each round of her changes to a course (lib/changes), by course. */
   changes: Record<string, import("./changes").Change[]>;
+  /** Olive v0.1: the jobs on her laptop (lib/laptop), by teacher (user id). */
+  laptop: Record<string, import("./laptop").LapJob[]>;
   /** Deleted courses, by their id: everything kept for each, waiting 30 days in their teacher's trash (binCourse). */
   binned: Record<string, Binned>;
   /** Shared Text cards' documents (lib/collab.ts), by course, then by document. */
@@ -191,7 +193,7 @@ const OLD_FILE = path.join(DIR, "classdeck.db");
 const LEGACY = path.join(DIR, "db.json");
 // One row per id. Mostly per course; "templates" is per teacher (by user id), "letters" per pair of accounts, "shares"
 // per shared template, "pending" per email address (none of those ids can match a course id).
-const PER_COURSE = ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "pins", "uptake", "nudges", "plans", "demo", "dms", "collab", "held", "templates", "letters", "shares", "pending", "coverIdeas", "binned", "changes"] as const;
+const PER_COURSE = ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "pins", "uptake", "nudges", "plans", "demo", "dms", "collab", "held", "templates", "letters", "shares", "pending", "coverIdeas", "binned", "changes", "laptop"] as const;
 const GLOBAL = ["users", "sessions", "customConnectors", "uploads"] as const;
 
 const g = globalThis as unknown as { __lmsdb?: DB; __lmsfilled?: boolean; __lmssql?: DatabaseSync; __lmswritten?: Map<string, string>; __preview?: DB; __previews?: Map<string, { at: number; data: Record<string, unknown> }> };
@@ -217,6 +219,7 @@ function fresh(custom: Manifest[] = []): DB {
     collab: { [course.id]: seedCollab() },
     held: {},
     changes: {},
+    laptop: {},
     binned: {},
     templates: {},
     coverIdeas: {},
@@ -515,7 +518,7 @@ function glance(c: Course, prog: ProgressMap) {
 /** The courses, newest first, with a glance at each; `keep` picks which first (the glance is the costly part). */
 export function listCourses(keep?: (c: Course) => boolean) {
   const d = db();
-  return Object.values(d.courses).filter((c) => !keep || keep(c)).map((c) => ({
+  return Object.values(d.courses).filter((c) => !c.sandbox && (!keep || keep(c))).map((c) => ({
     id: c.id,
     ownerId: c.ownerId,
     sample: c.sample,

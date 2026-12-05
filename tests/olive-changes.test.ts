@@ -18,11 +18,12 @@ let passed = 0;
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail?: unknown) => { if (ok) { passed++; console.log(`  ✓ ${name}`); } else failures.push(`${name} — ${JSON.stringify(detail)?.slice(0, 500)}`); };
 
-let script: (object | string)[] = [];
+let script: (object | string | (() => object))[] = [];
 let asked: string[] = [];
 globalThis.fetch = (async (_u: string | URL, init?: RequestInit) => {
   asked.push(String(JSON.parse(String(init?.body ?? "{}")).messages?.[1]?.content ?? ""));
-  const next = script.shift();
+  const raw = script.shift();
+  const next = typeof raw === "function" ? raw() : raw;
   const content = typeof next === "string" ? next : JSON.stringify(next ?? { reply: "(out of script)" });
   return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
 }) as typeof fetch;
@@ -74,10 +75,29 @@ async function main() {
   check("her second change to a card waiting on Hold keeps her first", shown(real, "m-a")?.title === "Alpha, better" && shown(real, "m-a")?.body === "Write two lines.", shown(real, "m-a"));
   d.held[real.id] = (d.held[real.id] ?? []).filter((h) => h.id !== "h-teacher");
 
+  // —— A help card she adds, and the quiz's wrong answer dealing it: both wait together, wired ——
+  const quizCard = cleanCard({ id: "m-q", type: "practice", kind: "choice", title: "Which wood?", body: "", audience: { kind: "all" }, tools: [], questions: [{ id: "q1", text: "Which lights best?", options: ["Wet logs", "Dry twigs"], answer: 1 }] } as unknown as Module);
+  real.weeks[0].lessons[0].modules.push(quizCard);
+  const helpId = () => Object.values(d.held[real.id] ?? {}).flatMap((h) => Object.entries(h.cards)).find(([, x]) => x.now?.title === "Stuck? Dry wood burns")?.[0];
+  script = [
+    { tools: [{ name: "add_cards", args: { course_id: real.id, lesson_id: "l1", after_card_id: "m-q", cards: [{ kind: "content", title: "Stuck? Dry wood burns", body: "Wet logs smoke. Try again." }] } }] },
+    () => ({ tools: [{ name: "update_card", args: { course_id: real.id, card_id: "m-q", changes: { questions: [{ text: "Which lights best?", options: ["Wet logs", "Dry twigs"], answer: 1, deals: [helpId(), null] }] } } }] }),
+    { reply: "I added a help card and the wrong answer deals it; both wait for your OK." },
+  ];
+  asked = [];
+  await talk(user, a, "Add a help card for a wrong answer on Which wood?", undefined, false, "http://x");
+  if (process.env.DEBUG_V01) console.log("ADDDBG", asked.map((x) => (x.split("What you've done so far this turn:")[1] ?? "").slice(0, 1600)).join("\n=====\n"));
+  const hid = helpId();
+  check("the help card waits on Hold", !!hid && !mod(real, hid), { hid, held: d.held[real.id] });
+  check("the quiz's wrong answer deals it (on Hold too, together)", !!hid && JSON.stringify(shown(real, "m-q")?.questions?.[0]?.next ?? []).includes(hid!) && !asked.some((x) => /isn’t a ref in this call/.test(x)), { next: shown(real, "m-q")?.questions, last: asked.at(-1)?.slice(-400) });
+  const together = (d.held[real.id] ?? []).find((h) => h.cards["m-q"]);
+  check("…in one unit, so they're dealt together", !!together && !!hid && !!together.cards[hid], d.held[real.id]?.map((h) => Object.keys(h.cards)));
+
   // —— Accept: the teacher deals her unit, and students get it ——
   const herUnits = (d.held[real.id] ?? []).filter((h) => (h as { olive?: string }).olive).map((h) => h.id);
   const dealt = await runTool(user, "http://x", "deal_cards", { course_id: real.id, unit_ids: herUnits, confirmed: true });
   check("accepted, students have the new card (both her changes)", mod(real, "m-a")?.title === "Alpha, better" && mod(real, "m-a")?.body === "Write two lines." && !(d.held[real.id] ?? []).length, { dealt, held: d.held[real.id] });
+  check("accepted: the help card is live and the wrong answer deals it", !!hid && !!mod(real, hid) && JSON.stringify(mod(real, "m-q")?.questions?.[0]?.next ?? []).includes(hid!), mod(real, "m-q")?.questions);
 
   // —— Undo a round, whole ——
   script = [

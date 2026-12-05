@@ -109,7 +109,7 @@ async function veoModel(key: string): Promise<string | null> {
 // ——— Seeing a course as a student ———
 
 type StudentState = { course: Course; progress: Record<string, Record<string, Progress>> };
-async function asStudent(ctx: Ctx, c: Course, sid: string): Promise<StudentState> {
+export async function asStudent(ctx: Ctx, c: Course, sid: string): Promise<StudentState> {
   const req = actAs(new Request(`${ctx.origin}/api/course/${c.id}?as=${sid}`), ctx.user.id);
   const res = await courseGET(req, { params: Promise.resolve({ courseId: c.id }) });
   if (!res.ok) throw new ToolError(`Couldn't open the course as that student (${res.status})`);
@@ -118,7 +118,7 @@ async function asStudent(ctx: Ctx, c: Course, sid: string): Promise<StudentState
 const studentOp = (ctx: Ctx, c: Course, sid: string, body: Record<string, unknown>) => op(ctx, c.id, { ...body, studentId: sid });
 
 /** What a demo student does on one card, as a real student would (through the same routes). */
-async function doCard(ctx: Ctx, c: Course, sid: string, shown: Module, how: { pick?: number; text?: string; ai?: boolean; wrong?: boolean }): Promise<string> {
+export async function doCard(ctx: Ctx, c: Course, sid: string, shown: Module, how: { pick?: number; text?: string; ai?: boolean; wrong?: boolean }): Promise<string> {
   // The student's copy of a card has its right answers taken out: answer from the teacher's copy (same ids).
   const m = lessonsOf(db().courses[c.id] ?? c).flatMap((x) => x.l.modules).find((x) => x.id === shown.id) ?? shown;
   const k = kindOf(m);

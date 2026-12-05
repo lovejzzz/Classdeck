@@ -29,7 +29,7 @@ export async function GET(request: Request) {
     if (!t) return unauthorized("teacher", "Sign in to see your calendar");
     const asked = url.searchParams.get("course") ?? "";
     const calendars = Object.values(d.courses).flatMap((c) => {
-      if ((c.id === DEMO && c.id !== asked) || !roleOf(session, c)) return [];
+      if ((c.id === DEMO && c.id !== asked) || c.sandbox || !roleOf(session, c)) return [];
       const dates = lessonDates(c);
       const items: { date: string; kind: "lesson" | "due"; title: string; lesson: string; lessonId: string; moduleId?: string; planned?: boolean }[] = [];
       for (const w of c.weeks) for (const l of w.lessons) {
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
   // without the invitation's link (the same as joining with the code would do).
   let claimed = false;
   if (t && t.email && verified(t)) for (const c of Object.values(d.courses)) {
-    if (c.id === DEMO || c.sample || c.students.some((x) => x.userId === t.id)) continue;
+    if (c.id === DEMO || c.sample || c.sandbox || c.students.some((x) => x.userId === t.id)) continue;
     // Not a place the teacher unlinked this account from (Reset sign-in): that takes a new invitation link.
     const seat = c.students.find((x) => !x.userId && x.email?.toLowerCase() === t.email!.toLowerCase() && !x.unlinked?.includes(t.id));
     if (!seat) continue;
@@ -60,7 +60,7 @@ export async function GET(request: Request) {
   }
   if (claimed) save();
   const studying = t ? Object.values(d.courses).flatMap((c): Studying[] => {
-    if (c.id === DEMO || c.sample) return [];
+    if (c.id === DEMO || c.sample || c.sandbox) return [];
     const owner = c.ownerId ? d.users[c.ownerId] : undefined;
     const st = c.students.find((x) => x.userId === t.id);
     if (st) {

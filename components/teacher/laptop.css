@@ -1,0 +1,12 @@
+/* Olive v0.1: her laptop, Nest Stage (Laptop.tsx): the site's card language, as a workshop. */
+.lap-stage { background-color: #f6f6f5; background-image: radial-gradient(circle, #d6d6d1 1px, transparent 1.3px); background-size: 18px 18px; animation: lap-open .38s var(--ease-out, cubic-bezier(.22,1,.36,1)) both; }
+@keyframes lap-open { from { opacity: 0; transform: translateX(24px) scale(.985); } to { opacity: 1; transform: none; } }
+.lap-bench { animation: lap-swap .32s var(--ease-out, cubic-bezier(.22,1,.36,1)) both; }
+@keyframes lap-swap { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
+.lap-lane { background: rgba(233, 236, 231, .75); }
+.lap-sign { display: inline-flex; align-items: center; height: 22px; padding: 0 12px 0 14px; background: #fff; font-weight: 600; font-size: 11.5px; clip-path: polygon(9px 0, 100% 0, 100% 100%, 9px 100%, 0 50%); filter: drop-shadow(0 1px 1px rgba(0,0,0,.12)); }
+.lap-token { transition: left .7s cubic-bezier(.34,1.32,.5,1), top .7s cubic-bezier(.34,1.32,.5,1); box-shadow: 0 0 0 2px #fff, 0 4px 10px -3px rgba(20,20,18,.4); z-index: 2; }
+.lap-owl { display: inline-block; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 42%, #fff 0 2.2px, transparent 2.6px), radial-gradient(circle at 65% 42%, #fff 0 2.2px, transparent 2.6px), radial-gradient(circle at 50% 35%, #6c76c9, #3a438a); flex: none; animation: lap-blink 3.2s infinite; }
+.lap-owl-big { width: 26px; height: 26px; background: radial-gradient(circle at 35% 42%, #fff 0 3.4px, transparent 3.9px), radial-gradient(circle at 65% 42%, #fff 0 3.4px, transparent 3.9px), radial-gradient(circle at 50% 35%, #6c76c9, #3a438a); }
+@keyframes lap-blink { 0%, 92%, 100% { filter: none; } 95% { filter: brightness(.85); } }
+@media (prefers-reduced-motion: reduce) { .lap-stage, .lap-bench { animation: none; } .lap-token { transition: none; } .lap-owl { animation: none; } }

@@ -845,7 +845,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       for (const w of course.weeks) w.lessons = w.lessons.map((l) => after.get(l.id) ?? l);
       if (r.held.length) d.held[courseId] = r.held; else delete d.held[courseId];
       putInTrash(course, r.entry);
-      cleanCourseWiring(course.weeks);
+      cleanCourseWiring(course.weeks, d.held[courseId] ?? []);
       extra = { trashId: r.entry.id, title: r.entry.title, cards: r.entry.lessons.reduce((n, l) => n + l.cards.length, 0) };
       break;
     }
@@ -865,7 +865,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       course.trash = (course.trash ?? []).filter((x) => x.id !== e.id);
       if (!course.trash.length) course.trash = undefined;
       renumberLessons(course);
-      cleanCourseWiring(course.weeks);
+      cleanCourseWiring(course.weeks, d.held[courseId] ?? []);
       extra = { title: e.title, undealt: true };
       break;
     }
@@ -1039,7 +1039,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const orphans = orphansOf(cardsBefore, cardsOf(course.weeks).map((c) => c.m));
       if (orphans.size) for (const w of course.weeks) for (const l of w.lessons) l.modules = l.modules.filter((m) => !orphans.has(m.id));
       // Card trees can reach into later lessons, so the wiring is checked across the whole course.
-      cleanCourseWiring(course.weeks);
+      cleanCourseWiring(course.weeks, d.held[courseId] ?? []);
       keepBack(course.weeks, portsWere);
       renumberLessons(course);
       for (const l of list) for (const m of l.modules) syncSignup(course, m);
@@ -1143,7 +1143,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const cur = [String(body.current ?? ""), course.currentLessonId].find((id) => there.some((l) => l.id === id));
       course.currentLessonId = cur ?? there[0].id;
       renumberLessons(course);
-      cleanCourseWiring(course.weeks);
+      cleanCourseWiring(course.weeks, d.held[courseId] ?? []);
       break;
     }
     case "linkUnits": {
@@ -1157,7 +1157,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       x.next = body.on === false ? rest : [...rest, to.id];
       // A copy that now leads on isn't just a copy any more.
       delete x.copied;
-      cleanCourseWiring(course.weeks);
+      cleanCourseWiring(course.weeks, d.held[courseId] ?? []);
       // Undone: one that was kept back before is again.
       if (body.on === false && body.keep === true && !portsInto(course.weeks).has(to.id)) course.weeks.flatMap((w) => [w, ...w.lessons] as (Week | Lesson)[]).find((u) => u.id === to.id)!.off = true;
       break;
@@ -2147,7 +2147,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       }
       renumberLessons(course);
       // Card trees span lessons: after lessons are added or copied, check every wire still points forward.
-      cleanCourseWiring(course.weeks);
+      cleanCourseWiring(course.weeks, d.held[courseId] ?? []);
       keepBack(course.weeks, portsWere, body.op === "moveLesson" || body.op === "moveWeek");
       // Brought in on Hold: the cards wait for Deal, apart from the course. A lesson or week one of their answers deals
       // waits for that answer.

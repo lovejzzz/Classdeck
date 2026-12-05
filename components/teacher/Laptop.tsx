@@ -1,0 +1,275 @@
+"use client";
+// Olive v0.1: her laptop, "Nest", in the Inbox. Closed, a small screen at the top of her conversation: what she's doing
+// now, the test students, how far along. Opened, it fills the space left of the Inbox as Nest Stage: one app on the
+// bench at a time (Walk-through, Plans, Drafts, Notes, Settings), the others as small cards on the left to swap in, her
+// step and progress in a bar at the bottom. Talking to her stays in the Inbox; on the laptop there are only buttons.
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { Icon } from "@/components/Icon";
+import { toast } from "@/lib/toast";
+import type { LapEvent, LapJob, Snag } from "@/lib/laptop";
+import type { Assistant } from "@/lib/assistants";
+import "./laptop.css";
+import { labsNow, v01 } from "./OliveHand";
+
+type App = "walk" | "plans" | "drafts" | "notes" | "settings";
+const APPS: { id: App; name: string; icon: string; tint: string; kind: string }[] = [
+  { id: "walk", name: "Walk-through", icon: "users", tint: "#6f9a4a", kind: "Job" },
+  { id: "plans", name: "Plans", icon: "calendar", tint: "#b5603f", kind: "Tool" },
+  { id: "drafts", name: "Drafts", icon: "pencil", tint: "#8a6bb8", kind: "Ready" },
+  { id: "notes", name: "Notes", icon: "library", tint: "#c98f34", kind: "Tool" },
+  { id: "settings", name: "Settings", icon: "settings", tint: "#5f5f5c", kind: "Tool" },
+];
+const COLOR: Record<string, string> = { ava: "#c97b4a", ben: "#4b8bbe", kai: "#6f9a4a" };
+const short = (n: string) => n.replace(/^Test · | \(Olive\)$/g, "");
+
+let poll: { jobs: LapJob[]; at: number } | null = null;
+const subs = new Set<(j: LapJob[]) => void>();
+async function load() {
+  const r = await fetch("/api/laptop").then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  if (!r?.ok) return;
+  poll = { jobs: r.jobs as LapJob[], at: Date.now() };
+  subs.forEach((f) => f(poll!.jobs));
+}
+function useJobs(fast: boolean): LapJob[] {
+  const [jobs, setJobs] = useState<LapJob[]>(poll?.jobs ?? []);
+  useEffect(() => { subs.add(setJobs); if (!poll || Date.now() - poll.at > 1500) void load(); return () => { subs.delete(setJobs); }; }, []);
+  const busy = jobs.some((j) => j.state === "running");
+  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") void load(); }, busy || fast ? 1200 : 8000); return () => clearInterval(t); }, [busy, fast]);
+  return jobs;
+}
+const act = async (job: string, body: Record<string, unknown>) => {
+  const r = await fetch("/api/laptop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ job, ...body }) }).then((x) => x.json()).catch(() => null);
+  if (!r?.ok) toast(r?.error ?? "Couldn’t do that just now", { icon: "x", tone: "bad" });
+  void load();
+};
+/** A fix, asked of her in the Inbox (it goes through her changes: you Accept it there). */
+async function askFix(a: Assistant, j: LapJob, s: Snag) {
+  await act(j.id, { op: "snag", snag: s.id, state: "fixing" });
+  const r = await fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "talk", id: a.id, text: `Fix this, from the walk-through of course ${j.course}: ${s.fix}`, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }) }).then((x) => x.json()).catch(() => null);
+  if (!r?.ok) toast(r?.error ?? `${a.name} couldn’t take it just now`, { icon: "x", tone: "bad" });
+  else { const m = await import("./AiAssistant"); void m.refreshAssistants(); toast(`${a.name} is on it: you’ll see the change in the Inbox to accept`); }
+}
+
+/** Where each test student is: the card of their last step. */
+function whereNow(j: LapJob) {
+  const at: Record<string, string | undefined> = {};
+  for (const e of j.events) if (e.who && COLOR[e.who] && e.card) at[e.who] = e.card;
+  return at;
+}
+const stepNow = (j: LapJob) => j.steps.find((s) => s.state === "doing")?.text ?? (j.state === "done" ? "Done" : j.state === "paused" ? "Paused" : j.steps.at(-1)?.text ?? "");
+const doneShare = (j: LapJob) => j.state === "done" ? 1 : Math.min(0.98, (j.steps.filter((s) => s.state === "done").length + (j.path.length ? j.at / j.path.length : 0)) / Math.max(1, j.steps.length));
+
+export function Laptop({ a }: { a: Assistant }) {
+  // (Only with Olive v0.1 on for the account: known once the page has asked.)
+  const [on, setOn] = useState(v01());
+  useEffect(() => { void labsNow().then((l) => setOn(l.includes("olive01"))); }, []);
+  return on ? <LaptopOn a={a} /> : null;
+}
+function LaptopOn({ a }: { a: Assistant }) {
+  const [open, setOpen] = useState(false);
+  const jobs = useJobs(open);
+  const fresh = jobs.filter((j) => j.state === "running" || j.state === "paused" || Date.now() - j.updated < 3 * 3600_000);
+  const [pick, setPick] = useState<string | null>(null);
+  const j = fresh.find((x) => x.id === pick) ?? fresh[0];
+  // (Opening a job's line in the Inbox opens it here.)
+  useEffect(() => { const f = (e: Event) => { setPick((e as CustomEvent<string>).detail); setOpen(true); }; window.addEventListener("questhand:laptop-open", f); return () => window.removeEventListener("questhand:laptop-open", f); }, []);
+  if (!j) return null;
+  return (
+    <>
+      <Mini j={j} open={open} onToggle={() => setOpen((v) => !v)} />
+      {open && typeof document !== "undefined" && createPortal(<Stage a={a} jobs={fresh} j={j} onPick={setPick} onClose={() => setOpen(false)} />, document.body)}
+    </>
+  );
+}
+
+/** The small screen, at the top of her conversation. */
+function Mini({ j, open, onToggle }: { j: LapJob; open: boolean; onToggle: () => void }) {
+  const at = whereNow(j);
+  const open_ = j.snags.filter((s) => s.state === "open" && s.kind !== "skipped").length;
+  return (
+    <div className="border-b border-line px-4 py-3">
+      <button type="button" onClick={onToggle} data-laptop-mini aria-label={open ? "Close Olive's laptop" : "Open Olive's laptop on the left"} className="press group relative block w-full overflow-hidden rounded-[14px] bg-[#2a2723] p-[6px] text-left shadow-[0_10px_24px_-14px_rgba(20,20,18,.6)]">
+        <div className={`relative overflow-hidden rounded-[9px] bg-[#f6f6f5] px-3 py-2.5 transition-opacity ${open ? "opacity-35" : ""}`}>
+          <div className="flex items-center gap-1.5 text-[10.5px] text-ink-3">
+            <span className="lap-owl" aria-hidden /> <b className="font-semibold text-ink">Nest</b> · {j.title}
+            <span className="ml-auto tabular-nums">{Math.round(doneShare(j) * 100)}%</span>
+          </div>
+          <p className="mt-1.5 truncate text-[13px] font-semibold text-ink">{j.state === "done" ? (open_ ? `${open_} thing${open_ === 1 ? "" : "s"} to fix` : "Nothing got in their way") : stepNow(j)}</p>
+          <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-line"><i className="block h-full rounded-full bg-[#6f9a4a] transition-[width] duration-700" style={{ width: `${doneShare(j) * 100}%` }} /></div>
+          <div className="mt-2 flex items-center gap-1.5">
+            {j.students.map((s) => <span key={s.key} className="inline-flex items-center gap-1 rounded-full bg-white px-1.5 py-[1px] text-[10.5px] text-ink-2 shadow-[0_0_0_1px_var(--color-line,#e6e6e3)]"><i className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />{short(s.name)}{at[s.key] && <span className="text-ink-3">· {j.path.findIndex((p) => p.id === at[s.key]) + 1}/{j.path.length}</span>}</span>)}
+            <span className="ml-auto text-[10.5px] text-ink-3">{j.state === "paused" ? "Paused" : j.state === "done" ? "In your Inbox" : "Working"}</span>
+          </div>
+        </div>
+        {open && <span className="absolute inset-[6px] grid place-items-center rounded-[9px] bg-[#2a2723]/85 text-[12.5px] font-semibold text-white">Open on the left ← · press to close</span>}
+      </button>
+    </div>
+  );
+}
+
+/** Nest Stage: the laptop, open, left of the Inbox. */
+function Stage({ a, jobs, j, onPick, onClose }: { a: Assistant; jobs: LapJob[]; j: LapJob; onPick: (id: string) => void; onClose: () => void }) {
+  const [app, setApp] = useState<App>("walk");
+  const [recent, setRecent] = useState<App[]>(["walk"]);
+  const go = useCallback((x: App) => { setApp(x); setRecent((r) => [x, ...r.filter((y) => y !== x)].slice(0, 4)); }, []);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[role=alertdialog]")) onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const meta = APPS.find((x) => x.id === app)!;
+  return (
+    <div className="lap-stage fixed inset-y-0 left-0 z-[65] flex flex-col" style={{ right: "var(--inbox-w, 0px)" }} role="dialog" aria-label="Olive's laptop">
+      <div className="flex h-11 flex-none items-center gap-2 border-b border-line bg-white px-4 text-[12.5px]">
+        <span className="lap-owl" aria-hidden /><b className="font-semibold">Nest</b><span className="text-ink-3">· {j.title}</span>
+        <span className="ml-auto inline-flex rounded-[9px] bg-lane p-[3px]">
+          {APPS.map((x) => <button key={x.id} type="button" onClick={() => go(x.id)} className={`press h-7 rounded-[7px] px-2.5 text-[12px] ${app === x.id ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>{x.name}</button>)}
+        </span>
+        <button type="button" onClick={onClose} className="btn btn-quiet press ml-2 h-8 px-2.5 text-[12.5px]"><Icon name="x" size={13} /> Close</button>
+      </div>
+      <div className="flex min-h-0 flex-1 gap-3 p-3">
+        {/* The other apps, small, to swap onto the bench. */}
+        <div className="flex w-[7.5rem] flex-none flex-col gap-2" aria-label="Open on the laptop">
+          <span className="px-1 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-3">Open</span>
+          {recent.filter((x) => x !== app).map((x) => { const m = APPS.find((y) => y.id === x)!; return (
+            <button key={x} type="button" onClick={() => go(x)} className="press overflow-hidden rounded-[12px] bg-white text-left shadow-[0_1px_2px_rgba(20,20,18,.06),0_8px_18px_-12px_rgba(20,20,18,.3)] hover:-translate-y-[1px]">
+              <span className="block h-2" style={{ background: m.tint }} /><span className="block px-2 py-1.5 text-[11.5px] font-medium">{m.name}</span>
+            </button>); })}
+          {jobs.length > 1 && <><span className="mt-2 px-1 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-3">Jobs</span>{jobs.map((x) => <button key={x.id} type="button" onClick={() => onPick(x.id)} className={`press truncate rounded-lg px-2 py-1 text-left text-[11.5px] ${x.id === j.id ? "bg-white font-medium" : "text-ink-2 hover:bg-white/60"}`}>{x.title}</button>)}</>}
+        </div>
+        {/* The bench: one app, as a card window. */}
+        <section className="lap-bench flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[18px] bg-white shadow-[0_30px_80px_-34px_rgba(20,20,18,.45)]" key={app}>
+          <div className="flex h-10 flex-none items-center gap-2 px-4" style={{ background: meta.tint }}>
+            <span className="grid h-6 w-6 place-items-center rounded-[6px] bg-white" style={{ color: meta.tint }}><Icon name={meta.icon} size={13} /></span>
+            <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-white/90">{meta.kind}</span>
+            <span className="text-[13px] font-semibold text-white">{meta.name}</span>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            {app === "walk" ? <Walk a={a} j={j} /> : app === "plans" ? <Plans jobs={jobs} onPick={(id) => { onPick(id); go("walk"); }} /> : app === "drafts" ? <Drafts j={j} /> : app === "notes" ? <Notes a={a} /> : <Settings j={j} />}
+          </div>
+        </section>
+      </div>
+      {/* Her bar: who, what now, how far, and where to talk to her. */}
+      <div className="mx-3 mb-3 flex h-12 flex-none items-center gap-3 rounded-[14px] bg-white px-3 shadow-[0_1px_2px_rgba(20,20,18,.06),0_10px_24px_-16px_rgba(20,20,18,.35)]">
+        <span className="lap-owl lap-owl-big" aria-hidden />
+        <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium">{j.state === "done" ? "Done: the result is in your Inbox" : stepNow(j)}</span>
+          <span className="mt-1 block h-[4px] overflow-hidden rounded-full bg-line"><i className="block h-full rounded-full bg-[#4b56a8] transition-[width] duration-700" style={{ width: `${doneShare(j) * 100}%` }} /></span></span>
+        {(j.state === "running" || j.state === "paused") && <>
+          <button type="button" onClick={() => void act(j.id, { op: j.state === "running" ? "pause" : "resume" })} className="btn btn-ghost press h-8 px-3 text-[12px]">{j.state === "running" ? "Pause" : "Go on"}</button>
+          {j.state === "running" && <button type="button" onClick={() => void act(j.id, { op: "faster" })} className="btn btn-ghost press h-8 px-3 text-[12px]">Faster</button>}
+          <button type="button" onClick={() => void act(j.id, { op: "cancel" })} className="btn btn-quiet press h-8 px-2.5 text-[12px] text-ink-3">Stop</button>
+        </>}
+        <span className="hidden text-[11.5px] text-ink-3 lg:inline">Talk to her in the Inbox →</span>
+      </div>
+    </div>
+  );
+}
+
+/** Walk-through: where the test students are (the ghost run), what each did when (the lanes), and what to fix. */
+function Walk({ a, j }: { a: Assistant; j: LapJob }) {
+  const at = whereNow(j);
+  const [hover, setHover] = useState<LapEvent | null>(null);
+  const max = Math.max(5, ...j.events.map((e) => e.at));
+  const cols = Math.min(6, Math.max(3, j.path.length));
+  const pos = (id?: string) => { const i = j.path.findIndex((p) => p.id === id); return i < 0 ? null : { x: (i % cols) * 100 / cols + 50 / cols, y: Math.floor(i / cols) }; };
+  const rows = Math.ceil(j.path.length / cols);
+  const trails = useMemo(() => Object.fromEntries(j.students.map((s) => [s.key, j.events.filter((e) => e.who === s.key && e.card && e.kind === "open").map((e) => pos(e.card)).filter(Boolean) as { x: number; y: number }[]])), [j.events, j.path]); // eslint-disable-line react-hooks/exhaustive-deps
+  const snags = j.snags.filter((s) => s.state !== "dismissed" && s.kind !== "skipped");
+  return (
+    <div className="space-y-4 text-[12.5px]">
+      <div>
+        <div className="mb-1.5 flex items-center gap-2"><span className="lap-sign">Ghost run</span><span className="text-ink-3">{j.students.map((s) => short(s.name)).join(", ")}: test students, marked as mine</span></div>
+        <div className="lap-lane relative rounded-[18px] p-3" style={{ height: rows * 92 + 24 }}>
+          <svg className="pointer-events-none absolute inset-3" viewBox={`0 0 100 ${rows * 92}`} preserveAspectRatio="none" aria-hidden>
+            {j.students.map((s) => <polyline key={s.key} points={trails[s.key].map((p) => `${p.x},${p.y * 92 + 40}`).join(" ")} fill="none" stroke={s.color} strokeOpacity=".35" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />)}
+          </svg>
+          <div className="relative grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
+            {j.path.map((p) => {
+              const bad = j.snags.some((s) => s.card === p.id && s.state === "open" && s.kind !== "skipped");
+              return (
+                <div key={p.id} className={`relative h-[84px] overflow-hidden rounded-[12px] bg-white shadow-[0_1px_2px_rgba(20,20,18,.08),0_8px_16px_-12px_rgba(20,20,18,.35)] ${j.skip.includes(p.id) ? "opacity-40" : ""} ${bad ? "ring-2 ring-[#d5574b]/60" : ""}`}>
+                  <span className="block h-1.5 bg-[#9b5a2a]/70" />
+                  <span className="block px-2 pt-1 text-center text-[9px] font-semibold uppercase tracking-[0.05em] text-ink-3">{p.kind}</span>
+                  <span className="line-clamp-2 block px-2 text-center text-[11.5px] font-semibold leading-tight">{p.title}</span>
+                  {j.skip.includes(p.id) && <span className="absolute inset-x-0 bottom-1 text-center text-[9.5px] font-bold text-ink-3">SKIPPED</span>}
+                </div>);
+            })}
+          </div>
+          {j.students.map((s, k) => { const p = pos(at[s.key]); return p && (
+            <span key={s.key} className="lap-token absolute grid h-5 w-5 place-items-center rounded-full text-[9.5px] font-bold text-white" title={s.name}
+              style={{ background: s.color, left: `calc(12px + (100% - 24px) * ${p.x / 100} - 10px + ${(k - 1) * 14}px)`, top: `${12 + p.y * 92 - 6}px` }}>{short(s.name)[0]}</span>); })}
+        </div>
+      </div>
+      <div>
+        <div className="mb-1.5 flex items-center gap-2"><span className="lap-sign">Time lanes</span><span className="text-ink-3">one clock for all three · {Math.round(max)} min</span></div>
+        <div className="space-y-1.5 rounded-[14px] bg-[#fafaf9] p-3">
+          {j.students.map((s) => (
+            <div key={s.key} className="flex items-center gap-2">
+              <span className="w-12 flex-none truncate text-[11px] text-ink-2">{short(s.name)}</span>
+              <div className="relative h-5 flex-1 rounded-full bg-lane">
+                {j.events.filter((e) => e.who === s.key && e.kind !== "open").map((e, i) => (
+                  <button key={i} type="button" onMouseEnter={() => setHover(e)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(e)} aria-label={e.text}
+                    className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white ${e.kind === "wrong" ? "bg-[#cf8a1c]" : "bg-[var(--c)]"}`} style={{ left: `${(e.at / max) * 100}%`, ["--c" as string]: s.color }} />
+                ))}
+                {j.snags.filter((x) => x.state === "open" && j.events.some((e) => e.who === s.key && e.card === x.card)).map((x) => { const e = j.events.findLast((y) => y.who === s.key && y.card === x.card)!; return <span key={x.id} className="absolute -top-1 h-3 w-1 rounded bg-[#d5574b]" style={{ left: `${(e.at / max) * 100}%` }} />; })}
+              </div>
+            </div>
+          ))}
+          <p className="min-h-[1.2em] pt-1 text-[11.5px] text-ink-2">{hover ? hover.text : "Point at a mark to see what happened."}</p>
+        </div>
+      </div>
+      <div>
+        <div className="mb-1.5 flex items-center gap-2"><span className="lap-sign">Snags</span><span className="text-ink-3">{snags.length ? `${snags.length} to look at` : j.state === "done" ? "none: nothing got in their way" : "none yet"}</span></div>
+        <ul className="space-y-2">
+          {snags.map((s) => (
+            <li key={s.id} className="rounded-[12px] border border-line bg-white px-3 py-2">
+              <p className="leading-relaxed">{s.text}</p>
+              <p className="mt-0.5 text-[11.5px] text-ink-3">Fix: {s.fix}</p>
+              <div className="mt-1.5 flex gap-2">
+                {s.state === "open" ? <>
+                  <button type="button" onClick={() => void askFix(a, j, s)} className="btn btn-dark press h-7 px-3 text-[12px]">Fix</button>
+                  <button type="button" onClick={() => void act(j.id, { op: "snag", snag: s.id, state: "dismissed" })} className="btn btn-quiet press h-7 px-2.5 text-[12px] text-ink-3">Not needed</button>
+                </> : <span className="text-[11.5px] text-[#4b56a8]">{s.state === "fixing" ? `${a.name} is fixing it: accept it in the Inbox` : "Fixed"}</span>}
+              </div>
+            </li>
+          ))}
+        </ul>
+        {snags.filter((s) => s.state === "open").length > 1 && <button type="button" onClick={() => void (async () => { for (const s of snags.filter((x) => x.state === "open")) await act(j.id, { op: "snag", snag: s.id, state: "fixing" }); await askFixAll(a, j, snags.filter((x) => x.state === "open")); })()} className="btn btn-ghost press mt-2 h-8 px-3 text-[12px]">Fix all</button>}
+      </div>
+    </div>
+  );
+}
+async function askFixAll(a: Assistant, j: LapJob, list: Snag[]) {
+  const r = await fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "talk", id: a.id, text: `Fix these, from the walk-through of course ${j.course}:\n${list.map((s) => `- ${s.fix}`).join("\n")}`, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }) }).then((x) => x.json()).catch(() => null);
+  if (!r?.ok) toast(r?.error ?? `${a.name} couldn’t take it just now`, { icon: "x", tone: "bad" });
+  else { const m = await import("./AiAssistant"); void m.refreshAssistants(); toast(`${a.name} is on it: you’ll see the changes in the Inbox to accept`); }
+}
+
+function Plans({ jobs, onPick }: { jobs: LapJob[]; onPick: (id: string) => void }) {
+  return (
+    <ul className="space-y-2 text-[12.5px]">
+      {jobs.map((j) => (
+        <li key={j.id}><button type="button" onClick={() => onPick(j.id)} className="press w-full rounded-[12px] border border-line bg-white px-3 py-2 text-left hover:border-line-strong">
+          <span className="flex items-center gap-2"><b className="font-semibold">{j.title}</b><span className="ml-auto text-[11px] text-ink-3">{j.state} · {new Date(j.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></span>
+          <span className="mt-1 flex flex-wrap gap-1">{j.steps.map((s, i) => <span key={i} className={`rounded-md px-1.5 py-[1px] text-[10.5px] ${s.state === "done" ? "bg-[#e6f4ea] text-[#1d6b3a]" : s.state === "doing" ? "bg-[#eef0fb] text-[#4b56a8]" : "bg-lane text-ink-3"}`}>{s.text}</span>)}</span>
+        </button></li>
+      ))}
+    </ul>
+  );
+}
+function Drafts({ j }: { j: LapJob }) {
+  const fixing = j.snags.filter((s) => s.state === "fixing" || s.state === "fixed");
+  return fixing.length
+    ? <ul className="space-y-2 text-[12.5px]">{fixing.map((s) => <li key={s.id} className="rounded-[12px] border border-dashed border-line-strong bg-white px-3 py-2"><b className="font-medium">“{s.cardTitle ?? "A card"}”</b><p className="text-ink-2">{s.fix}</p><p className="mt-1 text-[11.5px] text-[#4b56a8]">Her change waits in the Inbox for your Accept.</p></li>)}</ul>
+    : <p className="text-[12.5px] text-ink-3">Nothing here yet. When you press Fix on a snag, her change waits here and in the Inbox until you accept it: it never reaches students before.</p>;
+}
+function Notes({ a }: { a: Assistant }) {
+  const list = [...(a.about ?? []), ...a.memory].slice(-20).reverse();
+  return list.length ? <ul className="space-y-1.5 text-[12.5px]">{list.map((m) => <li key={m.id} className="rounded-lg bg-[#fafaf9] px-3 py-1.5">{m.text}</li>)}</ul> : <p className="text-[12.5px] text-ink-3">What {a.name} remembers about you and your courses shows here (and in her Notebook in the Inbox).</p>;
+}
+function Settings({ j }: { j: LapJob }) {
+  return (
+    <div className="space-y-3 text-[12.5px] text-ink-2">
+      <p><b className="text-ink">Speed.</b> This job runs at ×{j.speed}. “Faster” in the bar doubles it.</p>
+      <p><b className="text-ink">Safe by design.</b> Everything here happens in a hidden copy with test students marked as hers; your course and your students are never touched, and the copy is cleared away after.</p>
+      <p><b className="text-ink">Cost.</b> A walk-through uses Questhand’s own student routes, not your AI. Fixes use your AI, through Olive, in the Inbox.</p>
+    </div>
+  );
+}

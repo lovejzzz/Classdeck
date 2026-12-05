@@ -388,6 +388,8 @@ export const cardsIn = (v: unknown, where: string, known: Module[] = [], units: 
   if (!whole) wireDeals(made, refs, new Set([...units, ...known.map((m) => m.id)]), where);
   return made;
 };
+/** Cards waiting on Hold in a course (a deal may point at one: it waits on Hold with it, and is dealt with it). */
+const heldCardIds = (courseId: string) => (db().held[courseId] ?? []).flatMap((h) => Object.entries(h.cards).filter(([, x]) => x.now).map(([id]) => id));
 export function wireDeals(cards: Module[], refs: Map<string, string>, known: Set<string>, where: string) {
   const resolve = (m: Module, x: string) => {
     const id = refs.get(x) ?? (known.has(x) || cards.some((c) => c.id === x) ? x : null);
@@ -565,7 +567,7 @@ export const TOOLS: Tool[] = [
     inputSchema: obj({}),
     async run(_a, ctx) {
       const s = session(ctx);
-      const mine = Object.values(db().courses).filter((c) => c.id !== DEMO && !c.sample && roleOf(s, c));
+      const mine = Object.values(db().courses).filter((c) => c.id !== DEMO && !c.sample && !c.sandbox && roleOf(s, c));
       if (!mine.length) return "You don’t teach any courses yet. create_course makes one.";
       return mine.map((c) => {
         const rows = rowsOf(c);
@@ -827,7 +829,7 @@ export const TOOLS: Tool[] = [
       const c = courseFor(ctx, a.course_id, true);
       const found = lessonsOf(c).find((x) => x.l.id === a.lesson_id);
       if (!found) throw new ToolError("No lesson with that id. Use get_course.");
-      const modules = cardsIn(a.cards, "Cards", found.l.modules, unitsIn(c.weeks).keys());
+      const modules = cardsIn(a.cards, "Cards", found.l.modules, [...unitsIn(c.weeks).keys(), ...heldCardIds(c.id)]);
       await withFiles(modules, ctx);
       if (!modules.length) throw new ToolError("Give at least one card");
       const group = a.into_group_id ? found.l.modules.find((m) => m.id === a.into_group_id && (m.kind === "group" || m.type === "group")) : undefined;
@@ -896,13 +898,13 @@ export const TOOLS: Tool[] = [
       if (Array.isArray(ch.questions)) {
         const units = [...unitsIn(c.weeks).keys()];
         const made = toModules({ kind: cardOut(m).kind, title: next.title, questions: ch.questions } as CardIn, "Card")[0];
-        wireDeals([made], new Map(), new Set([...units, ...l.modules.map((x) => x.id)]), "Card");
+        wireDeals([made], new Map(), new Set([...units, ...l.modules.map((x) => x.id), ...heldCardIds(c.id)]), "Card");
         // Keep the ids of questions whose text stays, so students' answers stay with them.
         next.questions = made.questions?.map((q) => ({ ...q, id: m.questions?.find((o) => o.text === q.text)?.id ?? q.id }));
       }
       if (Array.isArray(ch.score_deals)) {
         (next as Module & { __bands?: unknown }).__bands = ch.score_deals.map((b) => ({ min: Math.max(0, Math.min(100, Number(b.min) || 0)), next: typeof b.deals === "string" ? b.deals : null }));
-        wireDeals([next], new Map(), new Set([...unitsIn(c.weeks).keys(), ...l.modules.map((x) => x.id)]), "changes");
+        wireDeals([next], new Map(), new Set([...unitsIn(c.weeks).keys(), ...l.modules.map((x) => x.id), ...heldCardIds(c.id)]), "changes");
       }
       if (ch.cards !== undefined) throw new ToolError("Add cards to a group with add_cards (into_group_id), not here");
       await saveLesson(ctx, c, { ...l, modules: l.modules.map((x) => (x.id === m.id ? next : x)) }, l);

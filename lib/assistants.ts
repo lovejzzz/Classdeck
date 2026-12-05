@@ -32,7 +32,8 @@ export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** It ask
   /** A call, once hung up: what was said, word for word (folded away under the line's text, which sums it up), and how long it took. */ call?: { lines: { from: "me" | "ai"; text: string }[]; ms: number; summing?: boolean };
   /** What it made and changed on this turn, with ids (for itself, on the turns after: never shown). */ work?: string;
   /** Olive v0.1 (V1): the rounds of changes this answer made, to see and answer: on the open card itself ("card"), or
-   *  as a list in the Inbox ("tray"). */ rounds?: { course: string; round: string; mode: "card" | "tray" }[] };
+   *  as a list in the Inbox ("tray"). */ rounds?: { course: string; round: string; mode: "card" | "tray" }[];
+  /** Olive v0.1: a job of her laptop's this line reports on (lib/laptop), to open there. */ laptop?: string };
 /** One thing it does while working on an answer: said as it happens, and as it was once done. */
 export type Step = { text: string; past?: string; done: boolean; /** What they asked, as heard (only for the list under her face). */ heard?: boolean;
   /** Looking something up, making or changing something, asking for an OK, or something that didn't work (unset: thinking). */ kind?: "read" | "did" | "ask" | "fail";
@@ -693,7 +694,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       if (round && ok && course) rounds.get(course.id)!.did.push(tools.describeCall(t, args, "past"));
       // Olive v0.1 (B1): after a change, what it is now, read back from the course (not from what she meant to do).
       const back = v01 && area !== "read" && ok ? readBack(args) : "";
-      works.push({ key, text: `${head}${seen(result)}${back ? `\n(Read back, as it is now: ${back})` : ""}${held ? `\n(This course has real students, so your change to ${held === 1 ? "this card" : `${held} cards`} waits on Hold, marked as yours, for your teacher's Accept: students still have ${held === 1 ? "it" : "them"} as before. Say so in your answer; don't say students have it.)` : ""}` });
+      // (Reading a card that has a version waiting on Hold: what she reads is what students have; she's told the other too.)
+      const waits = v01 && area === "read" && ok && typeof args.course_id === "string" && typeof args.card_id === "string" && (db().held[args.course_id] ?? []).some((h) => h.cards[args.card_id as string]?.now) ? readBack(args) : "";
+      works.push({ key, text: `${head}${seen(result)}${waits ? `\n(That is the card as students have it now. A changed version waits on Hold for your teacher's Accept, and it is: ${waits})` : ""}${back ? `\n(Read back, as it is now: ${back})` : ""}${held ? `\n(This course has real students, so your change to ${held === 1 ? "this card" : `${held} cards`} waits on Hold, marked as yours, for your teacher's Accept: students still have ${held === 1 ? "it" : "them"} as before. Say so in your answer; don't say students have it.)` : ""}` });
       // (No picture of their screen came: nothing went wrong for them to see. She reads it with her other tools.)
       if (name === "look_at_page" && /No picture of their screen/.test(result)) { trail.splice(trail.indexOf(s), 1); if (live) live.steps.splice(live.steps.indexOf(s), 1); continue; }
       if (/^That didn't work|^There's no tool/.test(result)) { s.kind = "fail"; s.past = `Couldn’t ${tools.describeCall(t, args, "do").replace(/^./, (x) => x.toLowerCase())}`; s.note = result.replace(/^That didn't work:?\s*/, "").slice(0, 220); continue; }
@@ -813,7 +816,8 @@ function readBack(args: Record<string, unknown>): string {
     for (const { w, l } of lessons) {
       const m = l.modules.find((x) => x.id === cardId);
       if (!m) continue;
-      const q = (m.questions ?? []).map((x, i) => `Q${i + 1} “${x.text.slice(0, 60)}” [${x.options.map((o, j) => `${j === x.answer ? "✓" : ""}${o}`).join(" / ").slice(0, 160)}]`).join("; ");
+      const titleOf = (id: string) => lessons.flatMap((y) => y.l.modules).find((y) => y.id === id)?.title ?? id;
+      const q = (m.questions ?? []).map((x, i) => `Q${i + 1} “${x.text.slice(0, 60)}” [${x.options.map((o, j) => `${j === x.answer ? "✓" : ""}${o}${x.next?.[j] ? ` → deals ${[x.next[j]].flat().filter(Boolean).map((id) => `“${titleOf(String(id))}”`).join(", ")}` : ""}`).join(" / ").slice(0, 300)}]`).join("; ");
       return `card “${m.title}” in “${l.title}” (${w.title})${m.due ? `, due ${m.due}` : ""}${m.optional ? ", optional" : ""}${m.minutes ? `, ${m.minutes} min` : ""}${q ? `; ${q}` : ""}`.slice(0, 600);
     }
     return `card ${cardId}: not in the course any more`;

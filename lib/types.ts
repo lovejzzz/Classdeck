@@ -520,6 +520,9 @@ export interface TrashEntry {
 }
 
 export interface Course {
+  /** Olive v0.1: one of her hidden copies, for a job on her laptop (lib/laptop): never listed, joined, exported or counted,
+   *  and cleared away when the job is over. */
+  sandbox?: { of: string; job: string };
   /** Deleted cards, lessons and weeks, newest last, each kept 30 days (lib/trash.ts). Never sent to students. */
   trash?: TrashEntry[];
   id: string;

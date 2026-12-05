@@ -10,6 +10,7 @@
 // all of them: its week, its lesson and (if something deals it too) its own wire. An answer is fixed the first time (their first answer to a question).
 // A card group with tries keeps the scores of earlier tries (progress.tries): the score that counts (the best, or the
 // average) deals its card. A card another try dealt stays once the student has begun it, and goes if they haven't.
+import { overlay, type Held } from "./held";
 import type { AnswerValue, Lesson, Module, Progress, Question, ScoreBand, Week } from "./types";
 import { asked, gradedOf, isVote } from "./grading";
 import { kindOf } from "./kinds";
@@ -283,12 +284,14 @@ export const dealsByScore = (m: Module) => scored(m) && (m.bands ?? []).some((b)
  * Clean the wiring across a course: a target must be another card in the same or a later lesson, not a class-wide
  * activity, with no loops. Bands are kept in order, on card groups only. Anything else is dropped.
  */
-export function cleanCourseWiring(weeks: Week[]): void {
+export function cleanCourseWiring(weeks: Week[], held: Held[] = []): void {
   cleanGroups(weeks);
   const cards = cardsOf(weeks);
-  const inGroup = new Set(cards.flatMap((c) => (c.m.type === "group" ? c.m.members ?? [] : [])));
-  const where = new Map(cards.map((c) => [c.m.id, c]));
-  const allCards = cards.map((c) => c.m);
+  // (What waits on Hold is there too, where the map shows it: a card may deal one that waits with it.)
+  const view = held.length ? cardsOf(weeks.map((w) => ({ ...w, lessons: overlay(w.lessons, held) }))) : cards;
+  const inGroup = new Set(view.flatMap((c) => (c.m.type === "group" ? c.m.members ?? [] : [])));
+  const where = new Map(view.map((c) => [c.m.id, c]));
+  const allCards = view.map((c) => c.m);
   const units = unitsIn(weeks), weekAt = new Map(weeks.flatMap((w) => w.lessons.map((l) => [l.id, w.id] as const)));
   const ok = (from: { m: Module; lesson: Lesson; at: number }, to: unknown) => {
     // A whole lesson or week: one that comes after the card's own.
@@ -296,7 +299,7 @@ export function cleanCourseWiring(weeks: Week[]): void {
     if (u) return u.at > from.at && u.id !== weekAt.get(from.lesson.id) ? u.id : null;
     const t = typeof to === "string" ? where.get(to) : undefined;
     // Not a card inside a group (deal the group instead), not a class-wide activity, never backwards.
-    return t && t.m.id !== from.m.id && !sharedOnly(t.m, allCards) && !inGroup.has(t.m.id) && t.at >= from.at ? t.m.id : null;
+    return t && t.m.id !== from.m.id && !sharedOnly(t.m, allCards) && !inGroup.has(t.m.id) && t.at >= (where.get(from.m.id)?.at ?? from.at) ? t.m.id : null;
   };
   for (const c of cards) {
     const m = c.m;

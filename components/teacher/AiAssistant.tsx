@@ -17,6 +17,7 @@ import { applyLook, goOn, labsNow, noteAssistants, oliveDoes, oliveStarts, sendP
 import { useRouter } from "next/navigation";
 import { readA11y } from "@/lib/prefs";
 import { ChangeReview } from "./ChangeReview";
+import { Laptop } from "./Laptop";
 import { goUrl } from "@/lib/spots";
 import { KilnModel } from "@/components/KilnModel";
 import { uploadFile } from "@/lib/client";
@@ -499,6 +500,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
             ) : <p className="mt-1 text-[11.5px] text-ink-3">{l.suggest.state === "no" ? "Not kept" : l.suggest.state === "card" ? `✓ Kept for “${l.suggest.card}”` : "✓ Kept"}</p>)}
             {/* What it asks to do: each with who it reaches and its words, and Do it or Not now. */}
             {(l.proposals?.length || l.proposal) && <Asks a={a} ids={l.proposals ?? [l.proposal!]} connected={connected} />}
+            {l.laptop && v01() && <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("questhand:laptop-open", { detail: l.laptop }))} className="press mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-[#4b56a8] hover:bg-[#eef0fb]"><Icon name="arrow" size={12} /> See it on the laptop</button>}
             {/* Olive v0.1 (V1): what this answer changed, to accept or undo (each round under its latest line). */}
             {l.rounds?.filter((x) => !a.chat.slice(a.chat.indexOf(l) + 1).some((y) => y.rounds?.some((z) => z.round === x.round))).map((x) => <ChangeReview key={x.round} course={x.course} round={x.round} mode={x.mode} name={a.name} />)}
             {/* The replies it offers, under its latest message only: a short numbered list (press one, or its
@@ -973,6 +975,7 @@ export function AssistantRoom({ id, connected, onClose, onGone }: { id: string; 
         <button type="button" onClick={async () => { if (await letGo(a)) onGone(); }} aria-label={`Let ${a.name} go`} title={`Let ${a.name} go`} className="btn btn-quiet press h-8 w-8 justify-center px-0 text-ink-3 hover:text-bad"><Icon name="trash" size={14} /></button>
         <button type="button" onClick={onClose} aria-label="Close inbox" className="btn btn-quiet press h-8 w-8 justify-center px-0"><Icon name="x" size={16} /></button>
       </header>
+      <Laptop a={a} />
       {tab === "talk"
         ? <div className="flex min-h-0 flex-1 flex-col p-4"><AssistantTalk key={a.id} a={a} connected={connected} tall onFile={setOpen} /></div>
         : <div className="grid content-start gap-x-3 gap-y-2 overflow-y-auto p-4 sm:grid-cols-[8rem_1fr]"><AssistantKnows a={a} onFile={setOpen} /></div>}
