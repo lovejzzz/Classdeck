@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.78",
+    date: "2026-12-05",
+    changes: [
+      "Making a bundle on the map is smooth: the cards themselves lift and glide into the first one's place, which turns into the bundle, instead of jumping into a strip; the cards after them slide over, and the bundle's editor opens once they've landed instead of all at once.",
+    ],
+  },
+  {
     version: "0.5.77",
     date: "2026-12-05",
     changes: [

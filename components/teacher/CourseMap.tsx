@@ -1289,6 +1289,41 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     setFlying((f) => [...f, ...items]);
     setTimeout(() => setFlying((f) => f.filter((x) => !items.includes(x))), 700);
   }
+  /**
+   * The cards going into a new bundle, as they look on the map: copies of them glide from where they are into the first
+   * one's place (shrinking a little as they go in) while the first fades into the bundle that takes its place. Copies of
+   * the cards themselves, so nothing changes shape on the way; drawn apart from the map, so its own redrawing never
+   * holds them up.
+   */
+  function gatherInto(ids: string[]) {
+    if (reducedMotion()) return;
+    const node = (id: string) => document.querySelector<HTMLElement>(`[data-node="${CSS.escape(id)}"]`);
+    const head = node(ids[0]);
+    if (!head) return;
+    const to = head.getBoundingClientRect();
+    ids.forEach((id, i) => {
+      const el = node(id);
+      if (!el?.parentElement) return;
+      const r = el.getBoundingClientRect();
+      const copy = el.cloneNode(true) as HTMLElement;
+      for (const x of [copy, ...copy.querySelectorAll<HTMLElement>("[data-node], [data-magic], [id]")]) { x.removeAttribute("data-node"); x.removeAttribute("data-magic"); x.removeAttribute("id"); }
+      copy.setAttribute("aria-hidden", "true");
+      copy.inert = true;
+      Object.assign(copy.style, { pointerEvents: "none", animation: "none", transition: "none", zIndex: String(40 + ids.length - i), outline: "none", transformOrigin: "50% 0" });
+      el.parentElement.appendChild(copy);
+      const anim = i === 0
+        ? copy.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.985)" }], { duration: 360, delay: 140, easing: "ease-out", fill: "forwards" })
+        : (() => {
+            const dx = (to.left - r.left) / zoom, dy = (to.top - r.top) / zoom;
+            return copy.animate([
+              { transform: "none", opacity: 1, boxShadow: "0 0 0 rgba(20,20,18,0)" },
+              { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 18}px) rotate(${i % 2 ? -2 : 2}deg) scale(0.92)`, opacity: 1, boxShadow: "0 26px 50px -20px rgba(20,20,18,0.45)", offset: 0.5 },
+              { transform: `translate(${dx}px, ${dy}px) scale(0.84)`, opacity: 0, boxShadow: "0 0 0 rgba(20,20,18,0)" },
+            ], { duration: 560, delay: (i - 1) * 45, easing: "cubic-bezier(0.45, 0, 0.2, 1)", fill: "forwards" });
+          })();
+      anim.finished.finally(() => copy.remove());
+    });
+  }
   /** Put the picked cards in a new card group, where the first of them was. */
   function makeGroup(ids = [...picks]) {
     const why = whyNoGroup(ids);
@@ -1297,15 +1332,24 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const ordered = l.modules.filter((m) => ids.includes(m.id)).map((m) => m.id);
     // The group goes where its first card was, its cards right after it in their order; they fly into it.
     const first = at(ordered[0]);
-    fly(ordered.slice(1).map((id) => ({ m: l.modules.find((m) => m.id === id)!, from: at(id), to: first })));
-    onAdding?.();
-    const g = newGroup(l, ordered);
-    born.set(g.id, { x: first.x, y: first.y + FAN });
+    gatherInto(ordered);
     setPicks(new Set());
     setPicking(false);
-    setFresh(g.id);
-    onEdit(l.id, g.id);
-    toast(`Made a bundle of ${ordered.length} cards`, { icon: "layers" });
+    // In steps, so nothing waits on the rest: the cards set off first (their flight runs on its own once drawn), the map
+    // makes the bundle a frame later, and its editor opens once they've landed in it.
+    const make = () => {
+      onAdding?.();
+      const g = newGroup(lessonWith(ordered[0]) ?? l, ordered);
+      born.set(g.id, { x: first.x, y: first.y + FAN });
+      setFresh(g.id);
+      toast(`Made a bundle of ${ordered.length} cards`, { icon: "layers" });
+      return g;
+    };
+    if (reducedMotion()) { const g = make(); onEdit(l.id, g.id); return; }
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const g = make();
+      window.setTimeout(() => onEdit(l.id, g.id), 520);
+    }));
   }
 
   /** One card's row in a card group's node, with its answers (and their ports). */
