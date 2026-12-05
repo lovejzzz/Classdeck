@@ -225,7 +225,7 @@ async function walk(j: LapJob) {
       const before = new Set(board!.course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((x) => x.id))));
       const wrong = s.key === "kai" && k === "choice" && !m.poll;
       let did = "";
-      try { did = await tools2.doCard(ctx, db().courses[sb.id]!, s.id, m, { wrong, text: TEXT[s.key](m), pick: s.key === "ben" ? 1 : 0 }); }
+      try { did = await tools2.doCard(ctx, db().courses[sb.id]!, s.id, m, { wrong, text: TEXT[s.key](m), pick: s.key === "ben" ? 1 : 0, shared: true }); }
       catch (e) { did = `couldn't do it (${String((e as Error).message ?? e).slice(0, 120)})`; }
       clocks[s.key] += mins;
       const after = await tools2.asStudent(ctx, db().courses[sb.id]!, s.id).catch(() => null);
@@ -253,7 +253,8 @@ async function walk(j: LapJob) {
     // A due date before the lesson's day.
     const day = real ? lessonDates(real).get(real.weeks.flatMap((w) => w.lessons).find((l) => l.modules.some((x) => x.id === m.id))?.id ?? "")?.date : undefined;
     // A discussion with nothing to answer: no question to start it.
-    if ((m.kind === "discussion" || m.type === "wall") && !/\?/.test((m.body ?? "").replace(/<[^>]+>/g, " "))) snag(j, m, p, "talk", `“${m.title}” has no opening question: students don't know what to post.`, `Give “${m.title}” an opening question for students to answer.`);
+    const said = (m.body ?? "").replace(/<[^>]+>|\{[^}]*\}/g, " ").trim();
+    if ((m.kind === "discussion" || m.type === "wall") && !/\?/.test(said) && !/\b(share|tell|post|write|describe|explain|introduce|reply|respond|answer|say|name|list|give|add|pick|choose|show|upload|record|what|how|why|which|who|when|where)\b/i.test(said)) snag(j, m, p, "talk", `“${m.title}” has no opening question: students don't know what to post.`, `Give “${m.title}” an opening question for students to answer.`);
     if (m.due && day && m.due < day) snag(j, m, p, "due", `“${m.title}” is due ${m.due}, before its lesson's day (${day}).`, `Move the due date of “${m.title}” to after ${day}.`);
   }
   if (!live()) return;
@@ -553,6 +554,17 @@ export function editDraft(userId: string, id: string, i: number, text?: string, 
   if (drop) d.state = "dropped"; else if (typeof text === "string" && text.trim()) d.text = text.trim().slice(0, 1500);
   if (typeof grade === "number" && d.grade !== undefined && grade >= 0 && grade <= (d.gradeOf === "%" ? 100 : Number(d.gradeOf?.slice(1)) || 100)) d.grade = Math.round(grade * 10) / 10;
   save();
+  return true;
+}
+
+/** (Nest Stage: Send to Inbox) What a job has now, sent to the Inbox as her line: its result, what it found, or its drafts. */
+export function sendToInbox(userId: string, id: string): boolean {
+  const j = jobOf(userId, id);
+  if (!j) return false;
+  const open = j.snags.filter((s) => s.state === "open");
+  const drafts = (j.drafts ?? []).filter((d) => d.state === "draft" && d.text);
+  const text = j.result ?? (open.length ? `${j.title}: so far I've found ${open.length}:\n${open.slice(0, 12).map((s) => `- ${s.text}`).join("\n")}` : drafts.length ? `${j.title}: ${drafts.length} draft${drafts.length === 1 ? "" : "s"} waiting on my laptop for you.` : summary(j));
+  say(j, text);
   return true;
 }
 

@@ -3,7 +3,7 @@
 // now, the test students, how far along. Opened, it fills the space left of the Inbox as Nest Stage: one app on the
 // bench at a time (Walk-through, Plans, Drafts, Notes, Settings), the others as small cards on the left to swap in, her
 // step and progress in a bar at the bottom. Talking to her stays in the Inbox; on the laptop there are only buttons.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
 import { toast } from "@/lib/toast";
@@ -123,7 +123,32 @@ function Stage({ a, jobs, j, onPick, onClose }: { a: Assistant; jobs: LapJob[]; 
   useEffect(() => { setApp(home); setRecent((r) => [home, ...r.filter((x) => x !== home)].slice(0, 4)); }, [j.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const go = useCallback((x: App) => { setApp(x); setRecent((r) => [x, ...r.filter((y) => y !== x)].slice(0, 4)); }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[role=alertdialog]")) onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  // (f-nest-3, step 4) A second app beside the first: dragged from the left onto the bench, or ⇆.
+  const [side, setSide] = useState<App | null>(null);
+  useEffect(() => { if (side === app) setSide(null); }, [app, side]);
+  // (Step 5) Something she just found lands as a card at the top right; pressing it opens the list.
+  const found = j.snags.filter((x) => !x.idea && x.state === "open");
+  const seenSnags = useRef(found.length);
+  const [landed, setLanded] = useState<string | null>(null);
+  useEffect(() => {
+    if (found.length > seenSnags.current) { setLanded(found[found.length - 1].text); const t = setTimeout(() => setLanded(null), 8000); seenSnags.current = found.length; return () => clearTimeout(t); }
+    seenSnags.current = found.length;
+  }, [found.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const body = (x: App) => x === "walk" ? (j.kind === "walk" ? <Walk a={a} j={j} narrow={!!side} /> : <p className="text-[12.5px] text-ink-3">This job isn't a walk-through. Ask {a.name} in the Inbox to walk a week as students.</p>) : x === "plans" ? <Plans a={a} j={j} jobs={jobs} onPick={onPick} /> : x === "assistants" ? <Helpers j={j} /> : x === "drafts" ? <Drafts j={j} jobs={jobs} onPick={onPick} /> : x === "notes" ? <Notes a={a} /> : <Settings j={j} />;
+  const bench = (x: App, second?: boolean) => { const m = APPS.find((y) => y.id === x)!; return (
+    <section key={x} className="lap-bench flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[18px] bg-white shadow-[0_30px_80px_-34px_rgba(20,20,18,.45)]"
+      onDragOver={(e) => { if (!second && e.dataTransfer.types.includes("text/lap-app")) e.preventDefault(); }}
+      onDrop={(e) => { const y = e.dataTransfer.getData("text/lap-app") as App; if (!second && y && y !== app) { e.preventDefault(); setSide(y); } }}>
+      <div className="flex h-10 flex-none items-center gap-2 px-4" style={{ background: m.tint }}>
+        <span className="grid h-6 w-6 place-items-center rounded-[6px] bg-white" style={{ color: m.tint }}><Icon name={m.icon} size={13} /></span>
+        <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-white/90">{m.kind}</span>
+        <span className="text-[13px] font-semibold text-white">{m.name}</span>
+        {second && <button type="button" onClick={() => setSide(null)} aria-label={`Take ${m.name} off the bench`} className="press ml-auto grid h-6 w-6 place-items-center rounded-md text-white/90 hover:bg-white/20"><Icon name="x" size={12} /></button>}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">{body(x)}</div>
+    </section>); };
   const meta = APPS.find((x) => x.id === app)!;
+  void meta;
   return (
     <div className="lap-stage fixed inset-y-0 left-0 z-[65] flex flex-col" style={{ right: "var(--inbox-w, 0px)" }} role="dialog" aria-label="Olive's laptop">
       <div className="flex h-11 flex-none items-center gap-2 border-b border-line bg-white px-4 text-[12.5px]">
@@ -138,22 +163,21 @@ function Stage({ a, jobs, j, onPick, onClose }: { a: Assistant; jobs: LapJob[]; 
         <div className="flex w-[7.5rem] flex-none flex-col gap-2" aria-label="Open on the laptop">
           <span className="px-1 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-3">Open</span>
           {recent.filter((x) => x !== app).map((x) => { const m = APPS.find((y) => y.id === x)!; return (
-            <button key={x} type="button" onClick={() => go(x)} className="press overflow-hidden rounded-[12px] bg-white text-left shadow-[0_1px_2px_rgba(20,20,18,.06),0_8px_18px_-12px_rgba(20,20,18,.3)] hover:-translate-y-[1px]">
+            <span key={x} className="group relative block"><button type="button" draggable onDragStart={(e) => { e.dataTransfer.setData("text/lap-app", x); e.dataTransfer.effectAllowed = "copy"; }} onClick={() => go(x)} title="Press to put it on the bench; drag it onto the bench to see both" className="press w-full overflow-hidden rounded-[12px] bg-white text-left shadow-[0_1px_2px_rgba(20,20,18,.06),0_8px_18px_-12px_rgba(20,20,18,.3)] hover:-translate-y-[1px]">
               <span className="block h-2" style={{ background: m.tint }} /><span className="block px-2 py-1.5 text-[11.5px] font-medium">{m.name}</span>
-            </button>); })}
+            </button><button type="button" onClick={() => setSide(x)} aria-label={`${m.name} beside ${APPS.find((y) => y.id === app)!.name}`} title="Side by side" className="press absolute right-1 top-3 hidden h-5 w-5 place-items-center rounded-md bg-lane text-[11px] text-ink-2 group-hover:grid">⇆</button></span>); })}
           {jobs.length > 1 && <><span className="mt-2 px-1 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-3">Jobs</span>{jobs.map((x) => <button key={x.id} type="button" onClick={() => onPick(x.id)} className={`press truncate rounded-lg px-2 py-1 text-left text-[11.5px] ${x.id === j.id ? "bg-white font-medium" : "text-ink-2 hover:bg-white/60"}`}>{x.title}</button>)}</>}
         </div>
-        {/* The bench: one app, as a card window. */}
-        <section className="lap-bench flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[18px] bg-white shadow-[0_30px_80px_-34px_rgba(20,20,18,.45)]" key={app}>
-          <div className="flex h-10 flex-none items-center gap-2 px-4" style={{ background: meta.tint }}>
-            <span className="grid h-6 w-6 place-items-center rounded-[6px] bg-white" style={{ color: meta.tint }}><Icon name={meta.icon} size={13} /></span>
-            <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-white/90">{meta.kind}</span>
-            <span className="text-[13px] font-semibold text-white">{meta.name}</span>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            {app === "walk" ? (j.kind === "walk" ? <Walk a={a} j={j} /> : <p className="text-[12.5px] text-ink-3">This job isn't a walk-through. Ask {a.name} in the Inbox to walk a week as students.</p>) : app === "plans" ? <Plans a={a} j={j} jobs={jobs} onPick={onPick} /> : app === "assistants" ? <Helpers j={j} /> : app === "drafts" ? <Drafts j={j} jobs={jobs} onPick={onPick} /> : app === "notes" ? <Notes a={a} /> : <Settings j={j} />}
-          </div>
-        </section>
+        {/* The bench: one app as a card window (two side by side, when one's been put beside it). */}
+        <div className="relative flex min-h-0 min-w-0 flex-1 gap-3">
+          {bench(app)}
+          {side && bench(side, true)}
+          {landed && (
+            <button type="button" onClick={() => { go("walk"); setLanded(null); }} className="lap-landed absolute right-3 top-12 z-10 w-64 overflow-hidden rounded-[14px] bg-white text-left shadow-[0_18px_40px_-18px_rgba(20,20,18,.5)]">
+              <span className="block h-1.5 bg-[#d5574b]" /><span className="block px-3 py-2 text-[12px]"><b className="block font-medium text-ink">Found something</b><span className="line-clamp-2 text-ink-2">{landed}</span><span className="mt-1 block text-[11.5px] text-[#4b56a8]">Open the list →</span></span>
+            </button>
+          )}
+        </div>
       </div>
       {/* Her bar: who, what now, how far, and where to talk to her. */}
       <div className="mx-3 mb-3 flex h-12 flex-none items-center gap-3 rounded-[14px] bg-white px-3 shadow-[0_1px_2px_rgba(20,20,18,.06),0_10px_24px_-16px_rgba(20,20,18,.35)]">
@@ -166,6 +190,7 @@ function Stage({ a, jobs, j, onPick, onClose }: { a: Assistant; jobs: LapJob[]; 
           {j.state === "running" && <button type="button" onClick={() => void act(j.id, { op: "faster" })} className="btn btn-ghost press h-8 px-3 text-[12px]">Faster</button>}
           <button type="button" onClick={() => void act(j.id, { op: "cancel" })} className="btn btn-quiet press h-8 px-2.5 text-[12px] text-ink-3">Stop</button>
         </>}
+        {(j.result || j.snags.length > 0 || (j.drafts ?? []).some((d) => d.text)) && <button type="button" onClick={() => void act(j.id, { op: "inbox" }).then(() => toast("Sent to your Inbox"))} className="btn btn-ghost press h-8 px-3 text-[12px]">Send to Inbox</button>}
         <span className="hidden text-[11.5px] text-ink-3 lg:inline">Talk to her in the Inbox →</span>
       </div>
     </div>
@@ -173,7 +198,9 @@ function Stage({ a, jobs, j, onPick, onClose }: { a: Assistant; jobs: LapJob[]; 
 }
 
 /** Walk-through: where the test students are (the ghost run), what each did when (the lanes), and what to fix. */
-function Walk({ a, j }: { a: Assistant; j: LapJob }) {
+function Walk({ a, j, narrow }: { a: Assistant; j: LapJob; narrow?: boolean }) {
+  // (Side by side, half as wide: the narrow ghost run, small tiles with their titles on hover.)
+  const RH = narrow ? 46 : 92;
   const at = whereNow(j);
   const [hover, setHover] = useState<LapEvent | null>(null);
   const max = Math.max(5, ...j.events.map((e) => e.at));
@@ -186,25 +213,25 @@ function Walk({ a, j }: { a: Assistant; j: LapJob }) {
     <div className="space-y-4 text-[12.5px]">
       <div>
         <div className="mb-1.5 flex items-center gap-2"><span className="lap-sign">Ghost run</span><span className="text-ink-3">{j.students.map((s) => short(s.name)).join(", ")}: test students, marked as mine</span></div>
-        <div className="lap-lane relative rounded-[18px] p-3" style={{ height: rows * 92 + 24 }}>
-          <svg className="pointer-events-none absolute inset-3" viewBox={`0 0 100 ${rows * 92}`} preserveAspectRatio="none" aria-hidden>
-            {j.students.map((s) => <polyline key={s.key} points={trails[s.key].map((p) => `${p.x},${p.y * 92 + 40}`).join(" ")} fill="none" stroke={s.color} strokeOpacity=".35" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />)}
+        <div className="lap-lane relative rounded-[18px] p-3" style={{ height: rows * RH + 24 }}>
+          <svg className="pointer-events-none absolute inset-3" viewBox={`0 0 100 ${rows * RH}`} preserveAspectRatio="none" aria-hidden>
+            {j.students.map((s) => <polyline key={s.key} points={trails[s.key].map((p) => `${p.x},${p.y * RH + RH * 0.43}`).join(" ")} fill="none" stroke={s.color} strokeOpacity=".35" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />)}
           </svg>
           <div className="relative grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
             {j.path.map((p) => {
               const bad = j.snags.some((s) => s.card === p.id && s.state === "open" && s.kind !== "skipped");
               return (
-                <div key={p.id} className={`relative h-[84px] overflow-hidden rounded-[12px] bg-white shadow-[0_1px_2px_rgba(20,20,18,.08),0_8px_16px_-12px_rgba(20,20,18,.35)] ${j.skip.includes(p.id) ? "opacity-40" : ""} ${bad ? "ring-2 ring-[#d5574b]/60" : ""}`}>
+                <div key={p.id} title={narrow ? `${p.kind}: ${p.title}` : undefined} className={`relative ${narrow ? "h-[38px]" : "h-[84px]"} overflow-hidden rounded-[12px] bg-white shadow-[0_1px_2px_rgba(20,20,18,.08),0_8px_16px_-12px_rgba(20,20,18,.35)] ${j.skip.includes(p.id) ? "opacity-40" : ""} ${bad ? "ring-2 ring-[#d5574b]/60" : ""}`}>
                   <span className="block h-1.5 bg-[#9b5a2a]/70" />
-                  <span className="block px-2 pt-1 text-center text-[9px] font-semibold uppercase tracking-[0.05em] text-ink-3">{p.kind}</span>
-                  <span className="line-clamp-2 block px-2 text-center text-[11.5px] font-semibold leading-tight">{p.title}</span>
+                  <span className="block truncate px-1 pt-1 text-center text-[9px] font-semibold uppercase tracking-[0.05em] text-ink-3">{narrow ? p.kind.slice(0, 4) : p.kind}</span>
+                  {!narrow && <span className="line-clamp-2 block px-2 text-center text-[11.5px] font-semibold leading-tight">{p.title}</span>}
                   {j.skip.includes(p.id) && <span className="absolute inset-x-0 bottom-1 text-center text-[9.5px] font-bold text-ink-3">SKIPPED</span>}
                 </div>);
             })}
           </div>
           {j.students.map((s, k) => { const p = pos(at[s.key]); return p && (
             <span key={s.key} className="lap-token absolute grid h-5 w-5 place-items-center rounded-full text-[9.5px] font-bold text-white" title={s.name}
-              style={{ background: s.color, left: `calc(12px + (100% - 24px) * ${p.x / 100} - 10px + ${(k - 1) * 14}px)`, top: `${12 + p.y * 92 - 6}px` }}>{short(s.name)[0]}</span>); })}
+              style={{ background: s.color, left: `calc(12px + (100% - 24px) * ${p.x / 100} - 10px + ${(k - 1) * 14}px)`, top: `${12 + p.y * RH - 6}px` }}>{short(s.name)[0]}</span>); })}
         </div>
       </div>
       <div>

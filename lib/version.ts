@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.64",
+    date: "2026-12-05",
+    changes: [
+      "Olive v0.1, her laptop: drag an app from the left onto the bench (or press ⇆) to see two side by side; the walk-through's map gets narrower to fit. Something she finds lands as a card at the top right, and pressing it opens the list. Send to Inbox puts what a job has so far in the Inbox.",
+      "Her walk-through's test students now write in a document the class writes together (in her copy of the course only), as several students would.",
+      "A discussion is flagged for having no opening question only when it asks students nothing at all.",
+    ],
+  },
+  {
     version: "0.5.63",
     date: "2026-12-05",
     changes: [

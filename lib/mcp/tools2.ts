@@ -118,7 +118,7 @@ export async function asStudent(ctx: Ctx, c: Course, sid: string): Promise<Stude
 const studentOp = (ctx: Ctx, c: Course, sid: string, body: Record<string, unknown>) => op(ctx, c.id, { ...body, studentId: sid });
 
 /** What a demo student does on one card, as a real student would (through the same routes). */
-export async function doCard(ctx: Ctx, c: Course, sid: string, shown: Module, how: { pick?: number; text?: string; ai?: boolean; wrong?: boolean }): Promise<string> {
+export async function doCard(ctx: Ctx, c: Course, sid: string, shown: Module, how: { pick?: number; text?: string; ai?: boolean; wrong?: boolean; shared?: boolean }): Promise<string> {
   // The student's copy of a card has its right answers taken out: answer from the teacher's copy (same ids).
   const m = lessonsOf(db().courses[c.id] ?? c).flatMap((x) => x.l.modules).find((x) => x.id === shown.id) ?? shown;
   const k = kindOf(m);
@@ -142,7 +142,18 @@ export async function doCard(ctx: Ctx, c: Course, sid: string, shown: Module, ho
   }
   if (k === "discussion") { await studentOp(ctx, c, sid, { op: "addPost", moduleId: m.id, text }); return "posted"; }
   if (m.aiFeedback && !how.ai && reviewableCard(m)) return "skipped (AI feedback is on: handing in would use your AI key; pass include_ai_cards to include it)";
-  if (m.writers === "group" || m.writers === "class") return "skipped (a shared document)";
+  if (m.writers === "group" || m.writers === "class") {
+    // (Only in a walk-through's own copy: a shared document of a real course is never written in by a test student.)
+    if (!how.shared || !c.sandbox) return "skipped (a shared document)";
+    const { docKey, entryOf, setText } = await import("../collab");
+    const key = docKey(db().courses[c.id] ?? c, m, sid);
+    if (!key) return "skipped (a shared document with no one to write it with)";
+    const who = c.students.find((x) => x.id === sid)?.name.replace(/^Test · | \(Olive\)$/g, "") ?? "A student";
+    const was = entryOf(c.id, key)?.md || m.start || "";
+    setText(c.id, key, `${was}\n\n${who}: ${text}`.trim(), true);
+    await studentOp(ctx, c, sid, { op: "setProgress", moduleId: m.id, status: "done" });
+    return "wrote in the shared document";
+  }
   await studentOp(ctx, c, sid, {
     op: "setProgress", moduleId: m.id, status: "done",
     ...(m.checklist?.length ? { checks: m.checklist.map((_, i) => i) } : {}),

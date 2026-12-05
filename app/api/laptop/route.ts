@@ -3,7 +3,7 @@
 // dismissed or being fixed).
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { hasLab } from "@/lib/labs";
-import { editDraft, jobsOf, sendDrafts, steer, summary } from "@/lib/laptop";
+import { editDraft, jobsOf, sendDrafts, sendToInbox, steer, summary } from "@/lib/laptop";
 import { offers } from "@/lib/pool";
 import { save } from "@/lib/store";
 
@@ -35,6 +35,7 @@ export async function POST(request: Request) {
   if (["pause", "resume", "cancel", "faster", "go"].includes(body.op)) { steer(t.id, id, body.op); return Response.json({ ok: true, job: j }); }
   if (body.op === "note" && typeof body.text === "string" && body.text.trim()) { steer(t.id, id, "note", body.text.trim()); return Response.json({ ok: true, job: j }); }
   if (body.op === "send") { const said = await sendDrafts(t.id, id, Number.isInteger(body.i) ? body.i : undefined); return Response.json({ ok: true, said, job: j }); }
+  if (body.op === "inbox") { const ok = sendToInbox(t.id, id); return Response.json({ ok, job: j }); }
   if (body.op === "draft" && Number.isInteger(body.i)) { editDraft(t.id, id, body.i, typeof body.text === "string" ? body.text : undefined, body.drop === true, typeof body.grade === "number" ? body.grade : undefined); return Response.json({ ok: true, job: j }); }
   if (body.op === "snag" && typeof body.snag === "string" && ["dismissed", "fixing", "fixed", "open"].includes(body.state)) {
     const s = j.snags.find((x) => x.id === body.snag);

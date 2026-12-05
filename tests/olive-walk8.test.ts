@@ -12,6 +12,8 @@ import { sealKey } from "../lib/aifeedback";
 import { assistantsOf } from "../lib/assistants";
 import { startWalk, steer } from "../lib/laptop";
 import type { Module } from "../lib/types";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
 
 if (!process.cwd().includes("tmp") && !process.cwd().includes("T/")) { console.error("Run this from a temporary folder (see the top of the file)."); process.exit(1); }
 const model = process.argv[2] ?? "claude-sonnet-5-5";
@@ -23,18 +25,36 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const real = globalThis.fetch;
 globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => (/deadbeef/.test(String(url)) ? new Response("gone", { status: 404 }) : real(url as never, init))) as typeof fetch;
 
+/** A real service's key: the account that uses this model, from the site's database and secret (read only, never printed). */
+function keyFrom(): { provider: "openai" | "anthropic" | "gemini"; key: string } | null {
+  const from = process.env.EVAL_KEY_FROM, secretFile = process.env.EVAL_SECRET_FILE;
+  if (!from || !secretFile) return null;
+  const { DatabaseSync } = require("node:sqlite") as typeof import("node:sqlite");
+  const crypto = require("node:crypto") as typeof import("node:crypto"), fsr = require("node:fs") as typeof import("node:fs");
+  const users = Object.values(JSON.parse((new DatabaseSync(from, { readOnly: true }).prepare("SELECT v FROM kv WHERE k = 'users'").get() as { v: string }).v)) as { ai?: { provider: "openai"; model: string; key: string }; labs?: string[] }[];
+  const u = users.find((x) => x.ai?.model === model && (x.labs ?? []).includes("olive01"));
+  if (!u?.ai) return null;
+  const [iv, tag, enc] = u.ai.key.split(".").map((x) => Buffer.from(x, "base64"));
+  const dc = crypto.createDecipheriv("aes-256-gcm", Buffer.from(fsr.readFileSync(secretFile, "utf8").trim(), "hex"), iv);
+  dc.setAuthTag(tag);
+  return { provider: u.ai.provider, key: Buffer.concat([dc.update(enc), dc.final()]).toString("utf8") };
+}
+
 const card = (x: Record<string, unknown>) => cleanCard({ audience: { kind: "all" }, tools: [], body: "", ...x } as unknown as Module);
 const long = Array.from({ length: 1400 }, (_, i) => `word${i}`).join(" ");
 
 async function main() {
   const d = db();
-  d.users["u-w"] = { id: "u-w", email: "w@example.test", name: "Teacher", hash: "", salt: "", createdAt: Date.now(), labs: ["olive01"], ai: { provider: "anthropic", key: sealKey("claude-cli"), model } } as never;
+  const theirs = keyFrom();
+  d.users["u-w"] = { id: "u-w", email: "w@example.test", name: "Teacher", hash: "", salt: "", createdAt: Date.now(), labs: ["olive01"], ai: theirs ? { provider: theirs.provider, key: sealKey(theirs.key), model } : { provider: "anthropic", key: sealKey("claude-cli"), model } } as never;
   const user = d.users["u-w"];
   const a = assistantsOf(user)[0];
   const c = makeCourse("u-w", "Outdoor skills", [
     { id: "w1", title: "Week 1", date: "2027-01-04", lessons: [
       { id: "l1", title: "Maps", date: "2027-01-05", branches: {}, modules: [
         card({ id: "m-dead", type: "practice", kind: "quiz", title: "North on a map", questions: [{ id: "q1", text: "On most maps, which edge is north?", options: ["The top", "The bottom"], answer: 0 }] }),
+        card({ id: "m-branch", type: "practice", kind: "quiz", title: "Which way does the needle point?", questions: [{ id: "q1", text: "Which way does a compass needle point?", options: ["To magnetic north", "To the sun"], answer: 0, next: [null, "m-help"] }] }),
+        card({ id: "m-help", type: "read", kind: "content", title: "Why the needle points north", body: "The needle is a small magnet: it lines up with the Earth's magnetic field. Try the question again.", minutes: 2, audience: { kind: "branch" } }),
         card({ id: "m-wrong", type: "practice", kind: "quiz", title: "Pace counting", questions: [{ id: "q1", text: "You walk 8 rows of 7 paces. How many paces is that?", options: ["54", "56"], answer: 0 }] }),
         card({ id: "m-vague", type: "practice", kind: "quiz", title: "Pick one", questions: [{ id: "q1", text: "Which one is better?", options: ["A compass", "A map"], answer: 0 }] }),
         card({ id: "m-video", type: "read", kind: "content", title: "Video: using a compass", body: "Watch how to hold a compass.", attachments: [{ kind: "link", url: "https://www.youtube.com/watch?v=deadbeef00", name: "Using a compass" }], minutes: 5 }),
@@ -42,7 +62,8 @@ async function main() {
       ] },
       { id: "l2", title: "Out and about", date: "2027-01-07", branches: {}, modules: [
         card({ id: "m-peer", type: "submit", kind: "answer", title: "Plan a route", body: "Plan a 3 km route and say why.", peers: "comment", peersIn: "some" }),
-        card({ id: "m-talk", type: "wall", kind: "discussion", title: "Trail stories", body: "Share your trail stories here." }),
+        card({ id: "m-talk", type: "wall", kind: "discussion", title: "Trail stories", body: "Trail stories from this week." }),
+        card({ id: "m-doc", type: "submit", kind: "worksheet", title: "Our class trail guide", body: "Write the class trail guide together: each of you adds one tip.", writers: "class", start: "<h3>Trail tips</h3><p></p>" }),
         card({ id: "m-due", type: "submit", kind: "answer", title: "Pack list", body: "List what you'd pack for a day hike.", due: "2027-01-03" }),
       ] },
     ] },
@@ -71,6 +92,8 @@ async function main() {
   check(`found at least 7 of the 8 planted problems (${n})`, n >= 7, { found, snags: j.snags.map((s) => [s.kind, s.text]) });
   check("each problem comes with its fix (one press: Fix)", j.snags.filter((s) => !s.idea).every((s) => s.fix.length > 10));
   check("no false alarm on the fine question (“North on a map” isn't marked wrong or unclear)", !j.snags.some((s) => s.card === "m-dead" && s.kind === "check"), j.snags.filter((s) => s.card === "m-dead"));
+  check("the branch walks fine: a wrong answer gets its help card, and that isn't a problem", !j.snags.some((s) => s.card === "m-branch" && ["stuck", "no-help", "check"].includes(s.kind)) && j.events.some((e) => e.card === "m-help" && e.kind === "open"), { snags: j.snags.filter((s) => s.card === "m-branch"), help: j.events.filter((e) => e.card === "m-help").slice(0, 3) });
+  check("the class's shared document is walked by the test students together", j.events.filter((e) => e.card === "m-doc" && e.kind !== "open").length >= 2 && !j.snags.some((s) => s.card === "m-doc"), j.events.filter((e) => e.card === "m-doc"));
   check("the real course is untouched, and no test student is in it", JSON.stringify(d.courses[c.id]) === before && !Object.values(d.courses).some((x) => x.sandbox));
 
   console.log(`\n${passed} passed${failures.length ? `, ${failures.length} failed:\n${failures.map((x) => `  ✗ ${x}`).join("\n")}` : ""}`);

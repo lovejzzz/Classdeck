@@ -15,3 +15,8 @@
 .lap-hand { animation: lap-hand 1.6s ease-in-out infinite; }
 @keyframes lap-hand { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .lap-hand { animation: none; } }
+
+/* (f-nest-3, step 5) Something she found lands at the top right of the bench. */
+.lap-landed { animation: lap-land .45s cubic-bezier(.2,.9,.25,1.2) both; }
+@keyframes lap-land { from { opacity: 0; transform: translate(40px, -24px) rotate(6deg) scale(.9); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .lap-landed { animation: none; } }
