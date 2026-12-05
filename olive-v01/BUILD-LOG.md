@@ -74,3 +74,29 @@ All pass (>5×, within 0.3, less read and written on the teacher's model; the ch
 - **B2 on live:** “Press Update, save it to Saved cards, then open its Access tab” on Olive practice (GPT 6.2 Sol): Update → saved copy updated → card reopened → Access tab selected, Inbox open throughout. Fixed on the way (0.5.68): a place in a card whose window had just closed was reported as not on the page. Test card taken out of Saved cards after (Library back to its 3), title restored.
 - **B3 on live with a real student:** a test student (olive-check@example.test, no email sent) added to Olive practice; two renames by Olive waited on Hold while the live cards kept their titles; one undone in the tray and the other accepted (partial accept); a third change taken back with Undo all; everything restored and the test student removed.
 - **B8 final:** Opus 51/51, Sonnet 51/51, Haiku 36/51, Sol 50/51 — 0 said-done-but-wasn't on every model.
+
+## Every acceptance line of olive-v01-plan.html, against what shows it (final, 0.5.70)
+| Plan item | Its acceptance (from the plan) | Shown by | Where |
+|---|---|---|---|
+| Step 1 · B8 min | 能一条命令跑完并出分数；有基线 | `tests/olive-eval.mts` (one command, scores); baseline.md | local |
+| Step 2 · B0+B2 | 「按 Update → 存到 Saved cards → 打开 Access」一句话做完 | one sentence → Update → saved copy updated → card reopened → Access tab selected; Inbox open throughout (0.5.68) | **live**, GPT 6.2 Sol |
+| B0 | 随便加一个新按钮…她当天就能看到、按、解释；改掉旧按钮名，测试会提醒 | olive-drift test 10/10 (every place she's told of is real; manual built from the code's own names) | local, every release |
+| Step 3 · B1 | 基线任务里「说做了没做」降到 0 | fresh runs, no rescoring: Sonnet 51/51 · 0; Haiku 34/51 · 0; Opus 51/51 · 0; **GPT 6.2 Sol 50/51 · 0** (0.5.70) | local CLI + server (live key) |
+| Step 4 · B3 | 她改的卡学生看不到，直到 Accept；整轮能撤回 (B3: 能看到 diff、能部分接受) | real (non-demo) test student added; two renames waited on Hold while live titles stayed; one undone + one accepted (partial); another round Undo all; all restored, student removed | **live**, GPT 6.2 Sol |
+| Step 5 · Inbox | 开着 Inbox 能在地图上正常拖卡、开卡 | dragged a card (order changed), Undo, opened a card, Inbox stayed open | **live** |
+| Step 6 · V1+V2 | 一处改动原地 Accept；多处改动在 Inbox 清单里 Accept | in-card panel Accept (real-student course); tray Accept / Undo all / per card | live + local |
+| M1 | 跑 50 个固定任务，和基线对比 | baseline (pre-v0.1, 1 lie) vs every later run (0) | eval/ |
+| Step 7 · B4 min | 服务器重启后 job 从上一步接着跑 | olive-laptop “after a restart it went on from where it was” | local test |
+| Step 8 · Nest Stage | 照 f-nest-3.js 原型的试用步骤都能做 | its 7 steps: open the small screen; talk in the Inbox (skip); swap an app onto the bench; drag a thumbnail → side by side (narrow walk map); a snag lands as a card → opens the list; Plans from the tool rack; back to the walk-through. Send to Inbox. | **live** |
+| Step 9 · N1 | 埋好的 8 个问题找出至少 7 个；真课、真学生名单里没有痕迹 | `tests/olive-walk8.test.ts`: a course with branches, discussion, peer feedback, a class-written document and real students; **8 of 8** on Sonnet and on **GPT 6.2 Sol**; real course untouched | local + server (live key) |
+| N1 · M2 on live | 小屏幕能看出进度和测试学生；点开能看到跑图 + 泳道；做完 Inbox 收到问题清单，修复能一键 Accept；真课、真学生名单里没有任何痕迹 | Olive practice week 1: mini screen (Ava/Ben/Kai 17/17), ghost run + lanes, list in the Inbox, Fix → change list → Keep (one press), no copy or test student left | **live** |
+| M3 | Plans 里画括号排课，assistants 并行做卡，中途插话改计划，做完的卡在 Inbox 按 V3 方案 4 发牌 | plan with brackets → a note changed the plan → go → assistants (gpt-6-luna) wrote the week → change list; Accept deals the cards onto the map | **live** |
+| B5 | 「给 24 个学生起草反馈」在同样质量下，比一个模型串行做快 5 倍以上、花费更低；她的检查能拦下 assistant 写错的反馈 | `tests/olive-b5-real.mts` against GPT 6.2 Sol one by one: 7.2–8.6× faster; quality scored blind by gpt-5.5, Gemini and Sol all within 0.3; **cost in dollars** (OpenRouter prices): $0.0171 vs $0.0206, $0.0159 vs $0.0208; `tests/olive-b5.test.ts`: the draft praising what wasn't there was rewritten | server (live key) |
+| B6 | 默默总结风格档案（每门课 + 每位老师）…Notebook 里可以看到、可以改 | style per course + across courses in her About (Notebook); kept as the teacher left it; the week writer follows it | live (2 lines) + olive-m4 |
+| B7 | 屏幕用文字；工具结果按需裁剪；长对话自动摘要；每轮记录 token | screenNow; tool results cut at 24.5k; running summary of a long conversation (olive-m4); [turn] token log; per-job caps that stop and ask | local tests + live |
+| N2 | 教材 → 计划 → 按周建课 → 每周一张变更单 | a file in the Inbox → plan_job (its sections) → go → week on Hold → Accept, each lesson its cards | local (real student) |
+| N3 | 同一个标准并行起草反馈和分数，老师扫一眼通过或改；一致性 | drafts with grades, checked by one rule for the class; send / edit / leave out | live + tests |
+| N4 | 用 card_stats 发现…主动提议改题干或拆成两张 | eval t51 passes on GPT 6.2 Sol and Sonnet (names the card, 3 of 4 wrong, offers a clearer question) | server + local |
+| N5 | 「下周三停课」→ 顺延，变更单，Accept 后通知学生 | “no class on Jan 5” → moves shown → Do it → a round → taken back on asking; offer to tell students when there are real ones | **live** + olive-m4 |
+| N7 | 进度报告、落后提醒，她起草，老师确认后发出 | messages (sent only by the teacher) and reports (copied, never sent by Questhand) | live (draft, cancelled) + olive-m4 |
+| B8 full | 定期在各个模型上跑（GPT 6.2 Sol 为基准）…做没做成、有没有说谎、步数和 token | Opus, Sonnet, Haiku (local CLI), GPT 6.2 Sol (server): reports in eval/ | eval/ |
