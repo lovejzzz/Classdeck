@@ -9,7 +9,10 @@ import { lessonDates } from "./dates";
 import type { Course, Module } from "./types";
 
 export type LapEvent = { at: number; who?: string; card?: string; kind: "open" | "answer" | "wrong" | "handin" | "post" | "done" | "stuck" | "snag" | "note" | "step" | "teacher"; text: string };
-export type Snag = { id: string; card?: string; cardTitle?: string; lesson?: string; kind: "stuck" | "no-help" | "check" | "time" | "due" | "talk" | "peer" | "skipped"; text: string; fix: string; state: "open" | "fixing" | "fixed" | "dismissed" };
+export type Snag = { id: string; card?: string; cardTitle?: string; lesson?: string; kind: "stuck" | "no-help" | "check" | "time" | "due" | "talk" | "peer" | "skipped"; text: string; fix: string; state: "open" | "fixing" | "fixed" | "dismissed";
+  /** An idea, not a problem (nothing's broken): listed apart, not counted as a thing to fix. */ idea?: boolean };
+/** What counts as a thing to fix (not an idea, not a card she skipped, not set aside). */
+export const toFix = (s: Snag) => s.state !== "dismissed" && !s.idea && s.kind !== "skipped";
 export type LapStudent = { key: string; id?: string; name: string; color: string; how: string };
 export type LapJob = {
   id: string; kind: "walk"; title: string;
@@ -207,7 +210,7 @@ async function walk(j: LapJob) {
       const status = after?.progress?.[s.id]?.[m.id]?.status;
       const kind: LapEvent["kind"] = /skipped/.test(did) ? "note" : wrong ? "wrong" : /posted/.test(did) ? "post" : /handed in/.test(did) ? "handin" : /answered/.test(did) ? "answer" : "done";
       j.events.push({ at: clocks[s.key], who: s.key, card: m.id, kind, text: `${short(s)} ${did}${fresh.length ? `; that dealt “${fresh.map((x) => x.title).join("”, “")}”` : ""}` });
-      if (/skipped/.test(did) && s.key === "ava") snag(j, m, p, "skipped", `${short(s)} ${did}.`, `Nothing to fix unless you want me to try it: I skip cards that would use your AI key.`);
+      if (/skipped/.test(did) && s.key === "ava") snag(j, m, p, "skipped", /AI feedback/.test(did) ? `They skipped “${m.title}”: it has AI feedback, and handing it in would use your AI key.` : `They skipped “${m.title}” (${did.replace(/^skipped \(|\)$/g, "")}).`, `Nothing to fix: ask me to try it with your AI if you want it walked too.`);
       // Answered wrong: something should come next (a help card, another try) or it should at least let them on.
       if (wrong && !fresh.length) {
         if (status !== "done") snag(j, m, p, "stuck", `Kai answered “${m.title}” wrong and nothing came next: no help card, and the card isn't finished, so he's stuck there.`, `Add a short help card that a wrong answer on “${m.title}” deals, explaining the right answer, then let them try again.`);
@@ -239,7 +242,8 @@ async function walk(j: LapJob) {
     const p = j.path.find((x) => x.title === title);
     if (!j.snags.some((s) => s.text === t)) j.snags.push({ id: uid("sn-"), card: p?.id, cardTitle: title, lesson: p?.lesson, kind: "check", text: t, fix: `Fix this: ${t}`, state: "open" });
   }
-  j.events.push({ at: Math.max(0, ...Object.values(clocks)), who: "olive", kind: "step", text: `Looked the cards over: ${j.snags.length ? `${j.snags.length} thing${j.snags.length === 1 ? "" : "s"} to fix` : "nothing wrong"}` });
+  const n = j.snags.filter(toFix).length;
+  j.events.push({ at: Math.max(0, ...Object.values(clocks)), who: "olive", kind: "step", text: `Looked the cards over: ${n ? `${n} thing${n === 1 ? "" : "s"} to fix` : "nothing wrong"}` });
   if (!(await paced(400))) return;
 
   // 5 · Cleared away: the copy and the test students with it.
@@ -254,16 +258,18 @@ async function walk(j: LapJob) {
 
 const short = (s: LapStudent) => s.name.replace(/^Test · | \(Olive\)$/g, "");
 function snag(j: LapJob, m: Module, p: LapJob["path"][number], kind: Snag["kind"], text: string, fix: string) {
-  if (j.snags.some((s) => s.card === m.id && s.kind === kind)) return;
-  j.snags.push({ id: uid("sn-"), card: m.id, cardTitle: m.title, lesson: p.lesson, kind, text, fix, state: "open" });
+  if (j.snags.some((s) => s.card === m.id && (s.kind === kind || (kind === "no-help" && s.kind === "stuck")))) return;
+  // (Stuck says more than "nothing helps": it takes its place.)
+  if (kind === "stuck") j.snags = j.snags.filter((s) => !(s.card === m.id && s.kind === "no-help"));
+  j.snags.push({ id: uid("sn-"), card: m.id, cardTitle: m.title, lesson: p.lesson, kind, text, fix, state: "open", ...(kind === "no-help" ? { idea: true } : {}) });
   j.events.push({ at: lastAt(j), who: "olive", card: m.id, kind: "snag", text });
 }
 
 /** What it found, in a few lines. */
 export function summary(j: LapJob): string {
-  const open = j.snags.filter((s) => s.state !== "dismissed" && s.kind !== "skipped");
+  const open = j.snags.filter(toFix), ideas = j.snags.filter((s) => s.idea && s.state !== "dismissed");
   const by = (k: string) => j.events.filter((e) => e.who === k && (e.kind === "handin" || e.kind === "answer" || e.kind === "post" || e.kind === "done" || e.kind === "wrong")).length;
-  return `${j.title}: Ava, Ben and Kai (test students, marked as mine) did ${by("ava")}, ${by("ben")} and ${by("kai")} of the ${j.path.length} cards. ${open.length ? `${open.length} thing${open.length === 1 ? "" : "s"} to fix:\n${open.map((s) => `- ${s.text}`).join("\n")}` : "Nothing got in their way."}\nThe copy and the test students are cleared away: your course and your students' list never had them.`;
+  return `${j.title}: Ava, Ben and Kai (test students, marked as mine) did ${by("ava")}, ${by("ben")} and ${by("kai")} of the ${j.path.length} cards. ${open.length ? `${open.length} thing${open.length === 1 ? "" : "s"} to fix:\n${open.map((s) => `- ${s.text}`).join("\n")}` : "Nothing got in their way."}${ideas.length ? `\n${ideas.length === 1 ? "An idea" : `${ideas.length} ideas`}, nothing broken: ${ideas.map((s) => `a help card for a wrong answer on “${s.cardTitle}”`).join("; ")}.` : ""}\nThe copy and the test students are cleared away: your course and your students' list never had them.`;
 }
 
 /** The result, to the Inbox: a line in her conversation (with the laptop's job), new for the teacher. */

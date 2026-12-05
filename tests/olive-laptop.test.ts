@@ -64,6 +64,8 @@ async function main() {
   check("found: a card that takes longer than it says", kinds.has("time"), j.snags);
   check("found: a due date before its lesson's day", kinds.has("due"), j.snags);
   check("every snag says what to do about it", j.snags.every((s) => s.fix.length > 10));
+  check("“nothing helps a wrong answer” is an idea, not a thing to fix", j.snags.filter((s) => s.kind === "no-help").every((s) => s.idea) && !/\bno-help\b/.test(j.result ?? ""), j.snags.filter((s) => s.kind === "no-help"));
+  check("one card isn't both stuck and without help", !j.snags.some((s) => s.kind === "stuck" && j.snags.some((t) => t.kind === "no-help" && t.card === s.card)));
   const lanes = new Set(j.events.map((e) => e.who));
   check("each test student has their lane of events", ["ava", "ben", "kai"].every((k) => lanes.has(k)), [...lanes]);
   check("Kai answered wrong on purpose", j.events.some((e) => e.who === "kai" && e.kind === "wrong"), j.events.filter((e) => e.who === "kai"));

@@ -20,6 +20,8 @@ const APPS: { id: App; name: string; icon: string; tint: string; kind: string }[
   { id: "notes", name: "Notes", icon: "library", tint: "#c98f34", kind: "Tool" },
   { id: "settings", name: "Settings", icon: "settings", tint: "#5f5f5c", kind: "Tool" },
 ];
+/** A thing to fix (lib/laptop's toFix: not an idea, not a skipped card, not set aside). */
+const toFix = (s: Snag) => s.state !== "dismissed" && !s.idea && s.kind !== "skipped";
 const COLOR: Record<string, string> = { ava: "#c97b4a", ben: "#4b8bbe", kai: "#6f9a4a" };
 const short = (n: string) => n.replace(/^Test · | \(Olive\)$/g, "");
 
@@ -86,7 +88,7 @@ function LaptopOn({ a }: { a: Assistant }) {
 /** The small screen, at the top of her conversation. */
 function Mini({ j, open, onToggle }: { j: LapJob; open: boolean; onToggle: () => void }) {
   const at = whereNow(j);
-  const open_ = j.snags.filter((s) => s.state === "open" && s.kind !== "skipped").length;
+  const open_ = j.snags.filter((s) => s.state === "open" && toFix(s)).length;
   return (
     <div className="border-b border-line px-4 py-3">
       <button type="button" onClick={onToggle} data-laptop-mini aria-label={open ? "Close Olive's laptop" : "Open Olive's laptop on the left"} className="press group relative block w-full overflow-hidden rounded-[14px] bg-[#2a2723] p-[6px] text-left shadow-[0_10px_24px_-14px_rgba(20,20,18,.6)]">
@@ -171,7 +173,7 @@ function Walk({ a, j }: { a: Assistant; j: LapJob }) {
   const pos = (id?: string) => { const i = j.path.findIndex((p) => p.id === id); return i < 0 ? null : { x: (i % cols) * 100 / cols + 50 / cols, y: Math.floor(i / cols) }; };
   const rows = Math.ceil(j.path.length / cols);
   const trails = useMemo(() => Object.fromEntries(j.students.map((s) => [s.key, j.events.filter((e) => e.who === s.key && e.card && e.kind === "open").map((e) => pos(e.card)).filter(Boolean) as { x: number; y: number }[]])), [j.events, j.path]); // eslint-disable-line react-hooks/exhaustive-deps
-  const snags = j.snags.filter((s) => s.state !== "dismissed" && s.kind !== "skipped");
+  const snags = j.snags.filter(toFix), ideas = j.snags.filter((s) => s.idea && s.state !== "dismissed");
   return (
     <div className="space-y-4 text-[12.5px]">
       <div>
@@ -231,6 +233,14 @@ function Walk({ a, j }: { a: Assistant; j: LapJob }) {
             </li>
           ))}
         </ul>
+        {ideas.length > 0 && <>
+          <div className="mb-1.5 mt-4 flex items-center gap-2"><span className="lap-sign">Ideas</span><span className="text-ink-3">nothing broken: things that could help</span></div>
+          <ul className="space-y-1.5">{ideas.map((s) => (
+            <li key={s.id} className="flex items-start gap-2 rounded-[12px] bg-[#fafaf9] px-3 py-2">
+              <span className="min-w-0 flex-1 leading-relaxed">{s.text}<span className="block text-[11.5px] text-ink-3">{s.fix}</span></span>
+              {s.state === "open" ? <><button type="button" onClick={() => void askFix(a, j, s)} className="btn btn-ghost press h-7 flex-none px-2.5 text-[12px]">Do it</button><button type="button" onClick={() => void act(j.id, { op: "snag", snag: s.id, state: "dismissed" })} className="btn btn-quiet press h-7 flex-none px-2 text-[12px] text-ink-3">No</button></> : <span className="text-[11.5px] text-[#4b56a8]">{s.state === "fixing" ? "On it" : "Done"}</span>}
+            </li>))}</ul>
+        </>}
         {snags.filter((s) => s.state === "open").length > 1 && <button type="button" onClick={() => void (async () => { for (const s of snags.filter((x) => x.state === "open")) await act(j.id, { op: "snag", snag: s.id, state: "fixing" }); await askFixAll(a, j, snags.filter((x) => x.state === "open")); })()} className="btn btn-ghost press mt-2 h-8 px-3 text-[12px]">Fix all</button>}
       </div>
     </div>

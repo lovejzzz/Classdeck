@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.56",
+    date: "2026-12-05",
+    changes: [
+      "Olive's walk-through tells real problems from ideas: a card where a wrong answer moves straight on with no help is now an idea (\"Do it\" or \"No\"), listed apart and not counted as something to fix; a student who gets stuck is still a problem, and is said once, not twice.",
+      "A card the test students skip (one with AI feedback, which would use your AI key) is said in plain words.",
+    ],
+  },
+  {
     version: "0.5.55",
     date: "2026-12-05",
     changes: [
