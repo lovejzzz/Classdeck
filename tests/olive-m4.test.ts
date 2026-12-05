@@ -136,6 +136,29 @@ async function main() {
   check("told to go on, it may use more and finishes", j.state === "done" && (j.cap ?? 0) >= 1.4, { state: j.state, cap: j.cap, error: j.error });
   check("the laptop keeps its jobs", jobsOf(user.id).length === 3);
 
+  // —— B6: how this teacher makes things, learned from the course itself ——
+  const { learnStyle } = await import("../lib/style");
+  const read = (id: string, title: string) => cleanCard({ id, type: "read", kind: "content", title, body: "You light it from below. You keep water near. You never leave it.", minutes: 4, audience: { kind: "all" }, tools: [] } as unknown as Module);
+  const three = (n: number) => [read(`r${n}`, `Why does fire ${n}?`), quiz(`q${n}`, `Check ${n}`), task(`t${n}`, `Try it ${n}`)];
+  const s = makeCourse("u-m", "Style", [{ id: "sw", title: "Week 1", lessons: [1, 2, 3].map((n) => ({ id: `sl${n}`, title: `L${n}`, branches: {}, modules: three(n) })) }] as never);
+  const line = learnStyle(user, a, s);
+  const mine = a.about?.find((x) => x.id === `style-${s.id}`);
+  check("learned from the course, with nothing to fill in: how its lessons open and end, their size, its texts", !!mine && /lessons open with a reading/.test(mine.text) && /end with a task/.test(mine.text) && /about 3 cards a lesson/.test(mine.text) && /short texts/.test(mine.text) && /quizzes with 1 question of 2 options/.test(mine.text), mine);
+  check("kept with what she knows about the teacher (in every turn, and in her Notebook)", /How “Style” is made/.test(line));
+  mine!.text = "How “Style” is made: lessons open with a story.";
+  learnStyle(user, a, s);
+  check("changed by the teacher: theirs, not written over", a.about?.find((x) => x.id === `style-${s.id}`)?.text === "How “Style” is made: lessons open with a story.");
+  a.about = a.about!.filter((x) => x.id !== `style-${s.id}`);
+  learnStyle(user, a, s);
+  check("taken back by the teacher: not brought back", !a.about.some((x) => x.id === `style-${s.id}`));
+  a.about = []; delete (a as { styled?: unknown }).styled;
+  seen.length = 0;
+  const sj = startPlan(user, a.name, s.id, "One more week");
+  await until(() => sj.state === "waiting");
+  steer(user.id, sj.id, "go");
+  await until(() => sj.state === "done" || sj.state === "paused");
+  check("her assistants write new weeks the way the course is made", seen.some((x) => /You write the cards/.test(x.system) && /How this teacher makes things \(keep to it\):\nHow “Style” is made: lessons open with a reading/.test(x.system)), seen.filter((x) => /You write the cards/.test(x.system)).map((x) => x.system.slice(-300)));
+
   console.log(`\n${passed} passed${failures.length ? `, ${failures.length} failed:\n${failures.map((x) => `  ✗ ${x}`).join("\n")}` : ""}`);
   process.exit(failures.length ? 1 : 0);
 }

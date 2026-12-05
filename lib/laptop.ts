@@ -376,11 +376,14 @@ async function planRun(j: LapJob) {
   const todo = j.plan!.map((w, i) => ({ w, i })).filter((x) => !x.w.built);
   j.assistants = j.plan!.map((w, i) => j.assistants?.[i] ?? { key: `a${i + 1}`, piece: w.title, state: w.built ? "done" : "waiting" });
   saveJob(j);
+  // (B6) Written the way this teacher makes things.
+  const me = user.assistants?.find((x) => x.name === j.assistant) ?? user.assistants?.[0];
+  const style = me ? (await import("./style")).learnStyle(user, me, db().courses[j.course]!) : "";
   const made = await pool.together(todo, 3, async ({ w, i }) => {
     if (j.state !== "running" || overBudget(j, user)) return null;
     const a = j.assistants![i];
     a.state = "working"; saveJob(j);
-    const sys = `You write the cards of a course week for a teacher on Questhand. Reply with JSON only. ${CARD_HOW}`;
+    const sys = `You write the cards of a course week for a teacher on Questhand. Reply with JSON only. ${CARD_HOW}${style ? `\nHow this teacher makes things (keep to it):\n${style}` : ""}`;
     const text = `The week: ${w.title}\nIts lessons (title, goal, the cards to write):\n${JSON.stringify(w.lessons)}\n${j.material && w.from?.length ? `\nThe material it covers:\n${pickSections(j.material, j.sections ?? [], w.from).slice(0, 20_000)}\n` : ""}\nWhat the teacher asked for the whole course: ${j.goal}\nReply with {"lessons": [{"title": "…", "goal": "…", "cards": [ …cards as above… ]}]}`;
     let why = "";
     const tryIt = async (role: "bulk" | "judge") => {

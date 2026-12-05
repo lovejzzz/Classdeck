@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.60",
+    date: "2026-12-05",
+    changes: [
+      "Olive v0.1 learns how you make things, with nothing to fill in: from each course (how its lessons open and end, how many cards, how long, how much text, its quizzes) and across your courses, along with what you've taken back of hers. It's in what she knows about you, so you can see it and take it back in her Notebook; once you change or remove it, she leaves it as you left it.",
+      "New weeks her assistants write follow how that course is made.",
+    ],
+  },
+  {
     version: "0.5.59",
     date: "2026-12-05",
     changes: [

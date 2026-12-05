@@ -407,6 +407,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     const { struggleLine } = await import("./struggles");
     const s = struggleLine(db().courses[here], a.offered ?? []);
     if (s) { dataLine = s.line; a.offered = [...(a.offered ?? []), ...s.cards].slice(-200); }
+    // (B6) How this teacher makes things, kept up to date with what she knows about them (used from the next turn on).
+    const { learnStyle } = await import("./style");
+    learnStyle(user, a, db().courses[here]);
   }
   const keptLine = a.kept?.length ? `Pieces you kept (use one again with "from": its name): ${a.kept.map((k) => `${k.name} (${k.piece.viz ? k.piece.viz.type : "page"})`).join(", ")}` : "";
   const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", recent ? `Your conversation so far:\n${recent}` : "", asks ? `What you asked your teacher's OK for lately:\n${asks}` : "", modelTold ? MODEL_HOW : "", pageTold ? `How a page of your own (a piece) is written: ${PIECE_HOW}\n${PIECE_SAY}` : "", keptLine, cardLine(card), whereLine(opt.where), v01 ? pressLine(opt.where) : "", dataLine, hello
