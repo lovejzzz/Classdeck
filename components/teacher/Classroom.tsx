@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: scrolls from offsetLeft (page pixels); its drawer is drawn into <body>. (See lib/zoom.ts.)
 import { InlineText } from "@/components/RichText";
 import { held, pressedOlive } from "@/lib/hold";
 

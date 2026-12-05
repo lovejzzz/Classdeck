@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: slotAt divides by the canvas's screen size over its layout size, which includes the page's zoom. (See lib/zoom.ts.)
 // A card called up out loud, at the place on the course map the teacher pointed at: a magic mirror opens there (a line of
 // light that widens into an arched glass), and as the assistant works it fills: what's in the glass takes shape as fast
 // as the card is really being made. When the card lands in the lesson, the mirror glides onto it, turns into it, and it

@@ -1,3 +1,4 @@
+// zoom-safe: its stage is in <body> (not zoomed), placed from screen rects; a copy landing on a tile is laid out at the tile's own width and scaled to its screen size. (See lib/zoom.ts.)
 // A template sent from one Library to another, as a rigid box with a drawer: one tab for each of the course's weeks,
 // each card filed behind its week. Sender: the box comes, its drawer slides out, the template's cards rise off the
 // course and drop into place together; Send pushes the drawer shut and the box goes. Reader: it sets down, they draw
@@ -416,16 +417,19 @@ export function createTemplateBox(o: {
     // Landing on a tile: on the way it becomes the tile itself (its rows, its "and 5 more lessons"), so the swap is unseen.
     let b: Animation | null = null, tw: HTMLElement | null = null;
     if (toEl) {
-      tw = div("tb-flat", stage, { width: to.width + "px" });
+      // Laid out at the tile's own width and scaled to its size on the screen: the page it's in may be zoomed for
+      // bigger text (lib/zoom.ts), the stage isn't, so the copy's words wrap as the tile's do.
+      const lw = toEl.offsetWidth || to.width;
+      tw = div("tb-flat", stage, { width: lw + "px" });
       const tc = toEl.cloneNode(true) as HTMLElement;
       tc.style.visibility = "visible";
       tw.appendChild(tc);
-      const k0 = from.width / to.width;
+      const k0 = from.width / lw;
       b = tw.animate([
         { transform: `translate(${from.left}px,${from.top}px) scale(${k0})`, opacity: 0, offset: 0 },
         { opacity: 0, offset: 0.35 },
         { opacity: 1, offset: 0.8 },
-        { transform: `translate(${to.left}px,${to.top}px) scale(1)`, opacity: 1, offset: 1 },
+        { transform: `translate(${to.left}px,${to.top}px) scale(${to.width / lw})`, opacity: 1, offset: 1 },
       ], timing);
     }
     const end = () => { wrap.remove(); tw?.remove(); };

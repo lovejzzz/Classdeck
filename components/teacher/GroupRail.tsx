@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: it's in the card editor, drawn into <body> (not zoomed): its popovers are placed from screen rects. (See lib/zoom.ts.)
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Module } from "@/lib/types";

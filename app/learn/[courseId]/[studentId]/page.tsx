@@ -34,6 +34,7 @@ import { toast } from "@/lib/toast";
 import { suitOfCard } from "@/lib/ui";
 import { keepsVersions } from "@/lib/kinds";
 import type { Lesson, Module, Profile, Progress, Status } from "@/lib/types";
+import { zoomOf } from "@/lib/zoom";
 
 const narrowQuery = "(max-width: 639px)";
 /** The time now (for how long ago a lesson was finished). */
@@ -228,7 +229,8 @@ export default function LearnPage() {
       const a = was.get(el.dataset.seg!);
       // (A new run of cards: its cards grow into place themselves.)
       if (!a) return;
-      const b = el.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+      // (Moved on the screen; the slide is in the page's own pixels, which a bigger text size zooms: lib/zoom.ts.)
+      const b = el.getBoundingClientRect(), k = zoomOf(el), dx = (a.left - b.left) / k, dy = (a.top - b.top) / k;
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
       el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 560, easing: ease });
     });

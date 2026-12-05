@@ -1,3 +1,4 @@
+// zoom-safe: only compares the pointer with a screen rect. (See lib/zoom.ts.)
 /**
  * Something is being recorded (or a take is waiting to be kept): whatever card it's in stays open until it's done.
  * A press outside the card, or Esc, doesn't close it then (the recording would end with it). Set by MediaCapture; the

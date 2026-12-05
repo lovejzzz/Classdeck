@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: its menus are drawn into <body> (not zoomed), placed from screen rects. (See lib/zoom.ts.)
 /* eslint-disable react-hooks/immutability, react-hooks/refs, react-hooks/purity -- the latest copies live in refs, read and
    written only by event handlers and timers; the handlers call each other, whichever is written first */
 
@@ -722,23 +723,6 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   }
 
 
-  const cardEls = useRef(new Map<string, HTMLElement>());
-  /** Scroll so the card being edited sits in view, to the left of the editor panel. */
-  function reveal(id: string) {
-    setTimeout(() => {
-      const el = cardEls.current.get(id);
-      if (!el) return;
-      const scroller = el.closest(".overflow-x-auto") as HTMLElement | null;
-      const r = el.getBoundingClientRect();
-      const panel = window.innerWidth >= 720 ? Math.min(480, window.innerWidth) : 0;
-      const roomRight = window.innerWidth - panel;
-      if (scroller && panel && (r.right > roomRight - 16 || r.left < 16)) {
-        scroller.scrollBy({ left: r.left - Math.max(24, (roomRight - r.width) / 2), behavior: "smooth" });
-      }
-      if (r.top < 130 || r.bottom > window.innerHeight - 16) window.scrollBy({ top: r.top - 170, behavior: "smooth" });
-    }, 60);
-  }
-
   function edit(lessonId: string, moduleId: string) {
     win.current = { unit: unitOf(unitsNow.current, moduleId)?.id ?? (openRef.current ? undefined : win.current?.unit) ?? uid("h-") };
     { const u = unitOf(unitsNow.current, moduleId); // (Changes left from a window that never closed, a crash say, count as made in this one.)
@@ -751,7 +735,6 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     // The window is made first and only then opened, so building it doesn’t eat the start of its animation.
     if (already) setEditorOpen(true);
     else requestAnimationFrame(() => requestAnimationFrame(() => openRef.current && setEditorOpen(true)));
-    reveal(moduleId);
     // The open card is in the address, so the browser's Back button closes the editor.
     setCardParam(moduleId, { replace: already });
   }

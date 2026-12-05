@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: swipes only compare pointer distances with a few pixels. (See lib/zoom.ts.)
 
 import { Stamp } from "../Stamp";
 import { MathText, hasMath } from "../MathText";

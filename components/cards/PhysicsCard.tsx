@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clamp, onFrame, reducedMotion, Spring } from "@/lib/spring";
+import { zoomOf } from "@/lib/zoom";
 
 export interface Slot {
   x: number;
@@ -171,8 +172,9 @@ export function PhysicsCard(props: PhysicsCardProps) {
   }, []);
 
   function local(e: { clientX: number; clientY: number }) {
-    const r = P.current.container.current?.getBoundingClientRect();
-    return { x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) };
+    // In the hand's own pixels (the page may be zoomed for bigger text: lib/zoom.ts).
+    const c = P.current.container.current, r = c?.getBoundingClientRect(), k = zoomOf(c);
+    return { x: (e.clientX - (r?.left ?? 0)) / k, y: (e.clientY - (r?.top ?? 0)) / k };
   }
 
   const longTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

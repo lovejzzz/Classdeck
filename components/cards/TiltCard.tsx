@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: the pointer is used as a fraction of the card's size on the screen (its tilt). (See lib/zoom.ts.)
 
 import { forwardRef, useRef } from "react";
 

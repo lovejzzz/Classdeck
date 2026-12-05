@@ -23,6 +23,7 @@ import { reducedMotion } from "@/lib/spring";
 import { ask } from "../Confirm";
 import { loadLibrary, useLibrary } from "./NewCardFan";
 import { EDITOR_EASE, EDITOR_MS, editorLeft } from "@/lib/editorslot";
+import { zoomOf } from "@/lib/zoom";
 import { MapPop } from "./MapPop";
 import { KindPick, copyOfSaved } from "./KindPick";
 import type { SavedCard } from "@/lib/store";
@@ -416,13 +417,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const scroller = useRef<HTMLDivElement>(null);
   // Playing-card sized cards are tall: start a little zoomed out so a lesson shows several at once.
   const [zoom, setZoom] = useState(1);
-  /**
-   * How much bigger the page is drawn than it's laid out: a bigger text size zooms the whole page (a11y.css). What's
-   * measured on screen (pointers, getBoundingClientRect) is in screen pixels; scrolling, sizes and transforms in the map
-   * are in its own: on-screen distances are divided by this before they're used in the map, and the map's are multiplied
-   * by it before they're used on screen.
-   */
-  const pageZoom = () => { const el = scroller.current; return el && el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth || 1 : 1; };
+  /** How much bigger the page is drawn than it's laid out (a bigger text size): see lib/zoom.ts. */
+  const pageZoom = () => zoomOf(scroller.current);
   const level = levelOf(zoom);
   /** Where the open menu's button or dot is now, on screen; null once it's scrolled out of the map. */
   const menuAnchor = () => {
@@ -611,7 +607,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const [view, setView] = useState(0);
   /** How far the contents panel pushes the page: until its edge is clear of the map's. */
   const [push, setPush] = useState(0);
-  const pushFor = (el: HTMLElement) => { const page = el.closest<HTMLElement>("[data-page]"); return Math.max(0, Math.round(TOC_EDGE + 14 - el.getBoundingClientRect().left + (page ? parseFloat(getComputedStyle(page).translate) || 0 : 0))); };
+  // (On the screen, where the panel is: the page's own translate is in its pixels, which a bigger text size zooms.)
+  const pushFor = (el: HTMLElement) => { const page = el.closest<HTMLElement>("[data-page]"); return Math.max(0, Math.round(TOC_EDGE + 14 - el.getBoundingClientRect().left + (page ? (parseFloat(getComputedStyle(page).translate) || 0) * zoomOf(page) : 0))); };
   const hasCards = (id: string) => !!lessons.find((l) => l.id === id)?.modules.length;
   /** The canvas ends a little past the rows. */
   const canvasW = width - (level === "far" ? 0 : 20);
@@ -624,7 +621,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       const top = el.getBoundingClientRect().top + window.scrollY;
       setView(el.clientWidth);
       setPush(pushFor(el));
-      setFill(Math.max(480, window.innerHeight - top - 16));
+      // (The room left on the screen, as the map's own height: lib/zoom.ts.)
+      setFill(Math.max(480, (window.innerHeight - top - 16) / zoomOf(el)));
     };
     measure();
     window.addEventListener("resize", measure);
@@ -729,7 +727,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const el = scroller.current?.querySelector<HTMLElement>(`[data-node="${landing}"]`), r = pickedFrom.current, n = targets.get(landing)!;
     pickedFrom.current = null;
     if (el && r && scroller.current) {
-      const p = toCanvas(r.left + r.width / 2, r.top + r.height / 2), k = Math.min(1, Math.min(r.width, 170) / zoom / W);
+      const p = toCanvas(r.left + r.width / 2, r.top + r.height / 2), k = Math.min(1, Math.min(r.width, 170) / zoom / W / pageZoom());
       el.style.zIndex = "40";
       const h = el.offsetHeight, opacity = held?.get(landing) === false ? 0.5 : 1;
       el.animate([
@@ -778,7 +776,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const by = pushFor(scroller.current!);
     document.documentElement.style.overflowX = "clip";
     page.style.transition = `translate ${TOC_MOVE}`;
-    page.style.translate = `${by}px 0`;
+    page.style.translate = `${by / zoomOf(page)}px 0`;
     return () => { page.style.translate = "0 0"; };
   }, [toc, slotted]);
   useEffect(() => {
@@ -2091,9 +2089,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           }
           // Drag the background to move around.
           const el = scroller.current!;
-          const s = { x: e.clientX, y: e.clientY, l: el.scrollLeft, t: el.scrollTop };
+          const s = { x: e.clientX, y: e.clientY, l: el.scrollLeft, t: el.scrollTop, k: pageZoom() };
           el.style.cursor = "grabbing";
-          const move = (ev: PointerEvent) => { el.scrollLeft = s.l - (ev.clientX - s.x); el.scrollTop = s.t - (ev.clientY - s.y); };
+          const move = (ev: PointerEvent) => { el.scrollLeft = s.l - (ev.clientX - s.x) / s.k; el.scrollTop = s.t - (ev.clientY - s.y) / s.k; };
           // A tap that didn't move the map (a finger, or a read-only map) lets go of the card open in the panel too.
           const up = (ev: PointerEvent) => { el.style.cursor = ""; window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); if (Math.hypot(ev.clientX - s.x, ev.clientY - s.y) < 5) onDeselect?.(); };
           window.addEventListener("pointermove", move);

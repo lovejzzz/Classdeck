@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: rows are measured with offsetHeight (page pixels); the drag label is drawn into <body>; the edge scroll only compares the pointer with the window. (See lib/zoom.ts.)
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -323,7 +324,7 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
     };
     const look = () => {
       // The month keeps its shape while things move about in it.
-      if (!moved.current) { tall = [...(grid.current?.children ?? [])].map((r) => r.firstElementChild!.getBoundingClientRect().height); document.body.style.cursor = "grabbing"; }
+      if (!moved.current) { tall = [...(grid.current?.children ?? [])].map((r) => (r.firstElementChild as HTMLElement).offsetHeight); document.body.style.cursor = "grabbing"; }
       moved.current = true;
       const under = document.elementFromPoint(x, y);
       to = under?.closest<HTMLElement>("[data-cal-day]")?.dataset.calDay ?? null;

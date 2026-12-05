@@ -9,6 +9,7 @@ import { TextSelection } from "@tiptap/pm/state";
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import { numberIn } from "@/lib/markdown";
 import { reducedMotion } from "@/lib/spring";
+import { zoomOf } from "@/lib/zoom";
 
 type Box = { x: number; y: number; w: number; h: number };
 type Tbl = Box & { el: HTMLTableElement; cols: (Box & { name: string })[]; rows: (Box & { name: string })[] };
@@ -37,7 +38,8 @@ export function TableTools({ editor, box }: { editor: Editor; box: React.RefObje
   const measure = useCallback(() => {
     const b = box.current;
     if (!b) return;
-    const o = b.getBoundingClientRect(), at = (e: Element): Box => { const r = e.getBoundingClientRect(); return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; };
+    // Measured on the screen, placed in the box's own pixels (the page may be zoomed for bigger text: lib/zoom.ts).
+    const o = b.getBoundingClientRect(), z = zoomOf(b), at = (e: Element): Box => { const r = e.getBoundingClientRect(); return { x: (r.left - o.left) / z, y: (r.top - o.top) / z, w: r.width / z, h: r.height / z }; };
     setTables([...b.querySelectorAll<HTMLTableElement>(".rich-editor-content table")].filter((t) => t.rows.length).map((el) => ({
       el, ...at(el),
       cols: [...el.rows[0].cells].map((c) => ({ ...at(c), name: c.dataset.name ?? "" })),
@@ -58,8 +60,8 @@ export function TableTools({ editor, box }: { editor: Editor; box: React.RefObje
       let total = 0, n = 0;
       if (s instanceof CellSelection && !now.current.picked && !choosing.current) s.forEachCell((c) => { const v = numberIn(c.textContent); if (v !== null && !c.textContent.trim().startsWith("=")) { total += v; n++; } });
       requestAnimationFrame(() => {
-        const o = b.getBoundingClientRect(), r = n > 1 ? [...b.querySelectorAll(".selectedCell")].map((x) => x.getBoundingClientRect()) : [];
-        setSum(r.length ? { total: Math.round(total * 100) / 100, x: Math.max(...r.map((x) => x.right)) - o.left, y: Math.max(...r.map((x) => x.bottom)) - o.top } : null);
+        const o = b.getBoundingClientRect(), z = zoomOf(b), r = n > 1 ? [...b.querySelectorAll(".selectedCell")].map((x) => x.getBoundingClientRect()) : [];
+        setSum(r.length ? { total: Math.round(total * 100) / 100, x: (Math.max(...r.map((x) => x.right)) - o.left) / z, y: (Math.max(...r.map((x) => x.bottom)) - o.top) / z } : null);
       });
     };
     const over = (e: PointerEvent) => {
@@ -177,10 +179,12 @@ export function TableTools({ editor, box }: { editor: Editor; box: React.RefObje
     e.preventDefault(); e.stopPropagation();
     const table = path(el), from = t === "c" ? e.clientX : e.clientY;
     const widths = [...el.rows[0].cells].map((c) => c.getBoundingClientRect().width), full = widths.reduce((a, b) => a + b, 0), MIN = Math.min(48, full / widths.length);
-    const rowEl = el.rows[k], font = parseFloat(getComputedStyle(rowEl).fontSize) || 14, tall = rowEl.getBoundingClientRect().height;
+    // A row's height is set in the page's own pixels; it's measured, and the pointer moves, on the screen (lib/zoom.ts).
+    const z = t === "r" ? zoomOf(el) : 1;
+    const rowEl = el.rows[k], font = parseFloat(getComputedStyle(rowEl).fontSize) || 14, tall = rowEl.getBoundingClientRect().height / z;
     const rowPath = t === "r" ? path(rowEl) : "";
     let least = 0;
-    if (t === "r") { rule(`${rowPath}{height:1px!important}`); least = rowEl.getBoundingClientRect().height; rule(""); }
+    if (t === "r") { rule(`${rowPath}{height:1px!important}`); least = rowEl.getBoundingClientRect().height / z; rule(""); }
     const pair = t === "c" ? widths[k] + widths[k + 1] : 0, lo = t === "c" ? MIN : least, hi = t === "c" ? pair - MIN : 1600;
     const start = t === "c" ? widths[k] : tall;
     let at = start, v = 0, target = start, held = true, frame = 0, before = e.timeStamp;
@@ -212,7 +216,7 @@ export function TableTools({ editor, box }: { editor: Editor; box: React.RefObje
       if (!held && Math.abs(at - target) < 0.25 && Math.abs(v) < 4) { at = target; return done(); }
       frame = requestAnimationFrame(tick);
     };
-    const move = (ev: PointerEvent) => { target = soft(start + (t === "c" ? ev.clientX : ev.clientY) - from); };
+    const move = (ev: PointerEvent) => { target = soft(start + ((t === "c" ? ev.clientX : ev.clientY) - from) / z); };
     const up = () => { held = false; target = Math.max(lo, Math.min(hi, target)); end(); };
     const esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); target = start; held = false; end(); } };
     const end = () => { document.body.style.cursor = ""; window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); window.removeEventListener("keydown", esc, true); };

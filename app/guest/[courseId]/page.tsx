@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: screen rects only go to Lift, which puts them in the page's pixels itself. (See lib/zoom.ts.)
 
 import { LogoMark } from "@/components/Logo";
 import { useParams } from "next/navigation";

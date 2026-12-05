@@ -1,4 +1,6 @@
 "use client";
+// zoom-safe: a dragged card's place divides screen distances by the grid's own zoom (its screen width over its layout
+// width), worked out where it's used. (See lib/zoom.ts.)
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CARD_SIZE } from "@/lib/cards";
@@ -14,6 +16,7 @@ const HOLD = 450, TOUCH = 160;
  * Courses as cards. Hold one and they come loose, like the apps on a phone: drag them into order, or press × to delete
  * one. Done, Esc or a press anywhere else ends it. From the keyboard: Alt and an arrow moves the card in focus.
  */
+
 export function CourseGrid<T extends { id: string; title: string }>({ items, render, editing, setEditing, onOrder, canDelete, onDelete, children }: {
   items: T[]; render: (c: T) => React.ReactNode; editing: boolean; setEditing: (on: boolean) => void;
   onOrder: (ids: string[]) => void; canDelete?: (c: T) => boolean; onDelete?: (c: T) => void; children?: React.ReactNode;
@@ -52,16 +55,18 @@ export function CourseGrid<T extends { id: string; title: string }>({ items, ren
 
   /** The card being dragged stays under the pointer, wherever its place in the grid is. */
   function follow() {
-    const l = live.current, el = l && els.current.get(l.id), g = box.current?.getBoundingClientRect();
-    if (!l || !el || !g) return;
-    el.style.translate = `${l.x - g.left - l.gx - el.offsetLeft}px ${l.y - g.top - l.gy - el.offsetTop}px`;
+    const l = live.current, el = l && els.current.get(l.id), b = box.current, g = b?.getBoundingClientRect();
+    if (!l || !el || !b || !g) return;
+    // (In the grid's own pixels: the page may be zoomed for bigger text, lib/zoom.ts.)
+    const z = g.width / (b.offsetWidth || g.width) || 1;
+    el.style.translate = `${(l.x - g.left) / z - l.gx - el.offsetLeft}px ${(l.y - g.top) / z - l.gy - el.offsetTop}px`;
   }
   function place() {
     const l = live.current, el = box.current;
     if (!l || !el) return;
-    const g = el.getBoundingClientRect(), cols = Math.max(1, Math.floor((g.width + GAP) / (W + GAP)));
-    const col = Math.max(0, Math.min(cols - 1, Math.floor((l.x - g.left - l.gx + W / 2) / (W + GAP))));
-    const row = Math.max(0, Math.floor((l.y - g.top - l.gy + H / 2) / (H + GAP)));
+    const g0 = el.getBoundingClientRect(), z0 = g0.width / (el.offsetWidth || g0.width) || 1, p = { x: (l.x - g0.left) / z0, y: (l.y - g0.top) / z0 }, cols = Math.max(1, Math.floor((el.offsetWidth + GAP) / (W + GAP)));
+    const col = Math.max(0, Math.min(cols - 1, Math.floor((p.x - l.gx + W / 2) / (W + GAP))));
+    const row = Math.max(0, Math.floor((p.y - l.gy + H / 2) / (H + GAP)));
     const to = Math.min(row * cols + col, l.order.length - 1), from = l.order.indexOf(l.id);
     if (to !== from) { const next = l.order.filter((x) => x !== l.id); next.splice(to, 0, l.id); l.order = next; setDrag({ id: l.id, order: next }); }
     follow();
@@ -75,10 +80,10 @@ export function CourseGrid<T extends { id: string; title: string }>({ items, ren
     let x = sx, y = sy, raf = 0;
     const first = items.map((i) => i.id);
     const lift = () => {
-      const g = box.current!.getBoundingClientRect();
+      const g0 = box.current!.getBoundingClientRect(), z0 = g0.width / (box.current!.offsetWidth || g0.width) || 1, g = { x: (sx - g0.left) / z0, y: (sy - g0.top) / z0 };
       held.current = true;
       setEditing(true);
-      live.current = { id: c.id, order: first, gx: sx - g.left - el.offsetLeft, gy: sy - g.top - el.offsetTop, x, y };
+      live.current = { id: c.id, order: first, gx: g.x - el.offsetLeft, gy: g.y - el.offsetTop, x, y };
       setDrag({ id: c.id, order: first });
       if (touch) navigator.vibrate?.(10);
       place();

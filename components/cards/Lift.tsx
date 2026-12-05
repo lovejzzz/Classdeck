@@ -5,6 +5,12 @@ import { held } from "@/lib/hold";
 import { useFocusTrap } from "@/lib/a11y";
 import { clamp, lerp, onFrame, reducedMotion, Spring } from "@/lib/spring";
 import { quietly } from "@/lib/media";
+import { zoomOf } from "@/lib/zoom";
+
+/** A rectangle measured on the screen, in the pixels of what's drawn at zoom k (see lib/zoom.ts). */
+function inPage(r: { left: number; top: number; width: number; height: number }, k: number) {
+  return { left: r.left / k, top: r.top / k, width: r.width / k, height: r.height / k, right: (r.left + r.width) / k, bottom: (r.top + r.height) / k, x: r.left / k, y: r.top / k } as DOMRect;
+}
 
 // Opening: quick, with the faintest settle. Closing: no overshoot, so it lands in its slot and stays there.
 const OPEN = { k: 300, c: 2 * 0.86 * Math.sqrt(300) };
@@ -18,7 +24,7 @@ const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / 
  * card's rectangle to the panel's, so text keeps its shape and corners stay round all the way.
  */
 export function Lift({
-  from, open, landing, onGone, children, label, onBackdrop, z = 40, wide = "max-w-5xl", source, landingSource, onLand,
+  from: fromScreen, open, landing, onGone, children, label, onBackdrop, z = 40, wide = "max-w-5xl", source, landingSource, onLand,
 }: {
   /** Closing: the moment it reaches its place (before it has quite settled), for what should happen as it lands. */
   onLand?: () => void;
@@ -41,6 +47,11 @@ export function Lift({
   label: string;
   onBackdrop: () => void;
 }) {
+  // Where it opens from and lands are given on the screen. In the page, which a bigger text size zooms (lib/zoom.ts),
+  // it's drawn in the page's own pixels; in the card editor (drawn into <body>) in the screen's. So once it's there,
+  // before anything else is laid out, what it was given is put in the pixels of where it is drawn.
+  const zoomHere = useRef(1);
+  const fromAt = () => inPage(fromScreen, zoomHere.current);
   const panel = useRef<HTMLDivElement>(null);
   const scrim = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -54,7 +65,14 @@ export function Lift({
   // The card's own size, without what it was doing as it was pressed (lifted, a little bigger under the pointer): its
   // copy is laid out at this size, so as it lands it is exactly the card, text and all, not a scaled-down copy of a
   // bigger one.
-  const natural = useRef({ w: from.width, h: from.height });
+  const natural = useRef({ w: fromScreen.width, h: fromScreen.height });
+  const target = useRef<DOMRect>(fromScreen);
+  useLayoutEffect(() => {
+    const k = zoomOf(scrim.current);
+    zoomHere.current = k;
+    if (k !== 1) { const f = fromAt(); natural.current = { w: f.width, h: f.height }; target.current = f; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // A still copy of the card, made once as it opens.
   function copyInto(box: HTMLElement, source: HTMLElement) {
     box.replaceChildren();
@@ -64,7 +82,7 @@ export function Lift({
     copy.style.cssText += ";position:absolute;inset:0;width:100%;height:100%;margin:0;transform:none;transition:none;animation:none;opacity:1;visibility:visible";
     // Its inner tilt (under the pointer) goes too: the copy is the card at rest.
     copy.querySelectorAll<HTMLElement>(".card-inner").forEach((x) => { x.style.transform = "none"; });
-    const w = source.offsetWidth || from.width, h = source.offsetHeight || from.height;
+    const from = fromAt(), w = source.offsetWidth || from.width, h = source.offsetHeight || from.height;
     natural.current = { w, h };
     Object.assign(box.style, { width: `${w}px`, height: `${h}px`, left: `${from.left + from.width / 2 - w / 2}px`, top: `${from.top + from.height / 2 - h / 2}px` });
     box.appendChild(copy);
@@ -78,7 +96,6 @@ export function Lift({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const spring = useRef(new Spring(0, OPEN.k, OPEN.c));
-  const target = useRef(from);
   const gone = useRef(false);
   const landed = useRef(false);
   // Open and settled: nothing moves, so nothing is measured or written until it closes.
@@ -136,6 +153,7 @@ export function Lift({
     const g = ghostBox.current;
     if (g && source) {
       const k = Math.min(w / natural.current.w, h / natural.current.h);
+      const from = fromAt();
       g.style.transform = `translate3d(${left + w / 2 - (from.left + from.width / 2)}px, ${top + h / 2 - (from.top + from.height / 2)}px, 0) scale(${k})`;
       g.style.opacity = String(1 - smooth(0.12, 0.46, p));
     }
@@ -186,7 +204,7 @@ export function Lift({
       if (!settled.current || !was || Math.abs(h - was) < 2 || reducedMotion()) return;
       // From where it was drawn: the old height, or (still easing) where the last change had got to. By now the layout
       // already has the new height.
-      const from = anim?.playState === "running" ? pn.getBoundingClientRect().height : was;
+      const from = anim?.playState === "running" ? pn.getBoundingClientRect().height / zoomHere.current : was;
       anim?.cancel();
       anim = pn.animate([{ height: `${from}px` }, { height: `${h}px` }], { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
     });
@@ -200,7 +218,8 @@ export function Lift({
     if (!open) {
       settled.current = false;
       quietUntil.current = performance.now() + quietly(panel.current);
-      target.current = landing() ?? from;
+      const to0 = landing();
+      target.current = to0 ? inPage(to0, zoomHere.current) : fromAt();
       const to = landingSource?.();
       if (to && source && to !== source && ghostBox.current) copyInto(ghostBox.current, to);
     }
@@ -258,7 +277,7 @@ export function Lift({
       <div ref={edge} aria-hidden="true" className="pointer-events-none fixed left-0 top-0 hidden border border-line will-change-transform" />
       {source && (
         <div ref={ghostBox} aria-hidden="true" className="pointer-events-none fixed z-10 origin-center will-change-transform"
-          style={{ left: from.left, top: from.top, width: from.width, height: from.height }} />
+          style={{ left: fromScreen.left, top: fromScreen.top, width: fromScreen.width, height: fromScreen.height }} />
       )}
     </div>
   );

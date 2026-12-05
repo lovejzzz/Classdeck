@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: a drag only starts past a few pixels; nothing is placed from the screen. (See lib/zoom.ts.)
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";

@@ -7,6 +7,7 @@ import type { DocNote } from "@/lib/types";
 import { RichText } from "../RichText";
 import { DocNotes } from "../student/DocNotes";
 import { Icon } from "../Icon";
+import { zoomOf } from "@/lib/zoom";
 
 /**
  * A student's own copy of a Text card, as the teacher reviews it: formatted as they wrote it. Select any words and
@@ -26,8 +27,9 @@ export function DocReview({ doc, notes, courseId, studentId, moduleId, onChanged
     if (!sel || sel.isCollapsed || !el || !sel.rangeCount || !el.contains(sel.getRangeAt(0).commonAncestorContainer)) { if (!writing) setPick(null); return; }
     const quote = sel.toString().replace(/\s+/g, " ").trim();
     if (quote.length < 2) return;
-    const r = sel.getRangeAt(0).getBoundingClientRect(), host = el.getBoundingClientRect();
-    setPick({ quote, x: Math.min(Math.max(r.left - host.left + r.width / 2, 60), host.width - 60), y: r.top - host.top });
+    // (In the box's own pixels: the page may be zoomed for bigger text, lib/zoom.ts.)
+    const r = sel.getRangeAt(0).getBoundingClientRect(), host = el.getBoundingClientRect(), z = zoomOf(el);
+    setPick({ quote, x: Math.min(Math.max((r.left - host.left + r.width / 2) / z, 60), el.offsetWidth - 60), y: (r.top - host.top) / z });
     setWriting(false);
   }
   async function save() {

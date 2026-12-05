@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: only compares screen rects with each other. (See lib/zoom.ts.)
 
 import { CardFace } from "../cards/CardFace";
 import { CARD_SIZE } from "@/lib/cards";

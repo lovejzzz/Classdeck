@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.80",
+    date: "2026-12-05",
+    changes: [
+      "With a bigger text size, everything that follows the pointer or flies from one place to another now lands in the right place. A student's card opens from where it is and closes back into it. Cards dragged in the hand and on Your courses stay under the finger. The Highlight button and the comment box on a student's document sit over the words picked. Table strips, tabs and row heights line up with the table. Schedule rows keep their height as you drag. The map no longer runs ahead when dragged, and it fits the window. Olive's cursor sits at the end of what she types, and the pictures she takes of the page show what's on the screen.",
+      "To keep it that way, every part of the site that measures the screen now says how it handles a bigger text size, and the site won't build until it does.",
+    ],
+  },
+  {
     version: "0.5.79",
     date: "2026-12-05",
     changes: [

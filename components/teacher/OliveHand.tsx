@@ -12,6 +12,7 @@ import { goUrl, type Go } from "@/lib/spots";
 import { setCardWork, summoning } from "./Mirror";
 import "./mirror.css";
 import "./olive-v01.css";
+import { zoomOf } from "@/lib/zoom";
 
 // ——— While she's at work (the page's copy of the assistants says so): what changes now is her doing. ———
 let busyUntil = 0;
@@ -99,15 +100,18 @@ function caretAt(b: Box): { x: number; y: number; h: number } {
   // A copy of the box, laid out the same, to find where its last letter is.
   const cs = getComputedStyle(b), m = document.createElement("div");
   const area = b instanceof HTMLTextAreaElement;
+  // The copy is drawn in <body>, at the box's own zoom (a bigger text size zooms the page: lib/zoom.ts), so its letters
+  // are as big as the box's; its place and the box's scroll and line height come out on the screen.
+  const z = zoomOf(b);
   for (const k of ["fontFamily", "fontSize", "fontWeight", "letterSpacing", "lineHeight", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderLeftWidth", "boxSizing", "textIndent", "wordSpacing"] as const) m.style[k] = cs[k];
-  Object.assign(m.style, { position: "fixed", visibility: "hidden", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, whiteSpace: area ? "pre-wrap" : "pre", overflowWrap: "break-word" });
+  Object.assign(m.style, { position: "fixed", visibility: "hidden", zoom: String(z), left: `${r.left / z}px`, top: `${r.top / z}px`, width: `${r.width / z}px`, whiteSpace: area ? "pre-wrap" : "pre", overflowWrap: "break-word" });
   m.textContent = (b as HTMLInputElement).value;
   const end = document.createElement("span"); end.textContent = "​"; m.appendChild(end);
   document.body.appendChild(m);
   const e = end.getBoundingClientRect();
   m.remove();
-  const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3;
-  return { x: Math.min(e.left - (area ? 0 : b.scrollLeft), r.right - 6), y: Math.min(e.top - b.scrollTop, r.bottom - lh - 2), h: lh };
+  const lh = (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3) * z;
+  return { x: Math.min(e.left - (area ? 0 : b.scrollLeft * z), r.right - 6), y: Math.min(e.top - b.scrollTop * z, r.bottom - lh - 2), h: lh };
 }
 
 const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -677,8 +681,10 @@ export async function sendPage(what?: string) {
     await new Promise((r) => setTimeout(r, 60));
     const { toCanvas } = await import("html-to-image");
     const box = (document.querySelector("[data-editor-window]") as HTMLElement | null) ?? (document.querySelector("main") as HTMLElement | null) ?? document.body;
-    const r = box.getBoundingClientRect();
-    const view = { x: Math.max(0, -r.left), y: Math.max(0, -r.top), w: Math.min(r.width, innerWidth - Math.max(0, r.left)), h: Math.min(r.height, innerHeight - Math.max(0, r.top)) };
+    // What's on screen, in the box's own pixels (the picture is drawn at its layout size; the page may be zoomed for
+    // bigger text: lib/zoom.ts).
+    const r = box.getBoundingClientRect(), z = zoomOf(box);
+    const view = { x: Math.max(0, -r.left) / z, y: Math.max(0, -r.top) / z, w: Math.min(r.width, innerWidth - Math.max(0, r.left)) / z, h: Math.min(r.height, innerHeight - Math.max(0, r.top)) / z };
     if (view.w < 40 || view.h < 40) return;
     const hide = (n: Node) => !(n instanceof HTMLElement && (n.matches("[role=dialog][aria-label=Inbox], [data-olive-dock], .olive-here, .olive-here-glow, .olive-door, .mirror, .magic-swap, [data-assistant-show]")));
     const ratio = Math.min(1.5, window.devicePixelRatio || 1);

@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: the dock is drawn into <body> (not zoomed); its width comes from the window and the pointer. (See lib/zoom.ts.)
 
 import { useCallback, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";

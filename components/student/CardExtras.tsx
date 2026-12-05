@@ -11,6 +11,7 @@ import { fmtGrade } from "@/lib/gradeview";
 import { Icon } from "../Icon";
 import { MediaView } from "../cards/Media";
 import { InlineText } from "../RichText";
+import { zoomOf } from "@/lib/zoom";
 
 
 /** The teacher's note on this work, pinned to the top of the card. */
@@ -237,7 +238,9 @@ export function HighlightableText({ text, highlights, onChange, className }: { t
     if (end - start < 2) return setPending(null);
     const rect = r.getBoundingClientRect();
     const host = el.getBoundingClientRect();
-    setPending({ start, end, x: rect.left - host.left + rect.width / 2, y: rect.top - host.top });
+    // (In the box's own pixels: the page may be zoomed for bigger text, lib/zoom.ts.)
+    const k = zoomOf(el);
+    setPending({ start, end, x: (rect.left - host.left + rect.width / 2) / k, y: (rect.top - host.top) / k });
   }
 
   function add() {

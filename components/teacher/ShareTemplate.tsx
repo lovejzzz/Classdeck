@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: its stage is drawn into <body> (not zoomed), placed from screen rects. (See lib/zoom.ts.)
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";

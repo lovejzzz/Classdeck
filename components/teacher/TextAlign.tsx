@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: its menu is drawn into <body> (not zoomed), placed from a screen rect. (See lib/zoom.ts.)
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";

@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: drawn into <body> (not zoomed); the pointer and the picture are both measured on the screen. (See lib/zoom.ts.)
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";

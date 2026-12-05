@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: drawn into <body> (not zoomed); its shade's holes are screen rects. (See lib/zoom.ts.)
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";

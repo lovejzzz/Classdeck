@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: drawn into <body> (not zoomed); the card's tilt and picture drag use the pointer as a fraction of the card. (See lib/zoom.ts.)
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { held, pressedOlive } from "@/lib/hold";

@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: only compares the pointer with screen rects, and asks elementFromPoint (both on the screen). (See lib/zoom.ts.)
 // Talking out loud with an assistant (app/api/assistants/voice). One call for the whole page: it's begun in the Inbox
 // and goes on while the teacher closes it and moves around the site (the chip by their photo shows it, and hangs up).
 // The microphone and the voice go straight between this page and OpenAI (WebRTC). When the voice hands a request on,

@@ -1,3 +1,4 @@
+// zoom-safe: only writes down where things were pressed. (See lib/zoom.ts.)
 /**
  * The log that goes with a debug recording (DebugRecorder): from the moment Record is pressed, everything that happens
  * on the page, stamped with the time into the video, so the two can be read side by side. What the console says,

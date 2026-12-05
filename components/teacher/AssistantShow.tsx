@@ -10,6 +10,7 @@ import type { Assistant } from "@/lib/assistants";
 import { goUrl, spotOf, type Go, type Spot } from "@/lib/spots";
 import { AssistantFace } from "../AssistantFace";
 import { clickOn, handIs, mouseHome, pointAt } from "./OliveHand";
+import { zoomOf } from "@/lib/zoom";
 
 export type Show = { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean; go?: Go };
 /** Who's showing: enough to draw them in the bubble. */
@@ -87,9 +88,10 @@ async function capture(el: HTMLElement): Promise<{ blob: Blob; url: string } | u
   let canvas: HTMLCanvasElement;
   try { canvas = await toCanvas(box, { pixelRatio: ratio, cacheBust: false, imagePlaceholder: BLANK, filter: (n) => !(n instanceof HTMLElement && n.dataset?.assistantShow !== undefined) }); }
   finally { el.style.outline = was.outline; el.style.outlineOffset = was.offset; }
-  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
-  // Where the place is in the picture, and a crop around it.
-  const x = (r.left - b.left) * ratio, y = (r.top - b.top) * ratio, w = r.width * ratio, h = r.height * ratio;
+  // Where the place is in the picture, and a crop around it. (The picture is drawn at the box's layout size; the place
+  // is measured on the screen, which a bigger text size zooms: lib/zoom.ts.)
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect(), z = zoomOf(box);
+  const x = ((r.left - b.left) / z) * ratio, y = ((r.top - b.top) / z) * ratio, w = (r.width / z) * ratio, h = (r.height / z) * ratio;
   const pad = 220 * ratio;
   const cx = Math.max(0, x - pad), cy = Math.max(0, y - pad * 0.6);
   const cw = Math.min(canvas.width - cx, w + pad * 2), ch = Math.min(canvas.height - cy, h + pad * 1.2);

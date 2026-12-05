@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: the pointer is used as a fraction of the strip's width on the screen. (See lib/zoom.ts.)
 
 import { useEffect, useRef, useState } from "react";
 import { framesOf, waveOf } from "@/lib/trim";

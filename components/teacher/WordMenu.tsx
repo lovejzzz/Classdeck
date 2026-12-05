@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../Icon";
+import { zoomOf } from "@/lib/zoom";
 
 /** Kept inside the window: moved left by what sticks out on the right, and above the word when there's no room below. */
 function fit(el: HTMLElement | null) {
   if (!el) return;
-  const word = el.parentElement!.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, room = document.documentElement.clientWidth - 12;
-  el.style.left = `${Math.min(0, Math.max(12 - word.left, room - word.left - w))}px`;
+  // (On the screen; its own left is in the page's pixels, which a bigger text size zooms: lib/zoom.ts.)
+  const k = zoomOf(el), word = el.parentElement!.getBoundingClientRect(), w = el.offsetWidth * k, h = el.offsetHeight * k, room = document.documentElement.clientWidth - 12;
+  el.style.left = `${Math.min(0, Math.max(12 - word.left, room - word.left - w)) / k}px`;
   if (word.bottom + 6 + h > window.innerHeight - 12 && word.top - 6 - h > 12) { el.style.top = "auto"; el.style.bottom = "100%"; el.style.marginBottom = "6px"; }
 }
 

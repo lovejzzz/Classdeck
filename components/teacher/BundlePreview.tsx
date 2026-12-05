@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: drawn into <body> (not zoomed); swipes only compare pointer distances. (See lib/zoom.ts.)
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";

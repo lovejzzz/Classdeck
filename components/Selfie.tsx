@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: pointer moves are used as fractions of the box's size on the screen, never as page pixels. (See lib/zoom.ts.)
 
 import { useState } from "react";
 import type { Bubble } from "@/lib/compose";

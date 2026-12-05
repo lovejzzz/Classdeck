@@ -1,4 +1,5 @@
 "use client";
+// zoom-safe: only checks whether things are on the screen. (See lib/zoom.ts.)
 
 import { useEffect } from "react";
 

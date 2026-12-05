@@ -1,3 +1,4 @@
+// zoom-safe: the flying card is put in <body> (not zoomed), placed from screen rects. (See lib/zoom.ts.)
 // Olive v0.1 (V3, option 4 "Dealt from her hand"): cards the teacher accepts from a list of her changes fly from the
 // list to where they now sit on the map, one after another, and land with a small settle. In-progress stays in her
 // hand (the Inbox); finished is on the map. Nothing moves for someone who asks for less motion, or with no map open.
