@@ -9,6 +9,8 @@ import { AllDone, Empty } from "./EmptyDone";
 import { AssistantRail, AssistantRoom, assistantsNow, refreshAssistants, useAssistants } from "./teacher/AiAssistant";
 import type { Note, Section } from "./NotificationCenter";
 import { AssistantFace } from "./AssistantFace";
+import { labsNow } from "./teacher/OliveHand";
+import "./inbox-dock.css";
 
 /** The sections someone chose not to be told about, kept in this browser. */
 function readMuted(key: string, fallback: string[]): Set<string> {
@@ -128,11 +130,29 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
     try { localStorage.setItem(muteKey, JSON.stringify([...next])); } catch {}
   }
   const close = () => { setOpen(false); setTalking(null); setPicking(false); load(); };
+  // Olive v0.1 (lib/labs): a teacher's Inbox opens beside the site, not over it. The site moves left and stays in use
+  // (clicking it never closes the Inbox): two screens side by side. On a narrow screen it still opens over the site,
+  // but clicking the site doesn't close it either.
+  const [v01On, setV01On] = useState(false);
+  useEffect(() => { if (assistants) void labsNow().then((l) => setV01On(l.includes("olive01"))); }, [assistants]);
+  const [roomy, setRoomy] = useState(false);
+  useEffect(() => { const f = () => setRoomy(window.innerWidth >= 1100); f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  const docked = open && v01On && roomy;
   // The Inbox's width, if the teacher dragged its left edge (kept on this computer); double-click the edge to go back.
   // (Read when first drawn: the Inbox itself is only drawn once opened, so the page as served doesn't depend on it.)
   const [wide, setWide] = useState<number | null>(() => { try { const w = Number(localStorage.getItem("questhand:inbox-width")); return w > 0 ? w : null; } catch { return null; } });
   const [dragging, setDragging] = useState(false);
-  const fit = (w: number) => Math.round(Math.max(560, Math.min(w, window.innerWidth - 48)));
+  const fit = (w: number) => Math.round(Math.max(v01On && window.innerWidth >= 1100 ? 420 : 560, Math.min(w, window.innerWidth - (v01On ? 560 : 48))));
+  // (Docked: about two fifths of the screen, unless they dragged it.)
+  const dockW = wide ?? (typeof window === "undefined" ? 520 : Math.round(Math.min(640, Math.max(460, window.innerWidth * 0.38))));
+  useEffect(() => {
+    if (!docked) return;
+    const html = document.documentElement;
+    html.classList.add("inbox-docked");
+    html.style.setProperty("--inbox-w", `${dockW}px`);
+    window.dispatchEvent(new Event("resize"));
+    return () => { html.classList.remove("inbox-docked"); html.style.removeProperty("--inbox-w"); window.dispatchEvent(new Event("resize")); };
+  }, [docked, dockW]);
   function drag(e: React.PointerEvent<HTMLDivElement>) {
     e.preventDefault();
     const el = e.currentTarget;
@@ -152,10 +172,11 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
   const [, setAside] = useState(false);
   useEffect(() => {
     if (!assistants) return;
-    const go = (e: Event) => { const on = (e as CustomEvent<boolean>).detail; if (on) { setAside((was) => was || open); setOpen(false); } else setAside((was) => { if (was) setOpen(true); return false; }); };
+    // (Docked beside the site, it never needs to step aside: the site is in view.)
+    const go = (e: Event) => { if (docked) return; const on = (e as CustomEvent<boolean>).detail; if (on) { setAside((was) => was || open); setOpen(false); } else setAside((was) => { if (was) setOpen(true); return false; }); };
     window.addEventListener("questhand:inbox-aside", go);
     return () => window.removeEventListener("questhand:inbox-aside", go);
-  }, [assistants, open]);
+  }, [assistants, open, docked]);
   // Asked from elsewhere (a card's "Talk with Olive in the Inbox"): open at that assistant.
   useEffect(() => {
     if (!assistants) return;
@@ -196,8 +217,8 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
         <span className="max-sm:hidden">Inbox</span>
       </button>
       {open && createPortal(
-        <div className="fixed inset-0 z-[70] flex justify-end bg-black/20" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-          <section role="dialog" aria-label="Inbox" className={`relative flex h-full w-full bg-white shadow-[-20px_0_60px_-30px_rgba(20,20,18,0.5)] max-sm:flex-col ${dragging ? "select-none" : "transition-[max-width] duration-200"} ${wide ? "" : view.kind === "assistant" && !talking && !picking ? "max-w-[52rem]" : "max-w-[44rem]"}`} style={{ animation: "panel-in 0.3s var(--ease-out) both", ...(wide ? { maxWidth: wide } : {}) }}>
+        <div className={docked ? "fixed inset-y-0 right-0 z-[70] flex justify-end" : `fixed inset-0 z-[70] flex justify-end ${v01On ? "pointer-events-none" : "bg-black/20"}`} style={docked ? { width: dockW } : undefined} data-inbox-docked={docked ? "" : undefined} onPointerDown={(e) => { if (!v01On && e.target === e.currentTarget) close(); }}>
+          <section role="dialog" aria-label="Inbox" className={`pointer-events-auto relative flex h-full w-full bg-white shadow-[-20px_0_60px_-30px_rgba(20,20,18,0.5)] max-sm:flex-col ${docked ? "border-l border-line" : ""} ${dragging ? "select-none" : "transition-[max-width] duration-200"} ${docked || wide ? "" : view.kind === "assistant" && !talking && !picking ? "max-w-[52rem]" : "max-w-[44rem]"}`} style={{ animation: "panel-in 0.3s var(--ease-out) both", ...(!docked && wide ? { maxWidth: wide } : {}) }}>
             {/* Its left edge: drag to make the Inbox wider or narrower. */}
             <div role="separator" aria-orientation="vertical" aria-label="Drag to resize the Inbox" title="Drag to resize · double-click to reset" onPointerDown={drag} onDoubleClick={unwiden}
               className={`group absolute inset-y-0 -left-1.5 z-10 w-3 cursor-col-resize max-sm:hidden`}>

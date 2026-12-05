@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.54",
+    date: "2026-12-05",
+    changes: [
+      "With Olive v0.1 on: the Inbox opens beside the site instead of over it. The page moves left and stays in use (open cards, move them, scroll the map), and clicking it no longer closes the Inbox; on a narrow screen it still opens over the page, but stays open until you close it.",
+      "With it on, every change Olive makes comes with a short list of what changed, card by card: words taken out are struck through, words put in are marked, and long unchanged text is shortened. Accept gives it to students (or keeps it, in a course with only demo students), Undo all takes the whole request back, and each card has its own Undo.",
+      "When she changed only the card you have open, the same is shown on the card's window itself, with Accept and Undo right there.",
+      "While she works, a soft light falls on what she's working on; on a card's window her current step runs as a bar across its top, and on the map her tag hangs under the card instead of covering it.",
+      "She now says what she's pressing as she presses it (\"I'm opening the Access tab\"), not as already done.",
+    ],
+  },
+  {
     version: "0.5.53",
     date: "2026-12-05",
     changes: [

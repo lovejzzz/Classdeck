@@ -62,9 +62,22 @@ async function main() {
   const df = diffOf(r1, real);
   check("the round's diff: Alpha's title, before → after, held", df.cards.length === 1 && df.cards[0].fields.some((f) => f.name === "Title" && f.before === "Alpha" && f.after === "Alpha, better") && df.cards[0].held, df);
 
+  // —— A change the teacher has waiting on Hold stays theirs, untouched, when she changes another card ——
+  d.held[real.id] = [...(d.held[real.id] ?? []), { id: "h-teacher", at: Date.now(), by: "v@example.test", cards: { "m-b": { lesson: "l1", after: "m-a", now: { ...mod(real, "m-b")!, title: "Beta, the teacher's" } } } }];
+  script = [{ tools: [{ name: "update_card", args: { course_id: real.id, card_id: "m-a", changes: { body: "Write two lines." } } }] }, { reply: "I changed the text; it waits for your OK." }];
+  await talk(user, a, "Change Alpha's text", undefined, false, "http://x");
+  const teacherUnit = (d.held[real.id] ?? []).find((h) => h.id === "h-teacher");
+  check("the teacher's own change on Hold is kept, as theirs", teacherUnit?.cards["m-b"]?.now?.title === "Beta, the teacher's" && !(teacherUnit as { olive?: string }).olive, d.held[real.id]);
+  const lastRound = changesOf(real.id).at(-1)!;
+  check("…and isn't counted as hers", diffOf(lastRound, real).cards.every((c) => c.id === "m-a"), diffOf(lastRound, real).cards.map((c) => c.id));
+  check("both her rounds on that card name the same waiting unit", !!changesOf(real.id)[0].held?.length && changesOf(real.id)[0].held![0] === lastRound.held?.[0], changesOf(real.id).map((x) => x.held));
+  check("her second change to a card waiting on Hold keeps her first", shown(real, "m-a")?.title === "Alpha, better" && shown(real, "m-a")?.body === "Write two lines.", shown(real, "m-a"));
+  d.held[real.id] = (d.held[real.id] ?? []).filter((h) => h.id !== "h-teacher");
+
   // —— Accept: the teacher deals her unit, and students get it ——
-  const dealt = await runTool(user, "http://x", "deal_cards", { course_id: real.id, unit_ids: [unit!.id], confirmed: true });
-  check("accepted, students have the new card", mod(real, "m-a")?.title === "Alpha, better" && !(d.held[real.id] ?? []).length, { dealt, held: d.held[real.id] });
+  const herUnits = (d.held[real.id] ?? []).filter((h) => (h as { olive?: string }).olive).map((h) => h.id);
+  const dealt = await runTool(user, "http://x", "deal_cards", { course_id: real.id, unit_ids: herUnits, confirmed: true });
+  check("accepted, students have the new card (both her changes)", mod(real, "m-a")?.title === "Alpha, better" && mod(real, "m-a")?.body === "Write two lines." && !(d.held[real.id] ?? []).length, { dealt, held: d.held[real.id] });
 
   // —— Undo a round, whole ——
   script = [
@@ -115,7 +128,7 @@ async function main() {
   asked = [];
   const before = changesOf(real.id).length;
   await talk(user, a, "Rename Beta", undefined, false, "http://x");
-  check("off: as before, a change with real students waits for a Do it (no Hold)", mod(real, "m-b")?.title === "Beta" && !(d.held[real.id] ?? []).length && !!a.pending?.some((p) => p.state === "waiting" && p.name === "update_card"), { m: mod(real, "m-b"), p: a.pending?.slice(-1) });
+  check("off: as before, a change with real students waits for a Do it (no Hold)", mod(real, "m-b")?.title === "Beta" && !(d.held[real.id] ?? []).some((h) => h.cards["m-b"]) && !!a.pending?.some((p) => p.state === "waiting" && p.name === "update_card"), { m: mod(real, "m-b"), p: a.pending?.slice(-1) });
   check("off: no round kept, no read-back, no v0.1 words", changesOf(real.id).length === before && !asked.some((x) => /\(Read back|waits on Hold, marked as yours|Check before you answer/.test(x.split("What you've done so far this turn:")[1] ?? "")), { n: changesOf(real.id).length, before });
   script = [{ reply: "I closed it.", press: "Close editor" }];
   await talk(user, a, "", undefined, false, "http://x", { cont: { pressed: "Access" }, where: { path: "/teach/x", pressable: ["Close editor"] } });

@@ -11,6 +11,7 @@ import { readA11y, saveA11y, type A11y } from "@/lib/prefs";
 import { goUrl, type Go } from "@/lib/spots";
 import { setCardWork, summoning } from "./Mirror";
 import "./mirror.css";
+import "./olive-v01.css";
 
 // ——— While she's at work (the page's copy of the assistants says so): what changes now is her doing. ———
 let busyUntil = 0;
@@ -427,7 +428,12 @@ let clicking: Promise<unknown> = Promise.resolve();
 /** What's being tried out on this account (asked once per page). */
 export function labsNow(): Promise<string[]> {
   if (labsCache) return Promise.resolve(labsCache);
-  return (labsAsk ??= fetch("/api/assistants?dock=1").then((r) => r.json()).then((j) => (labsCache = Array.isArray(j?.labs) ? j.labs : [])).catch(() => (labsCache = [])));
+  return (labsAsk ??= fetch("/api/assistants?dock=1").then((r) => r.json()).then((j) => {
+    labsCache = Array.isArray(j?.labs) ? j.labs : [];
+    // (Olive v0.1's look on the page: her work light, the tag under a card, the bar on a window.)
+    document.documentElement.classList.toggle("olive-v01", !!labsCache?.includes("olive01"));
+    return labsCache!;
+  }).catch(() => (labsCache = [])));
 }
 export const v01 = () => !!labsCache?.includes("olive01");
 /** What a thing on the page is, when the page says (data-olive), for her to know before she presses it. */
@@ -631,9 +637,14 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
         if (shown) {
           const r = el!.getBoundingClientRect(), big = el!.matches("[data-editor-window], [data-lesson-band]");
           Object.assign(g.style, { transform: `translate(${r.left - 4}px, ${r.top - 4}px)`, width: `${r.width + 8}px`, height: `${r.height + 8}px`, borderRadius: big ? "22px" : "18px" });
-          // Her face sits on the middle of its top edge, what she's thinking in a bubble above her.
+          // Her face sits on the middle of its top edge, what she's thinking in a bubble above her. (Olive v0.1: on a
+          // window, a status bar across its top; on a card, her tag hangs under it, never over its words.)
           const face = f.querySelector<HTMLElement>(".olive-here-face")?.offsetHeight ?? 24;
-          f.style.transform = `translate(${Math.max(8, Math.min(document.documentElement.clientWidth - f.offsetWidth - 8, r.left + r.width / 2 - f.offsetWidth / 2))}px, ${Math.max(4, r.top - 4 - (f.offsetHeight - face / 2))}px)`;
+          const place = v01() ? (el!.matches("[data-editor-window]") ? "bar" : el!.matches("[data-node]") ? "below" : "") : "";
+          if ((f.dataset.place ?? "") !== place) { if (place) f.dataset.place = place; else delete f.dataset.place; }
+          if (place === "bar") { f.style.width = `${r.width}px`; f.style.transform = `translate(${r.left}px, ${Math.max(0, r.top - f.offsetHeight)}px)`; }
+          else if (place === "below") { f.style.width = ""; f.style.transform = `translate(${Math.max(8, Math.min(document.documentElement.clientWidth - f.offsetWidth - 8, r.left))}px, ${Math.min(innerHeight - f.offsetHeight - 4, r.bottom + 8)}px)`; }
+          else { f.style.width = ""; f.style.transform = `translate(${Math.max(8, Math.min(document.documentElement.clientWidth - f.offsetWidth - 8, r.left + r.width / 2 - f.offsetWidth / 2))}px, ${Math.max(4, r.top - 4 - (f.offsetHeight - face / 2))}px)`; }
         }
       }
       raf = requestAnimationFrame(place);

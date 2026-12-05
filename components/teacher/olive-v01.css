@@ -1,0 +1,18 @@
+/* Olive v0.1 (V2): where she's working. html.olive-v01 is set when it's on for the account (OliveHand labsNow).
+   The work light: light falling on what she's at, from above, with a soft ring that breathes (in place of the outline). */
+html.olive-v01 .olive-here-glow {
+  box-shadow: 0 0 0 1.5px rgba(91, 99, 201, .55), 0 18px 40px -18px rgba(75, 86, 168, .55), 0 0 0 6px rgba(110, 120, 230, .10);
+  background: radial-gradient(120% 70% at 50% -12%, rgba(255, 244, 214, .38), rgba(255, 244, 214, .12) 42%, transparent 70%);
+  animation: olive-lamp 2.6s ease-in-out infinite;
+}
+@keyframes olive-lamp { 0%, 100% { box-shadow: 0 0 0 1.5px rgba(91, 99, 201, .55), 0 18px 40px -18px rgba(75, 86, 168, .55), 0 0 0 6px rgba(110, 120, 230, .10); } 50% { box-shadow: 0 0 0 1.5px rgba(91, 99, 201, .75), 0 22px 48px -18px rgba(75, 86, 168, .7), 0 0 0 9px rgba(110, 120, 230, .16); } }
+/* On a card on the map: her tag hangs under the card (never over its words): her face, then what she's at. */
+html.olive-v01 .olive-here[data-place="below"] { flex-direction: row; gap: 7px; max-width: 320px; }
+html.olive-v01 .olive-here[data-place="below"] .olive-here-say { font-style: normal; text-align: left; border-radius: 4px 12px 12px 12px; animation: none; }
+html.olive-v01 .olive-here[data-place="below"] .olive-here-say::before { left: 10px; top: -5px; bottom: auto; transform: rotate(45deg); box-shadow: -1px -1px 0 0 rgba(91, 99, 201, .25); }
+/* On a window she works in (the card's window): a status bar across its top. */
+html.olive-v01 .olive-here[data-place="bar"] { flex-direction: row; justify-content: flex-start; gap: 8px; max-width: none; padding: 5px 12px; border-radius: 14px 14px 0 0; background: linear-gradient(90deg, rgba(75, 86, 168, .96), rgba(108, 118, 201, .96)); color: #fff; }
+html.olive-v01 .olive-here[data-place="bar"] .olive-here-face { transform: scale(.82); }
+html.olive-v01 .olive-here[data-place="bar"] .olive-here-say { background: transparent; color: #fff; box-shadow: none; padding: 0; font-style: normal; font-size: 12.5px; text-align: left; max-width: none; animation: none; }
+html.olive-v01 .olive-here[data-place="bar"] .olive-here-say::before { display: none; }
+@media (prefers-reduced-motion: reduce) { html.olive-v01 .olive-here-glow { animation: none; } }

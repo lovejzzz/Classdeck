@@ -16,6 +16,7 @@ import { CourseCardById, coursesChanged } from "../CourseCard";
 import { applyLook, goOn, labsNow, noteAssistants, oliveDoes, oliveStarts, sendPage, startOn, v01, whereNow } from "./OliveHand";
 import { useRouter } from "next/navigation";
 import { readA11y } from "@/lib/prefs";
+import { ChangeReview } from "./ChangeReview";
 import { goUrl } from "@/lib/spots";
 import { KilnModel } from "@/components/KilnModel";
 import { uploadFile } from "@/lib/client";
@@ -498,6 +499,8 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
             ) : <p className="mt-1 text-[11.5px] text-ink-3">{l.suggest.state === "no" ? "Not kept" : l.suggest.state === "card" ? `✓ Kept for “${l.suggest.card}”` : "✓ Kept"}</p>)}
             {/* What it asks to do: each with who it reaches and its words, and Do it or Not now. */}
             {(l.proposals?.length || l.proposal) && <Asks a={a} ids={l.proposals ?? [l.proposal!]} connected={connected} />}
+            {/* Olive v0.1 (V1): what this answer changed, to accept or undo (each round under its latest line). */}
+            {l.rounds?.filter((x) => !a.chat.slice(a.chat.indexOf(l) + 1).some((y) => y.rounds?.some((z) => z.round === x.round))).map((x) => <ChangeReview key={x.round} course={x.course} round={x.round} mode={x.mode} name={a.name} />)}
             {/* The replies it offers, under its latest message only: a short numbered list (press one, or its
                 number), and "Something else" to write your own. */}
             {l.from === "ai" && i === shown.length - 1 && !busy && !!l.choices?.length && (

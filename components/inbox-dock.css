@@ -1,0 +1,4 @@
+/* Olive v0.1: the Inbox docked beside the site (InboxCenter). The site gives up the right side to it and stays in use. */
+html.inbox-docked body { padding-right: var(--inbox-w); transition: padding-right 0.3s var(--ease-out, ease); }
+html.inbox-docked .editor-frame { right: var(--inbox-w); }
+html.inbox-docked [data-olive-dock] { right: calc(var(--inbox-w) + 1rem); }
