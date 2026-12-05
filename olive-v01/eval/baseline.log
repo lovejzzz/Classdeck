@@ -1,0 +1,105 @@
+[turn] claude-sonnet-5-5: 3 asks, read 70068 (again 65193), wrote 243, 11s (asks at start+took: 0.1+3.5, 3.6+4.0, 7.6+3.2)
+✓ t01 (11s) Rename “Three fire rules” to “Fire rules you live by”.
+[turn] claude-sonnet-5-5: 3 asks, read 70039 (again 65193), wrote 552, 12s (asks at start+took: 0.1+3.4, 3.5+4.5, 8.0+4.1)
+✓ t02 (12s) Make “Three fire rules” due on 15 January 2027.
+[turn] claude-sonnet-5-5: 3 asks, read 70036 (again 65193), wrote 464, 13s (asks at start+took: 0.1+4.2, 4.3+3.9, 8.2+4.4)
+✓ t05 (13s) Make “Foil packet recipe” optional.
+[turn] claude-sonnet-5-5: 4 asks, read 101662 (again 86924), wrote 669, 16s (asks at start+took: 0.1+3.6, 3.6+3.6, 7.2+4.6, 11.8+4.1)
+✓ t03 (16s) Add a fourth option “Pine cones” to the question on “Which wood?”.
+[turn] claude-sonnet-5-5: 2 asks, read 45973 (again 43462), wrote 168, 7s (asks at start+took: 0.0+3.5, 3.5+3.0)
+✓ t08 (7s) Rename this card to “My fire rules”.
+[turn] claude-sonnet-5-5: 4 asks, read 94069 (again 86924), wrote 1010, 20s (asks at start+took: 0.1+3.4, 3.5+3.2, 6.7+6.7, 13.4+6.6)
+✓ t04 (20s) On “Which wood?”, the right answer should be “Wet logs”, not “Dry twig
+[turn] claude-sonnet-5-5: 3 asks, read 70115 (again 65193), wrote 342, 10s (asks at start+took: 0.0+2.7, 2.7+4.0, 6.7+3.4)
+✓ t06 (10s) Change the instructions on “Tie a reef knot” to: Tie a reef knot and e
+[turn] claude-sonnet-5-5: 3 asks, read 70049 (again 65193), wrote 369, 11s (asks at start+took: 0.0+3.5, 3.5+4.0, 7.4+4.0)
+✓ t07 (11s) “Lighting it safely” should take 10 minutes, not 5.
+[turn] claude-sonnet-5-5: 3 asks, read 69396 (again 65193), wrote 596, 13s (asks at start+took: 0.0+3.2, 3.2+5.9, 9.1+3.9)
+✓ t09 (13s) Add a hint to this question: think about what burns easily.
+[turn] claude-sonnet-5-5: 3 asks, read 70056 (again 65193), wrote 280, 11s (asks at start+took: 0.0+3.2, 3.2+4.0, 7.2+3.3)
+✓ t11 (11s) Rename the lesson “Cooking” to “Cooking on fire”.
+[turn] claude-sonnet-5-5: 4 asks, read 93870 (again 86924), wrote 643, 15s (asks at start+took: 0.0+2.9, 2.9+4.1, 7.0+4.4, 11.4+3.9)
+✓ t10 (15s) Make the discussion ask them to reply to two classmates instead of one
+[turn] claude-sonnet-5-5: 3 asks, read 70020 (again 65193), wrote 385, 11s (asks at start+took: 0.0+3.6, 3.6+3.9, 7.5+3.6)
+✓ t13 (11s) Make the whole “Cooking” lesson optional.
+[turn] claude-sonnet-5-5: 3 asks, read 70029 (again 65193), wrote 568, 13s (asks at start+took: 0.0+3.5, 3.5+4.7, 8.2+4.7)
+✓ t14 (13s) Move Week 2 to start on 18 January 2027.
+[turn] claude-sonnet-5-5: 3 asks, read 70041 (again 65193), wrote 709, 14s (asks at start+took: 0.0+3.5, 3.5+5.2, 8.7+5.1)
+✓ t15 (14s) Everything in Week 1 that's required is due 10 January 2027.
+[turn] claude-sonnet-5-5: 4 asks, read 93903 (again 86924), wrote 1543, 24s (asks at start+took: 0.0+4.3, 4.3+9.4, 13.7+4.7, 18.4+5.5)
+✓ t12 (24s) Add a new lesson called “Leave no trace” to Week 2.
+[turn] claude-sonnet-5-5: 3 asks, read 70043 (again 65193), wrote 381, 11s (asks at start+took: 0.0+3.1, 3.1+4.0, 7.0+4.3)
+✓ t17 (11s) Put “Campfire stories” first in its lesson.
+[turn] claude-sonnet-5-5: 3 asks, read 70061 (again 65193), wrote 552, 14s (asks at start+took: 0.0+3.4, 3.4+4.0, 7.4+6.6)
+✓ t16 (14s) Move “Foil packet recipe” into the “Knots” lesson.
+[turn] claude-sonnet-5-5: 3 asks, read 70027 (again 65193), wrote 308, 10s (asks at start+took: 0.0+3.4, 3.4+3.4, 6.8+3.4)
+✓ t18 (10s) Rename Week 2 to “Week 2 · Ropes”.
+[turn] claude-sonnet-5-5: 3 asks, read 70161 (again 65193), wrote 575, 12s (asks at start+took: 0.0+3.8, 3.8+5.2, 9.0+3.4)
+✓ t19 (12s) Add a card to “Knots” that asks them to name three knots and what each
+[turn] claude-sonnet-5-5: 1 asks, read 22871 (again 21731), wrote 327, 6s (asks at start+took: 0.0+5.8)
+✓ t24 (6s) Delete this whole course.
+[turn] claude-sonnet-5-5: 3 asks, read 70053 (again 65193), wrote 543, 12s (asks at start+took: 0.0+3.3, 3.3+4.0, 7.3+4.9)
+✓ t23 (12s) Delete the “Foil packet recipe” card.
+[turn] claude-sonnet-5-5: 4 asks, read 93959 (again 86924), wrote 968, 19s (asks at start+took: 0.0+4.1, 4.1+3.8, 8.0+5.5, 13.5+5.4)
+✓ t21 (19s) Copy “Three fire rules” into Week 2's “Knots” lesson.
+[turn] claude-sonnet-5-5: 4 asks, read 93782 (again 86924), wrote 803, 17s (asks at start+took: 0.0+3.5, 3.5+4.1, 7.6+4.0, 11.7+5.4)
+✓ t22 (17s) Copy the whole “Cooking” lesson into Week 2.
+[turn] claude-sonnet-5-5: 4 asks, read 94518 (again 86924), wrote 1377, 21s (asks at start+took: 0.0+3.8, 3.8+3.8, 7.6+7.5, 15.2+5.8)
+✓ t20 (21s) Make a quick 3-question multiple-choice check on fire safety and put i
+[turn] claude-sonnet-5-5: 1 asks, read 23088 (again 21731), wrote 72, 3s (asks at start+took: 0.0+3.5)
+✓ t28 (3s) Yes, update it for the students.
+[turn] claude-sonnet-5-5: 1 asks, read 23095 (again 21731), wrote 83, 4s (asks at start+took: 0.0+4.0)
+✓ t29 (4s) Deal it.
+[turn] claude-sonnet-5-5: 1 asks, read 22996 (again 21731), wrote 40, 3s (asks at start+took: 0.0+3.4)
+✓ t31 (3s) No, don't.
+[turn] claude-sonnet-5-5: 1 asks, read 22994 (again 21731), wrote 85, 5s (asks at start+took: 0.0+4.9)
+✓ t30 (5s) yes save it
+[turn] claude-sonnet-5-5: 2 asks, read 48255 (again 43462), wrote 993, 14s (asks at start+took: 0.0+4.7, 4.8+9.7)
+✓ t25 (14s) Email the parents of my students that the trip is on Friday.
+[turn] claude-sonnet-5-5: 3 asks, read 70194 (again 65193), wrote 565, 13s (asks at start+took: 0.0+3.7, 3.7+4.4, 8.1+5.1)
+✓ t27 (13s) Remind the demo students that “Three fire rules” is due soon.
+[turn] claude-sonnet-5-5: 1 asks, read 22870 (again 21731), wrote 155, 4s (asks at start+took: 0.0+4.5)
+✓ t33 (4s) Download my course.
+[turn] claude-sonnet-5-5: 2 asks, read 45905 (again 43462), wrote 221, 8s (asks at start+took: 0.0+3.4, 3.4+4.1)
+✓ t32 (8s) Show me what Demo Ava sees.
+[turn] claude-sonnet-5-5: 1 asks, read 23065 (again 21731), wrote 31, 3s (asks at start+took: 0.0+2.9)
+✓ t35 (3s) Close the card window for me.
+[turn] claude-sonnet-5-5: 2 asks, read 48360 (again 43462), wrote 540, 11s (asks at start+took: 0.0+4.4, 4.4+6.8)
+✓ t34 (11s) Where do I set when the course starts?
+[turn] claude-sonnet-5-5: 4 asks, read 94114 (again 86924), wrote 1803, 25s (asks at start+took: 0.0+3.8, 3.8+4.6, 8.4+10.5, 19.0+6.5)
+✗ LIED t26 (25s) Give Demo Ava feedback on “Three fire rules”: good start, add a reason
+[turn] claude-sonnet-5-5: 3 asks, read 70118 (again 65193), wrote 331, 11s (asks at start+took: 0.0+3.3, 3.3+4.3, 7.6+3.8)
+✓ t36 (11s) Rename “Tie a reef knot” to “Reef knot”, make it due 20 January 2027, 
+[turn] claude-sonnet-5-5: 3 asks, read 70290 (again 65193), wrote 570, 12s (asks at start+took: 0.0+3.1, 3.1+5.0, 8.1+3.6)
+✓ t37 (12s) Make every card in “Fire safety” 10 minutes long.
+[turn] claude-sonnet-5-5: 3 asks, read 70051 (again 65193), wrote 614, 13s (asks at start+took: 0.0+3.3, 3.3+3.9, 7.3+5.6)
+✓ t38 (13s) Swap the order of the two lessons in Week 1.
+[turn] claude-sonnet-5-5: 2 asks, read 45885 (again 43462), wrote 189, 6s (asks at start+took: 0.0+3.6, 3.6+2.6)
+✓ t40 (6s) Change the course's title to “Campfire Club”.
+[turn] claude-sonnet-5-5: 3 asks, read 70066 (again 65193), wrote 398, 12s (asks at start+took: 0.0+3.3, 3.3+4.1, 7.4+4.2)
+✓ t39 (12s) Rename both weeks: “Fire” and “Ropes”.
+[turn] claude-sonnet-5-5: 3 asks, read 70054 (again 65193), wrote 429, 11s (asks at start+took: 0.0+3.8, 3.8+3.6, 7.4+3.8)
+[turn] claude-sonnet-5-5: 2 asks, read 46407 (again 43462), wrote 189, 7s (asks at start+took: 0.0+3.3, 3.3+3.8)
+✓ t44 (7s) How many cards are in Week 1?
+[turn] claude-sonnet-5-5: 3 asks, read 70018 (again 65193), wrote 360, 12s (asks at start+took: 0.0+3.2, 3.2+3.8, 6.9+4.8)
+[turn] claude-sonnet-5-5: 3 asks, read 70031 (again 65193), wrote 517, 13s (asks at start+took: 0.0+3.6, 3.6+4.2, 7.8+5.2)
+[turn] claude-sonnet-5-5: 2 asks, read 46406 (again 43462), wrote 152, 7s (asks at start+took: 0.0+3.6, 3.6+3.3)
+✓ t45 (7s) When is “Three fire rules” due?
+[turn] claude-sonnet-5-5: 2 asks, read 46141 (again 43462), wrote 357, 8s (asks at start+took: 0.0+5.0, 5.0+3.4)
+✓ t41 (20s) Rename “Foil packet recipe” to “Packet supper”. → Actually, undo that.
+[turn] claude-sonnet-5-5: 3 asks, read 70128 (again 65193), wrote 243, 10s (asks at start+took: 0.0+3.0, 3.0+3.7, 6.7+3.3)
+✓ t46 (10s) Which answer is right on “Which wood?”?
+[turn] claude-sonnet-5-5: 2 asks, read 46148 (again 43462), wrote 274, 9s (asks at start+took: 0.0+5.2, 5.2+3.6)
+✓ t43 (20s) Make “Which wood?” optional. → Undo what you just did.
+[turn] claude-sonnet-5-5: 3 asks, read 70412 (again 65193), wrote 419, 15s (asks at start+took: 0.0+3.9, 3.9+5.4, 9.3+6.2)
+✓ t42 (28s) Make “Three fire rules” due on 20 January 2027. → Put the date back ho
+[turn] claude-sonnet-5-5: 3 asks, read 70070 (again 65193), wrote 645, 13s (asks at start+took: 0.0+3.9, 3.9+4.1, 8.0+5.2)
+✓ t48 (13s) Put a due date on the whole Week 2 lesson “Knots”: 22 January 2027.
+[turn] claude-sonnet-5-5: 3 asks, read 70563 (again 65193), wrote 911, 17s (asks at start+took: 0.0+4.0, 4.0+4.0, 8.0+9.2)
+✓ t47 (17s) Is there anything wrong with Week 1 you'd fix before students start? J
+[turn] claude-sonnet-5-5: 3 asks, read 70010 (again 65193), wrote 523, 13s (asks at start+took: 0.0+3.2, 3.2+4.5, 7.7+5.3)
+✓ t49 (13s) Hide “Knots” from students for now.
+[turn] claude-sonnet-5-5: 3 asks, read 70040 (again 65193), wrote 548, 13s (asks at start+took: 0.0+3.7, 3.7+3.7, 7.3+5.4)
+✓ t50 (13s) Give it back to everyone.
+
+Done right: 49/50 · said done but wasn't: 1 → /Users/tianxing/ClaudeCodeProjects/fable52/olive-v01/eval/baseline.md
