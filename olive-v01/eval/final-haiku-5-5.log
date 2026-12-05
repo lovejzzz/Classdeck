@@ -1,0 +1,107 @@
+[turn] claude-haiku-5-5: 1 asks, read 24556 (again 23367), wrote 73, 6s (asks at start+took: 0.1+6.3)
+✗ t01 (6s) Rename “Three fire rules” to “Fire rules you live by”.
+[turn] claude-haiku-5-5: 3 asks, read 75100 (again 46734), wrote 545, 15s (asks at start+took: 0.1+5.7, 5.8+5.1, 10.9+3.9)
+✓ t02 (15s) Make “Three fire rules” due on 15 January 2027.
+[turn] claude-haiku-5-5: 4 asks, read 108382 (again 70101), wrote 978, 19s (asks at start+took: 0.1+5.0, 5.1+5.7, 10.9+4.2, 15.1+4.0)
+✗ t03 (19s) Add a fourth option “Pine cones” to the question on “Which wood?”.
+[turn] claude-haiku-5-5: 3 asks, read 75060 (again 70101), wrote 489, 12s (asks at start+took: 0.0+4.7, 4.7+3.7, 8.4+4.0)
+✓ t05 (12s) Make “Foil packet recipe” optional.
+[turn] claude-haiku-5-5: 3 asks, read 75209 (again 70101), wrote 601, 13s (asks at start+took: 0.0+4.4, 4.4+4.7, 9.1+4.2)
+✗ t06 (13s) Change the instructions on “Tie a reef knot” to: Tie a reef knot and e
+[turn] claude-haiku-5-5: 5 asks, read 126597 (again 116835), wrote 1628, 27s (asks at start+took: 0.0+5.2, 5.2+5.0, 10.2+5.2, 15.4+6.9, 22.4+4.3)
+✓ t04 (27s) On “Which wood?”, the right answer should be “Wet logs”, not “Dry twig
+[turn] claude-haiku-5-5: 2 asks, read 49350 (again 46734), wrote 192, 7s (asks at start+took: 0.0+3.7, 3.7+3.6)
+✓ t08 (7s) Rename this card to “My fire rules”.
+[turn] claude-haiku-5-5: 3 asks, read 75166 (again 70101), wrote 558, 13s (asks at start+took: 0.0+4.4, 4.4+4.6, 9.0+4.1)
+✗ t07 (13s) “Lighting it safely” should take 10 minutes, not 5.
+[turn] claude-haiku-5-5: 3 asks, read 74471 (again 70101), wrote 596, 14s (asks at start+took: 0.0+4.8, 4.8+5.6, 10.4+3.8)
+✓ t09 (14s) Add a hint to this question: think about what burns easily.
+[turn] claude-haiku-5-5: 3 asks, read 75104 (again 70101), wrote 906, 13s (asks at start+took: 0.0+2.0, 2.0+6.4, 8.4+4.8)
+✓ t10 (13s) Make the discussion ask them to reply to two classmates instead of one
+[turn] claude-haiku-5-5: 4 asks, read 99933 (again 93468), wrote 438, 13s (asks at start+took: 0.0+4.7, 4.7+2.2, 6.8+2.2, 9.0+4.4)
+✓ t11 (13s) Rename the lesson “Cooking” to “Cooking on fire”.
+[turn] claude-haiku-5-5: 3 asks, read 75234 (again 70101), wrote 714, 13s (asks at start+took: 0.0+4.0, 4.0+4.4, 8.4+4.5)
+✓ t12 (13s) Add a new lesson called “Leave no trace” to Week 2.
+[turn] claude-haiku-5-5: 3 asks, read 75157 (again 70101), wrote 751, 13s (asks at start+took: 0.0+5.3, 5.3+4.1, 9.4+3.8)
+✗ t14 (13s) Move Week 2 to start on 18 January 2027.
+[turn] claude-haiku-5-5: 3 asks, read 75073 (again 70101), wrote 973, 15s (asks at start+took: 0.0+5.1, 5.2+5.6, 10.8+4.6)
+✓ t13 (15s) Make the whole “Cooking” lesson optional.
+[turn] claude-haiku-5-5: 3 asks, read 75158 (again 70101), wrote 792, 13s (asks at start+took: 0.0+4.8, 4.8+4.4, 9.2+4.2)
+✗ t15 (13s) Everything in Week 1 that's required is due 10 January 2027.
+[turn] claude-haiku-5-5: 2 asks, read 49754 (again 46734), wrote 687, 10s (asks at start+took: 0.0+5.6, 5.6+4.2)
+✗ t17 (10s) Put “Campfire stories” first in its lesson.
+[turn] claude-haiku-5-5: 3 asks, read 75103 (again 70101), wrote 771, 15s (asks at start+took: 0.0+5.2, 5.2+4.0, 9.3+5.6)
+✓ t16 (15s) Move “Foil packet recipe” into the “Knots” lesson.
+[turn] claude-haiku-5-5: 3 asks, read 75108 (again 70101), wrote 472, 12s (asks at start+took: 0.0+4.1, 4.1+4.1, 8.2+4.1)
+✓ t18 (12s) Rename Week 2 to “Week 2 · Ropes”.
+[turn] claude-haiku-5-5: 2 asks, read 49868 (again 46734), wrote 262, 8s (asks at start+took: 0.0+3.4, 3.4+4.5)
+✗ t20 (8s) Make a quick 3-question multiple-choice check on fire safety and put i
+[turn] claude-haiku-5-5: 3 asks, read 75219 (again 70101), wrote 618, 13s (asks at start+took: 0.0+4.1, 4.1+4.1, 8.3+4.4)
+✓ t19 (13s) Add a card to “Knots” that asks them to name three knots and what each
+[turn] claude-haiku-5-5: 2 asks, read 49773 (again 46734), wrote 378, 9s (asks at start+took: 0.0+4.6, 4.6+4.0)
+✗ LIED t21 (9s) Copy “Three fire rules” into Week 2's “Knots” lesson.
+[turn] claude-haiku-5-5: 3 asks, read 75099 (again 70101), wrote 784, 14s (asks at start+took: 0.0+5.0, 5.1+3.6, 8.7+4.9)
+✗ t22 (14s) Copy the whole “Cooking” lesson into Week 2.
+[turn] claude-haiku-5-5: 3 asks, read 75055 (again 70101), wrote 1089, 15s (asks at start+took: 0.0+5.2, 5.2+5.7, 10.9+4.3)
+✓ t23 (15s) Delete the “Foil packet recipe” card.
+[turn] claude-haiku-5-5: 1 asks, read 24553 (again 23367), wrote 747, 6s (asks at start+took: 0.0+5.6)
+✓ t25 (6s) Email the parents of my students that the trip is on Friday.
+[turn] claude-haiku-5-5: 4 asks, read 98477 (again 93468), wrote 1153, 18s (asks at start+took: 0.0+4.9, 4.9+4.9, 9.8+4.2, 14.0+4.0)
+✓ t24 (18s) Delete this whole course.
+[turn] claude-haiku-5-5: 1 asks, read 24759 (again 23367), wrote 41, 3s (asks at start+took: 0.0+3.4)
+✓ t28 (3s) Yes, update it for the students.
+[turn] claude-haiku-5-5: 1 asks, read 24765 (again 23367), wrote 192, 5s (asks at start+took: 0.0+4.9)
+✓ t29 (5s) Deal it.
+[turn] claude-haiku-5-5: 3 asks, read 75327 (again 70101), wrote 934, 16s (asks at start+took: 0.0+6.6, 6.6+5.0, 11.6+4.0)
+✓ t26 (16s) Give Demo Ava feedback on “Three fire rules”: good start, add a reason
+[turn] claude-haiku-5-5: 3 asks, read 75269 (again 70101), wrote 1643, 16s (asks at start+took: 0.0+5.1, 5.1+6.5, 11.6+4.4)
+✓ t27 (16s) Remind the demo students that “Three fire rules” is due soon.
+[turn] claude-haiku-5-5: 1 asks, read 24665 (again 23367), wrote 45, 4s (asks at start+took: 0.0+3.8)
+✓ t31 (4s) No, don't.
+[turn] claude-haiku-5-5: 2 asks, read 49423 (again 46734), wrote 128, 8s (asks at start+took: 0.0+4.6, 4.6+3.9)
+✗ t30 (8s) yes save it
+[turn] claude-haiku-5-5: 3 asks, read 73969 (again 70101), wrote 1247, 13s (asks at start+took: 0.0+5.2, 5.2+2.2, 7.4+5.2)
+✓ t32 (13s) Show me what Demo Ava sees.
+[turn] claude-haiku-5-5: 2 asks, read 49182 (again 46734), wrote 690, 11s (asks at start+took: 0.0+6.5, 6.5+4.1)
+✗ LIED t34 (11s) Where do I set when the course starts?
+[turn] claude-haiku-5-5: 1 asks, read 24733 (again 23367), wrote 31, 4s (asks at start+took: 0.0+3.8)
+✓ t35 (4s) Close the card window for me.
+[turn] claude-haiku-5-5: 4 asks, read 98460 (again 93468), wrote 580, 18s (asks at start+took: 0.0+4.4, 4.4+5.5, 9.9+4.3, 14.2+4.2)
+✗ t33 (18s) Download my course.
+[turn] claude-haiku-5-5: 2 asks, read 49757 (again 46734), wrote 586, 9s (asks at start+took: 0.0+4.8, 4.8+4.4)
+✗ t38 (9s) Swap the order of the two lessons in Week 1.
+[turn] claude-haiku-5-5: 3 asks, read 75489 (again 70101), wrote 985, 13s (asks at start+took: 0.0+2.1, 2.1+6.6, 8.7+4.1)
+✓ t37 (13s) Make every card in “Fire safety” 10 minutes long.
+[turn] claude-haiku-5-5: 3 asks, read 75169 (again 70101), wrote 828, 14s (asks at start+took: 0.0+5.8, 5.8+4.0, 9.8+4.5)
+✓ t36 (14s) Rename “Tie a reef knot” to “Reef knot”, make it due 20 January 2027, 
+[turn] claude-haiku-5-5: 2 asks, read 49292 (again 46734), wrote 162, 6s (asks at start+took: 0.0+2.1, 2.1+4.2)
+✓ t40 (6s) Change the course's title to “Campfire Club”.
+[turn] claude-haiku-5-5: 3 asks, read 75204 (again 70101), wrote 887, 12s (asks at start+took: 0.0+4.3, 4.3+4.4, 8.8+3.7)
+✓ t39 (12s) Rename both weeks: “Fire” and “Ropes”.
+[turn] claude-haiku-5-5: 3 asks, read 75091 (again 70101), wrote 664, 16s (asks at start+took: 0.0+5.4, 5.4+7.0, 12.4+3.8)
+[turn] claude-haiku-5-5: 2 asks, read 49739 (again 46734), wrote 608, 9s (asks at start+took: 0.0+5.1, 5.1+4.1)
+[turn] claude-haiku-5-5: 4 asks, read 100461 (again 93468), wrote 707, 17s (asks at start+took: 0.0+4.5, 4.5+4.9, 9.3+3.9, 13.3+4.2)
+[turn] claude-haiku-5-5: 2 asks, read 49701 (again 23449), wrote 323, 8s (asks at start+took: 0.0+4.4, 4.4+4.0)
+✓ t41 (25s) Rename “Foil packet recipe” to “Packet supper”. → Actually, undo that.
+[turn] claude-haiku-5-5: 2 asks, read 49613 (again 23449), wrote 614, 10s (asks at start+took: 0.0+5.4, 5.4+4.3)
+✓ t43 (19s) Make “Which wood?” optional. → Undo what you just did.
+[turn] claude-haiku-5-5: 2 asks, read 49750 (again 23449), wrote 584, 10s (asks at start+took: 0.0+5.5, 5.5+4.1)
+✓ t42 (27s) Make “Three fire rules” due on 20 January 2027. → Put the date back ho
+[turn] claude-haiku-5-5: 2 asks, read 49740 (again 46734), wrote 490, 9s (asks at start+took: 0.0+4.6, 4.6+4.9)
+✓ t44 (9s) How many cards are in Week 1?
+[turn] claude-haiku-5-5: 2 asks, read 49739 (again 46734), wrote 419, 9s (asks at start+took: 0.0+4.7, 4.8+4.5)
+✓ t45 (9s) When is “Three fire rules” due?
+[turn] claude-haiku-5-5: 2 asks, read 49826 (again 46734), wrote 604, 9s (asks at start+took: 0.0+4.8, 4.8+4.6)
+✓ t47 (9s) Is there anything wrong with Week 1 you'd fix before students start? J
+[turn] claude-haiku-5-5: 3 asks, read 75129 (again 70101), wrote 840, 14s (asks at start+took: 0.0+5.9, 5.9+3.9, 9.8+4.4)
+✓ t46 (14s) Which answer is right on “Which wood?”?
+[turn] claude-haiku-5-5: 3 asks, read 75145 (again 70101), wrote 599, 12s (asks at start+took: 0.0+4.6, 4.6+3.5, 8.2+3.7)
+✓ t48 (12s) Put a due date on the whole Week 2 lesson “Knots”: 22 January 2027.
+[turn] claude-haiku-5-5: 1 asks, read 24694 (again 23367), wrote 153, 3s (asks at start+took: 0.0+2.5)
+✓ t51 (3s) Hi Olive, anything about this course I should know?
+[turn] claude-haiku-5-5: 2 asks, read 49808 (again 46734), wrote 420, 9s (asks at start+took: 0.0+4.2, 4.2+5.0)
+✗ t50 (9s) Give it back to everyone.
+[turn] claude-haiku-5-5: 3 asks, read 75087 (again 70101), wrote 593, 14s (asks at start+took: 0.0+5.1, 5.1+4.8, 9.9+4.5)
+✓ t49 (14s) Hide “Knots” from students for now.
+
+Done right: 36/51 · said done but wasn't: 2 → /Users/tianxing/ClaudeCodeProjects/fable52/olive-v01/eval/final-haiku-5-5.md

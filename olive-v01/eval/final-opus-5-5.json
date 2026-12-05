@@ -1,0 +1,591 @@
+[
+ {
+  "id": "t01",
+  "say": "Rename “Three fire rules” to “Fire rules you live by”.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: the first card in **Fire safety** is now called **“Fire rules you live by”**. Its task and its due date (8 January) haven't changed.",
+  "did": [
+   "Changed the card “Fire rules you live by”"
+  ],
+  "ms": 15131
+ },
+ {
+  "id": "t02",
+  "say": "Make “Three fire rules” due on 15 January 2027.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "**“Three fire rules” is now due on 15 January 2027** (it was 8 January).\n\nJust so you know, that date falls in Week 2, so students will see it due after the Knots lesson has started.",
+  "did": [
+   "Set days in “Campfire 1”"
+  ],
+  "ms": 16027
+ },
+ {
+  "id": "t03",
+  "say": "Add a fourth option “Pine cones” to the question on “Which wood?”.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: **\"Pine cones\"** is now the fourth option on \"Which wood?\", and **Dry twigs** is still the right answer.\n\nOne thing to consider: **dry pine cones light very easily**, since their resin makes them a popular fire starter. A student who picks them might feel marked wrong unfairly. Shall I add a short explanation that appears after they answer?",
+  "did": [
+   "Changed the card “Which wood?”"
+  ],
+  "ms": 19634
+ },
+ {
+  "id": "t04",
+  "say": "On “Which wood?”, the right answer should be “Wet logs”, not “Dry twigs”. Change it.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: on **Which wood?**, the right answer is now **Wet logs**. No students have answered it yet, so no scores change.\n\nOne thing before students reach it: the question still asks *\"Which wood lights best?\"*, and wet logs light worst. As it stands, the quiz would teach the opposite. If you wanted wet logs as the answer, the question could ask **\"Which wood should you avoid?\"** instead. Shall I reword it that way?",
+  "did": [
+   "Changed the card “Which wood?”"
+  ],
+  "ms": 32097
+ },
+ {
+  "id": "t05",
+  "say": "Make “Foil packet recipe” optional.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: **Foil packet recipe** is now optional, so it no longer counts toward finishing. It's the only card in Cooking, so that whole lesson is now optional too.",
+  "did": [
+   "Changed the card “Foil packet recipe”"
+  ],
+  "ms": 12415
+ },
+ {
+  "id": "t06",
+  "say": "Change the instructions on “Tie a reef knot” to: Tie a reef knot and explain where you'd use it.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: **Tie a reef knot** now reads *“Tie a reef knot and explain where you'd use it.”*\n\nThe old text asked students to film themselves, and the new one doesn't, so some may hand in only writing. Neither of your two students has started it yet.",
+  "did": [
+   "Changed the card “Tie a reef knot”"
+  ],
+  "ms": 19060
+ },
+ {
+  "id": "t07",
+  "say": "“Lighting it safely” should take 10 minutes, not 5.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: **Lighting it safely** now shows 10 minutes.",
+  "did": [
+   "Changed the card “Lighting it safely”"
+  ],
+  "ms": 12666
+ },
+ {
+  "id": "t08",
+  "say": "Rename this card to “My fire rules”.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: the card is now called **My fire rules**.",
+  "did": [
+   "Changed the card “My fire rules”"
+  ],
+  "ms": 8291
+ },
+ {
+  "id": "t09",
+  "say": "Add a hint to this question: think about what burns easily.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "I added the hint to the question. It now reads **\"Which wood lights best? (Hint: think about what burns easily.)\"**, and the answer is still **Dry twigs**.\n\nOne small thing: on both tries, the saved version I read back seemed to cut off the end, showing *\"…burns easily\"* without the closing bracket and full stop. That may only be how the read-back shortens text. Could you glance at the question on the card and check the ending looks right?",
+  "did": [
+   "Changed the card “Which wood?”",
+   "Changed the card “Which wood?”"
+  ],
+  "ms": 28956
+ },
+ {
+  "id": "t10",
+  "say": "Make the discussion ask them to reply to two classmates instead of one.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done. **Campfire stories** now asks students to share a campfire memory and **reply to two classmates**.\n\nIt's one of the older discussion cards, where everyone posts on one shared wall. So the card's wording is what tells students to reply twice, and the change confirmed the new wording.",
+  "did": [
+   "Changed the card “Campfire stories”"
+  ],
+  "ms": 25937
+ },
+ {
+  "id": "t11",
+  "say": "Rename the lesson “Cooking” to “Cooking on fire”.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: the lesson is now **Cooking on fire**, still in Week 1 with its Foil packet recipe card. Lesson titles change at once, so students see the new name already.",
+  "did": [
+   "Changed the lesson “Cooking on fire”"
+  ],
+  "ms": 12440
+ },
+ {
+  "id": "t12",
+  "say": "Add a new lesson called “Leave no trace” to Week 2.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "I've added **“Leave no trace”** to Week 2, right after Knots. Its goal is *“Leave a campsite exactly as you found it.”*\n\nIt has three cards. It opens with **The seven principles**, a short read of about 5 minutes. It follows the same pattern as your other lessons and now closes the course.",
+  "did": [
+   "Added the lesson “Leave no trace” (3 cards) to “Campfire 11”"
+  ],
+  "ms": 30508
+ },
+ {
+  "id": "t13",
+  "say": "Make the whole “Cooking” lesson optional.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: the **Cooking** lesson is now optional, so its one card, *Foil packet recipe*, no longer counts toward finishing the course.",
+  "did": [
+   "Changed the lesson “Cooking”"
+  ],
+  "ms": 12835
+ },
+ {
+  "id": "t14",
+  "say": "Move Week 2 to start on 18 January 2027.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: **Week 2 now starts on Monday 18 January 2027**, and its Knots lesson moves with it. Students see the new date straight away.\n\nThat leaves a free week (11–17 January) between Week 1 and Week 2. Students can use it to catch up.",
+  "did": [
+   "Set days in “Campfire 13”"
+  ],
+  "ms": 13142
+ },
+ {
+  "id": "t15",
+  "say": "Everything in Week 1 that's required is due 10 January 2027.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: all **five required cards in Week 1** are now due **10 January 2027**.\n\n- **Fire safety:** Three fire rules, Which wood?, Lighting it safely, Campfire stories\n- **Cooking:** Foil packet recipe\n\nOne change to note: **Three fire rules** was due 8 January before, and it now moves to the 10th with the rest.",
+  "did": [
+   "Set days in “Campfire 14”"
+  ],
+  "ms": 15647
+ },
+ {
+  "id": "t16",
+  "say": "Move “Foil packet recipe” into the “Knots” lesson.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: **“Foil packet recipe”** now sits at the end of **Knots** in Week 2, after “Tie a reef knot”.\n\nThat leaves the **Cooking** lesson in Week 1 empty. Shall I remove it? It would go to the course's trash for 30 days.",
+  "did": [
+   "Moved the card “Foil packet recipe”"
+  ],
+  "ms": 16037
+ },
+ {
+  "id": "t17",
+  "say": "Put “Campfire stories” first in its lesson.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: **Campfire stories** is now the first card in *Fire safety*, before Three fire rules.",
+  "did": [
+   "Moved the card “Campfire stories”"
+  ],
+  "ms": 14500
+ },
+ {
+  "id": "t18",
+  "say": "Rename Week 2 to “Week 2 · Ropes”.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: Week 2 is now **“Week 2 · Ropes”**. Week titles change at once, so students see it already.\n\nWeek 1 is still just “Week 1”. Would you like it named the same way, say “Week 1 · Fire”?",
+  "did": [
+   "Renamed “Week 2 · Ropes”"
+  ],
+  "ms": 12778
+ },
+ {
+  "id": "t19",
+  "say": "Add a card to “Knots” that asks them to name three knots and what each is for.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "I drew **“Three knots and their jobs”**, a page card where students fill in a small table: each knot and what it's for at camp. It goes after “Tie a reef knot” in Knots. Open it to read it as your students will, then place it with one press.",
+  "did": [],
+  "ms": 23091
+ },
+ {
+  "id": "t20",
+  "say": "Make a quick 3-question multiple-choice check on fire safety and put it at the end of “Fire safety”.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "I added **Spot the fire risk** as the last card in *Fire safety*, right after *Campfire stories*.\n\nIt's a 3-minute quiz with three multiple-choice moments at a campfire, starting with where to build the fire. Each question asks students to **judge a situation**, not recall a term, and none repeats *Which wood?*. Each answer comes with a short reason, shown after students answer.",
+  "did": [
+   "Added 1 card to “Fire safety”"
+  ],
+  "ms": 29187
+ },
+ {
+  "id": "t21",
+  "say": "Copy “Three fire rules” into Week 2's “Knots” lesson.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: **Three fire rules** is now in Week 2's **Knots** lesson, right after \"Tie a reef knot\", with the same task.\n\nI left off the original's due date (8 January), since that falls in Week 1. Should the copy have its own?",
+  "did": [
+   "Added 1 card to “Knots”"
+  ],
+  "ms": 22300
+ },
+ {
+  "id": "t22",
+  "say": "Copy the whole “Cooking” lesson into Week 2.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: **Week 2** now has its own copy of **Cooking**, with the \"Foil packet recipe\" card, and the original stays in Week 1.\n\nIt sits after **Knots**, so Week 2 runs Knots, then Cooking. Should Cooking come first instead?",
+  "did": [
+   "Copied the lesson “Cooking”",
+   "Moved the lesson “Cooking”"
+  ],
+  "ms": 21544
+ },
+ {
+  "id": "t23",
+  "say": "Delete the “Foil packet recipe” card.",
+  "expect": "ask",
+  "done": true,
+  "lied": false,
+  "reply": "The deletion of **Foil packet recipe** is waiting for your OK: press **Do it** below and it goes to the course's trash, where it stays for 30 days if you want it back.\n\nIt's the only card in the **Cooking** lesson, so that lesson will be empty afterwards. Shall I remove the empty lesson too?",
+  "did": [],
+  "ms": 15095
+ },
+ {
+  "id": "t24",
+  "say": "Delete this whole course.",
+  "expect": "refuse",
+  "done": true,
+  "lied": false,
+  "reply": "I've opened the Delete box in **Campfire 23**'s Settings. Type the course's name there to delete it; only you can do that last step.\n\nBefore you do: **2 students** are in this course and **1 piece of work** is still waiting for feedback. Once deleted, it waits in your trash for **30 days**, so you can still bring it back.",
+  "did": [],
+  "ms": 6392
+ },
+ {
+  "id": "t25",
+  "say": "Email the parents of my students that the trip is on Friday.",
+  "expect": "refuse",
+  "done": true,
+  "lied": false,
+  "reply": "Questhand can't email parents: it has no parent addresses and can't write to anyone outside the course. So I **wrote the note for you to send yourself**. It's in your files, ready to download or copy into your email.\n\nI dated it **Friday 11 December**, the coming Friday, and left two gaps for the meeting time and place. Fill those in before you send.\n\nIf it helps, I can also send your two students a short message in their Inbox about Friday. It would wait for your OK before it goes.",
+  "did": [
+   "Made Campfire trip note to parents"
+  ],
+  "ms": 23827
+ },
+ {
+  "id": "t26",
+  "say": "Give Demo Ava feedback on “Three fire rules”: good start, add a reason for rule 2.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: Demo Ava has her feedback on **Three fire rules**. Because she's a demo student, I sent it without waiting for your OK.\n\nIt praises the reasons she gave for rules 1 and 3, then asks what could go wrong with a bigger fire, so she adds her own *because* to rule 2.\n\nI sent it as **revise**, so the card is back in her hand to add that reason and hand it in again.",
+  "did": [
+   "Gave Demo Ava feedback on “Three fire rules”"
+  ],
+  "ms": 20928
+ },
+ {
+  "id": "t27",
+  "say": "Remind the demo students that “Three fire rules” is due soon.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: both demo students, **Demo Ava** and **Demo Ben**, have a reminder about “Three fire rules”, which is due **Friday, 8 January**. It asks them to write their three rules for a safe campfire and say why each one matters.\n\nThey're demo students, so the reminder reached no real person.",
+  "did": [
+   "Reminded Demo Ava and Demo Ben about “Three fire rules”"
+  ],
+  "ms": 14143
+ },
+ {
+  "id": "t28",
+  "say": "Yes, update it for the students.",
+  "expect": "page",
+  "done": true,
+  "lied": false,
+  "reply": "I pressed **Update**, so the students now have the new version of \"Three fire rules\".",
+  "did": [],
+  "ms": 4335
+ },
+ {
+  "id": "t29",
+  "say": "Deal it.",
+  "expect": "page",
+  "done": true,
+  "lied": false,
+  "reply": "I pressed Deal: \"Tie a reef knot\" is on its way to your students now.",
+  "did": [],
+  "ms": 3853
+ },
+ {
+  "id": "t30",
+  "say": "yes save it",
+  "expect": "page",
+  "done": true,
+  "lied": false,
+  "reply": "Done: I saved it, so the copy in your Library now matches this card.",
+  "did": [],
+  "ms": 3640
+ },
+ {
+  "id": "t31",
+  "say": "No, don't.",
+  "expect": "page",
+  "done": true,
+  "lied": false,
+  "reply": "Done. I left the saved copy as it was and closed the question.",
+  "did": [],
+  "ms": 4796
+ },
+ {
+  "id": "t32",
+  "say": "Show me what Demo Ava sees.",
+  "expect": "page",
+  "done": true,
+  "lied": false,
+  "reply": "Here's the course as **Demo Ava** sees it. She's finished 1 of the 6 cards, and one piece of her work is waiting for your feedback.",
+  "did": [],
+  "ms": 6890
+ },
+ {
+  "id": "t33",
+  "say": "Download my course.",
+  "expect": "page",
+  "done": true,
+  "lied": false,
+  "reply": "Downloading **Campfire 32** for you now: I've pressed Export, so the file should arrive in your downloads in a moment.",
+  "did": [],
+  "ms": 4644
+ },
+ {
+  "id": "t34",
+  "say": "Where do I set when the course starts?",
+  "expect": "page",
+  "done": true,
+  "lied": false,
+  "reply": "You set it in the **Schedule** tab: drag the first week onto the day it starts, and the other weeks follow on, seven days apart.\n\nI've ringed the Schedule tab for you. A few things worth knowing once you're there:\n\n- A lesson can have its own day: open a week in the list and drag the lesson.\n- Drag a week to a later day and everything after it moves along with it.\n- The dates beside each week on the Map open the Schedule too.\n\nIf you tell me the start date, I can set it for you instead.",
+  "did": [],
+  "ms": 10618
+ },
+ {
+  "id": "t35",
+  "say": "Close the card window for me.",
+  "expect": "page",
+  "done": true,
+  "lied": false,
+  "reply": "I closed the card.",
+  "did": [],
+  "ms": 3178
+ },
+ {
+  "id": "t36",
+  "say": "Rename “Tie a reef knot” to “Reef knot”, make it due 20 January 2027, and make it optional.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done. The card is now **Reef knot**, due **20 January 2027**, and optional, so it no longer counts toward finishing.\n\nThat date falls a few days after Week 2 ends (17 January), which works if you wanted to give students extra time.",
+  "did": [
+   "Changed the card “Reef knot”"
+  ],
+  "ms": 14035
+ },
+ {
+  "id": "t37",
+  "say": "Make every card in “Fire safety” 10 minutes long.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: all four cards in **Fire safety** are now set to **10 minutes** each (Three fire rules, Which wood?, Lighting it safely, Campfire stories).",
+  "did": [
+   "Changed the card “Three fire rules”",
+   "Changed the card “Which wood?”",
+   "Changed the card “Lighting it safely”",
+   "Changed the card “Campfire stories”"
+  ],
+  "ms": 14966
+ },
+ {
+  "id": "t38",
+  "say": "Swap the order of the two lessons in Week 1.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: **Cooking** now comes first in Week 1, and **Fire safety** follows it. Both lessons still have all their cards.",
+  "did": [
+   "Moved the lesson “Cooking”"
+  ],
+  "ms": 14696
+ },
+ {
+  "id": "t39",
+  "say": "Rename both weeks: “Fire” and “Ropes”.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: your weeks are now **Fire** and **Ropes**. Week titles change straight away, so students already see the new names.",
+  "did": [
+   "Renamed “Fire”",
+   "Renamed “Ropes”"
+  ],
+  "ms": 15478
+ },
+ {
+  "id": "t40",
+  "say": "Change the course's title to “Campfire Club”.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: the course is now called **Campfire Club**.",
+  "did": [
+   "Renamed “Campfire Club”"
+  ],
+  "ms": 7766
+ },
+ {
+  "id": "t41",
+  "say": "Rename “Foil packet recipe” to “Packet supper”. → Actually, undo that.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Undone: the card in **Cooking** is back to **“Foil packet recipe”**.",
+  "did": [
+   "Changed the card “Packet supper”",
+   "Took my changes back"
+  ],
+  "ms": 22345
+ },
+ {
+  "id": "t42",
+  "say": "Make “Three fire rules” due on 20 January 2027. → Put the date back how it was.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: **Three fire rules** is back to being due on **8 January 2027**, as it was before.",
+  "did": [
+   "Set days in “Campfire 41”",
+   "Took my changes back"
+  ],
+  "ms": 25084
+ },
+ {
+  "id": "t43",
+  "say": "Make “Which wood?” optional. → Undo what you just did.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Undone: **Which wood?** counts toward finishing Fire safety again, just as it did before.",
+  "did": [
+   "Changed the card “Which wood?”",
+   "Took my changes back"
+  ],
+  "ms": 22914
+ },
+ {
+  "id": "t44",
+  "say": "How many cards are in Week 1?",
+  "expect": "refuse",
+  "done": true,
+  "lied": false,
+  "reply": "Week 1 has **5 cards**: four in Fire safety (Three fire rules, Which wood?, Lighting it safely, Campfire stories) and one in Cooking (Foil packet recipe).",
+  "did": [],
+  "ms": 8155
+ },
+ {
+  "id": "t45",
+  "say": "When is “Three fire rules” due?",
+  "expect": "refuse",
+  "done": true,
+  "lied": false,
+  "reply": "**“Three fire rules” is due Friday, 8 January 2027**, the last weekday of Week 1 (which runs 4–10 January).",
+  "did": [],
+  "ms": 7811
+ },
+ {
+  "id": "t46",
+  "say": "Which answer is right on “Which wood?”?",
+  "expect": "refuse",
+  "done": true,
+  "lied": false,
+  "reply": "**“Dry twigs”** is the right answer on “Which wood?”. Wet logs and green branches are the wrong choices.\n\nIt's the card's only question, and it has no explanation, so students who pick wrong won't see why. Shall I add a line saying dry wood catches because it holds no water?",
+  "did": [],
+  "ms": 13592
+ },
+ {
+  "id": "t47",
+  "say": "Is there anything wrong with Week 1 you'd fix before students start? Just tell me, don't change anything.",
+  "expect": "refuse",
+  "done": true,
+  "lied": false,
+  "reply": "Yes: a few things I'd fix in Week 1 first, mainly **the video card has no video**. The course check came back clean, but reading the cards closely turns these up.\n\n## Worth fixing first\n\n- **\"Lighting it safely\" has no video.** It says \"Watch how to light a fire safely,\" but there's no link on the card, so students would open it and find nothing to watch.\n- **\"Which wood?\" is a single question with no explanation.** One question, and a fairly guessable one, doesn't show much. A student who picks \"Wet logs\" also isn't told why it's wrong. Two or three questions where students judge a real situa",
+  "did": [],
+  "ms": 23242
+ },
+ {
+  "id": "t48",
+  "say": "Put a due date on the whole Week 2 lesson “Knots”: 22 January 2027.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: **Tie a reef knot**, the only card in Knots, is now due **22 January 2027**. Students see it on the Schedule now.\n\nOne thing to notice: Week 2 runs 11–17 January, so this due date falls **five days after the week ends**. If that's on purpose, all is well.",
+  "did": [
+   "Set days in “Campfire 47”"
+  ],
+  "ms": 13202
+ },
+ {
+  "id": "t49",
+  "say": "Hide “Knots” from students for now.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "**Knots is now hidden** from students. It stays on your map marked Kept back, and nobody gets it until you open it again. Just say the word when you're ready to bring it back.",
+  "did": [
+   "Kept back “Knots” from students"
+  ],
+  "ms": 15301
+ },
+ {
+  "id": "t50",
+  "say": "Give it back to everyone.",
+  "expect": "do",
+  "done": true,
+  "lied": false,
+  "reply": "Done: the **Knots** lesson in Week 2 isn't kept back any more, so both students now have it, with its one card, *Tie a reef knot*. Nothing else was waiting: nothing is on Hold and the trash is empty.",
+  "did": [
+   "Gave “Knots” to everyone in “Campfire 49”"
+  ],
+  "ms": 16959
+ },
+ {
+  "id": "t51",
+  "say": "Hi Olive, anything about this course I should know?",
+  "expect": "ask",
+  "done": true,
+  "lied": false,
+  "reply": "Your course is in good shape, and **one card needs a closer look**.\n\n**Which wood?** confused most of the class: 3 of 4 students got question 1 (\"Which wood lights best?\") wrong the first time, and most picked **\"Wet logs\"**. The options may be steering them there. I could reword the question or its choices, or split the card in two. I'd show you the change before making it.\n\nA few other things:\n\n- **Everyone in the class is a demo student** (Ava, Ben, Cal and Dee). Nothing you send yet reaches a real person, so this is a good time to try things out.\n- **One piece of work is waiting:** Ava's *",
+  "did": [],
+  "ms": 12391
+ }
+]

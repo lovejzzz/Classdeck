@@ -68,3 +68,9 @@ Local leftovers cleared: the half-built "Volcanoes" week (local Card check) is i
 | 3 | 8.2× | 4.83 / 5.00 | 3385/421 vs 3750/1343 |
 All pass (>5×, within 0.3, less read and written on the teacher's model; the cheap model's tokens on top). On the way: a single long read-together on the teacher's model was 6–7 s of 8–9 (fixed), and model roles in the AI list were list positions (fixed in lib/aimeta.ts).
 **M2 on live:** the walk-through's Fix on “What's your favorite camping snack?” moved its due date after the lesson, came as a change list, Keep accepted it in one press; the real course has only its own students and no copy.
+
+## Last re-checks (0.5.68)
+- **B5 with neutral scorers:** scored by gpt-5.5 and Gemini (gemini-4-neon), with Sol's own score beside them. Her check now also rewrites a draft weaker than she'd write it. 5 of 5 completed runs pass on all three scorers: 7.2–8.6× faster; quality within 0.3 on every scorer (Sol 0 to −0.17; gpt-5.5 0 to −0.21; Gemini +0.17 to −0.29); on the teacher's model she reads less and writes half or less. (Cost by tokens: these OpenAI models come with no prices.)
+- **B2 on live:** “Press Update, save it to Saved cards, then open its Access tab” on Olive practice (GPT 6.2 Sol): Update → saved copy updated → card reopened → Access tab selected, Inbox open throughout. Fixed on the way (0.5.68): a place in a card whose window had just closed was reported as not on the page. Test card taken out of Saved cards after (Library back to its 3), title restored.
+- **B3 on live with a real student:** a test student (olive-check@example.test, no email sent) added to Olive practice; two renames by Olive waited on Hold while the live cards kept their titles; one undone in the tray and the other accepted (partial accept); a third change taken back with Undo all; everything restored and the test student removed.
+- **B8 final:** Opus 51/51, Sonnet 51/51, Haiku 36/51, Sol 50/51 — 0 said-done-but-wasn't on every model.

@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.69",
+    date: "2026-12-05",
+    changes: [
+      "Olive v0.1's fixed set of 51 teacher tasks, on Opus, Sonnet, Haiku and GPT 6.2 Sol: she never says something is done when it isn't, on any of them.",
+    ],
+  },
+  {
     version: "0.5.68",
     date: "2026-12-05",
     changes: [
