@@ -32,3 +32,23 @@ Flag: `user.labs` includes `"olive01"` (Settings → AI, admins only). Off = Oli
 - B8: Sonnet after 0.5.60: 49/50 (t26 fixture had no work; fixed → pass), 0 lies. GPT 6.2 Sol on the 50: not run (it would spend the user's key).
 - B8 baseline done: GPT 6.2 Sol 50/51, 0 lies (~$2.08), on the server with the live account's key (read only, never printed; temp folders removed). Sonnet 50/50 → 49/50 (fixture) → fixed; Opus 48/50; Haiku 33/50; 0 lies on all after the placeholder fix.
 - N4 seen with real models: t51 passes on GPT 6.2 Sol and Sonnet (names "Which wood?", 3 of 4 wrong, offers a clearer question; marked offered).
+
+## Checked against the plan's own acceptance items (验收), 0.5.63
+| Plan item | Its acceptance | Shown by |
+|---|---|---|
+| Step 1 B8 min | one command, scores, baseline | tests/olive-eval.mts; baseline.md |
+| Step 2 B0+B2 | "Update → Saved cards → Access" in one sentence | local browser (0.5.63): one sentence → Update (saved copy updated) → card reopened → Access tab selected, Inbox open throughout. Fixed on the way: a show reloaded the page (closed the Inbox), and a card whose window had just closed wasn't reopened; her Library save now links the card. Drift test 10/10 |
+| Step 3 B1 | "said done but wasn't" → 0 | eval: 0 lies on Sol, Sonnet, Opus, Haiku (after the placeholder fix) |
+| Step 4 B3 | her cards unseen until Accept; whole round undoable; partial accept | olive-changes 29; real-student course: Hold → Accept button → each lesson its cards (local); Undo per card; undo round live |
+| Step 5 split Inbox | drag/open cards with the Inbox open | 0.5.54 browser check; this round: cards opened from the map with the Inbox docked |
+| Step 6 V1+V2 | one change accepted in place; several in the Inbox list | 0.5.54 browser + live |
+| Step 7 B4 min | restart → goes on from its step | olive-laptop "after a restart…" |
+| Step 8 Nest Stage | f-nest-3 trial steps | 0.5.55–56 browser + live |
+| Step 9 N1 | ≥7 of 8 planted found; no trace | tests/olive-walk8.test.ts with a real model (local CLI): **8 of 8**, each with its fix, no false alarm, real course untouched |
+| M2 | walk week: progress, ghost run + lanes, list, Fix → Accept, no trace | live 0.5.55 on Olive practice |
+| B5 | 24 drafts >5× faster, cheaper; check catches a wrong draft | tests/olive-b5.test.ts: 660 ms vs 3750 ms (5.7×), drafts on the cheap model, the praise-for-what's-missing draft rewritten |
+| B6 | style learned quietly, per course + teacher, in Notebook | olive-m4 (B6 checks); live: 2 lines on the account |
+| M3 | plan with brackets, assistants in parallel, interject, cards dealt on Accept (V3 opt 4) | live plan → note → go → week; deal on Accept seen locally and live ("Knot of the week", then deleted) |
+| V3 opt 1 / opt 5 | roster lights up / assistants at work | Grade tab: "Olive is drafting…" → "Draft: …" locally and live; Assistants app "2 of 2 ready" |
+| N4, N5, N7, B7, B8 | — | olive-m4 31; eval t51 on Sol + Sonnet; live shift + undo; message draft; caps; Sol 50/51 |
+Local leftovers cleared: the half-built "Volcanoes" week (local Card check) is in its trash.
