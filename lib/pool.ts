@@ -51,14 +51,15 @@ export async function useFor(user: User, role: Role): Promise<Use | null> {
   if (role === "judge") return mainUse;
   const list = all.filter((o) => o.allowed && !o.main);
   // (On the same service first: the key is the one they use most.)
-  const pick = list.filter(cheap).sort((a, b) => Number(b.provider === main.provider) - Number(a.provider === main.provider) || (a.price?.in ?? 9) - (b.price?.in ?? 9))[0];
+  // (The service's own lowest-cost model first, then the ones with a known price, cheapest first: the same pick each time.)
+  const pick = list.filter(cheap).sort((a, b) => Number(b.provider === main.provider) - Number(a.provider === main.provider) || Number(b.role === "Lowest cost") - Number(a.role === "Lowest cost") || Number(!!b.price) - Number(!!a.price) || (a.price?.in ?? 9) - (b.price?.in ?? 9) || a.id.localeCompare(b.id))[0];
   if (!pick) return mainUse;
   const key = pick.provider === main.provider ? main.key : openKey(((user.ai?.saved ?? {}) as Saved)[pick.provider]?.key ?? "");
   return key ? { provider: pick.provider, key, model: pick.id, name: pick.name, price: pick.price } : mainUse;
 }
 
 /** What a job has cost so far. */
-export type Spend = { tokens: number; usd: number; asks: number; byModel: Record<string, number> };
+export type Spend = { tokens: number; usd: number; asks: number; byModel: Record<string, number>; /** Read and written, by model. */ io?: Record<string, { in: number; out: number }> };
 export const spend = (): Spend => ({ tokens: 0, usd: 0, asks: 0, byModel: {} });
 
 /** One assistant's ask: on the model for its role, counted against the job. */
@@ -69,6 +70,7 @@ export async function askAs(user: User, role: Role, system: string, text: string
   const out = await ask(u.provider, u.key, u.model, system, text, undefined, undefined, [], true, meter);
   const t = meter.in + meter.out;
   s.tokens += t; s.asks += 1; s.byModel[u.model] = (s.byModel[u.model] ?? 0) + t;
+  const io = ((s.io ??= {})[u.model] ??= { in: 0, out: 0 }); io.in += meter.in; io.out += meter.out;
   if (u.price) s.usd += (meter.in * u.price.in + meter.out * u.price.out) / 1e6;
   return { text: out, model: u.model };
 }

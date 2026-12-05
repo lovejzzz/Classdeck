@@ -152,6 +152,7 @@ function familyRank(provider: AiProvider, models: AiModel[], ranked: (m: AiModel
   }
   const more = models.filter((m) => !top.some((x) => x.id === m.id))
     .sort((a, b) => Number(preview(a.id)) - Number(preview(b.id)) || (b.created ?? 0) - (a.created ?? 0))
-    .map(ranked);
+    // (Each on its own: map's second argument, the place in the list, isn't a role.)
+    .map((m) => ranked(m));
   return { top, more };
 }

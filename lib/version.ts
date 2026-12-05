@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.67",
+    date: "2026-12-05",
+    changes: [
+      "Olive v0.1: feedback for a whole class comes much faster. Her assistants draft every piece at once; then she checks them all at once on your model, by one rule for the class, and rewrites only the ones that need it. On 24 pieces of work with GPT 6.2 Sol, about 7× faster than one model writing them one after another, at the same quality (scored blind by a model that wrote neither), and cheaper.",
+      "Each draft is checked against what the card asks, point by point, before she writes it.",
+      "Fixed: some models in the AI list were labelled with a number instead of what they're for, and the lowest-cost model her assistants use could change from one job to the next.",
+    ],
+  },
+  {
     version: "0.5.66",
     date: "2026-12-05",
     changes: [

@@ -488,14 +488,14 @@ async function feedbackRun(j: LapJob) {
   step(j, 0);
   j.assistants = j.drafts!.map((d, i) => j.assistants?.[i] ?? { key: `a${i + 1}`, piece: `${d.name} · ${d.cardTitle}`, state: d.text ? "done" : "waiting" });
   saveJob(j);
-  await pool.together(j.drafts!.map((d, i) => ({ d, i })).filter((x) => !x.d.text), 8, async ({ d, i }) => {
+  await pool.together(j.drafts!.map((d, i) => ({ d, i })).filter((x) => !x.d.text), 24, async ({ d, i }) => {
     if (j.state !== "running" || overBudget(j, user)) return;
     const as = j.assistants![i];
     as.state = "working"; saveJob(j);
     const m = c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).find((x) => x.id === d.card);
     const p = db().progress[j.course]?.[d.student]?.[d.card];
     const g = m?.grade, out = g ? (g.by === "points" ? g.out : 100) : 0;
-    const sys = `You draft a teacher's feedback on a student's handed-in work, as the teacher. ${style} Two to four sentences: one thing that works, then one or two concrete next steps. Never rewrite the work for them.${g ? ` The card is graded ${g.by === "points" ? `out of ${out} points` : "as a percentage"}: give a grade by its "Done when" (or by how complete and careful the work is), the same work the same grade.` : ""} Reply with JSON only: {"verdict": "good" or "revise" (revise only if the work isn't done or misses the task), "text": "…"${g ? `, "grade": a number from 0 to ${out}` : ""}}`;
+    const sys = `You draft a teacher's feedback on a student's handed-in work, as the teacher. ${style} First check the work against what the card asks (its \"Done when\", point by point) and see exactly what's there and what's missing. Then two to four sentences: one thing that really works (name it), then one or two concrete next steps that name what's missing or how to make it better. Never rewrite the work for them.${g ? ` The card is graded ${g.by === "points" ? `out of ${out} points` : "as a percentage"}: give a grade by its "Done when" (or by how complete and careful the work is), the same work the same grade.` : ""} Reply with JSON only: {"verdict": "good" or "revise" (revise only if the work isn't done or misses the task), "text": "…"${g ? `, "grade": a number from 0 to ${out}` : ""}}`;
     const text = `The card: “${m?.title}”\n${(m?.body ?? "").slice(0, 2500)}${m?.criteria ? `\nDone when: ${m.criteria}` : ""}\n${how ? `\nHow this teacher gives feedback:\n${how}\n` : ""}\nThe student's work:\n${(m && p ? workAsText(m, p) : "").slice(0, 6000) || "(nothing in words: a file or recording)"}`;
     const tryIt = async (role: "bulk" | "judge") => { const r = await pool.askAs(user, role, sys, text, j.spent!); as.model = r.model; const got = pool.json<{ verdict?: string; text?: string; grade?: number }>(r.text); return got?.text && got.text.length > 20 && (!g || (typeof got.grade === "number" && got.grade >= 0 && got.grade <= out)) ? got : null; };
     let got = await tryIt("bulk").catch(() => null);
@@ -512,16 +512,29 @@ async function feedbackRun(j: LapJob) {
   // Her check, all together: the same thing said the same way, nothing unfair, nothing that rewrites the work.
   step(j, 1);
   const ready = j.drafts!.filter((d) => d.text && d.state === "draft");
-  if (ready.length > 1) {
-    const r = await pool.askAs(user, "judge", `You check a teacher's drafted feedback for a class, all together, before the teacher sends it: each says only what's true of that student's work (no praise for what's missing, no wrong answer called right: those are rewritten); the same strength or problem is put the same way for everyone, and gets the same grade; nothing is unfair or harsher for one student; nothing rewrites the work for them. Reply with JSON only: {"changes": [{"i": index, "text": "the better text", "grade": a better grade (only if it should change)}]} (only the ones to change; [] if they're fine).`, ready.map((d, i) => { const w = db().progress[j.course]?.[d.student]?.[d.card]; const mm = c.weeks.flatMap((x) => x.lessons.flatMap((l) => l.modules)).find((x) => x.id === d.card); return `${i}. ${d.name} on “${d.cardTitle}” (${d.verdict}${d.grade !== undefined ? `, grade ${d.grade}${d.gradeOf}` : ""}): ${d.text}\n   Their work: ${(mm && w ? workAsText(mm, w) : "").replace(/\s+/g, " ").slice(0, 600)}`; }).join("\n"), j.spent!).catch(() => null);
-    const got = r ? pool.json<{ changes?: { i: number; text?: string; grade?: number }[] }>(r.text) : null;
-    for (const x of got?.changes ?? []) {
-      const dr = ready[x.i];
-      if (!dr) continue;
-      if (typeof x.text === "string" && x.text.length > 20) dr.text = x.text.slice(0, 1500);
-      if (typeof x.grade === "number" && dr.grade !== undefined && x.grade >= 0) dr.grade = Math.round(x.grade * 10) / 10;
-    }
-    j.events.push({ at: lastAt(j) + 1, who: "olive", kind: "step", text: `Read them together: ${got?.changes?.length ? `made ${got.changes.length} fairer or more alike` : "they're fair and alike"}` });
+  if (ready.length) {
+    // Her check, on the teacher's model, of every draft at once: each against that student's work and the card, by the
+    // same rule for all (so the same thing is put the same way, and gets the same grade). Most come back "ok"; the rest
+    // come back written as they should be. (One long read of the whole class was most of the time.)
+    const workOf = (d: Draft) => { const w = db().progress[j.course]?.[d.student]?.[d.card]; const mm = c.weeks.flatMap((x) => x.lessons.flatMap((l) => l.modules)).find((x) => x.id === d.card); return (mm && w ? workAsText(mm, w) : "").replace(/\s+/g, " ").slice(0, 1200); };
+    const cardOf = (d: Draft) => c.weeks.flatMap((x) => x.lessons.flatMap((l) => l.modules)).find((x) => x.id === d.card);
+    // (Three to an ask, the rule said once for the three: it reads less than one model writing them all would.)
+    const trios = Array.from({ length: Math.ceil(ready.length / 3) }, (_, k) => ready.slice(k * 3, k * 3 + 3));
+    const fixed = (await pool.together(trios, trios.length, async (trio) => {
+      const mm = cardOf(trio[0]), g = mm?.grade;
+      const r = await pool.askAs(user, "judge", `Check a teacher's drafted feedback on each piece of work, by one rule for the class: true to that work (no praise for what's missing, no wrong answer called right), names one thing that works there, a concrete next step that fits it, doesn't rewrite it, verdict${g ? " and grade" : ""} match how complete it is. JSON only: {"results": [one per draft, in order: {"ok": true} if it does all that, or the feedback as it should be, 2–4 sentences in the teacher's voice: {"verdict": "good" or "revise", "text": "…"${g ? ', "grade": number' : ""}}]}`, `The card: “${mm?.title}”${mm?.criteria ? ` · done when: ${mm.criteria}` : `\n${(mm?.body ?? "").replace(/<[^>]+>/g, " ").slice(0, 300)}`}\n\n${trio.map((d, k) => `${k + 1}. Work: ${workOf(d).slice(0, 800)}\n   Draft (${d.verdict}${d.grade !== undefined ? `, grade ${d.grade}${d.gradeOf}` : ""}): ${d.text}`).join("\n")}`, j.spent!).catch(() => null);
+      const out = r ? pool.json<{ results?: { ok?: boolean; verdict?: string; text?: string; grade?: number }[] }>(r.text)?.results ?? [] : [];
+      return trio.map((d, k) => {
+        const got = out[k];
+        if (!got || got.ok || !got.text || got.text.length < 20) return false;
+        d.text = got.text.slice(0, 1500);
+        if (got.verdict === "revise" || got.verdict === "good") d.verdict = got.verdict;
+        if (typeof got.grade === "number" && d.grade !== undefined && got.grade >= 0) d.grade = Math.round(got.grade * 10) / 10;
+        return true;
+      });
+    })).flat();
+    const n = fixed.filter(Boolean).length;
+    j.events.push({ at: lastAt(j) + 1, who: "olive", kind: "step", text: `Read them together: ${n ? `made ${n} fairer or more alike` : "they're fair and alike"}` });
   }
   j.steps[0].state = "done"; j.steps[1].state = "done"; j.steps[2].state = "doing";
   j.state = "waiting";
@@ -661,7 +674,7 @@ async function outreachRun(j: LapJob) {
   const sys = report
     ? `You draft a short progress report on one student in a course, in the teacher's voice, for the teacher to pass on to the student's parents or school. ${style} Four to six plain sentences: how they're doing, what's going well, what's missing (by name), and one way to help at home. Only the facts given: never invent marks, behaviour or anything not in them. No greeting line or signature. Reply with JSON only: {"text": "…"}`
     : `You draft a short message from a teacher to one student who has fallen behind in a course, in the teacher's voice. ${style} Two to four sentences: kind, never shaming, name what's missing and the one next thing to do, and offer help. Only the facts given. No signature. Reply with JSON only: {"text": "…"}`;
-  await pool.together(j.drafts!.map((d, i) => ({ d, i })).filter((x) => !x.d.text), 8, async ({ d, i }) => {
+  await pool.together(j.drafts!.map((d, i) => ({ d, i })).filter((x) => !x.d.text), 24, async ({ d, i }) => {
     if (j.state !== "running" || overBudget(j, user)) return;
     const as = j.assistants![i];
     as.state = "working"; saveJob(j);

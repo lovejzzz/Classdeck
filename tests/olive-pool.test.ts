@@ -36,7 +36,8 @@ globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
     out = second && body.model === "gpt-new-mini" ? "not json at all" : { lessons: [{ title: second ? "Knots" : "What fire needs", goal: "g", cards: [{ kind: "content", title: second ? "Reef knot, step by step" : "The fire triangle", body: "Fuel, heat and air.", minutes: 4 }, { kind: "quiz", title: second ? "Which knot joins two ropes?" : "What does fire need?", body: "Pick one.", questions: [{ text: "Which one?", options: ["A", "B", "C"], answer: 1 }] }] }, ...(second ? [] : [{ title: "Choosing wood", goal: "g", cards: [{ kind: "content", title: "Dry twigs first", body: "Dry wood lights.", minutes: 3 }] }])] };
   }
   else if (/draft a teacher's feedback/.test(system)) out = { verdict: "good", text: `Good work: your three rules are clear. Next, add a reason for rule 2.`, ...(/out of 10 points/.test(system) ? { grade: /Never alone/.test(text) ? 8 : 6 } : {}) };
-  else if (/check a teacher's drafted feedback/.test(system)) out = { changes: [{ i: 0, text: "Good work: your rules are clear and safe. Next, add a reason for rule 2, as you did for rule 1.", ...(/grade 8\/10/.test(text) ? { grade: 7 } : {}) }] };
+  // Her check, three drafts to an ask: the first needs a better next step (and a fairer grade); the rest are fine.
+  else if (/Check a teacher's drafted feedback on each piece of work/.test(system)) out = { results: [{ verdict: "good", text: "Good work: your rules are clear and safe. Next, add a reason for rule 2, as you did for rule 1.", ...(/grade/.test(system) && /grade 8\/10/.test(text) ? { grade: 7 } : {}) }, ...text.split("\n").filter((l) => /^\d+\. Work:/.test(l)).slice(1).map(() => ({ ok: true }))] };
   const content = typeof out === "string" ? out : JSON.stringify(out);
   return new Response(JSON.stringify({ choices: [{ message: { content } }], usage: { prompt_tokens: 1000, completion_tokens: 200 } }), { status: 200, headers: { "Content-Type": "application/json" } });
 }) as typeof fetch;
@@ -102,7 +103,7 @@ async function main() {
   const f = await startFeedback(user, a.name, c.id);
   await until(() => f.state === "waiting");
   check("a draft for each piece of work waiting", f.drafts?.length === 2 && f.drafts.every((x) => x.text.length > 20), f.drafts);
-  check("drafted on the lowest-cost model, read together on the teacher's", seen.filter((x) => /draft a teacher's feedback/.test(x.system) && x.model === "gpt-new-mini").length === 2 && seen.some((x) => /check a teacher's drafted feedback/.test(x.system) && x.model === "gpt-new"));
+  check("drafted on the lowest-cost model, read together on the teacher's", seen.filter((x) => /draft a teacher's feedback/.test(x.system) && x.model === "gpt-new-mini").length === 2 && seen.some((x) => /Check a teacher's drafted feedback/.test(x.system) && x.model === "gpt-new"));
   check("each draft is written from the student's own work", seen.some((x) => /draft a teacher's feedback/.test(x.system) && /Never alone/.test(x.text)));
   check("on a graded card each draft has a grade, and reading them together made them fair", f.drafts![0].grade === 7 && f.drafts![1].grade === 6 && f.drafts![0].gradeOf === "/10", f.drafts?.map((x) => [x.grade, x.gradeOf]));
   check("her read-together changed what needed it", /as you did for rule 1/.test(f.drafts![0].text));

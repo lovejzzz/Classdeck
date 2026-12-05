@@ -28,11 +28,10 @@ globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
   let out: object = {};
   // One assistant gets it wrong: praises three rules that aren't there.
   if (/draft a teacher's feedback/.test(system)) out = /Only one rule/.test(text) ? { verdict: "good", text: "Great work: all three of your rules are clear and each one has a reason." } : { verdict: "good", text: "Good work: your three rules are clear. Next, add a reason for rule 2." };
-  else if (/check a teacher's drafted feedback/.test(system)) {
-    // Her check sees each draft beside the work it's about.
-    const bad = text.split("\n").findIndex((l) => /Their work: Only one rule/.test(l));
-    const i = bad > 0 ? Number(/^(\d+)\./.exec(text.split("\n")[bad - 1])?.[1]) : -1;
-    out = { changes: /only what's true of that student's work/.test(system) && i >= 0 ? [{ i, text: "You have one rule so far, and it's a good one. Next, add two more, each with a reason.", }] : [] };
+  else if (/Check a teacher's drafted feedback on each piece of work/.test(system)) {
+    // Her check, three to an ask, each draft beside its work: the one that praises what isn't there is rewritten.
+    const works = text.split("\n").filter((l) => /^\d+\. Work:/.test(l));
+    out = { results: works.map((l) => (/only what's true|true to that work/.test(system) && /Only one rule/.test(l) ? { verdict: "revise", text: "You have one rule so far, and it's a good one. Next, add two more, each with a reason." } : { ok: true })) };
   }
   return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) } }], usage: { prompt_tokens: 800, completion_tokens: 120 } }), { status: 200, headers: { "Content-Type": "application/json" } });
 }) as typeof fetch;

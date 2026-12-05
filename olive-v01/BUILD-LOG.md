@@ -58,3 +58,13 @@ Local leftovers cleared: the half-built "Volcanoes" week (local Card check) is i
 - **Step 8 (Nest Stage, f-nest-3's trial steps):** 1 small screen → open ✓; 2 talk in the Inbox (skip) ✓ (olive-laptop); 3 swap an app onto the bench ✓; 4 drag a thumbnail onto the bench → side by side, narrow walk map ✓ (built in 0.5.64; live: 2 benches after ⇆ and after a drag); 5 a snag lands as a card top right, opens the list ✓ (built in 0.5.64; live: “Make safe campfire choices is due 2026-12-11…”); 6 Plans from the tool rack ✓; 7 back to the walk-through ✓. Send to Inbox (built in 0.5.64) ✓ live.
 - **V3 option 5:** live, the Assistants app on a feedback job: “2 of 2 ready”.
 - **Step 9 / M2 acceptance:** the 8-problem course now also has a real branch (wrong answer → help card, not flagged) and a shared document the class writes (test students now write in it, sandbox only), with real (non-demo) students in the course: 8 of 8 found, all checks pass, on Sonnet (local CLI) and on **GPT 6.2 Sol** (server, the live account's key; temp folders removed).
+
+## B5 on real models (0.5.67): tests/olive-b5-real.mts
+24 students' varied work on "Three fire rules"; her laptop job against GPT 6.2 Sol writing them one after another; scored blind by gpt-5.5 (a model that wrote neither set: scored by Sol, Sol's own set was favoured). Final design: her assistants draft all at once on the lowest-cost model (each checked against "Done when" first); she checks them three to an ask, all at once, on the teacher's model, by one rule for the class, rewriting only what needs it. Three runs on the server (the live account's key; temp folders removed):
+| run | faster | quality hers / one | teacher's model read / written: hers vs one |
+|---|---|---|---|
+| 1 | 7.5× | 4.75 / 4.92 | 3394/421 vs 3750/1393 |
+| 2 | 6.5× | 4.83 / 4.96 | 3390/603 vs 3750/1356 |
+| 3 | 8.2× | 4.83 / 5.00 | 3385/421 vs 3750/1343 |
+All pass (>5×, within 0.3, less read and written on the teacher's model; the cheap model's tokens on top). On the way: a single long read-together on the teacher's model was 6–7 s of 8–9 (fixed), and model roles in the AI list were list positions (fixed in lib/aimeta.ts).
+**M2 on live:** the walk-through's Fix on “What's your favorite camping snack?” moved its due date after the lesson, came as a change list, Keep accepted it in one press; the real course has only its own students and no copy.
