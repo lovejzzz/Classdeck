@@ -12,7 +12,7 @@ import { toast } from "@/lib/toast";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
 import { showSpot } from "./AssistantShow";
-import { MagicLayer, PortalDoor, Presence, boxOf, buttonsNow, fieldFrom, oliveDoes, oliveStarts, openCardNow, sendPage, startOn, typeInto, type LiveStep } from "./OliveHand";
+import { MagicLayer, PortalDoor, Presence, boxOf, buttonsNow, screenNow, fieldFrom, oliveDoes, oliveStarts, openCardNow, sendPage, startOn, typeInto, type LiveStep } from "./OliveHand";
 import { readA11y } from "@/lib/prefs";
 import { Mirror, summoning, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
@@ -268,7 +268,7 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
   heard = ""; slotThen = null; boxThen = null;
   if (!words) return tell(id, "Nothing was heard to pass on: ask the teacher to say it again.");
   const card = document.querySelector("[data-editor-window]");
-  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y(), buttons: buttonsNow() };
+  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y(), buttons: buttonsNow(), screen: screenNow() };
   // (Words she writes into the open card's boxes are changes that will wait for Update, like the teacher's own.)
   const inCard = field && fieldBox?.closest("[data-editor-window]");
   if (where.open && !where.open.waiting && inCard) where.open = { ...where.open, boxes: "update" as const };

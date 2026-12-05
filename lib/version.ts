@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.50",
+    date: "2026-12-05",
+    changes: [
+      "A question that comes up (like \"Update the saved copy?\") stays open while you write to Olive or tap her face: before, clicking her chat closed it, so she couldn't press it for you. Now say \"yes, save it\" and she presses it.",
+      "With the Inbox open, the question sits beside it (or over its top on a small screen), and your box to write in stays clear; Enter there never answers it by accident.",
+      "Olive gets what's on your screen in a few lines of words with each message (the page, a question that's up and its buttons, the open card, the lessons and cards in view, a message that just showed), so she no longer needs a picture of your screen to know what's in front of you. Pictures are only for how things look.",
+      "Asked to save a card that came from your Saved cards, Olive updates that saved copy instead of making a second one (or a new one, if you ask), and closing the card then doesn't ask you again.",
+    ],
+  },
+  {
     version: "0.5.49",
     date: "2026-12-04",
     changes: [

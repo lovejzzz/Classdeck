@@ -378,6 +378,38 @@ export function buttonsNow(): { in: string; labels: string[] } | undefined {
   const title = (w.getAttribute("aria-label") || (w.querySelector("h1, h2, h3, #confirm-title") as HTMLElement | null)?.innerText || (w.querySelector("input:not([type]), input[type=text]") as HTMLInputElement | null)?.value || "").replace(/\s+/g, " ").trim().slice(0, 80);
   return { in: title || "a window", labels };
 }
+/** Their screen in a few lines of words (what a picture would mostly be used for, at a small part of its cost): the
+ *  page and its tab, the window in front (its question, words and buttons), the open card, what's in view on the map,
+ *  and a message that just came up. How it looks (colours, pictures) is look_at_page's. */
+export function screenNow(): string {
+  const t = (x: string | null | undefined, n = 80) => (x ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  const vis = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth; };
+  const out: string[] = [];
+  const h1 = t(document.querySelector("main h1, h1")?.textContent);
+  const tab = t(document.querySelector("main [role=tablist] [role=tab][aria-selected=true]")?.textContent, 30);
+  out.push(`Page: ${location.pathname}${h1 ? ` “${h1}”` : ""}${tab ? `, ${tab} tab` : ""}`);
+  const w = frontWindow();
+  if (w && w.getAttribute("role") === "alertdialog") {
+    const said = t(w.innerText, 400), b = buttonsNow();
+    out.push(`A question is up, in front of everything: “${said}”${b ? ` (buttons: ${b.labels.map((l) => `“${l}”`).join(", ")})` : ""}`);
+  }
+  const ed = document.querySelector<HTMLElement>("[data-editor-window]");
+  if (ed) {
+    const title = t((ed.querySelector("input:not([type]), input[type=text]") as HTMLInputElement | null)?.value || ed.querySelector("[data-card-title], h3")?.textContent);
+    const tabs = [...ed.querySelectorAll("[role=tab]")].map((x) => `${t(x.textContent, 20)}${x.getAttribute("aria-selected") === "true" ? " (open)" : ""}`).filter(Boolean);
+    const up = ed.querySelector<HTMLButtonElement>("[data-card-update]");
+    out.push(`Card window open: “${title}”${tabs.length ? `; tabs ${tabs.join(", ")}` : ""}${up ? (up.disabled ? "; nothing waits for Update" : `; changes wait for ${up.dataset.cardUpdate === "deal" ? "Deal" : "Update"}`) : ""}`);
+  } else {
+    const bands = [...document.querySelectorAll<HTMLElement>("[data-lesson-band]")].filter(vis);
+    if (bands.length) {
+      const cards = (b: HTMLElement) => [...document.querySelectorAll<HTMLElement>(`[data-node-lesson="${CSS.escape(b.dataset.lessonBand!)}"]`)].filter(vis).map((n) => `“${t(n.dataset.nodeTitle, 40)}”${n.closest("[data-hold]") || n.querySelector("[data-hold]") ? " (on Hold)" : ""}`);
+      out.push(`On the map, in view: ${bands.slice(0, 6).map((b) => { const c = cards(b); return `lesson “${t(b.dataset.lessonTitle, 40)}”${c.length ? `: ${c.slice(0, 8).join(", ")}${c.length > 8 ? ` +${c.length - 8}` : ""}` : ""}`; }).join("; ")}${bands.length > 6 ? `; +${bands.length - 6} more lessons` : ""}`);
+    }
+  }
+  const toast = [...document.querySelectorAll<HTMLElement>(".toaster .toast-in .line-clamp-2.opacity-100")].filter(vis).map((x) => t(x.innerText, 120)).find(Boolean);
+  if (toast) out.push(`Message just shown: “${toast}”`);
+  return out.join("\n").slice(0, 1400);
+}
 /** A button in the window in front, by its words, pressed for them as they watch. */
 export function pressButton(label: string): boolean {
   const w = frontWindow();

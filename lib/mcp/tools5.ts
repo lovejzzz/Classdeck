@@ -16,7 +16,7 @@ import { uid } from "../profile";
 import { db } from "../store";
 import type { Course, Lesson, Module } from "../types";
 import { COURSE_ID, ToolError, add, cardFor, change, courseFor, link, noRealStudents, obj, op, reachesStudents, ro, saveLesson, str, studentName, theirs, type Ctx, type Tool } from "./tools";
-import { GET as libraryGET, POST as libraryPOST } from "@/app/api/library/route";
+import { GET as libraryGET, POST as libraryPOST, PUT as libraryPUT } from "@/app/api/library/route";
 import { GET as templatesGET, POST as templatesPOST } from "@/app/api/templates/route";
 import { POST as coursesPOST } from "@/app/api/courses/route";
 
@@ -183,7 +183,7 @@ export const ADMIN_TOOLS: Tool[] = [
   },
   {
     name: "look_at_page", title: "Look at their screen", annotations: { ...ro, title: "Look at their screen" },
-    description: "See what your teacher sees right now (a picture of their screen as they asked: the course map, an open card, any page): how it looks (layout, colours, pictures, type, the feel of it) and what's on it. For anything about how their work looks, for ideas, and before making more of it so yours matches. Ask something specific with question. Uses the teacher's own AI, so it costs a little.",
+    description: "See how your teacher's screen looks right now (a picture of it as they asked: the course map, an open card, any page): layout, colours, pictures, type, the feel of it. For how their work looks, for ideas, and before making more of it so yours matches. What's on it (the page, a window or question that's up and its buttons, the open card, the cards in view) already comes to you in words with their message: don't look for that. Ask something specific with question. Uses the teacher's own AI, so it costs a little.",
     inputSchema: obj({ question: { type: "string", description: "What to look at or for (optional)" } }),
     async run(a, ctx) {
       const ai = aiOf(ctx.user);
@@ -482,12 +482,18 @@ export const ADMIN_TOOLS: Tool[] = [
   },
   {
     name: "save_to_library", title: "Save cards to the Library", annotations: { ...add, title: "Save cards to the Library" },
-    description: "Keep cards from a course in the teacher's Library, to use again in any course: one card, or several as a set (a card tree keeps its wiring between them).",
-    inputSchema: obj({ ...COURSE_ID, card_ids: { type: "array", items: { type: "string" } }, name: { type: "string" } }, ["course_id", "card_ids"]),
+    description: "Keep cards from a course in the teacher's Library, to use again in any course: one card, or several as a set (a card tree keeps its wiring between them). A card that came from the Library (put down from Saved cards, or saved before) updates its saved copy there with how it is now (\"Update the saved copy\"), unless as_new.",
+    inputSchema: obj({ ...COURSE_ID, card_ids: { type: "array", items: { type: "string" } }, name: { type: "string" }, as_new: { type: "boolean", description: "A new saved card, even if it came from one" } }, ["course_id", "card_ids"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id);
       const ms = (Array.isArray(a.card_ids) ? a.card_ids : []).map((id) => cardFor(c, id).m);
       if (!ms.length) throw new ToolError("card_ids is needed");
+      // Its saved copy, updated (as the map asks when the card is closed): not a second one.
+      const from = ms.length === 1 && a.as_new !== true && ms[0].type !== "group" ? ms[0].collected : undefined;
+      if (from && (ctx.user.cards ?? []).some((x) => x.id === from)) {
+        await call(ctx, libraryPUT, "/api/library", "PUT", { id: from, module: ms[0] });
+        return `Updated the saved copy of “${ms[0].title}” in the Library with how it is now (copies already in courses stay as they are). ${ctx.origin}/library`;
+      }
       const name = typeof a.name === "string" && a.name.trim() ? a.name.trim().slice(0, 60) : ms[0].title;
       const r = await call(ctx, libraryPOST, "/api/library", "POST", ms.length === 1 ? { name, module: ms[0], from: { course: c.id, title: c.title } } : { name, modules: ms, kind: "lesson", from: { course: c.id, title: c.title } });
       return `Saved “${name}” to the Library${r.card && typeof r.card === "object" ? ` (${String((r.card as { id?: string }).id ?? "")})` : ""}. ${ctx.origin}/library`;

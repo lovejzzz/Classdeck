@@ -863,8 +863,13 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       const m = find(prev.id);
       // (Not for changes that are only held.)
       if (m?.collected && contentOf(m) !== prev.was && !readOnly && !unitOf(unitsNow.current, m.id)) {
-        ask({ title: `Update the saved copy?`, body: `“${m.title || "This card"}” is in Saved cards. Save these changes there too, so the next copy you put down has them? Copies already in your courses stay as they are.`, confirm: "Save to Saved cards", cancel: "Not now" })
-          .then((yes) => { if (yes) updateCollected(m); });
+        // (Not when the saved copy has them already: Olive updated it.)
+        void loadLibrary(true).then((saved) => {
+          const s = saved.find((x) => x.id === m.collected);
+          if (s && !s.set && m.type !== "group" && lookOfContent({ ...m, ...s.module, id: m.id } as Module) === lookOfContent(m) && lookOfContent(s.module as Module) === lookOfContent({ ...(s.module as Module), ...m })) return;
+          return ask({ title: `Update the saved copy?`, body: `“${m.title || "This card"}” is in Saved cards. Save these changes there too, so the next copy you put down has them? Copies already in your courses stay as they are.`, confirm: "Save to Saved cards", cancel: "Not now" })
+            .then((yes) => { if (yes) updateCollected(m); });
+        });
       }
     }
     if (id && prev?.id !== id) { const m = find(id); openedAs.current = m ? { id, was: contentOf(m) } : null; }

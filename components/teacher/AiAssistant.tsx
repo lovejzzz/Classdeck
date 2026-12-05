@@ -13,7 +13,7 @@ import { DraftCards } from "./CardDraft";
 import { LivePiece } from "../LivePiece";
 import { startCall, useCall, VoiceBar } from "./VoiceTalk";
 import { CourseCardById, coursesChanged } from "../CourseCard";
-import { applyLook, buttonsNow, noteAssistants, oliveDoes, oliveStarts, openCardNow, sendPage, startOn } from "./OliveHand";
+import { applyLook, buttonsNow, screenNow, noteAssistants, oliveDoes, oliveStarts, openCardNow, sendPage, startOn } from "./OliveHand";
 import { useRouter } from "next/navigation";
 import { readA11y } from "@/lib/prefs";
 import { goUrl } from "@/lib/spots";
@@ -376,7 +376,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     replace({ ...a, chat: [...a.chat, { from: "me", text: words.trim(), at: clock(), ...(card ? { card: card.title } : {}) }] });
     // Where they are on the site, so it can show them things there.
     const editor = document.querySelector("[data-editor-window]");
-    const where = { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), look: readA11y(), buttons: buttonsNow(), ...(openCardNow() ? { open: openCardNow() } : {}) };
+    const where = { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), look: readA11y(), buttons: buttonsNow(), screen: screenNow(), ...(openCardNow() ? { open: openCardNow() } : {}) };
     // She's at the open card at once.
     oliveStarts(startOn());
     const r = await post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where });

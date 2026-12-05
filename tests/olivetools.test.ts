@@ -86,6 +86,18 @@ async function main() {
   // (A Library starts with a few ready-made templates of its own the first time it's used: those stay.)
   check("no template is left behind", !(d.templates?.["u-t"] ?? []).some((t) => /Fractions/.test(t.name)), (d.templates?.["u-t"] ?? []).map((t) => t.name));
 
+  // —— A card that came from Saved cards: saving it again updates that saved copy, not a second one ——
+  const first = await runTool(user, origin, "save_to_library", { course_id: c.id, card_ids: ["m-b"] });
+  const savedId = (user.cards ?? []).find((x) => x.name === "Draw a third")?.id;
+  check("saved once", !!savedId && /Saved “Draw a third”/.test(first), first);
+  const mb = c.weeks[0].lessons[1].modules.find((m) => m.id === "m-b")!;
+  mb.collected = savedId; mb.body = "Draw a third, and shade it.";
+  const n = (user.cards ?? []).length;
+  const upd = await runTool(user, origin, "save_to_library", { course_id: c.id, card_ids: ["m-b"] });
+  check("updates its saved copy", (user.cards ?? []).length === n && /Updated the saved copy/.test(upd) && (user.cards ?? []).find((x) => x.id === savedId)?.module.body === "Draw a third, and shade it.", { upd, cards: (user.cards ?? []).map((x) => [x.id, x.name]) });
+  await runTool(user, origin, "save_to_library", { course_id: c.id, card_ids: ["m-b"], as_new: true });
+  check("as_new makes another", (user.cards ?? []).length === n + 1, (user.cards ?? []).length);
+
   console.log(`${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.log(`  ✗ ${f}`);
   process.exit(failures.length ? 1 : 0);

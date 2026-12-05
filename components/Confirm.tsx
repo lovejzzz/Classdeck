@@ -54,25 +54,50 @@ export function ConfirmHost() {
   return q ? <Box key={q.seq} q={q} /> : null;
 }
 
+// The assistant's places (her conversation in the Inbox, her face, her door) stay open while a question is up: the
+// teacher can ask her about it ("yes, save it") and she presses it for them. The question sits beside them.
+const HERS = "[role=dialog][aria-label=Inbox], [data-olive-dock], .olive-door";
+type Hole = { x: number; y: number; w: number; h: number };
+function holesNow(): Hole[] {
+  return [...document.querySelectorAll<HTMLElement>(HERS)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 4 && r.height > 4)
+    .map((r) => ({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }));
+}
+const inHers = (n: EventTarget | null) => n instanceof Element && !!n.closest(HERS);
+
 function Box({ q }: { q: Pending }) {
   const [typed, setTyped] = useState("");
   const must = q.typeToConfirm?.trim();
   const ok = !must || typed.trim() === must;
   const field = useRef<HTMLInputElement>(null);
   const yes = useRef<HTMLButtonElement>(null);
+  const [holes, setHoles] = useState<Hole[]>(() => (typeof document === "undefined" ? [] : holesNow()));
+  useEffect(() => {
+    const t = setInterval(() => setHoles((was) => { const now = holesNow(); return JSON.stringify(now) === JSON.stringify(was) ? was : now; }), 300);
+    return () => clearInterval(t);
+  }, []);
   useEffect(() => {
     if (!q) return;
-    (field.current ?? yes.current)?.focus();
+    // (Not while they're writing to her: Enter there mustn't answer this.)
+    if (!inHers(document.activeElement)) (field.current ?? yes.current)?.focus();
     // Esc and Enter belong to this box while it's open, not to the page under it (an open editor, delete mode).
     const k = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); settle(false); }
+      if (e.key === "Escape" && !inHers(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); settle(false); }
     };
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
   }, [q]);
+  // Her places cut out of the shade (seen and pressed through it); the question in the room left beside the Inbox.
+  const vw = typeof window === "undefined" ? 0 : window.innerWidth, vh = typeof window === "undefined" ? 0 : window.innerHeight;
+  const clip = holes.length ? `path(evenodd, "M0 0H${vw}V${vh}H0Z${holes.map((h) => `M${h.x} ${h.y}h${h.w}v${h.h}h${-h.w}Z`).join("")}")` : undefined;
+  // The Inbox, full height at the right: the room left of it, or none (it fills the screen).
+  const tall = holes.filter((h) => h.h > vh * 0.6);
+  const side = tall.length ? Math.min(...tall.map((h) => h.x)) : vw;
   return createPortal(
-    <div data-confirm className="fixed inset-0 z-[80] flex items-center justify-center bg-ink/25 p-4" onMouseDown={(e) => e.target === e.currentTarget && settle(false)}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" className="pop w-full max-w-sm rounded-2xl bg-white p-5 shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)]">
+    <div data-confirm className="pointer-events-none fixed inset-0 z-[80]">
+      <div className="pointer-events-auto absolute inset-0 bg-ink/25" style={clip ? { clipPath: clip } : undefined} onMouseDown={() => settle(false)} />
+      {/* (Beside the Inbox when there's room; over its top when it fills the screen, its box to write in still clear.) */}
+      <div className={`absolute inset-0 flex justify-center p-4 ${side < vw && side <= 340 ? "items-start pt-24" : "items-center"}`} style={side < vw && side > 340 ? { paddingRight: vw - side + 16 } : undefined}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" className="pop pointer-events-auto h-fit w-full max-w-sm rounded-2xl bg-white p-5 shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)]">
         <h2 id="confirm-title" className="text-[16px] font-medium leading-snug">{q.title}</h2>
         {q.body && <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">{q.body}</p>}
         {must && (
@@ -93,7 +118,11 @@ function Box({ q }: { q: Pending }) {
           <button ref={yes} onClick={() => settle(true)} disabled={!ok} className={`btn press h-9 px-4 text-white disabled:opacity-40 ${q.danger ? "bg-bad hover:bg-bad/90" : "btn-dark"}`}>{q.confirm ?? "OK"}</button>
         </div>}
       </div>
+      </div>
     </div>,
     document.body,
   );
 }
+
+// (On a computer running Questhand to try it out: a question, by hand.)
+if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") (window as unknown as { qhAsk: typeof ask }).qhAsk = ask;
