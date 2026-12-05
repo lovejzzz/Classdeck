@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.72",
+    date: "2026-12-05",
+    changes: [
+      "When Olive shows you something in a card whose window just closed (after Update), she opens the card the way you would, from its place on the map, so the step after Update works every time.",
+    ],
+  },
+  {
     version: "0.5.71",
     date: "2026-12-05",
     changes: [

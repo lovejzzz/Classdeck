@@ -136,11 +136,19 @@ export function AssistantShowLayer() {
       // (A place in a card whose window has just closed, after Update, say, while the address still names the card: the
       // card is opened again in the page, and the place looked for once it's up.)
       const card = new URLSearchParams(location.search).get("card");
-      if (!el && spot?.page === "editor" && card && !document.querySelector("[data-editor-window]") && softGo) {
-        const go = softGo, here = location.pathname + location.search;
-        go(location.pathname);
-        await new Promise((r) => setTimeout(r, 250));
-        go(here);
+      if (!el && spot?.page === "editor" && card && !document.querySelector("[data-editor-window]")) {
+        // As the teacher opens it: its card's Edit on the map (changing the address quickly back and forth can be taken as
+        // no change at all); the address only if the card isn't on the map.
+        const node = document.querySelector<HTMLElement>(`[data-node="${CSS.escape(card)}"]`);
+        const edit = node?.querySelector<HTMLElement>("[aria-label^='Edit ']");
+        if (edit) { edit.scrollIntoView({ block: "center" }); edit.click(); }
+        for (let i = 0; i < 15 && !gone && !document.querySelector("[data-editor-window]"); i++) await new Promise((r) => setTimeout(r, 100));
+        if (!document.querySelector("[data-editor-window]") && softGo) {
+          const go = softGo, here = location.pathname + location.search;
+          go(location.pathname);
+          await new Promise((r) => setTimeout(r, 600));
+          go(here);
+        }
         for (let i = 0; i < 30 && !gone && !(el = findSpot(spot)); i++) await new Promise((r) => setTimeout(r, 100));
         if (gone) return;
       }
