@@ -40,14 +40,14 @@
 .mirror-mote { position: absolute; left: var(--mx); bottom: -6px; width: 3px; height: 3px; border-radius: 50%; background: #fff6d8; box-shadow: 0 0 6px 2px rgba(255, 230, 170, .8); opacity: 0; animation: mirror-mote var(--ms) ease-in var(--md) infinite; }
 @keyframes mirror-mote { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(calc((50% - var(--mx)) * .4), -230px) scale(1.2); opacity: 0; } }
 /* Its tab, on top of it (as wide as it): her face and name, how far it's come, her last three steps rolling up. */
-.mirror-tab { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); height: 74px; padding: 7px 10px 0; border-radius: 12px 12px 4px 4px; background: #121821; color: #cfe9ee; font: 11px/16px var(--font-mono, ui-monospace, Menlo, monospace); box-shadow: 0 8px 22px -8px rgba(10, 14, 30, .55); overflow: hidden; animation: mirror-fade-in .6s ease .4s both; transition: opacity .4s ease; }
+.mirror-tab { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); height: 74px; padding: 7px 10px 0; border-radius: 12px 12px 4px 4px; background: #16181d; color: #d9dee7; font: 11px/16px var(--font-mono, ui-monospace, Menlo, monospace); box-shadow: 0 8px 22px -8px rgba(10, 14, 30, .55); overflow: hidden; animation: mirror-fade-in .6s ease .4s both; transition: opacity .4s ease; }
 .mirror-tab-head { display: flex; align-items: center; gap: 6px; height: 18px; color: #fff; font-weight: 700; }
 .mirror-tab-face { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; overflow: hidden; flex: none; }
-.mirror-tab-bar { margin-left: auto; color: #7ee8f7; font-weight: 500; letter-spacing: -.5px; }
+.mirror-tab-bar { margin-left: auto; color: #e6ebf5; font-weight: 500; letter-spacing: -.5px; }
 .mirror-tab-rows { height: 48px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; margin-top: 2px; }
 .mirror-tab-rows div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: mirror-tab-in .35s cubic-bezier(.3, .8, .3, 1) both; }
-.mirror-tab-done { color: #7f98a0; }
-.mirror-tab-now { color: #e8fbff; }
+.mirror-tab-done { color: #8a909c; }
+.mirror-tab-now { color: #f4f6fa; }
 @keyframes mirror-tab-in { from { opacity: 0; transform: translateY(8px); } }
 .mirror[data-flash] .mirror-tab { opacity: 0; }
 
@@ -194,3 +194,7 @@ html.olive-look::view-transition-new(root) { z-index: 2; }
 .olive-click { position: fixed; z-index: 2147482550; pointer-events: none; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 2.5px solid var(--c); animation: olive-click .6s cubic-bezier(.2,.8,.3,1) forwards; }
 @keyframes olive-click { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .olive-mouse-point b, .olive-click { animation: none !important; } }
+
+/* The hologram (holo.js): a canvas around the place, bigger than the card for its light. */
+.mirror-holo { position: absolute; pointer-events: none; }
+.mirror[data-holo] .mirror-tab { animation-delay: .9s; }

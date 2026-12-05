@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.52",
+    date: "2026-12-05",
+    changes: [
+      "A card Olive makes on the map is now built as a hologram in moonlight silver, right where it goes: corners lock on, an outline draws, a beam prints it line by line, each step she takes sends a pulse into it, and a second beam turns it into the real card.",
+      "This happens whenever she adds a card to a lesson on the map you're looking at, asked in writing or out loud, not only when you point at a place on a call.",
+      "The strip above it showing her steps is now graphite with silver words, and the name under her face is the card's own name (not the course's).",
+    ],
+  },
+  {
     version: "0.5.51",
     date: "2026-12-05",
     changes: [

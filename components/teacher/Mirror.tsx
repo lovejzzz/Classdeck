@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { AssistantFace } from "../AssistantFace";
+import { createHolo, HX, HY } from "./holo.js";
 import "./mirror.css";
 
 const W = 230, H = Math.round((W * 7) / 5), TOP = 78;
@@ -50,9 +51,9 @@ const useSummon = () => useSyncExternalStore((f) => { subs.add(f); return () => 
 let keys = 0;
 
 /** A card is asked for at this place: the mirror opens. Its key, for what comes after. */
-export function beginSummon(slot: MapSlot, who: string, face?: Face): number {
+export function beginSummon(slot: MapSlot, who: string, face?: Face, known?: string[]): number {
   const key = ++keys;
-  put({ key, slot, known: cardsIn(slot.lesson).map((n) => n.dataset.node!), phase: "open", started: Date.now(), who, face, steps: [], caption: `${who} is listening…` });
+  put({ key, slot, known: known ?? cardsIn(slot.lesson).map((n) => n.dataset.node!), phase: "open", started: Date.now(), who, face, steps: [], caption: `${who} is listening…` });
   seenNow(true);
   return key;
 }
@@ -75,7 +76,50 @@ export function closeSummon(key?: number) {
   if (!now || (key !== undefined && now.key !== key) || now.phase === "arrived") return;
   const k = now.key;
   put({ ...now, phase: "closing" });
-  setTimeout(() => { if (now?.key === k) put(null); }, 700);
+  setTimeout(() => { if (now?.key === k) put(null); }, 2300);
+}
+
+// ——— Cards she makes without a place pointed at (asked in writing, or out loud without pointing) ———
+type Worked = { text: string; kind?: string; done: boolean; past?: string; on?: { course?: string; lesson?: string; card?: string } };
+let mine: number | null = null;
+const begun = new Set<string>();
+// The cards on the map when she started (she often adds one before her step saying so reaches the page).
+let before: Map<string, string[]> | null = null;
+const snapshot = () => { const m = new Map<string, string[]>(); document.querySelectorAll<HTMLElement>("[data-node-lesson]").forEach((n) => { const l = n.dataset.nodeLesson!; m.set(l, [...(m.get(l) ?? []), n.dataset.node!]); }); return m; };
+if (typeof window !== "undefined") window.addEventListener("olive-starts", () => { before = snapshot(); });
+/** The place at the end of a lesson on this map (where a card added to it goes). */
+function slotAtEnd(course: string, lesson: string): MapSlot | null {
+  const inner = canvas();
+  if (!inner || courseHere() !== course) return null;
+  const band = inner.querySelector<HTMLElement>(`[data-lesson-band="${CSS.escape(lesson)}"]`);
+  if (!band) return null;
+  const all = cardsIn(lesson), top = Math.min(...all.map((n) => n.offsetTop));
+  const row = all.filter((n) => n.offsetTop - top < 8).sort((a, b) => a.offsetLeft - b.offsetLeft);
+  const last = row.at(-1);
+  return { course, lesson, lessonTitle: band.dataset.lessonTitle, after: last?.dataset.node, afterTitle: last?.dataset.nodeTitle,
+    x: last ? last.offsetLeft + last.offsetWidth + 28 + W / 2 : band.offsetLeft + 24 + W / 2, y: band.offsetTop + TOP };
+}
+/** Her work as it goes (any request): when she starts adding a card to a lesson on the map in front of you, the
+ *  hologram opens at that lesson's end and builds it as she does, the same as a card called up at a pointed place. */
+export function followWork(who: string, face: Face | undefined, on: boolean, steps: Worked[]) {
+  if (mine !== null && (!now || now.key !== mine)) mine = null;
+  if (mine !== null) {
+    if (on) return summonLive(mine, { steps });
+    // Her answer is in: drawn for you to look at first, it waits for your press; added, it lands.
+    summonAnswered(mine, steps.some((x) => x.kind === "ask" && /^(Drawing|Asking you: add)/.test(x.text)));
+    mine = null; begun.clear(); before = null;
+    return;
+  }
+  if (!on) { begun.clear(); before = null; return; }
+  before ??= snapshot();
+  if (summoning()) return;
+  const s = steps.find((x) => x.on?.lesson && x.on.course && /^(Adding \d+ cards?|Drawing .+ for you to look at)/.test(x.text) && !begun.has(`${x.on.lesson}|${x.text}`));
+  if (!s) return;
+  begun.add(`${s.on!.lesson}|${s.text}`);
+  const slot = slotAtEnd(s.on!.course!, s.on!.lesson!);
+  if (!slot) return;
+  mine = beginSummon(slot, who, face, before?.get(slot.lesson) ?? []);
+  summonLive(mine, { steps });
 }
 
 /** A card is coming out of the pointed mirror (the mirror shows it, not the swap). */
@@ -117,7 +161,7 @@ export function useWorkTag(): WorkTag | null {
   if (!s || s.phase === "closing" || s.phase === "arrived") return s ? null : c;
   const lesson = s.slot.lessonTitle;
   // (Not the teacher's own words, said back: "Heard you: “…”".)
-  const named = s.steps.filter((x) => !/^(heard|hearing|asking|asked) you/i.test(x.past ?? x.text)).flatMap((x) => quoted(x.past ?? x.text)).filter((q) => !q.endsWith("…")).filter((q) => q !== lesson && q !== s.slot.afterTitle && q !== s.slot.beforeTitle).at(-1);
+  const named = s.steps.filter((x) => /^(Drawing|Drew|Chang\w+ the card|Chang\w+ the picture on|Mak\w+ a video for) “/.test(x.past ?? x.text)).flatMap((x) => quoted(x.past ?? x.text)).filter((q) => !q.endsWith("…")).filter((q) => q !== lesson && q !== s.slot.afterTitle && q !== s.slot.beforeTitle).at(-1);
   // (Its tab is only on the map: on another tab or page, it's not on screen.)
   const onMap = courseHere() === s.slot.course && !!canvas();
   return { title: named ?? (lesson ? `A new card in “${lesson}”` : "A new card"), seen: onMap && v.seen, dir: onMap ? v.dir : undefined, go: goToSummon };
@@ -130,6 +174,8 @@ export function goToSummon(go: (url: string) => void) {
   else go(`/teach/${now.slot.course}`);
 }
 
+type Holo = { begin(lesson?: string): void; live(steps: Step[]): void; answered(ok: boolean): void; arrived(card: { title?: string; color?: string[] }): void; close(): void; size(w: number, h: number): void; destroy(): void };
+
 const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The mirror, drawn into the course map (so it moves and zooms with it). On every teacher page; shows only on the map. */
@@ -139,9 +185,23 @@ export function Mirror() {
   const [clock, tick] = useState(0);
   const [to, setTo] = useState<{ x: number; y: number; h: number } | null>(null);
   const [flash, setFlash] = useState(false);
-  const hidden = useRef<Animation[]>([]);
+  const hidden = useRef<string[]>([]);
+  const arrivedCards = useRef<HTMLElement[]>([]);
+  // (Kept out of sight by a rule, not on the element: the map may draw the card afresh while it waits.)
+  const hide = (ids: string[]) => {
+    hidden.current = ids;
+    let el = document.getElementById("mirror-hide");
+    if (!el) { el = document.createElement("style"); el.id = "mirror-hide"; document.head.appendChild(el); }
+    el.textContent = ids.map((id) => `[data-node="${CSS.escape(id)}"]{opacity:0!important}`).join("");
+  };
+  const unhide = () => { hidden.current = []; const el = document.getElementById("mirror-hide"); if (el) el.textContent = ""; };
+  const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const tab = useRef<HTMLDivElement>(null);
   const key = s?.key;
+  // The hologram it's built in (WebGL); without it (an old browser, reduced motion), the plain mirror.
+  const glass = useRef<HTMLCanvasElement>(null);
+  const holo = useRef<Holo | null>(null);
+  const [plain, setPlain] = useState(() => typeof window !== "undefined" && still());
   // The map, while this course's is on screen (it comes and goes with its tab).
   useEffect(() => {
     if (!key) return;
@@ -150,6 +210,36 @@ export function Mirror() {
     const t = setInterval(() => { find(); tick(Date.now()); }, 400);
     return () => clearInterval(t);
   }, [key]);
+  useEffect(() => {
+    const cv = glass.current;
+    if (!key || !host || !cv || holo.current) return;
+    const h = createHolo(cv, {
+      // The second beam starts up the card: the real one shows under it, from the bottom up.
+      solid: (ms: number) => {
+        unhide();
+        arrivedCards.current.map((n) => (n.isConnected ? n : document.querySelector<HTMLElement>(`[data-node="${CSS.escape(n.dataset.node!)}"]`))).forEach((n) => n?.animate([{ clipPath: "inset(100% 0 0 0 round 14px)" }, { clipPath: "inset(0 0 0 0 round 14px)" }], { duration: ms, easing: "cubic-bezier(.45,0,.55,1)" }));
+      },
+      after: () => { if (now?.key === key && now.phase === "arrived") { setTo(null); put(null); } },
+    }) as Holo | null;
+    if (!h) { setPlain(true); return; }
+    holo.current = h;
+    h.begin(now?.slot.lessonTitle);
+    if (now?.steps.length) h.live(now.steps);
+    return () => { h.destroy(); holo.current = null; };
+  }, [key, host]);
+  // Its size: sharp at the map's zoom.
+  useEffect(() => {
+    const h = holo.current;
+    if (!h || !host) return;
+    const zoom = host.getBoundingClientRect().width / (host.offsetWidth || 1);
+    const k = Math.min(2.5, (devicePixelRatio || 1) * zoom);
+    h.size(2 * HX * W * k, 2 * HY * W * k);
+  });
+  // What it hears: her steps as they come, her answer, nothing coming.
+  const steps = s?.steps, phase = s?.phase;
+  useEffect(() => { if (steps) holo.current?.live(steps); }, [steps]);
+  useEffect(() => { if (phase === "waiting") holo.current?.answered(true); else if (phase === "closing") holo.current?.close(); }, [phase]);
+
   // The card arriving: seen the moment the map draws it (before it's painted, so it doesn't pop in under the mirror).
   useEffect(() => {
     if (!host || !s || s.phase === "arrived" || s.phase === "closing") return;
@@ -157,15 +247,26 @@ export function Mirror() {
       const fresh = cardsIn(s.slot.lesson).filter((n) => !s.known.includes(n.dataset.node!));
       if (!fresh.length || !now || now.key !== s.key) return;
       const first = fresh.sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft)[0];
-      hidden.current = fresh.map((n) => n.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: "forwards" }));
+      if (!hidden.current.length) hide(fresh.map((n) => n.dataset.node!));
+      // (Made before it had been seen being built: built for a moment first, hidden till then.)
+      const wait = holo.current ? 3500 - (Date.now() - s.started) : 0;
+      if (wait > 0) { clearTimeout(later.current); later.current = setTimeout(look, wait); return; }
       put({ ...now, phase: "arrived" });
       setTo({ x: first.offsetLeft, y: first.offsetTop, h: first.offsetHeight });
       first.scrollIntoView({ block: "nearest", inline: "nearest", behavior: still() ? "auto" : "smooth" });
       const glide = still() ? 0 : 760;
+      const h = holo.current;
+      if (h) {
+        // The hologram glides onto it, and turns into it (the real card shows as the second beam goes up).
+        arrivedCards.current = fresh;
+        const tint = [...first.querySelectorAll<HTMLElement>("div")].map((d) => getComputedStyle(d).backgroundColor).find((c) => c && !/^rgba?\(255, 255, 255|rgba\(0, 0, 0, 0\)|transparent/.test(c));
+        setTimeout(() => h.arrived({ title: first.dataset.nodeTitle, color: tint ? [tint, tint] : undefined }), Math.max(0, glide - 350));
+        setTimeout(() => { unhide(); if (now?.key === s.key) { setTo(null); put(null); } }, glide + 6000);
+        return;
+      }
       setTimeout(() => {
         setFlash(true);
-        hidden.current.forEach((a) => a.cancel());
-        hidden.current = [];
+        unhide();
         fresh.forEach((n, i) => n.animate(still() ? [{ opacity: 0 }, {}] : [
           { opacity: 0, filter: "blur(10px) brightness(2.6) saturate(.4)", transform: "scale(.94)" },
           { opacity: 1, filter: "blur(0) brightness(1.7) saturate(1.1)", transform: "scale(1.045)", offset: 0.45 },
@@ -177,7 +278,7 @@ export function Mirror() {
     look();
     const mo = new MutationObserver(look);
     mo.observe(host, { childList: true, subtree: true });
-    return () => mo.disconnect();
+    return () => { mo.disconnect(); clearTimeout(later.current); };
   }, [host, s]);
   // Its tab on screen or not (half of it, under the page's header): for her face up top.
   const shown = !!(s && host);
@@ -194,7 +295,7 @@ export function Mirror() {
     return () => { io.disconnect(); seenNow(false); };
   }, [shown, key]);
   // Leaving before it's done: nothing is left hidden.
-  useEffect(() => () => { hidden.current.forEach((a) => a.cancel()); }, []);
+  useEffect(() => () => unhide(), []);
   if (!s || !host) return null;
 
   // Where it stands: at the pointed place, level with the lesson's cards; then on the card it became.
@@ -207,23 +308,27 @@ export function Mirror() {
   const t = Math.max(clock, s.started), age = (t - s.started) / 1000, built = s.formed ? Math.max(0, t - s.formed) / 1000 : 0;
   const p = s.phase === "arrived" ? 1 : s.phase === "closing" ? 0 : s.formed ? 0.45 + 0.47 * (1 - Math.exp(-built / 6)) : 0.12 + 0.33 * (1 - Math.exp(-age / 6));
   return createPortal(
-    <div className="mirror" data-phase={s.phase} data-flash={flash || undefined} aria-live="polite"
+    <div className="mirror" data-holo={plain ? undefined : ""} data-phase={s.phase} data-flash={flash || undefined} aria-live="polite"
       style={{ left: at.x, top: at.y, width: W, height: at.h, ["--p" as string]: p.toFixed(3) }}>
-      <span className="mirror-halo" aria-hidden="true" />
-      <span className="mirror-frame" aria-hidden="true">
-        <span className="mirror-rim" />
-        <span className="mirror-glass">
-          <span className="mirror-swirl" />
-          <span className="mirror-blob mirror-blob-a" /><span className="mirror-blob mirror-blob-b" />
-          <span className="mirror-ripple" /><span className="mirror-ripple" style={{ animationDelay: "1.1s" }} /><span className="mirror-ripple" style={{ animationDelay: "2.2s" }} />
-          {/* The card taking shape in the glass. */}
-          <span className="mirror-card"><span className="mirror-card-art" /><i /><i /><i style={{ width: "48%" }} /><i style={{ width: "70%" }} /></span>
-          <span className="mirror-sheen" />
+      {!plain && <canvas ref={glass} className="mirror-holo" aria-hidden="true"
+        style={{ left: -(HX - 0.5) * W, top: -(HY - 0.7) * W, width: 2 * HX * W, height: 2 * HY * W }} />}
+      {plain && <>
+        <span className="mirror-halo" aria-hidden="true" />
+        <span className="mirror-frame" aria-hidden="true">
+          <span className="mirror-rim" />
+          <span className="mirror-glass">
+            <span className="mirror-swirl" />
+            <span className="mirror-blob mirror-blob-a" /><span className="mirror-blob mirror-blob-b" />
+            <span className="mirror-ripple" /><span className="mirror-ripple" style={{ animationDelay: "1.1s" }} /><span className="mirror-ripple" style={{ animationDelay: "2.2s" }} />
+            {/* The card taking shape in the glass. */}
+            <span className="mirror-card"><span className="mirror-card-art" /><i /><i /><i style={{ width: "48%" }} /><i style={{ width: "70%" }} /></span>
+            <span className="mirror-sheen" />
+          </span>
+          {Array.from({ length: 16 }, (_, i) => <span key={i} className="mirror-mote" style={{ ["--mx" as string]: `${(i * 37) % 100}%`, ["--md" as string]: `${(i * 0.43) % 3.2}s`, ["--ms" as string]: `${2.4 + ((i * 7) % 5) * 0.35}s` }} />)}
         </span>
-        {Array.from({ length: 16 }, (_, i) => <span key={i} className="mirror-mote" style={{ ["--mx" as string]: `${(i * 37) % 100}%`, ["--md" as string]: `${(i * 0.43) % 3.2}s`, ["--ms" as string]: `${2.4 + ((i * 7) % 5) * 0.35}s` }} />)}
-      </span>
-      {flash && <span className="mirror-burst" aria-hidden="true"><span className="mirror-bloom" /><span className="mirror-ring" /><span className="mirror-glint" />
-        {Array.from({ length: 14 }, (_, i) => <span key={i} className="mirror-spark" style={{ ["--a" as string]: `${i * (360 / 14) + (i % 2) * 9}deg`, ["--r" as string]: `${120 + (i % 4) * 34}px` }} />)}</span>}
+        {flash && <span className="mirror-burst" aria-hidden="true"><span className="mirror-bloom" /><span className="mirror-ring" /><span className="mirror-glint" />
+          {Array.from({ length: 14 }, (_, i) => <span key={i} className="mirror-spark" style={{ ["--a" as string]: `${i * (360 / 14) + (i % 2) * 9}deg`, ["--r" as string]: `${120 + (i % 4) * 34}px` }} />)}</span>}
+      </>}
       <MirrorTab ref={tab} s={s} p={p} />
     </div>,
     host,
@@ -232,7 +337,9 @@ export function Mirror() {
 
 /** Its tab, on top of it: her face and name, how far it's come, and her last three steps rolling up. */
 function MirrorTab({ s, p, ref }: { s: Summon; p: number; ref: Ref<HTMLDivElement> }) {
-  const rows: { k: string; text: string; done: boolean }[] = s.steps.map((x, i) => ({ k: `${i}`, text: x.done ? (x.past ?? x.text) : x.text, done: x.done }));
+  // (Once it's landed, everything she did is done.)
+  const over = s.phase === "arrived";
+  const rows: { k: string; text: string; done: boolean }[] = s.steps.map((x, i) => ({ k: `${i}`, text: x.done || over ? (x.past ?? x.text) : x.text, done: x.done || over }));
   if (!rows.length) rows.push({ k: "c", text: s.caption ?? "Listening…", done: false });
   if (s.phase === "waiting") rows.push({ k: "w", text: "Waiting for your OK, in the Inbox", done: false });
   if (s.phase === "arrived") rows.push({ k: "a", text: "Here it is", done: true });

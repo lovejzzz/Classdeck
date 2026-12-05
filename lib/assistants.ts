@@ -603,7 +603,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
           }
           a.pending = a.pending!.slice(-80);
           const all = d.sets.flatMap((x) => x.cards);
-          begin({ text: `Drawing ${named(all)} for you to look at`, past: `Drew ${named(all)} for you to look at`, kind: "ask", done: false });
+          begin({ text: `Drawing ${named(all)} for you to look at`, past: `Drew ${named(all)} for you to look at`, kind: "ask", done: false, ...(typeof args.course_id === "string" && typeof args.lesson_id === "string" ? { on: { course: args.course_id, lesson: args.lesson_id } } : {}) });
           memo.push(`show_card: drew ${all.map((m) => `“${m.title}”`).join(", ")} for “${d.lesson}” (${JSON.stringify(set0(args))}); ${pick ? "they pick one" : "it's placed when they press the button"}`);
           works.push({ key, text: `${head}Your teacher now has ${pick ? `these ${d.sets.length} versions` : named(all)} under your answer as ${all.length === 1 ? "a card" : "cards"} they can open and read through, with a button that puts ${pick ? "the one they pick" : all.length === 1 ? "it" : "them"} in “${d.lesson}” (${d.where}). Nothing is in the course until they press it. Don't call add_cards for this and don't write the card out again in words: answer in a line or two (what you made, and anything you decided for them), and that they can open it and place it.` });
         } catch (e) {

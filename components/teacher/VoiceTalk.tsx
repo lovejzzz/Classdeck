@@ -14,7 +14,7 @@ import { AssistantFace } from "../AssistantFace";
 import { showSpot } from "./AssistantShow";
 import { MagicLayer, PortalDoor, Presence, boxOf, buttonsNow, screenNow, fieldFrom, oliveDoes, oliveStarts, openCardNow, sendPage, startOn, typeInto, type LiveStep } from "./OliveHand";
 import { readA11y } from "@/lib/prefs";
-import { Mirror, summoning, useWorkTag, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
+import { Mirror, followWork, summoning, useWorkTag, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
 const shared = () => import("./AiAssistant");
 
@@ -477,13 +477,24 @@ function CallClock({ since }: { since?: number }) {
   return <span className="tabular-nums">{Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</span>;
 }
 
+/** (Who's at work, for followWork: kept where onWork can read it.) */
+function Worker({ who, toRef }: { who: { name: string; face?: { emoji?: string; svg?: string; color: string } }; toRef: React.RefObject<{ name: string; face?: { emoji?: string; svg?: string; color: string } } | null> }) {
+  useEffect(() => { toRef.current = who; }, [who, toRef]);
+  return null;
+}
+
 export function OliveDock() {
   const c = useCall();
   const d = useSyncExternalStore((f) => { dockSubs.add(f); return () => dockSubs.delete(f); }, dockNow, () => null);
   const [awake, setAwake] = useState<false | "waking" | true>(false);
   // Working (here or on a call): and her steps, for the little list under her face.
   const [work, setWork] = useState<{ on: boolean; steps: LiveStep[] }>({ on: false, steps: [] });
-  const onWork = useCallback((on: boolean, steps: LiveStep[]) => setWork((w) => (!on && !w.on ? w : { on, steps })), []);
+  const worker = useRef<{ name: string; face?: { emoji?: string; svg?: string; color: string } } | null>(null);
+  const onWork = useCallback((on: boolean, steps: LiveStep[]) => {
+    setWork((w) => (!on && !w.on ? w : { on, steps }));
+    // (A card she adds to a lesson on this map is built where it goes.)
+    if (worker.current) followWork(worker.current.name, worker.current.face, on, steps);
+  }, []);
   const working = work.on;
   // A card she's at (making one on the map, or working on one): what she's doing shows on it, so up here she only says
   // where she's at, unless that's off screen.
@@ -541,7 +552,7 @@ export function OliveDock() {
   if (!onCall && !(d?.ai && a)) return <><Mirror /><MagicLayer skip={skipSummoned} /></>;
   const who = onCall ? { id: c.id!, name: c.name!, face: c.face! } : { id: a!.id, name: a!.name, face: a!.face };
   // Where she's working (on whatever page this is), and a door she opened under her face.
-  const hers = <><Mirror /><MagicLayer skip={skipSummoned} /><Presence id={who.id} face={<AssistantFace face={who.face} size={30} mood="working" />} onWork={onWork} /><PortalDoor go={router.push} /></>;
+  const hers = <><Mirror /><MagicLayer skip={skipSummoned} /><Worker who={who} toRef={worker} /><Presence id={who.id} face={<AssistantFace face={who.face} size={30} mood="working" />} onWork={onWork} /><PortalDoor go={router.push} /></>;
   // Everything happens in the little space between the teacher's photo and her face: Text and Call when she's awake;
   // a signal running to her as it rings; dots lighting with their voices once she's on (the mouse on them: the time,
   // and her face turns into the ✕ to hang up); the signal running back as it ends.
