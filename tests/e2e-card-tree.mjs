@@ -246,8 +246,19 @@ await page.keyboard.press("Escape");
 await settle(800);
 check("map: the group is one node listing its cards", (await page.locator(`[data-node="${g6?.id}"]`).count()) === 1 && (await page.locator(`[data-node="m-all1"]`).count()) === 0);
 await page.locator(`[data-node="${g6?.id}"] button[aria-label^="Edit"]`).first().click();
+const railWidth = () => page.locator(".rail-slot").evaluate((e) => e.getBoundingClientRect().width);
+await settle(700);
+check("bundle: Details has no cards down the side", (await railWidth()) < 2);
 await page.locator('[aria-label="Edit card"]').getByRole("tab", { name: "Cards" }).click();
-await page.getByRole("button", { name: "Unbundle (keep the cards)" }).click();
+await settle(900);
+check("bundle: Cards opens its first card, with its cards down the side and the bundle's tabs kept",
+  (await page.locator('[data-rail-page][aria-current="page"]').getAttribute("data-rail-page")) === g6?.members?.[0] && (await railWidth()) > 100
+  && (await page.locator('[aria-label="Edit card"] [aria-label="Parts of the card"]').getByRole("tab", { name: "Cards" }).getAttribute("aria-selected")) === "true");
+await page.locator('[aria-label="Edit card"] [aria-label="Parts of the card"]').getByRole("tab", { name: "Details" }).click();
+await settle(900);
+check("bundle: its Details again, and the cards slide away", (await railWidth()) < 2 && (await page.locator('[aria-label="Edit card"] input[aria-label="Title"]').inputValue()) === (g6?.title ?? ""));
+await page.locator('[aria-label="Edit card"]').getByRole("button", { name: "More actions" }).click();
+await page.getByRole("menuitem", { name: "Unbundle (keep the cards)" }).click();
 await settle(600);
 await page.locator("[data-confirm]").getByRole("button", { name: /^Update/ }).click();
 await settle(1500);

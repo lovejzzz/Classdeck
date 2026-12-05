@@ -1,0 +1,15 @@
+/* A bundle's cards down the side of the editor (GroupRail): they slide in with its Cards tab, and away with the others. */
+.rail-slot { flex: none; overflow: hidden; transition: width 0.42s cubic-bezier(0.2, 0.8, 0.2, 1), max-height 0.42s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease; }
+.rail-slot > * { transition: transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (max-width: 639px) {
+  .rail-slot { max-height: 0; opacity: 0; }
+  .rail-slot.is-in { max-height: 112px; opacity: 1; }
+  .rail-slot > * { transform: translateY(-16px); }
+}
+@media (min-width: 640px) {
+  .rail-slot { width: 0; opacity: 0; }
+  .rail-slot.is-in { width: 156px; opacity: 1; }
+  .rail-slot > * { width: 156px; transform: translateX(-28px); }
+}
+.rail-slot.is-in > * { transform: none; }
+@media (prefers-reduced-motion: reduce) { .rail-slot, .rail-slot > * { transition: none; } }

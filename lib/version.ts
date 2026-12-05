@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.77",
+    date: "2026-12-05",
+    changes: [
+      "A bundle's editor keeps its own tabs: Details, Cards, Grade and Bundle access. Its cards are edited inside Cards: the list of pages slides in from the left with that tab and slides away with the others, and the card you pick opens beside it, with its own Details, Answers and Grade in a row of their own.",
+      "The list of pages is wider, with bigger previews. An eye beside the bundle's name previews it as students turn through it: every page, the dots, and its last Done or Submit (nothing is answered or saved).",
+      "Dragging a page in the list moves the others out of its way as you go, and it lands where you let go.",
+      "A bundle's attempts and Branch by score are on its Grade tab, and Unbundle is in its ⋯ menu.",
+    ],
+  },
+  {
     version: "0.5.76",
     date: "2026-12-05",
     changes: [
