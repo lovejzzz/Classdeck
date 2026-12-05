@@ -23,7 +23,8 @@ function keyFrom(): { provider: "openai"; key: string; gemini?: string } {
   const { DatabaseSync } = require("node:sqlite") as typeof import("node:sqlite");
   const crypto = require("node:crypto") as typeof import("node:crypto"), fsr = require("node:fs") as typeof import("node:fs");
   const users = Object.values(JSON.parse((new DatabaseSync(process.env.EVAL_KEY_FROM!, { readOnly: true }).prepare("SELECT v FROM kv WHERE k = 'users'").get() as { v: string }).v)) as { ai?: { provider: "openai"; model: string; key: string; saved?: Record<string, { key?: string }> }; labs?: string[] }[];
-  const u = users.find((x) => x.ai?.model === model && (x.labs ?? []).includes("olive01"))!;
+  // (The account with the trial on: its own model's key, and the Gemini key it has saved.)
+  const u = users.find((x) => x.ai?.key && (x.labs ?? []).includes("olive01"))!;
   const secret = Buffer.from(fsr.readFileSync(process.env.EVAL_SECRET_FILE!, "utf8").trim(), "hex");
   const open = (sealed: string) => { const [iv, tag, enc] = sealed.split(".").map((x) => Buffer.from(x, "base64")); const dc = crypto.createDecipheriv("aes-256-gcm", secret, iv); dc.setAuthTag(tag); return Buffer.concat([dc.update(enc), dc.final()]).toString("utf8"); };
   const g = u.ai!.saved?.gemini?.key;
@@ -47,8 +48,12 @@ const TASK = "The card: “Three fire rules”\nWrite three rules for a safe cam
 
 async function main() {
   const { provider, key, gemini } = keyFrom();
+  console.log(`price catalog: ${await (await import("../lib/catalog")).warmCatalog()} models`);
   const d = db();
-  d.users["u-r"] = { id: "u-r", email: "r@example.test", name: "Teacher", hash: "", salt: "", createdAt: Date.now(), labs: ["olive01"], ai: { provider, key: sealKey(key), model } } as never;
+  // EVAL_TEACHER=gemini: the teacher's model is a Gemini one (Gemini gives prices, so the cost is in dollars), and the
+  // scoring is by two OpenAI models, neither of which wrote anything here.
+  const onGemini = process.env.EVAL_TEACHER === "gemini" && !!gemini;
+  d.users["u-r"] = { id: "u-r", email: "r@example.test", name: "Teacher", hash: "", salt: "", createdAt: Date.now(), labs: ["olive01"], ai: onGemini ? { provider: "gemini", key: sealKey(gemini!), model } : { provider, key: sealKey(key), model } } as never;
   const user = d.users["u-r"];
   const a = assistantsOf(user)[0];
   const c = makeCourse("u-r", "Camp", [{ id: "w1", title: "Week 1", lessons: [{ id: "l1", title: "Rules", branches: {}, modules: [cleanCard({ id: "m-r", type: "submit", kind: "answer", title: "Three fire rules", body: "Write three rules for a safe campfire, and say why each one matters.", criteria: "three rules, each with a reason", audience: { kind: "all" }, tools: [] } as unknown as Module)] }] }] as never);
@@ -76,11 +81,16 @@ async function main() {
   // Scored blind, the 48 shuffled, by three models: two that wrote neither set (they decide), and the teacher's own,
   // shown beside them (it wrote the one-model set, and a model scoring its own writing tends to favour it).
   const { ask } = await import("../lib/aifeedback");
-  const SCORERS: { name: string; provider: "openai" | "gemini"; key: string; neutral: boolean }[] = [
+  const SCORERS: { name: string; provider: "openai" | "gemini"; key: string; neutral: boolean }[] = onGemini ? [
+    { name: "gpt-5.5", provider: "openai", key, neutral: true },
+    { name: "gpt-6.2-sol", provider: "openai", key, neutral: true },
+    { name: model, provider: "gemini", key: gemini!, neutral: false },
+  ] : [
     { name: "gpt-5.5", provider: "openai", key, neutral: true },
     ...(gemini ? [{ name: process.env.EVAL_GEMINI ?? "gemini-4-neon", provider: "gemini" as const, key: gemini, neutral: true }] : []),
     { name: model, provider: "openai", key, neutral: false },
   ];
+  console.log(`prices: ${JSON.stringify((await pool.offers(user)).filter((o) => o.price).slice(0, 6).map((o) => [o.id, o.price]))}`);
   const all = [...hers.map((t, i) => ({ who: "hers", i, t })), ...serial.map((t, i) => ({ who: "one", i, t }))].sort(() => Math.random() - 0.5);
   const byScorer: Record<string, { hers: number; one: number; n: number[]; neutral: boolean }> = {};
   await Promise.all(SCORERS.map(async (sc) => {

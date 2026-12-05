@@ -40,7 +40,8 @@ export async function offers(user: User): Promise<Offer[]> {
 /** The teacher's own model is always allowed; others unless they turned them off. */
 const allowed = (user: User, id: string, main?: boolean) => !!main || !(user.oliveModels?.off ?? []).includes(id);
 
-const cheap = (o: Offer) => o.role === "Lowest cost" || /haiku|mini|nano|flash-lite|flash/i.test(o.id);
+// (Whole parts of the name: "mini" is in "gemini" too.)
+const cheap = (o: Offer) => o.role === "Lowest cost" || /(?:^|[-_.\/])(?:haiku|mini|nano|flash-lite|flash|lite|luna)(?:[-_.]|$)/i.test(o.id);
 /** The model for a piece of work: the teacher's for judgement; the cheapest allowed one for bulk (or theirs). */
 export async function useFor(user: User, role: Role): Promise<Use | null> {
   const main = aiOf(user);

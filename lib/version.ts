@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.70",
+    date: "2026-12-05",
+    changes: [
+      "Olive v0.1 checks herself after making changes too: before she says something's done, she holds it against what you asked and what the course now shows (the right card, place and date) and fixes it, or says plainly what's different. If she still can't show it done, she says so instead of saying it's done.",
+      "After she sets days, she reads back each card's due date and lesson's day as they now are.",
+      "Copying a lesson can put the copy straight into another week.",
+      "What AI models cost (for her assistants and for Settings) is kept and used at once, then refreshed in the background, so it's there even when the price list is slow to load.",
+      "Fixed: with Gemini as your AI, her assistants could use an expensive model as if it were the low-cost one (\"gemini\" has \"mini\" in it).",
+    ],
+  },
+  {
     version: "0.5.69",
     date: "2026-12-05",
     changes: [

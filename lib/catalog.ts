@@ -2,6 +2,8 @@
 // sent): when it came out, what it costs, whether it takes video, and its maker's one-line description. The services'
 // own model lists say little (Google's names Gemini 4 models by codename only), so Settings uses this to recommend
 // models that are current, not whatever matches an old naming pattern.
+import fs from "node:fs";
+import path from "node:path";
 import type { AiModel, AiProvider } from "./aimeta";
 
 type Entry = { created: number; price: { in: number; out: number }; video: boolean; generates: boolean; description?: string };
@@ -12,11 +14,16 @@ const g = globalThis as unknown as { __aicatalog?: { at: number; byId: Map<strin
 /** The same model, however each place writes its id ("claude-sonnet-5-5-20260928" and "claude-sonnet-5.5"). */
 export const sameId = (provider: AiProvider, id: string) => `${provider}:${id.toLowerCase().replace(/-\d{8}$/, "").replace(/\./g, "-")}`;
 
-async function catalog(): Promise<Map<string, Entry> | null> {
-  const fresh = g.__aicatalog && Date.now() - g.__aicatalog.at < 6 * 3600_000;
-  if (fresh) return g.__aicatalog!.byId;
+// (The catalog is big and, from some servers, slow to come: the last good copy is kept on disk and used at once, and a
+// fresh one is fetched in the background, with time to arrive.)
+const FILE = path.join(/*turbopackIgnore: true*/ process.cwd(), ".data", "ai-catalog.json");
+let fetching: Promise<Map<string, Entry> | null> | null = null;
+const fromDisk = (): { at: number; byId: Map<string, Entry> } | null => {
+  try { const j = JSON.parse(fs.readFileSync(FILE, "utf8")) as { at: number; entries: [string, Entry][] }; return { at: j.at, byId: new Map(j.entries) }; } catch { return null; }
+};
+async function fetchCatalog(): Promise<Map<string, Entry> | null> {
   try {
-    const r = await fetch(URL, { signal: AbortSignal.timeout(8000) });
+    const r = await fetch(URL, { signal: AbortSignal.timeout(180_000) });
     if (!r.ok) throw new Error(String(r.status));
     const j = (await r.json()) as { data?: { id: string; created?: number; description?: string; pricing?: { prompt?: string; completion?: string }; architecture?: { input_modalities?: string[]; output_modalities?: string[] } }[] };
     const byId = new Map<string, Entry>();
@@ -32,12 +39,23 @@ async function catalog(): Promise<Map<string, Entry> | null> {
         description: m.description,
       });
     }
+    if (!byId.size) throw new Error("empty");
     g.__aicatalog = { at: Date.now(), byId };
+    try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, JSON.stringify({ at: Date.now(), entries: [...byId] })); } catch { /* kept in memory */ }
     return byId;
   } catch {
-    // Offline or changed: the last copy if there is one, else the services' own lists alone.
     return g.__aicatalog?.byId ?? null;
-  }
+  } finally { fetching = null; }
+}
+async function catalog(): Promise<Map<string, Entry> | null> {
+  g.__aicatalog ??= fromDisk() ?? undefined;
+  const have = g.__aicatalog;
+  if (have && Date.now() - have.at < 6 * 3600_000) return have.byId;
+  // Old or none: a fresh one on its way; the old copy meanwhile.
+  fetching ??= fetchCatalog();
+  if (have) return have.byId;
+  // (None yet: waited for a little, and it goes on arriving for next time.)
+  return Promise.race([fetching, new Promise<null>((r) => setTimeout(() => r(null), 8000))]);
 }
 
 /** The models a key can use, with what the catalog knows; models that make images or video (not feedback) left out. */
@@ -50,4 +68,12 @@ export async function enrich(provider: AiProvider, models: AiModel[]): Promise<A
     if (e.generates) return [];
     return [{ ...m, created: e.created || m.created, price: e.price, video: e.video, description: e.description || m.description }];
   });
+}
+
+/** Wait for the catalog however long it takes (scripts and tests: a page never waits this long). */
+export async function warmCatalog(): Promise<number> {
+  g.__aicatalog ??= fromDisk() ?? undefined;
+  if (g.__aicatalog && Date.now() - g.__aicatalog.at < 6 * 3600_000) return g.__aicatalog.byId.size;
+  fetching ??= fetchCatalog();
+  return (await fetching)?.size ?? 0;
 }

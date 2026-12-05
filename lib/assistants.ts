@@ -579,6 +579,20 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         answered = false;
         continue;
       }
+      // (B1) Told once and still saying it did something nothing shows was done: that isn't said. The plain truth goes
+      // instead, so "done" is never said of what wasn't.
+      if (v01 && answered && !acted && checkedClaim && CLAIMS.test(String(out.reply))) {
+        out.reply = "I didn't get that done: nothing was changed or pressed this time. Say it again and I'll try once more, or do it yourself and I'll check it.";
+      }
+      // (B1) Changes made, and the answer says done: once, before it goes, it's held against what they asked and what the
+      // course now reads back (the right card, place, date), so "done" is said only of what's done.
+      if (v01 && answered && acted && !checkedClaim && CLAIMS.test(String(out.reply)) && step < max - 1) {
+        checkedClaim = true;
+        thinking.text = "Checking it’s really done";
+        works.push({ text: `(Check before you answer: they asked “${said.slice(0, 300)}”. Your answer says “${String(out.reply).slice(0, 200)}”. Look at the read-backs above: is each thing they asked now so, on the right card, in the right place, with the right date or text? If something isn't, fix it now with your tools; if you can't, answer without saying it's done and say plainly what's different. If it's all so, give the same answer again.)` });
+        answered = false;
+        continue;
+      }
       break;
     }
     // What it's about to do, in its own words, where "Thinking" was.
@@ -836,7 +850,7 @@ export async function foldGist(user: User, a: Assistant) {
 }
 
 /** Olive v0.1: how her work changes when it's on (told after the tools, where it overrides what they say). */
-const V01_WAY = `How your changes reach students now (this overrides what's said above about Hold): in a course with real students (not only demo ones), what you change on cards doesn't reach students at once. It waits on Hold, marked as yours, until your teacher accepts it; each tool result tells you when that happened, and then you say so ("it waits for your OK"), never that students have it. Lesson, week and course titles and dates still change at once. Whatever you change for one request is one round, kept with what it was before: your teacher can see it change by change and take it back, and so can you (undo_my_changes). After you change something, check the read-back that comes with the result: say it's done only when it shows it done.`;
+const V01_WAY = `How your changes reach students now (this overrides what's said above about Hold): in a course with real students (not only demo ones), what you change on cards doesn't reach students at once. It waits on Hold, marked as yours, until your teacher accepts it; each tool result tells you when that happened, and then you say so ("it waits for your OK"), never that students have it. Lesson, week and course titles and dates still change at once. Whatever you change for one request is one round, kept with what it was before: your teacher can see it change by change and take it back, and so can you (undo_my_changes). After you change something, check the read-back that comes with the result against exactly what they asked (the right card, the right place, the right date): if it differs, fix it now; if you can't, don't say it's done, say plainly what's different. Say it's done only when the read-back shows it done.`;
 /** Olive v0.1: tools whose changes are to cards (and so can wait on Hold for the teacher's Accept). */
 const HOLDABLE = new Set(["update_card", "add_cards", "move_card", "set_card_picture"]);
 /** Olive v0.1 (B1): words that say something was done ("I renamed…", "Done:"), checked against what was really done. */
@@ -860,6 +874,15 @@ function readBack(args: Record<string, unknown>): string {
     }
     return `card ${cardId}: not in the course any more`;
   }
+  // (Days set, set_dates: each one named, as it is now.)
+  const map = (k: string) => (args[k] && typeof args[k] === "object" ? Object.keys(args[k] as object) : []);
+  const days = [
+    ...map("cards").map((cid) => { const m = lessons.flatMap((y) => y.l.modules).find((x) => x.id === cid); return m ? `card “${m.title}”: due ${m.due ?? "none"}` : ""; }),
+    ...map("lessons").map((lid) => { const x = lessons.find((y) => y.l.id === lid); return x ? `lesson “${x.l.title}”: day ${x.l.date ?? "none"}` : ""; }),
+    ...map("weeks").map((wid) => { const w = c.weeks.find((y) => y.id === wid); return w ? `week “${w.title}”: starts ${w.date ?? "none"}` : ""; }),
+    ...map("due_in").flatMap((uid) => { const ls = c.weeks.find((w) => w.id === uid)?.lessons ?? lessons.filter((y) => y.l.id === uid).map((y) => y.l); return ls.flatMap((l) => l.modules.filter((m) => !m.optional).map((m) => `card “${m.title}”: due ${m.due ?? "none"}`)); }),
+  ].filter(Boolean);
+  if (days.length) return days.join("; ").slice(0, 700);
   const lessonId = id("lesson_id");
   if (lessonId) { const x = lessons.find((y) => y.l.id === lessonId); return x ? `lesson “${x.l.title}” (${x.w.title})${x.l.off ? ", kept back" : ""}: ${x.l.modules.map((m) => `“${m.title}”${m.optional ? " (optional)" : ""}${m.due ? ` due ${m.due}` : ""}`).join(", ")}`.slice(0, 600) : `lesson ${lessonId}: not in the course any more`; }
   return `course “${c.title}”: ${c.weeks.map((w) => `${w.title}${w.date ? ` (${w.date})` : ""}: ${w.lessons.map((l) => `${l.title} [${l.modules.length}]`).join(", ")}`).join("; ")}`.slice(0, 700);

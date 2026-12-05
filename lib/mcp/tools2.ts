@@ -270,13 +270,16 @@ export const MORE_TOOLS: Tool[] = [
   },
   {
     name: "copy_lesson", title: "Copy a lesson", annotations: { ...add, title: "Copy a lesson" },
-    description: "Copy a lesson (all its cards, card trees wired) right after itself. Then change the copy with update_lesson and update_card.",
-    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" } }, ["course_id", "lesson_id"]),
+    description: "Copy a lesson (all its cards, card trees wired): right after itself, or into another week (to_week_id; before_lesson_id for its place there, else at the end). Then change the copy with update_lesson and update_card.",
+    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, to_week_id: { type: "string", description: "Optional: the week the copy goes in" }, before_lesson_id: { type: "string" } }, ["course_id", "lesson_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const { l } = lessonOf(c, a.lesson_id);
+      const w = a.to_week_id ? weekOf(c, a.to_week_id) : undefined;
       const r = await op(ctx, c.id, { op: "duplicateLesson", lessonId: l.id });
-      return `Copied “${l.title}” (the copy is lesson ${r.lessonId}). ${link(ctx, c, String(r.lessonId))}`;
+      // (Into another week, in one go: copying and then forgetting to move it is how a copy ends up in the wrong week.)
+      if (w) await op(ctx, c.id, { op: "moveLesson", lessonId: String(r.lessonId), weekId: w.id, beforeLessonId: a.before_lesson_id });
+      return `Copied “${l.title}”${w ? ` into ${w.title}` : ", right after itself"} (the copy is lesson ${r.lessonId}). ${link(ctx, c, String(r.lessonId))}`;
     },
   },
   {
