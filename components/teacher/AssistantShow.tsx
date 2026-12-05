@@ -5,6 +5,7 @@
 // drawn bigger) or a picture of it kept in the conversation. It can also press a tab or a zoom button for them.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 import type { Assistant } from "@/lib/assistants";
 import { goUrl, spotOf, type Go, type Spot } from "@/lib/spots";
 import { AssistantFace } from "../AssistantFace";
@@ -41,7 +42,22 @@ export function showSpot(a: Who, show: Show, onShot?: (blob: Blob) => void) {
   if (show.go) {
     const url = goUrl(show.go), here = location.pathname + location.search + location.hash;
     const there = new URL(url, location.origin);
+    // (The address can still name a card whose window just closed, after Update, say: that's not being there.)
+    const shut = there.searchParams.has("card") && !document.querySelector("[data-editor-window]");
+    if (shut && there.pathname + there.search + there.hash === here && softGo) {
+      const go = softGo;
+      go(location.pathname);
+      setTimeout(() => go(there.pathname + there.search + there.hash), 200);
+      setTimeout(() => showSpot(a, { ...show, go: undefined }, onShot), 900);
+      return;
+    }
     if (there.pathname + there.search + there.hash !== here && !(there.pathname === location.pathname && !there.search && !there.hash)) {
+      // (Only what's open on this page changes, a card, say: moved there in the page, so an open Inbox stays open.)
+      if (there.pathname === location.pathname && softGo) {
+        softGo(there.pathname + there.search + there.hash);
+        setTimeout(() => showSpot(a, { ...show, go: undefined }, onShot), 700);
+        return;
+      }
       try { sessionStorage.setItem(PENDING, JSON.stringify({ a: { name: a.name, face: a.face }, show: { ...show, go: undefined }, at: Date.now() })); } catch { /* shows nothing after, then */ }
       location.assign(url);
       return;
@@ -52,6 +68,8 @@ export function showSpot(a: Who, show: Show, onShot?: (blob: Blob) => void) {
   set({ a, show, onShot });
 }
 const PENDING = "questhand:show";
+/** The page's own router, for moving within a page without loading it again (set by the layer while it's mounted). */
+let softGo: ((url: string) => void) | null = null;
 const useShowing = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => current, () => null);
 
 /** In place of a picture the page can't copy (one from another site): a plain grey dot. */
@@ -86,6 +104,8 @@ async function capture(el: HTMLElement): Promise<{ blob: Blob; url: string } | u
 
 /** The spotlight, wherever it's asked for (mounted once with the Inbox). */
 export function AssistantShowLayer() {
+  const router = useRouter();
+  useEffect(() => { softGo = (url) => router.push(url, { scroll: false }); return () => { softGo = null; }; }, [router]);
   const showing = useShowing();
   // Something to show that was asked for on the page before (it took the teacher here): shown once this page is up.
   useEffect(() => {

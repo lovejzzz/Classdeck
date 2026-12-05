@@ -4,6 +4,7 @@
 // tray"). When the round changed only the card that's open, it also shows on the card's window itself ("ink on the
 // card"), to accept or undo right there. Accept deals what waits on Hold; Undo takes the round (or one card) back.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { dealFromHand } from "./dealFromHand";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
 import { toast } from "@/lib/toast";
@@ -36,6 +37,8 @@ export function ChangeReview({ course, round, mode, name }: { course: string; ro
     setBusy(null);
     if (!j?.ok) { toast(j?.error ?? "Couldn’t do that just now", { icon: "x", tone: "bad" }); return; }
     setR(j.round);
+    // (V3, option 4) What was accepted is dealt from her hand onto the map.
+    if (op === "accept" && r) void dealFromHand(box.current, r.cards.filter((c) => c.kind === "new" && !r.declined.includes(c.id)).map((c) => ({ id: c.id, title: c.title })));
     toast(op === "accept" ? (r?.waits ? "Accepted: students have it now" : "Kept") : op === "undo" ? (j.kept?.length ? `Taken back, except what was changed since: ${j.kept.join(", ")}` : "Taken back") : "That card is back as it was");
   };
   if (!r || (!r.cards.length && !r.other.length)) return null;

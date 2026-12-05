@@ -307,6 +307,18 @@ function Helpers({ j }: { j: LapJob }) {
   return (
     <div className="space-y-3 text-[12.5px]">
       <div className="flex items-center gap-2"><span className="lap-sign">Her assistants</span><span className="text-ink-3">{list.length ? `${list.filter((x) => x.state === "working").length} at work, ${list.filter((x) => x.state === "done" || x.state === "redone").length} done` : j.kind === "walk" ? "a walk-through runs on Questhand itself, no AI" : "none yet"}</span></div>
+      {/* (V3, option 5) Her assistants as hands at work, each on its piece; the pill counts what's ready. */}
+      {list.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-[14px] bg-[#f6f7fd] px-3 py-2.5">
+          {list.filter((x) => x.state === "working").slice(0, 3).map((x, i) => (
+            <span key={x.key} className="lap-hand flex max-w-[12rem] items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11.5px] shadow-[0_6px_16px_-10px_rgba(40,48,120,.6)]" style={{ animationDelay: `${i * 0.35}s` }}>
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1.5 10 6 6.2 6.8 4.6 10.5Z" fill="#4b56a8" /></svg>
+              <span className="truncate">{x.piece}</span>
+            </span>))}
+          {!list.some((x) => x.state === "working") && <span className="text-[11.5px] text-ink-3">No one at work right now.</span>}
+          <span className="ml-auto rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#4b56a8]">{list.filter((x) => x.state === "done" || x.state === "redone").length} of {list.length} ready</span>
+        </div>
+      )}
       <ul className="space-y-1.5">{list.map((x) => (
         <li key={x.key} className="flex items-center gap-2 rounded-[12px] bg-white px-3 py-2 shadow-[0_0_0_1px_var(--color-line,#e6e6e3)]">
           <span className={`h-2 w-2 flex-none rounded-full ${x.state === "working" ? "animate-pulse bg-[#4b56a8]" : x.state === "failed" ? "bg-[#d5574b]" : x.state === "waiting" ? "bg-line-strong" : "bg-[#2f9e6a]"}`} />

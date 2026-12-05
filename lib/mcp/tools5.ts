@@ -522,7 +522,13 @@ export const ADMIN_TOOLS: Tool[] = [
       }
       const name = typeof a.name === "string" && a.name.trim() ? a.name.trim().slice(0, 60) : ms[0].title;
       const r = await call(ctx, libraryPOST, "/api/library", "POST", ms.length === 1 ? { name, module: ms[0], from: { course: c.id, title: c.title } } : { name, modules: ms, kind: "lesson", from: { course: c.id, title: c.title } });
-      return `Saved “${name}” to the Library${r.card && typeof r.card === "object" ? ` (${String((r.card as { id?: string }).id ?? "")})` : ""}. ${ctx.origin}/library`;
+      // (One card, as the map's star saves it: it stays linked to its saved copy, so a later change asks to update it.)
+      const saved = r.card && typeof r.card === "object" ? String((r.card as { id?: string }).id ?? "") : "";
+      if (saved && ms.length === 1 && ms[0].type !== "group") {
+        const { l } = cardFor(c, ms[0].id);
+        await saveLesson(ctx, c, { ...l, modules: l.modules.map((x) => (x.id === ms[0].id ? { ...x, collected: saved } : x)) }, l).catch(() => {});
+      }
+      return `Saved “${name}” to the Library${saved ? ` (${saved})` : ""}: it's in Saved cards. ${ctx.origin}/library`;
     },
   },
   {

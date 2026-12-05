@@ -13,6 +13,7 @@ import { groupFor, version } from "@/lib/shared";
 import { ReviewBox } from "./Classroom";
 import { FeedThread } from "../student/PeerWork";
 import { AnswersList } from "./AnswersList";
+import { DraftMark, DraftPanel, useOliveDrafts } from "./OliveDrafts";
 import { awaitingFeedback, isNote, openAnswers, openPage, sharedDoc, waitsOn, workState, writesOwn } from "@/lib/kinds";
 
 /** Does this teacher give feedback on this card? (No teachers picked: all of them do.) */
@@ -49,6 +50,7 @@ export function CardFeedback({ course, m, progress, readOnly }: { course: Course
   const handed = everyone.filter((s) => { const x = progress[s.id]?.[m.id]; return x && (x.status === "done" || x.handedAt || x.reopened || x.review?.verdict === "revise"); })
     .sort((a, b) => Number(waitsOn(m, progress[b.id]?.[m.id])) - Number(waitsOn(m, progress[a.id]?.[m.id])) || (progress[a.id]?.[m.id]?.handedAt ?? 0) - (progress[b.id]?.[m.id]?.handedAt ?? 0));
   const [pick, setPick] = useState<string | null>(null);
+  const olive = useOliveDrafts(course.id, m.id);
   const sel = handed.find((s) => s.id === pick) ?? handed[0];
   const p = sel ? progress[sel.id]?.[m.id] : undefined;
   const notYet = everyone.length - handed.length;
@@ -69,6 +71,7 @@ export function CardFeedback({ course, m, progress, readOnly }: { course: Course
                 <span className="min-w-0 flex-1"><span className="block truncate leading-tight">{nameOf(s.id, s.name)}</span><span className={`block text-[11.5px] font-normal leading-tight ${w ? "text-[#b3262c]" : workState(progress[s.id]?.[m.id], m).key === "revising" ? "text-warn" : "text-ok"}`}>{workState(progress[s.id]?.[m.id], m).label}</span></span>
                 {w ? <span className="h-2 w-2 flex-none rounded-full bg-[#e5484d]" aria-label="Waiting for your feedback" /> : null}
               </button>
+              {olive.by.has(s.id) && <div className="pl-9 pr-2"><DraftMark entry={olive.by.get(s.id)} working={olive.working} /></div>}
             </li>
           );
         })}
@@ -86,6 +89,7 @@ export function CardFeedback({ course, m, progress, readOnly }: { course: Course
             <FeedThread courseId={course.id} m={m} to={sel.id} name={nameOf(sel.id, sel.name)} me="teacher" readOnly={readOnly} canStart={openPage(m)} onChanged={() => {}}
               notes={(p?.peerNotes ?? []).map((n) => ({ ...n, name: course.students.find((x) => x.id === n.by)?.name, stale: (m.writers !== "group" && !!n.on && n.on !== version(p?.output ?? "")) || undefined }))} />
           )}
+          <DraftPanel job={olive.job} entry={olive.by.get(sel.id)} name={sel.name} />
           <EarlierFeedback earlier={p?.earlier} teacher edit={readOnly ? undefined : { courseId: course.id, studentId: sel.id, moduleId: m.id }} />
           {p?.ai && <AiNote ai={p.ai} teacher work={p.work} />}
           {!readOnly && (

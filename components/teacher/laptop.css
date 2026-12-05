@@ -10,3 +10,8 @@
 .lap-owl-big { width: 26px; height: 26px; background: radial-gradient(circle at 35% 42%, #fff 0 3.4px, transparent 3.9px), radial-gradient(circle at 65% 42%, #fff 0 3.4px, transparent 3.9px), radial-gradient(circle at 50% 35%, #6c76c9, #3a438a); }
 @keyframes lap-blink { 0%, 92%, 100% { filter: none; } 95% { filter: brightness(.85); } }
 @media (prefers-reduced-motion: reduce) { .lap-stage, .lap-bench { animation: none; } .lap-token { transition: none; } .lap-owl { animation: none; } }
+
+/* (V3, option 5) An assistant's hand at work: a small, steady bob, each a little out of step. */
+.lap-hand { animation: lap-hand 1.6s ease-in-out infinite; }
+@keyframes lap-hand { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .lap-hand { animation: none; } }

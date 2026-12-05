@@ -3,6 +3,18 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.63",
+    date: "2026-12-05",
+    changes: [
+      "Olive v0.1: when you accept new cards from her list of changes, they're dealt from her hand onto the map, one after another, to where they now sit.",
+      "While she drafts feedback on a card, its Grade tab shows it: the students she's writing for pulse, and each lights up with its draft's first sentence when it's ready. Pick a student to read the whole draft and send it from there.",
+      "Her laptop's Assistants app shows her assistants at work on their pieces, and how many of them are ready.",
+      "Her walk-through now also finds a \"right\" answer that's wrong, a question that can be read two ways (read on your own model), a broken video or link, and a discussion with no opening question.",
+      "Feedback for a big class is drafted 8 at a time, and her read-through checks each draft against the student's work: praise for something that isn't there is rewritten.",
+      "Saving a card to Saved cards through her keeps it linked to its saved copy, as the star does, and showing you something on a card no longer closes the Inbox (or loses the card when its window has just closed).",
+    ],
+  },
+  {
     version: "0.5.62",
     date: "2026-12-05",
     changes: [

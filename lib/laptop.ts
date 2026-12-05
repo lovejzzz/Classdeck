@@ -252,19 +252,23 @@ async function walk(j: LapJob) {
     if (m.minutes && words / 180 > m.minutes * 1.6) snag(j, m, p, "time", `“${m.title}” says ${m.minutes} min, but reading it alone takes about ${Math.round(words / 180)}.`, `Set “${m.title}” to ${Math.ceil(words / 180 + 2)} minutes (or make its text shorter).`);
     // A due date before the lesson's day.
     const day = real ? lessonDates(real).get(real.weeks.flatMap((w) => w.lessons).find((l) => l.modules.some((x) => x.id === m.id))?.id ?? "")?.date : undefined;
+    // A discussion with nothing to answer: no question to start it.
+    if ((m.kind === "discussion" || m.type === "wall") && !/\?/.test((m.body ?? "").replace(/<[^>]+>/g, " "))) snag(j, m, p, "talk", `“${m.title}” has no opening question: students don't know what to post.`, `Give “${m.title}” an opening question for students to answer.`);
     if (m.due && day && m.due < day) snag(j, m, p, "due", `“${m.title}” is due ${m.due}, before its lesson's day (${day}).`, `Move the due date of “${m.title}” to after ${day}.`);
   }
   if (!live()) return;
 
   // 4 · The cards looked over as a whole (Questhand's own course check, on the copy).
   step(j, 3);
-  const checked = await runTool(user, ctx.origin, "check_course", { course_id: sb.id }, j.assistant);
+  const checked = await runTool(user, ctx.origin, "check_course", { course_id: sb.id, check_links: true }, j.assistant);
   for (const line of checked.split("\n").filter((x) => /^- /.test(x))) {
     const t = line.slice(2);
     const title = t.match(/“([^”]+)”/)?.[1];
     const p = j.path.find((x) => x.title === title);
     if (!j.snags.some((s) => s.text === t)) j.snags.push({ id: uid("sn-"), card: p?.id, cardTitle: title, lesson: p?.lesson, kind: "check", text: t, fix: `Fix this: ${t}`, state: "open" });
   }
+  // The questions read as a teacher would (on the teacher's model): a "right" answer that's wrong, a question that's unclear.
+  await readQuestions(j, user, db().courses[sb.id] ?? sb);
   const n = j.snags.filter(toFix).length;
   j.events.push({ at: Math.max(0, ...Object.values(clocks)), who: "olive", kind: "step", text: `Looked the cards over: ${n ? `${n} thing${n === 1 ? "" : "s"} to fix` : "nothing wrong"}` });
   if (!(await paced(400))) return;
@@ -483,7 +487,7 @@ async function feedbackRun(j: LapJob) {
   step(j, 0);
   j.assistants = j.drafts!.map((d, i) => j.assistants?.[i] ?? { key: `a${i + 1}`, piece: `${d.name} · ${d.cardTitle}`, state: d.text ? "done" : "waiting" });
   saveJob(j);
-  await pool.together(j.drafts!.map((d, i) => ({ d, i })).filter((x) => !x.d.text), 4, async ({ d, i }) => {
+  await pool.together(j.drafts!.map((d, i) => ({ d, i })).filter((x) => !x.d.text), 8, async ({ d, i }) => {
     if (j.state !== "running" || overBudget(j, user)) return;
     const as = j.assistants![i];
     as.state = "working"; saveJob(j);
@@ -508,7 +512,7 @@ async function feedbackRun(j: LapJob) {
   step(j, 1);
   const ready = j.drafts!.filter((d) => d.text && d.state === "draft");
   if (ready.length > 1) {
-    const r = await pool.askAs(user, "judge", `You check a teacher's drafted feedback for a class, all together, before the teacher sends it: the same strength or problem is put the same way for everyone, and gets the same grade; nothing is unfair or harsher for one student; nothing rewrites the work for them. Reply with JSON only: {"changes": [{"i": index, "text": "the better text", "grade": a better grade (only if it should change)}]} (only the ones to change; [] if they're fine).`, ready.map((d, i) => `${i}. ${d.name} on “${d.cardTitle}” (${d.verdict}${d.grade !== undefined ? `, grade ${d.grade}${d.gradeOf}` : ""}): ${d.text}`).join("\n"), j.spent!).catch(() => null);
+    const r = await pool.askAs(user, "judge", `You check a teacher's drafted feedback for a class, all together, before the teacher sends it: each says only what's true of that student's work (no praise for what's missing, no wrong answer called right: those are rewritten); the same strength or problem is put the same way for everyone, and gets the same grade; nothing is unfair or harsher for one student; nothing rewrites the work for them. Reply with JSON only: {"changes": [{"i": index, "text": "the better text", "grade": a better grade (only if it should change)}]} (only the ones to change; [] if they're fine).`, ready.map((d, i) => { const w = db().progress[j.course]?.[d.student]?.[d.card]; const mm = c.weeks.flatMap((x) => x.lessons.flatMap((l) => l.modules)).find((x) => x.id === d.card); return `${i}. ${d.name} on “${d.cardTitle}” (${d.verdict}${d.grade !== undefined ? `, grade ${d.grade}${d.gradeOf}` : ""}): ${d.text}\n   Their work: ${(mm && w ? workAsText(mm, w) : "").replace(/\s+/g, " ").slice(0, 600)}`; }).join("\n"), j.spent!).catch(() => null);
     const got = r ? pool.json<{ changes?: { i: number; text?: string; grade?: number }[] }>(r.text) : null;
     for (const x of got?.changes ?? []) {
       const dr = ready[x.i];
@@ -645,7 +649,7 @@ async function outreachRun(j: LapJob) {
   const sys = report
     ? `You draft a short progress report on one student in a course, in the teacher's voice, for the teacher to pass on to the student's parents or school. ${style} Four to six plain sentences: how they're doing, what's going well, what's missing (by name), and one way to help at home. Only the facts given: never invent marks, behaviour or anything not in them. No greeting line or signature. Reply with JSON only: {"text": "…"}`
     : `You draft a short message from a teacher to one student who has fallen behind in a course, in the teacher's voice. ${style} Two to four sentences: kind, never shaming, name what's missing and the one next thing to do, and offer help. Only the facts given. No signature. Reply with JSON only: {"text": "…"}`;
-  await pool.together(j.drafts!.map((d, i) => ({ d, i })).filter((x) => !x.d.text), 4, async ({ d, i }) => {
+  await pool.together(j.drafts!.map((d, i) => ({ d, i })).filter((x) => !x.d.text), 8, async ({ d, i }) => {
     if (j.state !== "running" || overBudget(j, user)) return;
     const as = j.assistants![i];
     as.state = "working"; saveJob(j);
@@ -672,4 +676,27 @@ async function outreachRun(j: LapJob) {
   j.result = `${j.title}: ${ready.length} drafted. ${report ? "Questhand doesn't send these: copy each from my laptop (Drafts) to pass on." : "Nothing is sent: look them over on my laptop (Drafts) and send all, or one by one."}${j.spent?.tokens ? ` It used about ${Math.round(j.spent.tokens / 1000)}k tokens${j.spent.usd ? ` (≈$${j.spent.usd.toFixed(2)})` : ""}.` : ""}`;
   saveJob(j);
   reportLine(j);
+}
+
+/** (N1) Each question on the walked cards read by her, on the teacher's model: is the marked answer really right, and
+ * is the question clear (one reading, one answer)? What isn't becomes a snag with its fix. Without an AI, skipped. */
+async function readQuestions(j: LapJob, user: User, c: Course) {
+  const pool = await import("./pool");
+  if (!(await pool.useFor(user, "judge"))) return;
+  const ids = new Set(j.path.map((p) => p.id));
+  const qs = c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).filter((m) => ids.has(m.id) && !m.poll)
+    .flatMap((m) => (m.questions ?? []).filter((q) => !q.poll && q.answer !== undefined).map((q, i) => ({ m, i, q })));
+  if (!qs.length) return;
+  j.spent ??= pool.spend();
+  const list = qs.slice(0, 60).map((x, k) => `${k}. “${x.m.title}” question ${x.i + 1}: ${x.q.text}\n   ${x.q.options.map((o, n) => `${n === x.q.answer ? "[marked right] " : ""}${o}`).join(" | ")}`).join("\n");
+  const r = await pool.askAs(user, "judge", `You check a teacher's quiz questions before students meet them. Flag only real problems: "wrong" when the option marked right is not the right answer (or another option is just as right); "unclear" when the question can fairly be read two ways or doesn't say what's asked. Most questions are fine: say nothing about those. Reply with JSON only: {"problems": [{"i": index, "kind": "wrong" or "unclear", "why": "one short sentence", "fix": "the change to make, one sentence"}]}`, list, j.spent).catch(() => null);
+  const got = r ? pool.json<{ problems?: { i: number; kind: string; why: string; fix: string }[] }>(r.text) : null;
+  for (const x of got?.problems ?? []) {
+    const it = qs[x.i];
+    if (!it || typeof x.why !== "string") continue;
+    const p = j.path.find((y) => y.id === it.m.id);
+    const text = `“${it.m.title}” question ${it.i + 1}: ${x.kind === "wrong" ? "the answer marked right isn't" : "it's unclear"}: ${x.why}`;
+    if (!j.snags.some((s) => s.text === text)) j.snags.push({ id: uid("sn-"), card: it.m.id, cardTitle: it.m.title, lesson: p?.lesson, kind: "check", text, fix: String(x.fix ?? `Fix question ${it.i + 1} of “${it.m.title}”.`).slice(0, 300), state: "open" });
+  }
+  saveJob(j);
 }
