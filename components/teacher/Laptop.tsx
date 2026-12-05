@@ -31,6 +31,9 @@ const subs = new Set<(j: LapJob[]) => void>();
 async function load() {
   const r = await fetch("/api/laptop").then((x) => (x.ok ? x.json() : null)).catch(() => null);
   if (!r?.ok) return;
+  // (A job that moved on says so in the Inbox: the conversation is read again, so its line is there at once.)
+  const was = new Map((poll?.jobs ?? []).map((j) => [j.id, `${j.state}:${j.noted ?? 0}`]));
+  if (poll && (r.jobs as LapJob[]).some((j) => was.has(j.id) && was.get(j.id) !== `${j.state}:${j.noted ?? 0}`)) window.dispatchEvent(new Event("questhand:assistants-refresh"));
   poll = { jobs: r.jobs as LapJob[], at: Date.now() };
   subs.forEach((f) => f(poll!.jobs));
 }

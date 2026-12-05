@@ -6,6 +6,7 @@
 // the Inbox, and every fix goes through her changes (B3), for the teacher's Accept.
 import { db, removeCourse, save, type User } from "./store";
 import { lessonDates } from "./dates";
+import { workAsText } from "./aiprompt";
 import type { Course, Module } from "./types";
 
 export type LapEvent = { at: number; who?: string; card?: string; kind: "open" | "answer" | "wrong" | "handin" | "post" | "done" | "stuck" | "snag" | "note" | "step" | "teacher"; text: string };
@@ -117,6 +118,7 @@ export function steer(userId: string, id: string, what: "pause" | "resume" | "ca
     j.events.push({ at: lastAt(j), who: "teacher", card: m.id, kind: "teacher", text: `You: skip “${m.title}”` });
   }
   saveJob(j);
+  if (what === "note") return j.state === "waiting" || j.state === "running" ? `Taken into “${j.title}”: I'm planning again with it, and the new plan comes to the Inbox by itself for their go (nothing is built before). Tell them that.` : `Noted on “${j.title}” (${j.state}).`;
   return `${j.title}: ${j.state}${j.speed > 1 ? ` (×${j.speed})` : ""}${what === "skip" ? `, skipping “${j.path.find((x) => j.skip.includes(x.id))?.title}”` : ""}.`;
 }
 const lastAt = (j: LapJob) => j.events.reduce((n, e) => Math.max(n, e.at), 0);
@@ -423,7 +425,7 @@ async function planRun(j: LapJob) {
   const built = j.plan!.filter((w) => w.built);
   j.steps.forEach((s) => { s.state = "done"; });
   j.state = "done"; j.finished = Date.now();
-  j.result = `${j.title}: ${built.length} of ${j.plan!.length} week${j.plan!.length === 1 ? "" : "s"} made (${built.map((w) => w.title).join(", ")}). ${j.assistants!.some((a) => a.state === "redone") ? "Some were written again on your own model when the first try didn't pass my check. " : ""}${realStudentsIn(j.course) ? "Their cards wait on Hold for your Accept." : "They're in the course now (demo students only), and can be taken back."}${j.spent?.tokens ? ` It used about ${Math.round(j.spent.tokens / 1000)}k tokens${j.spent.usd ? ` (≈$${j.spent.usd.toFixed(2)})` : ""}.` : ""}`;
+  j.result = `${built.length === j.plan!.length ? "Made" : `Made ${built.length} of the ${j.plan!.length} weeks:`} ${built.map((w) => `“${w.title}”`).join(", ")}.${j.assistants!.some((a) => a.state === "redone") ? "Some were written again on your own model when the first try didn't pass my check. " : ""}${realStudentsIn(j.course) ? "Their cards wait on Hold for your Accept." : "They're in the course now (demo students only), and can be taken back."}${j.spent?.tokens ? ` It used about ${Math.round(j.spent.tokens / 1000)}k tokens${j.spent.usd ? ` (≈$${j.spent.usd.toFixed(2)})` : ""}.` : ""}`;
   saveJob(j);
   report(j, built.map((w) => ({ course: j.course, round: w.round!, mode: "tray" as const })).filter((x) => x.round));
 }
@@ -479,7 +481,7 @@ async function feedbackRun(j: LapJob) {
     const m = c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).find((x) => x.id === d.card);
     const p = db().progress[j.course]?.[d.student]?.[d.card];
     const sys = `You draft a teacher's feedback on a student's handed-in work, as the teacher. ${style} Two to four sentences: one thing that works, then one or two concrete next steps. Never rewrite the work for them. Reply with JSON only: {"verdict": "good" or "revise" (revise only if the work isn't done or misses the task), "text": "…"}`;
-    const text = `The card: “${m?.title}”\n${(m?.body ?? "").slice(0, 2500)}${m?.criteria ? `\nDone when: ${m.criteria}` : ""}\n${how ? `\nHow this teacher gives feedback:\n${how}\n` : ""}\nThe student's work:\n${String(p?.output ?? (p?.responses ?? []).join("\n") ?? "").slice(0, 4000) || "(no text: a file or recording)"}`;
+    const text = `The card: “${m?.title}”\n${(m?.body ?? "").slice(0, 2500)}${m?.criteria ? `\nDone when: ${m.criteria}` : ""}\n${how ? `\nHow this teacher gives feedback:\n${how}\n` : ""}\nThe student's work:\n${(m && p ? workAsText(m, p) : "").slice(0, 6000) || "(nothing in words: a file or recording)"}`;
     const tryIt = async (role: "bulk" | "judge") => { const r = await pool.askAs(user, role, sys, text, j.spent!); as.model = r.model; const got = pool.json<{ verdict?: string; text?: string }>(r.text); return got?.text && got.text.length > 20 ? got : null; };
     let got = await tryIt("bulk").catch(() => null);
     if (!got) { as.state = "redone"; got = await tryIt("judge").catch(() => null); }

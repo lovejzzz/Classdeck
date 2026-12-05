@@ -63,7 +63,9 @@ export function useAssistants(enabled = true): Assistant[] | null {
     if (!enabled) return;
     listeners.add(setList);
     void load();
-    return () => { listeners.delete(setList); };
+    const again = () => void load();
+    window.addEventListener("questhand:assistants-refresh", again);
+    return () => { listeners.delete(setList); window.removeEventListener("questhand:assistants-refresh", again); };
   }, [enabled]);
   return enabled ? list : null;
 }

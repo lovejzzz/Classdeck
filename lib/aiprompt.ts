@@ -175,3 +175,23 @@ export function momentsIn(text: string): number[] {
   }
   return out.slice(0, 4).sort((a, b) => a - b);
 }
+
+/** A student's work on a card as plain words (what's written, their answers, what they said, what their code did, and
+ * what's attached), for an AI that reads text only: Olive's feedback drafts. */
+export function workAsText(m: Module, p: Progress): string {
+  const answered = (m.questions ?? []).filter((q) => p.answers?.[q.id] !== undefined).map((q, i) => {
+    const a = p.answers![q.id];
+    const pick = (n: unknown) => (typeof n === "number" ? q.options[n] ?? "" : String(n));
+    const mark = m.poll || q.poll || p.results?.[q.id] === undefined ? "" : p.results[q.id] ? " (right)" : " (not right)";
+    return `Q${i + 1}: ${q.text}\nTheir answer: ${Array.isArray(a) ? a.map(pick).join(", ") : pick(a)}${mark}`;
+  });
+  const work = p.work ?? [];
+  const code = pythonIn(p.output ?? "");
+  const ran = code && p.run && p.run.key === codeKey(code) ? p.run : undefined;
+  return [
+    [asWritten(p.output ?? ""), ...(p.responses ?? []).map(asWritten).filter(Boolean), ...answered].filter(Boolean).join("\n\n"),
+    work.filter((w) => w.transcript).map((w) => `${w.name ?? "Recording"}: ${w.transcript}`).join("\n"),
+    ran ? (ran.error ? `When they ran their code it stopped with an error:\n${ran.error.slice(0, 1200)}` : `When they ran their code it printed:\n${ran.output.slice(0, 1500) || "(nothing)"}`) : code ? "(They haven't run this code: read it.)" : "",
+    work.filter((w) => !w.transcript).length ? `Attached (not shown here): ${work.filter((w) => !w.transcript).map(label).join(", ")}` : "",
+  ].filter(Boolean).join("\n\n");
+}

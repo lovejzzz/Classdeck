@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.58",
+    date: "2026-12-05",
+    changes: [
+      "Olive's feedback drafts read the whole of a student's work: their answers to each question, what they said in a recording, their code and what it printed when they ran it (before, only the written part).",
+      "When a job on her laptop finishes or its plan changes, its line is in the open Inbox at once (no reload).",
+      "A change you give her for a plan: she says it's being planned again and the new plan will come to you, and a finished job says plainly what it made.",
+    ],
+  },
+  {
     version: "0.5.57",
     date: "2026-12-05",
     changes: [

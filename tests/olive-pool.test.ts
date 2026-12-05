@@ -87,6 +87,7 @@ async function main() {
   check("each week is a round of her changes", changesOf(c.id).filter((x) => x.id.includes(j.id.slice(3))).length === 2);
   const heldCards = (d.held[c.id] ?? []).flatMap((h) => Object.keys(h.cards));
   check("with real students, the new cards wait on Hold for the teacher's Accept", heldCards.length === 5 && d.courses[c.id].weeks.slice(1).every((w) => w.lessons.every((l) => !l.modules.length)), { heldCards, weeks: d.courses[c.id].weeks.slice(1).map((w) => w.lessons.map((l) => l.modules.length)) });
+  check("the result names what was made, once", /^Made “Week 9 · Fire”, “Week 10 · Knots”\./.test(j.result ?? ""), j.result);
   check("the job is named by its weeks", /^Plan: 2 weeks, Week 9 to Week 10/.test(j.title), j.title);
   // Accepting deals each card into its own lesson (not all into the first).
   const { runTool } = await import("../lib/assistanttools");
@@ -102,6 +103,7 @@ async function main() {
   await until(() => f.state === "waiting");
   check("a draft for each piece of work waiting", f.drafts?.length === 2 && f.drafts.every((x) => x.text.length > 20), f.drafts);
   check("drafted on the lowest-cost model, read together on the teacher's", seen.filter((x) => /draft a teacher's feedback/.test(x.system) && x.model === "gpt-new-mini").length === 2 && seen.some((x) => /check a teacher's drafted feedback/.test(x.system) && x.model === "gpt-new"));
+  check("each draft is written from the student's own work", seen.some((x) => /draft a teacher's feedback/.test(x.system) && /Never alone/.test(x.text)));
   check("her read-together changed what needed it", /as you did for rule 1/.test(f.drafts![0].text));
   check("nothing is sent yet", !d.progress[c.id]["s1"]["m-r"].review && !d.progress[c.id]["s2"]["m-r"].review);
   await sendDrafts(user.id, f.id);
