@@ -122,7 +122,8 @@ function Stage({ a, jobs, j, onPick, onClose }: { a: Assistant; jobs: LapJob[]; 
   const [recent, setRecent] = useState<App[]>([home, "assistants"]);
   useEffect(() => { setApp(home); setRecent((r) => [home, ...r.filter((x) => x !== home)].slice(0, 4)); }, [j.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const go = useCallback((x: App) => { setApp(x); setRecent((r) => [x, ...r.filter((y) => y !== x)].slice(0, 4)); }, []);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[role=alertdialog]")) onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  // (Escape closes the laptop only: the Inbox beside it stays open.)
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[role=alertdialog]")) { e.stopImmediatePropagation(); e.preventDefault(); onClose(); } }; window.addEventListener("keydown", k, true); return () => window.removeEventListener("keydown", k, true); }, [onClose]);
   // (f-nest-3, step 4) A second app beside the first: dragged from the left onto the bench, or ⇆.
   const [side, setSide] = useState<App | null>(null);
   useEffect(() => { if (side === app) setSide(null); }, [app, side]);

@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.65",
+    date: "2026-12-05",
+    changes: [
+      "With the Inbox beside the site, Esc on the site (a card's title, her laptop) is the site's: the Inbox stays open. Esc closes her laptop only, and the Inbox only from inside it.",
+      "Send to Inbox from her laptop lists what to fix apart from ideas.",
+      "When Olive looks up how something works, the site's own notes come before the long version notes again.",
+    ],
+  },
+  {
     version: "0.5.64",
     date: "2026-12-05",
     changes: [

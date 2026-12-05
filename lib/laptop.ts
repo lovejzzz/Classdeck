@@ -561,9 +561,9 @@ export function editDraft(userId: string, id: string, i: number, text?: string, 
 export function sendToInbox(userId: string, id: string): boolean {
   const j = jobOf(userId, id);
   if (!j) return false;
-  const open = j.snags.filter((s) => s.state === "open");
+  const open = j.snags.filter((s) => s.state === "open" && !s.idea), ideas = j.snags.filter((s) => s.state === "open" && s.idea);
   const drafts = (j.drafts ?? []).filter((d) => d.state === "draft" && d.text);
-  const text = j.result ?? (open.length ? `${j.title}: so far I've found ${open.length}:\n${open.slice(0, 12).map((s) => `- ${s.text}`).join("\n")}` : drafts.length ? `${j.title}: ${drafts.length} draft${drafts.length === 1 ? "" : "s"} waiting on my laptop for you.` : summary(j));
+  const text = j.result ?? (open.length || ideas.length ? `${j.title}: so far ${open.length ? `${open.length} thing${open.length === 1 ? "" : "s"} to fix:\n${open.slice(0, 12).map((s) => `- ${s.text}`).join("\n")}` : "nothing to fix"}${ideas.length ? `\n${ideas.length === 1 ? "An idea" : `${ideas.length} ideas`}, if you want them: ${ideas.slice(0, 6).map((s) => s.cardTitle ? `“${s.cardTitle}”` : s.text).join(", ")} (nothing helps a wrong answer there).` : ""}` : drafts.length ? `${j.title}: ${drafts.length} draft${drafts.length === 1 ? "" : "s"} waiting on my laptop for you.` : summary(j));
   say(j, text);
   return true;
 }

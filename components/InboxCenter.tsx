@@ -190,11 +190,12 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
   useEffect(() => {
     if (!open) return;
     // (Something open over the Inbox, like a card being looked at or slides, takes Esc first.)
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[data-over-inbox]")) { e.stopImmediatePropagation(); if (talking || picking) { setTalking(null); setPicking(false); load(); } else close(); } };
+    // (Docked beside the site, Esc out on the site, a card's title, her laptop, is theirs: the Inbox stays.)
+    const k = (e: KeyboardEvent) => { if (docked && !(e.target instanceof Node && document.querySelector("[role=dialog][aria-label=Inbox]")?.contains(e.target))) return; if (e.key === "Escape" && !document.querySelector("[data-over-inbox]")) { e.stopImmediatePropagation(); if (talking || picking) { setTalking(null); setPicking(false); load(); } else close(); } };
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, talking, picking]);
+  }, [open, talking, picking, docked]);
 
   const railItem = (v: View, label: string, n: number, icon?: string) => {
     const on = JSON.stringify(v) === JSON.stringify(view) && !talking && !picking;

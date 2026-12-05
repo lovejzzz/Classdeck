@@ -69,7 +69,9 @@ export function searchManual(question: string, n = 6): string {
   if (!words.length) return "";
   const best = manual().map((e) => {
     const t = e.title.toLowerCase(), x = e.text.toLowerCase();
-    return { e, n: words.reduce((s, w) => s + (t.includes(w) ? 3 : 0) + Math.min(3, x.split(w).length - 1), 0) + (e.kind === "new" ? 0.5 : 0) };
+    // (A version's notes are long and say a little of everything: each word counts once there, so the page's own
+    // notes come first and the newest version only breaks a tie.)
+    return { e, n: words.reduce((s, w) => s + (t.includes(w) ? 3 : 0) + Math.min(e.kind === "new" ? 1 : 3, x.split(w).length - 1), 0) + (e.kind === "new" ? 0.5 : 0) };
   }).filter((x) => x.n >= 1).sort((a, b) => b.n - a.n).slice(0, n);
   return best.map(({ e }) => e.kind === "note" ? `- On the page, “${e.title}”: ${e.text}` : e.kind === "spot" ? `- A place you can show (${e.title}, on the ${e.where} page): ${e.text}` : e.kind === "new" ? `- New in ${e.title}: ${e.text.slice(0, 900)}` : `- ${e.text}`).join("\n");
 }
