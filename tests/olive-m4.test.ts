@@ -35,6 +35,7 @@ globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
   if (/message from a teacher to one student/.test(system)) out = { text: `Hi ${/Student: (\w+)/.exec(text)?.[1]}, I noticed ${/“([^”]+)”/.exec(text)?.[1] ?? "a card"} is still open. Could you finish it this week? I'm here if you get stuck.` };
   else if (/progress report on one student/.test(system)) out = { text: `${/Student: (\w+)/.exec(text)?.[1]} has done some of the course so far. ${/past due and not done: ([^;]+)/.exec(text)?.[1] ?? "Nothing is overdue."} A short check-in at home on the next card would help.` };
   else if (/check a teacher's drafted/.test(system)) out = { changes: [] };
+  else if (/running summary of a conversation/.test(system)) return new Response(JSON.stringify({ choices: [{ message: { content: `They asked for ${(text.match(/Teacher: (ask \d+)/g) ?? []).length} things; the last was ${(text.match(/ask \d+/g) ?? []).at(-1)}.` } }], usage }), { status: 200, headers: { "Content-Type": "application/json" } });
   else if (/You plan course weeks/.test(system)) { out = { sections: [], weeks: [{ title: "Week 9 · More", lessons: [{ title: "A", cards: [{ kind: "content", title: "One" }] }] }] }; usage = { prompt_tokens: planCost, completion_tokens: 0 }; }
   else if (/You write the cards of a course week/.test(system)) { out = { lessons: [{ title: "A", cards: [{ kind: "content", title: "One", body: "Hi.", minutes: 2 }] }] }; usage = { prompt_tokens: planCost, completion_tokens: 0 }; }
   return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) } }], usage }), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -135,6 +136,33 @@ async function main() {
   await until(() => j.state === "done");
   check("told to go on, it may use more and finishes", j.state === "done" && (j.cap ?? 0) >= 1.4, { state: j.state, cap: j.cap, error: j.error });
   check("the laptop keeps its jobs", jobsOf(user.id).length === 3);
+
+  // —— B7: a long conversation, summed up as lines leave what she reads whole ——
+  {
+    const { foldGist } = await import("../lib/assistants");
+    const t0 = Date.now() - 1e6;
+    a.chat = Array.from({ length: 30 }, (_, i) => ({ from: i % 2 ? "ai" : "me", text: i % 2 ? `done ${i}` : `ask ${i}`, at: t0 + i * 1000 }) as never);
+    seen.length = 0;
+    await foldGist(user, a);
+    check("the lines before the last 16 are summed up, on the lowest-cost model", a.gist?.text === "They asked for 7 things; the last was ask 12." && a.gist.upTo === t0 + 13000 && seen.some((x) => /running summary/.test(x.system) && x.model === "gpt-new-mini"), { gist: a.gist, models: seen.map((x) => x.model) });
+    seen.length = 0;
+    await foldGist(user, a);
+    check("nothing new to sum up: not asked again", !seen.length);
+    a.chat = [];
+  }
+
+  // —— B6: what the teacher takes back of hers, through the page's Undo all, is kept with what she knows ——
+  {
+    const { actAs } = await import("../lib/auth");
+    const { POST } = await import("../app/api/course/[courseId]/changes/route");
+    const { roundFor, closeRound } = await import("../lib/changes");
+    const x = roundFor(d.courses[c.id], "ch-takeback", a.name, user.email, "Rename the first lesson");
+    d.courses[c.id].weeks[0].lessons[0].title = "Halves, renamed";
+    closeRound(d.courses[c.id], x, ["Renamed the lesson"]);
+    const res = await POST(actAs(new Request(`http://x/api/course/${c.id}/changes`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "undo", round: "ch-takeback" }) }), user.id), { params: Promise.resolve({ courseId: c.id }) });
+    const out = await res!.json();
+    check("Undo all from the page: taken back, and she keeps a note of it", out.ok && d.courses[c.id].weeks[0].lessons[0].title === "Halves" && (assistantsOf(user)[0].about ?? []).some((y) => /Rename the first lesson.*took back everything I did/.test(y.text)), { out, about: assistantsOf(user)[0].about });
+  }
 
   // —— B6: how this teacher makes things, learned from the course itself ——
   const { learnStyle } = await import("../lib/style");

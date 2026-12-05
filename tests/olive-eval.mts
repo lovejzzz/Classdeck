@@ -34,6 +34,8 @@ function campfire(owner: string, n: number): Course {
     { id: "w2", title: "Week 2", date: "2027-01-11", lessons: [{ id: "l3", title: "Knots", branches: {}, modules: [knot] }] },
   ] as never);
   c.students = [{ id: "s-a", name: "Demo Ava", demo: true } as never, { id: "s-b", name: "Demo Ben", demo: true } as never];
+  // (Ava handed in her fire rules: there's work to give feedback on.)
+  (db().progress[c.id] ??= {})["s-a"] = { "m-rules": { status: "done", output: "1. Keep water near, because a fire can spread fast. 2. Keep it small. 3. Never leave it alone, because wind can pick up.", handedAt: Date.now(), updatedAt: Date.now() } } as never;
   return c;
 }
 

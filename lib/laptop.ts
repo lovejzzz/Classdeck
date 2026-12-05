@@ -21,7 +21,8 @@ export type PlanWeek = { title: string; from?: number[]; lessons: { title: strin
 /** Feedback drafted by her assistants (N3), waiting for the teacher to send. */
 /** A draft of hers for the teacher to send: feedback on a piece of work, a message to a student (N7), or a progress
  * report the teacher passes on themselves (to a parent, a school: Questhand doesn't send those). */
-export type Draft = { student: string; name: string; card: string; cardTitle: string; text: string; verdict: "good" | "revise"; model?: string; state: "draft" | "sent" | "dropped"; to?: "message" | "report"; facts?: string };
+export type Draft = { student: string; name: string; card: string; cardTitle: string; text: string; verdict: "good" | "revise"; model?: string; state: "draft" | "sent" | "dropped"; to?: "message" | "report"; facts?: string;
+  /** On a graded card (N3): the grade she suggests, in its terms (points out of its total, or a percentage). */ grade?: number; gradeOf?: string };
 export type LapJob = {
   id: string; kind: "walk" | "plan" | "feedback" | "outreach"; title: string;
   /** The course it's about, and the hidden copy it works in (while it does). */
@@ -433,7 +434,7 @@ async function planRun(j: LapJob) {
   const built = j.plan!.filter((w) => w.built);
   j.steps.forEach((s) => { s.state = "done"; });
   j.state = "done"; j.finished = Date.now();
-  j.result = `${built.length === j.plan!.length ? "Made" : `Made ${built.length} of the ${j.plan!.length} weeks:`} ${built.map((w) => `“${w.title}”`).join(", ")}.${j.assistants!.some((a) => a.state === "redone") ? "Some were written again on your own model when the first try didn't pass my check. " : ""}${realStudentsIn(j.course) ? "Their cards wait on Hold for your Accept." : "They're in the course now (demo students only), and can be taken back."}${j.spent?.tokens ? ` It used about ${Math.round(j.spent.tokens / 1000)}k tokens${j.spent.usd ? ` (≈$${j.spent.usd.toFixed(2)})` : ""}.` : ""}`;
+  j.result = `${built.length === j.plan!.length ? "Made" : `Made ${built.length} of the ${j.plan!.length} weeks:`} ${built.map((w) => `“${w.title}”`).join(", ")}. ${j.assistants!.some((a) => a.state === "redone") ? "Some were written again on your own model when the first try didn't pass my check. " : ""}${realStudentsIn(j.course) ? "Their cards wait on Hold for your Accept." : "They're in the course now (demo students only), and can be taken back."}${j.spent?.tokens ? ` It used about ${Math.round(j.spent.tokens / 1000)}k tokens${j.spent.usd ? ` (≈$${j.spent.usd.toFixed(2)})` : ""}.` : ""}`;
   saveJob(j);
   report(j, built.map((w) => ({ course: j.course, round: w.round!, mode: "tray" as const })).filter((x) => x.round));
 }
@@ -488,12 +489,16 @@ async function feedbackRun(j: LapJob) {
     as.state = "working"; saveJob(j);
     const m = c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).find((x) => x.id === d.card);
     const p = db().progress[j.course]?.[d.student]?.[d.card];
-    const sys = `You draft a teacher's feedback on a student's handed-in work, as the teacher. ${style} Two to four sentences: one thing that works, then one or two concrete next steps. Never rewrite the work for them. Reply with JSON only: {"verdict": "good" or "revise" (revise only if the work isn't done or misses the task), "text": "…"}`;
+    const g = m?.grade, out = g ? (g.by === "points" ? g.out : 100) : 0;
+    const sys = `You draft a teacher's feedback on a student's handed-in work, as the teacher. ${style} Two to four sentences: one thing that works, then one or two concrete next steps. Never rewrite the work for them.${g ? ` The card is graded ${g.by === "points" ? `out of ${out} points` : "as a percentage"}: give a grade by its "Done when" (or by how complete and careful the work is), the same work the same grade.` : ""} Reply with JSON only: {"verdict": "good" or "revise" (revise only if the work isn't done or misses the task), "text": "…"${g ? `, "grade": a number from 0 to ${out}` : ""}}`;
     const text = `The card: “${m?.title}”\n${(m?.body ?? "").slice(0, 2500)}${m?.criteria ? `\nDone when: ${m.criteria}` : ""}\n${how ? `\nHow this teacher gives feedback:\n${how}\n` : ""}\nThe student's work:\n${(m && p ? workAsText(m, p) : "").slice(0, 6000) || "(nothing in words: a file or recording)"}`;
-    const tryIt = async (role: "bulk" | "judge") => { const r = await pool.askAs(user, role, sys, text, j.spent!); as.model = r.model; const got = pool.json<{ verdict?: string; text?: string }>(r.text); return got?.text && got.text.length > 20 ? got : null; };
+    const tryIt = async (role: "bulk" | "judge") => { const r = await pool.askAs(user, role, sys, text, j.spent!); as.model = r.model; const got = pool.json<{ verdict?: string; text?: string; grade?: number }>(r.text); return got?.text && got.text.length > 20 && (!g || (typeof got.grade === "number" && got.grade >= 0 && got.grade <= out)) ? got : null; };
     let got = await tryIt("bulk").catch(() => null);
     if (!got) { as.state = "redone"; got = await tryIt("judge").catch(() => null); }
-    if (got) { d.text = got.text!.slice(0, 1500); d.verdict = got.verdict === "revise" ? "revise" : "good"; d.model = as.model; as.state = as.state === "redone" ? "redone" : "done"; }
+    if (got) {
+      d.text = got.text!.slice(0, 1500); d.verdict = got.verdict === "revise" ? "revise" : "good"; d.model = as.model; as.state = as.state === "redone" ? "redone" : "done";
+      if (g && typeof got.grade === "number") { d.grade = Math.round(got.grade * 10) / 10; d.gradeOf = g.by === "points" ? `/${out}` : "%"; }
+    }
     else { d.state = "dropped"; as.state = "failed"; }
     j.events.push({ at: lastAt(j) + 1, who: as.key, kind: got ? "done" : "snag", text: `${d.name} on “${d.cardTitle}”: ${got ? "drafted" : "couldn't be drafted"}` });
     saveJob(j);
@@ -503,9 +508,14 @@ async function feedbackRun(j: LapJob) {
   step(j, 1);
   const ready = j.drafts!.filter((d) => d.text && d.state === "draft");
   if (ready.length > 1) {
-    const r = await pool.askAs(user, "judge", `You check a teacher's drafted feedback for a class, all together, before the teacher sends it: the same strength or problem is put the same way for everyone, nothing is unfair or harsher for one student, nothing rewrites the work for them. Reply with JSON only: {"changes": [{"i": index, "text": "the better text"}]} (only the ones to change; [] if they're fine).`, ready.map((d, i) => `${i}. ${d.name} on “${d.cardTitle}” (${d.verdict}): ${d.text}`).join("\n"), j.spent!).catch(() => null);
-    const got = r ? pool.json<{ changes?: { i: number; text: string }[] }>(r.text) : null;
-    for (const x of got?.changes ?? []) if (ready[x.i] && typeof x.text === "string" && x.text.length > 20) ready[x.i].text = x.text.slice(0, 1500);
+    const r = await pool.askAs(user, "judge", `You check a teacher's drafted feedback for a class, all together, before the teacher sends it: the same strength or problem is put the same way for everyone, and gets the same grade; nothing is unfair or harsher for one student; nothing rewrites the work for them. Reply with JSON only: {"changes": [{"i": index, "text": "the better text", "grade": a better grade (only if it should change)}]} (only the ones to change; [] if they're fine).`, ready.map((d, i) => `${i}. ${d.name} on “${d.cardTitle}” (${d.verdict}${d.grade !== undefined ? `, grade ${d.grade}${d.gradeOf}` : ""}): ${d.text}`).join("\n"), j.spent!).catch(() => null);
+    const got = r ? pool.json<{ changes?: { i: number; text?: string; grade?: number }[] }>(r.text) : null;
+    for (const x of got?.changes ?? []) {
+      const dr = ready[x.i];
+      if (!dr) continue;
+      if (typeof x.text === "string" && x.text.length > 20) dr.text = x.text.slice(0, 1500);
+      if (typeof x.grade === "number" && dr.grade !== undefined && x.grade >= 0) dr.grade = Math.round(x.grade * 10) / 10;
+    }
     j.events.push({ at: lastAt(j) + 1, who: "olive", kind: "step", text: `Read them together: ${got?.changes?.length ? `made ${got.changes.length} fairer or more alike` : "they're fair and alike"}` });
   }
   j.steps[0].state = "done"; j.steps[1].state = "done"; j.steps[2].state = "doing";
@@ -526,17 +536,18 @@ export async function sendDrafts(userId: string, id: string, which?: number): Pr
     if (d.to === "report") continue;
     const r = d.to === "message"
       ? await runTool(user, "http://localhost", "message_students", { course_id: j.course, student_ids: [d.student], text: d.text, confirmed: true }, j.assistant)
-      : await runTool(user, "http://localhost", "give_feedback", { course_id: j.course, student_id: d.student, card_id: d.card, verdict: d.verdict, text: d.text, confirmed: true }, j.assistant);
+      : await runTool(user, "http://localhost", "give_feedback", { course_id: j.course, student_id: d.student, card_id: d.card, verdict: d.verdict, text: d.text, ...(d.grade !== undefined ? { grade: d.grade } : {}), confirmed: true }, j.assistant);
     if (!/^That didn't work/.test(r)) { d.state = "sent"; sent++; }
   }
   if (!j.drafts.some((d) => d.state === "draft" && d.to !== "report")) { j.state = "done"; j.finished = Date.now(); j.steps.forEach((s) => { s.state = "done"; }); }
   saveJob(j);
   return `Sent ${sent}.`;
 }
-export function editDraft(userId: string, id: string, i: number, text?: string, drop?: boolean) {
+export function editDraft(userId: string, id: string, i: number, text?: string, drop?: boolean, grade?: number) {
   const d = jobOf(userId, id)?.drafts?.[i];
   if (!d || d.state !== "draft") return false;
   if (drop) d.state = "dropped"; else if (typeof text === "string" && text.trim()) d.text = text.trim().slice(0, 1500);
+  if (typeof grade === "number" && d.grade !== undefined && grade >= 0 && grade <= (d.gradeOf === "%" ? 100 : Number(d.gradeOf?.slice(1)) || 100)) d.grade = Math.round(grade * 10) / 10;
   save();
   return true;
 }

@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.61",
+    date: "2026-12-05",
+    changes: [
+      "Olive v0.1: on a graded card, her feedback drafts come with a grade by the card's \"Done when\", made fair across the class when she reads them together; you can change it on her laptop before sending, and it goes with the feedback.",
+      "A long conversation with her is summed up as it goes (on the lowest-cost model), so she keeps what was asked and decided long ago without reading it all every time.",
+      "Material you give her (a file, or pasted text) to make into a week or more always goes to her laptop as a plan first, even for one week.",
+      "A question most of the class got wrong is offered only once she has actually said it to you.",
+      "Days moved with Do it are hers to take back; deals and deletes keep their own way back (Hold, the trash). Without v0.1, moving the schedule lists the old days to set back.",
+    ],
+  },
+  {
     version: "0.5.60",
     date: "2026-12-05",
     changes: [

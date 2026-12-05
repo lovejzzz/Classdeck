@@ -111,6 +111,8 @@ export interface Assistant {
   unread?: number;
   /** (v0.1) Cards she has offered to fix from the class's answers: each only once. */
   offered?: string[];
+  /** (v0.1, B7) The conversation before the lines she reads whole, summed up (and how many lines it covers). */
+  gist?: { text: string; upTo: number };  /* upTo: the time of the last line it covers */
   /** When the page last asked what it's doing (so an answer that comes while no one's watching counts as new). */
   watched?: number;
   createdAt: number;
@@ -325,6 +327,8 @@ export type TalkOptions = { /** A task running on its own (scheduled, or in the 
 /** The teacher pressed Stop. */
 class Stopped extends Error {}
 export async function talk(user: User, a: Assistant, text: string, card?: CardContext, hello = false, origin = "http://localhost", opt: TalkOptions = {}): Promise<{ reply: string; did: string[] }> {
+  // (N4) Cards the class struggles with that she was told about this turn (see dataLine).
+  let dataCards: { id: string; title: string }[] = [];
   const setup = aiOf(user);
   if (!setup) throw new AiError("Connect your AI in Settings first: your assistants use it.");
   const now = Date.now();
@@ -406,13 +410,13 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   if (here && db().courses[here]) {
     const { struggleLine } = await import("./struggles");
     const s = struggleLine(db().courses[here], a.offered ?? []);
-    if (s) { dataLine = s.line; a.offered = [...(a.offered ?? []), ...s.cards].slice(-200); }
+    if (s) { dataLine = s.line; dataCards = s.titles; }
     // (B6) How this teacher makes things, kept up to date with what she knows about them (used from the next turn on).
     const { learnStyle } = await import("./style");
     learnStyle(user, a, db().courses[here]);
   }
   const keptLine = a.kept?.length ? `Pieces you kept (use one again with "from": its name): ${a.kept.map((k) => `${k.name} (${k.piece.viz ? k.piece.viz.type : "page"})`).join(", ")}` : "";
-  const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", recent ? `Your conversation so far:\n${recent}` : "", asks ? `What you asked your teacher's OK for lately:\n${asks}` : "", modelTold ? MODEL_HOW : "", pageTold ? `How a page of your own (a piece) is written: ${PIECE_HOW}\n${PIECE_SAY}` : "", keptLine, cardLine(card), whereLine(opt.where), v01 ? pressLine(opt.where) : "", dataLine, hello
+  const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", v01 && a.gist?.text && before.length > 16 ? `Earlier in your conversation (summed up): ${a.gist.text}` : "", recent ? `Your conversation so far:\n${recent}` : "", asks ? `What you asked your teacher's OK for lately:\n${asks}` : "", modelTold ? MODEL_HOW : "", pageTold ? `How a page of your own (a piece) is written: ${PIECE_HOW}\n${PIECE_SAY}` : "", keptLine, cardLine(card), whereLine(opt.where), v01 ? pressLine(opt.where) : "", dataLine, hello
     ? `This is the first time you meet your teacher${card ? `, on the card “${card.title}”` : ""}. Say hello in one or two short sentences, easy and natural, like a new colleague: who you are, and that you're here when they want you. No list of what you can do, no sales pitch, and no questions: just hello. No choices.`
     : opt.job ? `This is “${opt.job}”, a task your teacher asked you to do on your own. It's running now and your teacher isn't here, so don't ask them anything. Do it with your tools, then write your teacher a short report (that's your reply): what you found or did, plainly. Anything that needs their OK: call it anyway, it will wait for them.${a.tz ? ` (It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)` : ""} What to do:\n${said}`
     : cont ? `What your teacher asked (you're still on it): ${said}\n\n(You just pressed “${cont.pressed}” on their page for them, and the page has settled: their screen now is above. If that finished what they asked, tell them in a line or two what you did, as done. If there's more, go on now: press the next thing (one per reply), or use your tools. If a question came up that only they can answer, ask them in a few words, with the choices as buttons. Don't press the same thing again unless the screen shows it didn't take.)`
@@ -774,6 +778,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     return { reply: failed, did };
   }
   const lastWord = typeof out.reply === "string" && out.reply.trim() ? out.reply.trim() : said_;
+  // (N4) Offered once: a card she named to them now isn't brought up again (one she let pass may come up another time).
+  for (const x of dataCards) if ((lastWord ?? "").toLowerCase().includes(x.title.toLowerCase().slice(0, 40))) a.offered = [...(a.offered ?? []), x.id].slice(-200);
   const reply = (stopped ? (did.length || asked.length ? "I stopped there. What I’d done by then is below." : "Stopped.")
     : lastWord ?? (asked.length ? `I’d like to: ${asked.map((x) => x.title.replace(/^./, (c) => c.toLowerCase())).join("; ")}.` : "Done.")).slice(0, 4000);
   if (!(out.show && typeof out.show === "object") && show_) out.show = show_;
@@ -809,7 +815,24 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   // Now and then, it looks back over what was said to learn from it (in the background: the teacher doesn't wait).
   const mind = hello || opt.job ? null : await import("./assistantmind");
   if (mind) mind.afterTurn(user, a);
+  // (v0.1, B7) Lines that leave what she reads whole are summed up, a few at a time, on the lowest-cost model.
+  if (v01 && !opt.job) void foldGist(user, a);
   return { reply, did };
+}
+
+const folding = new Set<string>();
+export async function foldGist(user: User, a: Assistant) {
+  const older = a.chat.slice(0, Math.max(0, a.chat.length - 16)).filter((l) => l.at > (a.gist?.upTo ?? 0));
+  if (older.length < 8 || folding.has(a.id)) return;
+  folding.add(a.id);
+  try {
+    const pool = await import("./pool");
+    const lines = older.map((l) => `${l.from === "me" ? "Teacher" : a.name}: ${l.text.slice(0, 600)}`).join("\n");
+    const r = await pool.askAs(user, "bulk", `You keep a short running summary of a conversation between a teacher and their assistant ${a.name}: what was asked, what was done or decided, what's still open, and names and ids that matter. Plain sentences, at most 900 characters. Reply with the summary only.`, `${a.gist?.text ? `The summary so far:\n${a.gist.text}\n\n` : ""}The next lines:\n${lines}`, pool.spend());
+    const text = r.text.trim().replace(/^["'`]+|["'`]+$/g, "").slice(0, 1200);
+    if (text.length > 20) { a.gist = { text, upTo: older[older.length - 1].at }; save(); }
+  } catch { /* (The next turn tries again.) */ }
+  finally { folding.delete(a.id); }
 }
 
 /** Olive v0.1: how her work changes when it's on (told after the tools, where it overrides what they say). */
@@ -875,9 +898,10 @@ export async function answerProposal(user: User, a: Assistant, id: string, yes: 
     const area = t ? tools.areaOf(t, pr.args) : "students";
     if (area !== "read" && tools.mayOf(a.may)[area] === "never") { pr.state = "declined"; pr.result = "You’ve set this to Never."; save(); return "That's no longer allowed."; }
     // (The teacher pressing Do it is the yes a big thing waits for.)
-    // Olive v0.1 (B3): what it changes in a course is a round of hers too, to see and take back (moved days, say).
+    // Olive v0.1 (B3): days it moves in a course are a round of hers too, to see and take back.
     const cid = typeof pr.args.course_id === "string" ? pr.args.course_id : undefined;
-    const course = hasLab(user, "olive01") && area !== "read" && cid ? db().courses[cid] : undefined;
+    // (Days only: a deal or a delete has its own way back — Hold, the trash — that a round mustn't cross.)
+    const course = hasLab(user, "olive01") && ["shift_schedule", "set_dates"].includes(pr.name) && cid ? db().courses[cid] : undefined;
     const ch = course ? await import("./changes") : null;
     const before = course ? JSON.stringify(course.weeks) : "";
     const round = ch && course ? ch.roundFor(course, `ch-${pr.id}`, a.name, user.email, pr.title ?? pr.name) : undefined;

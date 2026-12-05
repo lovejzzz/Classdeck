@@ -14,6 +14,7 @@ import { shotSince } from "../pageshot";
 import { baseOf } from "../merge";
 import { uid } from "../profile";
 import { db } from "../store";
+import { hasLab } from "../labs";
 import type { Course, Lesson, Module } from "../types";
 import { COURSE_ID, ToolError, add, cardFor, change, courseFor, link, noRealStudents, obj, op, reachesStudents, ro, saveLesson, str, studentName, theirs, type Ctx, type Tool } from "./tools";
 import { GET as libraryGET, POST as libraryPOST, PUT as libraryPUT } from "@/app/api/library/route";
@@ -479,7 +480,7 @@ export const ADMIN_TOOLS: Tool[] = [
       const m = shiftFrom(c, off, days);
       if (!m.lessons.length && !m.cards.length) throw new ToolError(days ? `Nothing in “${c.title}” is on or after ${off}.` : `No lesson in “${c.title}” is on ${off}, so there's no class to move. (To move everything from that day anyway, give days.)`);
       const line = (x: { title: string; from: string; to: string }) => `- “${x.title}”: ${x.from} → ${x.to}`;
-      return { about: `Moves ${plural(m.lessons.length, "lesson")} and ${plural(m.cards.length, "due date")} in “${c.title}”`, text: [m.lessons.length ? `Lessons:\n${m.lessons.slice(0, 40).map(line).join("\n")}${m.lessons.length > 40 ? `\n…and ${m.lessons.length - 40} more` : ""}` : "", m.cards.length ? `Due dates:\n${m.cards.slice(0, 40).map(line).join("\n")}${m.cards.length > 40 ? `\n…and ${m.cards.length - 40} more` : ""}` : "", "Students see the new days as soon as it's done (it can be taken back)."].filter(Boolean).join("\n") };
+      return { about: `Moves ${plural(m.lessons.length, "lesson")} and ${plural(m.cards.length, "due date")} in “${c.title}”`, text: [m.lessons.length ? `Lessons:\n${m.lessons.slice(0, 40).map(line).join("\n")}${m.lessons.length > 40 ? `\n…and ${m.lessons.length - 40} more` : ""}` : "", m.cards.length ? `Due dates:\n${m.cards.slice(0, 40).map(line).join("\n")}${m.cards.length > 40 ? `\n…and ${m.cards.length - 40} more` : ""}` : "", hasLab(ctx.user, "olive01") ? "Students see the new days as soon as it's done (it can be taken back)." : "Students see the new days as soon as it's done (the old days are listed here, to set back in the Schedule)."].filter(Boolean).join("\n") };
     },
     async act(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);

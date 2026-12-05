@@ -35,13 +35,13 @@ globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
     const second = /Week 10/.test(text);
     out = second && body.model === "gpt-new-mini" ? "not json at all" : { lessons: [{ title: second ? "Knots" : "What fire needs", goal: "g", cards: [{ kind: "content", title: second ? "Reef knot, step by step" : "The fire triangle", body: "Fuel, heat and air.", minutes: 4 }, { kind: "quiz", title: second ? "Which knot joins two ropes?" : "What does fire need?", body: "Pick one.", questions: [{ text: "Which one?", options: ["A", "B", "C"], answer: 1 }] }] }, ...(second ? [] : [{ title: "Choosing wood", goal: "g", cards: [{ kind: "content", title: "Dry twigs first", body: "Dry wood lights.", minutes: 3 }] }])] };
   }
-  else if (/draft a teacher's feedback/.test(system)) out = { verdict: "good", text: `Good work: your three rules are clear. Next, add a reason for rule 2.` };
-  else if (/check a teacher's drafted feedback/.test(system)) out = { changes: [{ i: 0, text: "Good work: your rules are clear and safe. Next, add a reason for rule 2, as you did for rule 1." }] };
+  else if (/draft a teacher's feedback/.test(system)) out = { verdict: "good", text: `Good work: your three rules are clear. Next, add a reason for rule 2.`, ...(/out of 10 points/.test(system) ? { grade: /Never alone/.test(text) ? 8 : 6 } : {}) };
+  else if (/check a teacher's drafted feedback/.test(system)) out = { changes: [{ i: 0, text: "Good work: your rules are clear and safe. Next, add a reason for rule 2, as you did for rule 1.", ...(/grade 8\/10/.test(text) ? { grade: 7 } : {}) }] };
   const content = typeof out === "string" ? out : JSON.stringify(out);
   return new Response(JSON.stringify({ choices: [{ message: { content } }], usage: { prompt_tokens: 1000, completion_tokens: 200 } }), { status: 200, headers: { "Content-Type": "application/json" } });
 }) as typeof fetch;
 
-const card = (id: string, title: string) => cleanCard({ id, type: "submit", kind: "answer", title, body: "Write three rules.", audience: { kind: "all" }, tools: [] } as Module);
+const card = (id: string, title: string) => cleanCard({ id, type: "submit", kind: "answer", title, body: "Write three rules.", grade: { by: "points", out: 10 }, audience: { kind: "all" }, tools: [] } as unknown as Module);
 
 async function main() {
   const d = db();
@@ -87,7 +87,7 @@ async function main() {
   check("each week is a round of her changes", changesOf(c.id).filter((x) => x.id.includes(j.id.slice(3))).length === 2);
   const heldCards = (d.held[c.id] ?? []).flatMap((h) => Object.keys(h.cards));
   check("with real students, the new cards wait on Hold for the teacher's Accept", heldCards.length === 5 && d.courses[c.id].weeks.slice(1).every((w) => w.lessons.every((l) => !l.modules.length)), { heldCards, weeks: d.courses[c.id].weeks.slice(1).map((w) => w.lessons.map((l) => l.modules.length)) });
-  check("the result names what was made, once", /^Made “Week 9 · Fire”, “Week 10 · Knots”\./.test(j.result ?? ""), j.result);
+  check("the result names what was made, once", /^Made “Week 9 · Fire”, “Week 10 · Knots”\. [A-Z]/.test(j.result ?? ""), j.result);
   check("the job is named by its weeks", /^Plan: 2 weeks, Week 9 to Week 10/.test(j.title), j.title);
   // Accepting deals each card into its own lesson (not all into the first).
   const { runTool } = await import("../lib/assistanttools");
@@ -104,9 +104,11 @@ async function main() {
   check("a draft for each piece of work waiting", f.drafts?.length === 2 && f.drafts.every((x) => x.text.length > 20), f.drafts);
   check("drafted on the lowest-cost model, read together on the teacher's", seen.filter((x) => /draft a teacher's feedback/.test(x.system) && x.model === "gpt-new-mini").length === 2 && seen.some((x) => /check a teacher's drafted feedback/.test(x.system) && x.model === "gpt-new"));
   check("each draft is written from the student's own work", seen.some((x) => /draft a teacher's feedback/.test(x.system) && /Never alone/.test(x.text)));
+  check("on a graded card each draft has a grade, and reading them together made them fair", f.drafts![0].grade === 7 && f.drafts![1].grade === 6 && f.drafts![0].gradeOf === "/10", f.drafts?.map((x) => [x.grade, x.gradeOf]));
   check("her read-together changed what needed it", /as you did for rule 1/.test(f.drafts![0].text));
   check("nothing is sent yet", !d.progress[c.id]["s1"]["m-r"].review && !d.progress[c.id]["s2"]["m-r"].review);
   await sendDrafts(user.id, f.id);
+  check("the grade went with the feedback", (d.progress[c.id]["s1"]["m-r"].review as { grade?: number } | undefined)?.grade === 7 || (d.progress[c.id]["s1"]["m-r"] as { grade?: number }).grade === 7, d.progress[c.id]["s1"]["m-r"]);
   check("sent when the teacher sends", /as you did for rule 1/.test(d.progress[c.id]["s1"]["m-r"].review?.text ?? "") && !!d.progress[c.id]["s2"]["m-r"].review && f.state === "done", d.progress[c.id]["s1"]["m-r"].review);
 
   // —— Over budget: paused, and said ——

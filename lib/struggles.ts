@@ -33,11 +33,12 @@ export function strugglesIn(c: Course, min = 3): Struggle[] {
 export const sayStruggle = (x: Struggle) => `“${x.cardTitle}” question ${x.q} (“${x.text.slice(0, 120)}”): ${x.wrong} of ${x.of} got it wrong the first time${x.picked ? `, most of them picking “${x.picked}”` : ""}`;
 
 /** For her turn (once per card, ever): what the class struggles with in the course the teacher is in. */
-export function struggleLine(c: Course, offered: string[]): { line: string; cards: string[] } | null {
+export function struggleLine(c: Course, offered: string[]): { line: string; cards: string[]; titles: { id: string; title: string }[] } | null {
   const fresh = strugglesIn(c).filter((x) => !offered.includes(x.card)).slice(0, 2);
   if (!fresh.length) return null;
   return {
     cards: [...new Set(fresh.map((x) => x.card))],
-    line: `From the class's own answers in “${c.title}”: ${fresh.map(sayStruggle).join("; ")}. When it fits (not in the middle of something else), say this once, in a sentence, and offer to fix it: reword the question or its options, or split the card in two. Show the change and make it only after their yes. Don't bring it up again after this.`,
+    titles: [...new Map(fresh.map((x) => [x.card, { id: x.card, title: x.cardTitle }])).values()],
+    line: `From the class's own answers in “${c.title}”: ${fresh.map(sayStruggle).join("; ")}. When it fits (not in the middle of something else), say this once, in a sentence, naming the card, and offer to fix it: reword the question or its options, or split the card in two. Show the change and make it only after their yes. Don't bring it up again after this.`,
   };
 }
