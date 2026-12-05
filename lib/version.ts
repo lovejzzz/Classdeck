@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.73",
+    date: "2026-12-05",
+    changes: [
+      "Olive v0.1, checked once more on the final version: \"Press Update, save it to Saved cards, then open its Access tab\" works from one sentence, and her changes on a course with real students wait for your Accept, can be accepted in part, or taken back whole.",
+    ],
+  },
+  {
     version: "0.5.72",
     date: "2026-12-05",
     changes: [

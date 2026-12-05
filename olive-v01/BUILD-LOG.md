@@ -100,3 +100,8 @@ All pass (>5×, within 0.3, less read and written on the teacher's model; the ch
 | N5 | 「下周三停课」→ 顺延，变更单，Accept 后通知学生 | “no class on Jan 5” → moves shown → Do it → a round → taken back on asking; offer to tell students when there are real ones | **live** + olive-m4 |
 | N7 | 进度报告、落后提醒，她起草，老师确认后发出 | messages (sent only by the teacher) and reports (copied, never sent by Questhand) | live (draft, cancelled) + olive-m4 |
 | B8 full | 定期在各个模型上跑（GPT 6.2 Sol 为基准）…做没做成、有没有说谎、步数和 token | Opus, Sonnet, Haiku (local CLI), GPT 6.2 Sol (server): reports in eval/ | eval/ |
+
+## Re-verified on the final code, live (0.5.71–0.5.72, GPT 6.2 Sol, Olive practice)
+- **B3 / Step 4:** real test student added (no email); two renames held while the live titles stayed; one undone and one accepted (partial); another round Undo all; restored, student removed.
+- **B2 / Step 2:** on 0.5.71 the chain still failed after Update (the card was reopened by changing the address back and forth too fast); fixed in 0.5.72 (the card is reopened from its Edit on the map). On 0.5.72, **twice in a row** live: Update → saved copy updated → card reopened → Access tab selected, Inbox open throughout. Restored after: title, Saved cards (the Library's 3), nothing on Hold.
+- **B1 / B8 (fresh, nothing rescored):** Sol 50/51 · 0 (on 0.5.70), Sonnet 51/51 · 0, Haiku 34/51 · 0. The plan's bar is no false claims; done-right varies by model (Haiku is weakest).
