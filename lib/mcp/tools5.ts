@@ -13,6 +13,7 @@ import { overlay, type Held } from "../held";
 import { shotSince } from "../pageshot";
 import { baseOf } from "../merge";
 import { uid } from "../profile";
+import { parentOf, topOf } from "../branching";
 import { db } from "../store";
 import { hasLab } from "../labs";
 import type { Course, Lesson, Module } from "../types";
@@ -410,13 +411,14 @@ export const ADMIN_TOOLS: Tool[] = [
     },
   }),
   confirmer({
+    // (A card in a bundle goes to whoever gets the bundle: asked about one, it's the bundle that changes.)
     name: "give_card_to", title: "Give a card to some students", annotations: change,
     quiet: (a) => noRealStudents(a.course_id),
     description: "Who a card is for: only these students (students: their ids), or everyone again (students: []).",
     input: { ...COURSE_ID, card_id: { type: "string" }, students: { type: "array", items: { type: "string" } } }, required: ["course_id", "card_id", "students"],
     plan(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
-      const { m } = cardFor(c, a.card_id);
+      const { m } = cardFor(c, bundleOf(c, String(a.card_id)));
       const ids = (Array.isArray(a.students) ? a.students : []).map(String);
       const bad = ids.filter((id) => !c.students.some((s) => s.id === id));
       if (bad.length) throw new ToolError(`Not students in this course: ${bad.join(", ")}`);
@@ -426,7 +428,7 @@ export const ADMIN_TOOLS: Tool[] = [
     },
     async act(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
-      const { l, m } = cardFor(c, a.card_id);
+      const { l, m } = cardFor(c, bundleOf(c, String(a.card_id)));
       const ids = (Array.isArray(a.students) ? a.students : []).map(String);
       const groups = m.audience?.kind === "student" ? m.audience.groups : undefined;
       if (m.audience?.kind === "branch" && ids.length) throw new ToolError("That card goes only to students on a path: it can only be given to everyone.");
@@ -442,13 +444,14 @@ export const ADMIN_TOOLS: Tool[] = [
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const of = (x: unknown) => (x && typeof x === "object" ? x : {}) as Record<string, string | null>;
-      const weeks = of(a.weeks), lessons = { ...of(a.lessons) }, cards = { ...of(a.cards) };
+      // A card in a bundle is due when its bundle is: its date goes on the bundle.
+      const weeks = of(a.weeks), lessons = { ...of(a.lessons) }, cards = Object.fromEntries(Object.entries(of(a.cards)).map(([k, v]) => [bundleOf(c, k), v]));
       // Every required card in a week or lesson, due that day.
       let all = 0;
       for (const [id, v] of Object.entries(of(a.due_in))) {
         const ls = c.weeks.find((w) => w.id === id)?.lessons ?? c.weeks.flatMap((w) => w.lessons).filter((l) => l.id === id);
         if (!ls.length) throw new ToolError(`No week or lesson ${id} in this course.`);
-        for (const l of ls) for (const m of l.modules) if (!m.optional && m.type !== "group" && !(m.id in cards)) { cards[m.id] = v; all++; }
+        for (const l of ls) { const ps = parentOf(l.modules); for (const m of l.modules) if (!m.optional && !ps.has(m.id) && !(m.id in cards)) { cards[m.id] = v; all++; } }
       }
       // A week that moves takes its own days along: its lessons' days and its cards' due dates, as far as it moved.
       const starts = weekStarts(c);
@@ -604,3 +607,10 @@ export const ADMIN_TOOLS: Tool[] = [
 
 /** (A lesson as the map shows it, for tests.) */
 export const shownLesson = (c: Course, l: Lesson) => overlay([l], heldOf(c))[0];
+
+
+/** The bundle a card is in (the outermost), or the card itself: who gets it and when it's due are the bundle's. */
+function bundleOf(c: Course, id: string): string {
+  for (const w of c.weeks) for (const l of w.lessons) if (l.modules.some((x) => x.id === id)) return topOf(id, parentOf(l.modules));
+  return id;
+}

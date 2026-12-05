@@ -227,6 +227,16 @@ export type Audience =
   // whole groups, `groups`, as "groupingId~groupId": whoever is in the group gets the card, as the group changes.
   | { kind: "student"; studentId: string; studentIds?: string[]; groups?: string[] };
 
+/** One Submit of a Page or Worksheet: its words, its files, when, and when a teacher first opened it. */
+export interface Submission {
+  id: string;
+  at: number;
+  output?: string;
+  responses?: string[];
+  work?: Attachment[];
+  seenAt?: number;
+}
+
 export interface Module {
   id: string;
   type: ModuleType;
@@ -617,6 +627,10 @@ export interface Progress {
   run?: { key: string; output: string; error?: string; at: number };
   /** When the work was last handed in (a revision too). */
   handedAt?: number;
+  /** Each time it was submitted (cards that keep versions, lib/kinds keepsVersions), oldest first: what was sent, kept
+   *  as it was. What's written after is the student's own until they Re-submit. A teacher opening a version marks it
+   *  seen; until then the student can delete it. */
+  submissions?: Submission[];
   /** What was handed in (or posted) was changed since: when. */
   editedAt?: number;
   /** Classmates' comments on this work (cards whose classmates can comment), oldest first. To a student they come with

@@ -32,6 +32,7 @@ import { op, setPreview, useConnectors, useCourse, useQuery } from "@/lib/client
 import { PreviewBar } from "@/components/student/PreviewBar";
 import { toast } from "@/lib/toast";
 import { suitOfCard } from "@/lib/ui";
+import { keepsVersions } from "@/lib/kinds";
 import type { Lesson, Module, Profile, Progress, Status } from "@/lib/types";
 
 const narrowQuery = "(max-width: 639px)";
@@ -486,7 +487,40 @@ export default function LearnPage() {
     const part = pt ? { title: pt.title, score: pt.done && ptIds[ptIds.length - 1] === openModule.id ? pt.score : undefined, opened: openedBy(pt.paths) } : undefined;
     const parts = nm ? undefined : d.parts?.filter((x) => x.done && x.score !== undefined).map((x) => ({ title: x.title, score: x.score as number }));
     const tries = d.attempts && d.attempts > 1 ? { attempt: d.attempt ?? 1, attempts: d.attempts, counted: d.counted, average: d.average, retake: () => retakeGroup(d.id, d.title, d.average, openLesson.id) } : undefined;
-    return { title: d.title, index: i + 1, total: ids.length, next: nm ? { title: nm.title, go: () => setLift((l) => (l ? { ...l, id: nm.id } : l)) } : undefined, score: d.done ? d.score : undefined, opened, part, parts, tries };
+    const pm = openLesson.modules.find((m) => m.id === ids[i - 1]);
+    const to = (id: string) => () => setLift((l) => (l ? { ...l, id } : l));
+    // Its cards are pages, turned one after another (dots, arrows, swipes): each with where it's done.
+    const pages = ids.map((id) => ({ id, title: titleOf(id) ?? "", done: statusOf(id) === "done", go: to(id) }));
+    // Done, on the last page, is the whole group's: pages to read count as read, pages written on are handed in. A page
+    // still to answer or write on is turned to instead, with a word on what's left. (`skip`: the open page, already
+    // seen to by the card itself.)
+    const finish = async (skip?: string) => {
+      const left: string[] = [], mark: string[] = [];
+      for (const id of ids) {
+        if (id === skip) continue;
+        const c = openLesson.modules.find((m) => m.id === id);
+        const pr = mine[id];
+        // A page that keeps versions is submitted again if it changed (the server keeps the same work once).
+        if (c && keepsVersions(c) && statusOf(id) === "done") { if (pr?.output?.trim() || pr?.work?.length) mark.push(id); continue; }
+        if (statusOf(id) === "done") continue;
+        if (c && suitOfCard(c).id === "content") mark.push(id);
+        else if (pr?.output?.trim() || pr?.work?.length) mark.push(id);
+        else left.push(id);
+      }
+      if (left.length) {
+        toast(left.length === 1 ? `“${titleOf(left[0]) || "A page"}” isn’t done yet` : `${left.length} pages aren’t done yet, starting with “${titleOf(left[0]) || "this one"}”`, { icon: "layers", tone: "plain" });
+        setLift((l) => (l ? { ...l, id: left[0] } : l));
+        return false;
+      }
+      mark.forEach((id) => optimistic(id, { status: "done" }));
+      await Promise.all(mark.map((id) => op(courseId, { op: "setProgress", studentId, moduleId: id, status: "done" })));
+      void synced();
+      return true;
+    };
+    // With pages to hand in, the group's last button submits them (and asks first): Submit, then Re-submit.
+    const handIns = ids.map((id) => openLesson.modules.find((m) => m.id === id)).filter((c): c is Module => !!c && keepsVersions(c));
+    const submits = !handIns.length ? undefined : handIns.every((c) => mine[c.id]?.submissions?.length || statusOf(c.id) === "done") ? "Re-submit" as const : "Submit" as const;
+    return { title: d.title, index: i + 1, total: ids.length, pages, finish, submits, prev: pm ? { title: pm.title, go: to(pm.id) } : undefined, next: nm ? { title: nm.title, go: to(nm.id) } : undefined, score: d.done ? d.score : undefined, opened, part, parts, tries };
   })();
   const openWeek = openLesson && course.weeks.find((w) => w.lessons.includes(openLesson));
 

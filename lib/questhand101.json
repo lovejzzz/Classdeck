@@ -327,8 +327,8 @@
       },
       {
        "id": "m-2fen2fw",
-       "title": "Ahead of the class: card groups",
-       "body": "Full marks. Show-off. Here’s your reward: the quiz you just took was a **card group**, several cards answered together, with one score.\n\n## Make one\n\n- Drag a box around cards on the Map (start on an empty spot) and press **Make a card group**, or\n- hold a card until the cards wiggle, press its blue button, and drag other cards into the empty place beside it.\n\nAny cards can go in a group: a video and its questions, two quizzes, three readings.\n\n## What it’s for\n\nUnder the group, its score ranges (like 0–66% and 100%) each have a dot, and each dot can deal a card, just like an answer. That’s how this card reached you: full marks dealt it. A lower score deals a short recap instead.\n\nTo take a card back out, hold it and press the arrow at its top right.",
+       "title": "Ahead of the class: bundles",
+       "body": "Full marks. Show-off. Here’s your reward: the quiz you just took was a **bundle**, several cards students turn through like slides, with one score and one **Done** at the end.\n\n## Make one\n\n- Drag a box around cards on the Map (start on an empty spot) and press **Make a bundle**, or\n- hold a card until the cards wiggle, press its blue button, and drag other cards into the empty place beside it.\n\nAny cards can go in a bundle: a video and its questions, two quizzes, three readings, a page to hand in. (With a page in it, the last button says **Submit**.)\n\n## Change one\n\nOpen it and its cards run down the left, like slides. Press one to change it right there; **Add a card** at the bottom puts in the next. Who gets it and when it’s due sit on **Bundle access**, once for all of them, so no card wanders off on its own.\n\n## What it’s for\n\nUnder the bundle, its score ranges (like 0–66% and 100%) each have a dot, and each dot can deal a card, just like an answer. That’s how this card reached you: full marks dealt it. A lower score deals a short recap instead.\n\nTo take a card back out, hold it and press the arrow at its top right.",
        "audience": {
         "kind": "all"
        },
@@ -950,7 +950,7 @@
       {
        "id": "m-4b9dd01",
        "title": "Branch by score",
-       "body": "A card group can deal cards by score, and so can a single card with two or more graded questions.\n\n## How\n\nThe score ranges sit under it on the Map, such as **0–59%**, **60–99%** and **100%**. Each range has a dot: press it and pick the card it deals, just like an answer.\n\n## With tries\n\nIf students get more than one try, choose which counts: **Best counts** (a better retake deals the better card) or **Average counts**. Omar went with best: “Nobody should be punished forever for a bad Tuesday.”",
+       "body": "A bundle can deal cards by score, and so can a single card with two or more graded questions.\n\n## How\n\nThe score ranges sit under it on the Map, such as **0–59%**, **60–99%** and **100%**. Each range has a dot: press it and pick the card it deals, just like an answer.\n\n## With tries\n\nIf students get more than one try, choose which counts: **Best counts** (a better retake deals the better card) or **Average counts**. Omar went with best: “Nobody should be punished forever for a bad Tuesday.”",
        "audience": {
         "kind": "all"
        },
@@ -1063,7 +1063,7 @@
       {
        "id": "m-om0fkk3",
        "title": "Move, pick, undo",
-       "body": "## Move\n\nDrag a card along its row, or into another lesson. Hold a lesson’s name and the names come loose: drag one to move the whole lesson.\n\n## Pick several\n\nDrag a box around cards, starting on an empty spot. Then **Deal** them, **Delete** them, or **Make a card group**.\n\n## Hold\n\nHold any card until the cards wiggle: the grey button deletes it, the blue one starts a card group.\n\n## Undo\n\n**⌘Z** (or **Ctrl+Z**) undoes any change, on the Map or in a card. The clock beside the arrows is the history. Deleted something important at 11 pm? The trash at the bottom right of the Map puts it back.",
+       "body": "## Move\n\nDrag a card along its row, or into another lesson. Hold a lesson’s name and the names come loose: drag one to move the whole lesson.\n\n## Pick several\n\nDrag a box around cards, starting on an empty spot. Then **Deal** them, **Delete** them, or **Make a bundle**.\n\n## Hold\n\nHold any card until the cards wiggle: the grey button deletes it, the blue one starts a bundle.\n\n## Undo\n\n**⌘Z** (or **Ctrl+Z**) undoes any change, on the Map or in a card. The clock beside the arrows is the history. Deleted something important at 11 pm? The trash at the bottom right of the Map puts it back.",
        "audience": {
         "kind": "all"
        },
@@ -1266,7 +1266,7 @@
          "options": [
           "A template: Settings → Course → Save as template",
           "A demo student",
-          "A card group"
+          "A bundle"
          ],
          "answer": 0,
          "explain": "New course starts from any of your templates."
@@ -1529,7 +1529,7 @@
       {
        "id": "m-8dvz7ku",
        "title": "Reading pack: two habits",
-       "body": "Two short readings that go together, about the two habits that make the biggest difference in a Questhand course. A card group can hold any kind of card, not only questions: this one holds two readings.",
+       "body": "Two short readings that go together, about the two habits that make the biggest difference in a Questhand course. A bundle can hold any kind of card, not only questions: this one holds two readings.",
        "audience": {
         "kind": "all"
        },

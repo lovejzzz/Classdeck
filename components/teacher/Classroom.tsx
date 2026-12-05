@@ -15,7 +15,7 @@ import { invokeTool, op } from "@/lib/client";
 import { asked, isOpen as openQ, unchecked, dueAt, fmtSec, isLate, wallProgress, gradedOf, isFree, isVote } from "@/lib/grading";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { visibleModules } from "@/lib/profile";
-import { awaitingFeedback, workState, isNote, faceMeta, faceOf, kindOf, reviewableCard, sharedDoc, openPage, waitsOn, writesOwn } from "@/lib/kinds";
+import { awaitingFeedback, workState, isNote, faceMeta, faceOf, kindOf, reviewableCard, sharedDoc, openPage, submittedOf, waitsOn, writesOwn } from "@/lib/kinds";
 import { FeedThread, PageView } from "../student/PeerWork";
 import { docKey, givesFeedback, groupFor, groupingOf, roleOn, repliesNeeded, joined, version } from "@/lib/shared";
 import { SharedDoc } from "../SharedDoc";
@@ -178,7 +178,7 @@ export function Classroom({
   const attention: { key: string; icon: string; tint: string; title: string; hint: string; who: typeof course.students; cell: (sid: string) => string | undefined }[] = [
     { key: "late", icon: "clock", tint: "var(--color-bad)", title: "Overdue", hint: "A card past its due date isn’t done.", who: overdue, cell: lateCard },
     { key: "review", icon: "message", tint: "#287670", title: readOnly ? "Ready for feedback" : "Ready for your feedback", hint: "Finished work you haven’t reviewed yet.", who: toReview, cell: toReviewCell },
-    { key: "low", icon: "quiz", tint: "var(--color-warn)", title: "Low quiz scores", hint: "Under half right on a quiz or card group here.", who: low, cell: (sid) => { const id = lowCell(sid); const g = lesson.modules.find((m) => m.id === id); return g?.type === "group" ? leavesOf(g, lesson.modules).find((c) => visible[sid].has(c.id))?.id : id; } },
+    { key: "low", icon: "quiz", tint: "var(--color-warn)", title: "Low quiz scores", hint: "Under half right on a quiz or bundle here.", who: low, cell: (sid) => { const id = lowCell(sid); const g = lesson.modules.find((m) => m.id === id); return g?.type === "group" ? leavesOf(g, lesson.modules).find((c) => visible[sid].has(c.id))?.id : id; } },
     { key: "start", icon: "clock", tint: "var(--color-ink-2)", title: "Haven’t started", hint: "No card opened in this lesson yet.", who: notStarted, cell: firstVisible },
     { key: "invited", icon: "user", tint: "var(--color-ink-3)", title: "Haven’t joined yet", hint: "Invited by email; they haven’t signed in to the class. Send the invitation again from Invite students.", who: notJoined, cell: () => undefined },
     { key: "stall", icon: "timer", tint: "var(--color-warn)", title: "Stalled", hint: "Started, but nothing new for 2+ days.", who: stalled, cell: (sid) => lesson.modules.find((m) => progress[sid]?.[m.id]?.status === "doing")?.id },
@@ -720,8 +720,15 @@ function PagePanel({ courseId, module: m, state, aiReady, readOnly = false, has 
   const pages = course.students.filter((s) => has(s.id) && progress[s.id]?.[m.id]?.status === "done").flatMap((s) => {
     const g = m.writers === "group" ? groupFor(course, m, s.id) : undefined;
     if (g && g.id !== "all") { if (seen.has(g.id)) return []; seen.add(g.id); }
-    return [{ id: s.id, name: g && g.id !== "all" ? g.name : s.name, p: progress[s.id][m.id] }];
+    // What they submitted (the last version, on a card that keeps them), not what they've written since.
+    const pr = progress[s.id][m.id], sb = submittedOf(m, pr);
+    return [{ id: s.id, name: g && g.id !== "all" ? g.name : s.name, p: { ...pr, output: sb.output, work: sb.work }, unseen: pr.submissions?.some((v) => !v.seenAt) }];
   }).sort((a, b) => (a.p.handedAt ?? 0) - (b.p.handedAt ?? 0));
+  // Opened: what's shown here is seen (students can't delete those versions now).
+  const unseenIds = open && !readOnly ? pages.filter((x) => x.unseen).map((x) => x.id).join() : "";
+  useEffect(() => {
+    for (const sid of unseenIds ? unseenIds.split(",") : []) void op(courseId, { op: "seeSubmissions", studentId: sid, moduleId: m.id });
+  }, [unseenIds]); // eslint-disable-line react-hooks/exhaustive-deps
   if (pages.length < 2) return null;
   const mates = m.peers === "comment", rich = writesOwn(m) || sharedDoc(m);
   const notes = pages.reduce((n, x) => n + (x.p.peerNotes?.length ?? 0), 0);

@@ -29,7 +29,7 @@ import { PeerFeedback } from "./PeerFeedback";
 import { AiAssistant, assistantOn, useAssistants } from "./AiAssistant";
 import { AssistantFace } from "../AssistantFace";
 import { GroupingPicker, SignupGroups } from "./Groupings";
-import { bandLabel, bandsOf, canBranch, deals, DEFAULT_BANDS, parentOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, flowsOf, unitsIn, wiresOf } from "@/lib/branching";
+import { bandLabel, bandsOf, canBranch, deals, DEFAULT_BANDS, parentOf, topOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, flowsOf, unitsIn, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
 import { AudioPlayer } from "../cards/Media";
 import { MediaLift } from "../cards/MediaLift";
@@ -39,7 +39,7 @@ import { useDropGuard } from "@/lib/filedrop";
 import { playableArt } from "../cards/PlayArt";
 import { Avatar, Icon } from "../Icon";
 import { AttachMenu } from "../AttachMenu";
-import { GroupHand } from "./GroupHand";
+import { GroupRail } from "./GroupRail";
 import { KindPick, copyOfSaved } from "./KindPick";
 import { cardColor, suitOfCard } from "@/lib/ui";
 import { useLibrary } from "./NewCardFan";
@@ -238,7 +238,8 @@ export function CardEditor({
   /** Open the lesson's card tree (to wire answers to follow-up cards). */
   onTree?: () => void;
   /** Switch the editor to another card in this lesson (one just added). */
-  onOpen?: (id: string) => void;
+  /** Open another card in this editor (a card of the same bundle, say), on a tab of its own if `view` says so. */
+  onOpen?: (id: string, view?: EditorView) => void;
   onDuplicate: () => void;
   /** Keep a copy among the teacher's saved cards, to reuse in any course. */
   onSaveToLibrary?: () => unknown;
@@ -306,11 +307,8 @@ export function CardEditor({
   // Changes go through the course's own undo and history (in the bar above the map), like every other edit.
   const set = (patch: Partial<Module>) => put(patch.attachments ? videoTitled({ ...m, ...patch }) : { ...m, ...patch });
   const attachments = m.attachments ?? [];
-  // A card group: which of its cards is picked in the hand (and edited under it).
-  const [handSel, setHandSel] = useState<string | null>(null);
-  // The group's "Add a card" picker is open under its hand.
-  const [adding, setAdding] = useState(false);
-  const saved = useLibrary(adding);
+  // In a card group: its saved cards, for "Add a card" at the end of the group's cards (GroupRail).
+  const saved = useLibrary(m.type === "group" || parentOf(lesson.modules).has(m.id));
   // An attachment opened to check it: a video or picture grown big, or a recording playing under its row.
   const [viewing, setViewing] = useState<{ a: Attachment; from: DOMRect; open: boolean } | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
@@ -476,7 +474,9 @@ export function CardEditor({
   // A discussion's posts so far (newest first): Details shows who has posted, Answers has the thread.
   const posts = faceOf(m) === "discussion" ? students.map((st) => ({ st, p: progress?.[st.id]?.[m.id] })).filter((x) => x.p?.status === "done").sort((a, b) => (b.p!.handedAt ?? 0) - (a.p!.handedAt ?? 0)) : [];
   const [pickKind, setPickKind] = useState(false);
-  const tab = (tabPicked === "feedback" && !feedbackTab && !gradeTab) || (tabPicked === "answers" && kind === "content") ? "details" : tabPicked;
+  // A card in a bundle (opened where cards can be opened): its Access is the bundle's (see GroupRail and `road`).
+  const inBundle = !!onOpen && !library && parentOf(lesson.modules).has(m.id);
+  const tab = (tabPicked === "feedback" && !feedbackTab && !gradeTab) || (tabPicked === "answers" && kind === "content") || (tabPicked === "access" && inBundle) ? "details" : tabPicked;
   // The course's teachers who can give feedback: its owner, and teachers it's shared with who can edit.
   const teachers = [
     ...(me?.owner ? [{ email: me.owner.email.toLowerCase(), name: me.owner.name }] : []),
@@ -507,6 +507,51 @@ export function CardEditor({
   const family = familyOf(kind);
   const other = FAMILIES.find((f) => f.id !== family)!;
 
+  // In a card group (or a group itself): the group's cards down the left, each opening in this editor, as students
+  // will turn through them. Only where cards can be opened (not a saved card in the Library, nor read-only).
+  const railGroup = (() => {
+    if (!onOpen || library) return undefined;
+    const g = lesson.modules.find((x) => x.id === topOf(m.id, parentOf(lesson.modules)));
+    return g?.type === "group" ? g : undefined;
+  })();
+  // A card in a bundle: who gets it, when, and what its score opens are the bundle's (its Bundle access). What's the
+  // card's own shows on its own tabs: who writes it (Details), who gives feedback (Grade), what each answer deals
+  // (Answers).
+  const road = {
+    from: !inBundle, when: !inBundle,
+    who: !inBundle || (page && tab === "details"),
+    feedback: workCard && (!inBundle || tab === "feedback"),
+    next: hasNext && (!inBundle || tab === "answers"),
+  };
+  const roadHere = inBundle ? (tab === "details" && page) || (tab === "feedback" && workCard) || (tab === "answers" && hasNext) : tab === "access";
+  const addInto = (into: string, card: Module) => {
+    const { lesson: next } = addToGroup(lessonRef.current, into, card);
+    onChange(next);
+    onOpen?.(card.id);
+    toast(`Added “${card.title || "a card"}” to the bundle`, { icon: "plus" });
+  };
+  const rail = railGroup && (
+    <GroupRail group={railGroup} cards={lesson.modules} current={m.id}
+      onOpen={(id) => { if (id !== m.id) onOpen?.(id); }}
+      onReorder={(gid, ids) => onChange({ ...lessonRef.current, modules: lessonRef.current.modules.map((x) => (x.id === gid ? { ...x, members: ids } : x)) })}
+      onTakeOut={(gid, id) => {
+        onChange({ ...lessonRef.current, modules: lessonRef.current.modules.map((x) => (x.id === gid ? { ...x, members: (x.members ?? []).filter((y) => y !== id) } : x)) });
+        if (id === m.id) onOpen?.(gid);
+      }}
+      // The open card deleted: the editor stays, on the page before it (or the group), as a hand stays open.
+      onDelete={onDeleteCard && ((id) => {
+        if (id === m.id) {
+          const ids = (lesson.modules.find((x) => x.id === parentOf(lesson.modules).get(id))?.members ?? []);
+          onOpen?.(ids[ids.indexOf(id) - 1] ?? ids[ids.indexOf(id) + 1] ?? railGroup!.id);
+        }
+        onDeleteCard(id);
+      })}
+      picker={(into, close) => (
+        <KindPick saved={saved.filter((x) => !x.set)} onSaved={(sc) => { close(); addInto(into, copyOfSaved(sc)); }}
+          onKind={(t) => { close(); addInto(into, newCard(t, `New ${FAMILIES.find((f) => f.start === t)?.name ?? ""} card`)); }} />
+      )} />
+  );
+
   // Rendered into <body> so no animated ancestor can become its positioning box.
   return createPortal(
     // A window over the dimmed map (the whole screen on a phone): in the middle, or as far right as leaves the card being
@@ -515,9 +560,11 @@ export function CardEditor({
       onMouseDown={(e) => { if (e.target !== e.currentTarget || pressedOlive(e.clientX, e.clientY)) return; if (!held()) onClose(); }} aria-hidden={!open} inert={!open}>
     <div aria-hidden="true" className={`editor-shade pointer-events-none absolute inset-0 bg-ink/25 ${open ? "editor-on" : ""}`} />
     <div ref={setZone} role="dialog" aria-modal="true" data-editor-window
-      className={`editor-window relative flex h-full w-full flex-col overflow-hidden bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] sm:h-[min(90vh,900px)] sm:rounded-2xl ${open ? "editor-on" : ""}`}
+      className={`editor-window relative flex h-full w-full flex-col overflow-hidden sm:flex-row bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] sm:h-[min(90vh,900px)] sm:rounded-2xl ${open ? "editor-on" : ""}`}
       aria-label="Edit card"
     >
+      {rail}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-14 flex-none items-center gap-1 border-b border-line pl-4 pr-2.5">
         {/* Back and forward between the cards opened from here (Edit this card), like a browser: greyed when there's
             nowhere to go. [ and ] still go to the previous and next card in the lesson. */}
@@ -554,8 +601,8 @@ export function CardEditor({
           gives feedback (cards where students hand in something), who gets it and when, and how its front looks. */}
       <div className="flex-none border-b border-line px-4 py-2 sm:px-6">
         <div role="tablist" aria-label="Parts of the card" className="flex rounded-lg bg-lane p-0.5">
-          {([["details", "Details"], ...(kind === "content" ? [] : [["answers", kind === "group" ? "Cards" : "Answers"] as const]), ...(feedbackTab || gradeTab ? [["feedback", "Grade"] as const] : []), ["access", "Access"]] as const).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} aria-label={id === "feedback" && waiting ? `Grade, ${waiting} waiting` : undefined}
+          {([["details", "Details"], ...(kind === "content" ? [] : [["answers", kind === "group" ? "Cards" : "Answers"] as const]), ...(feedbackTab || gradeTab ? [["feedback", "Grade"] as const] : []), [inBundle ? "bundle" : "access", m.type === "group" && !inBundle ? "Bundle access" : inBundle ? "Bundle access" : "Access"]] as const).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => (id === "bundle" ? onOpen?.(railGroup!.id, { tab: "access", flow: null, nextSel: null, fromPeek: 0 }) : setTab(id as typeof tab))} aria-label={id === "feedback" && waiting ? `Grade, ${waiting} waiting` : undefined}
               className={`press relative h-7 flex-1 rounded-md text-[12.5px] ${tab === id ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>
               {label}
               {id === "answers" && posts.length > 0 && <span className="ml-1.5 inline-grid h-4 min-w-4 -translate-y-px place-items-center rounded-full bg-[#4b56a8] px-1 align-middle text-[10px] font-semibold text-white">{posts.length}</span>}
@@ -686,53 +733,11 @@ export function CardEditor({
 
           {tab === "answers" && kind !== "group" && <div className="hidden"><AttachMenu teacher zone={zone} onAdd={addAttachment} /></div>}
           {tab === "answers" && (kind === "group" ? (
-          <Panel title="Cards in this group">
-            {(() => {
-              // The group's cards as a fanned hand; the picked one is edited right here.
-              const members = (m.members ?? []).map((id) => lesson.modules.find((x) => x.id === id)).filter((x): x is Module => !!x);
-              const cur = members.find((c) => c.id === handSel) ?? members[0];
-              const i = cur ? members.indexOf(cur) : -1;
-              const putMember = (id: string, patch: Partial<Module>) => onChange({ ...lessonRef.current, modules: lessonRef.current.modules.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
-              // A new card at the end of the group: a blank one of a kind, or a copy of a saved card (as + Card on the map).
-              const put = (card: Module) => {
-                const { lesson: next } = addToGroup(lessonRef.current, m.id, card);
-                onChange(next); setHandSel(card.id); setAdding(false);
-                toast(`Added “${card.title || "a card"}” to the group`, { icon: "plus" });
-              };
-              return (
-                <>
-                  <GroupHand cards={members} selected={adding ? null : cur?.id ?? null} onSelect={(id) => { setAdding(false); setHandSel(id); }} adding={adding}
-                    onAdd={() => setAdding((a) => !a)}
-                    onReorder={(ids) => set({ members: ids })}
-                    onDelete={onDeleteCard}
-                    onTakeOut={(id) => { set({ members: members.map((c) => c.id).filter((x) => x !== id) }); setHandSel(null); }} />
-                  {adding ? (
-                    <div ref={(el) => { el?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }} className="hand-edit mt-1 rounded-xl border border-line bg-[#fbfbfa] p-3">
-                      <p className="mb-2.5 text-[12.5px] text-ink-2">Add a card to the group:</p>
-                      <KindPick saved={saved.filter((x) => !x.set)} onSaved={(sc) => put(copyOfSaved(sc))}
-                        onKind={(t) => put(newCard(t, `New ${FAMILIES.find((f) => f.start === t)?.name ?? ""} card`))} />
-                    </div>
-                  ) : cur && (
-                    <div key={cur.id} className="hand-edit mt-1 rounded-xl border border-line bg-[#fbfbfa] p-3">
-                      <input value={cur.title} onChange={(e) => putMember(cur.id, { title: e.target.value })} placeholder="Title" aria-label={`Title of card ${i + 1}`} className="field font-semibold" />
-                      {kindOf(cur) === "choice" && !cur.signup ? (
-                        <div className="mt-2.5">
-                          <QuestionsEditor m={cur} cards={[...everyCard, ...unitCards]} onTree={onTree} onGo={onGo} onChange={(patch) => putMember(cur.id, patch)} />
-                        </div>
-                      ) : (
-                        <p className="mt-2 text-[12.5px] text-ink-3">{/^[aeiou]/i.test(faceMeta(cur).name) ? "An" : "A"} {faceMeta(cur).name.toLowerCase()} card: open it to change what’s on it.</p>
-                      )}
-                      <div className="mt-2.5 flex flex-wrap items-center gap-1 text-[12.5px]">
-                        {onOpen && <button onClick={() => onOpen(cur.id)} className="mr-auto text-[#4b56a8] hover:underline">Edit this card</button>}
-                        <button onClick={() => { set({ members: members.map((c) => c.id).filter((x) => x !== cur.id) }); setHandSel(null); }} className="btn btn-quiet press h-7 px-2 text-[12px] hover:!text-bad">Take out of the group</button>
-                      </div>
-                    </div>
-                  )}
-                </>
-              );
-            })()}
+          <Panel title="Cards in this bundle">
+            {/* The cards themselves are down the left of the editor (GroupRail): each one opens here, in this editor. */}
+            <p className="text-[12.5px] leading-relaxed text-ink-2">{(m.members ?? []).length === 1 ? "1 card" : `${(m.members ?? []).length} cards`}, which students turn through one page at a time.{onOpen ? " They’re down the left: pick one to change it, drag one to move it, or add a card at the end." : ""}</p>
             {scoreCount(m, lesson.modules) > 0 && (parentOf(lesson.modules).has(m.id) ? (
-              <p className="mt-2 text-[12px] text-ink-3">Attempts are set on the group this one is in.</p>
+              <p className="mt-2 text-[12px] text-ink-3">Attempts are set on the bundle this one is in.</p>
             ) : (
               <div className="mt-3 text-[12.5px]">
                 <div className="flex flex-wrap items-center gap-2">
@@ -751,7 +756,7 @@ export function CardEditor({
               {/* Shows the group on the map with its score ranges ready to wire (the usual three, if it has none yet). */}
               {onTree && <button onClick={() => { if (!m.bands?.length) set({ bands: snapBands(DEFAULT_BANDS, scoreCount(m, lessonRef.current.modules)) }); onTree(); }} className="btn btn-ghost press h-8 px-3 text-[12.5px] text-[#4b56a8]"><Icon name="split" size={12} /> Branch by score on the map</button>}
               {/* Ungroup: the cards stay; in a group inside another, they stay in that outer group, in its place. */}
-              <button onClick={() => { onChange({ ...lessonRef.current, modules: lessonRef.current.modules.filter((x) => x.id !== m.id).map((x) => (x.type === "group" && x.members?.includes(m.id) ? { ...x, members: x.members.flatMap((id) => (id === m.id ? m.members ?? [] : [id])) } : x)) }); onClose(); }} className="btn btn-ghost press h-8 px-3 text-[12.5px]">Ungroup (keep the cards)</button>
+              <button onClick={() => { onChange({ ...lessonRef.current, modules: lessonRef.current.modules.filter((x) => x.id !== m.id).map((x) => (x.type === "group" && x.members?.includes(m.id) ? { ...x, members: x.members.flatMap((id) => (id === m.id ? m.members ?? [] : [id])) } : x)) }); onClose(); }} className="btn btn-ghost press h-8 px-3 text-[12.5px]">Unbundle (keep the cards)</button>
             </div>
           </Panel>
           ) : (
@@ -781,7 +786,7 @@ export function CardEditor({
               {kind === "choice" && <QuestionsEditor m={m} cards={[...everyCard, ...unitCards]} onTree={onTree} onGo={onGo} onChange={set} />}
               {/* A card with several right answers has a score: it can deal cards, and be tried again. */}
               {kind === "choice" && scored(m) && (inGroup ? (
-                <p className="mt-3 text-[12px] text-ink-3">Attempts are set on the group it’s in.</p>
+                <p className="mt-3 text-[12px] text-ink-3">Attempts are set on the bundle it’s in.</p>
               ) : (
                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-[12.5px]">
                   <span className="text-ink-2">Attempts allowed</span>
@@ -869,7 +874,7 @@ export function CardEditor({
           </Panel>
           ))}
 
-          {tab === "access" && <>
+          {roadHere && <>
           {/* Access as a picture of the card's road: who gets it, the card (when, required or not), handing in, and who
               sees the work. Across on a wide window, down on a phone. A step opens its settings in the page's flow
               (under the row when across, right under the step when down), so nothing covers anything; the steps after
@@ -877,9 +882,9 @@ export function CardEditor({
           <section aria-label="Who gets this card and who sees the work" className="rounded-xl border border-line bg-white p-4 sm:p-5">
             {/* Across: one row on a grid (steps shrink rather than wrap), the open settings on the row below. */}
             <div className="flex flex-col items-stretch md:grid md:items-center"
-              style={{ gridTemplateColumns: [...(comesFrom.length ? ["minmax(0,auto)", "minmax(0.75rem,1fr)"] : []), "minmax(0,auto)", "minmax(0.75rem,1fr)", "minmax(0,auto)", ...(workCard || hasNext ? ["minmax(1.75rem,0.6fr)", hasNext ? "minmax(17rem,22rem)" : "11.5rem"] : ["1fr"])].join(" ") }}>
+              style={{ gridTemplateColumns: inBundle ? "minmax(0,1fr)" : [...(comesFrom.length ? ["minmax(0,auto)", "minmax(0.75rem,1fr)"] : []), "minmax(0,auto)", "minmax(0.75rem,1fr)", "minmax(0,auto)", ...(workCard || hasNext ? ["minmax(1.75rem,0.6fr)", hasNext ? "minmax(17rem,22rem)" : "11.5rem"] : ["1fr"])].join(" ") }}>
               {/* Where it comes from: the answers (or scores) on other cards that deal it. Press one to go there. */}
-              {comesFrom.length > 0 && <>
+              {road.from && comesFrom.length > 0 && <>
                 <div style={{ order: -4 }} className="grid grid-cols-3 gap-x-1.5 gap-y-3.5 md:flex md:w-[6.5rem] md:flex-col">
                   <span className="col-span-3 -mb-1 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-3">Comes from</span>
                   {comesFrom.map((c, i) => (
@@ -889,17 +894,17 @@ export function CardEditor({
                 </div>
                 <FlowArrow order={-2} />
               </>}
-              <FlowStep order={0} label={page ? "Who writes" : family === "content" ? "Who gets it" : kind === "choice" ? "Who answers" : "Students"} value={page ? `${whoSummary} · ${WRITERS.find(([v]) => v === writes)![1].toLowerCase()}` : whoSummary} warn={whoWarn} icon={dealtBy.length ? "split" : a.kind === "student" ? "user" : "users"} open={flowOpen === "who"} onClick={() => toggleFlow("who")} />
-              <FlowArrow order={2} />
-              <FlowStep order={4} label={meeting ? "Meeting" : "Due"} value={`${m.optional ? "Optional" : "Required"} · ${m.due ? `${shortDay(m.due)}${m.dueTime ? ` · ${m.dueTime}` : ""}` : meeting ? "no date yet" : "no due date"}`} card open={flowOpen === "when"} onClick={() => toggleFlow("when")} />
+              {road.who && <FlowStep order={0} label={page ? "Who writes" : family === "content" ? "Who gets it" : kind === "choice" ? "Who answers" : "Students"} value={page ? (inBundle ? WRITERS.find(([v]) => v === writes)![1] : `${whoSummary} · ${WRITERS.find(([v]) => v === writes)![1].toLowerCase()}`) : whoSummary} warn={whoWarn} icon={dealtBy.length ? "split" : a.kind === "student" ? "user" : "users"} open={flowOpen === "who"} onClick={() => toggleFlow("who")} />}
+              {road.when && <FlowArrow order={2} />}
+              {road.when && <FlowStep order={4} label={meeting ? "Meeting" : "Due"} value={`${m.optional ? "Optional" : "Required"} · ${m.due ? `${shortDay(m.due)}${m.dueTime ? ` · ${m.dueTime}` : ""}` : meeting ? "no date yet" : "no due date"}`} card open={flowOpen === "when"} onClick={() => toggleFlow("when")} />}
               {/* After it, two exits: who sees what's handed in (cards students hand in), and what each answer or score
                   deals next. Across: stacked on the right of a fork; down: one after the other. */}
-              {(workCard || hasNext) && <>
-                <span style={{ order: 10 }} aria-hidden="true" className={`relative mx-auto block h-4 w-px bg-line-strong md:mx-0 md:h-full md:w-full md:bg-transparent ${workCard && hasNext ? "md:before:absolute md:before:left-0 md:before:top-1/2 md:before:h-px md:before:w-1/2 md:before:bg-line-strong md:after:absolute md:after:left-1/2 md:after:top-[22%] md:after:h-[56%] md:after:w-1/2 md:after:rounded-l-lg md:after:border md:after:border-r-0 md:after:border-line-strong" : "md:before:absolute md:before:left-0 md:before:top-1/2 md:before:h-px md:before:w-full md:before:bg-line-strong"}`}>
+              {(road.feedback || road.next) && <>
+                {!inBundle && <span style={{ order: 10 }} aria-hidden="true" className={`relative mx-auto block h-4 w-px bg-line-strong md:mx-0 md:h-full md:w-full md:bg-transparent ${workCard && hasNext ? "md:before:absolute md:before:left-0 md:before:top-1/2 md:before:h-px md:before:w-1/2 md:before:bg-line-strong md:after:absolute md:after:left-1/2 md:after:top-[22%] md:after:h-[56%] md:after:w-1/2 md:after:rounded-l-lg md:after:border md:after:border-r-0 md:after:border-line-strong" : "md:before:absolute md:before:left-0 md:before:top-1/2 md:before:h-px md:before:w-full md:before:bg-line-strong"}`}>
                   <span className="absolute -bottom-px left-1/2 -translate-x-1/2 border-x-[4px] border-t-[5px] border-x-transparent border-t-line-strong md:hidden" />
-                </span>
+                </span>}
                 <div style={{ order: 12 }} className="grid min-w-0 gap-2">
-                  {workCard && (
+                  {road.feedback && (
                     <div className="rounded-xl border border-line bg-[#fafaf9] p-2" aria-label="Who gives feedback" role="group">
                       <div className="mb-1.5 px-1 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-3">Who gives feedback</div>
                 <div style={{ order: 12 }} className="grid grid-cols-3 gap-2 md:grid-cols-1 md:gap-1.5">
@@ -935,7 +940,7 @@ export function CardEditor({
                 </div>
                     </div>
                   )}
-                  {hasNext && (() => {
+                  {road.next && (() => {
                     // Each card it deals, drawn small as a card with its answer (or score range) on a tab; an answer that
                     // deals nothing is an empty card, "on as usual". Pressing a card opens it below, to read, with the way
                     // to its editor.
@@ -992,7 +997,9 @@ export function CardEditor({
                         return <PeekDetails cond={f.cond} said={f.said} on={src?.title || f.title} question={q?.text?.trim()} card={src} onEdit={() => (onGo ? onGo(f.from) : onTree?.())} />;
                       })()}
                       {flowShown === "who" && <div>
-            {/* Who gets it: set on the map (answers deal cards), so said here rather than picked; some students is the exception. */}
+            {/* Who gets it: set on the map (answers deal cards), so said here rather than picked; some students is the exception.
+                (A card in a bundle: the bundle's, in Bundle access; here only who writes it.) */}
+            {!inBundle && <>
             <div className="flex items-start gap-2.5 text-[12.5px]">
               <span className="mt-[1px] flex h-6 w-6 flex-none items-center justify-center rounded-full bg-lane text-ink-2"><Icon name={dealtBy.length ? "split" : a.kind === "student" ? "user" : "users"} size={12} /></span>
               <span className="min-w-0 flex-1 pt-[3px] text-ink-2">
@@ -1055,9 +1062,10 @@ export function CardEditor({
                 <button onClick={() => set({ audience: { kind: "all" } })} className="mt-2 text-[12.5px] text-ink-2 underline underline-offset-2 hover:text-ink">Give it to everyone</button>
               </div>
             )}
+            </>}
             {page && (
               // How they write it: one page each, one per group, or one for everyone who has the card.
-              <div className="mt-3 border-t border-line pt-3">
+              <div className={inBundle ? "" : "mt-3 border-t border-line pt-3"}>
                 <div className="flex flex-wrap items-center gap-2">
                   <span role="radiogroup" aria-label="How they write it" className="inline-flex rounded-lg bg-lane p-0.5">
                     {WRITERS.map(([v, label]) => (
@@ -1213,6 +1221,7 @@ export function CardEditor({
       </div>
       {editing && <ImageEditor source={editing.url} title={`Edit ${editing.name || "picture"}`} onKeep={(f) => saveEdited(editing, f)} onCancel={() => setEditing(null)} />}
       {viewing && <MediaLift a={viewing.a} title={viewing.a.name || m.title} from={viewing.from} open={viewing.open} onClose={() => setViewing((v) => v && { ...v, open: false })} onGone={() => setViewing(null)} />}
+    </div>
     </div>
     </div>,
     document.body,

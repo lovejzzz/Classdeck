@@ -11,7 +11,8 @@ import { useShortcuts } from "@/lib/shortcuts";
 import { asked, dueOf, isOpen, optionOrder, gradedOf, isFree, isVote, unchecked } from "@/lib/grading";
 import { toast } from "@/lib/toast";
 import { TYPE_META, suitOfCard } from "@/lib/ui";
-import { isNote, faceLabel, faceMeta, faceOf, familyOf, isPoll, kindOf, openPage, sharedDoc, writesOwn } from "@/lib/kinds";
+import { isNote, faceLabel, faceMeta, faceOf, familyOf, keepsVersions, kindOf, openPage, sharedDoc, writesOwn } from "@/lib/kinds";
+import { ask } from "../Confirm";
 import { docKey, groupingOf, roleOn } from "@/lib/shared";
 import { SharedDoc } from "../SharedDoc";
 import { RichBodyEditor } from "../teacher/RichBodyEditor";
@@ -59,7 +60,13 @@ export interface DetailProps {
   weekTitle: string;
   mine: Record<string, Progress>;
   /** The card is one of a card group's: where it sits, and the group's next card to go to (none on the last). */
-  group?: { title: string; index: number; total: number; next?: { title: string; go: () => void }; score?: number; opened?: string[]; part?: { title: string; score?: number; opened: string[] }; parts?: { title: string; score: number }[];
+  group?: { title: string; index: number; total: number; next?: { title: string; go: () => void }; prev?: { title: string; go: () => void };
+    /** The group's cards as pages, in order: each one's title, whether it's done, and how to turn to it. */
+    pages?: { id: string; title: string; done: boolean; go: () => void }[];
+    /** The group's Done: every page seen to at once (false: a page is left, and it's been turned to). */
+    finish?: (skip?: string) => Promise<boolean>;
+    /** The group has pages to hand in: its last button says this (and asks first). */
+    submits?: "Submit" | "Re-submit"; score?: number; opened?: string[]; part?: { title: string; score?: number; opened: string[] }; parts?: { title: string; score: number }[];
     /** A group with tries: which try this is, how many, the best score so far, and how to start the next. */
     tries?: { attempt: number; attempts: number; counted?: number; average?: boolean; retake?: () => void } };
 }
@@ -67,12 +74,26 @@ export interface DetailProps {
 /** The time now (for how long the hand-in fill has run). */
 const clock = () => Date.now();
 
+/** A card's "started" on its way to the server: what's saved after it waits for it, so a page turned past quickly is
+ *  never put back to started by its own opening arriving late. */
+const opening = new Map<string, Promise<unknown>>();
+/** The page of a card group turned to last, so the next one slides in from the side it was turned to. */
+let lastPage: { group: string; index: number } | null = null;
+/** Typing somewhere: arrow keys and swipes are the text's, not for turning pages. */
+const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable=true], [contenteditable=''], .ProseMirror, .cm-editor");
+
 /** What's looked at comes first, in the teacher's order: pictures, videos, and links that play here. */
 const shown = (a: Attachment) => a.kind === "image" || a.kind === "video" || (a.kind === "link" && !!videoEmbed(a.url));
 
 /** What's on the card once it's lifted out of the hand. */
 export function CardDetail(p: DetailProps) {
   const { module: m } = p;
+  // In a card group the cards are pages: ← → and swipes turn them; a page slides in from the side it was turned to.
+  const [turn] = useState<"next" | "prev" | null>(() => (p.group && lastPage?.group === p.group.title && lastPage.index !== p.group.index ? (p.group.index > lastPage.index ? "next" : "prev") : null));
+  const pageAt = p.group ? `${p.group.title}\n${p.group.index}` : "";
+  useEffect(() => { if (p.group) lastPage = { group: p.group.title, index: p.group.index }; }, [pageAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const submitRef = useRef<() => unknown>(() => undefined);
   const meta = TYPE_META[m.type];
   // A discussion: a thread. What the teacher wrote is its opening post (not words on yours), each page is a post.
   const discussion = faceOf(m) === "discussion";
@@ -128,7 +149,8 @@ export function CardDetail(p: DetailProps) {
   // Handed in: done, or waiting only on comments to classmates (the card then isn't done for the student yet).
   const handed = p.progress?.status === "done" || !!p.progress?.handedIn;
   const posted = open && handed && !rewriting;
-  useShortcuts([{ keys: "mod+enter", label: "Mark done", run: () => save("done"), enabled: hasOutput && !m.choice && !handed }]);
+  // (Their own Page asks first, as its Submit button does; in a card group, the group's last button submits.)
+  useShortcuts([{ keys: "mod+enter", label: keepsVersions(m) ? "Submit" : "Mark done", run: () => (keepsVersions(m) && !reviewing ? void submitRef.current() : save("done")), enabled: hasOutput && !m.choice && !handed && !p.group }]);
 
   async function star() {
     const r = await op<{ ok: boolean; error?: string }>(p.courseId, { op: "star", studentId: p.studentId, moduleId: m.id, starred: !starred });
@@ -145,7 +167,9 @@ export function CardDetail(p: DetailProps) {
   useEffect(() => {
     if (!p.progress || p.progress.status === "todo") {
       p.optimistic({ status: "doing" });
-      op(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, status: "doing" }).then(p.onChanged);
+      const started = op(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, status: "doing" });
+      opening.set(m.id, started.catch(() => undefined));
+      void started.then(p.onChanged);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [m.id]);
@@ -181,9 +205,12 @@ export function CardDetail(p: DetailProps) {
     if (!filling || m.writers === "class") toast(m.writers === "group" && (r.handedIn ?? 1) > 1 ? `Handed in “${m.title}” for your group` : m.writers === "class" ? `Done: “${m.title}”` : `Handed in “${m.title}”`);
   }
 
+  // Their own Page or Worksheet keeps every Submit (lib/kinds keepsVersions): Submit, then Re-submit, asked first.
+  const versioned = keepsVersions(m) && !reviewing;
+  const submissions = p.progress?.submissions ?? [];
   // Handing in (not Done, not Post): the button fills with green while it goes, then says Handed in before the card closes.
-  const doneText = doneOnly ? (handed ? "Done" : meta.doneLabel) : review?.verdict === "revise" ? "Hand in revision" : open ? "Post" : personal || (shared && m.writers === "group") ? "Hand in" : shared ? "Done" : meta.doneLabel;
-  const handsIn = /^Hand in/.test(doneText);
+  const doneText = versioned ? (handed || submissions.length ? "Re-submit" : "Submit") : doneOnly ? (handed ? "Done" : meta.doneLabel) : review?.verdict === "revise" ? "Hand in revision" : open ? "Post" : personal || (shared && m.writers === "group") ? "Hand in" : shared ? "Done" : meta.doneLabel;
+  const handsIn = /^(Hand in|Submit|Re-submit)/.test(doneText);
   const [fill, setFill] = useState<"" | "go" | "done">("");
   const fillFrom = useRef(0);
   const startFill = (always = false) => { if (!handsIn && !always) return false; fillFrom.current = clock(); setFill("go"); return true; };
@@ -219,7 +246,7 @@ export function CardDetail(p: DetailProps) {
     p.optimistic(status ? { ...patch, status } : patch);
     setSavedText(text);
     setInFlight((n) => n + 1);
-    const sent = op<{ ok?: boolean; error?: string }>(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, ...patch, status });
+    const sent = (opening.get(m.id) ?? Promise.resolve()).then(() => op<{ ok?: boolean; error?: string }>(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, ...patch, status }));
     void sent.finally(() => setInFlight((n) => n - 1));
     if (!status) {
       void sent.then((r) => { if (r.ok === false) { setSavedText(null); setRetry((n) => n + 1); } else setRetry(0); p.onChanged(); });
@@ -243,7 +270,7 @@ export function CardDetail(p: DetailProps) {
       const go = () => {
         if (m.peers) { setRewriting(false); setFill(""); } else p.onClose(true);
         // (The button already said it.)
-        if (!filling) toast(open ? `Posted “${m.title}”` : m.type === "submit" || personal ? `Handed in “${m.title}”` : `Finished “${m.title}”`);
+        if (!filling) toast(open ? `Posted “${m.title}”` : versioned ? `Submitted “${m.title}”` : m.type === "submit" || personal ? `Handed in “${m.title}”` : `Finished “${m.title}”`);
       };
       if (filling) endFill(go); else go();
     });
@@ -251,6 +278,19 @@ export function CardDetail(p: DetailProps) {
 
   // Save while typing (a moment after the last keystroke), and warn before leaving with unsaved writing.
   const draftText = prompts.length ? promptsToText(prompts, responses) : output;
+  // Changed since the last Submit (so there's something to submit again).
+  const lastSub = submissions.at(-1);
+  const changedSince = !lastSub || draftText.trim() !== (lastSub.output ?? "").trim() || (p.progress?.work ?? []).map((w) => w.id).join() !== (lastSub.work ?? []).map((w) => w.id).join();
+  useEffect(() => { submitRef.current = () => submit(); });
+  /** Submit (or Re-submit) their own Page or Worksheet: asked first, since the teacher sees every version. */
+  async function submit() {
+    if (needsAnswer && !written && !p.progress?.work?.length) return save("done");
+    const again = handed || submissions.length > 0;
+    if (!(await ask(again
+      ? { title: `Submit “${m.title}” again?`, body: "Your teacher gets this as a new version and still has the earlier ones. You can delete a version until your teacher opens it.", confirm: "Re-submit" }
+      : { title: `Submit “${m.title}”?`, body: "Your teacher will see it. You can submit again later, and delete what you submitted until your teacher opens it.", confirm: "Submit" }))) return;
+    save("done");
+  }
   // The same card open in two tabs: writing saved in the other one shows here too, as long as nothing is waiting to
   // be saved here (so an old copy here can't be typed on and saved over the newer one). Not while this tab's own save
   // is on its way, when a copy read a moment earlier may still arrive.
@@ -284,9 +324,46 @@ export function CardDetail(p: DetailProps) {
   const [zone, setZone] = useState<HTMLElement | null>(null);
   useDropGuard();
 
+  // A page to read in a card group (nothing to write, tick or watch through): turning past it is reading it, so it has
+  // no Done of its own; the group's back, dots and next are all it needs.
+  const turnsDone = !!p.group && doneOnly && !hasOutput && !shared && !mustWatch.length && !checklist.length;
+  // Turning a page or closing (Later, in a group): what's written is kept; a page to read counts as read.
+  const read = () => { if (turnsDone && p.progress?.status !== "done") save("done", true); else if (dirty) save(); };
+  const turnTo = (go?: () => void) => go && (() => { read(); go(); });
+  const prevPage = turnTo(p.group?.prev?.go), nextPage = turnTo(p.group?.next?.go);
+  useEffect(() => {
+    if (!prevPage && !nextPage) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing(e.target) || document.querySelector("[role=alertdialog]")) return;
+      if (e.key === "ArrowRight" && nextPage) { e.preventDefault(); nextPage(); }
+      if (e.key === "ArrowLeft" && prevPage) { e.preventDefault(); prevPage(); }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+
+  // How a page of a card group is laid out, from what's on it (nothing to set): a picture and little else fills the
+  // page; a few words alone are said big; everything else reads as it always does.
+  const page = (() => {
+    if (!p.group || m.choice || suitOfCard(m).id !== "content" || m.piece || m.model) return null;
+    const words = plainText(m.body ?? "").trim(), media = (m.attachments ?? []).filter(shown);
+    if (media.length === 1 && media[0].kind === "image" && words.length < 80) return "picture";
+    if (!media.length && !(m.attachments ?? []).length && words && words.length <= 140 && !isRich(m.body) && !hasMath(m.body) && !/\n\s*\n|\n\s*[-*\d]/.test(m.body)) return "words";
+    return null;
+  })();
+
   return (
-    <div ref={setZone} className={`relative grid ${tools.length && !m.choice ? "md:grid-cols-[1fr_20rem]" : ""}`}>
-      <div className="min-w-0 p-6 sm:p-8">
+    <div ref={setZone} className={`relative grid ${tools.length && !m.choice ? "md:grid-cols-[1fr_20rem]" : ""} ${turn ? `page-in-${turn}` : ""}`}
+      onTouchStart={p.group ? (e) => { swipe.current = typing(e.target) ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY }; } : undefined}
+      onTouchEnd={p.group ? (e) => {
+        const s0 = swipe.current; swipe.current = null;
+        if (!s0) return;
+        const dx = e.changedTouches[0].clientX - s0.x, dy = e.changedTouches[0].clientY - s0.y;
+        if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+        if (dx < 0) nextPage?.(); else prevPage?.();
+      } : undefined}>
+      {/* A page of a card group keeps one height, so turning pages doesn't make the card jump. */}
+      <div className={`min-w-0 p-6 sm:p-8 ${p.group ? "flex min-h-[min(74vh,620px)] flex-col" : ""}`}>
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.1em]" style={{ color: suitOfCard(m).tint }}>
@@ -301,7 +378,7 @@ export function CardDetail(p: DetailProps) {
               <svg width="17" height="17" viewBox="0 0 24 24" fill={starred ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="M11.5 2.8a.6.6 0 0 1 1 0l2.6 5.3 5.8.8a.6.6 0 0 1 .3 1l-4.2 4.1 1 5.8a.6.6 0 0 1-.8.6L12 17.7l-5.2 2.7a.6.6 0 0 1-.8-.6l1-5.8-4.2-4.1a.6.6 0 0 1 .3-1l5.8-.8z" /></svg>
             </button>
           )}
-          <button onClick={() => p.onClose()} aria-label="Close" className="btn btn-quiet press -mr-2 -mt-1 h-9 w-9 justify-center px-0" autoFocus>
+          <button onClick={() => { if (p.group && dirty) save(); p.onClose(); }} aria-label={p.group ? "Close (it waits where you left it)" : "Close"} className="btn btn-quiet press -mr-2 -mt-1 h-9 w-9 justify-center px-0" autoFocus>
             <Icon name="x" size={17} />
           </button>
         </div>
@@ -361,10 +438,13 @@ export function CardDetail(p: DetailProps) {
           const lead = (
             <>
         {!m.choice && (m.attachments ?? []).filter(shown).map((a) => (
-          <div key={a.id} className="mt-5"><MediaView a={a} /></div>
+          <div key={a.id} className={page === "picture" ? "-mx-6 mt-5 sm:-mx-8 [&_img]:w-full [&_img]:rounded-none" : "mt-5"}><MediaView a={a} /></div>
         ))}
 
-        {m.body && !m.choice && (
+        {page === "words" ? (
+          // A page of a few words: said big, in the middle, like a slide's one line.
+          <p className="mx-auto mb-4 mt-10 max-w-[34rem] text-balance text-center text-[26px] font-semibold leading-snug tracking-tight text-ink sm:text-[32px]" data-prompt>{plainText(m.body)}</p>
+        ) : m.body && !m.choice && (
           <>
             {/* data-prompt: words selected here can be quoted in a discussion post or reply. */}
             <div className="mt-5" data-prompt>
@@ -534,16 +614,19 @@ export function CardDetail(p: DetailProps) {
         {m.peers && p.peerWork && <PeerWork courseId={p.courseId} studentId={p.studentId} m={m} peers={p.peerWork} left={p.progress?.peerLeft} onChanged={p.onChanged} thread={discussion} />}
         {discussion && !p.peerWork && !shared && <PostFirst waiting={p.peersWaiting} />}
 
-        {(hasOutput || doneOnly || shared) && !m.choice && !(sharedKey?.includes(":g:solo-") && pollFor) && (
+        {versioned && submissions.length > 0 && <Submitted list={submissions} courseId={p.courseId} studentId={p.studentId} moduleId={m.id} rich={writesOwn(m)} onChanged={p.onChanged} />}
+
+        {(hasOutput || doneOnly || shared) && !m.choice && !p.group && !(sharedKey?.includes(":g:solo-") && pollFor) && (
           // Stays in view at the bottom of the card while you scroll through long content.
           <div className="sticky -bottom-3 z-10 -mx-6 -mb-6 mt-7 flex flex-wrap items-center gap-3 rounded-b-[inherit] border-t border-line bg-white px-6 pb-6 pt-3 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-11">
             {/* Once it's in, there's nothing to press: what they change still saves as they type. */}
             {/* What it says on the left; the buttons at the bottom right, the main one last (where Done always is). */}
             <span className="order-2 flex-1" />
             {open && handed && rewriting && <button onClick={() => { if (dirty) save(); setRewriting(false); }} className="btn btn-dark press order-4 h-9 px-4"><Icon name="check" size={14} /> Done editing</button>}
-            {(!(handed && !doneOnly) || !!fill) && (
-              <button onClick={() => (shared ? void handInShared() : save("done"))} disabled={finishing || !!fill} data-fill={fill || undefined} className={`btn btn-dark press order-4 ${handsIn ? "handin disabled:opacity-100" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>
-                {fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> Handed in</> : <><Icon name={/^(Hand in|Post)/.test(doneText) ? "send" : "check"} size={14} /> {doneText}</>}
+            {(!(handed && !doneOnly) || !!fill || versioned) && (
+              <button onClick={() => (shared ? void handInShared() : versioned ? void submit() : save("done"))} disabled={finishing || !!fill || (versioned && handed && !changedSince)}
+                title={versioned && handed && !changedSince ? "Change something to submit it again" : undefined} data-fill={fill || undefined} className={`btn btn-dark press order-4 ${handsIn ? "handin disabled:opacity-100" : ""} ${versioned && handed && !changedSince && !fill ? "!opacity-40" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>
+                {fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> {versioned ? "Submitted" : "Handed in"}</> : <><Icon name={/^(Hand in|Post|Submit|Re-submit)/.test(doneText) ? "send" : "check"} size={14} /> {doneText}</>}
               </button>
             )}
             {!handed && (
@@ -558,8 +641,8 @@ export function CardDetail(p: DetailProps) {
             {handed ? (
               doneOnly || fill ? null : (
                 <span className="order-1 flex items-center gap-1.5 text-[13px] text-ink-2" aria-live="polite">
-                  <StatusIcon status="done" size={14} /> {open ? "Posted" : m.writers === "class" ? "Done" : m.type === "submit" || personal || (shared && m.writers === "group") ? "Handed in" : "Done"}
-                  <span className="text-ink-3">· {dirty || inFlight > 0 ? "Saving…" : retry ? "Not saved yet. Trying again…" : shared ? "Changes save as you type" : "Saved"}</span>
+                  <StatusIcon status="done" size={14} /> {open ? "Posted" : versioned ? "Submitted" : m.writers === "class" ? "Done" : m.type === "submit" || personal || (shared && m.writers === "group") ? "Handed in" : "Done"}
+                  <span className="text-ink-3">· {dirty || inFlight > 0 ? "Saving…" : retry ? "Not saved yet. Trying again…" : shared ? "Changes save as you type" : versioned && changedSince ? "Changes saved, not submitted" : "Saved"}</span>
                   {!!p.progress?.peerLeft && <span className="text-[#a0561f]">· give feedback to {p.progress.peerLeft} more to finish</span>}
                 </span>
               )
@@ -569,9 +652,20 @@ export function CardDetail(p: DetailProps) {
           </div>
         )}
         {p.group && (
-          // A card group's cards are answered one after another: say where this one is, and go on to the next.
-          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-            <span className="flex flex-1 items-center gap-1.5 text-[12.5px] text-ink-3"><Icon name="layers" size={13} />{p.group.title}{p.group.part && <> › {p.group.part.title}</>} · {p.group.index} of {p.group.total}{p.group.tries && p.group.tries.attempts > 1 ? ` · try ${p.group.tries.attempt} of ${p.group.tries.attempts}` : ""}</span>
+          // A card group's cards are pages, turned one after another: back, the pages as dots, and on to the next.
+          <>
+          <div className="h-6 flex-none" />
+          <div className="mt-auto flex flex-wrap items-center gap-3 border-t border-line pt-4">
+            {p.group.prev && <button onClick={prevPage} aria-label={`Back: ${p.group.prev.title}`} title="Back (←)" className="btn btn-ghost press h-9 w-9 justify-center px-0"><Icon name="chevron" size={14} className="rotate-90" /></button>}
+            {p.group.pages && p.group.pages.length > 1 && (
+              <span className="flex flex-1 items-center gap-1.5 sm:flex-none" role="group" aria-label="Pages">
+                {p.group.pages.map((x, k) => (
+                  <button key={x.id} onClick={turnTo(x.go)} aria-label={`Page ${k + 1}: ${x.title}${x.done ? ", done" : ""}`} aria-current={k + 1 === p.group!.index ? "page" : undefined}
+                    className={`press h-[7px] rounded-full transition-[width,background-color] duration-300 ${k + 1 === p.group!.index ? "w-5 bg-ink" : x.done ? "w-[7px] bg-ink-3" : "w-[7px] bg-line-strong hover:bg-ink-3"}`} />
+                ))}
+              </span>
+            )}
+            <span className={`flex-1 items-center gap-1.5 text-[12.5px] text-ink-3 ${p.group.pages && p.group.pages.length > 1 ? "hidden sm:flex" : "flex"}`}><Icon name="layers" size={13} />{p.group.title}{p.group.part && <> › {p.group.part.title}</>} · {p.group.index} of {p.group.total}{p.group.tries && p.group.tries.attempts > 1 ? ` · try ${p.group.tries.attempt} of ${p.group.tries.attempts}` : ""}</span>
             {p.group.part?.score !== undefined && (p.group.next || p.group.score === undefined) && (
               // The last card of a group inside the group: that group's own score.
               <span className="basis-full text-[13px] text-ink-2 sm:order-first">
@@ -581,7 +675,7 @@ export function CardDetail(p: DetailProps) {
             )}
             {!p.group.next && p.group.score !== undefined && (
               <span className="basis-full text-[13px] text-ink-2 sm:order-first">
-                <span className="font-medium text-ink">Group score {p.group.score}%.</span>{" "}
+                <span className="font-medium text-ink">Score {p.group.score}%.</span>{" "}
                 {p.group.tries && p.group.tries.attempts > 1 && p.group.tries.counted !== undefined && (p.group.tries.average ? p.group.tries.attempt > 1 : p.group.tries.counted !== p.group.score) ? <span className="text-ink-3">{p.group.tries.average ? `The average of your tries is ${p.group.tries.counted}%, and that’s what counts. ` : `Your best is ${p.group.tries.counted}%, and that’s the one that counts. `}</span> : null}
                 {p.group.parts?.length ? <span className="text-ink-3">({p.group.parts.map((x) => `${x.title} ${x.score}%`).join(" · ")}) </span> : null}
                 {(() => { const all = [...new Set([...(p.group.part?.opened ?? []), ...(p.group.opened ?? [])])]; return all.length ? <>It opened {all.map((t, i) => <span key={t}>{i ? ", " : ""}“{t}”</span>)} on your board.</> : "Nothing extra to do: on to the next card."; })()}
@@ -594,11 +688,22 @@ export function CardDetail(p: DetailProps) {
               </span>
             )}
             {p.group.next ? (
-              <button onClick={p.group.next.go} className="btn btn-dark press h-9 px-4">Next: {p.group.next.title} <Icon name="arrow" size={13} /></button>
+              <button onClick={nextPage} className="btn btn-dark press h-9 px-4">Next<span className="hidden sm:inline">: {p.group.next.title}</span> <Icon name="arrow" size={13} /></button>
             ) : (
-              <button onClick={() => p.onClose(p.progress?.status === "done")} className="btn btn-dark press h-9 px-4"><Icon name="check" size={14} /> Done</button>
+              <button disabled={finishing} onClick={async () => {
+                // This page first, as its own Done would (a page to write on needs something on it).
+                if (hasOutput && needsAnswer && !written && !p.progress?.work?.length && !shared) return void save("done");
+                const sub = p.group?.submits;
+                if (sub && !(await ask(sub === "Re-submit"
+                  ? { title: `Submit “${p.group!.title}” again?`, body: "Pages you changed go to your teacher as new versions; the earlier ones stay. You can delete a version until your teacher opens it.", confirm: "Re-submit" }
+                  : { title: `Submit “${p.group!.title}”?`, body: "Your teacher will see your work in it. You can submit again later, and delete what you submitted until your teacher opens it.", confirm: "Submit" }))) return;
+                const handled = turnsDone || (hasOutput && !shared);
+                if (turnsDone) read(); else if (hasOutput && !shared) save("done", true);
+                if (!p.group?.finish || (await p.group.finish(handled ? m.id : undefined))) p.onClose(true);
+              }} className="btn btn-dark press h-9 px-4"><Icon name={p.group.submits ? "send" : "check"} size={14} /> {p.group.submits ?? "Done"}</button>
             )}
           </div>
+          </>
         )}
       </div>
 
@@ -929,7 +1034,7 @@ function Questions(p: DetailProps) {
                   <OpenedCards cards={opened[q.id]} course={p.course} caption="This one will help" />
                 </>
               ) : (
-                <p className="rise mt-1.5 text-[12.5px] text-bad">{p.group ? "Not quite. Try again if you like: the group’s score counts your first answer." : own ? "Not quite. Try again if you like: the score counts your first answer." : "Not quite. Have another go."}</p>
+                <p className="rise mt-1.5 text-[12.5px] text-bad">{p.group ? "Not quite. Try again if you like: the score counts your first answer." : own ? "Not quite. Try again if you like: the score counts your first answer." : "Not quite. Have another go."}</p>
               )
             )}
             {/* A vote, or a right answer, that dealt cards: say which, so they're easy to find. */}
@@ -1019,5 +1124,43 @@ function GroupLine({ course, m, me }: { course: Course; m: Module; me: string })
         </span>
       ))}
     </div>
+  );
+}
+
+
+/** What a student submitted on their own Page or Worksheet, newest first: each version opens to show what was sent.
+ *  One their teacher hasn't opened yet can be deleted; once opened, it stays. */
+function Submitted({ list, courseId, studentId, moduleId, rich, onChanged }: { list: import("@/lib/types").Submission[]; courseId: string; studentId: string; moduleId: string; rich?: boolean; onChanged: () => unknown }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  return (
+    <section className="mt-6" aria-label="What you submitted">
+      <h3 className="text-[12.5px] font-medium text-ink-2">Submitted</h3>
+      <ul className="mt-2 space-y-1.5">
+        {[...list].reverse().map((v, i) => {
+          const n = list.length - i;
+          return (
+            <li key={v.id} className="rounded-lg border border-line bg-white">
+              <div className="flex items-center gap-2 px-3 py-1.5 text-[12.5px]">
+                <button onClick={() => setOpenId((o) => (o === v.id ? null : v.id))} aria-expanded={openId === v.id} className="press flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left">
+                  <Icon name="chevron" size={11} className={`flex-none text-ink-3 transition-transform ${openId === v.id ? "" : "-rotate-90"}`} />
+                  <span className="font-medium text-ink">{list.length > 1 ? `Version ${n}` : "Your work"}</span>
+                  <Stamp at={v.at} className="text-ink-3" />
+                </button>
+                {v.seenAt ? <span className="flex items-center gap-1 text-ink-3"><Icon name="eye" size={12} /> Seen by your teacher</span> : (
+                  <button onClick={async () => {
+                    if (!(await ask({ title: list.length > 1 ? `Delete version ${n}?` : "Delete what you submitted?", body: list.length > 1 ? "Your teacher hasn’t opened it yet. It’s gone for good; your other versions stay." : "Your teacher hasn’t opened it yet. It’s gone for good, and the card isn’t submitted any more. What you wrote stays on the page.", confirm: "Delete", danger: true }))) return;
+                    const r = await op<{ ok?: boolean; error?: string }>(courseId, { op: "removeSubmission", studentId, moduleId, submissionId: v.id });
+                    if (r.ok === false) toast(r.error ?? "Couldn’t delete it", { icon: "x", tone: "plain" });
+                    else toast(list.length > 1 ? `Deleted version ${n}` : "Deleted what you submitted", { icon: "trash", tone: "plain" });
+                    await onChanged();
+                  }} className="btn btn-quiet press h-7 px-2 text-[12px] hover:!text-bad"><Icon name="trash" size={12} /> Delete</button>
+                )}
+              </div>
+              {openId === v.id && <div className="border-t border-line px-3 pb-3"><PageView output={v.output} work={v.work} rich={rich} /></div>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

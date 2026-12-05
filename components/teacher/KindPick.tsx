@@ -48,7 +48,7 @@ export function KindPick({ saved, onKind, onSaved, onForget }: {
               <button onClick={() => onSaved(sc)} className="press flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-[12.5px]">
                 <SavedThumb m={sc.module as Module} />
                 <span className="min-w-0 flex-1 truncate">{sc.name}</span>
-                <span className="flex-none text-[11px] text-ink-3">{sc.set ? `${sc.set.kind === "group" ? "Card group" : "Lesson"} · ${sc.set.modules.filter((m) => m.type !== "group").length} cards` : faceMeta(sc.module as Module).name}</span>
+                <span className="flex-none text-[11px] text-ink-3">{sc.set ? `${sc.set.kind === "group" ? "Bundle" : "Lesson"} · ${sc.set.modules.filter((m) => m.type !== "group").length} cards` : faceMeta(sc.module as Module).name}</span>
               </button>
               {onForget && <button onClick={() => onForget(sc)} aria-label={`Remove “${sc.name}” from Saved cards`} title="Remove from Saved cards" className="press mr-1 flex h-6 w-6 flex-none items-center justify-center rounded-md text-ink-3 opacity-0 hover:bg-white hover:text-bad focus:opacity-100 group-hover/saved:opacity-100"><Icon name="x" size={11} /></button>}
             </div>

@@ -1,4 +1,4 @@
-// Records the short screen clips Questhand 101 shows (how to make a card, draw a branch, make a card group, try the
+// Records the short screen clips Questhand 101 shows (how to make a card, draw a branch, make a bundle, try the
 // course as a student, give feedback, pick a cover, invite a class), in a real browser against a local Questhand, with a
 // visible pointer. Re-run it when the screens change.
 //   node scripts/record-101.mjs <teacher cookie cd_s=…> <Questhand 101 course id> <out dir> [clip …]
@@ -170,12 +170,12 @@ await clip("page", `/teach/${practice}`, async ({ page, click, type, sleep }) =>
   await call("POST", `/api/course/${practice}`, { op: "saveLesson", lesson: { ...l, modules: [...l.modules, q(1, "Which is more: 2/4 or 1/2?", ["2/4", "1/2", "They're the same"], 2), q(2, "Which is less: 3/5 or 3/4?", ["3/5", "3/4"], 0), q(3, "Put 1/4 in words", ["One quarter", "One fourth", "Both"], 2)] } });
 }
 
-// 3. A card group: three questions, a box around them, Make a card group, then its score ranges.
+// 3. A bundle: three questions, a box around them, Make a bundle, then its score ranges.
 await clip("card-group", `/teach/${practice}`, async ({ page, click, drag, sleep }) => {
   const cards = page.locator('[aria-label^="Edit Quick check"]');
   const first = await cards.first().boundingBox(), last = await cards.last().boundingBox();
   await drag({ boundingBox: async () => ({ x: first.x - 24, y: first.y - 18, width: 1, height: 1 }) }, { boundingBox: async () => ({ x: last.x + last.width + 10, y: last.y + last.height + 10, width: 1, height: 1 }) });
-  await click(page.getByRole("button", { name: "Make a card group" }));
+  await click(page.getByRole("button", { name: "Make a bundle" }));
   await sleep(1200);
   await click(page.locator("[data-editor-window]").getByRole("button", { name: "Deal", exact: true }));
   await sleep(800);

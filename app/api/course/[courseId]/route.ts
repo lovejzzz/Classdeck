@@ -17,7 +17,7 @@ import { hasOpen, isCorrect, isFree, isOpen, asked, gradedOf, isVote, unchecked,
 import { lessonNumbers, marked, nextNumber, numberIn } from "@/lib/numbers";
 import { addDays, breaks, daysBetween, lessonDates, weekStarts } from "@/lib/dates";
 import { foldWeeks } from "@/lib/cardmodel";
-import { faceOf, familyOf, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
+import { faceOf, familyOf, keepsVersions, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
 import { quizWeeks, quizzesToGroups } from "@/lib/quizgroups";
 import { markFinished } from "@/lib/flow";
 import { leadsTo, keepBack, portsInto, unitsIn, canBranch, countedOf, averaged, cardsOf, cleanCourseWiring, deals, wiresOf, dealsByScore, groupScore, groupsAbove, leavesOf, orphansOf, parentOf, pathsFor, SCORE, scoreCount, scored, scoresIn, triedGroup, triesFor } from "@/lib/branching";
@@ -45,7 +45,7 @@ type Ctx = { params: Promise<{ courseId: string }> };
 const STUDENT_OPS = new Set([
   "feel", "setProgress", "uptake", "chooseBranch", "addWork", "renameWork", "removeWork", "rate", "star", "answer",
   "draftAnswer", "handInAnswers", "retakeGroup", "rehearse", "fillForm", "editPost",
-  "messageTeacher", "readMyMessages", "docReply", "handInShared", "peerNote", "removePeerNote",
+  "messageTeacher", "readMyMessages", "docReply", "handInShared", "peerNote", "removePeerNote", "removeSubmission",
 ]);
 
 const AUTO_LESSON = /^Lesson \d+$/;
@@ -1260,9 +1260,24 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (body.status === "done" && p.status !== "done" && mod && writesOwn(mod) && !p.work?.length && String(body.output ?? p.output ?? mod.start ?? "").trim() === (mod.start ?? "").trim()) return fail("Write something first");
       // When it was handed in (each time, revisions too), so work handed in after its due date shows as late.
       // Changed after it was posted or handed in (what's sent as it was isn't a change).
-      if (typeof body.output === "string" && p.handedAt && (p.status === "done" || body.status === "done") && body.output.slice(0, 8000).trim() !== (p.output ?? "").trim()) p.editedAt = Date.now();
+      // A card that keeps versions: what was handed in before versions were kept is its first; what's written after a
+      // Submit is the student's own until they submit again (so it isn't "changed after it was handed in").
+      const versions = !!mod && keepsVersions(mod);
+      if (versions && body.status === "done" && !p.submissions?.length && p.status === "done" && p.handedAt)
+        p.submissions = [{ id: uid("v-"), at: p.handedAt, output: p.output, responses: p.responses, work: p.work ? structuredClone(p.work) : undefined }];
+      if (!versions && typeof body.output === "string" && p.handedAt && (p.status === "done" || body.status === "done") && body.output.slice(0, 8000).trim() !== (p.output ?? "").trim()) p.editedAt = Date.now();
       if (body.status) { if (body.status === "done" && p.status !== "done") p.handedAt = Date.now(); p.status = body.status; if (body.status === "done") p.reopened = undefined; }
       if (typeof body.output === "string") p.output = body.output.slice(0, 8000);
+      // Submitted: kept as it is now, as a version of its own (the same work sent again isn't a new one).
+      if (versions && body.status === "done") {
+        const last = p.submissions?.at(-1);
+        const same = !!last && (last.output ?? "").trim() === (p.output ?? "").trim() && JSON.stringify(last.responses ?? []) === JSON.stringify(p.responses ?? []) && (last.work ?? []).map((w) => w.id).join() === (p.work ?? []).map((w) => w.id).join();
+        if (!same) {
+          const all = [...(p.submissions ?? []), { id: uid("v-"), at: Date.now(), output: p.output, responses: p.responses, work: p.work ? structuredClone(p.work) : undefined }];
+          // At most 30 kept: the first, and the latest 29.
+          p.submissions = all.length > 30 ? [all[0], ...all.slice(-29)] : all;
+        }
+      }
       // A run of the code in their answer (in their browser): kept so AI feedback knows what the code did.
       if (body.run && typeof body.run === "object" && typeof body.run.key === "string") {
         p.run = { key: String(body.run.key).slice(0, 20), output: String(body.run.output ?? "").slice(0, 4000), error: body.run.error ? String(body.run.error).slice(0, 2000) : undefined, at: Date.now() };
@@ -1331,6 +1346,25 @@ async function change(request: Request, courseId: string, body: Record<string, a
     case "renameWork": {
       const p = mine(body.studentId, body.moduleId);
       p.work = (p.work ?? []).map((w) => (w.id === body.workId ? { ...w, name: String(body.name).slice(0, 120) } : w));
+      break;
+    }
+    case "removeSubmission": {
+      // A version the student submitted, taken back before a teacher opened it. With none left, it's not handed in.
+      const p = mine(body.studentId, body.moduleId);
+      const v = p.submissions?.find((x) => x.id === body.submissionId);
+      if (!v) return fail("That version is gone already");
+      if (v.seenAt) return fail("Your teacher has seen this one, so it stays");
+      p.submissions = p.submissions!.filter((x) => x.id !== v.id);
+      if (!p.submissions.length) { p.submissions = undefined; p.handedAt = undefined; if (p.status === "done") p.status = "doing"; }
+      else p.handedAt = p.submissions.at(-1)!.at;
+      p.updatedAt = Date.now();
+      break;
+    }
+    case "seeSubmissions": {
+      // A teacher opened this student's work: every version so far is seen (and can't be deleted by the student now).
+      const p = mine(body.studentId, body.moduleId);
+      const now = Date.now();
+      for (const v of p.submissions ?? []) v.seenAt ??= now;
       break;
     }
     case "removeWork": {

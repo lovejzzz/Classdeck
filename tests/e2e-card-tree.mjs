@@ -151,6 +151,9 @@ await page.locator("[data-map-pop]").getByRole("button", { name: "New Content ca
 await settle();
 check("tree: until it's dealt, neither the card nor its wire is in the course", (await server()).l2.length === 3 && !(await server()).src?.questions?.[0]?.next?.[0], JSON.stringify((await server()).src?.questions));
 await page.locator("[data-editor-window]").getByRole("button", { name: /^(Deal|Update)$/ }).click();
+// (A new card with nothing on it asks first: deal it anyway.)
+const blank = page.locator("[data-confirm]").getByRole("button", { name: /^Deal/ });
+if (await blank.isVisible({ timeout: 1500 }).catch(() => false)) await blank.click();
 await settle(1800);
 now = await server();
 const made = now.src?.questions?.[0]?.next?.[0];
@@ -160,14 +163,14 @@ check("tree: the new card is hidden from the student until dealt", !(await stude
 // A change made on the map takes effect at once.
 const update = async () => { await settle(1500); };
 // 4b) One answer, a second card: it's added beside the first (not swapped for it), and can be taken off on its own.
-await page.locator('[data-node="m-src"]').getByRole("button", { name: "Answer A deals a card. Add or change" }).click();
+await page.locator('[data-node="m-src"]').getByRole("button", { name: /^Answer A deals .*\. Add or change$/ }).click();
 await page.locator("[data-map-pop]").getByRole("button", { name: /Lesson 2 for everyone/ }).click();
 await page.getByRole("button", { name: "Deal it by this answer" }).click();
 await settle(1200);
 await update();
 now = await server();
 check("tree: a second card on one answer is added, the first kept", JSON.stringify([...(now.src?.questions?.[0]?.next?.[0] ?? [])].sort()) === JSON.stringify([made, "m-all2"].sort()), now.src?.questions);
-await page.locator('[data-node="m-src"]').getByRole("button", { name: "Answer A deals 2 cards. Add or change" }).click();
+await page.locator('[data-node="m-src"]').getByRole("button", { name: /^Answer A deals .* and .*\. Add or change$/ }).click();
 await page.locator("[data-map-pop]").getByRole("button", { name: /Disconnect “Lesson 2 for everyone”/ }).click();
 await page.locator("[data-confirm]").getByRole("button", { name: "Delete the line" }).click();
 await page.keyboard.press("Escape");
@@ -232,7 +235,7 @@ check("map: the refusal says why", await page.getByText(/Can’t move it there/)
 const head = (id) => page.locator(`[data-node="${id}"] button[aria-label^="Edit"]`).first();
 await head("m-all1").click({ modifiers: ["Shift"] });
 await head("m-all2").click({ modifiers: ["Shift"] });
-await page.getByRole("button", { name: "Make a card group" }).click();
+await page.getByRole("button", { name: "Make a bundle" }).click();
 await settle();
 await page.locator("[data-editor-window]").getByRole("button", { name: /^(Deal|Update)$/ }).click();
 await settle(1500);
@@ -244,7 +247,7 @@ await settle(800);
 check("map: the group is one node listing its cards", (await page.locator(`[data-node="${g6?.id}"]`).count()) === 1 && (await page.locator(`[data-node="m-all1"]`).count()) === 0);
 await page.locator(`[data-node="${g6?.id}"] button[aria-label^="Edit"]`).first().click();
 await page.locator('[aria-label="Edit card"]').getByRole("tab", { name: "Cards" }).click();
-await page.getByRole("button", { name: "Ungroup (keep the cards)" }).click();
+await page.getByRole("button", { name: "Unbundle (keep the cards)" }).click();
 await settle(600);
 await page.locator("[data-confirm]").getByRole("button", { name: /^Update/ }).click();
 await settle(1500);

@@ -3,7 +3,7 @@
 import { entryOf } from "./collab";
 import { findModule, onBoard, writersHaving } from "./board";
 import { docKey, givesFeedback, groupFor, version } from "./shared";
-import { sharedDoc, writesOwn } from "./kinds";
+import { sharedDoc, submittedOf, writesOwn } from "./kinds";
 import { db } from "./store";
 import type { Course, Module, PeerNote, PeerWork, Progress, ProgressMap } from "./types";
 
@@ -17,7 +17,7 @@ export function sharers(course: Course, m: Module, sid: string): string[] {
 /** What's on a student's page now: a group's is its live text, anyone else's what they wrote. */
 export function pageText(course: Course, m: Module, sid: string, p?: Progress): string {
   const key = sharedDoc(m) ? docKey(course, m, sid) : null;
-  return (key ? entryOf(course.id, key)?.md : undefined) ?? p?.output ?? "";
+  return (key ? entryOf(course.id, key)?.md : undefined) ?? submittedOf(m, p).output ?? "";
 }
 
 /** Classmates' pages a student may see on a card, one per page (a group's once), those handed in first first. */
@@ -87,7 +87,7 @@ export function peerWorkFor(course: Course, m: Module, me: string): PeerWork[] {
   return othersPages(course, m, me).map(({ sid, ids }) => {
     const p = all[sid][m.id], text = pageText(course, m, sid, p);
     const group = m.writers === "group" && ids.length > 1 ? groupFor(course, m, sid)?.name : undefined;
-    return { studentId: sid, name: group ?? nameOf(course, sid), rich: writesOwn(m) || sharedDoc(m) || undefined, output: text, work: p.work, at: p.handedAt, edited: editedAt(course, m, sid, p), notes: m.peers === "comment" ? notesFor(course, p.peerNotes, text, me) : [] };
+    return { studentId: sid, name: group ?? nameOf(course, sid), rich: writesOwn(m) || sharedDoc(m) || undefined, output: text, work: submittedOf(m, p).work, at: p.handedAt, edited: editedAt(course, m, sid, p), notes: m.peers === "comment" ? notesFor(course, p.peerNotes, text, me) : [] };
   });
 }
 

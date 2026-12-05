@@ -217,7 +217,7 @@ export const MORE_TOOLS: Tool[] = [
   // ——— Moving and copying ———
   {
     name: "move_card", title: "Move a card", annotations: { ...change, title: "Move a card" },
-    description: "Move a card to another place in its lesson, or to another lesson (after a given card, or at the end). A card group moves with its cards. Cards wired in a card tree stay in their lesson.",
+    description: "Move a card to another place in its lesson, or to another lesson (after a given card, or at the end). A bundle (card group) moves with its cards. Cards wired in a card tree stay in their lesson.",
     inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, to_lesson_id: { type: "string" }, after_card_id: { type: "string", description: "Leave out to put it at the start; or the id of the card to put it after" }, at_end: { type: "boolean" } }, ["course_id", "card_id", "to_lesson_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
@@ -226,7 +226,7 @@ export const MORE_TOOLS: Tool[] = [
       const moving = new Set([m.id, ...(m.members ?? [])]);
       const inGroup = from.modules.find((g) => g.members?.includes(m.id));
       const wired = (x: Module) => (x.questions ?? []).some((q) => q.next?.some(Boolean)) || x.bands?.some((b) => b.next) || from.modules.some((o) => o.questions?.some((q) => q.next?.flat().includes(x.id)) || o.bands?.some((b) => b.next === x.id));
-      if (from.id !== to.id && (inGroup || [...moving].some((id) => wired(from.modules.find((x) => x.id === id)!)))) throw new ToolError("That card is in a card group or a card tree, which stay in their lesson. Move it within the lesson, or rebuild the tree in the other lesson.");
+      if (from.id !== to.id && (inGroup || [...moving].some((id) => wired(from.modules.find((x) => x.id === id)!)))) throw new ToolError("That card is in a bundle or a card tree, which stay in their lesson. Move it within the lesson, or rebuild the tree in the other lesson.");
       const cards = from.modules.filter((x) => moving.has(x.id));
       const place = (list: Module[]) => {
         const rest = list.filter((x) => !moving.has(x.id));

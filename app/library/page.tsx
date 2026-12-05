@@ -258,7 +258,7 @@ export default function LibraryPage() {
     const n = cards.filter((c) => c.set?.kind === "group").length + 1;
     const g = groupOf(items, n);
     const next = [g, ...cards.filter((c) => !ids.includes(c.id))];
-    if (await commit(next, `Made a card group of ${items.length}`)) { setPicked(`c:${g.id}`); toast(`Made a card group of ${items.length}`, { icon: "layers", action: { label: "Undo", run: undo } }); }
+    if (await commit(next, `Made a bundle of ${items.length}`)) { setPicked(`c:${g.id}`); toast(`Made a bundle of ${items.length}`, { icon: "layers", action: { label: "Undo", run: undo } }); }
   }
   /** Open a saved card (or one card of a saved lesson or group) in the card editor. */
   function openEditor(sc: SavedCard, card?: string) {
@@ -448,7 +448,7 @@ export default function LibraryPage() {
               <div className="pop sticky top-3 z-30 mt-3 flex w-fit max-w-full flex-wrap items-center gap-3 rounded-2xl border border-line bg-white py-1.5 pl-4 pr-1.5 text-[13px] shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]">
                 {gather ? <>
                   <Icon name="layers" size={14} className="text-[#4b56a8]" />
-                  <span className="text-ink-2">{gather.length < 2 ? "Tap the cards to put in the group with it" : `${gather.length} picked`}</span>
+                  <span className="text-ink-2">{gather.length < 2 ? "Tap the cards to put in the bundle with it" : `${gather.length} picked`}</span>
                   <button onClick={() => { setGather(null); setJiggle(false); }} className="btn btn-quiet press h-8 px-3 text-[12.5px]">Cancel</button>
                   <button onClick={() => void makeGroup(gather)} disabled={gather.length < 2} className="btn btn-dark press h-8 px-4 text-[12.5px] disabled:opacity-40">Make a group</button>
                 </> : <>
@@ -517,7 +517,7 @@ export default function LibraryPage() {
               <button onClick={() => void pick(null)} aria-label="Close" className="btn btn-quiet press -mt-1 h-8 w-8 justify-center px-0 lg:hidden"><Icon name="x" size={14} /></button>
             </div>
             <p className="mt-1 text-[12px] text-ink-3">
-              {sel.kind === "course" ? `Course template · ${size(sel.t.outline)}` : `${sel.kind === "card" ? faceMeta(sel.sc.module as Module).name : sel.kind === "lesson" ? "Lesson" : "Card group"}${sel.sc.from ? ` · from ${sel.sc.from.title}` : ""}`}
+              {sel.kind === "course" ? `Course template · ${size(sel.t.outline)}` : `${sel.kind === "card" ? faceMeta(sel.sc.module as Module).name : sel.kind === "lesson" ? "Lesson" : "Bundle"}${sel.sc.from ? ` · from ${sel.sc.from.title}` : ""}`}
               <span className="block">Saved {day(atOf(sel))}</span>
             </p>
             <div className="mt-4 flex justify-center">

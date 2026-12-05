@@ -9,7 +9,7 @@
 // card (quiz question or poll), and each score range of a card group, can deal a card.
 // Older kinds: a "worksheet" is turned into a Page when it's loaded or saved (its text becomes the page students start
 // from); a "discussion" (a wall of posts) stays as it is, but new ones are Pages.
-import type { Module, ModuleType, OldModuleType, Progress, Question } from "./types";
+import type { Attachment, Module, ModuleType, OldModuleType, Progress, Question } from "./types";
 import { hasOpen, isAsked, unchecked } from "./grading";
 import { hasTable } from "./markdown";
 import { meetingOf } from "./media";
@@ -40,7 +40,7 @@ export const KINDS: { id: CardKind; family: Family; name: string; hint: string; 
   { id: "worksheet", family: "question", name: "Worksheet", hint: "Students fill in a copy of your text: each their own, or one per group or for the class", icon: "practice", done: "Hand in" },
   { id: "discussion", family: "question", name: "Discussion", hint: "Everyone posts and replies", icon: "discuss", done: "Done" },
   // Not a kind you pick: made by selecting cards and merging them. Listed so its name and icon are known.
-  { id: "group", family: "question", name: "Card group", hint: "Cards that go together", icon: "layers", done: "Done" },
+  { id: "group", family: "question", name: "Bundle", hint: "Cards that go together", icon: "layers", done: "Done" },
 ];
 /** The forms a card can take (a card group is made from cards, not picked). */
 export const PICKABLE = KINDS.filter((k) => k.id === "content" || k.id === "choice" || k.id === "answer");
@@ -69,7 +69,7 @@ export const FACES: Record<Face, { name: string; icon: string }> = {
   poll: { name: "Poll", icon: "chart" },
   signup: { name: "Sign-up", icon: "groups" },
   discussion: { name: "Discussion", icon: "discuss" },
-  group: { name: "Card group", icon: "layers" },
+  group: { name: "Bundle", icon: "layers" },
 };
 
 const firstMedia = (m: Pick<Module, "attachments">) => (m.attachments ?? [])[0];
@@ -255,6 +255,18 @@ export const sharedDoc = (m: KindFields & Pick<Module, "writers">) => kindOf(m) 
 
 /** A Page whose classmates give feedback from the start: a discussion. */
 export const openPage = (m: KindFields & Pick<Module, "writers" | "peers" | "peersNow">) => kindOf(m) === "answer" && m.writers !== "class" && m.peers === "comment" && !!m.peersNow;
+
+/** Work a student submits, and can submit again: their own Page or Worksheet (not one written together, nor a page
+ *  posted for the class). Each Submit is kept as it was (Progress.submissions), so the teacher sees every version. */
+export const keepsVersions = (m: KindFields & Pick<Module, "writers" | "peers" | "peersNow">) =>
+  (kindOf(m) === "answer" || kindOf(m) === "worksheet") && m.writers !== "group" && m.writers !== "class" && !openPage(m);
+
+/** What others read of a student's work (the teacher, classmates giving feedback): on a card that keeps versions, the
+ *  last one submitted (what's written since is still the student's own); otherwise the work as it is. */
+export function submittedOf(m: KindFields & Pick<Module, "writers" | "peers" | "peersNow">, p?: Progress): { output?: string; work?: Attachment[]; at?: number } {
+  const last = keepsVersions(m) ? p?.submissions?.at(-1) : undefined;
+  return last ? { output: last.output, work: last.work, at: last.at } : { output: p?.output, work: p?.work, at: p?.handedAt };
+}
 
 /**
  * Work a student hands in for the teacher to read and give feedback on: their own Page, or their group's.

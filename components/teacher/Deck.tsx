@@ -1004,7 +1004,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     queueMicrotask(async () => {
       closeEditor();
       // A group students have came apart: there's no card left to hold, so it's one or the other.
-      if (u) (await choose({ title: "Ungroup for students too?", options: [{ id: "discard", label: "Discard changes", danger: true }, { id: "update", label: "Update", main: true }] })) === "update" ? deal(u, "the cards") : discard(undefined, u);
+      if (u) (await choose({ title: "Unbundle for students too?", options: [{ id: "discard", label: "Discard changes", danger: true }, { id: "update", label: "Update", main: true }] })) === "update" ? deal(u, "the cards") : discard(undefined, u);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gone]);
@@ -1116,7 +1116,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
             }}
             onDelete={readOnly ? undefined : async (m) => {
               if (m.type === "group") {
-                if (!(await ask({ title: `Delete “${m.title}” and its ${leavesOf(m, allLessons().flatMap((l) => l.modules)).length} cards?`, body: "To keep the cards, open the group and use Ungroup instead. You can undo this.", confirm: "Delete all", danger: true }))) return;
+                if (!(await ask({ title: `Delete “${m.title}” and its ${leavesOf(m, allLessons().flatMap((l) => l.modules)).length} cards?`, body: "To keep the cards, open the bundle and use Unbundle instead. You can undo this.", confirm: "Delete all", danger: true }))) return;
                 deletedToast(m.title, deleteCard(m.id));
               } else removeCard(allLessons().find((l) => l.modules.some((x) => x.id === m.id))!, m);
             }}
@@ -1153,7 +1153,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
           onSaveToLibrary={() => saveToLibrary(curModule)}
           onDeleteCard={readOnly ? undefined : (id) => { const l = allLessons().find((x) => x.modules.some((y) => y.id === id)); const c = l?.modules.find((y) => y.id === id); if (l && c) void removeCard(l, c); }}
           onTree={readOnly ? undefined : () => { const id = curModule.id; void leave(() => showOnMap(id)); }}
-          onOpen={readOnly ? undefined : (id) => setEditing({ lessonId: cur.id, moduleId: id })}
+          onOpen={readOnly ? undefined : (id, v) => { if (v) { views.current.set(id, v); restoring.current = id; } setEditing({ lessonId: cur.id, moduleId: id }); }}
           onGo={(id) => {
             if (mapUnits.has(id)) return void leave(() => showOnMap(id));
             const lid = allLessons().find((l) => l.modules.some((x) => x.id === id))?.id;
@@ -1180,7 +1180,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
           onDuplicate={() => void leaveFor(() => dup.current(curModule.id))}
           onDelete={async () => {
             const removed = curModule;
-            if (removed.type === "group" && !(await ask({ title: `Delete “${removed.title}” and its ${leavesOf(removed, allLessons().flatMap((l) => l.modules)).length} cards?`, body: "To keep the cards, use Ungroup instead. You can undo this.", confirm: "Delete all", danger: true }))) return;
+            if (removed.type === "group" && !(await ask({ title: `Delete “${removed.title}” and its ${leavesOf(removed, allLessons().flatMap((l) => l.modules)).length} cards?`, body: "To keep the cards, use Unbundle instead. You can undo this.", confirm: "Delete all", danger: true }))) return;
             if (removed.type !== "group" && !isNew()) {
               const n = workOn(removed.id);
               if (n && !(await ask({ title: `Delete “${removed.title || "this card"}”?`, body: `${n} student${n === 1 ? " has" : "s have"} work on it. Their work stays saved, and you can undo this.`, confirm: "Delete", danger: true }))) return;
@@ -1264,9 +1264,9 @@ function describeChange(before: Lesson[], after: Lesson[]): string {
   const moved = [...now.values()].find((x) => was.has(x.m.id) && was.get(x.m.id)!.l.id !== x.l.id);
   if (moved) return `Moved ${q(moved.m.title)} to ${q(moved.l.title)}`;
   if (added.length && removed.length) return `Changed cards in ${q(changed[0]?.title)}`;
-  if (added.length) return added[0].m.type === "group" || added.some((x) => x.m.type === "group") ? "Made a card group" : `Added ${q(added[0].m.title)}${more(added.length)}`;
+  if (added.length) return added[0].m.type === "group" || added.some((x) => x.m.type === "group") ? "Made a bundle" : `Added ${q(added[0].m.title)}${more(added.length)}`;
   if (removed.length) return `Deleted ${q(removed[0].m.title)}${more(removed.length)}`;
-  if ([...now.values()].some((x) => x.m.type === "group" && !was.has(x.m.id))) return "Made a card group";
+  if ([...now.values()].some((x) => x.m.type === "group" && !was.has(x.m.id))) return "Made a bundle";
   for (const a of changed) {
     const b = before.find((x) => x.id === a.id);
     if (!b) continue;

@@ -1162,23 +1162,23 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   function whyNoGroup(ids: string[]): string | null {
     if (ids.length < 2) return "Pick at least two cards or groups (drag a box around them, or shift-click them).";
     const ls = new Set(ids.map((id) => lessonWith(id)?.id));
-    if (ls.size > 1) return "A card group’s cards all come from one lesson.";
+    if (ls.size > 1) return "A bundle’s cards all come from one lesson.";
     for (const id of ids) { const why = whyNotInGroup(all.find((x) => x.m.id === id)!.m); if (why) return why; }
     return null;
   }
   /** Why one card can't go into a card group, or null if it can. */
   function whyNotInGroup(m: Module, first = false): string | null {
-    if (groupOf.has(m.id)) return `“${m.title}” is already in a card group.`;
+    if (groupOf.has(m.id)) return `“${m.title}” is already in a bundle.`;
     // Two levels at most: a group with groups in it can't go inside another.
     if (m.type === "group" && holdsGroups(m, all.map((x) => x.m))) return `“${m.title}” already has groups in it, so it can’t go inside another group.`;
     // A card an answer deals can start a group (the answer then deals the group); it can't join someone else's.
     const dealtBy = wires.filter((w) => w.to === m.id);
     if (dealtBy.length) {
-      if (!first) return `“${m.title}” is dealt by an answer. Start the group from it instead: hold it and press its group button.`;
-      if (dealtBy.some((w) => lessonWith(w.from)?.id !== lessonWith(m.id)?.id)) return `“${m.title}” is dealt by an answer in another lesson. Group the cards first, then deal the group.`;
+      if (!first) return `“${m.title}” is dealt by an answer. Start the bundle from it instead: hold it and press its bundle button.`;
+      if (dealtBy.some((w) => lessonWith(w.from)?.id !== lessonWith(m.id)?.id)) return `“${m.title}” is dealt by an answer in another lesson. Bundle the cards first, then deal the bundle.`;
     }
     // Everyone answers every card in a group, or its score never comes.
-    if (m.audience.kind === "student") return `“${m.title}” is only for some students, so it can’t join a card group everyone answers.`;
+    if (m.audience.kind === "student") return `“${m.title}” is only for some students, so it can’t join a bundle everyone answers.`;
     return null;
   }
   /** Why a card can't be dropped into this card group on the map, or null if it can. */
@@ -1195,7 +1195,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const card = l.modules.find((m) => m.id === id)!;
     onChange(tidy({ ...l, modules: l.modules.map((m) => (m.id === gid ? { ...m, members: [...(m.members ?? []), id] } : m)) }));
     setFresh(gid);
-    toast(`Added “${card.title || "the card"}” to ${g.title || "the group"}`, { icon: "layers" });
+    toast(`Added “${card.title || "the card"}” to ${g.title || "the bundle"}`, { icon: "layers" });
   }
   /** One card out of its group, back among the lesson's cards (right after the group); the group and its other cards stay. */
   function takeOut(gid: string, card: Module) {
@@ -1207,7 +1207,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     setFresh(card.id);
     // A group needs two cards: with one left, it goes (that card stays in the lesson too).
     const left = (g.members ?? []).filter((x) => x !== card.id).length;
-    toast(left < 2 ? `Took “${card.title || "the card"}” out. ${g.title || "The group"} had one card left, so it’s not a group any more.` : `Took “${card.title || "the card"}” out of ${g.title || "the group"}`, { icon: "layers" });
+    toast(left < 2 ? `Took “${card.title || "the card"}” out. ${g.title || "The bundle"} had one card left, so it’s not a bundle any more.` : `Took “${card.title || "the card"}” out of ${g.title || "the bundle"}`, { icon: "layers" });
   }
   /** Why a card can't be dragged into the group being made (or added to), or null if it can. */
   function whyNoJoin(id: string): string | null {
@@ -1249,7 +1249,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     if (anchor.type === "group" && !outer) {
       // Into the group, at its end.
       onChange(tidy({ ...l, modules: mods.map((m) => (m.id === anchor.id ? { ...m, members: [...(m.members ?? []), id] } : m)) }));
-      toast(`Added “${card.title || "the card"}” to ${anchor.title || "the group"}`, { icon: "layers" });
+      toast(`Added “${card.title || "the card"}” to ${anchor.title || "the bundle"}`, { icon: "layers" });
       return;
     }
     const g = newGroup(l, [anchor.id, id]);
@@ -1262,12 +1262,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   function nextGroupName(l: Lesson) {
     const used = new Set(l.modules.filter((m) => m.type === "group").map((m) => m.title));
     let k = 1;
-    while (used.has(`Group ${k}`)) k++;
-    return `Group ${k}`;
+    while (used.has(`Bundle ${k}`)) k++;
+    return `Bundle ${k}`;
   }
   /** A new card group of these cards (in this order), where the first of them was, saved. */
   function newGroup(l: Lesson, ordered: string[]): Module {
-    const g: Module = { ...makeCard("content", "Card group"), type: "group", kind: "group", suit: "question", members: ordered, title: nextGroupName(l) };
+    const g: Module = { ...makeCard("content", "Bundle"), type: "group", kind: "group", suit: "question", members: ordered, title: nextGroupName(l) };
     // The group goes where its first member was; tidying puts its members (and theirs) right after it.
     const at = l.modules.findIndex((m) => m.id === ordered[0]);
     // An answer (or score range) that dealt the first card now deals the group, with the card in it.
@@ -1305,7 +1305,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     setPicking(false);
     setFresh(g.id);
     onEdit(l.id, g.id);
-    toast(`Made a card group of ${ordered.length} cards`, { icon: "layers" });
+    toast(`Made a bundle of ${ordered.length} cards`, { icon: "layers" });
   }
 
   /** One card's row in a card group's node, with its answers (and their ports). */
@@ -1334,7 +1334,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   );
   /** A quiz's or a card group's score ranges, each with the port that deals a card for it. */
   const cardTitle = nameOf;
-  const scoreRows = (g: Module, nQ: number, label = g.type === "group" ? "Group score" : "Score") => {
+  const scoreRows = (g: Module, nQ: number, label = g.type === "group" ? "Bundle score" : "Score") => {
     const bands = bandsOf(g);
     return (
                         <div>
@@ -1926,19 +1926,19 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       {gather && (
         <div className="pop absolute top-2.5 z-30 flex items-center gap-3 rounded-2xl border border-line bg-white py-1.5 pl-4 pr-1.5 text-[13px] shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ right: 10 }}>
           <Icon name="layers" size={14} className="text-[#4b56a8]" />
-          <span className="text-ink-2">Drag cards into the empty place to put them in the group</span>
+          <span className="text-ink-2">Drag cards into the empty place to put them in the bundle</span>
           <button onClick={endGather} className="btn btn-dark press h-8 px-4 text-[12.5px]">Done</button>
         </div>
       )}
       {(picks.size > 0 || picking) && (
         <div className="pop absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-line bg-white px-3 py-2 text-[13px] shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]">
           <Icon name="layers" size={14} className="text-[#4b56a8]" />
-          <span>{picks.size ? `${picks.size} card${picks.size === 1 ? "" : "s"} picked` : "Tap cards, or drag a box around them, to put them in a group"}</span>
+          <span>{picks.size ? `${picks.size} card${picks.size === 1 ? "" : "s"} picked` : "Tap cards, or drag a box around them, to put them in a bundle"}</span>
           {(() => {
             const n = onDealMany ? (heldAmong?.(pickedCards()) ?? 0) : 0;
             return n > 0 && <button onClick={() => { const ids = pickedCards(); setPicks(new Set()); setPicking(false); onDealMany!(ids); }} title="Give these to students. Cards that need each other (an answer and what it deals) go together." className="btn btn-dark press h-8 px-4 text-[12.5px]">Deal {n}</button>;
           })()}
-          <button onClick={() => makeGroup()} disabled={!!whyNoGroup([...picks])} title={whyNoGroup([...picks]) ?? "Put these cards in a card group"} className="btn btn-ghost press h-8 px-3 text-[12.5px] disabled:opacity-40">Make a card group</button>
+          <button onClick={() => makeGroup()} disabled={!!whyNoGroup([...picks])} title={whyNoGroup([...picks]) ?? "Put these cards in a bundle"} className="btn btn-ghost press h-8 px-3 text-[12.5px] disabled:opacity-40">Make a bundle</button>
           {picks.size > 0 && onDeleteMany && (
             <button onClick={() => { const ms = [...picks].map((id) => all.find((x) => x.m.id === id)?.m).filter((m): m is Module => !!m); setPicks(new Set()); setPicking(false); onDeleteMany(ms); }}
               className="btn btn-ghost press h-8 px-3 text-[12.5px] hover:!text-bad"><Icon name="trash" size={13} /> Delete</button>
@@ -2301,8 +2301,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     </button>
                   )}
                   {jiggle && !readOnly && !groupOf.has(m.id) && (
-                    <button onClick={(e) => { e.stopPropagation(); startGather(m); }} onPointerDown={(e) => e.stopPropagation()} aria-label={m.type === "group" ? `Add to ${m.title || "this group"}` : `Group ${m.title || "this card"} with other cards`}
-                      title={m.type === "group" ? "Add cards or groups to this group" : "Group with other cards"}
+                    <button onClick={(e) => { e.stopPropagation(); startGather(m); }} onPointerDown={(e) => e.stopPropagation()} aria-label={m.type === "group" ? `Add to ${m.title || "this bundle"}` : `Bundle ${m.title || "this card"} with other cards`}
+                      title={m.type === "group" ? "Add cards or bundles to this bundle" : "Bundle with other cards"}
                       className="pop absolute -right-2.5 -top-2.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#4b56a8] text-white shadow-md hover:bg-[#3c4690]">
                       <Icon name="layers" size={12} />
                     </button>
@@ -2351,9 +2351,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       {nd.members.map((c) => c.type === "group" ? (
                         // A group inside this one: its name, its cards, and its own score.
                         <div key={c.id} className="bg-[#f6f6f9] shadow-[inset_3px_0_0_#c9cdee]">
-                          <button onClick={() => onEdit(nd.lessonId, c.id)} className="flex w-full items-center gap-2 px-3.5 text-left hover:bg-lane" style={{ height: SEC }} title="Edit this group">
+                          <button onClick={() => onEdit(nd.lessonId, c.id)} className="flex w-full items-center gap-2 px-3.5 text-left hover:bg-lane" style={{ height: SEC }} title="Edit this bundle">
                             <span className="flex h-5 w-5 flex-none items-center justify-center rounded-md bg-[#eef0fb] text-[#4b56a8]"><Icon name="layers" size={11} /></span>
-                            <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">{c.title || "Card group"}</span>
+                            <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">{c.title || "Bundle"}</span>
                             <span className="text-[10.5px] text-ink-3">{c.members?.length ?? 0} card{(c.members?.length ?? 0) === 1 ? "" : "s"}</span>
                           </button>
                           {(c.members ?? []).map((id) => lessonCards.find((x) => x.id === id)).filter((x): x is Module => !!x).map((ic) => memberRow(ic, nd.lessonId))}
@@ -2503,7 +2503,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 const g = all.find((x) => x.m.id === moving.into)?.m;
                 return (
                   <div className={`pointer-events-none absolute z-30 max-w-[260px] rounded-full border bg-white px-3 py-1 text-[11.5px] shadow-[0_12px_30px_-14px_rgba(20,20,18,0.5)] ${why ? "border-bad/40 text-bad" : "border-[#4b56a8]/40 text-[#4b56a8]"}`} style={{ left: moving.x + 14, top: moving.y + 16 }}>
-                    {why ?? `Let go to add it to ${g?.title || "the group"}`}
+                    {why ?? `Let go to add it to ${g?.title || "the bundle"}`}
                   </div>
                 );
               }
@@ -2512,7 +2512,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   <span className="absolute inset-y-0 left-3.5 flex h-[38px] items-center" style={{ color: suitOfCard(m).tint }}><CardIcon m={m} size={15} /></span>
                   <span className="block truncate py-[9px] pl-9 pr-3.5 text-[14px] font-semibold text-ink">{m.title || "Untitled card"}</span>
                   {moving.join ? (
-                    <span className={`block border-t border-line px-3.5 py-1.5 text-[11.5px] ${whyNoJoin(moving.id) ? "text-bad" : "text-[#4b56a8]"}`}>{whyNoJoin(moving.id) ? "Can’t go in this group" : "Add to the group"}</span>
+                    <span className={`block border-t border-line px-3.5 py-1.5 text-[11.5px] ${whyNoJoin(moving.id) ? "text-bad" : "text-[#4b56a8]"}`}>{whyNoJoin(moving.id) ? "Can’t go in this bundle" : "Add to the bundle"}</span>
                   ) : moving.onto ? (
                     <span className="block border-t border-line px-3.5 py-1.5 text-[11.5px] text-[#4b56a8]">Make a group</span>
                   ) : moving.trash ? (
@@ -2947,7 +2947,7 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
         const suit = suitOfCard(c);
         const dragged = drag?.id === c.id;
         return (
-          <span key={c.id} role={live ? "button" : undefined} aria-label={live ? `Open ${c.title || "this card"} (drag to move it in the group)` : undefined} aria-hidden={live ? undefined : true}
+          <span key={c.id} role={live ? "button" : undefined} aria-label={live ? `Open ${c.title || "this card"} (drag to move it in the bundle)` : undefined} aria-hidden={live ? undefined : true}
             data-fan-card={live ? c.id : undefined} onPointerDown={live ? (e) => press(e, c.id) : undefined}
             className={`fan-card absolute left-1/2 top-0 block rounded-[10px] border bg-white transition-opacity duration-200 ${live ? "cursor-pointer touch-none" : ""} ${dragged ? (drag?.out ? "!border-dashed !border-[#4b56a8] opacity-60" : "!border-[#4b56a8] ring-2 ring-[#4b56a8]/25") : ""} ${adding ? (c === adding ? `${bad ? "!border-bad" : "!border-[#4b56a8] ring-2 ring-[#4b56a8]/25"}` : "opacity-30") : ""} ${c.type === "group" ? "border-[#c9cdee] shadow-[3px_-3px_0_-1px_#fff,3px_-3px_0_0_#d9dcf1,6px_-6px_0_-1px_#fff,6px_-6px_0_0_#e3e5f5,0_6px_14px_-8px_rgba(20,20,18,0.45)]" : "border-line shadow-[0_6px_14px_-8px_rgba(20,20,18,0.45)]"}`}
             style={{ width: 92, height: 128, marginLeft: -46, "--a": `${a}deg`, "--d": `${i * 55}ms`, zIndex: dragged ? 20 : i } as React.CSSProperties}>
@@ -2957,7 +2957,7 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
               <span className="block truncate px-2.5 text-center text-[9.5px] font-semibold leading-tight text-ink">{c.title || "Untitled card"}</span>
             </span>
             {live && jiggle && act.onTakeOut && (
-              <button type="button" data-fan-delete onClick={(e) => { e.stopPropagation(); setJiggle(false); act.onTakeOut!(c); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Take ${c.title || "this card"} out of the group`} title="Take out of the group"
+              <button type="button" data-fan-delete onClick={(e) => { e.stopPropagation(); setJiggle(false); act.onTakeOut!(c); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Take ${c.title || "this card"} out of the bundle`} title="Take out of the bundle"
                 className="pop absolute -right-2 -top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#4b56a8] text-white shadow-md hover:bg-[#3a4491]">
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M9 7h8v8" /></svg>
               </button>
@@ -2971,7 +2971,7 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
           </span>
         );
       })}
-      {drag?.out && <span className="pointer-events-none absolute left-1/2 top-[-34px] z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 text-[11px] font-medium text-white">Let go to take it out of the group</span>}
+      {drag?.out && <span className="pointer-events-none absolute left-1/2 top-[-34px] z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 text-[11px] font-medium text-white">Let go to take it out of the bundle</span>}
       {!adding && members.length > n && <span className="pointer-events-none absolute -top-2 right-6 rounded-full bg-ink px-1.5 text-[10px] font-semibold text-white">+{members.length - n}</span>}
     </span>
   );

@@ -120,7 +120,7 @@ export const POWER_TOOLS: Tool[] = [
         best.length ? `Highest overall: ${best.map((r) => `${who(r.st.id)} ${Math.round((r.gradePct ?? r.quizPct ?? 0) * 100)}%${r.gradePct !== undefined ? " grade" : " quiz average"}, ${r.done}/${r.total} cards`).join("; ")}` : ""].filter(Boolean).join("\n").slice(0, 20000);
     },
   },
-  deleter("cards", "delete_cards", "Delete cards", "Delete cards from a course: each with the follow-up cards only it deals, and a card group with its cards.", { card_ids: { type: "array", items: { type: "string" }, description: "From get_course or get_lesson" } }, ["card_ids"]),
+  deleter("cards", "delete_cards", "Delete cards", "Delete cards from a course: each with the follow-up cards only it deals, and a bundle (card group) with its cards.", { card_ids: { type: "array", items: { type: "string" }, description: "From get_course or get_lesson" } }, ["card_ids"]),
   deleter("lesson", "delete_lesson", "Delete a lesson", "Delete a lesson with all its cards.", { lesson_id: { type: "string" } }, ["lesson_id"]),
   deleter("week", "delete_week", "Delete a week", "Delete a week with all its lessons and cards.", { week_id: { type: "string" } }, ["week_id"]),
   {

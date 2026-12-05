@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.76",
+    date: "2026-12-05",
+    changes: [
+      "Card groups are now called bundles, so they're never mixed up with students' groups. Open a bundle and its cards run down the left like slides: press one to edit it in the same editor as any card, drag one to move it, and Add a card at the end puts in the next.",
+      "A bundle's Bundle access says who gets it and when it's due, once for all its cards. What belongs to one card stays on its own tabs: who writes it (Details), who gives feedback (Grade), and what each answer deals (Answers).",
+      "Students turn through a bundle like slides: back, dots and Next, the arrow keys, or a swipe on a phone. A picture fills its page and a few words are said big. Pages to read count as read as they turn; the last page has the bundle's one Done (or Submit, when it has a page to hand in), and closing before the end keeps their place.",
+      "Pages and worksheets: Submit asks first, then becomes Re-submit. Every version is kept: students see what they submitted and can delete a version until a teacher opens it; teachers see the latest with every earlier version under it. What a student writes after submitting stays theirs until they submit again.",
+      "Questhand 101 and its clip on bundles show the new names and screens.",
+    ],
+  },
+  {
     version: "0.5.75",
     date: "2026-12-05",
     changes: [

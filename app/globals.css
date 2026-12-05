@@ -240,9 +240,6 @@ button:disabled { cursor: not-allowed; }
 .hand-card.hand-picked { box-shadow: 0 0 0 2.5px #4b56a8, 0 0 0 7px rgba(75, 86, 168, 0.16), 0 26px 38px -18px rgba(20, 20, 18, 0.5); }
 .hand-card:active { transition-duration: 0.12s; }
 /* The picked card's editor slides in each time another card is picked. */
-@keyframes hand-edit-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
-.hand-edit { animation: hand-edit-in 0.32s var(--ease-out); }
-@media (prefers-reduced-motion: reduce) { .hand-card { transition: none; } .hand-edit { animation: none; } }
 /* A card's frame drawn as a gradient (metals, foils, a group's colours): only its padding shows. */
 .card-frame-gradient { -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 /* Each lesson's band: a soft panel with a light top edge. */
@@ -546,3 +543,10 @@ button:disabled { cursor: not-allowed; }
 .inbox-glyph-blink { transform-box: fill-box; transform-origin: center; animation: inbox-glyph-blink 3.6s ease-in-out infinite; }
 @keyframes inbox-glyph-blink { 0%, 44%, 52%, 100% { transform: scaleY(1); } 48% { transform: scaleY(.1); } }
 @media (prefers-reduced-motion: reduce) { .inbox-glyph-pop, .inbox-glyph-glow, .inbox-glyph-blink { animation: none !important; } }
+
+/* A card group's pages (CardDetail): the next page slides in from the side it was turned to. */
+@keyframes page-in-next { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+@keyframes page-in-prev { from { opacity: 0; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
+.page-in-next { animation: page-in-next 0.34s var(--ease-out); }
+.page-in-prev { animation: page-in-prev 0.34s var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .page-in-next, .page-in-prev { animation: none; } }

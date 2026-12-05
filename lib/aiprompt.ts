@@ -3,7 +3,7 @@
 // revision). Pure: no database, no network, so tests and the prompt evaluation build it straight from data.
 import { unstyled } from "@/lib/fonts";
 import { codeKey, pythonIn } from "./code";
-import { kindOf, openPage, writesOwn } from "./kinds";
+import { keepsVersions, kindOf, openPage, writesOwn } from "./kinds";
 import { aiPartsOf } from "./peerparts";
 import { VIZ_FEEDBACK } from "./viz";
 import type { Attachment, Module, Progress, Review } from "./types";
@@ -178,7 +178,10 @@ export function momentsIn(text: string): number[] {
 
 /** A student's work on a card as plain words (what's written, their answers, what they said, what their code did, and
  * what's attached), for an AI that reads text only: Olive's feedback drafts. */
-export function workAsText(m: Module, p: Progress): string {
+export function workAsText(m: Module, given: Progress): string {
+  // A card that keeps versions is read as last submitted (what's written since is still the student's own).
+  const last = keepsVersions(m) ? given.submissions?.at(-1) : undefined;
+  const p = last ? { ...given, output: last.output, responses: last.responses, work: last.work } : given;
   const answered = (m.questions ?? []).filter((q) => p.answers?.[q.id] !== undefined).map((q, i) => {
     const a = p.answers![q.id];
     const pick = (n: unknown) => (typeof n === "number" ? q.options[n] ?? "" : String(n));

@@ -9,7 +9,7 @@ import type { Course, Module } from "./types";
 const plain = (s?: string) => (s ?? "").replace(/<[^>]+>|\{[^}]*\}/g, " ").replace(/\s+/g, " ").trim();
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : undefined; };
 const kindOf = (m: Module) => (m.kind ?? m.type) as string;
-const SAY: Record<string, string> = { content: "a reading", page: "a page", quiz: "a quiz", choice: "a quiz", poll: "a poll", answer: "a task", worksheet: "a worksheet", discussion: "a discussion", group: "a card group", video: "a video" };
+const SAY: Record<string, string> = { content: "a reading", page: "a page", quiz: "a quiz", choice: "a quiz", poll: "a poll", answer: "a task", worksheet: "a worksheet", discussion: "a discussion", group: "a bundle", video: "a video" };
 const said = (m: Module) => (/youtube\.com|youtu\.be|vimeo\.com|\.mp4\b/i.test(JSON.stringify({ ...m, questions: undefined })) ? "a video" : SAY[kindOf(m)] ?? kindOf(m));
 
 /** What a set of courses shows about how they're made, in a sentence or two (nothing when there's too little to tell). */
