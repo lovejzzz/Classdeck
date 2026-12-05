@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.66",
+    date: "2026-12-05",
+    changes: [
+      "Olive v0.1 is complete and checked item by item against its plan, on questhand.com: her laptop, walk-throughs, plans, drafts and messages, changes you accept or take back, and how she learns your way of making courses.",
+    ],
+  },
+  {
     version: "0.5.65",
     date: "2026-12-05",
     changes: [

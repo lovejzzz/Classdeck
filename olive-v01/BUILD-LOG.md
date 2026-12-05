@@ -52,3 +52,9 @@ Flag: `user.labs` includes `"olive01"` (Settings → AI, admins only). Off = Oli
 | V3 opt 1 / opt 5 | roster lights up / assistants at work | Grade tab: "Olive is drafting…" → "Draft: …" locally and live; Assistants app "2 of 2 ready" |
 | N4, N5, N7, B7, B8 | — | olive-m4 31; eval t51 on Sol + Sonnet; live shift + undo; message draft; caps; Sol 50/51 |
 Local leftovers cleared: the half-built "Volcanoes" week (local Card check) is in its trash.
+
+## Re-checked against the plan, on live (0.5.64–0.5.65)
+- **Step 5 (split Inbox):** on questhand.com, Olive practice, with the Inbox docked: dragged “Put out the campfire” one place along (order changed), Undo put it back, then opened “Welcome to Olive practice” from the map, Inbox still open beside it. Fixed on the way: Esc on the site (a card's title) closed the docked Inbox; Esc now closes the laptop only, and the Inbox only from inside it.
+- **Step 8 (Nest Stage, f-nest-3's trial steps):** 1 small screen → open ✓; 2 talk in the Inbox (skip) ✓ (olive-laptop); 3 swap an app onto the bench ✓; 4 drag a thumbnail onto the bench → side by side, narrow walk map ✓ (built in 0.5.64; live: 2 benches after ⇆ and after a drag); 5 a snag lands as a card top right, opens the list ✓ (built in 0.5.64; live: “Make safe campfire choices is due 2026-12-11…”); 6 Plans from the tool rack ✓; 7 back to the walk-through ✓. Send to Inbox (built in 0.5.64) ✓ live.
+- **V3 option 5:** live, the Assistants app on a feedback job: “2 of 2 ready”.
+- **Step 9 / M2 acceptance:** the 8-problem course now also has a real branch (wrong answer → help card, not flagged) and a shared document the class writes (test students now write in it, sandbox only), with real (non-demo) students in the course: 8 of 8 found, all checks pass, on Sonnet (local CLI) and on **GPT 6.2 Sol** (server, the live account's key; temp folders removed).
