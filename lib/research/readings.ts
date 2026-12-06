@@ -62,14 +62,15 @@ export async function findReadings(user: User, topic: string, grade: string, n: 
   // (And the topic itself, in its first few words: "Great Chicago Fire of 1871; two firsthand accounts" finds nothing whole.)
   const short = topic.split(/[;,(:]| for | about /)[0].trim();
   const searches = [...new Set([...(plan?.searches ?? []).map(String).filter(Boolean).slice(0, 4), short, topic].filter(Boolean))];
-  const found = await Promise.all(searches.map(async (q) => [...await wikisource(q).catch(() => []), ...await archive(q).catch(() => []), ...await loc(q).catch(() => [])].slice(0, 5)));
+  // (A few from each place for each search: one place's long list doesn't crowd out the others.)
+  const found = await Promise.all(searches.map(async (q) => { const [w, ia, l] = await Promise.all([wikisource(q).catch(() => []), archive(q).catch(() => []), loc(q).catch(() => [])]); return [...ia.slice(0, 2), ...w.slice(0, 2), ...l.slice(0, 1)]; }));
   const seen = new Set<string>();
   const prim = found.flat().filter((r) => !seen.has(r.url) && (seen.add(r.url), true));
   const wp = await wikipedia(short || topic).catch(() => []);
   const pool = [...(primary ? prim.slice(0, 9) : []), ...wp.slice(0, 2), ...(primary ? [] : prim.slice(0, 6))].slice(0, 11);
   const read = (await together(pool, 3, async (r) => {
     if (r.text) {
-      const got = await get(r.text, { maxBytes: 8_000_000, accept: "text/plain" }).catch(() => null);
+      const got = await get(r.text, { maxBytes: 8_000_000, accept: "text/plain" }).catch((e) => { console.log(`[readings] couldn't read ${r.text}: ${String((e as Error)?.message ?? e).slice(0, 120)}`); return null; });
       if (!got || got.status !== 200) return null;
       const text = around(got.bytes.toString("utf8"), topic);
       const parts: Part[] = partsOf(text);
@@ -78,9 +79,11 @@ export async function findReadings(user: User, topic: string, grade: string, n: 
     const got = await readSource({ url: r.url, source: { id: r.url, url: r.url, title: r.title, authors: [], kind: "web", from: ["Readings"] } as Source }).catch(() => null);
     return got?.ok ? { r, parts: got.doc.parts, text: got.doc.parts.map((p) => p.text).join("\n").slice(0, 9000) } : null;
   })).filter((x): x is NonNullable<typeof x> => !!x && x.text.length > 300);
+  console.log(`[readings] ${searches.length} searches, ${pool.length} found (${pool.map((r) => r.url.replace(/^https:\/\/([^/]+).*/, "$1")).join(", ")}), ${read.length} read`);
   if (!read.length) return { cards: [], looked, skipped: [] };
   const out = json<{ cards?: { source?: number; title?: string; intro?: string; questions?: string[]; excerpt?: string }[] }>((await askAs(user, "judge", WRITE, `Topic: ${topic}\nGrade: ${grade}\nHow many: ${n}${primary ? "\nPrimary sources, please." : ""}\n\n${read.map((x, i) => `[${i + 1}] ${x.r.title} (${x.r.kind}; may quote: ${x.r.adapt ? "yes" : "no"})\n<source_text>\n${x.text}\n</source_text>`).join("\n\n")}`, s)).text);
   const skipped: string[] = [];
+  console.log(`[readings] the writer gave ${(out?.cards ?? []).length} cards${out ? "" : " (no JSON)"}`);
   const cards = (out?.cards ?? []).slice(0, n).flatMap((c) => {
     const x = read[(c.source ?? 0) - 1];
     if (!x || !c.title || !c.intro) return [];

@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.92",
+    date: "2026-12-06",
+    changes: [
+      "Olive v0.2 (Labs): readings take a few from each place for each search, so the Internet Archive's texts from the time aren't crowded out by Wikisource's long lists (\"two primary sources on the Great Chicago Fire\" now finds a survivor's letter home from 1871).",
+    ],
+  },
+  {
     version: "0.5.91",
     date: "2026-12-06",
     changes: [
