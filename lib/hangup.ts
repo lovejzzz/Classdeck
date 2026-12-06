@@ -43,7 +43,8 @@ export function isGoodbye(said: string): boolean {
   const parts = last.split(",").map((x) => x.trim()).filter(Boolean);
   for (let i = parts.length - 1; i >= 0; i--) {
     let p = parts.slice(i).join(" ").trim();
-    for (let k = 0; k < 4 && FILLER.test(p) && p.replace(FILLER, "").trim(); k++) p = p.replace(FILLER, "").trim();
+    // (Trailing thanks and names come off, never a goodbye itself: "bye-bye" stays "bye-bye".)
+    for (let k = 0; k < 4 && !FAREWELL.test(p) && FILLER.test(p) && p.replace(FILLER, "").trim(); k++) p = p.replace(FILLER, "").trim();
     if (!p) continue;
     if (FAREWELL.test(p)) {
       const before = p.replace(FAREWELL, "");

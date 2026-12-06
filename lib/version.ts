@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.04",
+    date: "2026-12-06",
+    changes: [
+      "Olive v0.2 (Labs): \"Bye-bye!\" ends a call too (it wasn't heard as a goodbye).",
+    ],
+  },
+  {
     version: "0.6.03",
     date: "2026-12-06",
     changes: [
