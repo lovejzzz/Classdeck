@@ -553,7 +553,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     }
     return checkedPiece(gp);
   };
-  let broken = 0, checkedClaim = false, checkedCites = false, checkedDesign = false;
+  let broken = 0, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false;
   // Up to twelve steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
   // an OK waits under its answer, and it goes on with the rest.
   const max = opt.steps ?? 12;
@@ -634,6 +634,15 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         checkedClaim = true;
         thinking.text = "Checking it’s really done";
         works.push({ text: `(Check before you answer: your answer says you did something (“${String(out.reply).slice(0, 160)}”), but nothing was changed this turn: no tool changed anything, nothing is waiting for their OK, and nothing was pressed or shown on their page. If it still needs doing, do it now with your tools; if it's already how they want it, say that; if you can't, say so plainly and do the nearest thing you can. Don't say it's done unless the results above show it.)` });
+        answered = false;
+        continue;
+      }
+      // "It's already there": said without looking this turn, it's from memory, and the teacher may have changed it since
+      // (deleted it on the map, undone it). Once, she's asked to look now, and answer from what she finds.
+      if (v01 && answered && !checkedAlready && ran.size === 0 && tools && /\balready\b/i.test(String(out.reply)) && step < max - 1) {
+        checkedAlready = true;
+        thinking.text = "Looking again";
+        works.push({ text: `(Check before you answer: your answer says something is already there or already done (“${String(out.reply).slice(0, 160)}”), but you haven't looked this turn. Your teacher may have changed it since (deleted or undone it). Look now with your tools, then answer from what you find, and do what they asked if it isn't there.)` });
         answered = false;
         continue;
       }

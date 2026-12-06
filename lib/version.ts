@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.06",
+    date: "2026-12-06",
+    changes: [
+      "Olive no longer says something is \"already there\" from memory: if she hasn't looked this time, she looks first (you may have deleted or undone it since), and does what you asked if it isn't.",
+    ],
+  },
+  {
     version: "0.6.05",
     date: "2026-12-06",
     changes: [
