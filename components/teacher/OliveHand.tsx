@@ -53,11 +53,8 @@ export function startOn(el?: Element | null): On | null {
   if (course && node?.dataset.node) return { course, card: node.dataset.node };
   const cover = el?.closest<HTMLElement>("[data-magic^='cover:']");
   if (cover) return { course: cover.dataset.magic!.slice(6) };
-  // (Nothing so exact: the lesson under the mouse, or the course whose page this is: she's at work there at once,
-  // and moves to the exact thing when it's known.)
-  const band = el?.closest<HTMLElement>("[data-lesson-band]");
-  if (course && band?.dataset.lessonBand) return { course, lesson: band.dataset.lessonBand };
-  if (course) return { course };
+  // (Nothing so exact: nothing lit yet. A whole lesson or course lit for a moment, then narrowed, reads as her
+  // wandering: she lights the exact thing once it's known.)
   return null;
 }
 

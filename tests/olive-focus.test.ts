@@ -11,8 +11,11 @@ const did = (on: LiveStep["on"]): LiveStep => ({ text: "Changing", done: false, 
 check("reading its lesson keeps the card", steady(card, read({ course: "c1", lesson: "l1" })).on === card);
 check("reading the course keeps the card", steady(card, read({ course: "c1" })).on === card);
 check("a card pointed at (no lesson known) stays while she reads its lesson", steady({ course: "c1", card: "m1" }, read({ course: "c1", lesson: "l1" })).on?.card === "m1");
-check("reading another lesson moves her", steady(card, read({ course: "c1", lesson: "l2" })).on?.lesson === "l2");
-check("another course moves her", steady(card, read({ course: "c2" })).on?.course === "c2");
+check("reading another lesson keeps her where she is", steady(card, read({ course: "c1", lesson: "l2" })).on === card);
+check("reading another course keeps her where she is", steady(card, read({ course: "c2" })).on === card);
+check("with nothing lit, reading the course lights nothing", steady(undefined, read({ course: "c1" })).on === undefined);
+check("with nothing lit, reading a lesson lights nothing", steady(undefined, read({ course: "c1", lesson: "l1" })).on === undefined);
+check("bundled cards stay lit while she reads the lesson after", steady({ course: "c1", cards: ["b1", "m1", "m2"] }, read({ course: "c1", lesson: "l1" })).on?.cards?.length === 3);
 check("changing the lesson moves her", steady(card, did({ course: "c1", lesson: "l1" })).on?.card === undefined);
 check("another card moves her", steady(card, read({ course: "c1", lesson: "l1", card: "m2" })).on?.card === "m2");
 check("several cards move her", steady(card, did({ course: "c1", cards: ["m2", "m3"] })).on?.cards?.length === 2);

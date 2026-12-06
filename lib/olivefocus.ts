@@ -2,13 +2,11 @@
 
 export type LiveStep = { text: string; past?: string; done: boolean; kind?: string; on?: { course?: string; lesson?: string; card?: string; cards?: string[] } };
 
-/** Reading round what she's already at (the lesson or course a card is in) doesn't widen her: she stays on the card.
- *  Only something she does elsewhere, or reads in another lesson, moves her. */
+/** She's lit only on what she's at exactly: a card (or several), or a lesson or course she's changing. Reading round a
+ *  lesson or a course never widens her or moves her: she stays where she was (and with nothing lit, nothing lights). */
 export function steady(cur: LiveStep["on"] | undefined, next: LiveStep): LiveStep {
   const on = next.on;
-  if (!cur || !on || !(cur.card || cur.cards?.length) || on.card || on.cards?.length) return next;
+  if (!on || on.card || on.cards?.length) return next;
   if (next.kind && next.kind !== "read") return next;
-  if (on.course && cur.course && on.course !== cur.course) return next;
-  if (on.lesson && cur.lesson && on.lesson !== cur.lesson) return next;
   return { ...next, on: cur };
 }

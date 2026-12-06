@@ -18,3 +18,13 @@ export function okAnswer(words: string): "yes" | "no" | null {
   if (/\b(sure|ok(?:ay)?|correct|right)\b/.test(w) && w.split(/\s+/).filter(Boolean).length <= 3) return "yes";
   return null;
 }
+
+const NUM: Record<string, number> = { a: 1, an: 1, one: 1, single: 1, two: 2, pair: 2, couple: 2, both: 2, three: 3, four: 4, five: 5, six: 6 };
+/** How many cards they ask for, when they say ("two cards", "a pair", "3 cards", "one text, one quiz"); 1 if not said. */
+export function countOf(words: string): number {
+  const w = words.toLowerCase();
+  const n = Math.max(1, ...[...w.matchAll(/\b(\d|a|an|one|single|two|three|four|five|six|pair|couple)\b(?=\s+(?:of\s+)?(?:\w+\s+){0,2}?(?:cards?|of them)\b)/g)].map((m) => Number(m[1]) || NUM[m[1]] || 1));
+  // ("One is text, one is a quiz": as many as the ones named.)
+  const ones = (w.match(/\bone (?:is|as|for|of)\b/g) ?? []).length + (w.match(/\b(?:the )?other (?:one )?is\b/g) ?? []).length;
+  return Math.max(1, Math.min(6, Math.max(n, ones)));
+}

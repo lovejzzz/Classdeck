@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import type { Assistant } from "@/lib/assistants";
 import { dismiss, toast } from "@/lib/toast";
 import { isGoodbye, saysHangUp } from "@/lib/hangup";
-import { okAnswer, wantsNew } from "@/lib/callwords";
+import { countOf, okAnswer, wantsNew } from "@/lib/callwords";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
 import { showSpot } from "./AssistantShow";
@@ -429,7 +429,7 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
   delegatedAt = Date.now();
   // She's at the card open or pointed at the moment she says "on it" (writing in a box, or a card from the mirror, show
   // themselves).
-  const here = boxThen || slotThen ? null : startOn(hovered);
+  const here = boxThen ? null : startOn(hovered);
   oliveStarts(here);
   // The last words of the request can arrive just after the voice decides to hand it on.
   await new Promise((r) => setTimeout(r, 700));
@@ -451,10 +451,12 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
   const inCard = field && fieldBox?.closest("[data-editor-window]");
   if (where.open && !where.open.waiting && inCard) where.open = { ...where.open, boxes: "update" as const };
   // From now, what changes on the page is hers (through the mirror).
-  oliveStarts(slot || field ? null : here);
+  // (A new card asked for at an empty place shows itself as it's made; anything else, she's at the card pointed at.)
+  oliveStarts((slot && wantsNew(words)) || field ? null : here);
   // A card asked for at a place on the map: a mirror opens there, and it comes out of it as it's made.
   // (Only for something new: a removal or a change asked with the mouse on an empty place makes nothing there.)
-  const summon = slot && wantsNew(words) ? beginSummon(slot, a.name, call.face) : 0;
+  const many = countOf(words);
+  const summon = slot && wantsNew(words) ? beginSummon(slot, a.name, call.face, undefined, many > 1 ? { n: many } : undefined) : 0;
   const { publish, refreshAssistants, assistantsNow } = await shared();
   const before = assistantsNow()?.find((x) => x.id === a.id)?.chat.length ?? 0;
   const ask = (text: string) => fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "talk", id: a.id, text, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where, voice: true }) })

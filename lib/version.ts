@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.10",
+    date: "2026-12-06",
+    changes: [
+      "Asking Olive for several cards at once at a place on the map: a hologram for each, side by side, each turning into its own card (only the first one had one).",
+      "The hologram no longer plays a second time after the cards land.",
+      "Olive's glow stays exact: it starts on the card you point at, never lights a whole week or lesson just because she's reading it, and doesn't widen while she reads.",
+    ],
+  },
+  {
     version: "0.6.09",
     date: "2026-12-06",
     changes: [
