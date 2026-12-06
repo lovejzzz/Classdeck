@@ -199,7 +199,8 @@ let turnWords = "", lastFrom: "me" | "ai" | null = null;
 // ——— Olive v0.2 (C1): showing while she talks ———
 // What the teacher has said since the page last looked (for "next", "back", "stop", and a yes or no to her question).
 let stageWords = "";
-const NEXT = /\b(next|go on|keep going|continue|carry on)\b/i, BACK = /\b(back|previous|go back|last one|before that)\b/i, STOP = /\b(stop|that'?s enough|enough|close it|hang on|wait)\b/i;
+const NEXT = /\b(next|go on|keep going|continue|carry on)\b/i, BACK = /\b(back|previous|go back|last one|before that)\b/i, STOP = /\b(stop|that'?s enough|enough|close it)\b/i;
+// ("Wait" and "hang on" are a pause, not a stop: the page already waits while they talk.)
 const YES = /\b(yes|yeah|yep|sure|ok(?:ay)?|please|go ahead|do it|show me|let'?s see|sounds good|why not|open it)\b/i, NO = /\b(no|nope|not now|no thanks|later|don'?t)\b/i;
 /** She finished saying something: heard, then quiet a moment (or a while passed). The teacher talking holds it. */
 async function saidIt(maxMs = 25000): Promise<void> {
@@ -240,8 +241,9 @@ async function present(id: string | null, a: { id: string; name: string }, brief
     await saidIt();
     // (They spoke while it was said: wait for them to finish, then see what they said.)
     while (call.state === "on" && (lv.me > 0.06 || lastFrom === "me" && Date.now() - lastMeAt < 1200)) await new Promise((r) => setTimeout(r, 150));
+    // ("Wait, go back": back wins over stop when both are said.)
+    if (BACK.test(stageWords) && !NEXT.test(stageWords)) { k = Math.max(-1, k - 2); continue; }
     if (STOP.test(stageWords)) break;
-    if (BACK.test(stageWords) && !NEXT.test(stageWords)) k = Math.max(-1, k - 2);
   }
   set({ presenting: false });
   return true;

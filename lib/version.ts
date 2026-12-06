@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.94",
+    date: "2026-12-06",
+    changes: [
+      "Olive v0.2 (Labs): on a call, \"wait, go back\" now goes back a page (it stopped the pages before), and \"wait\" or \"hang on\" on their own only pause her while you talk.",
+    ],
+  },
+  {
     version: "0.5.93",
     date: "2026-12-06",
     changes: [
