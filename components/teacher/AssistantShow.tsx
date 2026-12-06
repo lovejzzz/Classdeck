@@ -190,7 +190,10 @@ export function AssistantShowLayer() {
       frame = requestAnimationFrame(follow);
     };
     frame = requestAnimationFrame(follow);
-    return () => { gone = true; cancelAnimationFrame(frame); if (placed) mouseHome(200); hidden?.style.removeProperty("opacity"); };
+    // (Pointed at, not pressed: once the place is pressed, by them or by her, it's done its job.)
+    const pressed = (e: Event) => { if (placed && el && !showing.show.press && e.target instanceof Node && el.contains(e.target)) setTimeout(done, 150); };
+    document.addEventListener("click", pressed, true);
+    return () => { gone = true; cancelAnimationFrame(frame); document.removeEventListener("click", pressed, true); if (placed) mouseHome(200); hidden?.style.removeProperty("opacity"); };
   }, [showing]);
   useEffect(() => {
     if (!showing) return;

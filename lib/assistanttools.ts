@@ -292,7 +292,8 @@ export function hrefOf(t: Tool, args: Record<string, unknown>, result: string, o
 /** What came of a call, in a line a teacher can read: its first line, without ids and addresses. */
 export function noteOf(result: string): string {
   const line = result.split("\n").find((l) => l.trim()) ?? "";
-  return line.replace(/\s*(?:Open it:\s*)?https?:\/\/\S+/g, "").replace(/\s*\((?:(?:lesson |week |card |student )?id )?[a-z]{0,6}-?[a-z0-9]*\d[a-z0-9-]*\)/gi, "").replace(/\s+([.,:])/g, "$1").replace(/[:,]\s*$/, ".").trim().slice(0, 220);
+  // (A tool's name is hers, not the teacher's: "restore_from_trash, or the trash bin" is the trash bin.)
+  return line.replace(/\b[a-z]+(?:_[a-z]+)+,?\s+or\s+/g, "").replace(/\s*(?:Open it:\s*)?https?:\/\/\S+/g, "").replace(/\s*\((?:(?:lesson |week |card |student )?id )?[a-z]{0,6}-?[a-z0-9]*\d[a-z0-9-]*\)/gi, "").replace(/\s+([.,:])/g, "$1").replace(/[:,]\s*$/, ".").trim().slice(0, 220);
 }
 
 /** What the teacher is shown before saying yes to a call that needs their OK: who it reaches, what about, and the words. */

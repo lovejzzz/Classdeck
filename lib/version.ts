@@ -3,6 +3,20 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.11",
+    date: "2026-12-06",
+    changes: [
+      "A menu Olive opens to look in (a card's More actions) is closed again when she's done.",
+      "Asked to delay or hold back a card students already have, Olive says it's already with them and offers what fits (a later due date, or deleting it), instead of searching for a way back to Hold.",
+      "After a card is deleted, Olive's glow no longer lights the whole course.",
+      "Olive's “Olive shows you” bubble closes once the place it points at is pressed (by you or by her).",
+      "What Olive did no longer names her tools to you (“To put it back: the trash bin on the course map”).",
+      "Olive's plan is ticked off when she finishes, even when she didn't send it again herself.",
+      "A call's summing up is checked against what Olive really did on the call, so it never says something was done that wasn't.",
+      "On a call, Olive asks for your OK plainly (“That deletes the poll. Shall I?”), and she no longer talks about things that were removed as if they were still to come.",
+    ],
+  },
+  {
     version: "0.6.10",
     date: "2026-12-06",
     changes: [

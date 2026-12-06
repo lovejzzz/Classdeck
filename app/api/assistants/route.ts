@@ -19,8 +19,11 @@ function cardOf(c: unknown) {
 }
 
 /** A call's few words: written by the teacher's AI, in the assistant's voice; a plain line if that can't be had. */
-async function sumUpCall(t: NonNullable<ReturnType<typeof teacherOf>>, name: string, line: ChatLine) {
-  const said = line.call!.lines.map((l) => `${l.from === "me" ? "Teacher" : name}: ${l.text}`).join("\n").slice(-24_000);
+async function sumUpCall(t: NonNullable<ReturnType<typeof teacherOf>>, name: string, line: ChatLine, did: string[] = []) {
+  const heard = line.call!.lines.map((l) => `${l.from === "me" ? "Teacher" : name}: ${l.text}`).join("\n").slice(-24_000);
+  // (What was asked for and what came of it, from the conversation itself: the words alone can say "delay this card"
+  // of a card that was never delayed.)
+  const said = did.length ? `${heard}\n\nWhat you answered after each request on the call (the record of what was really done: trust it over the spoken words):\n${did.join("\n").slice(-8000)}` : heard;
   const setup = aiOf(t);
   const plain = `We talked for ${Math.max(1, Math.round(line.call!.ms / 60_000))} min.`;
   if (!setup) { line.text = plain; return; }
@@ -160,10 +163,13 @@ export async function POST(request: Request) {
         .filter((l: { text: string }) => l.text) as { from: "me" | "ai"; text: string }[];
       if (!lines.length) return Response.json({ ok: true, assistant: a });
       const ms = Math.max(0, Math.min(6 * 3600_000, Number(body.ms) || 0));
+      const since = Date.now() - ms - 5000;
+      const did = a.chat.filter((l) => l.from === "ai" && !l.call && l.at >= since && l.text).map((l) => `- ${l.text.replace(/\s+/g, " ").slice(0, 400)}`)
+        .concat((a.pending ?? []).filter((p) => p.at >= since).map((p) => `- Asked their OK to: ${p.title}. ${p.state === "done" ? "They said yes; it's done." : p.state === "declined" ? "Not done (they said no, or it was let go)." : "Still waiting for their OK."}`));
       const line: ChatLine = { from: "ai", text: "", at: Date.now(), voice: true, call: { lines, ms, summing: true } };
       a.chat.push(line);
       save();
-      void sumUpCall(t, a.name, line).finally(() => { if (line.call) line.call.summing = undefined; save(); });
+      void sumUpCall(t, a.name, line, did).finally(() => { if (line.call) line.call.summing = undefined; save(); });
       return Response.json({ ok: true, assistant: a });
     }
     case "stop": {

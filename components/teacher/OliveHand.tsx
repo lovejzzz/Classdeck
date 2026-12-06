@@ -471,7 +471,14 @@ export function pressByName(label: string): boolean {
   const b = all.find((x) => wordsOf(x).toLowerCase() === want) ?? all.find((x) => wordsOf(x).toLowerCase().startsWith(want)) ?? all.find((x) => wordsOf(x).toLowerCase().includes(want));
   if (!b) return false;
   clicking = clickOn(b);
+  if (b.getAttribute("aria-haspopup")) opened = b;
   return true;
+}
+/** A menu she opened to look in ("More actions"): closed again when she's done, unless she's gone on from it. */
+let opened: HTMLElement | null = null;
+function closeHerMenu() {
+  const b = opened; opened = null;
+  if (b?.isConnected && b.getAttribute("aria-expanded") === "true") b.click();
 }
 /** Wait until the page stops changing after a press (a window opening, a question coming up): at most `max` ms. */
 export function settled(max = 2200, quiet = 450): Promise<void> {
@@ -508,6 +515,7 @@ export function oliveDoes(l: Line, opt: { shown?: boolean; who?: Parameters<type
   if (l.look) applyLook(l.look);
   if (l.update) pressUpdate();
   else if (l.press) { if (!pressButton(l.press) && v01()) pressByName(l.press); }
+  else closeHerMenu();
   const to = l.portal ?? (l.show?.go && !opt.shown ? { go: l.show.go, say: l.show.say ?? "Go there" } : undefined);
   if (!to) return;
   const url = goUrl(to.go);
@@ -579,6 +587,8 @@ function targetOf(on: NonNullable<LiveStep["on"]>): Element | null {
     if (el) return el;
   }
   if (on.lesson) { const el = document.querySelector(`[data-lesson-band="${esc(on.lesson)}"]`); if (el) return el; }
+  // (A card not on the map, just deleted or elsewhere: not the whole course instead.)
+  if (on.card) return null;
   if (on.course) return document.querySelector(`[data-magic="cover:${esc(on.course)}"]`) ?? (location.pathname.startsWith(`/teach/${on.course}`) ? document.querySelector("main") : null);
   return null;
 }
