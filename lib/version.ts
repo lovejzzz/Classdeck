@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.99",
+    date: "2026-12-06",
+    changes: [
+      "When Olive works on a few cards at once (bundling two cards, deleting or saving some), the glow and her face are round exactly those cards, not the whole lesson.",
+    ],
+  },
+  {
     version: "0.5.98",
     date: "2026-12-06",
     changes: [

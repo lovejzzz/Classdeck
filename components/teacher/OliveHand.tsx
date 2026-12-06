@@ -555,7 +555,20 @@ export function PortalDoor({ go }: { go: (url: string) => void }) {
 }
 
 // ——— Where she is: at the thing she's working on now, like someone else's cursor in a shared doc. ———
-export type LiveStep = { text: string; past?: string; done: boolean; on?: { course?: string; lesson?: string; card?: string } };
+export type LiveStep = { text: string; past?: string; done: boolean; on?: { course?: string; lesson?: string; card?: string; cards?: string[] } };
+/** Where a step is on screen: several cards (bundling, deleting a few) are one box round just those cards. */
+function spotOf(on: NonNullable<LiveStep["on"]>): { r: DOMRect; el: Element } | null {
+  if (on.cards?.length) {
+    const els = on.cards.map((id) => document.querySelector(`[data-node="${CSS.escape(id)}"]`)).filter((x): x is Element => !!x);
+    if (els.length) {
+      const rs = els.map((e) => e.getBoundingClientRect());
+      const l = Math.min(...rs.map((x) => x.left)), t = Math.min(...rs.map((x) => x.top)), r = Math.max(...rs.map((x) => x.right)), b = Math.max(...rs.map((x) => x.bottom));
+      return { r: new DOMRect(l, t, r - l, b - t), el: els[0] };
+    }
+  }
+  const el = targetOf(on);
+  return el ? { r: el.getBoundingClientRect(), el } : null;
+}
 /** The thing on this page a step is about: a card (its window, or on the map), a lesson, a course's cover. */
 function targetOf(on: NonNullable<LiveStep["on"]>): Element | null {
   const esc = (x: string) => CSS.escape(x);
@@ -617,10 +630,10 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
     if (!step?.on) return;
     let raf = 0;
     const place = () => {
-      const el = targetOf(step.on!), g = glow.current, f = tag.current;
+      const box = spotOf(step.on!), el = box?.el ?? null, many = !!step.on!.cards?.length && !!box && box.el.matches("[data-node]") && box.r.width > box.el.getBoundingClientRect().width + 1, g = glow.current, f = tag.current;
       if (g && f) {
         // (A card coming out of the mirror: the mirror is where she is, then.)
-        const shown = !summoning() && !!el && (() => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; })();
+        const shown = !summoning() && !!box && box.r.bottom > 0 && box.r.top < innerHeight && box.r.width > 0;
         // The card she's at, for the tag under her face up top (which then leaves out what she's doing, shown here).
         if (step.on!.card) {
           const id = step.on!.card, course = step.on!.course ?? location.pathname.match(/^\/teach\/([\w-]+)/)?.[1];
@@ -639,7 +652,7 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
         } else setCardWork(null);
         g.style.opacity = f.style.opacity = shown ? "1" : "0";
         if (shown) {
-          const r = el!.getBoundingClientRect(), big = el!.matches("[data-editor-window], [data-lesson-band]");
+          const r = box!.r, big = many || el!.matches("[data-editor-window], [data-lesson-band]");
           Object.assign(g.style, { transform: `translate(${r.left - 4}px, ${r.top - 4}px)`, width: `${r.width + 8}px`, height: `${r.height + 8}px`, borderRadius: big ? "22px" : "18px" });
           // Her face sits on the middle of its top edge, what she's thinking in a bubble above her. (Olive v0.1: on a
           // window, a status bar across its top; on a card, her tag hangs under it, never over its words.)
@@ -655,10 +668,10 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
     };
     raf = requestAnimationFrame(place);
     return () => { cancelAnimationFrame(raf); setCardWork(null); };
-  }, [step?.on?.card, step?.on?.lesson, step?.on?.course]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [step?.on?.card, step?.on?.lesson, step?.on?.course, step?.on?.cards?.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!step?.on || typeof document === "undefined") return null;
   // (Each new thing she's at: there at once, fading in where it is.)
-  const at = `${step.on.card ?? ""}|${step.on.lesson ?? ""}|${step.on.course ?? ""}`;
+  const at = `${step.on.card ?? ""}|${step.on.cards?.join() ?? ""}|${step.on.lesson ?? ""}|${step.on.course ?? ""}`;
   return createPortal(
     <>
       <div key={`g${at}`} ref={glow} className="olive-here-glow" aria-hidden="true" style={{ opacity: 0 }} />

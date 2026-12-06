@@ -39,7 +39,7 @@ export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** Olive 
 export type Step = { text: string; past?: string; done: boolean; /** What they asked, as heard (only for the list under her face). */ heard?: boolean;
   /** Looking something up, making or changing something, asking for an OK, or something that didn't work (unset: thinking). */ kind?: "read" | "did" | "ask" | "fail";
   /** Where on the site to see it. */ href?: string; /** What came of it, in a line. */ note?: string;
-  /** What it's working on, by id (the page shows her there while she does it). */ on?: { course?: string; lesson?: string; card?: string } };
+  /** What it's working on, by id (the page shows her there while she does it): several cards at once ("bundle these two") as `cards`. */ on?: { course?: string; lesson?: string; card?: string; cards?: string[] } };
 /** What it's doing right now, for the teacher to watch (and stop). */
 /** A step of its plan for a longer job: what, and how far along. */
 import { PIECE_HOW, PIECE_SAY, checkedPiece, type Piece } from "./pieces";
@@ -805,7 +805,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         continue;
       }
       const id = (k: string) => (typeof args[k] === "string" && /^[\w-]{1,80}$/.test(args[k] as string) ? args[k] as string : undefined);
-      const on = { course: id("course_id"), lesson: id("lesson_id"), card: id("card_id") };
+      // (Several cards: exactly those, not their whole lesson. A bundle by its id is the bundle.)
+      const several = Array.isArray(args.card_ids) ? (args.card_ids as unknown[]).filter((x): x is string => typeof x === "string" && /^[\w-]{1,80}$/.test(x)).slice(0, 30) : [];
+      const on = { course: id("course_id"), lesson: id("lesson_id"), card: id("card_id") ?? (several.length === 1 ? several[0] : undefined) ?? (several.length ? undefined : id("bundle_id")), ...(several.length > 1 ? { cards: [...new Set([...(id("bundle_id") ? [id("bundle_id")!] : []), ...several])] } : {}) };
       const s = begin({ text: tools.describeCall(t, args), past: tools.describeCall(t, args, "past"), kind: area === "read" ? "read" : "did", done: false, ...(on.course || on.card ? { on } : {}) });
       // Olive v0.1 (B3): a change to a course joins this request's round there (the course before it, kept first).
       const ch = v01 && area !== "read" && typeof args.course_id === "string" && db().courses[args.course_id] ? await import("./changes") : null;
