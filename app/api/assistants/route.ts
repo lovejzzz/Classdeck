@@ -68,6 +68,12 @@ export async function GET(request: Request) {
     const working = !!a && (isLive(a.live) || !!a.jobs?.some((j) => isLive(j.live)));
     return Response.json({ ok: true, ai: !!aiOf(t), voice: !!(t.ai?.provider === "openai" ? t.ai.key : t.ai?.saved?.openai?.key), assistant: a ? { id: a.id, name: a.name, face: a.face } : null, working, labs: t.labs ?? [] });
   }
+  // Olive v0.2: one research brief (shown under the answer it came with; not sent with every conversation).
+  const briefId = new URL(request.url).searchParams.get("brief");
+  if (briefId) {
+    const b = assistantsOf(t).flatMap((x) => x.briefs ?? []).find((x) => x.id === briefId);
+    return b ? Response.json({ ok: true, brief: b }) : Response.json({ ok: false, error: "That brief isn’t here any more" }, { status: 404 });
+  }
   // While one works: just what it's doing now (asked for every second), not every conversation.
   const watch = new URL(request.url).searchParams.get("live");
   if (watch) {
@@ -82,7 +88,8 @@ export async function GET(request: Request) {
   // (What was being worked on and was lost, when the server restarted say, is let go: the page shows what's here.)
   const all = assistantsOf(t), now = Date.now();
   for (const a of all) { if (a.live && !isLive(a.live)) a.live = undefined; else if (a.live) a.live.ms = now - a.live.started; for (const j of a.jobs ?? []) { if (j.live && !isLive(j.live)) j.live = undefined; else if (j.live) j.live.ms = now - j.live.started; } }
-  return Response.json({ ok: true, assistants: all });
+  // (Research briefs come one at a time, by ?brief=: they're big.)
+  return Response.json({ ok: true, assistants: all.map(({ briefs: _b, ...x }) => x) }); // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 
 export async function POST(request: Request) {

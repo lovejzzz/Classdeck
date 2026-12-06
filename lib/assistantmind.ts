@@ -60,6 +60,11 @@ export const V01_TOOLS = `- my_changes: your recent rounds of changes in a cours
 - feedback_job: draft feedback for all handed-in work that waits for it (a course, or one card), on your laptop: your assistants draft each, you read them together so they're fair and alike; nothing is sent until your teacher sends them. args: {"course_id": "…", "card_id": "… (optional)"}
 - laptop_job: what's on your laptop, and steering it as your teacher asks: pause, resume, cancel, faster, skip (a card, by its title, during a walk-through), note (a change to a plan, in their words: "make week 3 shorter"), or status. Starting a plan, resuming one and sending drafts to students are the teacher's own presses on your laptop: go, resume and send only tell you to point them there. args: {"do": "status"|"pause"|"resume"|"cancel"|"faster"|"skip"|"go"|"note"|"send", "card": "…", "text": "…", "job": "…"}
 - whats_new: what changed on Questhand lately, from its changelog, newest first. Use it when your teacher asks what's new or why something looks different, and when something on their page isn't how you remember it: the site is right, your memory isn't. args: {"versions": 4}`;
+/** Olive v0.2's research tools, told only when it's on for the teacher. */
+export const V02_TOOLS = `- look_up: when your teacher asks what research (or a reliable source) says, or asks you to check a fact, or you'd otherwise answer from memory about studies or facts that matter: look it up here, now (about a minute). It searches scholarly databases (and the web), reads the sources themselves, and gives you a brief where every quote and number has been checked against its source. args: {"question": "the question, with who it's for if it matters", "students": "their students (age, subject), if known", "links": ["https://… pages your teacher gave"]}
+- research: a deep search on your laptop (several minutes; dozens of sources; citations followed both ways; evidence against looked for on purpose): for "what does the research say about…", a literature review, or when look_up wasn't enough. It costs more: the first call tells you the cost to ask your teacher about; call again with confirmed: true once they say yes. args: {"question": "…", "students": "…", "links": [...], "confirmed": true}
+Never name a study, author, year or journal from memory: only as a brief gives it.`;
+
 export const madeIndex = (a: Assistant) => (a.tools?.length ? `Tools you've made (run one with use_tool):\n${a.tools.map((t) => `- ${t.name}: ${t.what}${t.input ? ` · input: ${t.input}` : ""}`).join("\n")}` : "");
 const TOOLS_MAX = 16, CODE_CHARS = 8000;
 
@@ -225,6 +230,37 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
           const j = await startOutreach(user, a.name, cid, to, ids, str(args.about, 600) || undefined);
           return `Started on your laptop: “${j.title}” (job ${j.id}): your assistants draft each from that student's own numbers, then you read them together. ${to === "report" ? "Questhand doesn't send reports: your teacher copies each from the laptop (Drafts) to pass on." : "Nothing is sent: your teacher sends them from the laptop (Drafts), all or one by one."} Tell them that, in a sentence. Don't wait for it.`;
         } catch (e) { return `That didn't work: ${String((e as Error).message ?? e)}`; }
+      } };
+    }
+    case "look_up": {
+      // Olive v0.2: a quick look, here in the conversation (a minute or so): a few sources read, every quote checked.
+      if (!hasLab(user, "olive02")) return undefined;
+      const q = str(args.question, 1000);
+      const links = Array.isArray(args.links) ? args.links.map(String).filter((x) => /^https:\/\//.test(x)).slice(0, 5) : undefined;
+      return { doing: "Looking it up", past: `Looked up: ${q.slice(0, 80)}`, run: async () => {
+        if (!q) return "That didn't work: say what to look up (question).";
+        const { research } = await import("./research/engine");
+        const { keepBrief, briefText } = await import("./research/briefs");
+        try {
+          const b = await research(user, q, { depth: "quick", owner: user.id, links, audience: str(args.students, 200) || undefined });
+          keepBrief(a, b);
+          return `${briefText(b)}\n\nTell your teacher what you found, in a few plain sentences: the answer, how sure (the confidence above), and anything that doesn't fit their students. Don't list every source: the brief with its sources shows under your answer, and every quote in it opens to the page it's on. Name a source only as it's written above.\n[brief ${b.id}]`;
+        } catch (e) { return `That didn't work: ${String((e as Error).message ?? e)}`; }
+      } };
+    }
+    case "research": {
+      // Olive v0.2: a deep search on her laptop (several minutes): it asks first if it'll cost more than about $0.50.
+      if (!hasLab(user, "olive02") || !hasLab(user, "olive01")) return undefined;
+      const q = str(args.question, 1000);
+      const links = Array.isArray(args.links) ? args.links.map(String).filter((x) => /^https:\/\//.test(x)).slice(0, 10) : undefined;
+      return { doing: "Starting the research on my laptop", past: "Started researching on my laptop", did: "Started researching on my laptop", run: async () => {
+        if (!q) return "That didn't work: say what to research (question).";
+        const { estimate } = await import("./research/engine");
+        const e = estimate("deep");
+        if (e.usd > 0.5 && args.confirmed !== true) return `Not started yet: a deep search like this reads about ${e.reads} sources and takes about ${e.minutes} minutes; it costs about $${e.usd.toFixed(2)} on your teacher's AI key. Ask them in a sentence (say the cost and time). Once they say yes, call research again with confirmed: true. (For a quick answer instead, use look_up.)`;
+        const { startResearch } = await import("./laptop");
+        const j = await startResearch(user, a.name, q, { links, audience: str(args.students, 200) || undefined });
+        return `Started on your laptop: “${j.title}” (job ${j.id}), about ${e.minutes} minutes. The brief comes to the Inbox when it's done; your teacher can watch it on your laptop. Tell them that, in a sentence. Don't wait for it.`;
       } };
     }
     case "laptop_job": {

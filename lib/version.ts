@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.85",
+    date: "2026-12-06",
+    changes: [
+      "Olive v0.2 (Labs): she can look things up. Ask what the research says and she searches scholarly databases (OpenAlex, Crossref, ERIC) and the web, reads the papers themselves where they're open, and answers with a brief under her reply: the answer, how strong the evidence is and why, each finding with the sentence it comes from. Press a source to see that sentence, highlighted, with its page.",
+      "Every quote in a brief is found word for word in its source by the program, every number in a finding is in its quote, authors and years match the paper's record, retracted papers are left out, and a second read checks each finding says only what its quotes say. Anything that fails is taken out, and the brief says what was left out and what the search couldn't cover.",
+      "A deep search (a literature review) runs on Olive's laptop, in the new Research app: you watch the sources land as she reads them, citations followed both ways and evidence against looked for on purpose. She tells you the cost first and starts only on your yes. The brief comes to the Inbox, to read as pages or as one page, or download for Word.",
+      "After she looks things up, Olive changes nothing in that turn: what she read can't ask her to. What a source says is never taken as an instruction.",
+      "Taking back a change Olive made with your Do it now puts lesson titles and dates back too, not only cards.",
+    ],
+  },
+  {
     version: "0.5.84",
     date: "2026-12-06",
     changes: [

@@ -23,6 +23,7 @@ import { KilnModel } from "@/components/KilnModel";
 import { uploadFile } from "@/lib/client";
 import { PartsEditor, Seg } from "./PeerFeedback";
 import { AI_USUAL_PARTS, aiPartsFrom, peerPartsToWrite, peersGuided } from "@/lib/peerparts";
+import { BriefCard } from "../research/Brief";
 
 // The teacher's assistants, loaded once and shared by every card's panel, the row that says who's on a card, and the
 // Inbox, so a conversation shows the same wherever it's had.
@@ -503,6 +504,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
             {l.portal && <button type="button" onClick={() => router.push(goUrl(l.portal!.go))} className="press mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-[#4b56a8] hover:bg-[#eef0fb]"><Icon name="arrow" size={12} /> {l.portal.say}</button>}
             {l.show && <button type="button" onClick={() => show(a, l)} className="press mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-[#4b56a8] hover:bg-[#eef0fb]"><Icon name="eye" size={12} /> Show me{l.shot ? " again" : ""}</button>}
             {l.shot && <a href={l.shot} target="_blank" rel="noreferrer" className="mt-1.5 block w-fit"><img src={l.shot} alt="Where it is, on the page" className="max-h-60 max-w-full rounded-xl border border-line" /></a>}
+            {l.brief && <BriefCard id={l.brief} accent={a.face.color} />}
             {l.file && (() => { const f = a.files?.find((x) => x.name === l.file); return f ? (
               <button type="button" onClick={() => onFile(f)} className="press mt-1.5 flex items-center gap-2 rounded-lg border border-line bg-white px-2.5 py-1.5 text-left hover:border-line-strong">
                 <Icon name="file" size={14} className="text-[#4b56a8]" /><span className="font-medium">{f.name}</span><span className="text-[11.5px] text-ink-3">Open</span>

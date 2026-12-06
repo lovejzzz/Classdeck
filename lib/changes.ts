@@ -227,8 +227,20 @@ export function undoRound(c: Course, x: Change): { undone: number; kept: string[
   }
   // Lesson fields she changed (a title, a date): back, unless changed again since.
   const unitsBefore = new Map(x.before.weeks.flatMap((w) => [[w.id, w as unknown as Record<string, unknown>] as const, ...w.lessons.map((l) => [l.id, l as unknown as Record<string, unknown>] as const)]));
+  // (A round her tools didn't note field by field, such as a Do it from the Inbox or one from before: what differs
+  // between its before and after.)
+  const hersUnits = x.hersUnits ?? (x.after ? (() => {
+    const fieldsOf = (u: object) => Object.fromEntries(Object.entries(u).filter(([k]) => k !== "modules" && k !== "lessons"));
+    const out: Record<string, Record<string, unknown>> = {};
+    for (const w of x.after!.weeks) for (const u of [w, ...w.lessons] as unknown as Record<string, unknown>[]) {
+      const b = unitsBefore.get(u.id as string); if (!b) continue;
+      const now = fieldsOf(u), was0 = fieldsOf(b);
+      for (const k of new Set([...Object.keys(now), ...Object.keys(was0)])) if (JSON.stringify(now[k]) !== JSON.stringify(was0[k])) (out[u.id as string] ??= {})[k] = structuredClone(now[k]);
+    }
+    return out;
+  })() : {});
   for (const w of c.weeks) for (const u of [w, ...w.lessons] as unknown as Record<string, unknown>[]) {
-    const mine = x.hersUnits?.[u.id as string], b = unitsBefore.get(u.id as string);
+    const mine = hersUnits[u.id as string], b = unitsBefore.get(u.id as string);
     if (!mine || !b) continue;
     for (const [k, v] of Object.entries(mine)) {
       if (JSON.stringify(u[k]) !== JSON.stringify(v)) { kept.push(String(u.title ?? "a lesson")); continue; }

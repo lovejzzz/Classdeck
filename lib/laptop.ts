@@ -24,7 +24,10 @@ export type PlanWeek = { title: string; from?: number[]; lessons: { title: strin
 export type Draft = { student: string; name: string; card: string; cardTitle: string; text: string; verdict: "good" | "revise"; model?: string; state: "draft" | "sent" | "dropped"; to?: "message" | "report"; facts?: string;
   /** On a graded card (N3): the grade she suggests, in its terms (points out of its total, or a percentage). */ grade?: number; gradeOf?: string };
 export type LapJob = {
-  id: string; kind: "walk" | "plan" | "feedback" | "outreach"; title: string;
+  id: string; kind: "walk" | "plan" | "feedback" | "outreach" | "research"; title: string;
+  /** Olive v0.2: a deep search (lib/research/engine), as it goes: what it's doing, what it found and read, its notes
+   *  (each source's finding, briefly), each round's new finds, and the brief it made (its id). */
+  research?: { question: string; links?: string[]; audience?: string; now?: string; found: number; read: number; rounds: number[]; notes: { title: string; kind: string; year?: number; read: "full" | "abstract"; relevant: boolean; finding?: string; quote?: string }[]; brief?: string; estimate?: { usd: number; minutes: number } };
   /** The course it's about, and the hidden copy it works in (while it does). */
   course: string; sandbox?: string;
   /** Whose (the teacher's user id) and which assistant (its name). */
@@ -133,7 +136,7 @@ async function kick(userId: string, id: string) {
   const key = `${userId}:${id}`;
   if (running.has(key)) return;
   running.add(key);
-  try { const j = jobOf(userId, id); if (j) await (j.kind === "plan" ? planRun(j) : j.kind === "feedback" ? feedbackRun(j) : j.kind === "outreach" ? outreachRun(j) : walk(j)); }
+  try { const j = jobOf(userId, id); if (j) await (j.kind === "plan" ? planRun(j) : j.kind === "feedback" ? feedbackRun(j) : j.kind === "outreach" ? outreachRun(j) : j.kind === "research" ? researchRun(j) : walk(j)); }
   catch (e) { const j = jobOf(userId, id); if (j) { j.state = "failed"; j.error = String((e as Error).message ?? e).slice(0, 300); saveJob(j); void cleanUp(j); } console.error("[laptop]", e); }
   finally { running.delete(key); }
 }
@@ -724,4 +727,61 @@ async function readQuestions(j: LapJob, user: User, c: Course) {
     if (!j.snags.some((s) => s.text === text)) j.snags.push({ id: uid("sn-"), card: it.m.id, cardTitle: it.m.title, lesson: p?.lesson, kind: "check", text, fix: String(x.fix ?? `Fix question ${it.i + 1} of “${it.m.title}”.`).slice(0, 300), state: "open" });
   }
   saveJob(j);
+}
+
+// ——— Olive v0.2: research, on her laptop (a deep search; lib/research/engine) ———
+
+/** Start a deep search on her laptop: it runs on its own, and the brief comes to the Inbox when it's done. */
+export async function startResearch(user: User, assistant: string, question: string, opts: { links?: string[]; audience?: string } = {}): Promise<LapJob> {
+  const { estimate } = await import("./research/engine");
+  const e = estimate("deep");
+  const j: LapJob = {
+    id: uid("lj-"), kind: "research", title: `Research: ${question.replace(/\s+/g, " ").slice(0, 80)}`, course: "", teacher: user.id, assistant, state: "running",
+    steps: ["Work out what to look for", "Search", "Choose and read", "Follow citations and look for evidence against", "Check retractions", "Write it up and check every quote and number"].map((text) => ({ text, state: "todo" as const })), at: 0,
+    lessons: [], path: [], students: [], events: [], snags: [], skip: [], speed: 1, notes: [], started: Date.now(), updated: Date.now(),
+    research: { question: question.slice(0, 1000), ...(opts.links?.length ? { links: opts.links.slice(0, 10) } : {}), ...(opts.audience ? { audience: opts.audience } : {}), found: 0, read: 0, rounds: [], notes: [], estimate: { usd: e.usd, minutes: e.minutes } },
+  };
+  (all()[user.id] ??= []).push(j);
+  all()[user.id] = all()[user.id].slice(-40);
+  saveJob(j);
+  void kick(user.id, j.id);
+  return j;
+}
+
+async function researchRun(j: LapJob) {
+  const user = db().users[j.teacher];
+  if (!user || !j.research) throw new Error("The teacher's account isn't here.");
+  const { research } = await import("./research/engine");
+  const { keepBrief } = await import("./research/briefs");
+  const r = j.research;
+  const stepOf = (t: string) => (/^Working out/.test(t) ? 0 : /^Searching/.test(t) ? 1 : /^(Choosing|Reading|Taking)/.test(t) ? 2 : /^Following/.test(t) ? 3 : /retraction/i.test(t) ? 4 : /^(Writing|Checking every)/.test(t) ? 5 : -1);
+  let lastSave = 0;
+  const brief = await research(user, r.question, {
+    depth: "deep", owner: user.id, links: r.links, audience: r.audience, budgetUsd: capOf(j, user), stop: () => j.state !== "running",
+    onStep: (x) => {
+      r.now = x.text;
+      if (x.found !== undefined) r.found = x.found;
+      if (x.read !== undefined) r.read = x.read;
+      if (x.notes) r.notes = x.notes.slice(-40).map((n) => ({ title: n.source.title.slice(0, 160), kind: n.source.kind, year: n.source.year, read: n.read, relevant: n.relevant, finding: n.finding?.slice(0, 240), quote: n.quotes[0]?.text.slice(0, 240) }));
+      const k = stepOf(x.text);
+      if (k >= 0) j.steps.forEach((st, i) => { st.state = i < k ? "done" : i === k ? "doing" : st.state === "done" ? "done" : "todo"; });
+      if (!x.notes && j.events.at(-1)?.text !== x.text) j.events.push({ at: lastAt(j) + 1, who: "olive", kind: "step", text: x.text });
+      j.events = j.events.slice(-200);
+      if (Date.now() - lastSave > 1500) { lastSave = Date.now(); saveJob(j); }
+    },
+  });
+  if (j.state !== "running") { saveJob(j); return; }
+  const a = user.assistants?.find((x) => x.name === j.assistant) ?? user.assistants?.[0];
+  if (a) keepBrief(a, brief);
+  r.brief = brief.id; r.now = undefined; r.rounds = [brief.searched.rounds];
+  j.spent = { tokens: brief.spend.tokens, usd: brief.spend.usd, asks: 0, byModel: {} };
+  j.steps.forEach((st) => { st.state = "done"; });
+  j.state = "done"; j.finished = Date.now();
+  j.result = `I finished looking into “${r.question.slice(0, 120)}”. ${brief.answer}`;
+  saveJob(j);
+  if (a) {
+    a.chat.push({ from: "ai", text: j.result, at: Date.now(), job: j.title, laptop: j.id, brief: brief.id } as never);
+    a.unread = (a.unread ?? 0) + 1;
+    save();
+  }
 }

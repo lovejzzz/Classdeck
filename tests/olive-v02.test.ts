@@ -6,6 +6,16 @@ import { makeCourse } from "../lib/newcourse";
 import { sealKey } from "../lib/aifeedback";
 import { assistantsOf, talk } from "../lib/assistants";
 import { citesIn, unbacked, withoutCites } from "../lib/cites";
+import path from "node:path";
+import fs from "node:fs";
+import os from "node:os";
+import crypto from "node:crypto";
+import { answer as research } from "./research/standin";
+import { jobsOf } from "../lib/laptop";
+import type { Brief } from "../lib/research/engine";
+
+// The scholarly services and papers, played back from one real run (tests/research/recorded): nothing is fetched.
+process.env.QH_RESEARCH_REPLAY = path.join(path.dirname(new URL(import.meta.url).pathname), "research", "recorded");
 
 if (!process.cwd().includes("tmp") && !process.cwd().includes("T/") && !process.cwd().includes("scratchpad")) { console.error("Run this from a temporary folder (see the top of the file)."); process.exit(1); }
 let passed = 0;
@@ -17,7 +27,13 @@ let asked: string[] = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (u: string | URL, init?: RequestInit) => {
   if (!String(u).includes("api.openai.com")) return realFetch(u, init);
-  asked.push(String(JSON.parse(String(init?.body ?? "{}")).messages?.[1]?.content ?? ""));
+  const body = JSON.parse(String(init?.body ?? "{}"));
+  const system = String(body.messages?.[0]?.content ?? "");
+  // The research engine's own asks (planner, readers, writer, checker) go to the research stand-in; Olive's to the script.
+  if (/^You (plan a literature search|screen search results|read one source|write a research brief|check one claim)/.test(system)) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(research(system, String(body.messages?.[1]?.content ?? ""))) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  // Anything else asked in the background (a title, a memory) isn't hers to script.
+  if (!system.startsWith("You are Olive")) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ reply: "ok" }) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  asked.push(String(body.messages?.[1]?.content ?? ""));
   const raw = script.shift();
   const next = typeof raw === "function" ? raw() : raw;
   const content = typeof next === "string" ? next : JSON.stringify(next ?? { reply: "(out of script)" });
@@ -63,6 +79,52 @@ async function main() {
   asked = [];
   r = await talk(user, a, "Is Roediger & Karpicke 2006 the classic study?", undefined, false, "http://x");
   check("a source the teacher named isn't questioned", /Roediger/.test(r.reply) && !asked.some((x) => /names sources you haven't read/.test(x)), r.reply);
+
+  // —— Step 4: a quick look-up in the conversation ——
+  const Q = "Does retrieval practice (quizzing) help 7th graders remember science?";
+  const briefs = () => (a as unknown as { briefs?: Brief[] }).briefs ?? [];
+  const named = () => { const s = briefs().at(-1)!.sources.find((x) => x.authors.length && x.year)!; const last = s.authors[0].trim().split(/\s+/).pop(); return `(${last}${s.authors.length > 2 ? " et al." : ""}, ${s.year})`; };
+  script = [
+    { reply: "Let me look.", tools: [{ name: "look_up", args: { question: Q, students: "7th grade science" } }] },
+    { tools: [{ name: "update_lesson", args: { course_id: "x", lesson_id: "l1", title: "Retrieval practice" } }] },
+    () => ({ reply: `Yes, with moderate evidence: quizzing helps students remember ${named()}.` }),
+  ];
+  asked = [];
+  r = await talk(user, a, Q, undefined, false, "http://x");
+  const line = a.chat.at(-1) as unknown as { brief?: string; text: string };
+  check("look_up: a brief is kept on her, every finding checked", briefs().length === 1 && briefs()[0].findings.length >= 1, briefs().map((b) => b.findings.length));
+  check("look_up: what she read comes back numbered, with how sure", asked.some((x) => /\[brief rb-/.test(x) && /Confidence|confidence/.test(x)), asked.find((x) => /brief rb-/.test(x))?.slice(0, 400));
+  check("her answer carries the brief (shown under it)", line.brief === briefs()[0].id, line);
+  check("…and the [brief id] tag isn't in her words", !/\[brief/.test(r.reply), r.reply);
+  check("after looking things up, no changes that turn", asked.some((x) => /this turn you looked things up/.test(x)), asked.at(-1)?.slice(-400));
+  check("a source from the brief, named as it's written: kept", citesIn(r.reply).length === 1 && !asked.some((x) => /names sources you haven't read/.test(x)), r.reply);
+
+  // —— Deep research: asked first (the cost), then on the laptop ——
+  // A deep search asks for 12 a page where the recording asked for 8: the same answers stand in (a copy, aliased).
+  const rec = process.env.QH_RESEARCH_REPLAY!, deepRec = fs.mkdtempSync(path.join(os.tmpdir(), "qh-deep-"));
+  for (const f of fs.readdirSync(rec)) fs.copyFileSync(path.join(rec, f), path.join(deepRec, f));
+  for (const f of fs.readdirSync(rec).filter((x) => x.endsWith(".json"))) {
+    const asked = String(JSON.parse(fs.readFileSync(path.join(rec, f), "utf8")).asked ?? "");
+    if (!/(per-page|rows)=8(&|$)/.test(asked)) continue;
+    const k = crypto.createHash("sha256").update(asked.replace(/(per-page|rows)=8(&|$)/, "$1=12$2")).digest("hex").slice(0, 32);
+    fs.copyFileSync(path.join(rec, f), path.join(deepRec, `${k}.json`)); fs.copyFileSync(path.join(rec, f.replace(/\.json$/, ".bin")), path.join(deepRec, `${k}.bin`));
+  }
+  process.env.QH_RESEARCH_REPLAY = deepRec;
+  script = [{ tools: [{ name: "research", args: { question: Q } }] }, { reply: "It'd take about 6 minutes and around $0.60 on your key. Shall I?" }];
+  asked = [];
+  r = await talk(user, a, "Do a proper literature review on it.", undefined, false, "http://x");
+  check("deep research: the cost is asked about first", asked.some((x) => /Not started yet/.test(x) && /\$0\.\d\d/.test(x)) && !jobsOf("u-r").some((j) => j.kind === "research"), asked.at(-1)?.slice(-300));
+  script = [{ tools: [{ name: "research", args: { question: Q, confirmed: true } }] }, { reply: "Started: about six minutes." }];
+  r = await talk(user, a, "Yes, go ahead.", undefined, false, "http://x");
+  const job = () => jobsOf("u-r").find((j) => j.kind === "research");
+  check("…said yes: it starts on her laptop", !!job(), jobsOf("u-r").map((j) => j.kind));
+  for (let i = 0; i < 300 && job()?.state === "running"; i++) await new Promise((x) => setTimeout(x, 200));
+  const j = job()!;
+  check("the laptop job finishes, every step done, the sources it read on its desk", j.state === "done" && j.steps.every((s) => s.state === "done") && (j.research?.notes.length ?? 0) > 0 && (j.research?.found ?? 0) > 0, { state: j.state, steps: j.steps, notes: j.research?.notes.length, err: j.result });
+  const done = a.chat.at(-1) as unknown as { brief?: string; laptop?: string };
+  check("its brief comes to the Inbox", done.laptop === j.id && !!done.brief && done.brief === j.research?.brief && briefs().some((b) => b.id === done.brief && b.depth === "deep"), done);
+  check("briefs on her are kept small (no abstracts)", briefs().every((b) => b.sources.every((s) => !s.abstract)));
+  fs.rmSync(deepRec, { recursive: true, force: true });
 
   // Off: nothing of this.
   user.labs = ["olive01"];

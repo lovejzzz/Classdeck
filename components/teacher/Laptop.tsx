@@ -11,9 +11,11 @@ import type { Draft, LapEvent, LapJob, Snag } from "@/lib/laptop";
 import type { Assistant } from "@/lib/assistants";
 import "./laptop.css";
 import { labsNow, v01 } from "./OliveHand";
+import { BriefCard } from "../research/Brief";
 
-type App = "walk" | "plans" | "assistants" | "drafts" | "notes" | "settings";
+type App = "research" | "walk" | "plans" | "assistants" | "drafts" | "notes" | "settings";
 const APPS: { id: App; name: string; icon: string; tint: string; kind: string }[] = [
+  { id: "research", name: "Research", icon: "search", tint: "#2f7d6d", kind: "Job" },
   { id: "walk", name: "Walk-through", icon: "users", tint: "#6f9a4a", kind: "Job" },
   { id: "plans", name: "Plans", icon: "calendar", tint: "#b5603f", kind: "Tool" },
   { id: "assistants", name: "Assistants", icon: "groups", tint: "#4b56a8", kind: "Tool" },
@@ -117,7 +119,7 @@ function Mini({ j, open, onToggle }: { j: LapJob; open: boolean; onToggle: () =>
 
 /** Nest Stage: the laptop, open, left of the Inbox. */
 function Stage({ a, jobs, j, onPick, onClose }: { a: Assistant; jobs: LapJob[]; j: LapJob; onPick: (id: string) => void; onClose: () => void }) {
-  const home: App = j.kind === "plan" ? "plans" : j.kind === "feedback" || j.kind === "outreach" ? "drafts" : "walk";
+  const home: App = j.kind === "research" ? "research" : j.kind === "plan" ? "plans" : j.kind === "feedback" || j.kind === "outreach" ? "drafts" : "walk";
   const [app, setApp] = useState<App>(home);
   const [recent, setRecent] = useState<App[]>([home, "assistants"]);
   useEffect(() => { setApp(home); setRecent((r) => [home, ...r.filter((x) => x !== home)].slice(0, 4)); }, [j.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -135,7 +137,7 @@ function Stage({ a, jobs, j, onPick, onClose }: { a: Assistant; jobs: LapJob[]; 
     if (found.length > seenSnags.current) { setLanded(found[found.length - 1].text); const t = setTimeout(() => setLanded(null), 8000); seenSnags.current = found.length; return () => clearTimeout(t); }
     seenSnags.current = found.length;
   }, [found.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const body = (x: App) => x === "walk" ? (j.kind === "walk" ? <Walk a={a} j={j} narrow={!!side} /> : <p className="text-[12.5px] text-ink-3">This job isn't a walk-through. Ask {a.name} in the Inbox to walk a week as students.</p>) : x === "plans" ? <Plans a={a} j={j} jobs={jobs} onPick={onPick} /> : x === "assistants" ? <Helpers j={j} /> : x === "drafts" ? <Drafts j={j} jobs={jobs} onPick={onPick} /> : x === "notes" ? <Notes a={a} /> : <Settings j={j} />;
+  const body = (x: App) => x === "research" ? (j.kind === "research" ? <Research a={a} j={j} narrow={!!side} /> : <p className="text-[12.5px] text-ink-3">This job isn't research. Ask {a.name} in the Inbox what the research says about something, and she'll look into it here.</p>) : x === "walk" ? (j.kind === "walk" ? <Walk a={a} j={j} narrow={!!side} /> : <p className="text-[12.5px] text-ink-3">This job isn't a walk-through. Ask {a.name} in the Inbox to walk a week as students.</p>) : x === "plans" ? <Plans a={a} j={j} jobs={jobs} onPick={onPick} /> : x === "assistants" ? <Helpers j={j} /> : x === "drafts" ? <Drafts j={j} jobs={jobs} onPick={onPick} /> : x === "notes" ? <Notes a={a} /> : <Settings j={j} />;
   const bench = (x: App, second?: boolean) => { const m = APPS.find((y) => y.id === x)!; return (
     <section key={x} className="lap-bench flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[18px] bg-white shadow-[0_30px_80px_-34px_rgba(20,20,18,.45)]"
       onDragOver={(e) => { if (!second && e.dataTransfer.types.includes("text/lap-app")) e.preventDefault(); }}
@@ -428,6 +430,58 @@ function Settings({ j }: { j: LapJob }) {
       </div>
       <p><b className="text-ink">This job.</b> Runs at ×{j.speed}{j.spent?.asks ? `; so far about ${Math.round(j.spent.tokens / 1000)}k tokens${j.spent.usd ? ` (≈$${j.spent.usd.toFixed(2)})` : ""}` : ""}.</p>
       <p><b className="text-ink">Safe by design.</b> A walk-through happens in a hidden copy with test students marked as hers; her changes wait for your Accept; feedback is never sent until you send it.</p>
+    </div>
+  );
+}
+
+/**
+ * Olive v0.2: research, as it goes (U1). Her questions down the side; the desk, where each source lands as she reads it
+ * (read in full or only its abstract, what it found, the sentence that says so); how many each round of searching
+ * found that was new (it stops when a round finds little). Done: the brief.
+ */
+function Research({ a, j, narrow }: { a: Assistant; j: LapJob; narrow?: boolean }) {
+  const r = j.research;
+  if (!r) return null;
+  const notes = r.notes ?? [];
+  const useful = notes.filter((n) => n.relevant);
+  return (
+    <div className="space-y-4 text-[12.5px]">
+      <div>
+        <p className="text-[15px] font-semibold leading-snug text-ink">{r.question}</p>
+        <p className="mt-1 text-ink-3">{j.state === "done" ? "Done." : r.now ?? "Starting"}{r.estimate && j.state !== "done" ? ` · about ${r.estimate.minutes} minutes in all` : ""}</p>
+      </div>
+      <div className={`grid gap-3 ${narrow ? "" : "sm:grid-cols-[13rem_minmax(0,1fr)]"}`}>
+        <div className="space-y-3">
+          <ol className="space-y-1">
+            {j.steps.map((s, i) => (
+              <li key={i} className={`flex items-start gap-2 rounded-lg px-2 py-1.5 ${s.state === "doing" ? "bg-[#eef6f3] text-ink" : "text-ink-2"}`}>
+                <span className="mt-[3px] block h-3 w-3 flex-none rounded-full" style={{ background: s.state === "done" ? "#2f7d6d" : "transparent", boxShadow: s.state === "done" ? "none" : `inset 0 0 0 1.5px ${s.state === "doing" ? "#2f7d6d" : "#d6d3ca"}` }} />
+                {s.text}
+              </li>
+            ))}
+          </ol>
+          <div className="rounded-xl bg-[#fafaf9] p-3">
+            <p className="text-[28px] font-light leading-none tabular-nums text-ink">{r.found}</p>
+            <p className="mt-1 text-ink-3">found · {r.read} read · {useful.length} useful</p>
+          </div>
+        </div>
+        <div className="min-w-0 rounded-[14px] bg-[#f4f3ef] p-3">
+          {notes.length === 0 ? <p className="py-6 text-center text-ink-3">Sources land here as she reads them.</p> : (
+            <ul className={`grid gap-2 ${narrow ? "" : "md:grid-cols-2"}`}>
+              {[...notes].reverse().map((n, i) => (
+                <li key={i} className={`lap-landed rounded-[12px] bg-white p-2.5 ${n.relevant ? "" : "opacity-55"}`}>
+                  <p className="flex items-center gap-1.5 text-[10.5px] text-ink-3"><span>{n.kind}{n.year ? ` · ${n.year}` : ""}</span><span className="ml-auto">{n.read === "full" ? "read in full" : "abstract only"}</span></p>
+                  <p className="mt-0.5 line-clamp-2 text-[12px] font-medium leading-snug text-ink">{n.title}</p>
+                  {n.relevant && n.finding && <p className="mt-1 line-clamp-3 text-[11.5px] leading-snug text-ink-2">{n.finding}</p>}
+                  {n.relevant && n.quote && <p className="mt-1.5 line-clamp-2 rounded-md bg-[#fbf3d4] px-1.5 py-1 text-[11px] leading-snug text-[#3a3a36]">“{n.quote}”</p>}
+                  {!n.relevant && <p className="mt-1 text-[11px] text-ink-3">Not about the question: left out.</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+      {r.brief && <BriefCard id={r.brief} accent={a.face.color} />}
     </div>
   );
 }

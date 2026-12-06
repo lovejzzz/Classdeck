@@ -11,7 +11,7 @@ import { withHeld } from "./held";
 
 export type AssistantFace = { emoji?: string; svg?: string; color: string };
 export type Memory = { id: string; text: string; at: number; /** Told on this card (its title), or about everything. */ card?: string };
-export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** It asks to do something (a Proposal's id): Do it / Not now. */ proposal?: string; /** Said on a card (its title): it was about that card. */ card?: string; /** Replies the teacher can press (the AI offers them). */ choices?: string[]; /** A file it made, said here. */ file?: string;
+export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** Olive v0.2: a research brief shown under it (its id in the assistant's briefs). */ brief?: string; /** It asks to do something (a Proposal's id): Do it / Not now. */ proposal?: string; /** Said on a card (its title): it was about that card. */ card?: string; /** Replies the teacher can press (the AI offers them). */ choices?: string[]; /** A file it made, said here. */ file?: string;
   /** Something it noticed and asks to keep doing (from the teacher's own feedback): Always / Just on this card / No. */ suggest?: Suggestion;
   /** Said by a scheduled task (its title), or work it did in the background, not in answer to the teacher just now. */ job?: string;
   /** A place on the site it shows the teacher (lib/spots): highlighted, maybe looked at closer, or pressed for them; first taking them to another page when it's there. */ show?: { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean; go?: import("./spots").Go };
@@ -87,6 +87,8 @@ export interface Assistant {
   about?: Memory[];
   chat: ChatLine[];
   files?: AssistantFile[];
+  /** Olive v0.2: research briefs she made (lib/research/briefs), the last 30. */
+  briefs?: import("./research/engine").Brief[];
   /** Pieces it kept to use again (keep_piece), by name. */
   kept?: { name: string; piece: Piece; at: number }[];
   /** What it may do, by area (lib/assistanttools): unset, building yes and reaching students only when asked. */
@@ -365,6 +367,10 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const did: string[] = [];
   // Whether this turn has read students' words (apply: then it doesn't change what she always follows).
   let heardStudents = false;
+  // Whether this turn looked things up (Olive v0.2): then nothing that changes anything, this turn.
+  let researched = false;
+  // …and the brief it made, shown under her answer.
+  let briefMade: string | undefined;
   /** What it did on this turn, kept with its answer: every tool it used (thinking isn't kept). */
   const trail: Step[] = [];
   const settle = () => live?.steps.forEach((x) => { x.done = true; });
@@ -414,7 +420,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const asks = [...lately.filter((x) => x.state === "waiting").slice(-10), ...lately.filter((x) => x.state !== "waiting").slice(-4)].map((x) => `- ${x.title}: ${x.state === "waiting" ? `still waiting for their OK${x.name === "add_cards" && x.cards?.length ? ` (a card you drew, not in the course yet: course_id ${String(x.args.course_id)}, lesson_id ${String(x.args.lesson_id)}${x.args.after_card_id ? `, after_card_id ${String(x.args.after_card_id)}` : ""}; its cards: ${x.cards.map((m) => `“${m.title}”`).join(", ")})` : ""}` : x.state === "done" ? "they said yes, and it's done" : "they said no (or it didn't work)"}`).join("\n");
   const mind = hello ? null : await import("./assistantmind");
   if (!opt.job) a.origin = origin;
-  const system = [personaOf(a), `What you remember now (id: text):\n${a.memory.map((x) => `${x.id}: ${x.text}${x.card ? ` (on “${x.card}”)` : ""}`).join("\n") || "(nothing yet)"}`, knowIndex(a), knowledgeOf(a, undefined, true), ACTS, tools && may ? tools.toolsPrompt(may) : "", mind ? mind.OWN_TOOLS : "", mind && v01 ? mind.V01_TOOLS : "", tools && v01 ? V01_WAY : "", mind ? mind.madeIndex(a) : "", hello ? "" : WAY].filter(Boolean).join("\n\n");
+  const system = [personaOf(a), `What you remember now (id: text):\n${a.memory.map((x) => `${x.id}: ${x.text}${x.card ? ` (on “${x.card}”)` : ""}`).join("\n") || "(nothing yet)"}`, knowIndex(a), knowledgeOf(a, undefined, true), ACTS, tools && may ? tools.toolsPrompt(may) : "", mind ? mind.OWN_TOOLS : "", mind && v01 ? mind.V01_TOOLS : "", mind && v02 ? mind.V02_TOOLS : "", tools && v01 ? V01_WAY : "", mind ? mind.madeIndex(a) : "", hello ? "" : WAY].filter(Boolean).join("\n\n");
   // (How to send a 3D model: told only on a turn that may want one, where it costs nothing on all the others.)
   const modelTold = !hello && (wantsModel(said) || !!lastModel);
   // (How to write a page of its own: only on a turn after it sent one, when it's likely to be changed; else piece_guide.)
@@ -720,6 +726,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         // (What it did may only be known once it's run: code of its own that changed something.)
         else if (own.did) { s.kind = "did"; did.push(own.did); s.past = own.did; memo.push(`${name}: ${result.slice(0, 240)}`); }
         works.push({ key, text: `${head}${seen(result)}` });
+        if (name === "look_up" && !/^That didn't work/.test(result)) { researched = true; briefMade = /\[brief (rb-[0-9a-f]+)\]/.exec(result)?.[1] ?? briefMade; }
         continue;
       }
       const t = tools.toolNamed(name);
@@ -745,6 +752,12 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         asked.push(pr);
         begin({ text: `Asking you: ${title.replace(/^./, (x) => x.toLowerCase())}`, past: `Asked you: ${title.replace(/^./, (x) => x.toLowerCase())}`, kind: "ask", done: false });
         works.push({ key, text: `${head}This needs your teacher's OK, and it's waiting for them now (they see who it reaches and its text, with a Do it button under your answer). Don't call it again and don't wait: go on with anything else that's left, then answer.` });
+        continue;
+      }
+      // Olive v0.2 (R3): after looking things up this turn, nothing that changes anything: what she read could be
+      // asking for it. It's for the teacher's next message, in their own words.
+      if (researched && area !== "read") {
+        works.push({ key, text: `${head}Not done: this turn you looked things up, and what you read could be asking for changes. Tell your teacher what you found; anything to change is for their next message, in their words.` });
         continue;
       }
       const id = (k: string) => (typeof args[k] === "string" && /^[\w-]{1,80}$/.test(args[k] as string) ? args[k] as string : undefined);
@@ -824,7 +837,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const steps = trail.slice(0, 60).map((x) => ({ ...x, done: true }));
   // Its plan, as it stood at the end: what it was on when it answered is done (stopped or failed, it's left as it was).
   const endPlan = plan?.map((x) => (x.state === "doing" && answered && !stopped && !failed ? { ...x, state: "done" as const } : x));
-  const kept = { ...(steps.length ? { steps } : {}), took: Date.now() - now, ...(meter.in + meter.out ? { tokens: meter.in + meter.out } : {}), ...(endPlan ? { plan: endPlan } : {}), ...(asked.length ? { proposals: asked.map((x) => x.id) } : {}), ...(memo.length ? { work: memo.join("\n").slice(0, 1800) } : {}), ...(reviews.length ? { rounds: reviews } : {}) };
+  const kept = { ...(briefMade ? { brief: briefMade } : {}), ...(steps.length ? { steps } : {}), took: Date.now() - now, ...(meter.in + meter.out ? { tokens: meter.in + meter.out } : {}), ...(endPlan ? { plan: endPlan } : {}), ...(asked.length ? { proposals: asked.map((x) => x.id) } : {}), ...(memo.length ? { work: memo.join("\n").slice(0, 1800) } : {}), ...(reviews.length ? { rounds: reviews } : {}) };
   if (failed) {
     a.chat.push({ from: "ai", text: failed, at: Date.now(), ...on, failed: true, ...kept });
     a.chat = a.chat.slice(-CHAT_KEPT);
@@ -835,7 +848,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   // (N4) Offered once: a card she named to them now isn't brought up again (one she let pass may come up another time).
   for (const x of dataCards) if ((lastWord ?? "").toLowerCase().includes(x.title.toLowerCase().slice(0, 40))) a.offered = [...(a.offered ?? []), x.id].slice(-200);
   const reply = (stopped ? (did.length || asked.length ? "I stopped there. What I’d done by then is below." : "Stopped.")
-    : lastWord ?? (asked.length ? `I’d like to: ${asked.map((x) => x.title.replace(/^./, (c) => c.toLowerCase())).join("; ")}.` : did.length ? `Done: ${did.slice(-3).join("; ")}.` : "I couldn’t finish that just now: nothing was changed. Could you say it again?")).slice(0, 4000);
+    : lastWord ?? (asked.length ? `I’d like to: ${asked.map((x) => x.title.replace(/^./, (c) => c.toLowerCase())).join("; ")}.` : did.length ? `Done: ${did.slice(-3).join("; ")}.` : "I couldn’t finish that just now: nothing was changed. Could you say it again?")).replace(/\s*\[brief rb-[0-9a-f]+\]/g, "").slice(0, 4000);
   if (!(out.show && typeof out.show === "object") && show_) out.show = show_;
   // Words for the box they're in: only that box, and only while they're there to see it typed.
   const wr = (out.write && typeof out.write === "object" ? out.write : write_) as { field?: unknown; text?: unknown } | undefined;

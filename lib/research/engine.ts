@@ -1,0 +1,222 @@
+// Olive v0.2 (R4, R6, R7): research, the way a scholar does it. The question is first made into questions that can be
+// looked up, with the words different fields use for it; then several services are searched, round after round; what
+// was found is screened by its title and abstract; the best are read in full where there's a legal open copy (else
+// their abstract, and it's said so); readers take notes with quotes that are checked against the source; a deep
+// search follows the key reviews' citations both ways and looks on purpose for evidence against each main finding,
+// until a round finds little new (saturation); retractions are looked up; the confidence comes from a fixed table of
+// what the evidence is (not from how sure the model sounds); and only what passes lib/research/check reaches the
+// teacher. Her own turn never reads a page: it gets this, checked.
+import crypto from "node:crypto";
+import type { User } from "../store";
+import { aiOf } from "../aifeedback";
+import { askAs, json, spend, together, type Spend } from "../pool";
+import { readSource, type Doc } from "./docs";
+import { findSources, follow, retracted, type Source, type Where } from "./sources";
+import { webSearch } from "./websearch";
+import { readAll, type Note } from "./readers";
+import { checkFindings, supportCheck, type BriefCite, type Finding } from "./check";
+import type { Part } from "./text";
+
+export type Depth = "quick" | "deep";
+export type Confidence = "strong" | "moderate" | "weak" | "disputed" | "insufficient";
+export interface Side { label: string; text: string; cites: BriefCite[] }
+export interface Brief {
+  id: string;
+  question: string;
+  depth: Depth;
+  at: number;
+  /** The answer, in a sentence or two. */
+  answer: string;
+  confidence: Confidence;
+  /** Why that confidence, from the table: "3 classroom studies and a review of 50 agree". */
+  why: string;
+  findings: Finding[];
+  disagreements: { question: string; sides: Side[] }[];
+  /** Her suggestion for their class: hers, not the sources' (no quotes; said as hers). */
+  forClass?: string;
+  /** What couldn't be covered: services that failed, papers only skimmed, languages and books not reached. */
+  gaps: string[];
+  /** The sources the findings use (and any retracted one she came across, marked). */
+  sources: Source[];
+  searched: { where: string[]; queries: string[]; failed: string[]; rounds: number; found: number; read: number; full: number; used: number };
+  /** What the checks took out, for the record (never shown as evidence). */
+  removed: { text: string; why: string }[];
+  /** A few numbers for the brief's look: one that sums it up, when there is one. */
+  spend: { usd: number; tokens: number };
+}
+
+export type Progress = (step: { text: string; found?: number; read?: number; notes?: Note[]; rounds?: number[] }) => void;
+
+const PLAN = `You plan a literature search for a teacher's question, as a research librarian would. JSON only:
+{"subquestions": ["2 to 4 questions that can each be looked up"], "queries": ["4 to 8 search queries: the plain terms and the terms researchers use for it (e.g. 'retrieval practice', 'testing effect', 'practice testing'), with the setting or age when it matters"], "counter": ["1 to 3 queries that would find evidence AGAINST the likely answer: failed replications, criticism, null results, boundary conditions"], "where": ["openalex", "crossref", "eric", "wikipedia", "web"] (eric for education; wikipedia for background; web for things outside journals: museums, governments, data), "audience": "who the teacher teaches, if said (age, subject)"}`;
+
+const SCREEN = `You screen search results for a research question, as a reviewer does: by title and abstract, which are worth reading in full. Prefer research about the question itself (reviews and meta-analyses first, then experiments and classroom studies), matching the teacher's students when possible. Leave out what's off the question. JSON only: {"read": ["ids, best first"]}`;
+
+const SYNTH = `You write a research brief for a teacher from notes your readers took. Use ONLY the notes. Rules:
+- A finding's "text" is only what the sources found, in plain words, nothing the quotes it cites don't say. Who and where the evidence comes from (age, subject, classroom or lab, read in full or abstract only) goes in its "who", from the notes: it isn't part of the finding.
+- Every finding cites one or more notes by their label (S1, S2…) and copies a quote from that note's quotes EXACTLY (character for character). Never write a quote that isn't in the notes.
+- A number in a finding's text (an effect size, a percentage, a sample size) must be in a quote it cites; a number that's only in a note's design or sample goes in "who", not the text. If you work one out from quoted numbers, add "calc": {"op": "sum"|"difference"|"ratio"|"percent"|"percent_change"|"count", "inputs": [numbers from the quotes], "result": number}.
+- Don't name authors or years in the text; the citations carry them.
+- Say how big an effect is and for whom, not how many papers agree. Say when the evidence is about other people or settings than the teacher's (e.g. university students, a lab).
+- A source that reports another study's result (secondary): say so in the finding, or leave it out.
+- Disagreement between sources is reported as it is, both sides with their quotes, never smoothed over.
+- "forClass" is your own suggestion for their class: practical, short, no new facts.
+- "gaps": what this search couldn't cover (only abstracts read, books, other languages, little classroom evidence…).
+JSON only: {"answer": "one or two sentences", "findings": [{"text": "…", "who": "e.g. 8th-grade science classes, 2 schools", "cites": [{"note": "S1", "quote": "…"}], "calc"?: {…}}], "disagreements": [{"question": "…", "sides": [{"label": "short name of the position", "text": "…", "cites": [{"note": "S2", "quote": "…"}]}]}], "forClass": "…", "gaps": ["…"]}`;
+
+const strongKinds = new Set(["meta-analysis", "review"]);
+/** Families of authors: two sources sharing an author aren't independent. */
+function independentGroups(notes: Note[]): number {
+  const groups: Set<string>[] = [];
+  for (const n of notes) {
+    const names = new Set(n.source.authors.map((a) => a.toLowerCase().split(/\s+/).pop() ?? a.toLowerCase()));
+    const g = groups.find((x) => [...names].some((a) => x.has(a)));
+    if (g) names.forEach((a) => g.add(a)); else groups.push(names.size ? names : new Set([n.source.id]));
+  }
+  return groups.length;
+}
+
+/** The confidence, from a fixed table of what the evidence is (R6). */
+export function confidenceOf(used: Note[], disputed: boolean): { confidence: Confidence; why: string } {
+  const indep = independentGroups(used);
+  const reviews = used.filter((n) => strongKinds.has(n.source.kind));
+  const fit = used.filter((n) => n.fits && !/not|doesn't|don't|different|university|college|lab(oratory)?\b|adults/i.test(n.fits));
+  if (used.length === 0 || indep < 2) return { confidence: "insufficient", why: used.length ? "Only one group of researchers found speaks to it." : "No source found speaks to it directly." };
+  if (disputed) return { confidence: "disputed", why: "Researchers disagree, both with evidence." };
+  if (reviews.length && indep >= 3) return { confidence: "strong", why: `${reviews.length === 1 ? "A review" : `${reviews.length} reviews`} and ${indep - 1} other independent group${indep - 1 === 1 ? "" : "s"} of researchers agree${fit.length ? "" : ", though not with students like yours"}.` };
+  if (indep >= 2) return { confidence: "moderate", why: `${indep} independent groups of researchers agree${reviews.length ? "" : ", with no review of many studies yet"}.` };
+  return { confidence: "weak", why: "Little evidence, from few studies." };
+}
+
+/** What a run is expected to cost, roughly, before it starts (R7): reads at ~12k tokens each, on the bulk model. */
+export function estimate(depth: Depth): { reads: number; usd: number; minutes: number } {
+  const reads = depth === "deep" ? 24 : 4;
+  return { reads, usd: depth === "deep" ? 0.6 : 0.08, minutes: depth === "deep" ? 6 : 1 };
+}
+
+const sid = (s: Source) => s.id;
+
+export async function research(user: User, question: string, opts: { depth: Depth; owner?: string; links?: string[]; audience?: string; onStep?: Progress; stop?: () => boolean; budgetUsd?: number } = { depth: "quick" }): Promise<Brief> {
+  const s: Spend = spend();
+  const step = opts.onStep ?? (() => {});
+  const deep = opts.depth === "deep";
+  const halted = () => !!opts.stop?.() || (!!opts.budgetUsd && s.usd > opts.budgetUsd * 1.5);
+  step({ text: "Working out what to look for" });
+  const plan = json<{ subquestions?: string[]; queries?: string[]; counter?: string[]; where?: string[]; audience?: string }>((await askAs(user, "judge", PLAN, `The teacher's question: ${question}${opts.audience ? `\nTheir students: ${opts.audience}` : ""}`, s)).text) ?? {};
+  const queries = [...new Set((plan.queries ?? [question]).map((q) => String(q).trim()).filter(Boolean))].slice(0, deep ? 8 : 2);
+  const where = ((plan.where ?? ["openalex", "crossref", "eric"]).filter((w) => ["openalex", "crossref", "eric", "wikipedia"].includes(w)) as Where[]);
+  const useWeb = (plan.where ?? []).includes("web");
+  const pool = new Map<string, Source>();
+  const failed = new Set<string>();
+  const asked: string[] = [];
+  const add = (list: Source[]) => { let n = 0; for (const x of list) if (!pool.has(sid(x))) { pool.set(sid(x), x); n++; } return n; };
+
+  async function search(qs: string[]) {
+    for (const q of qs) {
+      if (halted()) break;
+      asked.push(q);
+      step({ text: `Searching: ${q}`, found: pool.size });
+      const r = await findSources(q, { where, n: deep ? 12 : 8 });
+      r.failed.forEach((f) => failed.add(f));
+      add(r.sources);
+      if (useWeb) {
+        const main = aiOf(user);
+        if (main) {
+          const links = await webSearch(main, q).catch(() => { failed.add("web search"); return []; });
+          add(links.map((l) => ({ id: l.url, url: l.url, title: l.title || l.url, authors: [], kind: "web" as const, from: ["Web search"] })));
+        }
+      }
+    }
+  }
+
+  // The teacher's own links first: read whatever happens.
+  for (const u of opts.links ?? []) add([{ id: u, url: u, title: u, authors: [], kind: "web", from: ["Your link"] }]);
+  await search(queries);
+
+  const docs = new Map<string, Doc | null>();
+  const notes = new Map<string, Note>();
+  const rounds: number[] = [];
+  async function screenAndRead(max: number) {
+    const fresh = [...pool.values()].filter((x) => !docs.has(sid(x)));
+    if (!fresh.length) return 0;
+    step({ text: "Choosing what to read", found: pool.size });
+    const list = fresh.slice(0, 80).map((x) => `${sid(x)} | ${x.kind}${x.retracted ? " (RETRACTED)" : ""} | ${x.year ?? "?"} | ${x.title}${x.venue ? ` | ${x.venue}` : ""}${x.cited ? ` | cited ${x.cited}` : ""}${x.abstract ? `\n   ${x.abstract.slice(0, 300)}` : ""}`).join("\n");
+    const pick = json<{ read?: string[] }>((await askAs(user, "bulk", SCREEN, `Question: ${question}${plan.audience ? `\nStudents: ${plan.audience}` : ""}\n\nResults (id | kind | year | title | venue | citations):\n${list}`, s)).text);
+    const mine = (opts.links ?? []).filter((u) => pool.has(u) && !docs.has(u));
+    const ids = [...new Set([...mine, ...(pick?.read ?? []).map(String)])].filter((id) => pool.has(id) && !docs.has(id)).slice(0, max);
+    const items = await together(ids, 3, async (id) => {
+      if (halted()) return null;
+      const src = pool.get(id)!;
+      step({ text: `Reading “${src.title.slice(0, 80)}”`, found: pool.size, read: docs.size });
+      const r = await readSource({ source: src }, src.from.includes("Your link") ? opts.owner ?? "" : "");
+      docs.set(id, r.ok ? r.doc : null);
+      if (r.ok && src.kind === "web" && r.doc.title && src.title === src.url) src.title = r.doc.title;
+      return { source: src, doc: r.ok ? r.doc : null };
+    });
+    const read = await readAll(user, question, items.filter((x): x is { source: Source; doc: Doc | null } => !!x), s, (n) => { notes.set(sid(n.source), n); step({ text: "Taking notes", read: docs.size, notes: [...notes.values()] }); });
+    const relevantNew = read.filter((n) => n.relevant).length;
+    rounds.push(relevantNew);
+    return relevantNew;
+  }
+
+  await screenAndRead(deep ? 10 : 4);
+  if (deep) {
+    // Round after round: the key reviews' citations both ways, and evidence against, until little new turns up.
+    for (let round = 0; round < 4 && !halted(); round++) {
+      const total = [...notes.values()].filter((n) => n.relevant).length || 1;
+      const keys = [...notes.values()].filter((n) => n.relevant).sort((a, b) => Number(strongKinds.has(b.source.kind)) - Number(strongKinds.has(a.source.kind)) || (b.source.cited ?? 0) - (a.source.cited ?? 0)).slice(0, 2);
+      if (round === 0) await search((plan.counter ?? []).map(String).slice(0, 3));
+      for (const k of keys) {
+        if (halted()) break;
+        step({ text: `Following the citations of “${k.source.title.slice(0, 60)}”` });
+        add(await follow(k.source, "back", 10).catch(() => []));
+        add(await follow(k.source, "forward", 10).catch(() => []));
+      }
+      await screenAndRead(6);
+      // Saturation: two rounds in a row adding under a tenth of what's there.
+      if (rounds.length >= 3 && rounds.slice(-2).every((n) => n < Math.max(1, total * 0.1))) break;
+    }
+  }
+
+  // Retracted? Looked up for every source that would be used.
+  const relevant = [...notes.values()].filter((n) => n.relevant);
+  step({ text: "Checking for retractions" });
+  await together(relevant.filter((n) => n.source.doi && !n.source.retracted).slice(0, 20), 3, async (n) => { if (await retracted(n.source.doi!).catch(() => false)) n.source.retracted = true; });
+  const usable = relevant.filter((n) => !n.source.retracted);
+  const retractedSeen = [...pool.values()].filter((x) => x.retracted);
+
+  // The brief, from checked notes only.
+  step({ text: "Writing it up" });
+  const label = new Map(usable.map((n, i) => [`S${i + 1}`, n]));
+  const notesText = [...label].map(([l, n]) => `${l}: “${n.source.title}” (${n.source.kind}${n.source.year ? `, ${n.source.year}` : ""}${n.source.venue ? `, ${n.source.venue}` : ""}; read ${n.read === "full" ? "in full" : "abstract only"})\n  design: ${n.design ?? "?"}; sample: ${n.sample ?? "?"}; fits the teacher's students: ${n.fits ?? "?"}${n.via ? `; reports another study: ${n.via}` : ""}\n  finding: ${n.finding ?? ""}${n.effect ? `\n  effect: ${n.effect}` : ""}${n.limits ? `\n  limits: ${n.limits}` : ""}\n  quotes:\n${n.quotes.map((q) => `   - “${q.text}”`).join("\n")}`).join("\n\n");
+  const syn = usable.length ? json<{ answer?: string; findings?: { text?: string; who?: string; cites?: { note?: string; quote?: string }[]; calc?: Finding["calc"] }[]; disagreements?: { question?: string; sides?: { label?: string; text?: string; cites?: { note?: string; quote?: string }[] }[] }[]; forClass?: string; gaps?: string[] }>((await askAs(user, "judge", SYNTH, `The teacher's question: ${question}${plan.audience ? `\nTheir students: ${plan.audience}` : ""}\n\nNotes:\n${notesText}${retractedSeen.length ? `\n\nRetracted (never evidence; mention if the teacher might have heard of it): ${retractedSeen.map((x) => `“${x.title}”`).join("; ")}` : ""}`, s)).text) : null;
+
+  const toCites = (cs?: { note?: string; quote?: string }[]): BriefCite[] => (cs ?? []).flatMap((c) => { const n = label.get(String(c.note)); return n && c.quote ? [{ source: sid(n.source), quote: String(c.quote), page: 0, around: "" }] : []; });
+  const sources = new Map(usable.map((n) => [sid(n.source), n.source]));
+  const parts = new Map<string, Part[]>(usable.map((n) => [sid(n.source), docs.get(sid(n.source))?.parts ?? (n.source.abstract ? [{ n: 1, text: n.source.abstract }] : [])]));
+  const removed: Brief["removed"] = [];
+  const check = async (fs: Finding[]) => { const a = checkFindings(fs, sources, parts); removed.push(...a.failed); if (!a.kept.length) return []; const b = await supportCheck(user, a.kept, s); removed.push(...b.failed); return b.kept; };
+  step({ text: "Checking every quote and number" });
+  const findings = await check((syn?.findings ?? []).map((f) => ({ text: String(f.text ?? "").trim(), ...(f.who ? { who: String(f.who).trim().slice(0, 200) } : {}), cites: toCites(f.cites), ...(f.calc ? { calc: f.calc } : {}) })).filter((f) => f.text));
+  const disagreements: Brief["disagreements"] = [];
+  for (const d of syn?.disagreements ?? []) {
+    const sides: Side[] = [];
+    for (const x of d.sides ?? []) { const [ok] = await check([{ text: String(x.text ?? ""), cites: toCites(x.cites) }]); if (ok) sides.push({ label: String(x.label ?? "").slice(0, 60), text: ok.text, cites: ok.cites }); }
+    if (sides.length >= 2) disagreements.push({ question: String(d.question ?? "").slice(0, 300), sides });
+  }
+  const usedIds = new Set([...findings, ...disagreements.flatMap((d) => d.sides)].flatMap((f) => f.cites.map((c) => c.source)));
+  const used = usable.filter((n) => usedIds.has(sid(n.source)));
+  const conf = confidenceOf(used, disagreements.length > 0);
+  const gaps = [...(syn?.gaps ?? []).map(String).slice(0, 6)];
+  if (failed.size) gaps.push(`Couldn't search: ${[...failed].join(", ")} (it didn't answer). The rest was searched.`);
+  const skimmed = used.filter((n) => n.read === "abstract").length;
+  if (skimmed) gaps.push(`${skimmed} of the sources used could only be read as an abstract (no open full text).`);
+  const answer = findings.length ? String(syn?.answer ?? "").trim() : "I couldn't find evidence I could check for this.";
+  return {
+    id: `rb-${crypto.randomBytes(5).toString("hex")}`, question, depth: opts.depth, at: Date.now(), answer, ...conf,
+    findings, disagreements, forClass: findings.length ? String(syn?.forClass ?? "").trim() || undefined : undefined, gaps,
+    sources: [...used.map((n) => n.source), ...retractedSeen.slice(0, 3)],
+    searched: { where: [...where, ...(useWeb ? ["web"] : [])], queries: asked, failed: [...failed], rounds: rounds.length, found: pool.size, read: [...docs.values()].filter(Boolean).length, full: [...docs.values()].filter((x) => x?.full).length, used: used.length },
+    removed, spend: { usd: Math.round(s.usd * 100) / 100, tokens: s.tokens },
+  };
+}
