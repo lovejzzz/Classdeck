@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.91",
+    date: "2026-12-06",
+    changes: [
+      "Olive v0.2 (Labs): readings and primary sources also come from the Internet Archive: books, reports and pamphlets written at the time, in full text (before 1928, public domain), read around the topic, not from the title page. When fewer true primary sources turn up than you asked for, she uses the closest and says plainly what kind each is.",
+    ],
+  },
+  {
     version: "0.5.90",
     date: "2026-12-06",
     changes: [
