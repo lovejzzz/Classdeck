@@ -218,7 +218,13 @@ export function AssistantShowLayer() {
       {hole
         ? <div className="assistant-spot pointer-events-none fixed rounded-[14px]" style={{ ...hole, boxShadow: "0 0 0 9999px rgba(20,20,18,0.45)" }} />
         : <div className="fixed inset-0 bg-[rgba(20,20,18,0.45)]" />}
-      <div className="absolute inset-0" onClick={done} />
+      {/* (A press on the place itself is theirs: it goes through to it, and the bubble has done its job.) */}
+      <div className="absolute inset-0" onClick={(e) => {
+        const inHole = hole && e.clientX >= hole.left && e.clientX <= hole.left + hole.width && e.clientY >= hole.top && e.clientY <= hole.top + hole.height;
+        const el = inHole && spot ? findSpot(spot) : undefined;
+        done();
+        if (el) setTimeout(() => el.click(), 0);
+      }} />
       <div className="assistant-bubble fixed rounded-2xl bg-white p-3 text-[13px] shadow-[0_18px_40px_-16px_rgba(20,20,18,0.55)]" style={{ left, top, bottom, width: bw }}>
         <div className="flex items-start gap-2.5">
           <AssistantFace face={a.face} size={30} />

@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.12",
+    date: "2026-12-06",
+    changes: [
+      "When Olive points something out, pressing that place goes straight through to it (the Students tab opens) as her bubble closes, instead of only closing the bubble.",
+    ],
+  },
+  {
     version: "0.6.11",
     date: "2026-12-06",
     changes: [
