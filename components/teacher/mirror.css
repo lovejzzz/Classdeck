@@ -201,3 +201,7 @@ html.olive-look::view-transition-new(root) { z-index: 2; }
 /* While a card is being made, the map (with the card and its tab) is drawn over the floating + Card piles, so nothing
    covers what she's writing. */
 [data-map-inner]:has(> .mirror) { z-index: 11; }
+/* A card (or bundle) she's working on: lit along its own edge, whatever its shape. */
+[data-olive-at] { filter: drop-shadow(0 0 1.5px rgba(91, 99, 201, .95)) drop-shadow(0 0 12px rgba(110, 120, 230, .45)); animation: olive-at 2.2s ease-in-out infinite; }
+@keyframes olive-at { 50% { filter: drop-shadow(0 0 1.5px rgba(91, 99, 201, .7)) drop-shadow(0 0 20px rgba(110, 120, 230, .6)); } }
+@media (prefers-reduced-motion: reduce) { [data-olive-at] { animation: none; } }

@@ -557,18 +557,18 @@ export function PortalDoor({ go }: { go: (url: string) => void }) {
 // ——— Where she is: at the thing she's working on now, like someone else's cursor in a shared doc. ———
 export type LiveStep = { text: string; past?: string; done: boolean; on?: { course?: string; lesson?: string; card?: string; cards?: string[] } };
 /** Where a step is on screen: several cards (bundling, deleting a few) are one box round just those cards. */
-function spotOf(on: NonNullable<LiveStep["on"]>): { r: DOMRect; el: Element } | null {
+function spotOf(on: NonNullable<LiveStep["on"]>): { r: DOMRect; el: Element; nodes?: Element[] } | null {
   if (on.cards?.length) {
     // (A card folded into its bundle on the map: the bundle, where it is.)
     const els = [...new Set(on.cards.map((id) => document.querySelector(`[data-node="${CSS.escape(id)}"]`) ?? document.querySelector(`[data-node-members~="${CSS.escape(id)}"]`)).filter((x): x is Element => !!x))];
     if (els.length) {
       const rs = els.map((e) => e.getBoundingClientRect());
       const l = Math.min(...rs.map((x) => x.left)), t = Math.min(...rs.map((x) => x.top)), r = Math.max(...rs.map((x) => x.right)), b = Math.max(...rs.map((x) => x.bottom));
-      return { r: new DOMRect(l, t, r - l, b - t), el: els[0] };
+      return { r: new DOMRect(l, t, r - l, b - t), el: els[0], nodes: els };
     }
   }
   const el = targetOf(on);
-  return el ? { r: el.getBoundingClientRect(), el } : null;
+  return el ? { r: el.getBoundingClientRect(), el, ...(el.matches("[data-node]") ? { nodes: [el] } : {}) } : null;
 }
 /** The thing on this page a step is about: a card (its window, or on the map), a lesson, a course's cover. */
 function targetOf(on: NonNullable<LiveStep["on"]>): Element | null {
@@ -630,6 +630,15 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
   useEffect(() => {
     if (!step?.on) return;
     let raf = 0;
+    // Cards on the map glow by their own edges (the light follows the shape they're drawn in: a card, a bundle's
+    // sleeve), not a box laid over them.
+    let lit: Element[] = [];
+    const light = (els: Element[]) => {
+      if (els.length === lit.length && els.every((e, i) => e === lit[i])) return;
+      lit.forEach((e) => { if (!els.includes(e)) e.removeAttribute("data-olive-at"); });
+      els.forEach((e) => e.setAttribute("data-olive-at", ""));
+      lit = els;
+    };
     const place = () => {
       const box = spotOf(step.on!), el = box?.el ?? null, many = !!step.on!.cards?.length && !!box && box.el.matches("[data-node]") && box.r.width > box.el.getBoundingClientRect().width + 1, g = glow.current, f = tag.current;
       if (g && f) {
@@ -651,7 +660,10 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
             go: (push) => { const t = targetOf({ card: id }); if (t) t.scrollIntoView({ block: "center", inline: "center", behavior: still() ? "auto" : "smooth" }); else if (course) push(`/teach/${course}?card=${encodeURIComponent(id)}`); },
           });
         } else setCardWork(null);
-        g.style.opacity = f.style.opacity = shown ? "1" : "0";
+        const own = shown && !!box?.nodes?.length;
+        light(own ? box!.nodes! : []);
+        g.style.opacity = shown && !own ? "1" : "0";
+        f.style.opacity = shown ? "1" : "0";
         if (shown) {
           const r = box!.r, big = many || el!.matches("[data-editor-window], [data-lesson-band]");
           Object.assign(g.style, { transform: `translate(${r.left - 4}px, ${r.top - 4}px)`, width: `${r.width + 8}px`, height: `${r.height + 8}px`, borderRadius: big ? "22px" : "18px" });
@@ -668,7 +680,7 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
       raf = requestAnimationFrame(place);
     };
     raf = requestAnimationFrame(place);
-    return () => { cancelAnimationFrame(raf); setCardWork(null); };
+    return () => { cancelAnimationFrame(raf); setCardWork(null); light([]); };
   }, [step?.on?.card, step?.on?.lesson, step?.on?.course, step?.on?.cards?.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!step?.on || typeof document === "undefined") return null;
   // (Each new thing she's at: there at once, fading in where it is.)
