@@ -59,7 +59,14 @@ async function main() {
   console.log(`every flag has a quote from its source: ${b.findings.every((f) => f.cites.length && f.cites.every((c) => c.quote.length > 10)) ? "yes" : "no"}`);
   console.log(`${b.answer} ${b.why} (${Math.round((Date.now() - t0) / 1000)}s, ${b.spend.tokens} tokens)`);
   for (const f of b.findings) console.log(`  · ${f.text.slice(0, 160)}\n      “${f.cites[0]?.quote.slice(0, 140)}”`);
-  const ok = caught.length >= 4 && wronglyFlagged.length <= 1;
+  // S5: the same week, its cards given their sources (as after she builds it): every statement sourced or marked.
+  d.courses["c-fc"] = course;
+  const { sourceWeeks } = await import("../lib/laptop");
+  await sourceWeeks(user, "c-fc", ["w1"]);
+  const all = (course as { weeks: { lessons: { modules: { sources?: { outcome: string; claim: string; quote?: string }[] }[] }[] }[] }).weeks[0].lessons[0].modules.flatMap((m) => m.sources ?? []);
+  const s5 = all.length === claims.length && all.every((x) => x.outcome !== "sourced" || (x.quote ?? "").length > 10) && WRONG.every((f) => all.some((x) => x.outcome === "looks_wrong" && key(f).filter((w) => x.claim.toLowerCase().includes(w)).length >= 3));
+  console.log(`S5 card sources: ${all.length} statements on the cards, ${all.filter((x) => x.outcome === "sourced").length} sourced, ${all.filter((x) => x.outcome === "looks_wrong").length} look wrong, ${all.filter((x) => x.outcome === "unsourced").length} without a source: ${s5 ? "ok" : "NOT OK"}`);
+  const ok = caught.length >= 4 && wronglyFlagged.length <= 1 && s5;
   console.log(ok ? "\nPASSED" : "\nFAILED");
   process.exit(ok ? 0 : 1);
 }

@@ -46,3 +46,6 @@ next-env.d.ts
 # Local notes with secrets
 api.env.md
 *.env.md
+tests/research/*/tape/asks/
+tests/research/*/tape/missed/
+tests/research/eval/report-*.json

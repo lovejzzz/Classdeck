@@ -1,0 +1,1 @@
+{"supported": true, "why": "Both quotes state the 26% figure for matched-benefit measures with a supportive crossover interaction, and the authors' view that benefits are too small and infrequent to justify adoption given costs and low study quality."}

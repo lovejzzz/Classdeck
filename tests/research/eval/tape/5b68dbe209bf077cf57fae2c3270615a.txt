@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote reports no significant high- vs low-power differences on any dependent measure, which matches the claim's result; the stress-task detail is not in the quote but is a method qualifier, not the result."}

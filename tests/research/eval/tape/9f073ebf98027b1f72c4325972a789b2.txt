@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states a significant effect only for ISI/RI ratios ≥0.10 and <1, and not for ratios below 0.10 or at/above 1, which matches the claim's range of 0.10 to 1 times the retention interval."}

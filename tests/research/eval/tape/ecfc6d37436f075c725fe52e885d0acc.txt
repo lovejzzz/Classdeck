@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quotes report a near-zero effect (d = 0.04) for the matching hypothesis and a non-significant result for one learning-style study, but they don't state that other sources found no significant or near-zero effect in general, and the correlational studies show r = 0.24, which is not near zero."}

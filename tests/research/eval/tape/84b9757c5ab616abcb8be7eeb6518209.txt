@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote reports limited support for the semantic elaboration account and says alternative mechanisms are warranted, which matches the claim's 'unsettled' framing without adding stronger results."}

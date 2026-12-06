@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states that the review concludes replication of gum-chewing effects on cognition has been very difficult, which matches the claim that it judges such effects hard to replicate."}

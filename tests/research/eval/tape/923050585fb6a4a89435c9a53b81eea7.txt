@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state a significant practice-condition effect with interleaved students scoring significantly higher than blocked, a standardized effect size of 0.739 described as large, and details deferred to the full paper."}

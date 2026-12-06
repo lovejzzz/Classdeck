@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quotes support the massed-vs-distributed finding, non-significance, and the call for replication, but nothing in them mentions the trial being small or randomised, grades 2 and 4, or the massed condition being a program schedule rather than test cramming."}

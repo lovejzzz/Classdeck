@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote states the results showed no evidence of a Mozart effect, and the second says speculation about applications in children should be suspended until an effect can be reliably reproduced, which matches the claim's 'put on hold' paraphrase."}

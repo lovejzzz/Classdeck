@@ -1,0 +1,1 @@
+{"supported": true, "why": "The three quotes state the same-item retention benefit across formats, the weaker benefit for different items under one standard, and the modest transfer benefit, with no stronger or extra claims."}

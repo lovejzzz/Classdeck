@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state the 16/12/18 effect-size counts, that effects were largest in middle school classrooms, and that all middle school studies came from the same school district."}

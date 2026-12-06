@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quotes support the self-esteem effect and the context/culture caveat, but they don't state that participants were randomly assigned, which the claim asserts."}

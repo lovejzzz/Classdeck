@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote states that interleaved practice probably takes more time per problem than blocked practice, and the second states it is unknown whether the effects hold with more varied material and more teachers and students, matching both parts of the claim."}

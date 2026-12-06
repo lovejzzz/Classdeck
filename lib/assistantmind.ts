@@ -62,7 +62,7 @@ export const V01_TOOLS = `- my_changes: your recent rounds of changes in a cours
 - whats_new: what changed on Questhand lately, from its changelog, newest first. Use it when your teacher asks what's new or why something looks different, and when something on their page isn't how you remember it: the site is right, your memory isn't. args: {"versions": 4}`;
 /** Olive v0.2's research tools, told only when it's on for the teacher. */
 export const V02_TOOLS = `- fact_check: check the facts on a course's cards (numbers, dates, names, research claims) against sources, on your laptop: what looks wrong comes back with the sentence that says so. The first call counts the statements and says the cost to ask about; call again with confirmed: true on their yes. Changing the cards afterwards is a separate request. args: {"course_id": "…", "weeks": ["week ids or titles, if only some"], "confirmed": true}
-- find_readings: readings or primary sources on a topic for a grade, found where texts are open (Wikisource, the Library of Congress, Wikipedia), written up as reading cards with a guide and questions for the grade; each card names its source and licence. You then add them with add_cards. args: {"topic": "…", "grade": "e.g. 7th grade", "n": 3, "primary": true}
+- find_readings: readings or primary sources on a topic for a grade, found where texts are open (Wikisource, the Library of Congress, Wikipedia), written up as reading cards with a guide and questions for the grade; each card names its source and licence. You then add them with add_cards. args: {"topic": "a few words, as a library would file it (e.g. \"Great Chicago Fire 1871\")", "grade": "e.g. 7th grade", "n": 3, "primary": true}
 - design_guide: read it before you make anything people will look at (a page of your own, slides, a handout, a poster): how to make it look considered, not generated, and what never to do. No args: {}
 - look_up: when your teacher asks what research (or a reliable source) says, or asks you to check a fact, or you'd otherwise answer from memory about studies or facts that matter: look it up here, now (about a minute). It searches scholarly databases (and the web), reads the sources themselves, and gives you a brief where every quote and number has been checked against its source. args: {"question": "the teacher's question, in plain words, as they'd say it (it's shown as the brief's title; the search plans itself, so no search instructions or author names)", "students": "their students (age, subject), if known", "links": ["https://… pages your teacher gave"]}
 - research: a deep search on your laptop (several minutes; dozens of sources; citations followed both ways; evidence against looked for on purpose): for "what does the research say about…", a literature review, or when look_up wasn't enough. It costs more: the first call tells you the cost to ask your teacher about; call again with confirmed: true once they say yes. args: {"question": "the teacher's question, in plain words (it's the brief's title)", "students": "…", "links": [...], "confirmed": true}
@@ -242,10 +242,14 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
       const links = Array.isArray(args.links) ? args.links.map(String).filter((x) => /^https:\/\//.test(x)).slice(0, 5) : undefined;
       return { doing: "Looking it up", past: `Looked up: ${q.slice(0, 80)}`, run: async () => {
         if (!q) return "That didn't work: say what to look up (question).";
+        const capped = (await import("./research/caps")).takeResearch(user, "quick");
+        if (capped) return capped;
         const { research } = await import("./research/engine");
         const { keepBrief, briefText } = await import("./research/briefs");
         try {
           const b = await research(user, q, { depth: "quick", owner: user.id, links, audience: str(args.students, 200) || undefined });
+          // (Nothing found that held up: no brief to show under her answer, only what to say.)
+          if (!b.findings.length) return `${briefText(b)}\n\nNothing found held up to checking. Tell your teacher so, plainly, and what you'd try instead (other words, a link they have, a deeper search). Don't name sources.`;
           keepBrief(a, b);
           return `${briefText(b)}\n\nTell your teacher what you found, in a few plain sentences: the answer, how sure (the confidence above), and anything that doesn't fit their students. Don't list every source: the brief with its sources shows under your answer, and every quote in it opens to the page it's on. Name a source only as it's written above.\n[brief ${b.id}]`;
         } catch (e) { return `That didn't work: ${String((e as Error).message ?? e)}`; }
@@ -261,6 +265,8 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
         const { estimate } = await import("./research/engine");
         const e = await estimate("deep", user);
         if (e.usd > 0.5 && args.confirmed !== true) return `Not started yet: a deep search like this reads about ${e.reads} sources and takes about ${e.minutes} minutes; it costs about $${e.usd.toFixed(2)} on your teacher's AI key. Ask them in a sentence (say the cost and time). Once they say yes, call research again with confirmed: true. (For a quick answer instead, use look_up.)`;
+        const capped = (await import("./research/caps")).takeResearch(user, "deep");
+        if (capped) return capped;
         const { startResearch } = await import("./laptop");
         const j = await startResearch(user, a.name, q, { links, audience: str(args.students, 200) || undefined });
         return `Started on your laptop: “${j.title}” (job ${j.id}), about ${e.minutes} minutes. The brief comes to the Inbox when it's done; your teacher can watch it on your laptop. Tell them that, in a sentence. Don't wait for it.`;
@@ -299,6 +305,8 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
         const e = await fc.checkEstimate(user, claims.length);
         const scope = weeks ? c.weeks.filter((w) => weeks.includes(w.id)).map((w) => w.title).join(", ") : "the whole course";
         if (args.confirmed !== true) return `Not started yet: ${scope} of “${c.title}” has ${claims.length} statements to check (numbers, dates, names, research findings); checking them reads sources for each, about ${e.minutes} minutes and about $${e.usd.toFixed(2)} on your teacher's AI key. Ask them (say the number, time and cost; they can also say just one week). Once they say yes, call fact_check again with confirmed: true.`;
+        const capped = (await import("./research/caps")).takeResearch(user, "deep");
+        if (capped) return capped;
         const { startResearch } = await import("./laptop");
         const j = await startResearch(user, a.name, `Fact check: ${c.title}${weeks ? ` (${scope})` : ""}`, { factcheck: { course: c.id, weeks, claims } });
         return `Started on your laptop: “${j.title}” (job ${j.id}), ${claims.length} statements, about ${e.minutes} minutes. What looks wrong comes to the Inbox with the source that says so; nothing on the cards changes until your teacher says which to fix. Tell them that, in a sentence. Don't wait for it.`;

@@ -99,7 +99,7 @@ async function tapeOf(dir: string, k: string) {
   const [fs, path, crypto] = await Promise.all([import("node:fs"), import("node:path"), import("node:crypto")]);
   const f = path.join(dir, `${crypto.createHash("sha256").update(k).digest("hex").slice(0, 32)}.txt`);
   return {
-    get: (): string | undefined => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : process.env.QH_MODEL_TAPE_ONLY ? (() => { fs.mkdirSync(path.join(dir, "missed"), { recursive: true }); fs.writeFileSync(path.join(dir, "missed", path.basename(f, ".txt") + ".ask"), k); throw new Error("Not on the tape"); })() : undefined),
+    get: (): string | undefined => (fs.existsSync(f) && process.env.QH_TAPE_LOG && fs.appendFileSync(process.env.QH_TAPE_LOG, f + "\n"), fs.existsSync(f) ? fs.readFileSync(f, "utf8") : process.env.QH_MODEL_TAPE_ONLY ? (() => { fs.mkdirSync(path.join(dir, "missed"), { recursive: true }); fs.writeFileSync(path.join(dir, "missed", path.basename(f, ".txt") + ".ask"), k); throw new Error("Not on the tape"); })() : undefined),
     put: (x: string) => { fs.mkdirSync(path.join(dir, "asks"), { recursive: true }); fs.writeFileSync(f, x); fs.writeFileSync(path.join(dir, "asks", path.basename(f, ".txt") + ".ask"), k); },
   };
 }

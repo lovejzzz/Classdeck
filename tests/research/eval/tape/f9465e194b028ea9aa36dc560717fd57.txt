@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes give a small-to-medium overall effect (g = 0.28), a smaller effect for course-embedded material (0.24) than isolated (0.43), and state that the effect may be smaller than in other domains."}

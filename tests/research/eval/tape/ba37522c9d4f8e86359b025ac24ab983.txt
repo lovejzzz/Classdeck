@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quotes support the slower-forgetting finding and the benefit across ages, learner abilities, and test types, but nothing in them says the practice can be used in classrooms."}

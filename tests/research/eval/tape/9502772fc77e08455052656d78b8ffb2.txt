@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state that brain scans show all brain areas are always active regardless of activity, that all parts show some activity even during sleep, and that the unused-brain notion is folklore rather than science, matching the claim."}

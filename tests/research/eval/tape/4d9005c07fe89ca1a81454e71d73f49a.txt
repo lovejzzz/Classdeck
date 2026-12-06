@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quoted sentence states the same conclusion as the claim: that primary-school homework teachers assign does not produce a meaningful positive influence on achievement."}

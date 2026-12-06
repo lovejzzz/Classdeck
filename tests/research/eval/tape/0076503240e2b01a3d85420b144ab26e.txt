@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote says the review discusses key findings on spacing and retrieval practice, and the second says effective learning strategies are underused by learners, so both parts of the claim are stated."}

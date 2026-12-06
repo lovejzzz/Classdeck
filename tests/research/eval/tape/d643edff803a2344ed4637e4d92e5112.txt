@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state the 13% to 25% gains on unit exams, that review quizzing gave the greatest exam gains, and that benefits persisted on semester and end-of-year exams; the 'just before the exam' timing is implied by 'review quizzing' rather than stated outright."}

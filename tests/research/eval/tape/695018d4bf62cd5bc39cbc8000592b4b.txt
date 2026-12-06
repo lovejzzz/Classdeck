@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quoted abstract states that MMR exposure was unlikely to be associated with autism, and the quoted study-type list and roughly 14,700,000 children match the claim's description of a review of many study types."}

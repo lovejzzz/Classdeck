@@ -3,6 +3,18 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.90",
+    date: "2026-12-06",
+    changes: [
+      "Olive v0.2 (Labs): a look-up that finds nothing that holds up no longer shows an empty brief under her answer; she says so, and what she'd try instead.",
+      "Readings: a topic asked for in a long sentence is searched by its first words too (\"Great Chicago Fire of 1871; two firsthand accounts\" found nothing before).",
+      "A fact check says how many statements couldn't be checked, in plain words (\"The one statement I could check holds up; 4 couldn't be checked against sources\").",
+      "Research briefs keep tighter: the answer at most 20 words, each finding at most 40, her suggestion at most 35.",
+      "Several studies all by one group of researchers now read as weak evidence (not \"not enough\"): some evidence, no one else's yet.",
+      "Research has a daily limit on your key: 60 quick look-ups and 10 deep searches or fact checks a day. Past it nothing is spent, and Olive says so.",
+    ],
+  },
+  {
     version: "0.5.89",
     date: "2026-12-06",
     changes: [

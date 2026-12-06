@@ -88,7 +88,7 @@ export async function factCheck(user: User, course: Course, claims: Claim[], opt
   const checked = claims.length - unclear.length;
   return {
     id: `rb-${Math.random().toString(16).slice(2, 12)}`, question: opts.title ?? `Fact check: ${course.title}`, depth: "deep", at: Date.now(),
-    answer: flagged.length ? `${flagged.length} of ${claims.length} statements look wrong or out of date.` : checked ? `All ${checked} statements I could check hold up.` : "I couldn't check these statements against sources.",
+    answer: flagged.length ? `${flagged.length} of ${claims.length} statement${claims.length === 1 ? "" : "s"} look${flagged.length === 1 ? "s" : ""} wrong or out of date.` : checked ? `${checked === 1 ? "The one statement" : checked === claims.length ? `All ${checked} statements` : `The ${checked} statements`} I could check hold${checked === 1 ? "s" : ""} up${unclear.length ? `; ${unclear.length} couldn't be checked against sources` : ""}.` : "I couldn't check these statements against sources.",
     confidence: checked >= claims.length * 0.7 ? "moderate" : checked ? "weak" : "insufficient",
     why: `${checked} of ${claims.length} statements checked against sources; ${held} hold up${unclear.length ? `; ${unclear.length} couldn't be checked` : ""}.`,
     findings: flagged, disagreements: [],

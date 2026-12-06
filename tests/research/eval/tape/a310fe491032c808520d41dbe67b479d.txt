@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state that several epidemiologic studies found no MMR-autism association, including among high-risk children with autistic older siblings, and that the 1998 report was retracted by the journal; the 'second-hand' description matches the review's stated narrative-review type."}

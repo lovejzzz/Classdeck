@@ -42,11 +42,13 @@ export async function findReadings(user: User, topic: string, grade: string, n: 
   // First, which documents to look for by name (a speech, a letter, a law, a newspaper report): a topic's own name
   // finds pages about it, not from it.
   const plan = json<{ searches?: string[] }>((await askAs(user, "judge", PLAN_READ, `Topic: ${topic}\nGrade: ${grade}\n${primary ? "Primary sources." : "Readings (primary sources welcome)."}`, s)).text);
-  const searches = [...new Set([...(plan?.searches ?? []).map(String).filter(Boolean).slice(0, 4), topic])];
+  // (And the topic itself, in its first few words: "Great Chicago Fire of 1871; two firsthand accounts" finds nothing whole.)
+  const short = topic.split(/[;,(:]| for | about /)[0].trim();
+  const searches = [...new Set([...(plan?.searches ?? []).map(String).filter(Boolean).slice(0, 4), short, topic].filter(Boolean))];
   const found = await Promise.all(searches.map(async (q) => [...await wikisource(q).catch(() => []), ...await loc(q).catch(() => [])].slice(0, 4)));
   const seen = new Set<string>();
   const prim = found.flat().filter((r) => !seen.has(r.url) && (seen.add(r.url), true));
-  const wp = await wikipedia(topic).catch(() => []);
+  const wp = await wikipedia(short || topic).catch(() => []);
   const pool = [...(primary ? prim.slice(0, 9) : []), ...wp.slice(0, 2), ...(primary ? [] : prim.slice(0, 6))].slice(0, 11);
   const read = (await together(pool, 3, async (r) => {
     const got = await readSource({ url: r.url, source: { id: r.url, url: r.url, title: r.title, authors: [], kind: "web", from: ["Readings"] } as Source }).catch(() => null);

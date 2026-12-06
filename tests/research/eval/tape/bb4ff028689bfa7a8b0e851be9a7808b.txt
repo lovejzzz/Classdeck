@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quoted hazard ratio (0.93, 95% CI 0.85 to 1.02) matches the claim, and the second quote states the study's conclusions that MMR does not trigger autism in susceptible children and is not associated with post-vaccination clustering, which covers the subgroup and after-vaccination parts."}

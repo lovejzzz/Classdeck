@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state the adjusted relative risks of 0.92 for autistic disorder and 0.83 for another autistic-spectrum disorder, and report no association between age, time since, or date of vaccination and autistic disorder."}

@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states that effortful processing is supported as a contributor to the testing effect and that initial recall tests produced larger benefits than recognition tests, but it does not mention the restudying comparison, which is a design detail rather than a result."}

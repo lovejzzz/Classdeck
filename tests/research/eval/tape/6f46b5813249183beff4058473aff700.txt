@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state the significant effect of wall colour on stress and concentration and give the four percentages (10.4, 8.8, 7.3, 8.8) exactly; the claim's note that math scores weren't measured and causation can't be shown isn't in the quotes but is a limitation, not a result."}

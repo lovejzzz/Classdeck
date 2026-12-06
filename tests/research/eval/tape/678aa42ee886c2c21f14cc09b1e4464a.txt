@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote reports a significant spacing effect (g = 0.39, p < .001) when distributed practice was compared with massed practice, which matches the claim's finding of a benefit of spacing over massed practice."}

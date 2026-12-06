@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote states that the hypothesis was not supported but psychology majors were more optimistic than control students about brain power, and the second quote calls the 10% claim a widespread misconception."}

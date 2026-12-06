@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state that retrieval practice soon after learning can slow forgetting, and that the benefit appears across material types, ages, learner abilities, and test types, matching the claim's wording."}

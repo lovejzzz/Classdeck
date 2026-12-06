@@ -55,7 +55,7 @@ export function tasteFlags(b: Pick<Brief, "answer" | "findings" | "forClass" | "
   const sentences = (s: string) => s.split(/(?<=[.!?])\s+(?=[A-Z])/).filter((x) => x.trim()).length;
   const out: string[] = [];
   if (words(b.answer) > 25) out.push(`the answer is ${words(b.answer)} words (25 at most)`);
-  b.findings.forEach((f, i) => { if (words(f.text) > 45) out.push(`finding ${i + 1} is ${words(f.text)} words (45 at most)`); if (sentences(f.text) > 2) out.push(`finding ${i + 1} is ${sentences(f.text)} sentences (2 at most)`); });
+  b.findings.forEach((f, i) => { if (words(f.text) > 45) out.push(`finding ${i + 1} is ${words(f.text)} words (45 at most)`); if (sentences(f.text) > 3) out.push(`finding ${i + 1} is ${sentences(f.text)} sentences (3 at most)`); });
   if (b.forClass && words(b.forClass) > 40) out.push(`the suggestion is ${words(b.forClass)} words (40 at most)`);
   b.disagreements.forEach((d, i) => d.sides.forEach((x) => { if (words(x.text) > 40) out.push(`a side of disagreement ${i + 1} is ${words(x.text)} words (40 at most)`); }));
   return out;

@@ -31,6 +31,8 @@ globalThis.fetch = (async (u: string | URL, init?: RequestInit) => {
   const system = String(body.messages?.[0]?.content ?? "");
   // The research engine's own asks (planner, readers, writer, checker) go to the research stand-in; Olive's to the script.
   if (/^You (plan a literature search|screen search results|read one source|write a research brief|check one claim)/.test(system)) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(research(system, String(body.messages?.[1]?.content ?? ""))) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  if (/draft a teacher's feedback/.test(system)) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ verdict: "good", text: "A clear essay with sources: well done. Next, say in your own words what each study found." }) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  if (/Check a teacher's drafted feedback/.test(system)) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ results: [{ ok: true }] }) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
   if (system.startsWith("You compare an assistant's quick answer")) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(/always/.test(String(body.messages?.[1]?.content)) ? { differs: true, correction: "Correction: the studies I found show quizzing helps, but not always for everyone." } : { differs: false }) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
   // Anything else asked in the background (a title, a memory) isn't hers to script.
   if (!system.startsWith("You are Olive")) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ reply: "ok" }) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -165,6 +167,36 @@ async function main() {
   await new Promise((x) => setTimeout(x, 300));
   check("a request isn't looked up", !(a.chat.at(-1) as unknown as { checking?: boolean; brief?: string }).checking && !(a.chat.at(-1) as unknown as { brief?: string }).brief && briefs().length === before + 1);
   t0 = 0;
+
+  // —— S4: a student's references, checked in the feedback draft (for the teacher only) ——
+  {
+    const { startFeedback, sendDrafts } = await import("../lib/laptop");
+    process.env.QH_RESEARCH_REPLAY = path.join(path.dirname(new URL(import.meta.url).pathname), "research", "refs");
+    const c2 = makeCourse("u-r", "Memory essays", [{ id: "w9", title: "Week 9", lessons: [{ id: "l9", title: "Essays", branches: {}, modules: [{ id: "m-e", type: "submit", kind: "answer", title: "Essay on memory", body: "Write an essay with references.", audience: { kind: "all" }, tools: [] }] }] }] as never);
+    c2.students = [{ id: "s9", name: "Maya Lindqvist" } as never];
+    const essay = "Quizzing helps people remember things better than reading again.\n\nReferences\nRoediger, H. L., & Karpicke, J. D. (2006). Test-enhanced learning: Taking memory tests improves long-term retention. Psychological Science, 17(3), 249–255.\nHartwell, M. & Okonkwo, B. (2019). Quantum spelling: How magnetic fields in classrooms boost vocabulary retention. Journal of Advanced Pedagogical Physics, 12(4), 88–104.";
+    ((db().progress[c2.id] ??= {})["s9"] ??= {})["m-e"] = { status: "done", output: essay, handedAt: Date.now(), updatedAt: Date.now() } as never;
+    const fj = await startFeedback(user, a.name, c2.id);
+    for (let i = 0; i < 200 && fj.state === "running"; i++) await new Promise((x) => setTimeout(x, 100));
+    const dr = fj.drafts?.[0];
+    check("the draft carries the references, checked: one found, one not found", dr?.refs?.length === 2 && dr.refs.some((x) => x.outcome === "found" && /Roediger/.test(x.line)) && dr.refs.some((x) => x.outcome === "not_found" && /Hartwell/.test(x.line)), dr?.refs);
+    check("…said without blame, and not in the words sent", !/fabricat|fake|cheat/i.test(JSON.stringify(dr?.refs)) && !/Hartwell|not found/i.test(dr?.text ?? ""), dr);
+    await sendDrafts(user.id, fj.id);
+    const { output: _work, ...rest } = db().progress[c2.id]["s9"]["m-e"] as unknown as Record<string, unknown>;
+    const sent = JSON.stringify(rest);
+    const rv = (rest as { review?: { text?: string } }).review;
+    check("what the student gets (the feedback sent) has none of the check", !!rv && !/Not found|Crossref|Hartwell/.test(rv.text ?? "") && !/"refs"/.test(sent), sent.slice(0, 300));
+    process.env.QH_RESEARCH_REPLAY = rec;
+  }
+
+  // —— R7: a day's research has a cap; past it, nothing is spent and she says so ——
+  (user as unknown as { researchDay: object }).researchDay = { day: new Date().toISOString().slice(0, 10), quick: 60, deep: 0 };
+  script = [{ tools: [{ name: "look_up", args: { question: Q } }] }, { reply: "That's used up for today." }];
+  asked = [];
+  const nb = briefs().length;
+  r = await talk(user, a, "Look up whether spacing helps.", undefined, false, "http://x");
+  check("past the day's cap: no look-up, and it's said", asked.some((x) => /used up \(60 a day\)/.test(x)) && briefs().length === nb, asked.at(-1)?.slice(-300));
+  (user as unknown as { researchDay?: object }).researchDay = undefined;
 
   // Off: nothing of this.
   user.labs = ["olive01"];

@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote says high-power posers performed better and were more likely to be hired, which matches the claim's 'better performance ratings' in a mock interview, and the 'as predicted' framing supports the causal reading."}

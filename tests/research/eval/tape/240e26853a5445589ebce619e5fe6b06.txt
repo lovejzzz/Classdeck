@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes give the d = 0.54 moderate distributed-practice effect, the generally larger effects linked to longer retention intervals, higher education levels, and fewer re-exposures, and state that a full moderator analysis was not possible."}

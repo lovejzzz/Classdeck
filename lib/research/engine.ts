@@ -63,10 +63,11 @@ const SYNTH = `You write a research brief for a teacher from notes your readers 
 - Say how big an effect is and for whom, not how many papers agree. Say when the evidence is about other people or settings than the teacher's (e.g. university students, a lab).
 - A source that reports another study's result (secondary): say so in the finding, or leave it out.
 - Disagreement between sources is reported as it is, both sides with their quotes, never smoothed over.
-- "forClass" is your own suggestion for their class: practical, short, no new facts.
+- "forClass" is your own suggestion for their class: practical, at most 35 words, no new facts.
+- Each finding's "text" is one to three short sentences, at most 40 words.
 - "gaps": what this search couldn't cover (only abstracts read, books, other languages, little classroom evidence…).
 "direct": the notes whose study tests the question itself (the same thing done, the same kind of outcome measured), not something near it.
-JSON only: {"direct": ["S1", "…"], "answer": "the plain answer in one short sentence (at most 25 words), as you'd say it to the teacher; the details go in findings", "findings": [{"text": "…", "who": "e.g. 8th-grade science classes, 2 schools", "cites": [{"note": "S1", "quote": "…"}], "calc"?: {…}}], "disagreements": [{"question": "…", "sides": [{"label": "short name of the position", "text": "…", "cites": [{"note": "S2", "quote": "…"}]}]}], "forClass": "…", "gaps": ["…"]}`;
+JSON only: {"direct": ["S1", "…"], "answer": "the plain answer in one short sentence (at most 20 words), as you'd say it to the teacher; the details go in findings", "findings": [{"text": "…", "who": "e.g. 8th-grade science classes, 2 schools", "cites": [{"note": "S1", "quote": "…"}], "calc"?: {…}}], "disagreements": [{"question": "…", "sides": [{"label": "short name of the position", "text": "…", "cites": [{"note": "S2", "quote": "…"}]}]}], "forClass": "…", "gaps": ["…"]}`;
 
 const strongKinds = new Set(["meta-analysis", "review"]);
 /** Families of authors: two sources sharing an author aren't independent. */
@@ -85,7 +86,9 @@ export function confidenceOf(used: Note[], disputed: boolean): { confidence: Con
   const indep = independentGroups(used);
   const reviews = used.filter((n) => strongKinds.has(n.source.kind));
   const fit = used.filter((n) => n.fits && !/not|doesn't|don't|different|university|college|lab(oratory)?\b|adults/i.test(n.fits));
-  if (used.length === 0 || indep < 2) return { confidence: "insufficient", why: used.length ? "Only one group of researchers found speaks to it." : "No source found speaks to it directly." };
+  if (used.length === 0) return { confidence: "insufficient", why: "No source found speaks to it directly." };
+  // (One group of researchers in several studies: some evidence, not yet anyone else's.)
+  if (indep < 2) return used.length >= 2 ? { confidence: "weak", why: `${used.length} studies, all by one group of researchers: no one else's yet.` } : { confidence: "insufficient", why: "Only one study found speaks to it." };
   if (disputed) return { confidence: "disputed", why: "Researchers disagree, both with evidence." };
   if (reviews.length && indep >= 3) return { confidence: "strong", why: `${reviews.length === 1 ? "A review" : `${reviews.length} reviews`} and ${indep - 1} other independent group${indep - 1 === 1 ? "" : "s"} of researchers agree${fit.length ? "" : ", though not with students like yours"}.` };
   if (indep >= 2) return { confidence: "moderate", why: `${indep} independent groups of researchers agree${reviews.length ? "" : ", with no review of many studies yet"}.` };
@@ -225,10 +228,10 @@ export async function research(user: User, question: string, opts: { depth: Dept
   }
   // (T5) A finding is one or two sentences, at most 45 words: a longer one is said again, shorter, from the same quotes,
   // and checked again; if that fails, the long one stays (it passed).
-  const long = findings.filter((f) => f.text.split(/\s+/).length > 45 || f.text.split(/(?<=[.!?])\s+(?=[A-Z])/).length > 2);
+  const long = findings.filter((f) => f.text.split(/\s+/).length > 45 || f.text.split(/(?<=[.!?])\s+(?=[A-Z])/).length > 3);
   if (long.length && !halted()) {
     const noteOf = new Map([...label].map(([l, n]) => [sid(n.source), l]));
-    const fix = json<{ findings?: { text?: string; who?: string; cites?: { note?: string; quote?: string }[] }[] }>((await askAs(user, "judge", FIX, long.map((f, k) => `${k + 1}. ${f.text}\n   taken out because: too long; say it in one or two sentences, at most 45 words\n   its quotes: ${f.cites.map((c) => `${noteOf.get(c.source)}: “${c.quote}”`).join(" | ")}`).join("\n"), s)).text);
+    const fix = json<{ findings?: { text?: string; who?: string; cites?: { note?: string; quote?: string }[] }[] }>((await askAs(user, "judge", FIX, long.map((f, k) => `${k + 1}. ${f.text}\n   taken out because: too long; say it in at most three short sentences, 45 words\n   its quotes: ${f.cites.map((c) => `${noteOf.get(c.source)}: “${c.quote}”`).join(" | ")}`).join("\n"), s)).text);
     const shorter = await check((fix?.findings ?? []).map((f) => ({ text: String(f.text ?? "").trim(), ...(f.who ? { who: String(f.who).trim().slice(0, 200) } : {}), cites: toCites(f.cites) })).filter((f) => f.text && f.cites.length && f.text.split(/\s+/).length <= 45));
     long.forEach((f, k) => { const s2 = shorter[k]; if (s2 && s2.cites.every((c) => f.cites.some((x) => x.source === c.source))) findings[findings.indexOf(f)] = { ...s2, ...(f.who && !s2.who ? { who: f.who } : {}) }; });
   }
@@ -252,7 +255,7 @@ export async function research(user: User, question: string, opts: { depth: Dept
   let answer = findings.length ? String(syn?.answer ?? "").trim() : "I couldn't find evidence I could check for this.";
   // (T5) The answer is one short sentence: a long one is shortened, with nothing added.
   if (findings.length && answer.split(/\s+/).length > 25 && !halted()) {
-    const short = json<{ answer?: string }>((await askAs(user, "judge", `Shorten this answer to one plain sentence of at most 25 words, keeping its meaning and how sure it is; add nothing. JSON only: {"answer": "…"}`, answer, s)).text)?.answer?.trim();
+    const short = json<{ answer?: string }>((await askAs(user, "judge", `Shorten this answer to one plain sentence of at most 20 words, keeping its meaning and how sure it is; add nothing. JSON only: {"answer": "…"}`, answer, s)).text)?.answer?.trim();
     if (short && short.split(/\s+/).length <= 25) answer = short;
   }
   return {

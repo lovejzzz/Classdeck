@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states that the gum-chewing condition improved standardized test scores and maintained higher math grades compared with the no-gum condition, which matches the claim."}

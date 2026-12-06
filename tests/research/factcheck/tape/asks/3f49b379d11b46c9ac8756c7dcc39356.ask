@@ -1,7 +1,0 @@
-claude-sonnet-5-5
-A fact-checker says a statement on a teacher's course card is wrong. Before the teacher is told, look again: could the card still be right? (A simplification fit for the students; a different context, place or date than the quotes; rounding; the quotes being about something else.) JSON only: {"still_right": true|false, "why": "one sentence"}
-Statement (card “Facts 2”): Penicillin was discovered by Marie Curie.
-The fact-checker: Penicillin was discovered by Alexander Fleming in 1928; Marie Curie is credited with discovering radium and polonium.
-Quotes:
-“While working at St Mary's Hospital in London in 1928, Scottish physician Alexander Fleming was the first to show experimentally that a Penicillium mould secretes an antibacterial substance, which he named "penicillin".” (History of penicillin)
-“Alexander Fleming, Howard Florey and Ernst Chain shared the 1945 Nobel Prize in Physiology or Medicine for the discovery and development of penicillin.” (History of penicillin)

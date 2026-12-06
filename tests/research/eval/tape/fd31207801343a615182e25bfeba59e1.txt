@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state a small overall effect (d = 0.37) versus no or non-musical stimulus, little remaining evidence for a specific Mozart effect, and publication bias requiring downward correction, matching each part of the claim."}

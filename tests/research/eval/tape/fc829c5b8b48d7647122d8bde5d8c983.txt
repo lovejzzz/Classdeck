@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes give an average effect of g = 0.20 (p = .02), a significant effect against massed practice (g = 0.39, larger than the average), and no significant difference against less-distributed practice (p = .59)."}

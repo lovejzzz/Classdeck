@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote says there were no significant differences between high- and low-power groups on any dependent measure, which covers the listed measures, and the second says the study is one more failure to replicate earlier power-posing findings."}

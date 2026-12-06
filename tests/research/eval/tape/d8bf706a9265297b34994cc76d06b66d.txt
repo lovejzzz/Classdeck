@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote reports higher math test scores and grades with gum, and the second reports support for gum while studying lesson materials, though it is hedged as 'initial support' rather than a clear finding of higher scores."}

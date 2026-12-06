@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quote says most studies showing a crossover interaction failed quality standards, but it does not state that the meta-analysis found a small overall matching benefit."}

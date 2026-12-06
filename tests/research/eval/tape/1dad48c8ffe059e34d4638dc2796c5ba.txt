@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes directly state that 15 minutes of chewing gave better test performance than 5 or 10 minutes and that there were no significant outcomes for mood and feeling scores, matching the claim."}

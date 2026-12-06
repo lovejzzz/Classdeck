@@ -48,6 +48,7 @@ export async function get(url: string, opts: { maxBytes?: number; accept?: strin
     const f = path.join(replay, keyOf(url));
     if (!fs.existsSync(f + ".json")) { state.misses.push(url); throw new ConnectorError("not_found", "Not in the recording"); }
     const meta = JSON.parse(fs.readFileSync(f + ".json", "utf8")) as Omit<Fetched, "bytes">;
+    if (process.env.QH_TAPE_LOG) fs.appendFileSync(process.env.QH_TAPE_LOG, f + "\n");
     return { ...meta, bytes: body(f) };
   }
   // (Recording fills gaps: what's recorded already, such as a page made for the eval, is played back.)

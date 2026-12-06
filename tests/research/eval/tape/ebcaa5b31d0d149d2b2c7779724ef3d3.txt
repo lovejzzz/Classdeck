@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states that retrieval practice students showed better retention than copy students, which matches the claim's direction; the 'final recall test' detail is not in the quote but does not make the result stronger or wider."}

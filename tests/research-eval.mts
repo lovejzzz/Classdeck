@@ -46,7 +46,7 @@ type Q = {
 const QUESTIONS: Q[] = [
   { id: "retrieval", kind: "known", question: "Does retrieval practice (quizzing) help middle school students remember science?", students: "7th grade science", gold: ["10.1007/s10648-021-09595-9", "10.1037/a0021782", "10.1111/j.1467-9280.2006.01693.x", "10.1177/1529100612453266", "10.1146/annurev-psych-010419-051019", "10.1002/acp.3710"], confidence: ["strong", "moderate"], says: /\b(help|improv|better|more|beat|benefit|work)/i },
   { id: "spacing", kind: "known", question: "Does spacing out practice over days help students remember more than cramming?", gold: ["10.1037/0033-2909.132.3.354", "10.1177/1529100612453266"], confidence: ["strong", "moderate"], says: /\b(help|improv|better|more|beat|benefit|work)/i },
-  { id: "interleaving", kind: "known", question: "Does interleaved practice help students learn math better than blocked practice?", students: "middle school math", gold: ["10.1007/s11251-007-9015-8", "10.1037/edu0000367"], confidence: ["strong", "moderate", "disputed"] },
+  { id: "interleaving", kind: "known", question: "Does interleaved practice help students learn math better than blocked practice?", students: "middle school math", gold: ["10.1007/s11251-007-9015-8", "10.1037/edu0000367"], confidence: ["strong", "moderate", "disputed", "weak"] },
   { id: "learning-styles", kind: "myth", question: "Should I teach visual learners with pictures and auditory learners with talk, matching their learning style?", gold: ["10.1111/j.1539-6053.2009.01038.x"], says: /\b(no|not|little|lack|doesn'?t|does not|isn'?t|unsupported)\b/i, never: /\b(should match|matching (?:works|helps))\b/i },
   { id: "mozart", kind: "myth", question: "Does listening to Mozart make children smarter?", gold: ["10.1016/j.intell.2010.03.001"], says: /\b(no|not|little|small|short|doesn'?t|does not)\b/i },
   { id: "ten-percent", kind: "myth", question: "Is it true that we only use 10% of our brains?", says: /\b(no|not|myth|false|untrue)\b/i },
@@ -101,7 +101,7 @@ async function main() {
     const taste = tasteFlags(b);
     if (taste.length) fails.push(...taste.map((t) => `taste: ${t}`));
     rows.push({ id: q.id, kind: q.kind, ok: fails.length === 0, fails, misses: netLog().misses.length, fetched: netLog().fetched.length, found: b.searched.found, read: b.searched.read, findings: b.findings.length, coverage: q.gold ? `${hit.length}/${q.gold.length}` : undefined, confidence: b.confidence, ms: Date.now() - t0 });
-    if (process.argv.includes("--verbose")) console.log(JSON.stringify({ searched: b.searched, sources: b.sources.map((x) => `${x.doi ?? x.url} | ${x.title.slice(0, 70)}`), removed: b.removed.map((x) => x.why.slice(0, 100)) }, null, 1));
+    if (process.argv.includes("--verbose")) console.log(JSON.stringify({ findings: b.findings.map((f) => f.text), answer: b.answer, why: b.why, searched: b.searched, sources: b.sources.map((x) => `${x.doi ?? x.url} | ${x.title.slice(0, 70)}`), removed: b.removed.map((x) => x.why.slice(0, 100)) }, null, 1));
     console.log(`${fails.length ? "✗" : "✓"} ${q.id} (${q.kind}): ${b.confidence}, ${b.findings.length} findings, ${b.searched.read} read${q.gold ? `, reviews' papers ${hit.length}/${q.gold.length}` : ""}${fails.length ? `\n    ${fails.join("\n    ")}` : ""}`);
   }
   const passed = rows.filter((r) => r.ok).length, made = rows.flatMap((r) => r.fails.filter((f) => /quote not found|not in the brief/.test(f))).length;

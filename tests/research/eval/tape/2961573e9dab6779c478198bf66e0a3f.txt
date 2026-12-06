@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states the same three findings: high school achievement substantially raised, junior high raised about half as much, and no discernible effect in elementary grades."}

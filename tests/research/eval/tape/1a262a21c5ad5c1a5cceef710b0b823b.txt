@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quotes support the significant interleaved-practice effect and the 0.739 effect size, and that the full paper is forthcoming, but nothing in them says the conference report overlaps with a journal article or describes the same trial."}

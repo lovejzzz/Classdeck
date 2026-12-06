@@ -1,0 +1,1 @@
+{"supported": false, "why": "The first quote says 'test scores,' not 'spelling scores,' so the quotes don't establish that the test was spelling; the mood result and the absence of a gum-vs-no-gum result are consistent with the quotes."}

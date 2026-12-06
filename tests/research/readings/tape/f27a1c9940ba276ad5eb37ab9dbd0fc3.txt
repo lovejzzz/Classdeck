@@ -1,1 +1,1 @@
-{"searches": ["Fireside Chat March 12 1933 On the Banking Crisis Franklin Roosevelt", "Letter to Eleanor Roosevelt from a child 1934 Depression", "Dorothea Lange Migrant Mother 1936 field notes caption", "Hoover speech 1932 Bonus Army or Brother Can You Spare a Dime lyrics 1932"]}
+{"searches": ["Fireside Chat March 12 1933 On the Banking Crisis Franklin Roosevelt", "Letter to Eleanor Roosevelt from a child 1934", "Dorothea Lange Migrant Mother 1936 caption and field notes", "Franklin Roosevelt First Inaugural Address March 4 1933 only thing we have to fear"]}

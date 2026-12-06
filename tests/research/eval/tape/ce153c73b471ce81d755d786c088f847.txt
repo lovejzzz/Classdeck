@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states that the ISI producing maximal retention increased as the retention interval increased, which supports the claim that the best spacing gap grew with the time until the final test; the claim's note about no overall spacing effect is an omission rather than a contradiction of this quote."}

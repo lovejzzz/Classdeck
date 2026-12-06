@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote states that only 26% of learning outcome measures showed matched-instruction benefits for at least two styles, and the second quote gives the authors' interpretation that the benefits are too small and too infrequent to warrant widespread adoption, given costs and low study quality."}

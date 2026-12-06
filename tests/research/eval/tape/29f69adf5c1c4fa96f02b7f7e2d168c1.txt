@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state the d = 0.04 matching effect, the r = 0.24 correlational figure, the conflation of learning styles with strategies, and the recommendation to teach adaptable strategies aligned with task and goals; calling d = 0.04 'very small' is a fair reading of that value."}

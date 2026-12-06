@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quotes support the time-per-problem caution and the wider-materials/teachers/students caveat, but nothing in them says the groups differed in dose of interleaving rather than blocked versus interleaved."}
