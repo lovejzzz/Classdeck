@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.93",
+    date: "2026-12-06",
+    changes: [
+      "Olive v0.2 (Labs): the taste test, at questhand.com/labs/taste. The same page of one of Olive's research briefs, two ways side by side (as the brief shows it, and as a well-set plain page), sides at random: pick the one that reads better. Every fifth pair comes back with its sides swapped, to see how sure your own eye is. It keeps score: the designed page should win at least 7 times in 10.",
+    ],
+  },
+  {
     version: "0.5.92",
     date: "2026-12-06",
     changes: [

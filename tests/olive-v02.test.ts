@@ -198,6 +198,20 @@ async function main() {
   check("past the day's cap: no look-up, and it's said", asked.some((x) => /used up \(60 a day\)/.test(x)) && briefs().length === nb, asked.at(-1)?.slice(-300));
   (user as unknown as { researchDay?: object }).researchDay = undefined;
 
+  // —— T5: the taste test's picks, kept on the account ——
+  {
+    const { actAs } = await import("../lib/auth");
+    const route = await import("../app/api/assistants/route");
+    const post = (body: object) => route.POST(actAs(new Request("http://x/api/assistants", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), user.id)).then((x) => x!.json());
+    const first = await post({ op: "taste", pair: "rb-1:0", designed: "left", pick: "left" });
+    const again = await post({ op: "taste", pair: "rb-1:0", designed: "right", pick: "left", repeat: true });
+    check("a pick is kept as which way won (designed or plain), a repeat marked", first.ok && again.ok && again.taste.at(-2).chose === "designed" && again.taste.at(-1).chose === "plain" && again.taste.at(-1).repeat === true, again);
+    const bad = await post({ op: "taste", pair: "rb-1:0", designed: "up", pick: "left" });
+    check("a pick that isn't left or right isn't kept", !bad.ok);
+    const got = await route.GET(actAs(new Request("http://x/api/assistants?taste=1"), user.id)).then((x) => x!.json());
+    check("the test gets her briefs (those with findings) and the picks so far", got.ok && Array.isArray(got.briefs) && got.briefs.every((b: { findings: unknown[] }) => b.findings.length) && got.taste.length === 2, { n: got.briefs?.length, t: got.taste?.length });
+  }
+
   // Off: nothing of this.
   user.labs = ["olive01"];
   script = [{ reply: "Yes (Smith, 2015)." }];

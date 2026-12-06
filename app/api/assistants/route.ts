@@ -68,6 +68,11 @@ export async function GET(request: Request) {
     const working = !!a && (isLive(a.live) || !!a.jobs?.some((j) => isLive(j.live)));
     return Response.json({ ok: true, ai: !!aiOf(t), voice: !!(t.ai?.provider === "openai" ? t.ai.key : t.ai?.saved?.openai?.key), assistant: a ? { id: a.id, name: a.name, face: a.face } : null, working, labs: t.labs ?? [] });
   }
+  // Olive v0.2 (T5): the taste test: every brief of theirs, and the picks so far.
+  if (new URL(request.url).searchParams.get("taste")) {
+    const briefs = assistantsOf(t).flatMap((x) => x.briefs ?? []).filter((b) => b.findings.length);
+    return Response.json({ ok: true, briefs, taste: (t as typeof t & { taste?: unknown[] }).taste ?? [] });
+  }
   // Olive v0.2: one research brief (shown under the answer it came with; not sent with every conversation).
   const briefId = new URL(request.url).searchParams.get("brief");
   if (briefId) {
@@ -99,6 +104,18 @@ export async function POST(request: Request) {
   const all = assistantsOf(t);
   const a = all.find((x) => x.id === body.id);
   switch (body.op) {
+    case "taste": {
+      // Olive v0.2 (T5): a pick in the taste test (which of two ways of showing the same page reads better), kept
+      // on the account to calibrate her design checks against.
+      const pair = typeof body.pair === "string" ? body.pair.slice(0, 120) : "";
+      const designed = body.designed === "left" || body.designed === "right" ? body.designed : null;
+      const pick = body.pick === "left" || body.pick === "right" ? body.pick : null;
+      if (!pair || !designed || !pick) return Response.json({ ok: false, error: "Which pair, and which side?" }, { status: 400 });
+      const u = t as typeof t & { taste?: { pair: string; chose: "designed" | "plain"; repeat?: boolean; at: number }[] };
+      u.taste = [...(u.taste ?? []), { pair, chose: pick === designed ? "designed" as const : "plain" as const, ...(body.repeat === true ? { repeat: true } : {}), at: Date.now() }].slice(-500);
+      save();
+      return Response.json({ ok: true, taste: u.taste });
+    }
     case "labs": {
       // What's being tried out on this account: only the site owner switches these.
       if (!isAdmin(getSession(request))) return Response.json({ ok: false, error: "Only the site owner can change this" }, { status: 403 });

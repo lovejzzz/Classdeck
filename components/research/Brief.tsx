@@ -65,11 +65,11 @@ export function BriefCard({ id, accent = "#4b56a8" }: { id: string; accent?: str
   );
 }
 
-type Slide = { key: string; body: React.ReactNode };
+export type Slide = { key: string; body: React.ReactNode };
 
-/** The brief, opened: page by page, or as one page. */
-export function BriefReader({ b, mode, accent, onMode, onClose, stage = null }: { b: B; mode: "pages" | "page"; accent: string; onMode: (m: "pages" | "page") => void; onClose: () => void; /** On a call: the page she's saying (she leads). */ stage?: number | null }) {
-  const num = useMemo(() => numbers(b), [b]), src = useMemo(() => byId(b), [b]);
+/** A finding as the brief shows it (a big number where it turns on one), with its sources as chips. */
+function views(b: B, accent: string) {
+  const num = numbers(b), src = byId(b);
   // (One chip a source: several quotes from one paper are still one source.)
   const chips = (cites: B["findings"][number]["cites"]) => <div className="mt-3 flex flex-wrap gap-1.5">{cites.filter((c, k) => cites.findIndex((x) => x.source === c.source) === k).map((c) => { const s = src.get(c.source); return s ? <Chip key={c.source} n={num.get(c.source) ?? 0} s={s} cite={c} /> : null; })}</div>;
   const finding = (f: B["findings"][number], big = false) => {
@@ -82,13 +82,26 @@ export function BriefReader({ b, mode, accent, onMode, onClose, stage = null }: 
       </div>
     );
   };
-  const slides: Slide[] = [
+  return { finding, num, src };
+}
+
+/** The brief as its pages (the reader's, the stage's and the taste test's): answer, findings, disagreements, her
+ *  suggestion, how it was checked. */
+export function briefSlides(b: B, accent: string): Slide[] {
+  const { finding, num, src } = views(b, accent);
+  return [
     { key: "answer", body: <div><p className="text-[12.5px] text-ink-3">{askedOf(b.question)}</p><p className="mt-3 text-[26px] font-semibold leading-[1.25] tracking-tight text-ink">{b.answer}</p><div className="mt-4"><Meter c={b.confidence} accent={accent} /></div><p className="mt-1.5 text-[13px] text-ink-2">{b.why}</p></div> },
     ...b.findings.map((f, i) => ({ key: `f${i}`, body: finding(f, true) })),
     ...b.disagreements.map((d, i) => ({ key: `d${i}`, body: <TwoSides d={d} num={num} sources={src} /> })),
     ...(b.forClass ? [{ key: "class", body: <div><p className="text-[13px] font-medium" style={{ color: accent }}>Olive’s suggestion for your class</p><p className="mt-2 text-[20px] font-medium leading-snug text-ink">{b.forClass}</p><p className="mt-3 text-[12.5px] text-ink-3">Hers, not the sources’: what they show is on the pages before.</p></div> }] : []),
     { key: "how", body: <div><p className="text-[20px] font-semibold leading-snug text-ink">{b.searched.found} found, {b.searched.read} read, {b.searched.used} used.</p><p className="mt-2 text-[13.5px] leading-[1.6] text-ink-2">Searched {b.searched.where.join(", ")}. Every quote was found word for word in its source; every number is in a quote.</p>{b.gaps.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-ink-2">{b.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul>}<div className="mt-4"><Shelf sources={b.sources} /></div></div> },
   ];
+}
+
+/** The brief, opened: page by page, or as one page. */
+export function BriefReader({ b, mode, accent, onMode, onClose, stage = null }: { b: B; mode: "pages" | "page"; accent: string; onMode: (m: "pages" | "page") => void; onClose: () => void; /** On a call: the page she's saying (she leads). */ stage?: number | null }) {
+  const slides = useMemo(() => briefSlides(b, accent), [b, accent]);
+  const { finding, num, src } = useMemo(() => views(b, accent), [b, accent]);
   const [at, setAt] = useState(stage ?? 0);
   // (She turns the page as she goes: the reader follows.)
   const [was, setWas] = useState(stage);
