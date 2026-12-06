@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.95",
+    date: "2026-12-06",
+    changes: [
+      "When Olive starts something on her laptop (research, a walk-through, a plan, drafts), her answer links to it straight away (See it on the laptop), and on a call she asks if you'd like to see it there; a spoken yes opens it.",
+      "On a call, going back to the first page of a brief doesn't announce it again.",
+    ],
+  },
+  {
     version: "0.5.94",
     date: "2026-12-06",
     changes: [

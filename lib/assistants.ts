@@ -397,6 +397,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   let researched = false;
   // …and the brief it made, shown under her answer.
   let briefMade: string | undefined;
+  let jobMade: string | undefined;
   /** What it did on this turn, kept with its answer: every tool it used (thinking isn't kept). */
   const trail: Step[] = [];
   const settle = () => live?.steps.forEach((x) => { x.done = true; });
@@ -767,6 +768,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         // (What it did may only be known once it's run: code of its own that changed something.)
         else if (own.did) { s.kind = "did"; did.push(own.did); s.past = own.did; memo.push(`${name}: ${result.slice(0, 240)}`); }
         works.push({ key, text: `${head}${seen(result)}` });
+        // (A job started on her laptop: her answer points to it, to open there.)
+        { const jm = /\(job (lj-[\w-]+)\)/.exec(result); if (jm && /^Started/.test(result)) jobMade = jm[1]; }
         if (name === "look_up" && !/^That didn't work/.test(result)) { researched = true; briefMade = /\[brief (rb-[0-9a-f]+)\]/.exec(result)?.[1] ?? briefMade; }
         continue;
       }
@@ -878,7 +881,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const steps = trail.slice(0, 60).map((x) => ({ ...x, done: true }));
   // Its plan, as it stood at the end: what it was on when it answered is done (stopped or failed, it's left as it was).
   const endPlan = plan?.map((x) => (x.state === "doing" && answered && !stopped && !failed ? { ...x, state: "done" as const } : x));
-  const kept = { ...(briefMade ? { brief: briefMade } : {}), ...(steps.length ? { steps } : {}), took: Date.now() - now, ...(meter.in + meter.out ? { tokens: meter.in + meter.out } : {}), ...(endPlan ? { plan: endPlan } : {}), ...(asked.length ? { proposals: asked.map((x) => x.id) } : {}), ...(memo.length ? { work: memo.join("\n").slice(0, 1800) } : {}), ...(reviews.length ? { rounds: reviews } : {}) };
+  const kept = { ...(briefMade ? { brief: briefMade } : {}), ...(jobMade ? { laptop: jobMade } : {}), ...(steps.length ? { steps } : {}), took: Date.now() - now, ...(meter.in + meter.out ? { tokens: meter.in + meter.out } : {}), ...(endPlan ? { plan: endPlan } : {}), ...(asked.length ? { proposals: asked.map((x) => x.id) } : {}), ...(memo.length ? { work: memo.join("\n").slice(0, 1800) } : {}), ...(reviews.length ? { rounds: reviews } : {}) };
   if (failed) {
     a.chat.push({ from: "ai", text: failed, at: Date.now(), ...on, failed: true, ...kept });
     a.chat = a.chat.slice(-CHAT_KEPT);

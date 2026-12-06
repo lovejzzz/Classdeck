@@ -124,6 +124,7 @@ async function main() {
   r = await talk(user, a, "Yes, go ahead.", undefined, false, "http://x");
   const job = () => jobsOf("u-r").find((j) => j.kind === "research");
   check("…said yes: it starts on her laptop", !!job(), jobsOf("u-r").map((j) => j.kind));
+  check("…and her answer points to it on the laptop (to open there, or be offered on a call)", (a.chat.at(-1) as unknown as { laptop?: string }).laptop === job()?.id, a.chat.at(-1));
   for (let i = 0; i < 300 && job()?.state === "running"; i++) await new Promise((x) => setTimeout(x, 200));
   const j = job()!;
   check("the laptop job finishes, every step done, the sources it read on its desk", j.state === "done" && j.steps.every((s) => s.state === "done") && (j.research?.notes.length ?? 0) > 0 && (j.research?.found ?? 0) > 0, { state: j.state, steps: j.steps, notes: j.research?.notes.length, err: j.result });

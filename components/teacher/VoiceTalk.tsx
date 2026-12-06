@@ -234,10 +234,13 @@ async function present(id: string | null, a: { id: string; name: string }, brief
   const pages = [`${b.answer} (${b.confidence} evidence: ${b.why})`, ...b.findings.map((f) => f.text), ...(b.disagreements ?? []).map((d) => `${d.question} ${d.sides.map((x) => `${x.label}: ${x.text}`).join(" ")}`), ...(b.forClass ? [`Your own suggestion for their class (say it's yours, not the sources'): ${b.forClass}`] : [])];
   const show = (page: number | null) => window.dispatchEvent(new CustomEvent("questhand:present", { detail: { brief: briefId, page } }));
   set({ presenting: true });
+  // (Said once: going back to the first page doesn't announce it again.)
+  let introduced = false;
   for (let k = 0; k < pages.length && call.state === "on"; k++) {
     show(k);
     stageWords = "";
-    tell(id, `${k === 0 ? `${a.name}'s answer is ready, and it's on their screen as pages; you're showing it now. ` : ""}On their screen now, page ${k + 1} of ${pages.length}: ${speakable(pages[k])} Say this page in one or two sentences, your own words, then stop.${k === pages.length - 1 ? ` It's the last page.${after}` : ""}`);
+    tell(id, `${k === 0 && !introduced ? `${a.name}'s answer is ready, and it's on their screen as pages; you're showing it now. ` : ""}On their screen now, page ${k + 1} of ${pages.length}: ${speakable(pages[k])} Say this page in one or two sentences, your own words, then stop.${k === pages.length - 1 ? ` It's the last page.${after}` : ""}`);
+    introduced = true;
     await saidIt();
     // (They spoke while it was said: wait for them to finish, then see what they said.)
     while (call.state === "on" && (lv.me > 0.06 || lastFrom === "me" && Date.now() - lastMeAt < 1200)) await new Promise((r) => setTimeout(r, 150));
