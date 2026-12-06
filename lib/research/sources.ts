@@ -33,6 +33,13 @@ const doiOf = (x?: string | null) => (x ? x.replace(/^https?:\/\/(dx\.)?doi\.org
 const OA_KEY = process.env.OPENALEX_API_KEY ? `&api_key=${enc(process.env.OPENALEX_API_KEY)}` : "";
 
 /** What kind of work: a meta-analysis or review by its type or its title, else the service's type. */
+/** A title as words: services send some with markup (<i>, MathML) and entities (&amp;, &apos;, even twice over). */
+export function plain(t: string): string {
+  let x = t.replace(/<[^>]{0,200}>/g, "");
+  for (let i = 0; i < 2; i++) x = x.replace(/&(amp|lt|gt|quot|apos|#39|#x27|nbsp);/g, (_, e: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", "#x27": "'", nbsp: " " })[e] ?? "").replace(/&#(\d{1,6});/g, (_, n: string) => String.fromCodePoint(Number(n)));
+  return x.replace(/\s+/g, " ").trim();
+}
+
 function kindOf(type: string | undefined, title: string): SourceKind {
   const t = title.toLowerCase(), y = (type ?? "").toLowerCase();
   if (/meta-?analy/.test(t)) return "meta-analysis";
@@ -58,7 +65,7 @@ type OAWork = { id: string; doi?: string; display_name?: string; title?: string;
 const OA_FIELDS = "id,doi,display_name,publication_year,type,cited_by_count,is_retracted,authorships,primary_location,best_oa_location,open_access,abstract_inverted_index";
 
 function fromOpenAlex(w: OAWork): Source {
-  const title = (w.display_name ?? w.title ?? "").trim();
+  const title = plain(w.display_name ?? w.title ?? "");
   const doi = doiOf(w.doi);
   const oa = w.best_oa_location, oaUrl = oa?.pdf_url || oa?.landing_page_url || w.open_access?.oa_url;
   return {
@@ -80,11 +87,11 @@ async function openAlex(q: string, n: number, since?: number): Promise<Source[]>
 type CRWork = { DOI: string; title?: string[]; author?: { given?: string; family?: string; name?: string }[]; issued?: { "date-parts"?: number[][] }; "container-title"?: string[]; type?: string; "is-referenced-by-count"?: number; abstract?: string; license?: { URL?: string }[]; link?: { URL?: string; "content-type"?: string }[] };
 const CR_FIELDS = "DOI,title,author,issued,container-title,type,is-referenced-by-count,abstract,license";
 function fromCrossref(w: CRWork): Source {
-  const title = (w.title?.[0] ?? "").trim(), doi = doiOf(w.DOI)!;
+  const title = plain(w.title?.[0] ?? ""), doi = doiOf(w.DOI)!;
   return {
     id: doi, doi, url: `https://doi.org/${doi}`, title, authors: (w.author ?? []).map((a) => a.name ?? [a.given, a.family].filter(Boolean).join(" ")).filter(Boolean).slice(0, 12),
     year: w.issued?.["date-parts"]?.[0]?.[0], venue: w["container-title"]?.[0], kind: kindOf(w.type, title), cited: w["is-referenced-by-count"],
-    abstract: w.abstract?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 4000), from: ["Crossref"],
+    abstract: w.abstract ? plain(w.abstract.replace(/<[^>]+>/g, " ")).slice(0, 4000) : undefined, from: ["Crossref"],
   };
 }
 async function crossref(q: string, n: number): Promise<Source[]> {
@@ -98,7 +105,7 @@ type ERICDoc = { id: string; title?: string; author?: string[]; publicationdatey
 async function eric(q: string, n: number): Promise<Source[]> {
   const r = await getJson<{ response?: { docs?: ERICDoc[] } }>(`https://api.ies.ed.gov/eric/?search=${enc(q)}&rows=${n}&format=json&fields=id,title,author,publicationdateyear,source,peerreviewed,url,e_fulltextauth,description,publicationtype`);
   return (r?.response?.docs ?? []).filter((d) => d.title).map((d) => {
-    const title = d.title!.trim();
+    const title = plain(d.title!);
     const full = String(d.e_fulltextauth) === "1" && /^ED/.test(d.id) ? `https://files.eric.ed.gov/fulltext/${d.id}.pdf` : undefined;
     const doi = d.url && /doi\.org\//i.test(d.url) ? doiOf(d.url) : undefined;
     return {

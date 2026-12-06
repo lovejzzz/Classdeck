@@ -11,7 +11,7 @@ import type { Draft, LapEvent, LapJob, Snag } from "@/lib/laptop";
 import type { Assistant } from "@/lib/assistants";
 import "./laptop.css";
 import { labsNow, v01 } from "./OliveHand";
-import { BriefCard } from "../research/Brief";
+import { BriefCard, askedOf } from "../research/Brief";
 
 type App = "research" | "walk" | "plans" | "assistants" | "drafts" | "notes" | "settings";
 const APPS: { id: App; name: string; icon: string; tint: string; kind: string }[] = [
@@ -106,7 +106,8 @@ function Mini({ j, open, onToggle }: { j: LapJob; open: boolean; onToggle: () =>
           <p className="mt-1.5 truncate text-[13px] font-semibold text-ink">{j.state === "waiting" ? (j.kind === "plan" ? "The plan is ready: say go" : `${(j.drafts ?? []).filter((d) => d.state === "draft").length} ${(j.drafts ?? []).some((d) => d.to === "report") ? "reports to pass on" : "drafts to send"}`) : j.state === "done" ? (j.kind === "walk" ? (open_ ? `${open_} thing${open_ === 1 ? "" : "s"} to fix` : "Nothing got in their way") : "Done") : stepNow(j)}</p>
           <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-line"><i className="block h-full rounded-full bg-[#6f9a4a] transition-[width] duration-700" style={{ width: `${doneShare(j) * 100}%` }} /></div>
           <div className="mt-2 flex items-center gap-1.5">
-            {j.kind !== "walk" && <span className="text-[10.5px] text-ink-3">{(j.assistants ?? []).filter((x) => x.state === "working").length} assistant{(j.assistants ?? []).filter((x) => x.state === "working").length === 1 ? "" : "s"} at work · {(j.assistants ?? []).filter((x) => x.state === "done" || x.state === "redone").length}/{(j.assistants ?? []).length} done</span>}
+            {j.kind === "research" && j.research && <span className="text-[10.5px] text-ink-3">{j.research.found} found · {j.research.read} read · {(j.research.notes ?? []).filter((n) => n.relevant).length} useful</span>}
+            {j.kind !== "walk" && j.kind !== "research" && <span className="text-[10.5px] text-ink-3">{(j.assistants ?? []).filter((x) => x.state === "working").length} assistant{(j.assistants ?? []).filter((x) => x.state === "working").length === 1 ? "" : "s"} at work · {(j.assistants ?? []).filter((x) => x.state === "done" || x.state === "redone").length}/{(j.assistants ?? []).length} done</span>}
             {j.students.map((s) => <span key={s.key} className="inline-flex items-center gap-1 rounded-full bg-white px-1.5 py-[1px] text-[10.5px] text-ink-2 shadow-[0_0_0_1px_var(--color-line,#e6e6e3)]"><i className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />{short(s.name)}{at[s.key] && <span className="text-ink-3">· {j.path.findIndex((p) => p.id === at[s.key]) + 1}/{j.path.length}</span>}</span>)}
             <span className="ml-auto text-[10.5px] text-ink-3">{j.state === "paused" ? "Paused" : j.state === "done" ? "In your Inbox" : "Working"}</span>
           </div>
@@ -137,7 +138,7 @@ function Stage({ a, jobs, j, onPick, onClose }: { a: Assistant; jobs: LapJob[]; 
     if (found.length > seenSnags.current) { setLanded(found[found.length - 1].text); const t = setTimeout(() => setLanded(null), 8000); seenSnags.current = found.length; return () => clearTimeout(t); }
     seenSnags.current = found.length;
   }, [found.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const body = (x: App) => x === "research" ? (j.kind === "research" ? <Research a={a} j={j} narrow={!!side} /> : <p className="text-[12.5px] text-ink-3">This job isn't research. Ask {a.name} in the Inbox what the research says about something, and she'll look into it here.</p>) : x === "walk" ? (j.kind === "walk" ? <Walk a={a} j={j} narrow={!!side} /> : <p className="text-[12.5px] text-ink-3">This job isn't a walk-through. Ask {a.name} in the Inbox to walk a week as students.</p>) : x === "plans" ? <Plans a={a} j={j} jobs={jobs} onPick={onPick} /> : x === "assistants" ? <Helpers j={j} /> : x === "drafts" ? <Drafts j={j} jobs={jobs} onPick={onPick} /> : x === "notes" ? <Notes a={a} /> : <Settings j={j} />;
+  const body = (x: App) => x === "research" ? (j.kind === "research" ? <Research a={a} j={j} narrow={!!side} /> : <p className="text-[12.5px] text-ink-3">This job isn’t research. Ask {a.name} in the Inbox what the research says about something, and she’ll look into it here.</p>) : x === "walk" ? (j.kind === "walk" ? <Walk a={a} j={j} narrow={!!side} /> : <p className="text-[12.5px] text-ink-3">This job isn’t a walk-through. Ask {a.name} in the Inbox to walk a week as students.</p>) : x === "plans" ? <Plans a={a} j={j} jobs={jobs} onPick={onPick} /> : x === "assistants" ? <Helpers j={j} /> : x === "drafts" ? <Drafts j={j} jobs={jobs} onPick={onPick} /> : x === "notes" ? <Notes a={a} /> : <Settings j={j} />;
   const bench = (x: App, second?: boolean) => { const m = APPS.find((y) => y.id === x)!; return (
     <section key={x} className="lap-bench flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[18px] bg-white shadow-[0_30px_80px_-34px_rgba(20,20,18,.45)]"
       onDragOver={(e) => { if (!second && e.dataTransfer.types.includes("text/lap-app")) e.preventDefault(); }}
@@ -190,10 +191,10 @@ function Stage({ a, jobs, j, onPick, onClose }: { a: Assistant; jobs: LapJob[]; 
         {j.state === "waiting" && j.kind === "plan" && <button type="button" onClick={() => void act(j.id, { op: "go" })} className="btn btn-dark press h-8 px-3.5 text-[12px]">Go</button>}
         {(j.state === "running" || j.state === "paused") && <>
           <button type="button" onClick={() => void act(j.id, { op: j.state === "running" ? "pause" : "resume" })} className="btn btn-ghost press h-8 px-3 text-[12px]">{j.state === "running" ? "Pause" : "Go on"}</button>
-          {j.state === "running" && <button type="button" onClick={() => void act(j.id, { op: "faster" })} className="btn btn-ghost press h-8 px-3 text-[12px]">Faster</button>}
+          {j.state === "running" && j.kind !== "research" && <button type="button" onClick={() => void act(j.id, { op: "faster" })} className="btn btn-ghost press h-8 px-3 text-[12px]">Faster</button>}
           <button type="button" onClick={() => void act(j.id, { op: "cancel" })} className="btn btn-quiet press h-8 px-2.5 text-[12px] text-ink-3">Stop</button>
         </>}
-        {(j.result || j.snags.length > 0 || (j.drafts ?? []).some((d) => d.text)) && <button type="button" onClick={() => void act(j.id, { op: "inbox" }).then(() => toast("Sent to your Inbox"))} className="btn btn-ghost press h-8 px-3 text-[12px]">Send to Inbox</button>}
+        {j.kind !== "research" && (j.result || j.snags.length > 0 || (j.drafts ?? []).some((d) => d.text)) && <button type="button" onClick={() => void act(j.id, { op: "inbox" }).then(() => toast("Sent to your Inbox"))} className="btn btn-ghost press h-8 px-3 text-[12px]">Send to Inbox</button>}
         <span className="hidden text-[11.5px] text-ink-3 lg:inline">Talk to her in the Inbox →</span>
       </div>
     </div>
@@ -447,7 +448,7 @@ function Research({ a, j, narrow }: { a: Assistant; j: LapJob; narrow?: boolean 
   return (
     <div className="space-y-4 text-[12.5px]">
       <div>
-        <p className="text-[15px] font-semibold leading-snug text-ink">{r.question}</p>
+        <p className="text-[15px] font-semibold leading-snug text-ink">{askedOf(r.question)}</p>
         <p className="mt-1 text-ink-3">{j.state === "done" ? "Done." : r.now ?? "Starting"}{r.estimate && j.state !== "done" ? ` · about ${r.estimate.minutes} minutes in all` : ""}</p>
       </div>
       <div className={`grid gap-3 ${narrow ? "" : "sm:grid-cols-[13rem_minmax(0,1fr)]"}`}>

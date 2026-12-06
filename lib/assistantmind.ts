@@ -62,7 +62,7 @@ export const V01_TOOLS = `- my_changes: your recent rounds of changes in a cours
 - whats_new: what changed on Questhand lately, from its changelog, newest first. Use it when your teacher asks what's new or why something looks different, and when something on their page isn't how you remember it: the site is right, your memory isn't. args: {"versions": 4}`;
 /** Olive v0.2's research tools, told only when it's on for the teacher. */
 export const V02_TOOLS = `- look_up: when your teacher asks what research (or a reliable source) says, or asks you to check a fact, or you'd otherwise answer from memory about studies or facts that matter: look it up here, now (about a minute). It searches scholarly databases (and the web), reads the sources themselves, and gives you a brief where every quote and number has been checked against its source. args: {"question": "the teacher's question, in plain words, as they'd say it (it's shown as the brief's title; the search plans itself, so no search instructions or author names)", "students": "their students (age, subject), if known", "links": ["https://… pages your teacher gave"]}
-- research: a deep search on your laptop (several minutes; dozens of sources; citations followed both ways; evidence against looked for on purpose): for "what does the research say about…", a literature review, or when look_up wasn't enough. It costs more: the first call tells you the cost to ask your teacher about; call again with confirmed: true once they say yes. args: {"question": "…", "students": "…", "links": [...], "confirmed": true}
+- research: a deep search on your laptop (several minutes; dozens of sources; citations followed both ways; evidence against looked for on purpose): for "what does the research say about…", a literature review, or when look_up wasn't enough. It costs more: the first call tells you the cost to ask your teacher about; call again with confirmed: true once they say yes. args: {"question": "the teacher's question, in plain words (it's the brief's title)", "students": "…", "links": [...], "confirmed": true}
 Never name a study, author, year or journal from memory: only as a brief gives it.`;
 
 export const madeIndex = (a: Assistant) => (a.tools?.length ? `Tools you've made (run one with use_tool):\n${a.tools.map((t) => `- ${t.name}: ${t.what}${t.input ? ` · input: ${t.input}` : ""}`).join("\n")}` : "");
@@ -256,7 +256,7 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
       return { doing: "Starting the research on my laptop", past: "Started researching on my laptop", did: "Started researching on my laptop", run: async () => {
         if (!q) return "That didn't work: say what to research (question).";
         const { estimate } = await import("./research/engine");
-        const e = estimate("deep");
+        const e = await estimate("deep", user);
         if (e.usd > 0.5 && args.confirmed !== true) return `Not started yet: a deep search like this reads about ${e.reads} sources and takes about ${e.minutes} minutes; it costs about $${e.usd.toFixed(2)} on your teacher's AI key. Ask them in a sentence (say the cost and time). Once they say yes, call research again with confirmed: true. (For a quick answer instead, use look_up.)`;
         const { startResearch } = await import("./laptop");
         const j = await startResearch(user, a.name, q, { links, audience: str(args.students, 200) || undefined });

@@ -114,6 +114,8 @@ async function main() {
   asked = [];
   r = await talk(user, a, "Do a proper literature review on it.", undefined, false, "http://x");
   check("deep research: the cost is asked about first", asked.some((x) => /Not started yet/.test(x) && /\$0\.\d\d/.test(x)) && !jobsOf("u-r").some((j) => j.kind === "research"), asked.at(-1)?.slice(-300));
+  const costLine = a.chat.at(-1) as unknown as { steps?: { past?: string; text: string }[] };
+  check("…and her step doesn't say it started", !!costLine.steps?.some((x) => /would cost/.test(x.past ?? "")) && !costLine.steps?.some((x) => /Started/.test(x.past ?? "")), costLine.steps);
   script = [{ tools: [{ name: "research", args: { question: Q, confirmed: true } }] }, { reply: "Started: about six minutes." }];
   r = await talk(user, a, "Yes, go ahead.", undefined, false, "http://x");
   const job = () => jobsOf("u-r").find((j) => j.kind === "research");

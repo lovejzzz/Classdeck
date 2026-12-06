@@ -56,6 +56,7 @@ const SYNTH = `You write a research brief for a teacher from notes your readers 
 - A finding's "text" is only what the sources found, in plain words, nothing the quotes it cites don't say. Who and where the evidence comes from (age, subject, classroom or lab, read in full or abstract only) goes in its "who", from the notes: it isn't part of the finding.
 - Every finding cites one or more notes by their label (S1, S2…) and copies a quote from that note's quotes EXACTLY (character for character). Never write a quote that isn't in the notes.
 - A number in a finding's text (an effect size, a percentage, a sample size) must be in a quote it cites; a number that's only in a note's design or sample goes in "who", not the text. If you work one out from quoted numbers, add "calc": {"op": "sum"|"difference"|"ratio"|"percent"|"percent_change"|"count", "inputs": [numbers from the quotes], "result": number}.
+- Use the evidence you have: every note that bears on the question is cited by some finding (one finding may cite several notes that found the same thing). The ask says how many findings to aim for.
 - Don't name authors or years in the text; the citations carry them.
 - Say how big an effect is and for whom, not how many papers agree. Say when the evidence is about other people or settings than the teacher's (e.g. university students, a lab).
 - A source that reports another study's result (secondary): say so in the finding, or leave it out.
@@ -88,10 +89,18 @@ export function confidenceOf(used: Note[], disputed: boolean): { confidence: Con
   return { confidence: "weak", why: "Little evidence, from few studies." };
 }
 
-/** What a run is expected to cost, roughly, before it starts (R7): reads at ~12k tokens each, on the bulk model. */
-export function estimate(depth: Depth): { reads: number; usd: number; minutes: number } {
-  const reads = depth === "deep" ? 24 : 4;
-  return { reads, usd: depth === "deep" ? 0.6 : 0.08, minutes: depth === "deep" ? 6 : 1 };
+/**
+ * What a run is expected to cost, roughly, before it starts (R7), on the teacher's own models: the tokens measured on
+ * live runs (a deep search about 250k, nine tenths of it reading on the lower-cost model; a quick look about 50k), with
+ * room to spare. With no price known for a model, a cautious guess.
+ */
+export async function estimate(depth: Depth, user?: User): Promise<{ reads: number; usd: number; minutes: number }> {
+  const reads = depth === "deep" ? 24 : 4, tokens = (depth === "deep" ? 250_000 : 50_000) * 1.5;
+  const { useFor } = await import("../pool");
+  const bulk = user ? await useFor(user, "bulk") : null, judge = user ? await useFor(user, "judge") : null;
+  const per = (u: typeof bulk) => (u?.price ? u.price.in * 0.9 + u.price.out * 0.1 : 2.5); // $ a million tokens
+  const usd = (tokens * 0.9 * per(bulk) + tokens * 0.1 * per(judge)) / 1e6;
+  return { reads, usd: Math.round(usd * 100) / 100, minutes: depth === "deep" ? 5 : 1 };
 }
 
 const sid = (s: Source) => s.id;
@@ -189,7 +198,7 @@ export async function research(user: User, question: string, opts: { depth: Dept
   step({ text: "Writing it up" });
   const label = new Map(usable.map((n, i) => [`S${i + 1}`, n]));
   const notesText = [...label].map(([l, n]) => `${l}: “${n.source.title}” (${n.source.kind}${n.source.year ? `, ${n.source.year}` : ""}${n.source.venue ? `, ${n.source.venue}` : ""}; read ${n.read === "full" ? "in full" : "abstract only"})\n  design: ${n.design ?? "?"}; sample: ${n.sample ?? "?"}; fits the teacher's students: ${n.fits ?? "?"}${n.via ? `; reports another study: ${n.via}` : ""}\n  finding: ${n.finding ?? ""}${n.effect ? `\n  effect: ${n.effect}` : ""}${n.limits ? `\n  limits: ${n.limits}` : ""}\n  quotes:\n${n.quotes.map((q) => `   - “${q.text}”`).join("\n")}`).join("\n\n");
-  const syn = usable.length ? json<{ answer?: string; findings?: { text?: string; who?: string; cites?: { note?: string; quote?: string }[]; calc?: Finding["calc"] }[]; disagreements?: { question?: string; sides?: { label?: string; text?: string; cites?: { note?: string; quote?: string }[] }[] }[]; forClass?: string; gaps?: string[] }>((await askAs(user, "judge", SYNTH, `The teacher's question: ${question}${plan.audience ? `\nTheir students: ${plan.audience}` : ""}\n\nNotes:\n${notesText}${retractedSeen.length ? `\n\nRetracted (never evidence; mention if the teacher might have heard of it): ${retractedSeen.map((x) => `“${x.title}”`).join("; ")}` : ""}`, s)).text) : null;
+  const syn = usable.length ? json<{ answer?: string; findings?: { text?: string; who?: string; cites?: { note?: string; quote?: string }[]; calc?: Finding["calc"] }[]; disagreements?: { question?: string; sides?: { label?: string; text?: string; cites?: { note?: string; quote?: string }[] }[] }[]; forClass?: string; gaps?: string[] }>((await askAs(user, "judge", SYNTH, `The teacher's question: ${question}\nAim for ${deep ? "5 to 10 findings (a literature review)" : "2 to 4 findings"}.${plan.audience ? `\nTheir students: ${plan.audience}` : ""}\n\nNotes:\n${notesText}${retractedSeen.length ? `\n\nRetracted (never evidence; mention if the teacher might have heard of it): ${retractedSeen.map((x) => `“${x.title}”`).join("; ")}` : ""}`, s)).text) : null;
 
   const toCites = (cs?: { note?: string; quote?: string }[]): BriefCite[] => (cs ?? []).flatMap((c) => { const n = label.get(String(c.note)); return n && c.quote ? [{ source: sid(n.source), quote: String(c.quote), page: 0, around: "" }] : []; });
   const sources = new Map(usable.map((n) => [sid(n.source), n.source]));

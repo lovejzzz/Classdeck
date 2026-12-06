@@ -3,6 +3,8 @@
 import type { Brief } from "./engine";
 import type { Source } from "./sources";
 
+/** The question as asked, not the search instructions Olive may have added after it: its first sentence. */
+export const askedOf = (q: string) => { const m = /^.{12,220}?[?.](?=\s|$)/.exec(q.trim()); return m ? m[0] : q.slice(0, 220); };
 export const CONF_WORDS: Record<Brief["confidence"], { label: string; level: number }> = {
   strong: { label: "Strong evidence", level: 3 },
   moderate: { label: "Moderate evidence", level: 2 },

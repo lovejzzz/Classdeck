@@ -734,7 +734,7 @@ async function readQuestions(j: LapJob, user: User, c: Course) {
 /** Start a deep search on her laptop: it runs on its own, and the brief comes to the Inbox when it's done. */
 export async function startResearch(user: User, assistant: string, question: string, opts: { links?: string[]; audience?: string } = {}): Promise<LapJob> {
   const { estimate } = await import("./research/engine");
-  const e = estimate("deep");
+  const e = await estimate("deep", user);
   const j: LapJob = {
     id: uid("lj-"), kind: "research", title: `Research: ${question.replace(/\s+/g, " ").slice(0, 80)}`, course: "", teacher: user.id, assistant, state: "running",
     steps: ["Work out what to look for", "Search", "Choose and read", "Follow citations and look for evidence against", "Check retractions", "Write it up and check every quote and number"].map((text) => ({ text, state: "todo" as const })), at: 0,
@@ -777,7 +777,8 @@ async function researchRun(j: LapJob) {
   j.spent = { tokens: brief.spend.tokens, usd: brief.spend.usd, asks: 0, byModel: {} };
   j.steps.forEach((st) => { st.state = "done"; });
   j.state = "done"; j.finished = Date.now();
-  j.result = `I finished looking into “${r.question.slice(0, 120)}”. ${brief.answer}`;
+  const { askedOf } = await import("./research/briefmd");
+  j.result = `I finished looking into “${askedOf(r.question).slice(0, 160)}” ${brief.answer}`;
   saveJob(j);
   if (a) {
     a.chat.push({ from: "ai", text: j.result, at: Date.now(), job: j.title, laptop: j.id, brief: brief.id } as never);

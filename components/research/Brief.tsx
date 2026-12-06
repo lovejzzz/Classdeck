@@ -7,7 +7,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Brief as B } from "@/lib/research/engine";
-import { briefMarkdown, keyNumber, shortCite } from "@/lib/research/briefmd";
+import { askedOf, briefMarkdown, keyNumber, shortCite } from "@/lib/research/briefmd";
+export { askedOf };
 import { BigNumber, Chip, Meter, PaperThumb, Shelf, TwoSides } from "./kit";
 import { Icon } from "../Icon";
 
@@ -23,8 +24,6 @@ export function useBrief(id: string | undefined) {
   return b;
 }
 
-/** The question as asked, not the search instructions Olive may have added after it: its first sentence. */
-const asked = (q: string) => { const m = /^.{12,220}?[?.](?=\s|$)/.exec(q.trim()); return m ? m[0] : q.slice(0, 220); };
 const numbers = (b: B) => new Map(b.sources.map((s, i) => [s.id, i + 1]));
 const byId = (b: B) => new Map(b.sources.map((s) => [s.id, s]));
 
@@ -70,7 +69,7 @@ export function BriefReader({ b, mode, accent, onMode, onClose }: { b: B; mode: 
     );
   };
   const slides: Slide[] = [
-    { key: "answer", body: <div><p className="text-[12.5px] text-ink-3">{asked(b.question)}</p><p className="mt-3 text-[26px] font-semibold leading-[1.25] tracking-tight text-ink">{b.answer}</p><div className="mt-4"><Meter c={b.confidence} accent={accent} /></div><p className="mt-1.5 text-[13px] text-ink-2">{b.why}</p></div> },
+    { key: "answer", body: <div><p className="text-[12.5px] text-ink-3">{askedOf(b.question)}</p><p className="mt-3 text-[26px] font-semibold leading-[1.25] tracking-tight text-ink">{b.answer}</p><div className="mt-4"><Meter c={b.confidence} accent={accent} /></div><p className="mt-1.5 text-[13px] text-ink-2">{b.why}</p></div> },
     ...b.findings.map((f, i) => ({ key: `f${i}`, body: finding(f, true) })),
     ...b.disagreements.map((d, i) => ({ key: `d${i}`, body: <TwoSides d={d} num={num} sources={src} /> })),
     ...(b.forClass ? [{ key: "class", body: <div><p className="text-[13px] font-medium" style={{ color: accent }}>Olive’s suggestion for your class</p><p className="mt-2 text-[20px] font-medium leading-snug text-ink">{b.forClass}</p><p className="mt-3 text-[12.5px] text-ink-3">Hers, not the sources’: what they show is on the pages before.</p></div> }] : []),
@@ -93,7 +92,7 @@ export function BriefReader({ b, mode, accent, onMode, onClose }: { b: B; mode: 
   async function download() {
     const { markdownToDocx } = await import("@/lib/docx");
     const blob = new Blob([markdownToDocx(briefMarkdown(b)) as BlobPart], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${asked(b.question).replace(/[\\/:*?"<>|]/g, "").slice(0, 60) || "Research"}.docx`; a.click();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${askedOf(b.question).replace(/[\\/:*?"<>|]/g, "").slice(0, 60) || "Research"}.docx`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   return createPortal(
@@ -120,7 +119,7 @@ export function BriefReader({ b, mode, accent, onMode, onClose }: { b: B; mode: 
         ) : (
           <div className="min-h-0 overflow-y-auto rounded-[22px] bg-[#fffdf8] shadow-[0_30px_80px_-20px_rgba(0,0,0,.5)]">
             <div className="px-7 pb-6 pt-8 sm:px-10">
-              <p className="text-[12.5px] text-ink-3">{asked(b.question)}</p>
+              <p className="text-[12.5px] text-ink-3">{askedOf(b.question)}</p>
               <h2 className="mt-2 text-[26px] font-semibold leading-[1.25] tracking-tight text-ink">{b.answer}</h2>
               <div className="mt-3"><Meter c={b.confidence} accent={accent} /></div>
               <p className="mt-1 text-[13px] text-ink-2">{b.why}</p>

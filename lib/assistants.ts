@@ -723,6 +723,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         const s = begin({ text: own.doing || name, past: own.past, kind: own.did ? "did" : "read", done: false });
         const result = await own.run();
         if (/^That didn't work/.test(result)) { s.kind = "fail"; s.past = `${own.doing || name} didn’t work`; s.note = result.replace(/^That didn't work:?\s*/, "").slice(0, 220); }
+        // (Held back until the teacher says yes, such as a deep search's cost: nothing was done, so it isn't said to be.)
+        else if (/^Not (started|done|sent)\b/.test(result)) { s.kind = "read"; s.past = name === "research" ? "Worked out what a deep search would cost" : result.split(":")[0]; }
         // (What it did may only be known once it's run: code of its own that changed something.)
         else if (own.did) { s.kind = "did"; did.push(own.did); s.past = own.did; memo.push(`${name}: ${result.slice(0, 240)}`); }
         works.push({ key, text: `${head}${seen(result)}` });

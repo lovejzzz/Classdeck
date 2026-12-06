@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.87",
+    date: "2026-12-06",
+    changes: [
+      "A deep search's cost is worked out from your own AI's prices (it was a fixed guess, ten times too high on lower-cost models); Olive asks first only when it's more than about $0.50.",
+      "A deep search uses more of what it read: a literature review aims for five to ten findings, each source that bears on the question cited.",
+      "Paper titles show as words (no &apos; or markup), the laptop's Research app shows found, read and useful, and its Faster and Send to Inbox buttons, which don't apply to research, are gone. When Olive works out a cost and waits for your yes, her step says so, not that she started.",
+    ],
+  },
+  {
     version: "0.5.86",
     date: "2026-12-06",
     changes: [
