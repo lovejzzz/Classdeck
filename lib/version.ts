@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.84",
+    date: "2026-12-06",
+    changes: [
+      "Olive v0.2 begins (Settings → Labs, for now): Olive never names a source she hasn't read. If an answer of hers names an author, a year, a journal or a DOI that nothing she read this turn shows, she's asked to say it without them, plainly, and offers to look it up; if it's still there, it's taken out. A source you name yourself is yours to talk about.",
+    ],
+  },
+  {
     version: "0.5.83",
     date: "2026-12-06",
     changes: [

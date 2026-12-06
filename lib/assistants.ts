@@ -6,6 +6,7 @@ import { aiOf, ask, AiError, type Meter } from "./aifeedback";
 import { cleanGo, SPOT_IDS, spotOf } from "./spots";
 import { db, save, type User } from "./store";
 import { hasLab } from "./labs";
+import { unbacked, withoutCites } from "./cites";
 import { withHeld } from "./held";
 
 export type AssistantFace = { emoji?: string; svg?: string; color: string };
@@ -345,6 +346,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const now = Date.now();
   // Olive v0.1 (lib/labs): what's being tried out on this teacher's account.
   const v01 = hasLab(user, "olive01");
+  const v02 = hasLab(user, "olive02");
   const cont = v01 && !opt.job && !hello ? opt.cont : undefined;
   if (cont) text = [...a.chat].reverse().find((l) => l.from === "me")?.text ?? text;
   // (Each ask's time, from the start of the turn, for the log: where a slow turn's seconds went.)
@@ -441,6 +443,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   // A whole result, as long as the tools give it (a long course's outline is well past 8,000 characters, and half an
   // outline reads as half a course); what's kept across a long turn is trimmed below, oldest first.
   const seen = (r: string) => (r.length > 24_500 ? `${r.slice(0, 24_500)}\n… (cut here: ask for less, e.g. one lesson or one card)` : r);
+  // What she read this turn (tool results), without the notes put to her (a note quoting a source isn't a source).
+  const citeBacking = () => works.map((w) => w.text).filter((t) => !/^\(Check before you answer/.test(t.trimStart())).join("\n");
   const workText = () => {
     let total = works.reduce((n, w) => n + w.text.length, 0);
     for (let i = 0; total > 70_000 && i < works.length - 2; i++) {
@@ -516,7 +520,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     }
     return checkedPiece(gp);
   };
-  let broken = 0, checkedClaim = false;
+  let broken = 0, checkedClaim = false, checkedCites = false;
   // Up to twelve steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
   // an OK waits under its answer, and it goes on with the rest.
   const max = opt.steps ?? 12;
@@ -594,6 +598,21 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       }
       // (B1) Told once and still saying it did something nothing shows was done: that isn't said. The plain truth goes
       // instead, so "done" is never said of what wasn't.
+      // Olive v0.2 (step 0): a source named that she hasn't read this turn (in what her tools returned, her files, or
+      // the teacher's own words) is one from memory, and memory makes up authors, years and journals. Once, she's
+      // asked to say it without them; still there, they're taken out.
+      if (v02 && answered) {
+        const backing = `${citeBacking()}\n${said}\n${knowledgeOf(a, undefined, true)}\n${text}`;
+        const loose = unbacked(String(out.reply), backing);
+        if (loose.length && !checkedCites && step < max - 1) {
+          checkedCites = true;
+          thinking.text = "Checking my sources";
+          works.push({ text: `(Check before you answer: your answer names sources you haven't read this turn: ${loose.map((c) => `“${c.raw}”`).join(", ")}. Sources from memory are often wrong (made-up authors, years, journals). Say it without naming them: what's generally known, in plain words, and that you haven't checked a source for it${v02 ? "; offer to look it up properly if it matters" : ""}. Don't name any author, year, journal or DOI you didn't read in a tool result above.)` });
+          answered = false;
+          continue;
+        }
+        if (loose.length) out.reply = withoutCites(String(out.reply), loose);
+      }
       if (v01 && answered && !acted && checkedClaim && CLAIMS.test(String(out.reply))) {
         out.reply = "I didn't get that done: nothing was changed or pressed this time. Say it again and I'll try once more, or do it yourself and I'll check it.";
       }
@@ -770,6 +789,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       const last = parse(await askAi(system, `${opening}\n\nWhat you've done so far this turn:\n${workText() || "(nothing)"}\n\nNow answer your teacher, using what you found and did. No more tools: put your answer in "reply" (and a place in "show" if it helps).${asked.length ? " Say in a few words what's waiting for their OK (they can read the full text under your answer)." : ""} If something they asked for isn't done yet, say so plainly.`));
       if (!last.broken && typeof last.reply === "string" && last.reply.trim()) {
         out = { ...last, tools: [] }; planned(out.plan); made = apply(a, out, did, now, heardStudents) ?? made;
+        // (v0.2: no source named that wasn't read this turn, here too.)
+        if (v02 && typeof out.reply === "string") { const loose = unbacked(out.reply, `${citeBacking()}\n${said}\n${knowledgeOf(a, undefined, true)}\n${text}`); if (loose.length) out.reply = withoutCites(out.reply, loose); }
         if (last.piece != null || last.viz != null) piece = (await shown(last.piece, last.viz)).piece ?? piece;
         if (last.model != null) model = (await sentModel(last.model, false)).model ?? model;
       }
