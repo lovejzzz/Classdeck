@@ -1,0 +1,1 @@
+{"still_right": false, "why": "The card says 300 bones in an adult skeleton, but the quote gives around 206 for adults (300 is closer to the count for a child, and even the ~270 at birth figure is lower), so this isn't a simplification or rounding that fits and the correction stands."}

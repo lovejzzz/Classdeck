@@ -68,7 +68,12 @@ export async function askAs(user: User, role: Role, system: string, text: string
   const u = await useFor(user, role);
   if (!u) throw new Error("Connect your AI in Settings first: her assistants use it.");
   const meter: Meter = { in: 0, out: 0 };
-  const out = await ask(u.provider, u.key, u.model, system, text, undefined, undefined, [], true, meter);
+  // (The research eval only: QH_MODEL_TAPE=<dir> keeps every answer, and plays it back for the same ask, so a run can be
+  // scored again exactly. Never set on the site.)
+  const tape = process.env.QH_MODEL_TAPE && process.env.NODE_ENV !== "production" ? await tapeOf(process.env.QH_MODEL_TAPE, `${u.model}\n${system}\n${text}`) : null;
+  const taped = tape?.get();
+  const out = taped ?? await ask(u.provider, u.key, u.model, system, text, undefined, undefined, [], true, meter);
+  if (tape && taped === undefined) tape.put(out);
   const t = meter.in + meter.out;
   s.tokens += t; s.asks += 1; s.byModel[u.model] = (s.byModel[u.model] ?? 0) + t;
   const io = ((s.io ??= {})[u.model] ??= { in: 0, out: 0 }); io.in += meter.in; io.out += meter.out;
@@ -88,4 +93,13 @@ export async function together<T, R>(items: T[], n: number, work: (x: T, i: numb
 export function json<T>(raw: string): T | null {
   const s = raw.replace(/^[\s\S]*?(\{|\[)/, "$1").replace(/(\}|\])[^}\]]*$/, "$1");
   try { return JSON.parse(s) as T; } catch { return null; }
+}
+
+async function tapeOf(dir: string, k: string) {
+  const [fs, path, crypto] = await Promise.all([import("node:fs"), import("node:path"), import("node:crypto")]);
+  const f = path.join(dir, `${crypto.createHash("sha256").update(k).digest("hex").slice(0, 32)}.txt`);
+  return {
+    get: (): string | undefined => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : process.env.QH_MODEL_TAPE_ONLY ? (() => { fs.mkdirSync(path.join(dir, "missed"), { recursive: true }); fs.writeFileSync(path.join(dir, "missed", path.basename(f, ".txt") + ".ask"), k); throw new Error("Not on the tape"); })() : undefined),
+    put: (x: string) => { fs.mkdirSync(path.join(dir, "asks"), { recursive: true }); fs.writeFileSync(f, x); fs.writeFileSync(path.join(dir, "asks", path.basename(f, ".txt") + ".ask"), k); },
+  };
 }

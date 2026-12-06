@@ -1,0 +1,1 @@
+{"verdict": "wrong", "quotes": [1, 2, 3], "instead": "At sea level (1 atm) water boils at about 100 °C (precisely 99.97 °C), not 90 °C; it only boils at lower temperatures at higher altitudes."}

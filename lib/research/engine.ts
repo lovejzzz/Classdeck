@@ -52,6 +52,8 @@ const PLAN = `You plan a literature search for a teacher's question, as a resear
 
 const SCREEN = `You screen search results for a research question, as a reviewer does: by title and abstract, which are worth reading in full. Prefer research about the question itself (reviews and meta-analyses first, then experiments and classroom studies), matching the teacher's students when possible. Leave out what's off the question. JSON only: {"read": ["ids, best first"]}`;
 
+const FIX = `Some findings in a research brief were taken out by its checks, each with why. Write each again so it says ONLY what its quotes say: no number that isn't in its quotes, no claim, direction, size or caveat the quotes don't state. Keep the same notes and the same quotes, copied exactly. Leave out any that can't be said from its quotes. JSON only: {"findings": [{"text": "…", "who": "…", "cites": [{"note": "S1", "quote": "…"}]}]}`;
+
 const SYNTH = `You write a research brief for a teacher from notes your readers took. Use ONLY the notes. Rules:
 - A finding's "text" is only what the sources found, in plain words, nothing the quotes it cites don't say. Who and where the evidence comes from (age, subject, classroom or lab, read in full or abstract only) goes in its "who", from the notes: it isn't part of the finding.
 - Every finding cites one or more notes by their label (S1, S2…) and copies a quote from that note's quotes EXACTLY (character for character). Never write a quote that isn't in the notes.
@@ -63,7 +65,8 @@ const SYNTH = `You write a research brief for a teacher from notes your readers 
 - Disagreement between sources is reported as it is, both sides with their quotes, never smoothed over.
 - "forClass" is your own suggestion for their class: practical, short, no new facts.
 - "gaps": what this search couldn't cover (only abstracts read, books, other languages, little classroom evidence…).
-JSON only: {"answer": "the plain answer in one short sentence (at most 25 words), as you'd say it to the teacher; the details go in findings", "findings": [{"text": "…", "who": "e.g. 8th-grade science classes, 2 schools", "cites": [{"note": "S1", "quote": "…"}], "calc"?: {…}}], "disagreements": [{"question": "…", "sides": [{"label": "short name of the position", "text": "…", "cites": [{"note": "S2", "quote": "…"}]}]}], "forClass": "…", "gaps": ["…"]}`;
+"direct": the notes whose study tests the question itself (the same thing done, the same kind of outcome measured), not something near it.
+JSON only: {"direct": ["S1", "…"], "answer": "the plain answer in one short sentence (at most 25 words), as you'd say it to the teacher; the details go in findings", "findings": [{"text": "…", "who": "e.g. 8th-grade science classes, 2 schools", "cites": [{"note": "S1", "quote": "…"}], "calc"?: {…}}], "disagreements": [{"question": "…", "sides": [{"label": "short name of the position", "text": "…", "cites": [{"note": "S2", "quote": "…"}]}]}], "forClass": "…", "gaps": ["…"]}`;
 
 const strongKinds = new Set(["meta-analysis", "review"]);
 /** Families of authors: two sources sharing an author aren't independent. */
@@ -145,6 +148,8 @@ export async function research(user: User, question: string, opts: { depth: Dept
   const docs = new Map<string, Doc | null>();
   const notes = new Map<string, Note>();
   const rounds: number[] = [];
+  // (Notes in the order their sources were found, not the order readers finished in: the same run reads the same way.)
+  const order = () => { const at = new Map([...pool.keys()].map((k, i) => [k, i])); return [...notes.values()].sort((a, b) => (at.get(sid(a.source)) ?? 1e9) - (at.get(sid(b.source)) ?? 1e9)); };
   async function screenAndRead(max: number) {
     const fresh = [...pool.values()].filter((x) => !docs.has(sid(x)));
     if (!fresh.length) return 0;
@@ -172,8 +177,8 @@ export async function research(user: User, question: string, opts: { depth: Dept
   if (deep) {
     // Round after round: the key reviews' citations both ways, and evidence against, until little new turns up.
     for (let round = 0; round < 4 && !halted(); round++) {
-      const total = [...notes.values()].filter((n) => n.relevant).length || 1;
-      const keys = [...notes.values()].filter((n) => n.relevant).sort((a, b) => Number(strongKinds.has(b.source.kind)) - Number(strongKinds.has(a.source.kind)) || (b.source.cited ?? 0) - (a.source.cited ?? 0)).slice(0, 2);
+      const total = order().filter((n) => n.relevant).length || 1;
+      const keys = order().filter((n) => n.relevant).sort((a, b) => Number(strongKinds.has(b.source.kind)) - Number(strongKinds.has(a.source.kind)) || (b.source.cited ?? 0) - (a.source.cited ?? 0)).slice(0, 2);
       if (round === 0) await search((plan.counter ?? []).map(String).slice(0, 3));
       for (const k of keys) {
         if (halted()) break;
@@ -188,7 +193,7 @@ export async function research(user: User, question: string, opts: { depth: Dept
   }
 
   // Retracted? Looked up for every source that would be used.
-  const relevant = [...notes.values()].filter((n) => n.relevant);
+  const relevant = order().filter((n) => n.relevant);
   step({ text: "Checking for retractions" });
   await together(relevant.filter((n) => n.source.doi && !n.source.retracted).slice(0, 20), 3, async (n) => { if (await retracted(n.source.doi!).catch(() => false)) n.source.retracted = true; });
   const usable = relevant.filter((n) => !n.source.retracted);
@@ -206,7 +211,27 @@ export async function research(user: User, question: string, opts: { depth: Dept
   const removed: Brief["removed"] = [];
   const check = async (fs: Finding[]) => { const a = checkFindings(fs, sources, parts); removed.push(...a.failed); if (!a.kept.length) return []; const b = await supportCheck(user, a.kept, s); removed.push(...b.failed); return b.kept; };
   step({ text: "Checking every quote and number" });
-  const findings = await check((syn?.findings ?? []).map((f) => ({ text: String(f.text ?? "").trim(), ...(f.who ? { who: String(f.who).trim().slice(0, 200) } : {}), cites: toCites(f.cites), ...(f.calc ? { calc: f.calc } : {}) })).filter((f) => f.text));
+  const drafted = (syn?.findings ?? []).map((f) => ({ text: String(f.text ?? "").trim(), ...(f.who ? { who: String(f.who).trim().slice(0, 200) } : {}), cites: toCites(f.cites), ...(f.calc ? { calc: f.calc } : {}) })).filter((f) => f.text);
+  const findings = await check(drafted);
+  // What the checks took out goes back once, with why, to be said again with only what its quotes say (the quotes the
+  // same, so it can't reach for new ones). Checked again like the rest; what still fails stays out.
+  const out = drafted.filter((f) => !findings.some((k) => k.text === f.text) && f.cites.length);
+  if (out.length && !halted()) {
+    const noteOf = new Map([...label].map(([l, n]) => [sid(n.source), l]));
+    const why = new Map(removed.map((r) => [r.text, r.why]));
+    const fix = json<{ findings?: { text?: string; who?: string; cites?: { note?: string; quote?: string }[] }[] }>((await askAs(user, "judge", FIX, out.map((f, k) => `${k + 1}. ${f.text}\n   taken out because: ${why.get(f.text) ?? "it says more than its quotes"}\n   its quotes: ${f.cites.map((c) => `${noteOf.get(c.source)}: “${c.quote}”`).join(" | ")}`).join("\n"), s)).text);
+    const again = (fix?.findings ?? []).map((f) => ({ text: String(f.text ?? "").trim(), ...(f.who ? { who: String(f.who).trim().slice(0, 200) } : {}), cites: toCites(f.cites).filter((c) => out.some((o) => o.cites.some((x) => x.source === c.source && x.quote === c.quote))) })).filter((f) => f.text && f.cites.length);
+    if (again.length) findings.push(...await check(again));
+  }
+  // (T5) A finding is one or two sentences, at most 45 words: a longer one is said again, shorter, from the same quotes,
+  // and checked again; if that fails, the long one stays (it passed).
+  const long = findings.filter((f) => f.text.split(/\s+/).length > 45 || f.text.split(/(?<=[.!?])\s+(?=[A-Z])/).length > 2);
+  if (long.length && !halted()) {
+    const noteOf = new Map([...label].map(([l, n]) => [sid(n.source), l]));
+    const fix = json<{ findings?: { text?: string; who?: string; cites?: { note?: string; quote?: string }[] }[] }>((await askAs(user, "judge", FIX, long.map((f, k) => `${k + 1}. ${f.text}\n   taken out because: too long; say it in one or two sentences, at most 45 words\n   its quotes: ${f.cites.map((c) => `${noteOf.get(c.source)}: “${c.quote}”`).join(" | ")}`).join("\n"), s)).text);
+    const shorter = await check((fix?.findings ?? []).map((f) => ({ text: String(f.text ?? "").trim(), ...(f.who ? { who: String(f.who).trim().slice(0, 200) } : {}), cites: toCites(f.cites) })).filter((f) => f.text && f.cites.length && f.text.split(/\s+/).length <= 45));
+    long.forEach((f, k) => { const s2 = shorter[k]; if (s2 && s2.cites.every((c) => f.cites.some((x) => x.source === c.source))) findings[findings.indexOf(f)] = { ...s2, ...(f.who && !s2.who ? { who: f.who } : {}) }; });
+  }
   const disagreements: Brief["disagreements"] = [];
   for (const d of syn?.disagreements ?? []) {
     const sides: Side[] = [];
@@ -215,12 +240,21 @@ export async function research(user: User, question: string, opts: { depth: Dept
   }
   const usedIds = new Set([...findings, ...disagreements.flatMap((d) => d.sides)].flatMap((f) => f.cites.map((c) => c.source)));
   const used = usable.filter((n) => usedIds.has(sid(n.source)));
-  const conf = confidenceOf(used, disagreements.length > 0);
+  // (How sure counts only sources that test the question itself: two studies near it don't make "moderate".)
+  const direct = Array.isArray((syn as { direct?: unknown } | null)?.direct) ? new Set(((syn as { direct: unknown[] }).direct).map(String).map((l) => label.get(l)).filter(Boolean)) : null;
+  const near = direct ? used.filter((n) => !direct.has(n)) : [];
+  const conf0 = confidenceOf(direct ? used.filter((n) => direct.has(n)) : used, disagreements.length > 0);
+  const conf = near.length && (conf0.confidence === "insufficient" || conf0.confidence === "weak") && used.length ? { confidence: conf0.confidence, why: `${conf0.why} ${near.length === 1 ? "One other source is" : `${near.length} other sources are`} about something near it, not the question itself.` } : conf0;
   const gaps = [...(syn?.gaps ?? []).map(String).slice(0, 6)];
   if (failed.size) gaps.push(`Couldn't search: ${[...failed].join(", ")} (it didn't answer). The rest was searched.`);
   const skimmed = used.filter((n) => n.read === "abstract").length;
   if (skimmed) gaps.push(`${skimmed} of the sources used could only be read as an abstract (no open full text).`);
-  const answer = findings.length ? String(syn?.answer ?? "").trim() : "I couldn't find evidence I could check for this.";
+  let answer = findings.length ? String(syn?.answer ?? "").trim() : "I couldn't find evidence I could check for this.";
+  // (T5) The answer is one short sentence: a long one is shortened, with nothing added.
+  if (findings.length && answer.split(/\s+/).length > 25 && !halted()) {
+    const short = json<{ answer?: string }>((await askAs(user, "judge", `Shorten this answer to one plain sentence of at most 25 words, keeping its meaning and how sure it is; add nothing. JSON only: {"answer": "…"}`, answer, s)).text)?.answer?.trim();
+    if (short && short.split(/\s+/).length <= 25) answer = short;
+  }
   return {
     id: `rb-${crypto.randomBytes(5).toString("hex")}`, question, depth: opts.depth, at: Date.now(), answer, ...conf,
     findings, disagreements, forClass: findings.length ? String(syn?.forClass ?? "").trim() || undefined : undefined, gaps,

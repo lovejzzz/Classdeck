@@ -1,0 +1,1 @@
+{"still_right": false, "why": "90 °C is a 10-degree difference, far too large to be rounding or simplification, and the quotes explicitly say sea-level boiling is about 100 °C (99.97 °C), with ~93 °C only at around 1,900 m altitude, so the card is wrong."}

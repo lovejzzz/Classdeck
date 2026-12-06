@@ -1,0 +1,1 @@
+{"verdict": "wrong", "quotes": [1], "instead": "An adult human skeleton has around 206 bones, not 300; the 12 pairs of ribs part is correct."}

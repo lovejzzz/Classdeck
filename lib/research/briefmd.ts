@@ -48,3 +48,15 @@ export function briefMarkdown(b: Brief): string {
     `---\nSearched ${b.searched.where.join(", ")}; ${b.searched.found} found, ${b.searched.read} read (${b.searched.full} in full), ${b.searched.used} used. Every quote was found word for word in its source, and every number is in a quote.`,
   ].filter(Boolean).join("\n\n");
 }
+
+/** Olive v0.2 (T5): the brief's own taste rules, checked by program: each piece within its words, one thing to a page. */
+export function tasteFlags(b: Pick<Brief, "answer" | "findings" | "forClass" | "disagreements">): string[] {
+  const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
+  const sentences = (s: string) => s.split(/(?<=[.!?])\s+(?=[A-Z])/).filter((x) => x.trim()).length;
+  const out: string[] = [];
+  if (words(b.answer) > 25) out.push(`the answer is ${words(b.answer)} words (25 at most)`);
+  b.findings.forEach((f, i) => { if (words(f.text) > 45) out.push(`finding ${i + 1} is ${words(f.text)} words (45 at most)`); if (sentences(f.text) > 2) out.push(`finding ${i + 1} is ${sentences(f.text)} sentences (2 at most)`); });
+  if (b.forClass && words(b.forClass) > 40) out.push(`the suggestion is ${words(b.forClass)} words (40 at most)`);
+  b.disagreements.forEach((d, i) => d.sides.forEach((x) => { if (words(x.text) > 40) out.push(`a side of disagreement ${i + 1} is ${words(x.text)} words (40 at most)`); }));
+  return out;
+}

@@ -1,0 +1,1 @@
+{"still_right": false, "why": "Mount Everest's height is 8,848 m, so 'about 6,200 m' is wrong for it (that figure belongs to Denali), and no simplification, rounding, or context difference explains a gap of over 2,600 m."}

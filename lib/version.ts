@@ -3,6 +3,20 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.89",
+    date: "2026-12-06",
+    changes: [
+      "Olive v0.2 (Labs): ask her a question of fact or research in passing (\"does homework help primary kids?\") and she answers at once as before, then checks it in the background: the brief joins that same answer, and if the sources say otherwise she says so plainly, as a correction. Requests, questions about your own course and chat aren't looked up; at most 20 a day.",
+      "Fact check a course: ask Olive to check the facts on your cards (a week, or all of it). She counts the statements and tells you the cost first; then she checks each against sources on her laptop and brings back what looks wrong, each with the sentence that says otherwise. A statement is only called wrong after a second look asks whether it could still be right. Nothing on the cards changes until you say which to fix.",
+      "Readings and primary sources for a grade (\"three primary sources on the Great Depression for 7th grade\"): found where texts are open (Wikisource, the Library of Congress, Wikipedia), written up as reading cards with a guide and questions for the grade. Each card names its source and licence; the source's own words are used only where the licence allows, word for word.",
+      "When Olive builds weeks of a course, each card's statements get their sources, shown only to you, in the card's window (and which look wrong). Students never see them.",
+      "Feedback drafts check the references in a student's work: found, found with differences (which), or not found (where she looked, and why that doesn't mean it isn't real). Only the reference lines are looked up, and it's for you only: never sent, never part of the grade.",
+      "On a call, Olive shows what she found: the Inbox opens at her (asked first on a narrow screen) and the brief turns page by page as she talks. Say next, back or stop. When something is on her laptop she asks if you'd like to see it, and a spoken yes opens it.",
+      "Olive has a design guide she reads before she makes anything to look at (one thing stands out, greys and one colour, no gradients, emoji icons or filler words), and a page of hers that breaks its checkable rules goes back to her once to fix. Research briefs keep their answer to one sentence and each finding to two.",
+      "Research briefs are steadier: a finding the checks took out is said again once from its own quotes (and checked again), and how sure the brief is counts only the sources that test the question itself.",
+    ],
+  },
+  {
     version: "0.5.88",
     date: "2026-12-06",
     changes: [

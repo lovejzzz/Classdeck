@@ -13,6 +13,9 @@ import { BigNumber, Chip, Meter, PaperThumb, Shelf, TwoSides } from "./kit";
 import { Icon } from "../Icon";
 
 const cache = new Map<string, B>();
+// Olive v0.2 (C1): what's on the stage now (a brief and its page), for a card that mounts after it was said.
+let onStage: { brief: string; page: number | null } = { brief: "", page: null };
+if (typeof window !== "undefined") window.addEventListener("questhand:present", (e) => { onStage = (e as CustomEvent<typeof onStage>).detail; });
 export function useBrief(id: string | undefined) {
   const [b, setB] = useState<B | null>(id ? cache.get(id) ?? null : null);
   useEffect(() => {
@@ -30,7 +33,18 @@ const byId = (b: B) => new Map(b.sources.map((s) => [s.id, s]));
 /** Under her answer: the answer, how sure, its sources; open to read it. */
 export function BriefCard({ id, accent = "#4b56a8" }: { id: string; accent?: string }) {
   const b = useBrief(id);
-  const [open, setOpen] = useState<"pages" | "page" | null>(null);
+  const [open, setOpen] = useState<"pages" | "page" | null>(() => (onStage.brief === id && onStage.page !== null ? "pages" : null));
+  // On a call she shows it here, page by page: the page she's on is the one she says.
+  const [stage, setStage] = useState<number | null>(() => (onStage.brief === id ? onStage.page : null));
+  useEffect(() => {
+    const f = (e: Event) => {
+      const d = (e as CustomEvent<{ brief: string; page: number | null }>).detail;
+      if (d.brief === id && d.page !== null) { setStage(d.page); setOpen("pages"); }
+      else if (stage !== null && (d.brief === id || !d.brief)) { setStage(null); setOpen(null); }
+    };
+    window.addEventListener("questhand:present", f);
+    return () => window.removeEventListener("questhand:present", f);
+  }, [id, stage]);
   if (!b) return <div className="mt-2 h-[112px] animate-pulse rounded-2xl bg-[#f4f2ec]" aria-label="The research brief, loading" />;
   const num = numbers(b), src = byId(b);
   const used = b.sources.filter((s) => !s.retracted).slice(0, 3);
@@ -44,7 +58,7 @@ export function BriefCard({ id, accent = "#4b56a8" }: { id: string; accent?: str
         <button type="button" onClick={() => setOpen("page")} className="btn btn-ghost press h-8 px-3 text-[12.5px]">As one page</button>
         <span className="ml-auto text-[11.5px] text-ink-3">{b.findings.length} finding{b.findings.length === 1 ? "" : "s"} · {b.searched.used} source{b.searched.used === 1 ? "" : "s"}{b.depth === "deep" ? " · deep search" : ""}</span>
       </div>
-      {open && <BriefReader b={b} mode={open} accent={accent} onMode={setOpen} onClose={() => setOpen(null)} />}
+      {open && <BriefReader b={b} mode={open} accent={accent} onMode={setOpen} onClose={() => { setOpen(null); setStage(null); }} stage={stage} />}
       {/* (Every source number in the brief, for the chips' numbers to match.) */}
       <span hidden>{src.size}</span>
     </div>
@@ -54,7 +68,7 @@ export function BriefCard({ id, accent = "#4b56a8" }: { id: string; accent?: str
 type Slide = { key: string; body: React.ReactNode };
 
 /** The brief, opened: page by page, or as one page. */
-export function BriefReader({ b, mode, accent, onMode, onClose }: { b: B; mode: "pages" | "page"; accent: string; onMode: (m: "pages" | "page") => void; onClose: () => void }) {
+export function BriefReader({ b, mode, accent, onMode, onClose, stage = null }: { b: B; mode: "pages" | "page"; accent: string; onMode: (m: "pages" | "page") => void; onClose: () => void; /** On a call: the page she's saying (she leads). */ stage?: number | null }) {
   const num = useMemo(() => numbers(b), [b]), src = useMemo(() => byId(b), [b]);
   // (One chip a source: several quotes from one paper are still one source.)
   const chips = (cites: B["findings"][number]["cites"]) => <div className="mt-3 flex flex-wrap gap-1.5">{cites.filter((c, k) => cites.findIndex((x) => x.source === c.source) === k).map((c) => { const s = src.get(c.source); return s ? <Chip key={c.source} n={num.get(c.source) ?? 0} s={s} cite={c} /> : null; })}</div>;
@@ -75,7 +89,10 @@ export function BriefReader({ b, mode, accent, onMode, onClose }: { b: B; mode: 
     ...(b.forClass ? [{ key: "class", body: <div><p className="text-[13px] font-medium" style={{ color: accent }}>Olive’s suggestion for your class</p><p className="mt-2 text-[20px] font-medium leading-snug text-ink">{b.forClass}</p><p className="mt-3 text-[12.5px] text-ink-3">Hers, not the sources’: what they show is on the pages before.</p></div> }] : []),
     { key: "how", body: <div><p className="text-[20px] font-semibold leading-snug text-ink">{b.searched.found} found, {b.searched.read} read, {b.searched.used} used.</p><p className="mt-2 text-[13.5px] leading-[1.6] text-ink-2">Searched {b.searched.where.join(", ")}. Every quote was found word for word in its source; every number is in a quote.</p>{b.gaps.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-ink-2">{b.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul>}<div className="mt-4"><Shelf sources={b.sources} /></div></div> },
   ];
-  const [at, setAt] = useState(0);
+  const [at, setAt] = useState(stage ?? 0);
+  // (She turns the page as she goes: the reader follows.)
+  const [was, setWas] = useState(stage);
+  if (stage !== was) { setWas(stage); if (stage !== null) setAt(Math.min(stage, slides.length - 1)); }
   const [on, setOn] = useState(false);
   useEffect(() => { const t = requestAnimationFrame(() => setOn(true)); return () => cancelAnimationFrame(t); }, []);
   useEffect(() => {

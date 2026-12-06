@@ -61,7 +61,10 @@ export const V01_TOOLS = `- my_changes: your recent rounds of changes in a cours
 - laptop_job: what's on your laptop, and steering it as your teacher asks: pause, resume, cancel, faster, skip (a card, by its title, during a walk-through), note (a change to a plan, in their words: "make week 3 shorter"), or status. Starting a plan, resuming one and sending drafts to students are the teacher's own presses on your laptop: go, resume and send only tell you to point them there. args: {"do": "status"|"pause"|"resume"|"cancel"|"faster"|"skip"|"go"|"note"|"send", "card": "…", "text": "…", "job": "…"}
 - whats_new: what changed on Questhand lately, from its changelog, newest first. Use it when your teacher asks what's new or why something looks different, and when something on their page isn't how you remember it: the site is right, your memory isn't. args: {"versions": 4}`;
 /** Olive v0.2's research tools, told only when it's on for the teacher. */
-export const V02_TOOLS = `- look_up: when your teacher asks what research (or a reliable source) says, or asks you to check a fact, or you'd otherwise answer from memory about studies or facts that matter: look it up here, now (about a minute). It searches scholarly databases (and the web), reads the sources themselves, and gives you a brief where every quote and number has been checked against its source. args: {"question": "the teacher's question, in plain words, as they'd say it (it's shown as the brief's title; the search plans itself, so no search instructions or author names)", "students": "their students (age, subject), if known", "links": ["https://… pages your teacher gave"]}
+export const V02_TOOLS = `- fact_check: check the facts on a course's cards (numbers, dates, names, research claims) against sources, on your laptop: what looks wrong comes back with the sentence that says so. The first call counts the statements and says the cost to ask about; call again with confirmed: true on their yes. Changing the cards afterwards is a separate request. args: {"course_id": "…", "weeks": ["week ids or titles, if only some"], "confirmed": true}
+- find_readings: readings or primary sources on a topic for a grade, found where texts are open (Wikisource, the Library of Congress, Wikipedia), written up as reading cards with a guide and questions for the grade; each card names its source and licence. You then add them with add_cards. args: {"topic": "…", "grade": "e.g. 7th grade", "n": 3, "primary": true}
+- design_guide: read it before you make anything people will look at (a page of your own, slides, a handout, a poster): how to make it look considered, not generated, and what never to do. No args: {}
+- look_up: when your teacher asks what research (or a reliable source) says, or asks you to check a fact, or you'd otherwise answer from memory about studies or facts that matter: look it up here, now (about a minute). It searches scholarly databases (and the web), reads the sources themselves, and gives you a brief where every quote and number has been checked against its source. args: {"question": "the teacher's question, in plain words, as they'd say it (it's shown as the brief's title; the search plans itself, so no search instructions or author names)", "students": "their students (age, subject), if known", "links": ["https://… pages your teacher gave"]}
 - research: a deep search on your laptop (several minutes; dozens of sources; citations followed both ways; evidence against looked for on purpose): for "what does the research say about…", a literature review, or when look_up wasn't enough. It costs more: the first call tells you the cost to ask your teacher about; call again with confirmed: true once they say yes. args: {"question": "the teacher's question, in plain words (it's the brief's title)", "students": "…", "links": [...], "confirmed": true}
 Never name a study, author, year or journal from memory: only as a brief gives it.`;
 
@@ -261,6 +264,44 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
         const { startResearch } = await import("./laptop");
         const j = await startResearch(user, a.name, q, { links, audience: str(args.students, 200) || undefined });
         return `Started on your laptop: “${j.title}” (job ${j.id}), about ${e.minutes} minutes. The brief comes to the Inbox when it's done; your teacher can watch it on your laptop. Tell them that, in a sentence. Don't wait for it.`;
+      } };
+    }
+    case "find_readings": {
+      // Olive v0.2 (S3): readings and primary sources for a grade, written up as cards for her to add.
+      if (!hasLab(user, "olive02")) return undefined;
+      const topic = str(args.topic, 300), grade = str(args.grade, 80) || "their students";
+      const n = Math.max(1, Math.min(5, Number(args.n) || 3));
+      return { doing: "Finding readings", past: `Found readings: ${topic.slice(0, 60)}`, run: async () => {
+        if (!topic) return "That didn't work: say the topic (topic).";
+        const { findReadings } = await import("./research/readings");
+        try {
+          const r = await findReadings(user, topic, grade, n, args.primary === true);
+          if (!r.cards.length) return `Nothing open to read on that in ${r.looked.join(", ")}. Tell your teacher, and offer to look another way (another topic word, or a link they have).`;
+          return `Ready as cards (each with its source and licence; the source's own words only where the licence allows, checked word for word):\n${JSON.stringify(r.cards)}\n\nAdd them with add_cards (as they are) where your teacher asked, or ask which lesson if they didn't say. Searched ${r.looked.join(", ")}.${r.skipped.length ? ` Left out: ${r.skipped.join("; ")}.` : ""}`;
+        } catch (e) { return `That didn't work: ${String((e as Error).message ?? e)}`; }
+      } };
+    }
+    case "fact_check": {
+      // Olive v0.2 (S2): a course's facts, checked on her laptop. First the statements are counted and priced; on yes, checked.
+      if (!hasLab(user, "olive02") || !hasLab(user, "olive01")) return undefined;
+      const cid = str(args.course_id, 80);
+      return { doing: "Picking out the statements to check", past: "Picked out the statements to check", run: async () => {
+        const { db } = await import("./store");
+        const c = db().courses[cid];
+        if (!c || c.ownerId !== user.id) return "That didn't work: there's no course of your teacher's with that id (course_id).";
+        const wanted = Array.isArray(args.weeks) ? args.weeks.map((x) => String(x).toLowerCase()) : [];
+        const weeks = wanted.length ? c.weeks.filter((w) => wanted.includes(w.id.toLowerCase()) || wanted.some((x) => w.title.toLowerCase().includes(x))).map((w) => w.id) : undefined;
+        if (wanted.length && !weeks?.length) return `That didn't work: no week like ${wanted.join(", ")} in “${c.title}” (its weeks: ${c.weeks.map((w) => `${w.id} “${w.title}”`).join(", ")}).`;
+        const fc = await import("./research/factcheck");
+        const { spend } = await import("./pool");
+        const claims = await fc.claimsOf(user, c, weeks, spend());
+        if (!claims.length) return `Nothing on those cards to check against sources (no numbers, dates, names or research claims). Tell your teacher so.`;
+        const e = await fc.checkEstimate(user, claims.length);
+        const scope = weeks ? c.weeks.filter((w) => weeks.includes(w.id)).map((w) => w.title).join(", ") : "the whole course";
+        if (args.confirmed !== true) return `Not started yet: ${scope} of “${c.title}” has ${claims.length} statements to check (numbers, dates, names, research findings); checking them reads sources for each, about ${e.minutes} minutes and about $${e.usd.toFixed(2)} on your teacher's AI key. Ask them (say the number, time and cost; they can also say just one week). Once they say yes, call fact_check again with confirmed: true.`;
+        const { startResearch } = await import("./laptop");
+        const j = await startResearch(user, a.name, `Fact check: ${c.title}${weeks ? ` (${scope})` : ""}`, { factcheck: { course: c.id, weeks, claims } });
+        return `Started on your laptop: “${j.title}” (job ${j.id}), ${claims.length} statements, about ${e.minutes} minutes. What looks wrong comes to the Inbox with the source that says so; nothing on the cards changes until your teacher says which to fix. Tell them that, in a sentence. Don't wait for it.`;
       } };
     }
     case "laptop_job": {

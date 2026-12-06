@@ -31,6 +31,7 @@ globalThis.fetch = (async (u: string | URL, init?: RequestInit) => {
   const system = String(body.messages?.[0]?.content ?? "");
   // The research engine's own asks (planner, readers, writer, checker) go to the research stand-in; Olive's to the script.
   if (/^You (plan a literature search|screen search results|read one source|write a research brief|check one claim)/.test(system)) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(research(system, String(body.messages?.[1]?.content ?? ""))) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  if (system.startsWith("You compare an assistant's quick answer")) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(/always/.test(String(body.messages?.[1]?.content)) ? { differs: true, correction: "Correction: the studies I found show quizzing helps, but not always for everyone." } : { differs: false }) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
   // Anything else asked in the background (a title, a memory) isn't hers to script.
   if (!system.startsWith("You are Olive")) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ reply: "ok" }) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
   asked.push(String(body.messages?.[1]?.content ?? ""));
@@ -92,9 +93,10 @@ async function main() {
   asked = [];
   r = await talk(user, a, Q, undefined, false, "http://x");
   const line = a.chat.at(-1) as unknown as { brief?: string; text: string };
-  check("look_up: a brief is kept on her, every finding checked", briefs().length === 1 && briefs()[0].findings.length >= 1, briefs().map((b) => b.findings.length));
+  const mine = () => briefs().find((b) => b.id === line.brief);
+  check("look_up: a brief is kept on her, every finding checked", (mine()?.findings.length ?? 0) >= 1, briefs().map((b) => b.findings.length));
   check("look_up: what she read comes back numbered, with how sure", asked.some((x) => /\[brief rb-/.test(x) && /Confidence|confidence/.test(x)), asked.find((x) => /brief rb-/.test(x))?.slice(0, 400));
-  check("her answer carries the brief (shown under it)", line.brief === briefs()[0].id, line);
+  check("her answer carries the brief (shown under it)", !!line.brief && !!mine(), line);
   check("…and the [brief id] tag isn't in her words", !/\[brief/.test(r.reply), r.reply);
   check("after looking things up, no changes that turn", asked.some((x) => /this turn you looked things up/.test(x)), asked.at(-1)?.slice(-400));
   check("a source from the brief, named as it's written: kept", citesIn(r.reply).length === 1 && !asked.some((x) => /names sources you haven't read/.test(x)), r.reply);
@@ -107,7 +109,7 @@ async function main() {
     const asked = String(JSON.parse(fs.readFileSync(path.join(rec, f), "utf8")).asked ?? "");
     if (!/(per-page|rows)=8(&|$)/.test(asked)) continue;
     const k = crypto.createHash("sha256").update(asked.replace(/(per-page|rows)=8(&|$)/, "$1=12$2")).digest("hex").slice(0, 32);
-    fs.copyFileSync(path.join(rec, f), path.join(deepRec, `${k}.json`)); fs.copyFileSync(path.join(rec, f.replace(/\.json$/, ".bin")), path.join(deepRec, `${k}.bin`));
+    fs.copyFileSync(path.join(rec, f), path.join(deepRec, `${k}.json`)); for (const ext of [".bin", ".bin.gz"]) { const b0 = path.join(rec, f.replace(/\.json$/, ext)); if (fs.existsSync(b0)) fs.copyFileSync(b0, path.join(deepRec, `${k}${ext}`)); }
   }
   process.env.QH_RESEARCH_REPLAY = deepRec;
   script = [{ tools: [{ name: "research", args: { question: Q } }] }, { reply: "It'd take about 6 minutes and around $0.60 on your key. Shall I?" }];
@@ -127,6 +129,42 @@ async function main() {
   check("its brief comes to the Inbox", done.laptop === j.id && !!done.brief && done.brief === j.research?.brief && briefs().some((b) => b.id === done.brief && b.depth === "deep"), done);
   check("briefs on her are kept small (no abstracts)", briefs().every((b) => b.sources.every((s) => !s.abstract)));
   fs.rmSync(deepRec, { recursive: true, force: true });
+  process.env.QH_RESEARCH_REPLAY = rec;
+
+  // —— T1: the design guide, and a page that breaks it goes back once ——
+  const { designFlags } = await import("../lib/designguide");
+  const slop = `<style>.hero{background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff}.eyebrow{text-transform:uppercase;letter-spacing:.12em;color:#22c55e}</style><div class="hero"><p class="eyebrow">Key insight</p><h1>Unlock the power of 🚀 quizzing</h1></div>`;
+  const clean = `<style>body{background:#fffdf8;color:#1f1f1c}.n{font-size:64px;font-weight:300;color:#2f7d6d}</style><h1>Quizzing helps students remember</h1><p class="n">+10%</p><p>on a later test, in two 7th-grade classrooms</p>`;
+  const flags = designFlags(slop).map((f) => f.rule);
+  check("the checker sees gradients, all-caps labels, emoji, filler, too many colours", ["no gradients", "no small all-caps labels above headings", "no emoji as icons", "no filler words", "greys and one accent colour"].every((r) => flags.includes(r)), flags);
+  check("…and nothing on a plain, considered page", designFlags(clean).length === 0, designFlags(clean));
+  script = [
+    { tools: [{ name: "design_guide", args: {} }] },
+    { reply: "Here's a page for it.", piece: { title: "Quizzing", html: slop } },
+    { reply: "Here's a page for it.", piece: { title: "Quizzing", html: clean } },
+  ];
+  asked = [];
+  r = await talk(user, a, "Make me a one-page summary of that for the staff room.", undefined, false, "http://x");
+  check("she reads the design guide when asked", asked.some((x) => /machine-made/.test(x)), asked.map((x) => x.slice(-120)));
+  check("a page that breaks it goes back once, with what", asked.some((x) => /does what the design guide says not to/.test(x) && /no gradients/.test(x)));
+  check("the page shown is the fixed one", (r as unknown as { piece?: { html: string } }).piece?.html === clean || JSON.stringify(a.chat.at(-1)).includes("+10%"), JSON.stringify(a.chat.at(-1)).slice(0, 300));
+
+  // —— S6: a question of fact, answered at once, then looked up in the background ——
+  const before = briefs().length;
+  script = [{ reply: "Yes: quizzing always works, for every student." }];
+  let t0 = Date.now();
+  r = await talk(user, a, "Does quizzing help students remember?", undefined, false, "http://x");
+  const quick = Date.now() - t0;
+  const factLine = a.chat.at(-1) as unknown as { text: string; brief?: string; checking?: boolean };
+  check("the answer comes first, not held for the look-up", /always works/.test(r.reply) && !factLine.brief && quick < 3000, { quick, brief: factLine.brief });
+  for (let i = 0; i < 100 && !factLine.brief && (factLine.checking || i < 5); i++) await new Promise((x) => setTimeout(x, 100));
+  check("…the brief joins that same answer when it's done", !!factLine.brief && briefs().length === before + 1, factLine);
+  check("…and what the sources contradict is corrected, out loud", /Correction:/.test(factLine.text), factLine.text);
+  script = [{ reply: "Sure, done." }];
+  r = await talk(user, a, "Can you make a quiz for week 2?", undefined, false, "http://x");
+  await new Promise((x) => setTimeout(x, 300));
+  check("a request isn't looked up", !(a.chat.at(-1) as unknown as { checking?: boolean; brief?: string }).checking && !(a.chat.at(-1) as unknown as { brief?: string }).brief && briefs().length === before + 1);
+  t0 = 0;
 
   // Off: nothing of this.
   user.labs = ["olive01"];

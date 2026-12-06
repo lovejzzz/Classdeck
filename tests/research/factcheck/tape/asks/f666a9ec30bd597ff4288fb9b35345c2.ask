@@ -1,0 +1,6 @@
+claude-sonnet-5-5
+A fact-checker says a statement on a teacher's course card is wrong. Before the teacher is told, look again: could the card still be right? (A simplification fit for the students; a different context, place or date than the quotes; rounding; the quotes being about something else.) JSON only: {"still_right": true|false, "why": "one sentence"}
+Statement (card “Facts 5”): Mount Everest is about 6,200 metres tall.
+The fact-checker: The source gives Mount Everest's height as 8,848 m (29,029 ft); about 6,200 m is Denali's height (6,198 m).
+Quotes:
+“Asia Mount Everest (8,848 m or 29,029 ft)” (Denali)

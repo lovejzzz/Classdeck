@@ -505,6 +505,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
             {l.show && <button type="button" onClick={() => show(a, l)} className="press mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-[#4b56a8] hover:bg-[#eef0fb]"><Icon name="eye" size={12} /> Show me{l.shot ? " again" : ""}</button>}
             {l.shot && <a href={l.shot} target="_blank" rel="noreferrer" className="mt-1.5 block w-fit"><img src={l.shot} alt="Where it is, on the page" className="max-h-60 max-w-full rounded-xl border border-line" /></a>}
             {l.brief && <BriefCard id={l.brief} accent={a.face.color} />}
+                {l.checking && !l.brief && <p className="mt-1.5 flex items-center gap-1.5 text-[11.5px] text-ink-3" data-checking><span className="block h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: a.face.color }} />Checking the sources for this…</p>}
             {l.file && (() => { const f = a.files?.find((x) => x.name === l.file); return f ? (
               <button type="button" onClick={() => onFile(f)} className="press mt-1.5 flex items-center gap-2 rounded-lg border border-line bg-white px-2.5 py-1.5 text-left hover:border-line-strong">
                 <Icon name="file" size={14} className="text-[#4b56a8]" /><span className="font-medium">{f.name}</span><span className="text-[11.5px] text-ink-3">Open</span>

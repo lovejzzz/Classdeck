@@ -31,6 +31,11 @@ export function answer(system: string, text: string): object {
       disagreements: [], forClass: "Start lessons with three quick questions.", gaps: ["Few 7th-grade studies."],
     };
   }
+  // Taken out, said again: the one with a number not in its quote comes back without it.
+  if (system.startsWith("Some findings in a research brief were taken out")) {
+    const m = /\d+\. Quizzing raised scores by 47 points\.[\s\S]*?its quotes: (S\d+): “(.*?)”/.exec(text);
+    return { findings: m ? [{ text: "Students who were quizzed remembered more of what they learned.", cites: [{ note: m[1], quote: m[2] }] }] : [] };
+  }
   if (system.startsWith("You check one claim")) return /always works for everyone/.test(text) ? { supported: false, why: "The quote doesn't say always, for everyone." } : { supported: true, why: "It says so." };
   return { reply: "(unexpected ask)" };
 }

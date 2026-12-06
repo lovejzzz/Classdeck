@@ -11,7 +11,7 @@ import { withHeld } from "./held";
 
 export type AssistantFace = { emoji?: string; svg?: string; color: string };
 export type Memory = { id: string; text: string; at: number; /** Told on this card (its title), or about everything. */ card?: string };
-export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** Olive v0.2: a research brief shown under it (its id in the assistant's briefs). */ brief?: string; /** It asks to do something (a Proposal's id): Do it / Not now. */ proposal?: string; /** Said on a card (its title): it was about that card. */ card?: string; /** Replies the teacher can press (the AI offers them). */ choices?: string[]; /** A file it made, said here. */ file?: string;
+export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** Olive v0.2: a research brief shown under it (its id in the assistant's briefs). */ brief?: string; /** Olive v0.2 (S6): being looked up in the background just now. */ checking?: boolean; /** It asks to do something (a Proposal's id): Do it / Not now. */ proposal?: string; /** Said on a card (its title): it was about that card. */ card?: string; /** Replies the teacher can press (the AI offers them). */ choices?: string[]; /** A file it made, said here. */ file?: string;
   /** Something it noticed and asks to keep doing (from the teacher's own feedback): Always / Just on this card / No. */ suggest?: Suggestion;
   /** Said by a scheduled task (its title), or work it did in the background, not in answer to the teacher just now. */ job?: string;
   /** A place on the site it shows the teacher (lib/spots): highlighted, maybe looked at closer, or pressed for them; first taking them to another page when it's there. */ show?: { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean; go?: import("./spots").Go };
@@ -43,6 +43,7 @@ export type Step = { text: string; past?: string; done: boolean; /** What they a
 /** What it's doing right now, for the teacher to watch (and stop). */
 /** A step of its plan for a longer job: what, and how far along. */
 import { PIECE_HOW, PIECE_SAY, checkedPiece, type Piece } from "./pieces";
+import { DESIGN_HOW, designFlags } from "./designguide";
 import { TEXT_HOW } from "./texthow";
 import { VIZ_PROMPT, VIZ_TEACHER, classChart, vizLine, vizOf, vizPiece } from "./viz";
 import { MODEL_HOW, buildModel, sentModel, wantsModel, type Model } from "./kiln";
@@ -88,7 +89,7 @@ export interface Assistant {
   chat: ChatLine[];
   files?: AssistantFile[];
   /** Olive v0.2: research briefs she made (lib/research/briefs), the last 30. */
-  briefs?: import("./research/engine").Brief[];
+  briefs?: import("./research/engine").Brief[]; /** S6: background look-ups today (a cap a day). */ checks?: { day: string; n: number };
   /** Pieces it kept to use again (keep_piece), by name. */
   kept?: { name: string; piece: Piece; at: number }[];
   /** What it may do, by area (lib/assistanttools): unset, building yes and reaching students only when asked. */
@@ -340,6 +341,31 @@ export type TalkOptions = { /** A task running on its own (scheduled, or in the 
   /** Olive v0.1: going on by herself after she pressed something on their page (nothing new was said). */ cont?: { pressed: string } };
 /** The teacher pressed Stop. */
 class Stopped extends Error {}
+/** S6: the quick look-up after an answer from memory (at most a few cents), joined to that answer when it's done. */
+async function checkAfter(user: User, a: Assistant, line: ChatLine, question: string, said: string) {
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    // (At most 20 of these a day for a teacher: they're on their key.)
+    const n = (a.checks?.day === day ? a.checks.n : 0);
+    if (n >= 20) return;
+    a.checks = { day, n: n + 1 };
+    line.checking = true; save();
+    const { research } = await import("./research/engine");
+    const { keepBrief } = await import("./research/briefs");
+    const b = await research(user, question, { depth: "quick", owner: user.id, budgetUsd: 0.05 });
+    line.checking = undefined;
+    if (!b.findings.length) { save(); return; }
+    keepBrief(a, b);
+    line.brief = b.id;
+    // Does what the sources say go against what she said? Asked once, plainly; a correction is said, not slipped in.
+    const { askAs, spend, json } = await import("./pool");
+    const v = json<{ differs?: boolean; correction?: string }>((await askAs(user, "judge", `You compare an assistant's quick answer with a research brief on the same question. Does the brief contradict something the answer said (a fact, a direction, a size), not just add detail? JSON only: {"differs": true|false, "correction": "if it differs: one or two sentences, in the assistant's own voice to the teacher, starting 'Correction:', saying what was wrong and what the sources show"}`, `Question: ${question}\n\nThe answer: ${said}\n\nThe brief: ${b.answer}\n${b.findings.map((f) => `- ${f.text}`).join("\n")}`, spend())).text);
+    if (v?.differs && v.correction) line.text = `${line.text}\n\n${v.correction.trim().slice(0, 600)}`;
+    a.unread = (a.unread ?? 0) + 1;
+    save();
+  } catch { line.checking = undefined; save(); }
+}
+
 export async function talk(user: User, a: Assistant, text: string, card?: CardContext, hello = false, origin = "http://localhost", opt: TalkOptions = {}): Promise<{ reply: string; did: string[] }> {
   // (N4) Cards the class struggles with that she was told about this turn (see dataLine).
   let dataCards: { id: string; title: string }[] = [];
@@ -526,7 +552,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     }
     return checkedPiece(gp);
   };
-  let broken = 0, checkedClaim = false, checkedCites = false;
+  let broken = 0, checkedClaim = false, checkedCites = false, checkedDesign = false;
   // Up to twelve steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
   // an OK waits under its answer, and it goes on with the rest.
   const max = opt.steps ?? 12;
@@ -560,6 +586,14 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       if (looked.problem && mended++ < 2) {
         thinking.text = "Putting the piece right";
         works.push({ text: `(The piece in your last answer can't be shown: ${looked.problem} Nothing else in that answer was done either. Answer again, with the piece put right, or without one.)` });
+        continue;
+      }
+      // Olive v0.2 (T1): a page of hers that breaks the design guide's checkable rules goes back once, with what.
+      const flags = v02 && looked.piece?.html && !looked.piece.viz && !checkedDesign && step < max - 1 ? designFlags(looked.piece.html) : [];
+      if (flags.length) {
+        checkedDesign = true;
+        thinking.text = "Looking it over";
+        works.push({ text: `(Before it's shown: your page does what the design guide says not to: ${flags.map((f) => `${f.rule} (${f.found})`).join("; ")}. Send it again without these (design_guide has the rules and what to do instead); nothing else in that answer was done yet.)` });
         continue;
       }
       if (looked.piece) piece = looked.piece;
@@ -651,6 +685,11 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       if (name === "text_guide") {
         begin({ text: "Reading how a card's text can look", past: "Read how a card's text can look", kind: "read", done: false });
         works.push({ key, text: `${head}${TEXT_HOW}` });
+        continue;
+      }
+      if (name === "design_guide" && v02) {
+        begin({ text: "Reading the design guide", past: "Read the design guide", kind: "read", done: false });
+        works.push({ key, text: `${head}${DESIGN_HOW}` });
         continue;
       }
       if (name === "piece_guide") {
@@ -884,6 +923,13 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   // Now and then, it looks back over what was said to learn from it (in the background: the teacher doesn't wait).
   const mind = hello || opt.job ? null : await import("./assistantmind");
   if (mind) mind.afterTurn(user, a);
+  // Olive v0.2 (S6): a question of fact or research, answered from what she knows: looked up now, in the background, and
+  // the brief added to this same answer (corrected out loud if it says otherwise).
+  if (v02 && !hello && !opt.job && !stopped && !researched && !failed) {
+    const { wantsLookup } = await import("./lookupwhen");
+    const line = a.chat.at(-1);
+    if (line && line.from === "ai" && wantsLookup(text)) void checkAfter(user, a, line, text, reply);
+  }
   // (v0.1, B7) Lines that leave what she reads whole are summed up, a few at a time, on the lowest-cost model.
   if (v01 && !opt.job) void foldGist(user, a);
   return { reply, did };

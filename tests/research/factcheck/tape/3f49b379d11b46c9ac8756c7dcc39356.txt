@@ -1,0 +1,1 @@
+{"still_right": false, "why": "Penicillin was discovered by Alexander Fleming in 1928, not Marie Curie, and no simplification, context, date or rounding reading makes attributing it to Curie correct."}

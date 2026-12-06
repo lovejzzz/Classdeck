@@ -237,7 +237,12 @@ export interface Submission {
   seenAt?: number;
 }
 
+/** Olive v0.2 (S5): a statement on a card and where it comes from (for the teacher only; never sent to students). */
+export type CardSource = { claim: string; outcome: "sourced" | "looks_wrong" | "unsourced"; title?: string; link?: string; quote?: string; instead?: string };
+
 export interface Module {
+  /** Olive v0.2 (S5): its statements and their sources, for the teacher only. */
+  sources?: CardSource[];
   id: string;
   type: ModuleType;
   title: string;

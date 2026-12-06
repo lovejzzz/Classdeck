@@ -692,6 +692,21 @@ export function CardEditor({
             )}
             <Clearable><input value={m.title} onChange={(e) => set({ title: e.target.value })} placeholder="Title" aria-label="Title" className="field text-[14px] font-medium" /></Clearable>
             <div className="mt-2"><RichBodyEditor key={m.id} tall={attachments.length || faceOf(m) === "discussion" ? "short" : true} value={m.body} onChange={(body) => set({ body })} placeholder={faceOf(m) === "discussion" ? "The question everyone answers, or how to begin" : "What students should read, watch or do"} /></div>
+            {(m.sources?.length ?? 0) > 0 && (
+              // Olive v0.2 (S5): where this card's statements come from. Only teachers see it.
+              <details className="mt-2 rounded-xl bg-[#f6f5f1] px-3 py-2 text-[12px]" data-card-sources>
+                <summary className="cursor-pointer text-ink-2">Sources for this card: {m.sources!.filter((x) => x.outcome === "sourced").length} of {m.sources!.length} statements{m.sources!.some((x) => x.outcome === "looks_wrong") ? `, ${m.sources!.filter((x) => x.outcome === "looks_wrong").length} look wrong` : ""} <span className="text-ink-3">· only you see this</span></summary>
+                <ul className="mt-1.5 space-y-2">{m.sources!.map((x, k) => (
+                  <li key={k}>
+                    <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${x.outcome === "sourced" ? "bg-[#2f7d6d]" : x.outcome === "looks_wrong" ? "bg-[#b5603f]" : "bg-[#b9b5aa]"}`} />
+                    <span className="text-ink">{x.claim}</span>
+                    {x.outcome === "looks_wrong" && x.instead && <span className="block text-[#8a4a2f]">{x.instead}</span>}
+                    {x.quote && <span className="mt-0.5 block rounded-md bg-[#fbf3d4] px-1.5 py-1 text-[11.5px] text-[#3a3a36]">“{x.quote}”</span>}
+                    {x.title ? <span className="block text-ink-3">{x.link ? <a href={x.link} target="_blank" rel="noreferrer" className="underline">{x.title}</a> : x.title}</span> : x.outcome === "unsourced" && <span className="block text-ink-3">No source found for this yet.</span>}
+                  </li>
+                ))}</ul>
+              </details>
+            )}
             <MathPreview text={m.body} />
             <div className="mt-3">
           {/* Something to try, sent by an assistant: shown as students get it; it can only be taken off here. */}

@@ -21,13 +21,13 @@ export type PlanWeek = { title: string; from?: number[]; lessons: { title: strin
 /** Feedback drafted by her assistants (N3), waiting for the teacher to send. */
 /** A draft of hers for the teacher to send: feedback on a piece of work, a message to a student (N7), or a progress
  * report the teacher passes on themselves (to a parent, a school: Questhand doesn't send those). */
-export type Draft = { student: string; name: string; card: string; cardTitle: string; text: string; verdict: "good" | "revise"; model?: string; state: "draft" | "sent" | "dropped"; to?: "message" | "report"; facts?: string;
+export type Draft = { student: string; name: string; card: string; cardTitle: string; text: string; verdict: "good" | "revise"; model?: string; state: "draft" | "sent" | "dropped"; to?: "message" | "report"; facts?: string; /** Olive v0.2 (S4): the references in the work, checked: for the teacher only, never sent. */ refs?: import("./research/refs").RefCheck[];
   /** On a graded card (N3): the grade she suggests, in its terms (points out of its total, or a percentage). */ grade?: number; gradeOf?: string };
 export type LapJob = {
   id: string; kind: "walk" | "plan" | "feedback" | "outreach" | "research"; title: string;
   /** Olive v0.2: a deep search (lib/research/engine), as it goes: what it's doing, what it found and read, its notes
    *  (each source's finding, briefly), each round's new finds, and the brief it made (its id). */
-  research?: { question: string; links?: string[]; audience?: string; now?: string; found: number; read: number; rounds: number[]; notes: { title: string; kind: string; year?: number; read: "full" | "abstract"; relevant: boolean; finding?: string; quote?: string }[]; brief?: string; estimate?: { usd: number; minutes: number } };
+  research?: { question: string; links?: string[]; audience?: string; now?: string; found: number; read: number; rounds: number[]; notes: { title: string; kind: string; year?: number; read: "full" | "abstract"; relevant: boolean; finding?: string; quote?: string }[]; brief?: string; estimate?: { usd: number; minutes: number }; /** Olive v0.2 (S2): a fact check of a course's cards, its statements picked out first. */ factcheck?: { course: string; weeks?: string[]; claims: import("./research/factcheck").Claim[] } };
   /** The course it's about, and the hidden copy it works in (while it does). */
   course: string; sandbox?: string;
   /** Whose (the teacher's user id) and which assistant (its name). */
@@ -445,6 +445,38 @@ async function planRun(j: LapJob) {
   j.result = `${built.length === j.plan!.length ? "Made" : `Made ${built.length} of the ${j.plan!.length} weeks:`} ${built.map((w) => `“${w.title}”`).join(", ")}. ${j.assistants!.some((a) => a.state === "redone") ? "Some were written again on your own model when the first try didn't pass my check. " : ""}${realStudentsIn(j.course) ? "Their cards wait on Hold for your Accept." : "They're in the course now (demo students only), and can be taken back."}${j.spent?.tokens ? ` It used about ${Math.round(j.spent.tokens / 1000)}k tokens${j.spent.usd ? ` (≈$${j.spent.usd.toFixed(2)})` : ""}.` : ""}`;
   saveJob(j);
   report(j, built.map((w) => ({ course: j.course, round: w.round!, mode: "tray" as const })).filter((x) => x.round));
+  // Olive v0.2 (S5): the weeks she made, their statements given their sources (for the teacher, in each card's window).
+  if ((user.labs ?? []).includes("olive02") && built.length) void sourceWeeks(user, j.course, built.map((w) => w.built!)).catch(() => {});
+}
+
+/** S5: every statement on these weeks' cards that needs a source (numbers, dates, findings, quotes), looked up; kept on
+ *  the card for the teacher, on Hold too where it waits. */
+export async function sourceWeeks(user: User, courseId: string, weekIds: string[]): Promise<number> {
+  const c = db().courses[courseId];
+  if (!c) return 0;
+  const fc = await import("./research/factcheck");
+  const pool = await import("./pool");
+  // The cards as they'll be: on Hold if they wait there, else live.
+  const held = (db().held[courseId] ?? []).flatMap((h) => Object.entries(h.cards).filter(([, x]) => x.now).map(([id, x]) => ({ id, m: x.now!, lesson: (x as { lesson?: string }).lesson })));
+  // (Cards new on Hold aren't on the map yet: they're in their lesson there.)
+  const view = { ...c, weeks: c.weeks.filter((w) => weekIds.includes(w.id)).map((w) => ({ ...w, lessons: w.lessons.map((l) => {
+    const live = l.modules.map((m) => held.find((h) => h.id === m.id)?.m ?? m);
+    return { ...l, modules: [...live, ...held.filter((h) => h.lesson === l.id && !live.some((m) => m.id === h.id)).map((h) => h.m)] };
+  }) })) };
+  const claims = await fc.claimsOf(user, view as Course, undefined, pool.spend());
+  const by = new Map<string, import("./types").CardSource[]>();
+  await fc.factCheck(user, view as Course, claims, { budgetUsd: 0.5, onVerdict: (v) => {
+    const list = by.get(v.claim.card) ?? [];
+    list.push(v.verdict === "holds" ? { claim: v.claim.text, outcome: "sourced", title: v.source?.title, link: v.source?.doi ? `https://doi.org/${v.source.doi}` : v.source?.url, quote: v.quote }
+      : v.verdict === "wrong" ? { claim: v.claim.text, outcome: "looks_wrong", title: v.source?.title, link: v.source?.doi ? `https://doi.org/${v.source.doi}` : v.source?.url, quote: v.quote, instead: v.instead }
+      : { claim: v.claim.text, outcome: "unsourced" });
+    by.set(v.claim.card, list);
+  } });
+  const put = (m: Module) => { const s = by.get(m.id); if (s) m.sources = s.slice(0, 20); };
+  for (const w of c.weeks) for (const l of w.lessons) for (const m of l.modules) put(m);
+  for (const u of db().held[courseId] ?? []) for (const x of Object.values(u.cards)) if (x.now) put(x.now);
+  save();
+  return claims.length;
 }
 const realStudentsIn = (cid: string) => !!db().courses[cid]?.students.some((s) => !s.demo);
 /** The material's text for some of its sections (by the outline's words, roughly). */
@@ -508,6 +540,12 @@ async function feedbackRun(j: LapJob) {
       if (g && typeof got.grade === "number") { d.grade = Math.round(got.grade * 10) / 10; d.gradeOf = g.by === "points" ? `/${out}` : "%"; }
     }
     else { d.state = "dropped"; as.state = "failed"; }
+    // Olive v0.2 (S4): the work's references, checked against the scholarly records (only the reference lines go out).
+    if (got && m && p && (user.labs ?? []).includes("olive02")) {
+      const { referencesIn, checkReferences } = await import("./research/refs");
+      const w = workAsText(m, p);
+      if (referencesIn(w).length) d.refs = await checkReferences(w).catch(() => undefined);
+    }
     j.events.push({ at: lastAt(j) + 1, who: as.key, kind: got ? "done" : "snag", text: `${d.name} on “${d.cardTitle}”: ${got ? "drafted" : "couldn't be drafted"}` });
     saveJob(j);
   });
@@ -732,14 +770,14 @@ async function readQuestions(j: LapJob, user: User, c: Course) {
 // ——— Olive v0.2: research, on her laptop (a deep search; lib/research/engine) ———
 
 /** Start a deep search on her laptop: it runs on its own, and the brief comes to the Inbox when it's done. */
-export async function startResearch(user: User, assistant: string, question: string, opts: { links?: string[]; audience?: string } = {}): Promise<LapJob> {
+export async function startResearch(user: User, assistant: string, question: string, opts: { links?: string[]; audience?: string; factcheck?: { course: string; weeks?: string[]; claims: import("./research/factcheck").Claim[] } } = {}): Promise<LapJob> {
   const { estimate } = await import("./research/engine");
-  const e = await estimate("deep", user);
+  const e = opts.factcheck ? { ...(await (await import("./research/factcheck")).checkEstimate(user, opts.factcheck.claims.length)), reads: 0 } : await estimate("deep", user);
   const j: LapJob = {
-    id: uid("lj-"), kind: "research", title: `Research: ${question.replace(/\s+/g, " ").slice(0, 80)}`, course: "", teacher: user.id, assistant, state: "running",
-    steps: ["Work out what to look for", "Search", "Choose and read", "Follow citations and look for evidence against", "Check retractions", "Write it up and check every quote and number"].map((text) => ({ text, state: "todo" as const })), at: 0,
+    id: uid("lj-"), kind: "research", title: opts.factcheck ? question.slice(0, 100) : `Research: ${question.replace(/\s+/g, " ").slice(0, 80)}`, course: opts.factcheck?.course ?? "", teacher: user.id, assistant, state: "running",
+    steps: (opts.factcheck ? ["Pick out the statements", "Check each against sources", "Look again at what seems wrong", "Write it up"] : ["Work out what to look for", "Search", "Choose and read", "Follow citations and look for evidence against", "Check retractions", "Write it up and check every quote and number"]).map((text) => ({ text, state: "todo" as const })), at: 0,
     lessons: [], path: [], students: [], events: [], snags: [], skip: [], speed: 1, notes: [], started: Date.now(), updated: Date.now(),
-    research: { question: question.slice(0, 1000), ...(opts.links?.length ? { links: opts.links.slice(0, 10) } : {}), ...(opts.audience ? { audience: opts.audience } : {}), found: 0, read: 0, rounds: [], notes: [], estimate: { usd: e.usd, minutes: e.minutes } },
+    research: { question: question.slice(0, 1000), ...(opts.factcheck ? { factcheck: opts.factcheck } : {}), ...(opts.links?.length ? { links: opts.links.slice(0, 10) } : {}), ...(opts.audience ? { audience: opts.audience } : {}), found: 0, read: 0, rounds: [], notes: [], estimate: { usd: e.usd, minutes: e.minutes } },
   };
   (all()[user.id] ??= []).push(j);
   all()[user.id] = all()[user.id].slice(-40);
@@ -756,7 +794,20 @@ async function researchRun(j: LapJob) {
   const r = j.research;
   const stepOf = (t: string) => (/^Working out/.test(t) ? 0 : /^Searching/.test(t) ? 1 : /^(Choosing|Reading|Taking)/.test(t) ? 2 : /^Following/.test(t) ? 3 : /retraction/i.test(t) ? 4 : /^(Writing|Checking every)/.test(t) ? 5 : -1);
   let lastSave = 0;
-  const brief = await research(user, r.question, {
+  const fc = r.factcheck, course = fc ? db().courses[fc.course] : undefined;
+  if (fc && !course) throw new Error("That course isn't here any more.");
+  if (fc) j.steps[0].state = "done";
+  const brief = fc && course ? await (await import("./research/factcheck")).factCheck(user, course, fc.claims, {
+    title: r.question, owner: user.id, budgetUsd: capOf(j, user), stop: () => j.state !== "running",
+    onStep: (x) => {
+      r.now = x.text;
+      if (x.found !== undefined) r.found = x.found;
+      if (x.read !== undefined) r.read = x.read;
+      if (x.notes) r.notes = x.notes.slice(-40).map((n) => ({ title: n.source.title.slice(0, 160), kind: n.source.kind, year: n.source.year, read: n.read, relevant: n.relevant, finding: n.finding?.slice(0, 240), quote: n.quotes[0]?.text.slice(0, 240) }));
+      j.steps.forEach((st, i) => { st.state = i === 0 ? "done" : i === 1 ? "doing" : st.state; });
+      if (Date.now() - lastSave > 1500) { lastSave = Date.now(); saveJob(j); }
+    },
+  }) : await research(user, r.question, {
     depth: "deep", owner: user.id, links: r.links, audience: r.audience, budgetUsd: capOf(j, user), stop: () => j.state !== "running",
     onStep: (x) => {
       r.now = x.text;
@@ -778,7 +829,7 @@ async function researchRun(j: LapJob) {
   j.steps.forEach((st) => { st.state = "done"; });
   j.state = "done"; j.finished = Date.now();
   const { askedOf } = await import("./research/briefmd");
-  j.result = `I finished looking into “${askedOf(r.question).slice(0, 160)}” ${brief.answer}`;
+  j.result = fc ? `I checked the facts in ${course?.title ?? "the course"}. ${brief.answer}` : `I finished looking into “${askedOf(r.question).slice(0, 160)}” ${brief.answer}`;
   saveJob(j);
   if (a) {
     a.chat.push({ from: "ai", text: j.result, at: Date.now(), job: j.title, laptop: j.id, brief: brief.id } as never);

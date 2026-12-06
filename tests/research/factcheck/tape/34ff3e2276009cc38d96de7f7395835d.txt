@@ -1,0 +1,1 @@
+{"verdict": "wrong", "quotes": [1, 3, 4], "instead": "The Great Depression began with the Wall Street crash of 1929 (it lasted 1929–1939), not a crash in 1939."}

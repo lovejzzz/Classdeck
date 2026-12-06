@@ -1,0 +1,15 @@
+claude-sonnet-5-5
+You check one statement from a teacher's course card against quotes from sources (each quote is in its source word for word). Decide:
+- "holds": the quotes support it, or it's a fair simplification for students.
+- "wrong": a quote clearly says otherwise (a different number, date, name, or the opposite finding).
+- "outdated": it was believed once, and a quote shows newer evidence or a correction.
+- "unclear": the quotes don't settle it.
+Be careful: calling a right statement wrong is worse than missing a wrong one. JSON only: {"verdict": "holds"|"wrong"|"outdated"|"unclear", "quotes": [numbers of the quotes that show it], "instead": "if wrong or outdated: what the sources say, one plain sentence"}
+Statement (card “Facts 3”): The Berlin Wall fell in 1989.
+
+Quotes:
+1. (Fall of the Berlin Wall) “The fall of the Berlin Wall along with the fall of the inner German border occurred after a Politburo press conference on 9 November 1989 prematurely announced that East Germans could travel without restrictions after, in the decades before, hundreds had been killed by Border Troops of the German Democratic Republic when trying to sneak through the Iron Curtain .”
+2. (Fall of the Berlin Wall) “The evening of 9 November 1989 is known as the night the Wall came down.”
+3. (Fall of the Berlin Wall) “The demolition of the Wall was completed in 1994.”
+4. (Berlin Wall) “Demolished 9 November 1989 – 1994 ; 32 years ago ( 1994 ) [ 1 ]”
+5. (Berlin Wall) “The evening of 9 November 1989 is known as the night the Wall came down.”

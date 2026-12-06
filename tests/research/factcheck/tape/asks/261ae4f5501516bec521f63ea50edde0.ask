@@ -1,0 +1,10 @@
+claude-sonnet-5-5
+A fact-checker says a statement on a teacher's course card is wrong. Before the teacher is told, look again: could the card still be right? (A simplification fit for the students; a different context, place or date than the quotes; rounding; the quotes being about something else.) JSON only: {"still_right": true|false, "why": "one sentence"}
+Statement (card “Facts 3”): The Great Depression began with the stock market crash of 1939.
+The fact-checker: The Great Depression began with the Wall Street crash of 1929 (it lasted 1929–1939), not a crash in 1939.
+Quotes:
+“Great Depression
+1929–1939; Wall Street crash of 1929” (1973–1974 stock market crash)
+“The DJIA lost 89% of its value before finally bottoming out in July 1932. The crash was followed by the Great Depression , the worst economic crisis of modern times, which plagued the stock market and Wall Street throughout the 1930s.” (Stock market crash)
+“Great Depression
+1929–1939; Wall Street crash of 1929” (Stock market crash)

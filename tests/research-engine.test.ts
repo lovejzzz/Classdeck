@@ -40,6 +40,7 @@ async function main() {
   check("kept: findings whose quotes are in their sources, word for word", b.findings.length >= 1 && b.findings.every((f) => f.cites.length && f.cites.every((c) => c.page > 0 && c.around.length > 0)), b.findings);
   const why = b.removed.map((x) => x.why).join(" | ");
   check("removed: a number not in its quote", /47 isn't in its quotes/.test(why), why);
+  check("…and said again without it, it's kept (one rewrite, checked like the rest)", b.findings.some((f) => f.text === "Students who were quizzed remembered more of what they learned."), b.findings.map((f) => f.text));
   check("removed: an author and year that aren't the record's", /Smith et al\. \(2015\)/.test(why), why);
   check("removed: a quote that isn't in its source", /the quote isn't in/.test(why), why);
   check("removed: a source she never read", b.removed.some((x) => /never read/.test(x.text)), b.removed);

@@ -1,0 +1,9 @@
+claude-sonnet-5-5
+A fact-checker says a statement on a teacher's course card is wrong. Before the teacher is told, look again: could the card still be right? (A simplification fit for the students; a different context, place or date than the quotes; rounding; the quotes being about something else.) JSON only: {"still_right": true|false, "why": "one sentence"}
+Statement (card “Facts 1”): Water boils at 90 °C at sea level.
+The fact-checker: At sea level (1 atm) water boils at about 100 °C (precisely 99.97 °C), not 90 °C; it only boils at lower temperatures at higher altitudes.
+Quotes:
+“Because of this, water boils at 100 °C, rounded from scientific precision of 99.97 °C (211.95 °F) , under standard pressure at sea level , but at 93.4 °C (200.1 °F) at 1,905 metres (6,250 ft) [ 3 ] altitude.” (Boiling point)
+“The normal boiling point is commonly given as 100 °C (212 °F ) (actually 99.97 °C (211.9 °F) following the thermodynamic definition of the Celsius scale based on the kelvin ) at a pressure of 1 atm (101.325 kPa).” (Boiling point)
+“Boiling point
+99.98 °C (211.96 °F; 373.13 K) [ 8 ] [ a ]” (Water)

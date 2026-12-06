@@ -23,7 +23,7 @@ const shared = () => import("./AiAssistant");
 type Event = { type: string; delta?: string; delegation?: { id: string }; error?: { message?: string } };
 export type Call = { state: "off" | "starting" | "on"; id?: string; name?: string; face?: Assistant["face"]; caption?: { who: "me" | "ai"; text: string }; waiting?: boolean;
   /** When she picked up; what she's doing now, while she works; hanging up; and, just after, how long it lasted (ms). */
-  since?: number; step?: string; ending?: boolean; ended?: number };
+  since?: number; step?: string; ending?: boolean; ended?: number; /** Olive v0.2 (C1): a brief on the stage, page by page. */ presenting?: boolean };
 
 // ——— The call: one per page, outside any component, so it outlives the Inbox. ———
 let call: Call = { state: "off" };
@@ -196,6 +196,57 @@ function chime() {
 // The teacher's words this turn (since she last spoke). When they end on a goodbye, she says hers, and once both have
 // been quiet a moment (600ms) the page gives three seconds to keep talking, then hangs up. Work she's doing goes on.
 let turnWords = "", lastFrom: "me" | "ai" | null = null;
+// ——— Olive v0.2 (C1): showing while she talks ———
+// What the teacher has said since the page last looked (for "next", "back", "stop", and a yes or no to her question).
+let stageWords = "";
+const NEXT = /\b(next|go on|keep going|continue|carry on)\b/i, BACK = /\b(back|previous|go back|last one|before that)\b/i, STOP = /\b(stop|that'?s enough|enough|close it|hang on|wait)\b/i;
+const YES = /\b(yes|yeah|yep|sure|ok(?:ay)?|please|go ahead|do it|show me|let'?s see|sounds good|why not|open it)\b/i, NO = /\b(no|nope|not now|no thanks|later|don'?t)\b/i;
+/** She finished saying something: heard, then quiet a moment (or a while passed). The teacher talking holds it. */
+async function saidIt(maxMs = 25000): Promise<void> {
+  const t0 = Date.now();
+  let heardAi = false, quiet = Date.now();
+  while (call.state === "on" && Date.now() - t0 < maxMs) {
+    await new Promise((r) => setTimeout(r, 100));
+    if (lv.ai > 0.06) { heardAi = true; quiet = Date.now(); }
+    if (lv.me > 0.06) quiet = Date.now();
+    if (heardAi && Date.now() - quiet > 900) return;
+    if (!heardAi && Date.now() - t0 > 8000) return;
+  }
+}
+/** A brief on the stage: the Inbox opens at her (asked first on a narrow screen), the brief opens page by page, and
+ *  the page leads: it shows page N, gives her that page's words to say, and turns when she's said them. */
+async function present(id: string | null, a: { id: string; name: string }, briefId: string, after: string) {
+  const b = await fetch(`/api/assistants?brief=${encodeURIComponent(briefId)}`).then((r) => r.json()).then((j) => j?.brief).catch(() => null) as { answer: string; confidence: string; why: string; findings: { text: string }[]; disagreements: { question: string; sides: { label: string; text: string }[] }[]; forClass?: string } | null;
+  if (!b) return false;
+  if (window.innerWidth >= 1100) window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: a.id, cancelable: true }));
+  else {
+    let shown = false;
+    toast(`${a.name} has something to show you`, { icon: "message", tone: "plain", action: { label: "Show me", run: () => { shown = true; window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: a.id, cancelable: true })); } } });
+    tell(id, `${a.name}'s answer is ready with pages to show. Ask the teacher if they'd like to see it (a "Show me" button is on their screen): ${speakable(b.answer)}`);
+    await saidIt();
+    stageWords = "";
+    for (let i = 0; i < 100 && !shown && call.state === "on"; i++) { await new Promise((r) => setTimeout(r, 100)); if (YES.test(stageWords)) { shown = true; window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: a.id, cancelable: true })); } else if (NO.test(stageWords)) return true; }
+    if (!shown) return true;
+  }
+  await new Promise((r) => setTimeout(r, 700));
+  // (The reader's pages, in its order: the answer, each finding, each disagreement, her suggestion.)
+  const pages = [`${b.answer} (${b.confidence} evidence: ${b.why})`, ...b.findings.map((f) => f.text), ...(b.disagreements ?? []).map((d) => `${d.question} ${d.sides.map((x) => `${x.label}: ${x.text}`).join(" ")}`), ...(b.forClass ? [`Your own suggestion for their class (say it's yours, not the sources'): ${b.forClass}`] : [])];
+  const show = (page: number | null) => window.dispatchEvent(new CustomEvent("questhand:present", { detail: { brief: briefId, page } }));
+  set({ presenting: true });
+  for (let k = 0; k < pages.length && call.state === "on"; k++) {
+    show(k);
+    stageWords = "";
+    tell(id, `${k === 0 ? `${a.name}'s answer is ready, and it's on their screen as pages; you're showing it now. ` : ""}On their screen now, page ${k + 1} of ${pages.length}: ${speakable(pages[k])} Say this page in one or two sentences, your own words, then stop.${k === pages.length - 1 ? ` It's the last page.${after}` : ""}`);
+    await saidIt();
+    // (They spoke while it was said: wait for them to finish, then see what they said.)
+    while (call.state === "on" && (lv.me > 0.06 || lastFrom === "me" && Date.now() - lastMeAt < 1200)) await new Promise((r) => setTimeout(r, 150));
+    if (STOP.test(stageWords)) break;
+    if (BACK.test(stageWords) && !NEXT.test(stageWords)) k = Math.max(-1, k - 2);
+  }
+  set({ presenting: false });
+  return true;
+}
+let lastMeAt = 0;
 type Leaving = { at: number; expectAi: boolean; aiHeard: boolean; quietSince: number; tick: number; countdown?: number; toast?: number };
 let leaving: Leaving | null = null;
 function stopLeaving() {
@@ -205,7 +256,9 @@ function stopLeaving() {
   leaving = null;
 }
 function heardWords(from: "me" | "ai", delta: string) {
+  if (from === "me") stageWords = (stageWords + delta).slice(-300);
   if (from === "me") {
+    lastMeAt = Date.now();
     if (lastFrom !== "me") turnWords = "";
     turnWords = (turnWords + delta).slice(-400);
     lastFrom = "me";
@@ -242,7 +295,8 @@ async function armLeaving(expectAi: boolean) {
 }
 
 function cleanup() {
-  stopLeaving(); turnWords = ""; lastFrom = null;
+  stopLeaving(); turnWords = ""; lastFrom = null; stageWords = "";
+  window.dispatchEvent(new CustomEvent("questhand:present", { detail: { brief: "", page: null } }));
   stopRing();
   // What was said goes in the conversation, as one line she sums up (once).
   const whole = said.filter((l) => l.text.trim()), who = call.id, took = Date.now() - began;
@@ -407,6 +461,21 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
       await new Promise((res) => setTimeout(res, 1500));
       const q = document.querySelector("[role=alertdialog]"), b = q && q !== asking ? buttonsNow() : undefined;
       if (b) then = ` Then a question came up on their screen: “${b.in}”, with ${b.labels.map((l) => `“${l}”`).join(" and ")}. Ask them which; if they say, ask for that button to be pressed.`;
+    }
+    const v02 = (await labsNow()).includes("olive02");
+    if (v02 && last.brief && await present(id, a, last.brief, `${ok}${then}`)) return;
+    if (v02 && last.laptop) {
+      // Something on her laptop: asked first ("want to see it?"); a spoken yes within ten seconds of asking opens it.
+      tell(id, `${a.name}'s answer (it's done: say this now): ${speakable(last.text)}${ok} Then ask the teacher if they'd like to see it on your laptop now.`);
+      await saidIt();
+      stageWords = "";
+      const job = last.laptop;
+      for (let i = 0; i < 100 && call.state === "on"; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        if (YES.test(stageWords) && !NO.test(stageWords)) { window.dispatchEvent(new CustomEvent("questhand:laptop-open", { detail: job })); break; }
+        if (NO.test(stageWords)) break;
+      }
+      return;
     }
     return tell(id, `${a.name}'s answer (it's done: skip any progress you haven't said yet, and say this now): ${speakable(last.text)}${ok}${then}`);
   }

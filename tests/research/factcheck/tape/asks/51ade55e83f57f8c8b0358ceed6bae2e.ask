@@ -1,0 +1,15 @@
+claude-sonnet-5-5
+You check one statement from a teacher's course card against quotes from sources (each quote is in its source word for word). Decide:
+- "holds": the quotes support it, or it's a fair simplification for students.
+- "wrong": a quote clearly says otherwise (a different number, date, name, or the opposite finding).
+- "outdated": it was believed once, and a quote shows newer evidence or a correction.
+- "unclear": the quotes don't settle it.
+Be careful: calling a right statement wrong is worse than missing a wrong one. JSON only: {"verdict": "holds"|"wrong"|"outdated"|"unclear", "quotes": [numbers of the quotes that show it], "instead": "if wrong or outdated: what the sources say, one plain sentence"}
+Statement (card “Facts 1”): Water boils at 90 °C at sea level.
+
+Quotes:
+1. (Boiling point) “Because of this, water boils at 100 °C, rounded from scientific precision of 99.97 °C (211.95 °F) , under standard pressure at sea level , but at 93.4 °C (200.1 °F) at 1,905 metres (6,250 ft) [ 3 ] altitude.”
+2. (Boiling point) “The normal boiling point is commonly given as 100 °C (212 °F ) (actually 99.97 °C (211.9 °F) following the thermodynamic definition of the Celsius scale based on the kelvin ) at a pressure of 1 atm (101.325 kPa).”
+3. (Water) “Boiling point
+99.98 °C (211.96 °F; 373.13 K) [ 8 ] [ a ]”
+4. (Water) “Water boils at lower temperatures with the lower air pressure that occurs at higher elevations.”

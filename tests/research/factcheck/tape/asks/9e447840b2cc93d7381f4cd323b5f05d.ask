@@ -1,0 +1,13 @@
+claude-sonnet-5-5
+You check one statement from a teacher's course card against quotes from sources (each quote is in its source word for word). Decide:
+- "holds": the quotes support it, or it's a fair simplification for students.
+- "wrong": a quote clearly says otherwise (a different number, date, name, or the opposite finding).
+- "outdated": it was believed once, and a quote shows newer evidence or a correction.
+- "unclear": the quotes don't settle it.
+Be careful: calling a right statement wrong is worse than missing a wrong one. JSON only: {"verdict": "holds"|"wrong"|"outdated"|"unclear", "quotes": [numbers of the quotes that show it], "instead": "if wrong or outdated: what the sources say, one plain sentence"}
+Statement (card “Facts 4”): Shakespeare wrote Romeo and Juliet.
+
+Quotes:
+1. (Juliet & Romeo (film)) “Juliet & Romeo is a 2025 musical romantic drama film written, co-produced, and directed by Timothy Scott Bogart, based on the play Romeo and Juliet by William Shakespeare .”
+2. (Juliet & Romeo (film)) “The film is a modern reimagining of the original play Romeo and Juliet (1597) by William Shakespeare .”
+3. (Romeo and Juliet) “Believed to have been written between 1591 and 1595, the play was first published in a quarto version in 1597.”

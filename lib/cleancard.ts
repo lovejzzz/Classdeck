@@ -65,6 +65,12 @@ export function cleanCard(raw: Module): Module {
   // Who gets it: every card has one (a card saved without it made every student's page fail to open).
   if (!m.audience || typeof m.audience !== "object" || !["all", "branch", "student"].includes(m.audience.kind)) m.audience = { kind: "all" };
   if (!Array.isArray(m.tools)) m.tools = [];
+  // Olive v0.2 (S5): its statements' sources: words, and links only to https pages.
+  if (m.sources !== undefined) {
+    const t = (v: unknown, n: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : undefined);
+    m.sources = Array.isArray(m.sources) ? m.sources.filter((x) => x && typeof x === "object" && t(x.claim, 400) && ["sourced", "looks_wrong", "unsourced"].includes(x.outcome)).slice(0, 20).map((x) => ({ claim: t(x.claim, 400)!, outcome: x.outcome, ...(t(x.title, 300) ? { title: t(x.title, 300) } : {}), ...(typeof x.link === "string" && /^https:\/\//.test(x.link) ? { link: x.link.slice(0, 600) } : {}), ...(t(x.quote, 600) ? { quote: t(x.quote, 600) } : {}), ...(t(x.instead, 400) ? { instead: t(x.instead, 400) } : {}) })) : undefined;
+    if (!m.sources?.length) m.sources = undefined;
+  }
   m.form = cleanForm(m.form);
   if (m.dueTime !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(m.dueTime))) m.dueTime = undefined;
   if (!m.due) m.dueTime = undefined;

@@ -168,6 +168,17 @@ export async function follow(source: Pick<Source, "openalex" | "doi">, way: "bac
   return (r?.results ?? []).map(fromOpenAlex).filter((s) => s.title);
 }
 
+/** A reference as someone wrote it (a student's reference list), matched by Crossref's bibliographic search and
+ *  OpenAlex's title search: the closest records. Only the reference's own words are sent. */
+export async function lookupReference(line: string, n = 3): Promise<Source[]> {
+  const q = line.replace(/\s+/g, " ").slice(0, 300);
+  const [cr, oa] = await Promise.all([
+    getJson<{ message?: { items?: CRWork[] } }>(`https://api.crossref.org/works?query.bibliographic=${enc(q)}&rows=${n}&select=${CR_FIELDS}&mailto=${enc(CONTACT)}`),
+    getJson<{ results?: OAWork[] }>(`https://api.openalex.org/works?search=${enc(q.replace(/https?:\S+/g, "").slice(0, 200))}&per-page=${n}&select=${OA_FIELDS}&mailto=${enc(CONTACT)}${OA_KEY}`),
+  ]);
+  return [...(cr?.message?.items ?? []).map(fromCrossref), ...(oa?.results ?? []).map(fromOpenAlex)].filter((x) => x.title);
+}
+
 /** A source's record by its DOI, for checking what's said about it (authors, year, title, venue) against the record. */
 export async function recordOf(doi: string): Promise<Source | null> {
   const r = await getJson<{ message?: CRWork }>(`https://api.crossref.org/works/${enc(doi)}?mailto=${enc(CONTACT)}`);

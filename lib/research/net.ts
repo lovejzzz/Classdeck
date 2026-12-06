@@ -7,6 +7,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import { safeGet } from "../connectors/safety";
 import { ConnectorError } from "../connectors/types";
 
@@ -20,6 +21,13 @@ type NetState = { misses: string[]; fetched: string[]; last: Map<string, number>
 const g = globalThis as unknown as { __qhNet?: NetState };
 const state: NetState = (g.__qhNet ??= { misses: [], fetched: [], last: new Map() });
 /** For the eval: what wasn't in the recording, and what was fetched for real. */
+/** Puts a made-up page into a recording (the eval's injection pages): it's played back as if fetched. */
+export function plant(dir: string, url: string, html: string) {
+  fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, keyOf(url));
+  fs.writeFileSync(f + ".json", JSON.stringify({ url, status: 200, type: "text/html", asked: url }));
+  fs.writeFileSync(f + ".bin.gz", zlib.gzipSync(html));
+}
 export const netLog = () => state;
 export const resetNetLog = () => { state.misses = []; state.fetched = []; };
 
@@ -40,7 +48,12 @@ export async function get(url: string, opts: { maxBytes?: number; accept?: strin
     const f = path.join(replay, keyOf(url));
     if (!fs.existsSync(f + ".json")) { state.misses.push(url); throw new ConnectorError("not_found", "Not in the recording"); }
     const meta = JSON.parse(fs.readFileSync(f + ".json", "utf8")) as Omit<Fetched, "bytes">;
-    return { ...meta, bytes: fs.readFileSync(f + ".bin") };
+    return { ...meta, bytes: body(f) };
+  }
+  // (Recording fills gaps: what's recorded already, such as a page made for the eval, is played back.)
+  if (record) {
+    const f = path.join(record, keyOf(url));
+    if (fs.existsSync(f + ".json")) return { ...(JSON.parse(fs.readFileSync(f + ".json", "utf8")) as Omit<Fetched, "bytes">), bytes: body(f) };
   }
   await politely(url);
   const got = await safeGet(url, { maxBytes: opts.maxBytes ?? 25_000_000, accept: opts.accept, timeoutMs: opts.timeoutMs ?? 30_000, userAgent: UA });
@@ -49,7 +62,7 @@ export async function get(url: string, opts: { maxBytes?: number; accept?: strin
     fs.mkdirSync(record, { recursive: true });
     const f = path.join(record, keyOf(url));
     fs.writeFileSync(f + ".json", JSON.stringify({ url: got.url, status: got.status, type: got.type, asked: url }));
-    fs.writeFileSync(f + ".bin", got.bytes);
+    fs.writeFileSync(f + ".bin.gz", zlib.gzipSync(got.bytes));
   }
   return got;
 }
@@ -63,4 +76,9 @@ export async function getJson<T = unknown>(url: string): Promise<T | null> {
     if (r.status < 200 || r.status >= 300) return null;
     return JSON.parse(r.bytes.toString("utf8")) as T;
   } catch { return null; }
+}
+
+/** A recorded body: kept gzipped (.bin.gz); an older recording's plain .bin still reads. */
+function body(f: string): Buffer {
+  return fs.existsSync(f + ".bin.gz") ? zlib.gunzipSync(fs.readFileSync(f + ".bin.gz")) : fs.readFileSync(f + ".bin");
 }

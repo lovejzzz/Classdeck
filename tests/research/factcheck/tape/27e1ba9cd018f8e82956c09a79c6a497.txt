@@ -1,0 +1,1 @@
+{"verdict": "wrong", "quotes": [1], "instead": "The source gives Mount Everest's height as 8,848 m (29,029 ft); about 6,200 m is Denali's height (6,198 m)."}
