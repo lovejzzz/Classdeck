@@ -1,0 +1,1 @@
+{"supported": true, "why": "Both quotes state that the ISI producing maximal retention increased with retention interval and that the spacing effect was significant only for ISI/RI ratios from 0.10 up to but not including 1 (g = 0.31), matching the claim."}

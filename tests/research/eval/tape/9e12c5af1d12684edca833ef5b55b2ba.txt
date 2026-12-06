@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state the same counts (16 large, 12 medium, 18 small or very small) and that effects were largest for middle school classroom studies."}

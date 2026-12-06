@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote gives the fully adjusted autism hazard ratio of 0.93 for MMR-vaccinated versus unvaccinated children, and the second quote states the authors' conclusions that MMR does not increase autism risk, does not trigger it in susceptible children, and is not associated with case clustering after vaccination."}

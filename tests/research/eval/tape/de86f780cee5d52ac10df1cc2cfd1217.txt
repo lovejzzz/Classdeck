@@ -1,0 +1,1 @@
+{"supported": true, "why": "Both quoted sentences match the claim's wording: the gum-chewing group improved standardized test scores and kept higher math grades, and in the n = 40 experiment it outperformed the control on terminology and comprehension tests without reporting higher alertness."}

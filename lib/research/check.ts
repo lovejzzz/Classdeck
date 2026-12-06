@@ -8,7 +8,7 @@
 import type { User } from "../store";
 import { askAs, json, together, type Spend } from "../pool";
 import { citesIn } from "../cites";
-import { findQuote, type Part } from "./text";
+import { findQuote, nearQuote, type Part } from "./text";
 import type { Source } from "./sources";
 
 export type BriefCite = { source: string; quote: string; page: number; around: string };
@@ -68,11 +68,13 @@ export function checkFindings(findings: Finding[], sources: Map<string, Source>,
   const kept: Finding[] = [], failed: Checked["failed"] = [];
   for (const f of findings) {
     const cites: BriefCite[] = [];
-    for (const c of f.cites ?? []) {
+    for (let c of f.cites ?? []) {
       const src = sources.get(c.source);
       if (!src) { failed.push({ text: f.text, why: `cites a source she didn't read (${c.source})` }); continue; }
       if (!src.url && !src.doi) { failed.push({ text: f.text, why: `“${src.title}” has no address to open` }); continue; }
-      const at = findQuote(parts.get(c.source) ?? [], c.quote);
+      let at = findQuote(parts.get(c.source) ?? [], c.quote);
+      // (Copied nearly right: the source's own words instead, then checked as any quote.)
+      if (!at) { const exact = nearQuote(parts.get(c.source) ?? [], c.quote); if (exact) { c = { ...c, quote: exact }; at = findQuote(parts.get(c.source) ?? [], exact); } }
       if (!at) { failed.push({ text: f.text, why: `the quote isn't in “${src.title}”: “${c.quote.slice(0, 120)}”` }); continue; }
       cites.push({ ...c, page: at.n, around: at.around });
     }

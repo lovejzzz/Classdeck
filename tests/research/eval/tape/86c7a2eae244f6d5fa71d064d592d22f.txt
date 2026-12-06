@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states that the more methodologically sound studies tended to refute the learning-styles hypothesis, that practice broadly accepts it, and that most research evidence shows no benefit to student learning."}

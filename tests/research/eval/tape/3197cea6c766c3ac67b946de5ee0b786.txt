@@ -1,0 +1,1 @@
+{"supported": true, "why": "Both quotes say the same things the claim does: retrieval practice shortly after learning slows forgetting, the benefit spans material types, and it seems prevalent across ages, learner abilities, and test types."}

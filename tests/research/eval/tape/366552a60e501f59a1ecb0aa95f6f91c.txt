@@ -1,0 +1,1 @@
+{"supported": true, "why": "Both quotes match the claim: the first says the ISI producing maximal retention increased with the retention interval, and the second reports a significant effect only for ISI/RI ratios ≥ 0.10 but < 1 (g = 0.31), not below 0.10 or at/above 1."}

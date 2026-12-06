@@ -1,0 +1,1 @@
+{"supported": true, "why": "Both quotes state that interleaved practice produced higher test scores than blocked practice and that the study is the first to show the interleaving test benefit does not diminish and perhaps grows."}

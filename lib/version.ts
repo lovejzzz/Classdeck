@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.96",
+    date: "2026-12-06",
+    changes: [
+      "Olive v0.2 (Labs): a study that tests what you asked counts as direct evidence even when it covers only part of the question (say, only right after the lesson): her answer says what it found and the brief names what it leaves out, instead of \"not enough evidence\".",
+      "A quote copied nearly right (a word dropped, never a \"not\" or a number) is shown in the source's own words and checked again, instead of losing the finding: a key 2020 trial on interleaved math practice now makes it into her brief.",
+      "One small study against two meta-analyses is shown as it is, both sides, but no longer marks the whole answer \"disputed\": that's for sides of about equal weight.",
+      "A finding that can't be said in three short sentences is now left out when two others carry the brief (it stayed in before).",
+      "Research searches use an OpenAlex key (more searches a day, fewer refusals).",
+    ],
+  },
+  {
     version: "0.5.95",
     date: "2026-12-06",
     changes: [

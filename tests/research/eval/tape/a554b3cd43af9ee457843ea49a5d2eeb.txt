@@ -1,0 +1,1 @@
+{"supported": true, "why": "The second quote states that students chewing gum improved standardized test scores compared with a no-gum condition, and the first quote gives initial support for gum while studying, so the claim that gum is associated with better test performance is supported."}

@@ -1,0 +1,1 @@
+{"supported": true, "why": "The three quotes state that all brain areas are always active regardless of activity, that all parts show some activity during sleep, and that the unused-brain notion is folklore, matching each part of the claim."}

@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quote supports the d = 0.04 matching result and the conflation of learning styles with strategies, but nothing in it says the authors recommend teaching adaptable strategies instead."}

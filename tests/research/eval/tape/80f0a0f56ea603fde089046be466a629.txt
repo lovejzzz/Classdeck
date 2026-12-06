@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote states the effect was significant for ISI/RI ratios from 0.10 to under 1 and not for ratios below 0.10 or at or above 1, which is what the claim says."}

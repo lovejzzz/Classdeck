@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states that homework substantially raises high school achievement, raises junior high achievement about half as much, and has no discernible effect in elementary grades, matching the claim exactly."}

@@ -9,7 +9,7 @@ import { db } from "../lib/store";
 import { sealKey } from "../lib/aifeedback";
 import { research } from "../lib/research/engine";
 import { netLog } from "../lib/research/net";
-import { findQuote } from "../lib/research/text";
+import { findQuote, nearQuote } from "../lib/research/text";
 import { answer } from "./research/standin";
 
 let passed = 0;
@@ -57,6 +57,12 @@ async function main() {
   const parts = [{ n: 3, text: "Students who were quizzed remem-\nbered “more” of the passage." }];
   check("normalised: a word broken at a line's end, curly quotes", findQuote(parts, 'Students who were quizzed remembered "more" of the passage.')?.n === 3);
   check("one word changed: not in the source", findQuote(parts, "Students who were quizzed remembered less of the passage.") === null);
+  // Copied nearly right (a word dropped): the source's own words come back; a dropped "not" or a changed number never.
+  const rct = [{ n: 7, text: "In the large-scale trial presented here, a higher dose of interleaved\npractice increased scores on a delayed test. The effect size was large, and a\npositive effect was found for each of the 15 teachers. It did not help in week 1." }];
+  check("a word dropped: the source's exact words instead", nearQuote(rct, "In the large-scale trial presented here, a higher dose of interleaved practice increased scores on a delayed test. The effect was large, and a positive effect was found for each of the 15 teachers.") === "In the large-scale trial presented here, a higher dose of interleaved practice increased scores on a delayed test. The effect size was large, and a positive effect was found for each of the 15 teachers.");
+  check("a 'not' dropped: no match", nearQuote(rct, "a positive effect was found for each of the 15 teachers. It did help in week 1.") === null);
+  check("a number changed: no match", nearQuote(rct, "The effect size was large, and a positive effect was found for each of the 16 teachers.") === null);
+  check("three words off: no match", nearQuote(rct, "In the large-scale trial presented here, a much bigger dose of interleaved practice increased the scores on a delayed test.") === null);
 
   console.log(`\n${passed} passed${failures.length ? `, ${failures.length} failed:\n  ✗ ${failures.join("\n  ✗ ")}` : ""}`);
   process.exit(failures.length ? 1 : 0);

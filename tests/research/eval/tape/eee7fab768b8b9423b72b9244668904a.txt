@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states the same two points as the claim: key results support effortful processing as a contributor to the testing effect, and initial recall tests yield larger testing benefits than recognition tests."}

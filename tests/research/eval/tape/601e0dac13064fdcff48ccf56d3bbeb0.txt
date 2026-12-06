@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quote only says that concluding which method is superior seems premature; it does not state the claimed null findings, consistent group differences, or small nonsignificant pooled effects."}

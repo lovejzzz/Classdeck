@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quote says there were no significant differences on any dependent measure between power groups, but it does not mention performance or a lab stress task, so the claim's specific extensions go beyond what the quote states."}

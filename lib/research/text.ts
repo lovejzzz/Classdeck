@@ -46,6 +46,44 @@ export function findQuote(parts: Part[], quote: string): { n: number; around: st
   return null;
 }
 
+/**
+ * A quote copied nearly right (a word or two dropped or added, never a "not" or a number): the source's own words for
+ * it, exactly as the source has them, or null. What's shown is then the source's text, word for word, and it's
+ * checked again like any quote.
+ */
+export function nearQuote(parts: Part[], quote: string): string | null {
+  const qw = norm(quote).split(" ").filter(Boolean);
+  if (qw.length < 8) return null;
+  const risky = (w: string) => /\d/.test(w) || /^(not|no|never|nor|none|neither|without|cannot|n't)$/.test(w) || /n't$/.test(w);
+  const texts = [...parts.map((p) => p.text), ...parts.slice(0, -1).map((p, k) => `${p.text} ${parts[k + 1].text}`)];
+  for (const raw of texts) {
+    const words = [...raw.matchAll(/\S+/g)].map((m) => ({ w: norm(m[0]), at: m.index!, end: m.index! + m[0].length }));
+    const head = qw.slice(0, 4).join(" "), tail = qw.slice(-4).join(" ");
+    for (let i = 0; i + 4 <= words.length; i++) {
+      if (words.slice(i, i + 4).map((x) => x.w).join(" ") !== head) continue;
+      for (let len = qw.length - 2; len <= qw.length + 2; len++) {
+        const span = words.slice(i, i + len);
+        if (span.length !== len || span.slice(-4).map((x) => x.w).join(" ") !== tail) continue;
+        // Word-level differences (longest common run), at most two, none of them risky.
+        const a = span.map((x) => x.w), b = qw;
+        const L = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+        for (let x = a.length - 1; x >= 0; x--) for (let y = b.length - 1; y >= 0; y--) L[x][y] = a[x] === b[y] ? L[x + 1][y + 1] + 1 : Math.max(L[x + 1][y], L[x][y + 1]);
+        const diff: string[] = [];
+        let x = 0, y = 0;
+        while (x < a.length || y < b.length) {
+          if (x < a.length && y < b.length && a[x] === b[y]) { x++; y++; }
+          else if (y < b.length && (x >= a.length || L[x][y + 1] >= L[x + 1][y])) diff.push(b[y++]);
+          else diff.push(a[x++]);
+        }
+        if (diff.length === 0 || diff.length > 2 || diff.some(risky)) continue;
+        const exact = raw.slice(span[0].at, span[len - 1].end).replace(/\s+/g, " ");
+        if (findQuote(parts, exact)) return exact;
+      }
+    }
+  }
+  return null;
+}
+
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", hellip: "…" };
 const decode = (s: string) => s.replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e: string) => (e[0] === "#" ? String.fromCodePoint(e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : ENT[e.toLowerCase()] ?? m));
 

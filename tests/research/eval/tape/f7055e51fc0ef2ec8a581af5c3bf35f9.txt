@@ -1,0 +1,1 @@
+{"supported": true, "why": "Both quotes report that distributed practice beat massed practice in meta-analytic results (d = 0.54; g = 0.39, p < .001), though the quotes show one meta-analysis rather than plural meta-analyses."}

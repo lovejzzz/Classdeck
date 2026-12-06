@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state that only 26% of outcome measures showed a crossover benefit for matching and that the benefits are too small and too infrequent to warrant widespread adoption, matching the claim's content."}

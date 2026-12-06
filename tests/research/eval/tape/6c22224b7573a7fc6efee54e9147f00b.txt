@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states massed practice was slightly more effective than distributed for intellectual skill tasks, with the difference not statistically significant, matching the claim; the 'small elementary study' framing is from the source record and not judged here."}

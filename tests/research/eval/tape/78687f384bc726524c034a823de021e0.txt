@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote states the review's conclusion that MMR exposure was unlikely to be associated with autism, and the second supports the roughly 14.7 million children and the mix of mostly observational designs."}

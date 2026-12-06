@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quotes don't state that the source lists 10 brain myths; the numbered '1.' entry implies a list but not its size, and the 'others' zombie-like endurance quote doesn't clearly name this claim."}

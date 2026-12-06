@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote states the 0.01 SD per ten-minute average across 24 countries, with significance only in Georgia and Lithuania, and the second quote states the authors' view that this provides quite strong support for a zero association."}

@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote says there were no significant differences between the high- and low-power groups on any dependent measure, and the second says the experiment could not replicate previous power-posing findings, which together match the claim's null result and failed replication."}

@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote gives the one-month unannounced test result (61% vs. 38%, d = 0.83), and the second states that a positive effect was found for each of the 15 teachers."}

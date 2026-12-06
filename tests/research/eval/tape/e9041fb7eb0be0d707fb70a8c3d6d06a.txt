@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote says the review discusses findings on spacing and retrieval practice, and the second says effective learning strategies are underused, so both parts of the claim match; the 'no figures' point is a note about the abstract's content that the quotes neither confirm nor contradict."}

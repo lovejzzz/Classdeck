@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes give the same d = 0.54 (95% CI 0.31 to 0.77) and the 'moderate' label, and state that larger effects were generally associated with longer retention intervals, higher education levels and fewer re-exposures, though the authors note a comprehensive moderator analysis wasn't possible."}

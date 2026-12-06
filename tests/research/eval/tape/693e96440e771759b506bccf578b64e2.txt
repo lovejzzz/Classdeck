@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state that trends favored longhand but performance did not consistently differ between groups, including a no-notes group in experiment 2, and that the meta-analysis of direct replications found small, nonsignificant effects favoring longhand, matching the claim."}

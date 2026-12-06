@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quote supports the no-significant-relationship finding for immediate and delayed comprehension, but it does not state the authors' conclusion that the results fail to support matching."}

@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state that spacing improved long-term retention for the same item across format variations, that benefits were attenuated for different items under the same standard, and that spacing gave a modest transfer benefit to novel items."}

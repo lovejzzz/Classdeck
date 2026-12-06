@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states that symbolic features such as objects and wall décor influence student learning and achievement, and it says nothing about paint colour or math, so the claim matches it."}

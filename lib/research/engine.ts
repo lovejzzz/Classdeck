@@ -66,7 +66,7 @@ const SYNTH = `You write a research brief for a teacher from notes your readers 
 - "forClass" is your own suggestion for their class: practical, at most 35 words, no new facts.
 - Each finding's "text" is one to three short sentences, at most 40 words.
 - "gaps": what this search couldn't cover (only abstracts read, books, other languages, little classroom evidence…).
-"direct": the notes whose study tests the question itself (the same thing done, the same kind of outcome measured), not something near it.
+"direct": the notes whose study tests the question itself (the same thing done, the same kind of outcome measured), not something near it. A study of the question's main comparison is direct even when it covers only part of what was asked (one of two times, other ages, another subject): say what it leaves out in "gaps", and let the answer say what the direct studies found.
 JSON only: {"direct": ["S1", "…"], "answer": "the plain answer in one short sentence (at most 20 words), as you'd say it to the teacher; the details go in findings", "findings": [{"text": "…", "who": "e.g. 8th-grade science classes, 2 schools", "cites": [{"note": "S1", "quote": "…"}], "calc"?: {…}}], "disagreements": [{"question": "…", "sides": [{"label": "short name of the position", "text": "…", "cites": [{"note": "S2", "quote": "…"}]}]}], "forClass": "…", "gaps": ["…"]}`;
 
 const strongKinds = new Set(["meta-analysis", "review"]);
@@ -102,8 +102,8 @@ export function confidenceOf(used: Note[], disputed: boolean): { confidence: Con
  */
 export async function estimate(depth: Depth, user?: User): Promise<{ reads: number; usd: number; minutes: number }> {
   const reads = depth === "deep" ? 24 : 4, tokens = (depth === "deep" ? 250_000 : 50_000) * 1.5;
-  const { useFor } = await import("../pool");
-  const bulk = user ? await useFor(user, "bulk") : null, judge = user ? await useFor(user, "judge") : null;
+  const { useFor: modelFor } = await import("../pool");
+  const bulk = user ? await modelFor(user, "bulk") : null, judge = user ? await modelFor(user, "judge") : null;
   const per = (u: typeof bulk) => (u?.price ? u.price.in * 0.9 + u.price.out * 0.1 : 2.5); // $ a million tokens
   const usd = (tokens * 0.9 * per(bulk) + tokens * 0.1 * per(judge)) / 1e6;
   return { reads, usd: Math.round(usd * 100) / 100, minutes: depth === "deep" ? 5 : 1 };
@@ -226,14 +226,18 @@ export async function research(user: User, question: string, opts: { depth: Dept
     const again = (fix?.findings ?? []).map((f) => ({ text: String(f.text ?? "").trim(), ...(f.who ? { who: String(f.who).trim().slice(0, 200) } : {}), cites: toCites(f.cites).filter((c) => out.some((o) => o.cites.some((x) => x.source === c.source && x.quote === c.quote))) })).filter((f) => f.text && f.cites.length);
     if (again.length) findings.push(...await check(again));
   }
-  // (T5) A finding is one or two sentences, at most 45 words: a longer one is said again, shorter, from the same quotes,
-  // and checked again; if that fails, the long one stays (it passed).
-  const long = findings.filter((f) => f.text.split(/\s+/).length > 45 || f.text.split(/(?<=[.!?])\s+(?=[A-Z])/).length > 3);
-  if (long.length && !halted()) {
-    const noteOf = new Map([...label].map(([l, n]) => [sid(n.source), l]));
-    const fix = json<{ findings?: { text?: string; who?: string; cites?: { note?: string; quote?: string }[] }[] }>((await askAs(user, "judge", FIX, long.map((f, k) => `${k + 1}. ${f.text}\n   taken out because: too long; say it in at most three short sentences, 45 words\n   its quotes: ${f.cites.map((c) => `${noteOf.get(c.source)}: “${c.quote}”`).join(" | ")}`).join("\n"), s)).text);
-    const shorter = await check((fix?.findings ?? []).map((f) => ({ text: String(f.text ?? "").trim(), ...(f.who ? { who: String(f.who).trim().slice(0, 200) } : {}), cites: toCites(f.cites) })).filter((f) => f.text && f.cites.length && f.text.split(/\s+/).length <= 45));
-    long.forEach((f, k) => { const s2 = shorter[k]; if (s2 && s2.cites.every((c) => f.cites.some((x) => x.source === c.source))) findings[findings.indexOf(f)] = { ...s2, ...(f.who && !s2.who ? { who: f.who } : {}) }; });
+  // (T5) A finding is one to three short sentences, at most 45 words: a longer one is said again, shorter, from the
+  // same quotes, and checked again (each on its own, so one that fails can't put another in its place). If it still
+  // can't be said short, it goes when two others carry the brief, and stays (it passed its checks) when they don't.
+  const isLong = (t: string) => t.split(/\s+/).length > 45 || t.split(/(?<=[.!?])\s+(?=[A-Z])/).length > 3;
+  const noteOfL = new Map([...label].map(([l, n]) => [sid(n.source), l]));
+  for (const f of findings.filter((x) => isLong(x.text))) {
+    if (halted()) break;
+    const fix = json<{ findings?: { text?: string; who?: string; cites?: { note?: string; quote?: string }[] }[] }>((await askAs(user, "judge", FIX, `1. ${f.text}\n   taken out because: too long; say it in at most three short sentences, 45 words (keep only what matters most to a teacher)\n   its quotes: ${f.cites.map((c) => `${noteOfL.get(c.source)}: “${c.quote}”`).join(" | ")}`, s)).text);
+    const cand = (fix?.findings ?? []).slice(0, 1).map((x) => ({ text: String(x.text ?? "").trim(), ...(x.who ? { who: String(x.who).trim().slice(0, 200) } : {}), cites: toCites(x.cites).filter((c) => f.cites.some((y) => y.source === c.source)) })).filter((x) => x.text && x.cites.length && !isLong(x.text));
+    const s2 = cand.length ? (await check(cand))[0] : undefined;
+    if (s2) findings[findings.indexOf(f)] = { ...s2, ...(f.who && !s2.who ? { who: f.who } : {}) };
+    else if (findings.length > 2) { findings.splice(findings.indexOf(f), 1); removed.push({ text: f.text, why: "too long, and it couldn't be said shorter from its quotes" }); }
   }
   const disagreements: Brief["disagreements"] = [];
   for (const d of syn?.disagreements ?? []) {
@@ -246,7 +250,11 @@ export async function research(user: User, question: string, opts: { depth: Dept
   // (How sure counts only sources that test the question itself: two studies near it don't make "moderate".)
   const direct = Array.isArray((syn as { direct?: unknown } | null)?.direct) ? new Set(((syn as { direct: unknown[] }).direct).map(String).map((l) => label.get(l)).filter(Boolean)) : null;
   const near = direct ? used.filter((n) => !direct.has(n)) : [];
-  const conf0 = confidenceOf(direct ? used.filter((n) => direct.has(n)) : used, disagreements.length > 0);
+  // (Disputed when the sides weigh about the same: one small study against two meta-analyses is reported as it is,
+  // both sides, but doesn't make the whole answer "disputed". A review weighs three studies.)
+  const weigh = (sd: Side) => [...new Set(sd.cites.map((c) => c.source))].reduce((w, id) => { const n = used.find((x) => sid(x.source) === id); return w + (n && strongKinds.has(n.source.kind) ? 3 : 1); }, 0);
+  const disputed = disagreements.some((d) => { const w = d.sides.map(weigh); return Math.min(...w) * 3 > Math.max(...w); });
+  const conf0 = confidenceOf(direct ? used.filter((n) => direct.has(n)) : used, disputed);
   const conf = near.length && (conf0.confidence === "insufficient" || conf0.confidence === "weak") && used.length ? { confidence: conf0.confidence, why: `${conf0.why} ${near.length === 1 ? "One other source is" : `${near.length} other sources are`} about something near it, not the question itself.` } : conf0;
   const gaps = [...(syn?.gaps ?? []).map(String).slice(0, 6)];
   if (failed.size) gaps.push(`Couldn't search: ${[...failed].join(", ")} (it didn't answer). The rest was searched.`);

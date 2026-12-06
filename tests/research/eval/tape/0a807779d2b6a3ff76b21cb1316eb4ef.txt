@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote states that gum-chewing students improved standardized test scores and kept higher math grades, and the second states that adults with gum outperformed on terminology and comprehension tests (n = 40, 20-min lesson) without higher reported alertness."}

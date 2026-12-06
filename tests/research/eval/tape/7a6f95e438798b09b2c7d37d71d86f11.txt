@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states that no statistically significant relationship was found between learning style preference and instructional method for either immediate or delayed comprehension tests, which matches the claim."}

@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states that the retrieval practice group showed better retention than the copy group, which matches the claim, and it reports no effect size, consistent with the claim's statement that none was reported."}

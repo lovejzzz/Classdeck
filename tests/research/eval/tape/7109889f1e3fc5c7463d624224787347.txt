@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quotes support the eighth-grade math result and the adult terminology/comprehension result from Experiment 1 only, but they don't state that spelling was untested, and they don't cover the second adult experiment (n = 39)."}

@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quote supports the recall-versus-recognition result and the effortful-processing interpretation, but it does not mention the comparison of testing with restudying that the claim also asserts."}

@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes say intellectual skill tasks were learned slightly more effectively under massed practice, with no statistical significance, and that replication is needed; the claim's 'math-type' label is a reasonable reading of that intellectual-skill finding in a study that included math tasks."}

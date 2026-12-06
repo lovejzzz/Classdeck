@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes give relative risks of 0.92 and 0.83, both with confidence intervals (0.68–1.24 and 0.65–1.07) that include 1, and report no association with age at or timing of vaccination, matching the claim."}

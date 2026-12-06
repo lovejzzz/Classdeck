@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quotes support the replication and meta-analysis findings, but nothing in them says the authors call picking a superior method premature."}

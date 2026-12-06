@@ -40,8 +40,8 @@ export async function claimsOf(user: User, course: Course, weeks: string[] | und
 
 /** About what checking n statements costs, on the teacher's models (measured: about 42k tokens a statement, most of it reading). */
 export async function checkEstimate(user: User, n: number): Promise<{ usd: number; minutes: number }> {
-  const { useFor } = await import("../pool");
-  const bulk = await useFor(user, "bulk"), judge = await useFor(user, "judge");
+  const { useFor: modelFor } = await import("../pool");
+  const bulk = await modelFor(user, "bulk"), judge = await modelFor(user, "judge");
   const per = (u: typeof bulk) => (u?.price ? u.price.in * 0.9 + u.price.out * 0.1 : 2.5);
   return { usd: Math.round(((n * 36000 * per(bulk) + n * 6000 * per(judge)) / 1e6) * 1.3 * 100) / 100, minutes: Math.max(1, Math.round(n * 0.12)) };
 }

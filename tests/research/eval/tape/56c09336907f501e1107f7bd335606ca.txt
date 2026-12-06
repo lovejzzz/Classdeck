@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states high power posers performed better in the interview and were more likely to be hired, which matches the claim that they performed better in a mock job interview."}

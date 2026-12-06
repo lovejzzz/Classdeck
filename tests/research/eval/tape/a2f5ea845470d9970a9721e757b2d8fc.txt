@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote states IEQ can contribute positively to learning quality and short-term academic performance, and the second states the influence on teaching quality and long-term performance could not yet be determined, matching the claim."}

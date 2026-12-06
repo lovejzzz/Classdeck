@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote reports limited support for semantic elaboration accounts of the testing effect and says alternative mechanisms should be considered, which fairly supports the claim that the mechanism is not settled."}

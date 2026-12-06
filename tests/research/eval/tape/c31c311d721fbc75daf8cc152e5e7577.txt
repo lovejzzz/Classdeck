@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quotes support the forgetting-slowdown finding and its breadth across material types, ages, abilities, and test types, but nothing in them says the review recommends classroom use."}

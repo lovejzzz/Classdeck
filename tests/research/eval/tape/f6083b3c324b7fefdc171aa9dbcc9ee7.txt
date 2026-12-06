@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quotes support the 0.01 SD average, the significance in only Georgia and Lithuania, and the authors' 'strong support for a zero association', but they never say the outcomes were reading, science and maths."}

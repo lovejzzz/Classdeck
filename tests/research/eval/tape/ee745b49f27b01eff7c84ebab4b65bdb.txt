@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote says the Mozart effect cannot be reliably demonstrated in children despite media attention, and the second says evidence for non-musical benefits of music is limited, matching both parts of the claim."}

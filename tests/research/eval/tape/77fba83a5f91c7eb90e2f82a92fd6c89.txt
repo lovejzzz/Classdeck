@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote gives the average effect as g = 0.20 (p = .02), and the second gives g = 0.39 (p < .001) for distributed vs. massed practice, with no significant difference against less-distributed practice (p = .59)."}

@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes give the overall g = 0.20, the significant g = 0.39 effect against massed practice, and the non-significant result against less-distributed practice (p = .59), and the claim reports each of these accurately."}

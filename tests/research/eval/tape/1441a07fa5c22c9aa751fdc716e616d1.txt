@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state that interleaved students scored significantly higher than blocked students (p < .001) and that the standardized effect size was large at 0.739; they don't name the test as the end-of-study test, but that is a minor descriptor."}

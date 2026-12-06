@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quotes support the first two sentences, but nothing in them says wall colour was excluded from the conditions reviewed, so the third sentence is unsupported."}

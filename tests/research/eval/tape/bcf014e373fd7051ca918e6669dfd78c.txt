@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state that wall colour had a significant effect on stress and concentration, and give the same four percentages (10.4%, 8.8%, 7.3%, 8.8%) for classroom types one through four."}

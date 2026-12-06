@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote directly states the authors' conclusion that handwritten notes are more useful than typed notes for studying and memory, contributing to higher college achievement, matching the claim."}

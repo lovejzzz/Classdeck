@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quote states the same 17 meta-analyses, the matching-hypothesis effect size of d = 0.04, the correlational average of r = 0.24, and that correlational studies often conflate learning styles with learning strategies."}

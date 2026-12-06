@@ -1,0 +1,1 @@
+{"supported": true, "why": "Quote 1 states the ISI producing maximal retention increased with retention interval, and quote 2 gives the same ISI/RI ratio moderation result, including the ≥0.10 to <1 range, g = 0.31, and the non-significant ranges."}

@@ -1,0 +1,1 @@
+{"supported": false, "why": "The quote supports the performance difference on conceptual questions, but nothing in it states the authors' explanation that laptop users transcribed verbatim instead of reframing in their own words."}

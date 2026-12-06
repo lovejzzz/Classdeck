@@ -1,0 +1,1 @@
+{"supported": true, "why": "The quotes state the pooled effect was small (d = 0.37) for Mozart versus non-musical or no stimulus, that little evidence remained for a specific Mozart effect, and that publication bias required downward correction."}

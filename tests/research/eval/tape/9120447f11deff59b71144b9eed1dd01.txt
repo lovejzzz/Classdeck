@@ -1,0 +1,1 @@
+{"supported": true, "why": "The first quote reports that handwritten notes are expected to produce higher course grades (achievement), and the second reports that longhand note-takers outperformed laptop note-takers on conceptual questions, matching the claim's direction and scope."}
