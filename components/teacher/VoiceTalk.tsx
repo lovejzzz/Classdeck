@@ -452,7 +452,9 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
   if (where.open && !where.open.waiting && inCard) where.open = { ...where.open, boxes: "update" as const };
   // From now, what changes on the page is hers (through the mirror).
   // (A new card asked for at an empty place shows itself as it's made; anything else, she's at the card pointed at.)
-  oliveStarts((slot && wantsNew(words)) || field ? null : here ?? namedOn(words));
+  // (A card they name, in view, is where she is, even with the mouse resting on another; an open card stays hers.)
+  const named = card ? null : namedOn(words);
+  oliveStarts((slot && wantsNew(words)) || field ? null : named ?? here);
   // A card asked for at a place on the map: a mirror opens there, and it comes out of it as it's made.
   // (Only for something new: a removal or a change asked with the mouse on an empty place makes nothing there.)
   const many = countOf(words);
