@@ -14,7 +14,7 @@ import { zoomOf } from "@/lib/zoom";
 
 export type Show = { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean; go?: Go };
 /** Who's showing: enough to draw them in the bubble. */
-type Who = Pick<Assistant, "name" | "face">;
+type Who = Pick<Assistant, "name" | "face"> & { id?: string };
 /** Places it may press for the teacher: moving around, never changing anything. (Delete course… only opens the box
  *  where the teacher types the course's name: deleting it stays theirs.) */
 const PRESSABLE = new Set(["delete-course", "deleted-courses", "map-tab", "students-tab", "schedule-tab", "settings-tab", "zoom-in", "zoom-out", "fit-map", "search-cards", "details-tab", "answers-tab", "grade-tab", "access-tab", "export", "history", "card-look", "student-view", "trash", "inbox", "new-message"]);
@@ -138,6 +138,12 @@ export function AssistantShowLayer() {
       // (A place in a card whose window has just closed, after Update, say, while the address still names the card: the
       // card is opened again in the page, and the place looked for once it's up.)
       const card = new URLSearchParams(location.search).get("card");
+      // (A place in her own corner of the Inbox, her conversation or notebook: the Inbox opens at her first.)
+      if (!el && spot && showing.a.id && (spot.id === "inbox-talk" || spot.id === "inbox-keeps")) {
+        window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: showing.a.id, cancelable: true }));
+        for (let i = 0; i < 20 && !gone && !(el = findSpot(spot)); i++) await new Promise((r) => setTimeout(r, 100));
+        if (gone) return;
+      }
       if (!el && spot?.page === "editor" && card && !document.querySelector("[data-editor-window]")) {
         // As the teacher opens it: its card's Edit on the map (changing the address quickly back and forth can be taken as
         // no change at all); the address only if the card isn't on the map.

@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.08",
+    date: "2026-12-06",
+    changes: [
+      "On a call, when Olive needs your OK (to delete cards, say), her conversation opens on your screen with the Do it button, and you can simply say yes (or no).",
+      "Olive knows a call's speech recognition can mishear words (delete heard as “delay”) and takes the word that fits.",
+      "A card hologram appears only when you ask for something new, not when you ask to remove or change cards with the mouse on an empty spot.",
+      "Olive can open her conversation from any page, never presses the Got it on her own bubble, and no longer reads out every button she presses.",
+    ],
+  },
+  {
     version: "0.6.07",
     date: "2026-12-06",
     changes: [

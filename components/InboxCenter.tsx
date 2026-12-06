@@ -213,7 +213,7 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
 
   return (
     <>
-      <button data-olive="Inbox: messages, notifications, and Olive (where the teacher talks to her)" onClick={() => { setOpen(true); if (!noMessages) load(); }} aria-label={hello ? `Inbox: ${hello.name} has answered${others ? `, and ${others} more new` : ""}` : `Inbox, ${count} new`} aria-expanded={open}
+      <button data-olive="Inbox: messages, notifications, and teaching assistants. It opens on All; your own conversation with the teacher (with any Do it waiting) is under Teaching assistants, by your name, or the place inbox-talk opens it straight" onClick={() => { setOpen(true); if (!noMessages) load(); }} aria-label={hello ? `Inbox: ${hello.name} has answered${others ? `, and ${others} more new` : ""}` : `Inbox, ${count} new`} aria-expanded={open}
         className={`btn press relative h-8 gap-1.5 px-2.5 text-[13px] ${open ? "bg-black/[0.06] text-ink" : "btn-quiet"}`}>
         <InboxGlyph state={hello ? "olive" : count > 0 ? "mail" : "empty"} />
         <span className="max-sm:hidden">Inbox</span>

@@ -365,7 +365,8 @@ export async function pointAt(el: Element, ms = 5000) {
 type Line = { look?: Look; portal?: { go: Go; say: string }; show?: { go?: Go; say?: string }; update?: boolean; press?: string };
 // ——— The window in front (a question that came up, the open card's window): its buttons, by their words, so she can
 // press the one they ask for. Never the Inbox, her own things, or the debug recorder. ———
-const NOT_HERS = "[role=dialog][aria-label=Inbox], [data-olive-dock], [data-debug-recorder], .olive-door";
+// (Her own "shows you" bubble isn't a window of theirs: she never presses its Got it.)
+const NOT_HERS = "[role=dialog][aria-label=Inbox], [data-olive-dock], [data-debug-recorder], .olive-door, [data-assistant-show]";
 function frontWindow(): HTMLElement | null {
   const open = [...document.querySelectorAll<HTMLElement>("[role=alertdialog], [role=dialog], [data-editor-window]")]
     .filter((d) => !d.closest(NOT_HERS) && d.getClientRects().length);

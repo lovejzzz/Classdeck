@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import type { Assistant } from "@/lib/assistants";
 import { dismiss, toast } from "@/lib/toast";
 import { isGoodbye, saysHangUp } from "@/lib/hangup";
+import { okAnswer, wantsNew } from "@/lib/callwords";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
 import { showSpot } from "./AssistantShow";
@@ -388,6 +389,42 @@ function checkPromise(a: { id: string; name: string }) {
   }, 1500);
 }
 
+/** Of the things she just asked to do, those still waiting for a plain Do it (cards drawn to look at first aren't). */
+async function waitingFor(aid: string, ids: string[] | undefined): Promise<string[]> {
+  if (!ids?.length) return [];
+  const { refreshAssistants, assistantsNow } = await shared();
+  let mine = assistantsNow()?.find((x) => x.id === aid);
+  if (!mine?.pending?.some((p) => ids.includes(p.id))) { await refreshAssistants(); mine = assistantsNow()?.find((x) => x.id === aid); }
+  return (mine?.pending ?? []).filter((p) => ids.includes(p.id) && p.state === "waiting" && !p.cards?.length).map((p) => p.id);
+}
+/** After she's asked: their spoken yes (or no), for up to twenty seconds after she's done saying it. A press of Do it
+ *  in the conversation meanwhile ends it too. */
+let okWaiting = false, okTill = 0;
+async function heardOk(id: string | null, aid: string, ids: string[]) {
+  okWaiting = true;
+  try { await heardOk_(id, aid, ids); } finally { okWaiting = false; okTill = Date.now() + 4000; }
+}
+async function heardOk_(id: string | null, aid: string, ids: string[]) {
+  await saidIt();
+  stageWords = "";
+  const { publish, assistantsNow } = await shared();
+  for (let i = 0; i < 200 && call.state === "on"; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    // (Still talking: wait for the end of what they say.)
+    if (lv.me > 0.06 || (lastFrom === "me" && Date.now() - lastMeAt < 900)) continue;
+    const said = okAnswer(stageWords);
+    if (!said) { if (i % 10 === 0 && !(assistantsNow()?.find((x) => x.id === aid)?.pending ?? []).some((p) => ids.includes(p.id) && p.state === "waiting")) return; continue; }
+    dlog("olive", `heard ${said} to what waits:`, stageWords.trim());
+    const told: string[] = [];
+    for (const pid of ids) {
+      const r = await fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "answer", id: aid, proposal: pid, yes: said === "yes" }) }).then((x) => x.json()).catch(() => null);
+      if (r?.ok) { told.push(String(r.said ?? "")); const list = assistantsNow(); if (list && r.assistant) publish(list.map((x) => (x.id === aid ? r.assistant : x))); }
+    }
+    return tell(id, said === "yes"
+      ? `The teacher said yes, and it's done now (say so in a few words): ${told.filter(Boolean).join(" ").slice(0, 600) || "done."}`
+      : "The teacher said no, so it's not done and nothing changed. Say so in a few words.");
+  }
+}
 async function handOn(id: string | null, a: { id: string; name: string }) {
   delegatedAt = Date.now();
   // She's at the card open or pointed at the moment she says "on it" (writing in a box, or a card from the mirror, show
@@ -405,6 +442,8 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
   const field = fieldFrom(fieldBox);
   heard = ""; slotThen = null; boxThen = null;
   if (!words) return tell(id, "Nothing was heard to pass on: ask the teacher to say it again.");
+  // (A short yes or no to what waits for their OK is the page's to take: it's not a new request.)
+  if ((okWaiting || Date.now() < okTill) && okAnswer(words) && words.split(/\s+/).length <= 5) return tell(id, okWaiting ? "The page is taking their answer to what waits for their OK: say nothing yet, you'll be told when it's done." : "That was their answer to what waited for their OK, and it's been taken: say nothing more about it.");
   await labsNow();
   const card = document.querySelector("[data-editor-window]");
   const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y(), buttons: buttonsNow(), screen: screenNow(), ...(v01() ? { pressable: pressablesNow() } : {}) };
@@ -414,7 +453,8 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
   // From now, what changes on the page is hers (through the mirror).
   oliveStarts(slot || field ? null : here);
   // A card asked for at a place on the map: a mirror opens there, and it comes out of it as it's made.
-  const summon = slot ? beginSummon(slot, a.name, call.face) : 0;
+  // (Only for something new: a removal or a change asked with the mouse on an empty place makes nothing there.)
+  const summon = slot && wantsNew(words) ? beginSummon(slot, a.name, call.face) : 0;
   const { publish, refreshAssistants, assistantsNow } = await shared();
   const before = assistantsNow()?.find((x) => x.id === a.id)?.chat.length ?? 0;
   const ask = (text: string) => fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "talk", id: a.id, text, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where, voice: true }) })
@@ -473,7 +513,7 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
     // (Said once it's all typed in: not "done" while it's still being written.)
     if (last.write) { const typing = typeInto(last.write.field, last.write.text, { name: a.name, color: call.face?.color ?? "#4b56a8" }); if (typing) await typing; }
     // How the site looks, changed from her face; a door to a page for what she can't do from here.
-    const her = { name: a.name, face: call.face ?? { color: "#4b56a8" } as Assistant["face"] };
+    const her = { id: a.id, name: a.name, face: call.face ?? { color: "#4b56a8" } as Assistant["face"] };
     const asking = document.querySelector("[role=alertdialog]");
     oliveDoes(last, { who: her });
     // Something to show on this page: her pointer goes to it (another page is the door's).
@@ -482,11 +522,14 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
     const pressed = last.update ? "Update" : last.press;
     if (v01() && pressed && !last.stopped && !last.failed && hops < 6) {
       hops++;
-      tell(id, `Progress, still working (say it in a few words): ${a.name} pressed “${pressed}” and is going on.`);
+      // (Not said: each press read out, "Pressed Got it, going on", is noise. The screen shows it.)
       const g = await goOn(a.id, pressed);
       if (g.ok) { lines = (g.assistant as Assistant).chat.length; set({ waiting: true }); i = 0; continue; }
     }
-    const ok = last.proposals?.length ? ` (${last.proposals.length === 1 ? "One thing waits" : "Some things wait"} for the teacher's OK: Do it, in the Inbox.)` : "";
+    // Something waiting for their OK: her conversation opens on their screen at it (Do it is there), and a spoken yes does it.
+    const waitingIds = await waitingFor(a.id, last.proposals);
+    if (waitingIds.length) window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: a.id, cancelable: true }));
+    const ok = waitingIds.length ? ` (${waitingIds.length === 1 ? "One thing waits" : `${waitingIds.length} things wait`} for the teacher's OK. Your conversation is open on their screen with a Do it button, and they can just say yes. Ask them in a few words: yes?)` : "";
     // A press can bring up a question ("Update the saved copy?"): said with the answer, so she asks them about it.
     let then = "";
     if ((last.update || last.press) && !v01()) {
@@ -509,7 +552,9 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
       }
       return;
     }
-    return tell(id, `${a.name}'s answer (it's done: skip any progress you haven't said yet, and say this now): ${speakable(last.text)}${ok}${then}`);
+    tell(id, `${a.name}'s answer (it's done: skip any progress you haven't said yet, and say this now): ${speakable(last.text)}${ok}${then}`);
+    if (waitingIds.length) await heardOk(id, a.id, waitingIds);
+    return;
   }
   if (running?.n === mine) running = null;
   set({ waiting: false, step: undefined });
