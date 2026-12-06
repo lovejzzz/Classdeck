@@ -825,8 +825,8 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "add_cards", title: "Add cards to a lesson", annotations: { ...add, title: "Add cards to a lesson" },
-    description: "Add cards to a lesson, at the end (or after a given card, or before one).",
-    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, after_card_id: { type: "string" }, before_card_id: { type: "string", description: "Put the new cards just before this card" }, into_group_id: { type: "string", description: "Put the new cards inside this card group (at its end)" }, cards: { type: "array", items: CARD_SCHEMA } }, ["course_id", "lesson_id", "cards"]),
+    description: "Add cards to a lesson, at the end (or after a given card, or before one). Follow-up cards for a quiz's answers: give deal_from, and the new cards are made already dealt by its options, in order (the first card by the first option…), in one go.",
+    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, after_card_id: { type: "string" }, before_card_id: { type: "string", description: "Put the new cards just before this card" }, into_group_id: { type: "string", description: "Put the new cards inside this card group (at its end)" }, deal_from: { type: "object", description: "Follow-ups: the card (in this lesson) whose answers deal the new cards, and which of its questions (index, default its first with options); option i deals new card i", properties: { card_id: { type: "string" }, question: { type: "integer" } }, required: ["card_id"] }, cards: { type: "array", items: CARD_SCHEMA } }, ["course_id", "lesson_id", "cards"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const found = lessonsOf(c).find((x) => x.l.id === a.lesson_id);
@@ -839,10 +839,25 @@ export const TOOLS: Tool[] = [
       if (group && modules.some((m) => m.kind === "group")) throw new ToolError("A group can't hold another group");
       const lastOfGroup = group ? Math.max(found.l.modules.indexOf(group), ...(group.members ?? []).map((id) => found.l.modules.findIndex((m) => m.id === id))) + 1 : -1;
       const at = group ? lastOfGroup : a.after_card_id ? found.l.modules.findIndex((m) => m.id === a.after_card_id) + 1 : a.before_card_id && found.l.modules.some((m) => m.id === a.before_card_id) ? found.l.modules.findIndex((m) => m.id === a.before_card_id) : found.l.modules.length;
-      const list = found.l.modules.map((m) => (group && m.id === group.id ? { ...m, members: [...(m.members ?? []), ...modules.map((x) => x.id)] } : m));
-      list.splice(at > 0 || (at === 0 && !!a.before_card_id) ? at : list.length, 0, ...modules);
+      // (Follow-ups: dealt by the answers of a card here, option by option, in the same save: they land wired.)
+      const from = a.deal_from && typeof a.deal_from === "object" ? found.l.modules.find((m) => m.id === (a.deal_from as { card_id?: unknown }).card_id) : undefined;
+      if (a.deal_from && !from) throw new ToolError("deal_from.card_id isn't a card in this lesson");
+      let wired: Module | undefined;
+      if (from) {
+        const qs = from.questions ?? [];
+        const qi = Number.isInteger((a.deal_from as { question?: unknown }).question) ? Number((a.deal_from as { question: number }).question) : qs.findIndex((q) => (q.options ?? []).length > 0);
+        const q = qs[qi];
+        if (!q || !(q.options ?? []).length) throw new ToolError(`“${from.title}” has no question with answers to deal cards from`);
+        if (modules.length > q.options.length) throw new ToolError(`“${from.title}” has ${q.options.length} answers: give at most that many follow-up cards`);
+        const next = q.options.map((_, i) => (i < modules.length ? modules[i].id : q.next?.[i] ?? null));
+        wired = { ...from, questions: qs.map((x, k) => (k === qi ? { ...x, next } : x)) };
+      }
+      const list = found.l.modules.map((m) => (group && m.id === group.id ? { ...m, members: [...(m.members ?? []), ...modules.map((x) => x.id)] } : wired && m.id === wired.id ? wired : m));
+      // (Follow-ups go right after the card that deals them, unless a place was given.)
+      const at2 = from && !a.after_card_id && !a.before_card_id && !group ? list.findIndex((m) => m.id === from.id) + 1 : at;
+      list.splice(at2 > 0 || (at2 === 0 && !!a.before_card_id) ? at2 : list.length, 0, ...modules);
       await saveLesson(ctx, c, { ...found.l, modules: list }, found.l);
-      return `Added ${modules.length} card${modules.length === 1 ? "" : "s"} to “${found.l.title}”: ${modules.map((m) => `${m.title} (${m.id})`).join(", ")}. ${link(ctx, c, found.l.id)}`;
+      return `Added ${modules.length} card${modules.length === 1 ? "" : "s"} to “${found.l.title}”: ${modules.map((m) => `${m.title} (${m.id})`).join(", ")}${from ? `, dealt by the answers of “${from.title}”` : ""}. ${link(ctx, c, found.l.id)}`;
     },
   },
   {

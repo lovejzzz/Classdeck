@@ -44,17 +44,26 @@ export const slotWords = (s: MapSlot) => `an empty place on the course map, in t
 type Phase = "open" | "forming" | "waiting" | "arrived" | "closing";
 type Step = { text: string; past?: string; kind?: string; done: boolean };
 type Face = { emoji?: string; svg?: string; color: string };
-type Summon = { key: number; slot: MapSlot; known: string[]; phase: Phase; caption?: string; started: number; formed?: number; who?: string; face?: Face; steps: Step[] };
+type Summon = { key: number; slot: MapSlot; known: string[]; phase: Phase; caption?: string; started: number; formed?: number; who?: string; face?: Face; steps: Step[]; fan?: { from: string; n: number } };
 let now: Summon | null = null;
 const subs = new Set<() => void>();
-const put = (s: Summon | null) => { now = s; subs.forEach((f) => f()); };
+const put = (s: Summon | null) => { now = s; subs.forEach((f) => f()); if (!s || s.phase === "closing") setFanRoom(null); };
 const useSummon = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => now, () => null);
 let keys = 0;
 
+// ——— Room on the map for follow-ups being made: the map lays them out (as empty places) where they'll hang. ———
+export type FanRoom = { from: string; n: number } | null;
+let fanRoom: FanRoom = null;
+const roomSubs = new Set<() => void>();
+function setFanRoom(r: FanRoom) { if (r?.from !== fanRoom?.from || r?.n !== fanRoom?.n) { fanRoom = r; roomSubs.forEach((f) => f()); } }
+/** For the course map: the follow-ups being made now, if any (it leaves their places empty under their card). */
+export const useFanRoom = () => useSyncExternalStore((f) => { roomSubs.add(f); return () => roomSubs.delete(f); }, () => fanRoom, () => null);
+
 /** A card is asked for at this place: the mirror opens. Its key, for what comes after. */
-export function beginSummon(slot: MapSlot, who: string, face?: Face, known?: string[]): number {
+export function beginSummon(slot: MapSlot, who: string, face?: Face, known?: string[], fan?: Summon["fan"]): number {
   const key = ++keys;
-  put({ key, slot, known: known ?? cardsIn(slot.lesson).map((n) => n.dataset.node!), phase: "open", started: Date.now(), who, face, steps: [], caption: `${who} is listening…` });
+  put({ key, slot, known: known ?? cardsIn(slot.lesson).map((n) => n.dataset.node!), phase: "open", started: Date.now(), who, face, steps: [], caption: `${who} is listening…`, ...(fan ? { fan } : {}) });
+  setFanRoom(fan ?? null);
   seenNow(true);
   return key;
 }
@@ -81,7 +90,7 @@ export function closeSummon(key?: number) {
 }
 
 // ——— Cards she makes without a place pointed at (asked in writing, or out loud without pointing) ———
-type Worked = { text: string; kind?: string; done: boolean; past?: string; on?: { course?: string; lesson?: string; card?: string } };
+type Worked = { text: string; kind?: string; done: boolean; past?: string; on?: { course?: string; lesson?: string; card?: string; from?: string; count?: number } };
 let mine: number | null = null;
 const begun = new Set<string>();
 // The cards on the map when she started (she often adds one before her step saying so reaches the page).
@@ -119,7 +128,9 @@ export function followWork(who: string, face: Face | undefined, on: boolean, ste
   begun.add(`${s.on!.lesson}|${s.text}`);
   const slot = slotAtEnd(s.on!.course!, s.on!.lesson!);
   if (!slot) return;
-  mine = beginSummon(slot, who, face, before?.get(slot.lesson) ?? []);
+  // (Follow-ups of a card's answers: made together, under it, each wired to its answer.)
+  const fan = s.on!.from && (s.on!.count ?? 0) > 0 && document.querySelector(`[data-node="${CSS.escape(s.on!.from)}"]`) ? { from: s.on!.from, n: s.on!.count! } : undefined;
+  mine = beginSummon(slot, who, face, before?.get(slot.lesson) ?? [], fan);
   summonLive(mine, { steps });
 }
 
@@ -196,6 +207,12 @@ function placeOf(host: HTMLElement, s: Summon): { x: number; y: number; push: st
   const push = row.filter((n) => n.offsetLeft >= x - 1).map((n) => n.dataset.node!);
   return { x, y: top, push, by: W + gap };
 }
+/** New cards kept out of sight till the light turns them real (by a rule: the map may draw them afresh meanwhile). */
+function hideCards(ids: string[]) {
+  let el = document.getElementById("mirror-hide");
+  if (!el) { el = document.createElement("style"); el.id = "mirror-hide"; document.head.appendChild(el); }
+  el.textContent = ids.map((id) => `[data-node="${CSS.escape(id)}"]{opacity:0!important}`).join("");
+}
 /** The cards after the gap, moved aside (by a rule, as the map may draw them afresh): "" puts them back. */
 function makeRoom(ids: string[], by: number) {
   let el = document.getElementById("mirror-room");
@@ -210,6 +227,129 @@ const still = () => typeof matchMedia === "function" && matchMedia("(prefers-red
 
 /** The mirror, drawn into the course map (so it moves and zooms with it). On every teacher page; shows only on the map. */
 export function Mirror() {
+  const s = useSummon();
+  return s?.fan ? <MirrorFan key={s.key} s={s} /> : <MirrorOne />;
+}
+
+/**
+ * Follow-up cards being made (one for each answer of a card): a hologram for each, all at once, where they'll hang
+ * under the card, each wired from its answer. As the cards land, each hologram glides onto its own and turns into it.
+ */
+function MirrorFan({ s }: { s: Summon }) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const [clock, tick] = useState(0);
+  const [to, setTo] = useState<{ x: number; y: number; h: number }[] | null>(null);
+  const n = s.fan!.n;
+  const glass = useRef<(HTMLCanvasElement | null)[]>([]);
+  const holos = useRef<Holo[]>([]);
+  const landed = useRef<HTMLElement[]>([]);
+  const tab = useRef<HTMLDivElement>(null);
+  const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [plain, setPlain] = useState(() => typeof window !== "undefined" && still());
+  useEffect(() => {
+    const find = () => setHost(now && courseHere() === now.slot.course ? canvas() : null);
+    find();
+    const t = setInterval(() => { find(); tick(Date.now()); }, 400);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (!host || plain) return;
+    const made: Holo[] = [];
+    for (let i = 0; i < n; i++) {
+      const cv = glass.current[i];
+      if (!cv) continue;
+      const h = createHolo(cv, {
+        solid: (ms: number) => {
+          const node = landed.current[i];
+          const el = node && (node.isConnected ? node : document.querySelector<HTMLElement>(`[data-node="${CSS.escape(node.dataset.node!)}"]`));
+          if (i === 0) hideCards([]);
+          el?.animate([{ clipPath: "inset(100% 0 0 0 round 14px)" }, { clipPath: "inset(0 0 0 0 round 14px)" }], { duration: ms, easing: "cubic-bezier(.45,0,.55,1)" });
+        },
+        after: () => { if (i === 0 && now?.key === s.key && now.phase === "arrived") { setTo(null); put(null); } },
+      }) as Holo | null;
+      if (!h) { made.forEach((x) => x.destroy()); setPlain(true); return; }
+      h.begin(s.slot.lessonTitle);
+      if (s.steps.length) h.live(s.steps);
+      made.push(h);
+    }
+    holos.current = made;
+    return () => { made.forEach((x) => x.destroy()); holos.current = []; };
+  }, [host, plain]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!host) return;
+    const zoom = host.getBoundingClientRect().width / (host.offsetWidth || 1);
+    const k = Math.min(2.5, (devicePixelRatio || 1) * zoom);
+    holos.current.forEach((h) => h.size(2 * HX * W * k, 2 * HY * W * k));
+  });
+  const steps = s.steps, phase = s.phase;
+  useEffect(() => { holos.current.forEach((h) => h.live(steps)); }, [steps]);
+  useEffect(() => { if (phase === "waiting") holos.current.forEach((h) => h.answered(true)); else if (phase === "closing") holos.current.forEach((h) => h.close()); }, [phase]);
+  // The cards landing: each hologram to its own (in the order the map puts them, left to right).
+  useEffect(() => {
+    if (!host || s.phase === "arrived" || s.phase === "closing") return;
+    const look = () => {
+      const fresh = cardsIn(s.slot.lesson).filter((x) => !s.known.includes(x.dataset.node!)).sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft);
+      if (!fresh.length || !now || now.key !== s.key) return;
+      hideCards(fresh.map((x) => x.dataset.node!));
+      // (They're in: the empty places they had go, so the map doesn't hold room for them twice.)
+      setFanRoom(null);
+      // (All of them in, and seen being built for a moment first.)
+      const wait = Math.max(holos.current.length ? 3500 - (Date.now() - s.started) : 0, fresh.length < n ? 600 : 0);
+      if (wait > 0) { clearTimeout(later.current); later.current = setTimeout(look, wait); return; }
+      put({ ...now, phase: "arrived" });
+      const mine = fresh.slice(0, n);
+      landed.current = mine;
+      setTo(mine.map((x) => ({ x: x.offsetLeft, y: x.offsetTop, h: x.offsetHeight })));
+      mine[0]?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: still() ? "auto" : "smooth" });
+      const glide = still() ? 0 : 760;
+      if (holos.current.length) {
+        mine.forEach((x, i) => setTimeout(() => holos.current[i]?.arrived({ title: x.dataset.nodeTitle }), Math.max(0, glide - 350) + i * 120));
+        setTimeout(() => { hideCards([]); if (now?.key === s.key) { setTo(null); put(null); } }, glide + 6000);
+      } else {
+        setTimeout(() => { hideCards([]); mine.forEach((x, i) => x.animate([{ opacity: 0, transform: "scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 600, delay: i * 120 })); }, glide);
+        setTimeout(() => { setTo(null); if (now?.key === s.key) put(null); }, glide + 1200);
+      }
+    };
+    look();
+    const mo = new MutationObserver(look);
+    mo.observe(host, { childList: true, subtree: true });
+    return () => { mo.disconnect(); clearTimeout(later.current); };
+  }, [host, s, n]);
+  useEffect(() => () => hideCards([]), []);
+  if (!host) return null;
+  // Where they hang: in a row under the card, as the map lays out the cards a card deals.
+  const parent = host.querySelector<HTMLElement>(`[data-node="${CSS.escape(s.fan!.from)}"]`);
+  if (!parent) return null;
+  const box = host.getBoundingClientRect(), zoom = box.width / (host.offsetWidth || 1);
+  // (The map's empty places for them; failing those, a row under the card.)
+  const holes = [...host.querySelectorAll<HTMLElement>("[data-ghost-spot]")].sort((a, b) => Number(a.dataset.ghostSpot) - Number(b.dataset.ghostSpot));
+  const spots = Array.from({ length: n }, (_, i) => to?.[i] ?? (holes[i] ? { x: holes[i].offsetLeft, y: holes[i].offsetTop, h: holes[i].offsetHeight } : { x: parent.offsetLeft + i * (W + 64), y: parent.offsetTop + parent.offsetHeight + 84, h: H }));
+  // Each answer's dot on the card, where its wire starts.
+  const dots = [...parent.querySelectorAll<HTMLElement>("[aria-label^='Deal a card for answer']")].map((d) => { const r = d.getBoundingClientRect(); return { x: (r.left + r.width / 2 - box.left) / zoom, y: (r.top + r.height / 2 - box.top) / zoom }; });
+  const t = Math.max(clock, s.started), age = (t - s.started) / 1000, built = s.formed ? Math.max(0, t - s.formed) / 1000 : 0;
+  const p = s.phase === "arrived" ? 1 : s.phase === "closing" ? 0 : s.formed ? 0.45 + 0.47 * (1 - Math.exp(-built / 6)) : 0.12 + 0.33 * (1 - Math.exp(-age / 6));
+  return createPortal(
+    <>
+      <svg className="mirror-wires" data-phase={s.phase} aria-hidden="true" style={{ position: "absolute", left: 0, top: 0, width: 1, height: 1, overflow: "visible", pointerEvents: "none", zIndex: 29 }}>
+        {spots.map((sp, i) => {
+          const d = dots[i] ?? { x: parent.offsetLeft + parent.offsetWidth, y: parent.offsetTop + parent.offsetHeight / 2 };
+          const gx = sp.x + W / 2, gy = sp.y, mid = Math.max(d.y + 20, gy - 34);
+          return <path key={i} d={`M${d.x},${d.y} H${d.x + 18} V${mid} H${gx} V${gy}`} />;
+        })}
+      </svg>
+      {spots.map((sp, i) => (
+        <div key={i} className="mirror" data-holo={plain ? undefined : ""} data-phase={s.phase} style={{ left: sp.x, top: sp.y, width: W, height: sp.h, ["--p" as string]: p.toFixed(3), transitionDelay: `${i * 90}ms` }}>
+          {!plain && <canvas ref={(el) => { glass.current[i] = el; }} className="mirror-holo" aria-hidden="true" style={{ left: -(HX - 0.5) * W, top: -(HY - 0.7) * W, width: 2 * HX * W, height: 2 * HY * W }} />}
+          {plain && <span className="mirror-frame" aria-hidden="true"><span className="mirror-glass"><span className="mirror-card"><span className="mirror-card-art" /><i /><i /><i style={{ width: "48%" }} /></span></span></span>}
+          {i === 0 && <MirrorTab ref={tab} s={s} p={p} />}
+        </div>
+      ))}
+    </>,
+    host,
+  );
+}
+
+function MirrorOne() {
   const s = useSummon();
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [clock, tick] = useState(0);

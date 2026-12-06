@@ -260,6 +260,20 @@ function stopLeaving() {
   if (leaving.toast) dismiss(leaving.toast);
   leaving = null;
 }
+// Her goodbye ("Bye!", "Talk to you later"): the call ends as soon as she's said it (her voice quiet a moment).
+let herWords = "", lastAiAt = 0, herBye: number | null = null;
+/** Words that are more than a goodbye's bits ("bye-bye, you can hang up" isn't; "wait, one more thing" is). */
+const saysMore = (t: string) => t.toLowerCase().replace(/[^a-z' ]+/g, " ").split(/\s+/).filter((w) => w && !/^(bye|byebye|goodbye|good|night|hang|up|you|can|now|ok|okay|thanks|thank|so|uh|um|and|olive|see|ya|later|talk|to|then|alright|all|right|set|that's|it|is|for|today)$/.test(w)).length >= 2;
+function stopHerBye() { if (herBye !== null) { clearInterval(herBye); herBye = null; } }
+async function hangUpAfterHer() {
+  if (herBye !== null || !(await labsNow()).includes("olive02") || call.state !== "on") return;
+  let quiet = 0;
+  herBye = window.setInterval(() => {
+    if (call.state !== "on") return stopHerBye();
+    quiet = lv.ai > 0.06 || Date.now() - lastAiAt < 300 ? 0 : quiet + 100;
+    if (quiet >= 400) { stopHerBye(); stopLeaving(); endCall(); }
+  }, 100);
+}
 function heardWords(from: "me" | "ai", delta: string) {
   if (from === "me") stageWords = (stageWords + delta).slice(-300);
   if (from === "me") {
@@ -269,12 +283,17 @@ function heardWords(from: "me" | "ai", delta: string) {
     lastFrom = "me";
     // (They kept talking: not yet, unless what they say now is a goodbye too, "bye… bye". Looked at afresh.)
     const bye = isGoodbye(turnWords);
-    if (!bye) stopLeaving();
+    // (Words of theirs after her goodbye that aren't one: they're still talking.)
+    if (!bye) { stopLeaving(); if (saysMore(turnWords)) stopHerBye(); }
     else if (saysHangUp(turnWords)) { stopLeaving(); void hangUpNow(); }
     else void armLeaving(false);
   } else {
     if (lastFrom === "me" && isGoodbye(turnWords)) void armLeaving(true);
     lastFrom = "ai";
+    if (Date.now() - lastAiAt > 2000) herWords = "";
+    lastAiAt = Date.now();
+    herWords = (herWords + delta).slice(-300);
+    if (isGoodbye(herWords)) void hangUpAfterHer();
   }
 }
 /** "Hang up": no goodbye to wait for, a moment to hear it said, then the call ends. */
@@ -308,7 +327,7 @@ async function armLeaving(expectAi: boolean) {
 }
 
 function cleanup() {
-  stopLeaving(); turnWords = ""; lastFrom = null; stageWords = "";
+  stopLeaving(); stopHerBye(); herWords = ""; turnWords = ""; lastFrom = null; stageWords = "";
   window.dispatchEvent(new CustomEvent("questhand:present", { detail: { brief: "", page: null } }));
   stopRing();
   // What was said goes in the conversation, as one line she sums up (once).

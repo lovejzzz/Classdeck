@@ -8,9 +8,10 @@ const ends = [
   "Bye! Thanks Olive.", "Great, that's everything. Bye for now.", "Perfect. Have a good weekend.", "We're all set, thanks.",
   "Okay cool, catch you later",
   // (From a real call: a cut-off word, and a goodbye after a long sentence.)
-  " -bye", " Uh, bye", "Um I- I'll fix it. I- I'll make you do it Uh, later. I'll update the website. Okay. So, bye", "bye You can hang up",
+  " -bye", " Uh, bye", " Uh. That's all set. So", "Okay, I'm all set", "Um I- I'll fix it. I- I'll make you do it Uh, later. I'll update the website. Okay. So, bye", "bye You can hang up",
 ];
 const stays = [
+  "Is that all set?", "Make sure the groups are all set before Monday", "So", "Okay. So",
   "Tell the class goodbye.", "Can you write 'see you tomorrow' on the last slide?", "Add a card called Goodbye.",
   "Don't hang up yet.", "Should we talk later?", "Remind me to go over the plan later", "That's all the cards for week two?",
   "That's all the students in the class", "We're done with week one, now week two", "Bye, but first can you rename the lesson",

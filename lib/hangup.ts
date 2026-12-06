@@ -11,7 +11,7 @@ const FAREWELL = new RegExp(
     "ttyl", "catch you later", "later", "gotta go", "got to go", "(?:i )?(?:have|need) to (?:go|run)",
     "i'?m (?:done|off|going|out|heading off)(?: now)?(?: for (?:now|today|tonight|the day))?",
     "that'?s (?:all|it|everything)(?: for (?:now|today|tonight))?", "that will be all", "that'?ll be all",
-    "we'?re (?:done|good|all set)(?: here)?(?: for (?:now|today))?", "(?:you can |please |go ahead and )?hang up(?: now)?",
+    "we'?re (?:done|good|all set)(?: here)?(?: for (?:now|today))?", "(?:that'?s |i'?m |it'?s )?all (?:set|done|good)(?: (?:now|then|here))?", "(?:you can |please |go ahead and )?hang up(?: now)?",
     "end (?:the )?call", "signing off", "take care", "have a (?:good|nice|great) (?:one|day|night|evening|weekend)",
   ].join("|") + ")$",
 );
@@ -34,6 +34,8 @@ export function isGoodbye(said: string): boolean {
   if (!t || t.length > 240) return false;
   // The last thing said: after the last full stop, exclamation, semicolon or dash, and after any "but"/"and also".
   const clauses = t.split(/[.!;…]+|\s[-–—]\s|\bbut\b|\band (?:also|then)\b/).map((x) => x.trim()).filter(Boolean);
+  // (A trailing "so", "uh", "okay" on its own says nothing more: what came before it counts.)
+  while (clauses.length > 1 && /^(?:so|uh+|um+|okay|ok|well|yeah|and|right|alright)[,\s]*$/.test(clauses.at(-1)!)) clauses.pop();
   const last = clauses.at(-1) ?? "";
   if (/\?\s*$/.test(t) || last.includes("?")) return false;
   if (last.includes('"') || /'[^']*$/.test(last.replace(/\b\w+'\w+\b/g, ""))) return false;

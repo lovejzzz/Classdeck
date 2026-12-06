@@ -39,7 +39,7 @@ export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** Olive 
 export type Step = { text: string; past?: string; done: boolean; /** What they asked, as heard (only for the list under her face). */ heard?: boolean;
   /** Looking something up, making or changing something, asking for an OK, or something that didn't work (unset: thinking). */ kind?: "read" | "did" | "ask" | "fail";
   /** Where on the site to see it. */ href?: string; /** What came of it, in a line. */ note?: string;
-  /** What it's working on, by id (the page shows her there while she does it): several cards at once ("bundle these two") as `cards`. */ on?: { course?: string; lesson?: string; card?: string; cards?: string[] } };
+  /** What it's working on, by id (the page shows her there while she does it): several cards at once ("bundle these two") as `cards`. */ on?: { course?: string; lesson?: string; card?: string; cards?: string[]; from?: string; count?: number } };
 /** What it's doing right now, for the teacher to watch (and stop). */
 /** A step of its plan for a longer job: what, and how far along. */
 import { PIECE_HOW, PIECE_SAY, checkedPiece, type Piece } from "./pieces";
@@ -810,7 +810,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       // (And their lesson, for when they aren't on the page as cards of their own.)
       const firstCard = several[0] ?? id("card_id") ?? id("bundle_id");
       const lessonOfCards = firstCard && id("course_id") ? db().courses[id("course_id")!]?.weeks.flatMap((w) => w.lessons).find((l) => l.modules.some((m) => m.id === firstCard))?.id : undefined;
-      const on = { course: id("course_id"), lesson: id("lesson_id") ?? lessonOfCards, card: id("card_id") ?? (several.length === 1 ? several[0] : undefined) ?? (several.length ? undefined : id("bundle_id")), ...(several.length > 1 ? { cards: [...new Set([...(id("bundle_id") ? [id("bundle_id")!] : []), ...several])] } : {}) };
+      const on = { course: id("course_id"), lesson: id("lesson_id") ?? lessonOfCards, card: id("card_id") ?? (several.length === 1 ? several[0] : undefined) ?? (several.length ? undefined : id("bundle_id")), ...(several.length > 1 ? { cards: [...new Set([...(id("bundle_id") ? [id("bundle_id")!] : []), ...several])] } : {}), ...dealtFrom(args) };
       const s = begin({ text: tools.describeCall(t, args), past: tools.describeCall(t, args, "past"), kind: area === "read" ? "read" : "did", done: false, ...(on.course || on.card ? { on } : {}) });
       // Olive v0.1 (B3): a change to a course joins this request's round there (the course before it, kept first).
       const ch = v01 && area !== "read" && typeof args.course_id === "string" && db().courses[args.course_id] ? await import("./changes") : null;
@@ -960,6 +960,13 @@ export async function foldGist(user: User, a: Assistant) {
 
 /** Olive v0.1: how her work changes when it's on (told after the tools, where it overrides what they say). */
 const V01_WAY = `How your changes reach students now (this overrides what's said above about Hold): in a course with real students (not only demo ones), what you change on cards doesn't reach students at once. It waits on Hold, marked as yours, until your teacher accepts it; each tool result tells you when that happened, and then you say so ("it waits for your OK"), never that students have it. Lesson, week and course titles and dates still change at once. Whatever you change for one request is one round, kept with what it was before: your teacher can see it change by change and take it back, and so can you (undo_my_changes). After you change something, check the read-back that comes with the result against exactly what they asked (the right card, the right place, the right date): if it differs, fix it now; if you can't, don't say it's done, say plainly what's different. Say it's done only when the read-back shows it done.`;
+/** Cards being made as follow-ups of a card's answers (add_cards with deal_from): the page builds them where they'll
+ *  hang under it, wired, all at once. */
+function dealtFrom(args: Record<string, unknown>): { from?: string; count?: number } {
+  const d = args.deal_from as { card_id?: unknown } | undefined;
+  const n = Array.isArray(args.cards) ? args.cards.length : 0;
+  return d && typeof d.card_id === "string" && /^[\w-]{1,80}$/.test(d.card_id) && n ? { from: d.card_id, count: Math.min(n, 8) } : {};
+}
 /** Olive v0.1: tools whose changes are to cards (and so can wait on Hold for the teacher's Accept). */
 const HOLDABLE = new Set(["update_card", "add_cards", "move_card", "set_card_picture", "bundle_cards", "unbundle", "copy_card"]);
 /** Olive v0.1 (B1): words that say something was done ("I renamed…", "Done:"), checked against what was really done. */

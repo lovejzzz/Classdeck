@@ -555,7 +555,17 @@ export function PortalDoor({ go }: { go: (url: string) => void }) {
 }
 
 // ——— Where she is: at the thing she's working on now, like someone else's cursor in a shared doc. ———
-export type LiveStep = { text: string; past?: string; done: boolean; on?: { course?: string; lesson?: string; card?: string; cards?: string[] } };
+export type LiveStep = { text: string; past?: string; done: boolean; kind?: string; on?: { course?: string; lesson?: string; card?: string; cards?: string[] } };
+/** Reading round what she's already at (the lesson or course a card is in) doesn't widen her: she stays on the card.
+ *  Only something she does elsewhere, or reads in another lesson, moves her. */
+function steady(cur: LiveStep["on"] | undefined, next: LiveStep): LiveStep {
+  const on = next.on;
+  if (!cur || !on || !(cur.card || cur.cards?.length) || on.card || on.cards?.length) return next;
+  if (next.kind && next.kind !== "read") return next;
+  if (on.course && cur.course && on.course !== cur.course) return next;
+  if (on.lesson && cur.lesson && on.lesson !== cur.lesson) return next;
+  return { ...next, on: cur };
+}
 /** Where a step is on screen: several cards (bundling, deleting a few) are one box round just those cards. */
 function spotOf(on: NonNullable<LiveStep["on"]>): { r: DOMRect; el: Element; nodes?: Element[] } | null {
   if (on.cards?.length) {
@@ -617,7 +627,7 @@ export function Presence({ id, face, onWork }: { id: string; face: React.ReactNo
         if (at) seen = true;
         // (Until the server has her at something: where she started; gone once she's done, or if nothing comes.)
         const age = early ? Date.now() - early.at : Infinity;
-        if (found) { early = null; setStep(found); }
+        if (found) { early = null; const kept = steady(stepNow.current?.on, found); setStep((was) => (was && kept.on === was.on && was.text === kept.text ? was : kept)); }
         else if (early && !(wasSeen && !at) && age < 90_000 && (at || age < 8000)) setStep({ text: steps.at(-1)?.text ?? "On it", done: false, on: early.on });
         else { early = null; setStep(null); }
       }

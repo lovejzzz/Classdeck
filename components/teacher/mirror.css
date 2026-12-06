@@ -205,3 +205,8 @@ html.olive-look::view-transition-new(root) { z-index: 2; }
 [data-olive-at] { filter: drop-shadow(0 0 1.5px rgba(91, 99, 201, .95)) drop-shadow(0 0 12px rgba(110, 120, 230, .45)); animation: olive-at 2.2s ease-in-out infinite; }
 @keyframes olive-at { 50% { filter: drop-shadow(0 0 1.5px rgba(91, 99, 201, .7)) drop-shadow(0 0 20px rgba(110, 120, 230, .6)); } }
 @media (prefers-reduced-motion: reduce) { [data-olive-at] { animation: none; } }
+/* Follow-ups being made: a wire from each answer to its card, drawn as they take shape, gone as they land. */
+.mirror-wires path { fill: none; stroke: rgba(91, 99, 201, .7); stroke-width: 2; stroke-dasharray: 6 6; animation: mirror-wire 1s linear infinite, mirror-fade-in .5s ease both; }
+.mirror-wires[data-phase="arrived"] path, .mirror-wires[data-phase="closing"] path { opacity: 0; transition: opacity .6s ease; }
+@keyframes mirror-wire { to { stroke-dashoffset: -12; } }
+[data-map-inner]:has(> .mirror-wires) { z-index: 11; }

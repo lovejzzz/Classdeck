@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.03",
+    date: "2026-12-06",
+    changes: [
+      "Olive v0.2 (Labs): the call ends as soon as Olive has said goodbye (\"Bye!\"): no countdown, nothing more to say. \"That's all set\" counts as a goodbye of yours too.",
+      "Follow-up cards for a quiz's answers: Olive makes them already wired, in one go. On the map, the room for them opens under the card, a wire runs from each answer to its place, and all of them are built at once; each turns into its card as it lands.",
+      "Olive's glow stays on the card she's at while she reads round it (its lesson, the course): it only moves when she works on something else.",
+    ],
+  },
+  {
     version: "0.6.02",
     date: "2026-12-06",
     changes: [

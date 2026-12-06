@@ -152,6 +152,18 @@ async function main() {
     check("resetting a sign-in asks first", /Ready: Resets/.test(reset), reset);
   }
 
+  // —— Follow-ups made already wired to a quiz's answers (one save: they land where they hang) ——
+  {
+    const l1 = () => c.weeks[0].lessons[0];
+    const out = await runTool(user, origin, "add_cards", { course_id: c.id, lesson_id: "l1", deal_from: { card_id: "m-q" }, cards: [{ kind: "content", title: "Halves are bigger", body: "Yes." }, { kind: "content", title: "Look again", body: "Try again." }] });
+    const q = l1().modules.find((m) => m.id === "m-q")!;
+    const ids = l1().modules.map((m) => m.title);
+    const a1 = l1().modules.find((m) => m.title === "Halves are bigger"), a2 = l1().modules.find((m) => m.title === "Look again");
+    check("follow-ups dealt by the quiz's answers, in order, right after it", !!a1 && !!a2 && JSON.stringify(q.questions?.[0].next) === JSON.stringify([a1!.id, a2!.id]) && ids.indexOf("Halves are bigger") === ids.indexOf(q.title) + 1 && /dealt by the answers/.test(out), { out, next: q.questions?.[0].next, ids });
+    const tooMany = await runTool(user, origin, "add_cards", { course_id: c.id, lesson_id: "l1", deal_from: { card_id: "m-q" }, cards: [1, 2, 3].map((k) => ({ kind: "content", title: `X${k}`, body: "x" })) }).catch((e) => String(e));
+    check("no more follow-ups than answers", /at most that many/.test(String(tooMany)) && !l1().modules.some((m) => m.title === "X1"), tooMany);
+  }
+
   console.log(`${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.log(`  ✗ ${f}`);
   process.exit(failures.length ? 1 : 0);

@@ -25,6 +25,7 @@ import { loadLibrary, useLibrary } from "./NewCardFan";
 import { EDITOR_EASE, EDITOR_MS, editorLeft } from "@/lib/editorslot";
 import { zoomOf } from "@/lib/zoom";
 import { MapPop } from "./MapPop";
+import { useFanRoom } from "./Mirror";
 import { KindPick, copyOfSaved } from "./KindPick";
 import type { SavedCard } from "@/lib/store";
 import { daysLeft } from "@/lib/trash";
@@ -157,8 +158,11 @@ interface Region { lesson: Lesson; li: number; x: number; y: number; w: number; 
  * its first line), and what their answers deal hanging below the card that deals them, wired into its top. A card dealt
  * from an earlier lesson starts its own lesson's row, with the wire coming down from above.
  */
-function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolean, weekOfLesson: Record<string, string> = {}, room?: string | null, opened: Set<string> = new Set(), gutter = 0) {
+function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolean, weekOfLesson: Record<string, string> = {}, room?: string | null, opened: Set<string> = new Set(), gutter = 0, fan: { from: string; n: number } | null = null) {
   const nodes = new Map<string, Node>();
+  // Follow-ups being made (Olive): empty places under their card, laid out as if they were there.
+  const ghosts: { i: number; x: number; y: number }[] = [];
+  const isGhost = (id: string) => id.startsWith("ghost:");
   const regions: Region[] = [];
   const heads: { id: string; x: number; y: number }[] = [];
   // Under each week's last lesson: its + Lesson.
@@ -209,11 +213,12 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
     roots.forEach((r) => walk(r.id));
     const loose = lesson.modules.filter((m) => !seen.has(m.id) && !groupOf.has(m.id));
     loose.forEach((m) => walk(m.id));
+    if (fan && kids.has(fan.from)) kids.set(fan.from, [...kids.get(fan.from)!, ...Array.from({ length: fan.n }, (_, i) => `ghost:${i}`)]);
     const byId = new Map(lesson.modules.map((m) => [m.id, m]));
     const membersOf = (id: string) => (byId.get(id)?.members ?? []).map((x) => byId.get(x)).filter((x): x is Module => !!x);
-    const size = (id: string) => rowsOf(byId.get(id)!, level, readOnly, membersOf(id), lesson.modules, opened.has(id));
+    const size = (id: string) => (isGhost(id) ? { h: CARD_H, ports: new Map<string, number>() } as ReturnType<typeof rowsOf> : rowsOf(byId.get(id)!, level, readOnly, membersOf(id), lesson.modules, opened.has(id)));
     // A card group (not zoomed far out) has its cards fanned out above it: its sleeve sits that much lower.
-    const fanned = (id: string) => level !== "far" && byId.get(id)?.type === "group";
+    const fanned = (id: string) => level !== "far" && !isGhost(id) && byId.get(id)?.type === "group";
     // How wide each card's family is (the card, or what it deals side by side below it), and each card's depth.
     const span = new Map<string, number>();
     const depthOf = new Map<string, number>();
@@ -232,6 +237,7 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
     const top = y0 + TOP;
     const rowTop = (d: number) => top + rowH.slice(0, d).reduce((n, h) => n + h, 0) + d * VGAP;
     const place = (id: string, left: number) => {
+      if (isGhost(id)) { ghosts.push({ i: Number(id.slice(6)), x: left + (span.get(id)! - W) / 2, y: rowTop(depthOf.get(id)!) }); return; }
       const { h, ports, clip, more, pin, trim, notches } = size(id);
       const s = span.get(id)!;
       const k = kids.get(id) ?? [];
@@ -256,10 +262,10 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
   // Every lesson's row is as wide as the widest, so they line up like shelves.
   if (columns) {
     endColumn();
-    return { nodes, regions, heads, foots, width: x0 - REGION_GAP + 60, height: Math.max(height + 60, 420) };
+    return { nodes, regions, heads, foots, ghosts, width: x0 - REGION_GAP + 60, height: Math.max(height + 60, 420) };
   }
   // Each lesson's band is as wide as its own cards (its + Card button sits right after them), not the widest lesson's.
-  return { nodes, regions, heads, foots, width: x0 + width + 60, height: Math.max(y0 + 26, 420) };
+  return { nodes, regions, heads, foots, ghosts, width: x0 + width + 60, height: Math.max(y0 + 26, 420) };
 }
 
 /**
@@ -483,7 +489,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const weeksOf = useMemo(() => weekIds, [weekKey]);
   // Card groups opened to show all their cards (a group is as tall as a card until then).
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
-  const base = useMemo(() => layout(shownLessons, wires, level, !!readOnly, weeksOf, gather, opened, gutter), [shownLessons, wires, level, readOnly, weeksOf, gather, opened, gutter]);
+  const fanRoom = useFanRoom();
+  const base = useMemo(() => layout(shownLessons, wires, level, !!readOnly, weeksOf, gather, opened, gutter, readOnly ? null : fanRoom), [shownLessons, wires, level, readOnly, weeksOf, gather, opened, gutter, fanRoom]);
   // While a card is dragged, the map shows it where it would land: the other cards slide aside to make room.
   const preview = useMemo(() => {
     if (!moving?.to || moving.trash || moving.before === undefined) return null;
@@ -496,6 +503,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moving?.id, moving?.to, moving?.before, moving?.trash, shownLessons, wires, level, readOnly]);
   const { nodes, regions, heads, foots, width, height } = preview ?? base;
+  const ghostSpots = (preview ?? base).ghosts;
   /** Whether a card deals anything (so it can fold its follow-ups away). */
   const dealsSome = (id: string) => cardWires.some((w) => nodeOf(w.from) === id);
   const [drag, setDrag] = useState<{ port: Port; x: number; y: number; over?: string } | null>(null);
@@ -2116,6 +2124,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
             </div>
           ))}
           <div ref={inner} data-canvas="1" data-map-inner="1" className="absolute left-0 top-0 origin-top-left" style={{ width: canvasW, height: height + 170, transform: `scale(${zoom})` }}>
+            {/* Where follow-ups being made will hang (Olive builds them there): empty, for the hologram to find. */}
+            {ghostSpots.map((g) => <div key={`ghost${g.i}`} data-ghost-spot={g.i} aria-hidden="true" className="pointer-events-none absolute" style={{ left: g.x, top: g.y, width: W, height: CARD_H }} />)}
             {/* Lessons: a quiet band each, with its name and a way to add a card. */}
             {regions.map((r) => {
               const today = r.lesson.id === todayId;
