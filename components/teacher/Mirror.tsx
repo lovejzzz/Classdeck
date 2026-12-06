@@ -291,8 +291,11 @@ function MirrorFan({ s }: { s: Summon }) {
       const fresh = cardsIn(s.slot.lesson).filter((x) => !s.known.includes(x.dataset.node!)).sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft);
       if (!fresh.length || !now || now.key !== s.key) return;
       hideCards(fresh.map((x) => x.dataset.node!));
-      // (They're in: the empty places they had go, so the map doesn't hold room for them twice.)
+      // (They're in: the empty places they had go, so the map doesn't hold room for them twice; each hologram stands
+      // where its card is, and goes on being built there.)
       setFanRoom(null);
+      const at = fresh.slice(0, n).map((x) => ({ x: x.offsetLeft, y: x.offsetTop, h: x.offsetHeight }));
+      setTo((was) => (was && was.length === at.length && was.every((p, i) => p.x === at[i].x && p.y === at[i].y && p.h === at[i].h) ? was : at));
       // (All of them in, and seen being built for a moment first.)
       const wait = Math.max(holos.current.length ? 3500 - (Date.now() - s.started) : 0, fresh.length < n ? 600 : 0);
       if (wait > 0) { clearTimeout(later.current); later.current = setTimeout(look, wait); return; }
