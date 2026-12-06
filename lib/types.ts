@@ -142,6 +142,8 @@ export interface Review {
   on?: string;
   /** On a graded card: the grade the teacher gave, in the card's terms (points out of its total, or a percentage). */
   grade?: number;
+  /** What the grade was out of when it was given (lib/gradeview gradeNow): it keeps its share if the card's total changes. */
+  gradeOut?: number;
 }
 
 /** The parts of a talk, as the speech builder lays them out. */
@@ -568,6 +570,9 @@ export interface Course {
   students: Student[];
   /** Students who added themselves and are waiting for the teacher to let them in. Teacher only. */
   waiting?: Student[];
+  /** Students the teacher removed (not demo ones), kept so that adding them back gives them their own place again,
+   *  with their work: by their account, their email, or their name (lib/seats takeBackSeat). */
+  removed?: (Student & { removedAt: number })[];
   weeks: Week[];
   currentLessonId: string;
   enabledConnectors: string[];

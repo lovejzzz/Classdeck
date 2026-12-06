@@ -1,4 +1,4 @@
-import { readGrade } from "@/lib/gradeview";
+import { gradeMax, readGrade } from "@/lib/gradeview";
 import { gradeRows } from "@/lib/gradebook";
 import { certificates } from "@/lib/certificate";
 import { verified } from "@/lib/verify";
@@ -25,7 +25,8 @@ import { mailReady, sendInvite, takeAllowance } from "@/lib/mail";
 import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
 import { docKey, entryOf, setText } from "@/lib/collab";
 import { earlierPages, findModule, groupsBefore, groupsChanged, onBoard, treeOf, writersHaving } from "@/lib/board";
-import { holdCards, overlay, type Held, withHeld } from "@/lib/held";
+import { noteRemoved, takeBackSeat } from "@/lib/seats";
+import { holdCards, overlay, same, type Held, withHeld } from "@/lib/held";
 import { dealtBack, deleteCards, discardedBack, putInTrash, restoreEntry, rewireUnit, unitEntry } from "@/lib/trash";
 import { markCopied } from "@/lib/copied";
 import { readCourseFile } from "@/lib/coursefile";
@@ -198,6 +199,7 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
         })),
         modules: withReviews(course, l, visibleModules(l, studentId, chosen, tree, course), studentId).map((m) => ({
           ...m,
+          ...TEACHERS_ONLY,
           bands: undefined,
           dealtFor: (tree.dealt.has(m.id) && tree.own?.has(m.id)) || undefined,
           // AI feedback is on only while the teacher has AI connected; students learn whether it watches video.
@@ -240,6 +242,10 @@ const TEST_STUDENT = { id: "s-test", name: "Test student" };
 /** Student View's demo student: every course has one, in no class list or grades; their progress is kept between tests. */
 const DEMO_STUDENT = { id: "s-demo", name: "Demo student" };
 const testStudentFor = (sid: string) => (sid === TEST_STUDENT.id ? TEST_STUDENT : sid === DEMO_STUDENT.id ? DEMO_STUDENT : undefined);
+
+/** A card's fields that are the teachers' own: never sent to a student or a guest link (the note for the AI can hold
+ *  a rubric or the answer; reviewers are co-teachers' emails). */
+const TEACHERS_ONLY = { aiNote: undefined, reviewers: undefined, aiAssistant: undefined, collected: undefined, fromBundle: undefined } as const;
 
 /** After a lesson or week is deleted: cards elsewhere that only its cards dealt (a help card in a later lesson, say)
  *  would go to everyone. They go into the trash with it, in an entry of their own (restore brings them back). */
@@ -300,7 +306,7 @@ function view(request: Request, courseId: string): Response {
       course: {
         ...course, students: [], groups: [], groupings: undefined, joinCode: "", access: undefined, waiting: undefined, people: undefined, ownerId: undefined, trash: undefined,
         // Cards made for one student stay private; shared and path cards are shown without who they're for.
-        weeks: marked(course.weeks).filter((w) => !w.off).map((w) => ({ ...w, lessons: w.lessons.filter((l) => !l.off).map((l) => ({ ...l, branches: {}, modules: l.modules.filter((m) => m.audience?.kind !== "student" && !unfinished(m)).map((m) => ({ ...m, bands: undefined, peersBy: undefined, audience: m.audience?.kind === "branch" ? m.audience : { kind: "all" as const }, questions: asked(m).length ? asked(m).map(publicQuestion) : undefined })) })) })),
+        weeks: marked(course.weeks).filter((w) => !w.off).map((w) => ({ ...w, lessons: w.lessons.filter((l) => !l.off).map((l) => ({ ...l, branches: {}, modules: l.modules.filter((m) => m.audience?.kind !== "student" && !unfinished(m)).map((m) => ({ ...m, ...TEACHERS_ONLY, bands: undefined, peersBy: undefined, audience: m.audience?.kind === "branch" ? m.audience : { kind: "all" as const }, questions: asked(m).length ? asked(m).map(publicQuestion) : undefined })) })) })),
       },
       progress: {}, posts: [], toolUse: {}, events: [], choices: {}, marks: [], uptake: {}, nudges: [],
     };
@@ -672,6 +678,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
           // Names are unique in a class; should one have been taken meanwhile, a number tells them apart.
           const taken = (n: string) => course.students.some((x) => x.name.trim().toLowerCase() === n.trim().toLowerCase());
           if (taken(st.name)) { let k = 2; while (taken(`${st.name} ${k}`)) k++; st.name = `${st.name} ${k}`; }
+          // (Someone removed before, coming back: their old place, with their work.)
+          const back = takeBackSeat(course, { userId: st.userId, email: st.email });
+          if (back) st.id = back.id;
           course.students.push(st);
           const g = course.groups?.length ? [...course.groups].sort((x, y) => x.studentIds.length - y.studentIds.length)[0] : undefined;
           g?.studentIds.push(st.id);
@@ -720,7 +729,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const names: string[] = String(body.names ?? "").split(/[\n,]/).map((x: string) => x.trim()).filter(Boolean).slice(0, 200);
       // Someone waiting to be let in has their name already.
       const have = new Set([...course.students, ...(course.waiting ?? [])].map((x) => x.name.toLowerCase()));
-      const added = names.filter((n) => !have.has(n.toLowerCase()) && (have.add(n.toLowerCase()), true)).map((n) => ({ id: uid("s-"), name: n.slice(0, 60) }));
+      // (Someone removed before, added again by name: their old place back, with their work.)
+      const added = names.filter((n) => !have.has(n.toLowerCase()) && (have.add(n.toLowerCase()), true)).map((n) => takeBackSeat(course, { name: n }) ?? { id: uid("s-"), name: n.slice(0, 60) });
       course.students.push(...added);
       // Put each new student in the smallest group so they can use Collab Studio right away.
       if (course.groups?.length) {
@@ -747,7 +757,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
         // Two people with the same name: tell them apart by their address.
         if (haveName.has(name.toLowerCase())) name = email.slice(0, 60);
         haveName.add(name.toLowerCase());
-        added.push({ id: uid("s-"), name, email });
+        // (Someone removed before, added again by email: their old place back, with their work.)
+        const back = takeBackSeat(course, { email });
+        added.push(back ? { ...back, email } : { id: uid("s-"), name, email });
       }
       course.students.push(...added);
       if (course.groups?.length) {
@@ -771,6 +783,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const sid = String(body.studentId ?? "");
       // A demo student's work goes with them (a real student's stays saved).
       const demo = course.students.some((x) => x.id === sid && x.demo);
+      const leaving = course.students.find((x) => x.id === sid);
+      if (leaving) noteRemoved(course, leaving);
       dropStudent(sid);
       if (demo) clearWork(sid);
       break;
@@ -910,6 +924,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
         }
         // Whose they are: who started them (a co-teacher adding to them doesn't make them theirs).
         const was = d.held[courseId]?.find((x) => x.id === h.id);
+        // Each card's time on Hold: kept while it's unchanged. A card someone else (another tab, a co-teacher, Olive)
+        // put in this unit after this page last saw it isn't lost because this page didn't know of it.
+        const now = Date.now();
+        for (const [id, c] of Object.entries(cards)) { const o = was?.cards[id]; c.at = o && same(o.now, c.now) && o.lesson === c.lesson ? o.at ?? was!.at : now; }
+        if (was && typeof h.at === "number") for (const [id, o] of Object.entries(was.cards)) if (!cards[id] && (o.at ?? was.at) > h.at) cards[id] = o;
         const by = was?.by ?? teacherOf(session)?.email;
         // (Undealt stays Undealt, whatever the page sends: only the server puts cards back from the trash.)
         if (Object.keys(cards).length) clean.push({ id: h.id, at: Date.now(), ...(h.kept === true ? { kept: true } : {}), ...(by ? { by } : {}), ...(was?.back ? { back: was.back } : {}), ...(was?.olive ? { olive: was.olive } : {}), cards });
@@ -1267,7 +1286,10 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (body.status !== undefined && !["todo", "doing", "done"].includes(body.status)) return fail("Unknown status");
       const p = mine(body.studentId, body.moduleId);
       // Questions handed in are done by handing them in.
-      { const m = findModule(course, body.moduleId)?.mod; if (body.status === "done" && m && (hasOpen(m) || m.showAt === "end") && asked(m).some((q) => p.answers?.[q.id] === undefined)) return fail("Answer every question first"); }
+      // (Any card with questions, not only these: marking it done without answering would open what comes after it.
+      // A bundle is done by its cards, never marked done itself.)
+      { const m = findModule(course, body.moduleId)?.mod; if (body.status === "done" && m?.type === "group") return fail("A bundle is done when its cards are"); }
+      { const m = findModule(course, body.moduleId)?.mod; if (body.status === "done" && m && asked(m).some((q) => p.answers?.[q.id] === undefined)) return fail("Answer every question first"); }
       if (body.status === "done" && p.status !== "done") {
         logEvent(courseId, { kind: "done", studentId: body.studentId, moduleId: body.moduleId, text: `Finished “${findModule(course, body.moduleId)?.mod.title ?? ""}”` });
       }
@@ -1782,6 +1804,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       }
       const reviewed = ids.map((sid) => mine(sid, body.moduleId));
       extra = { reviewed: ids.length };
+      // Feedback (or a grade) given on it, from wherever: the teacher has seen what was handed in, so it stays.
+      if (!body.clear) for (const x of reviewed) for (const v of x.submissions ?? []) v.seenAt ??= Date.now();
       if (body.clear) {
         for (const x of reviewed) {
           x.review = undefined;
@@ -1807,7 +1831,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // A graded card: the grade given, in its terms (points or a percentage); one out of range isn't kept.
       const grade = rf.mod.grade ? readGrade(rf.mod.grade, body.grade) : undefined;
       if (rf.mod.grade && body.grade !== undefined && body.grade !== "" && body.grade !== null && grade === undefined) return fail(rf.mod.grade.by === "points" ? `A grade is from 0 to ${rf.mod.grade.out}` : "A grade is from 0 to 100%");
-      const review: NonNullable<Progress["review"]> = { verdict, text: String(body.text ?? "").slice(0, 5000), at: Date.now(), levels: Object.keys(levels).length ? levels : undefined, attachments: attachments.length ? attachments : undefined, grade };
+      const review: NonNullable<Progress["review"]> = { verdict, text: String(body.text ?? "").slice(0, 5000), at: Date.now(), levels: Object.keys(levels).length ? levels : undefined, attachments: attachments.length ? attachments : undefined, grade, ...(grade !== undefined && rf.mod.grade ? { gradeOut: gradeMax(rf.mod.grade) } : {}) };
       for (const x of reviewed) {
         const was = x.review;
         if (editing !== undefined && was && was.verdict === verdict) {
@@ -1915,6 +1939,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!text && !work.length) return fail("Write something or attach something first");
       // A discussion by groups: a student's post goes to their group's feed; a teacher's to the group they chose, or to all.
       const groupId = w.byGroup ? (teacher ? (typeof body.groupId === "string" && body.groupId ? body.groupId : undefined) : groupFor(course, found.mod, body.studentId)?.id) : undefined;
+      // A group discussion and a student in no group yet: their post would show in every group, like the teacher's.
+      if (w.byGroup && !teacher && !groupId) return fail("You’re not in a group for this discussion yet. Ask your teacher to put you in one.");
       const sections = w.sections?.filter((x) => x.trim()) ?? [];
       const section = sections.includes(body.section) ? String(body.section) : sections[0];
       const post: Post = {

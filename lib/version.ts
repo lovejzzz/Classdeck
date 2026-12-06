@@ -3,6 +3,21 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.82",
+    date: "2026-12-06",
+    changes: [
+      "Fixing a question's right answer, rewording an option or taking one away now marks students' answers again everywhere: the ✓ or ✗ they see, the card's own score and the bundle's. A student whose option was taken away can answer again; a question added to a finished card opens it again; a grade can't go over the total when a question is removed.",
+      "A grade given with feedback keeps its share when the card's total changes later (8 out of 10 stays 80%). Feedback given from anywhere marks what was handed in as seen, so it stays.",
+      "A student the teacher removed and adds back (by name, by email, letting them in, or joining with the class code) gets their old place back, with their work. A card a student had begun stays with them if the teacher gives it to others later. A lesson with nothing in it for a student counts as done for them, so what it opens isn't closed to them for good.",
+      "A card with questions can't be marked done without answering them, and a bundle is done only when its cards are. In a group discussion, a student who isn't in a group yet is asked to get one before posting.",
+      "Students and guest links no longer receive a card's note for the AI, its feedback givers' emails or which assistant it uses. Classmates don't see each other's email in letters.",
+      "Teachers working at once: cards someone else put on Hold, or saved to Saved cards in another tab, are no longer dropped when this page saves. Deleting cards on the map that the trash can't keep puts them back instead of losing them.",
+      "Importing a course plan uses the teacher's own AI only. Students' AI tools on a card have a daily limit. A reset code that couldn't be emailed doesn't work. Signing in only accepts requests from Questhand's own pages. An outside AI app can't change the class list or share a course (as its sign-in page says). The site always uses https.",
+      "Olive: when she can't finish, she says so instead of a bare “Done.”; after reading students' work she asks before fetching a web address; looking back over a conversation waits half an hour after it fails. Keep back's words now say what happens: a card a student already opened stays with them.",
+      "Also: a copied sign-up poll starts unlocked; a lesson shared or saved keeps no co-teachers' emails; Saved cards won't silently cut a set past 60 cards.",
+    ],
+  },
+  {
     version: "0.5.81",
     date: "2026-12-06",
     changes: [

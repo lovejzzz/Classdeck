@@ -1,5 +1,6 @@
-import { canTeach, getSession, unauthorized } from "@/lib/auth";
-import { ai, complete } from "@/lib/connectors/ai";
+import { canTeach, getSession, teacherOf, unauthorized } from "@/lib/auth";
+import { complete } from "@/lib/connectors/ai";
+import { aiOf } from "@/lib/aifeedback";
 import { IMPORT_PROMPT, outlineToWeeks, readOutline, weeksFromAI } from "@/lib/docimport";
 import { db } from "@/lib/store";
 
@@ -11,7 +12,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
   const { courseId } = await params;
   const course = db().courses[courseId];
   if (!course) return Response.json({ ok: false, error: "No such course" }, { status: 404 });
-  if (!canTeach(getSession(request), course)) return unauthorized("teacher");
+  const session = getSession(request);
+  if (!canTeach(session, course)) return unauthorized("teacher");
+  // Read by the teacher's own AI only (a signed-in account with a key in Settings → AI), never the site's: the sample
+  // course lets anyone in, even without an account.
+  const mine = aiOf(teacherOf(session) ?? undefined);
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File)) return Response.json({ ok: false, error: "Choose a file" }, { status: 400 });
@@ -25,10 +30,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
   if (!lines.length) return Response.json({ ok: false, error: "That file looks empty" }, { status: 400 });
 
   // With an AI key, let the model read the plan; fall back to headings if it can't.
-  if (form?.get("mode") !== "outline" && ai.configured()) {
+  if (form?.get("mode") !== "outline" && mine) {
     try {
       const text = lines.map((l) => (l.level ? `${"#".repeat(Math.ceil(l.level))} ${l.text}` : l.bullet ? `${"  ".repeat(l.depth ?? 0)}- ${l.text}` : l.text)).join("\n").slice(0, 60000);
-      const weeks = weeksFromAI(await complete(IMPORT_PROMPT, text));
+      const weeks = weeksFromAI(await complete(IMPORT_PROMPT, text, { provider: mine.provider, key: mine.key, model: mine.model }));
       if (weeks.length) return Response.json({ ok: true, method: "ai", weeks });
     } catch {}
   }

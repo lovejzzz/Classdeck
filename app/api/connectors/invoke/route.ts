@@ -19,6 +19,19 @@ const WINDOW_MS = 60_000;
 const LIMIT = 20;
 const hits = new Map<string, number[]>();
 
+// AI tools by the day (a student's, and a course's): the teacher's key (or, without one, the site's) can't be run up.
+const DAY_MS = 24 * 3600_000;
+const daily = new Map<string, number[]>();
+function overDaily(key: string, limit: number) {
+  const now = Date.now();
+  if (daily.size > 20_000) daily.delete(daily.keys().next().value!);
+  const recent = (daily.get(key) ?? []).filter((t) => now - t < DAY_MS);
+  if (recent.length >= limit) return true;
+  recent.push(now);
+  daily.set(key, recent);
+  return false;
+}
+
 function rateLimited(key: string, limit = LIMIT) {
   const now = Date.now();
   if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < WINDOW_MS)) hits.delete(k);
@@ -83,7 +96,8 @@ export async function POST(request: Request) {
     if (mod && lesson) {
       // Where the card sits (unseen by the student): the course, the lesson and its goal, the next lessons.
       const week = course.weeks.find((w) => w.lessons.some((l) => l.id === lesson.id));
-      const flat = course.weeks.flatMap((w) => w.lessons.map((l) => ({ w, l })));
+      // (Lessons kept back aren't the student's yet: their names don't go to the AI.)
+      const flat = course.weeks.flatMap((w) => w.lessons.filter((l) => !(w.off || l.off) || l.id === lesson.id).map((l) => ({ w, l })));
       const at = flat.findIndex((x) => x.l.id === lesson.id);
       const name = (w: { title: string }, l: { title: string; goal?: string }) => `${w.title.split(" · ")[0]} · ${l.title}${l.goal ? ` (${l.goal})` : ""}`;
       ctx = {
@@ -95,6 +109,9 @@ export async function POST(request: Request) {
 
     // AI tools run on the teacher's own AI: their own when they use it themselves, the course owner's for students.
     const ai = (!studentId ? aiOf(teacherOf(session)) : null) ?? courseAi(course);
+    // A student's AI tools, by the day: fewer when it would run on the site's own key (no teacher's AI connected).
+    if (studentId && connectorId === "ai" && (overDaily(`${courseId}:${studentId}`, ai ? 80 : 20) || overDaily(`course:${courseId}`, ai ? 1500 : 150)))
+      throw new ConnectorError("rate_limited", "That's all the AI help for today. Try again tomorrow, or ask your teacher.");
     const result = await connector.invoke(action, input, { ...ctx, ...(ai ? { ai } : {}) });
 
     if (studentId) {

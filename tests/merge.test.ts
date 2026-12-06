@@ -44,6 +44,25 @@ async function main() {
   p = prog() as typeof p;
   moveAnswers([mod(["A", "B", "C"], 0)], [mod(["A", "B", "C"], 1)], p as never);
   check("the right answer fixed: first answers are marked again", p.s1.m.first.q === true && p.s2.m.first.q === false, [p.s1.m.first, p.s2.m.first]);
+  // The card's own marks and score follow too (what the student sees), not only the first answers.
+  type P2 = { status?: string; answers: Record<string, unknown>; results?: Record<string, boolean>; first?: Record<string, boolean>; dealt?: Record<string, unknown>; score?: number; attempt?: number };
+  const graded = () => ({ s1: { m: { status: "done", answers: { q: 1 }, dealt: { q: 1 }, first: { q: false }, results: { q: false }, score: 0 } } }) as never;
+  let g = graded() as Record<string, Record<string, P2>>;
+  moveAnswers([mod(["A", "B", "C"], 0)], [mod(["A", "B", "C"], 1)], g as never);
+  check("the right answer fixed: the ✓ they see and the card's score follow", g.s1.m.results?.q === true && g.s1.m.score === 1, g.s1.m);
+  // Tried again and got it right; then a typo fixed in another option: still right.
+  g = { s1: { m: { status: "done", answers: { q: 0 }, dealt: { q: 1 }, first: { q: true }, results: { q: true }, score: 1, attempt: 2 } } } as never;
+  moveAnswers([mod(["A", "B", "C"], 0)], [mod(["A", "B", "C!"], 0)], g as never);
+  check("after another try, rewording an option keeps this try's mark", g.s1.m.first?.q === true && g.s1.m.results?.q === true, g.s1.m);
+  // Their option deleted: not marked, no score for it, theirs to answer again.
+  g = { s1: { m: { status: "done", answers: { q: 0 }, dealt: { q: 0 }, first: { q: true }, results: { q: true }, score: 1 } } } as never;
+  moveAnswers([mod(["A", "B", "C"], 1)], [mod(["B", "C"], 0)], g as never);
+  check("their option deleted: unmarked, unscored, and open again", !("q" in (g.s1.m.results ?? {})) && g.s1.m.score === 0 && g.s1.m.status === "doing", g.s1.m);
+  // A question added to a finished card: open again.
+  const two = { ...mod(["A", "B"], 0), questions: [q(["A", "B"], 0), { id: "q2", text: "??", options: ["x", "y"], answer: 0 }] } as unknown as L["modules"][number];
+  g = { s1: { m: { status: "done", answers: { q: 0 }, results: { q: true }, score: 1 } } } as never;
+  moveAnswers([mod(["A", "B"], 0)], [two], g as never);
+  check("a question added: the finished card is open again", g.s1.m.status === "doing", g.s1.m);
 
   // What changed between two versions of a student's work.
   const { wordDiff } = await import("../lib/diff");

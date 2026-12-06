@@ -64,8 +64,9 @@ export function visibleModules(lesson: Lesson, studentId: string, chosen: Record
     if (hidden.has(m.id) && !dealt.has(m.id)) continue;
     if (a.kind === "all") out.push(m);
     else if (a.kind === "student") {
-      // Picked by name, or in a picked group (the course's groups are needed to know who's in one).
-      if (studentsOf(a).includes(studentId) || (course && groupsOf(a).some((ref) => groupByRef(course, ref)?.group.studentIds.includes(studentId)))) out.push(m);
+      // Picked by name, or in a picked group (the course's groups are needed to know who's in one). A student the
+      // card was taken from after they'd begun it keeps it: their work stays in view (theirs, and their teacher's).
+      if (studentsOf(a).includes(studentId) || (course && groupsOf(a).some((ref) => groupByRef(course, ref)?.group.studentIds.includes(studentId))) || tree?.started?.has(m.id)) out.push(m);
     } else {
       const recommended = lesson.branches[a.slot]?.[studentId] ?? firstVariant[a.slot];
       if (lesson.choiceSlots?.includes(a.slot)) {

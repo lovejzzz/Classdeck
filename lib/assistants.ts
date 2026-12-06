@@ -103,7 +103,7 @@ export interface Assistant {
   /** The teacher's feedback where it differed from its own, waiting to be looked at. */
   corrections?: Correction[];
   /** When it last looked back over the conversation to learn from it, and how many turns since. */
-  review?: { at: number; turns: number; running?: boolean };
+  review?: { at: number; turns: number; running?: boolean; /** When the last look-back failed (it waits before trying again). */ failedAt?: number };
   /** The teacher's time zone and the site's address (for schedules, and links in what it writes on its own). */
   tz?: string;
   origin?: string;
@@ -710,7 +710,11 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       const held_ = v01 && HOLDABLE.has(name) && typeof args.course_id === "string" && tools.areaOf(t, args) === "students";
       const area = held_ ? "build" : tools.areaOf(t, args);
       // A big thing (a deletion, dealing, who's in) waits for the teacher's Do it unless they've said Do all.
-      const level = tools.levelFor(t, args, held_ ? { ...may, students: may.build } : may);
+      const level0 = tools.levelFor(t, args, held_ ? { ...may, students: may.build } : may);
+      // After reading students' work this turn, a call that makes the server fetch an address from the web (a file
+      // attached from a link, a picture's address) waits for the teacher's OK: the address could carry what was read.
+      const fetchesOut = (Array.isArray(args.attach) && args.attach.length > 0) || (typeof args.url === "string" && /^https?:/i.test(args.url));
+      const level = heardStudents && fetchesOut && level0 === "do" ? "ask" : level0;
       if (level === "never") { works.push({ text: `\n${name}: not allowed (your teacher has said never for this).` }); begin({ text: tools.describeCall(t, args), past: `Didn’t ${tools.describeCall(t, args, "do").replace(/^./, (x) => x.toLowerCase())}`, kind: "fail", note: "You’ve set what she may do here to Never.", done: false }); continue; }
       if (level === "ask") {
         // It needs an OK: it waits under the answer (who it reaches, and the words), and the rest goes on.
@@ -810,7 +814,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   // (N4) Offered once: a card she named to them now isn't brought up again (one she let pass may come up another time).
   for (const x of dataCards) if ((lastWord ?? "").toLowerCase().includes(x.title.toLowerCase().slice(0, 40))) a.offered = [...(a.offered ?? []), x.id].slice(-200);
   const reply = (stopped ? (did.length || asked.length ? "I stopped there. What I’d done by then is below." : "Stopped.")
-    : lastWord ?? (asked.length ? `I’d like to: ${asked.map((x) => x.title.replace(/^./, (c) => c.toLowerCase())).join("; ")}.` : "Done.")).slice(0, 4000);
+    : lastWord ?? (asked.length ? `I’d like to: ${asked.map((x) => x.title.replace(/^./, (c) => c.toLowerCase())).join("; ")}.` : did.length ? `Done: ${did.slice(-3).join("; ")}.` : "I couldn’t finish that just now: nothing was changed. Could you say it again?")).slice(0, 4000);
   if (!(out.show && typeof out.show === "object") && show_) out.show = show_;
   // Words for the box they're in: only that box, and only while they're there to see it typed.
   const wr = (out.write && typeof out.write === "object" ? out.write : write_) as { field?: unknown; text?: unknown } | undefined;

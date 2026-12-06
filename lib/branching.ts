@@ -255,11 +255,12 @@ function gatesOf(units: Map<string, Unit>, hidden: Set<string>): Map<string, str
  * lessons or weeks some answer deals, both hold their cards too (a card there is dealt when its whole way is open).
  * `own`: the cards, lessons and weeks that are dealt themselves.
  */
-export interface TreeView { hidden: Set<string>; dealt: Set<string>; own?: Set<string> }
+export interface TreeView { hidden: Set<string>; dealt: Set<string>; own?: Set<string>; /** Cards this student has begun (or finished). */ started?: Set<string> }
 export function treeView(weeks: { lessons: Lesson[] }[], prog: Record<string, Progress> = {}): TreeView {
   const all = cardsOf(weeks).map((x) => x.m);
+  const started = new Set(Object.entries(prog).filter(([, p]) => p && p.status !== "todo").map(([id]) => id));
   const units = unitsIn(weeks), own = new Set([...followUps(all), ...flowsIn(units).map((w) => w.to)]), gates = gatesOf(units, own);
-  if (!own.size && !gates.size) return { hidden: own, dealt: new Set(), own };
+  if (!own.size && !gates.size) return { hidden: own, dealt: new Set(), own, started };
   const dealt = dealtTo(all, prog, units);
   const hidden = new Set(own);
   for (const [id, by] of gates) {
@@ -272,7 +273,7 @@ export function treeView(weeks: { lessons: Lesson[] }[], prog: Record<string, Pr
   // A card a student already started or finished stays on their board, even if the teacher later wires an answer to
   // it (it was for everyone when they opened it). Taking it away would lose their work from view.
   for (const id of hidden) if (prog[id] && prog[id].status !== "todo") dealt.add(id);
-  return { hidden, dealt, own };
+  return { hidden, dealt, own, started };
 }
 
 /** Whether this question deals any card (so its first answer should be kept). */

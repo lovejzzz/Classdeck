@@ -127,14 +127,34 @@ export function moveAnswers(before: Module[], after: Module[], progress: Record<
       for (const byCard of Object.values(progress)) {
         const p = byCard?.[m.id];
         if (!p) continue;
+        let dropped = false;
         for (const k of ["answers", "dealt"] as const) {
           const box = p[k] as Record<string, unknown> | undefined;
           if (!box || !(q.id in box)) continue;
           const v = move(box[q.id]);
-          if (v === -1 || (Array.isArray(v) && Array.isArray(box[q.id]) && (box[q.id] as unknown[]).length > 0 && v.length === 0)) delete box[q.id];
+          if (v === -1 || (Array.isArray(v) && Array.isArray(box[q.id]) && (box[q.id] as unknown[]).length > 0 && v.length === 0)) { delete box[q.id]; if (k === "answers") dropped = true; }
           else box[q.id] = v;
         }
+        // Their answer's option is gone: it isn't marked either, the card's score follows, and it's theirs to answer again.
+        if (dropped) {
+          delete p.results?.[q.id]; delete p.first?.[q.id];
+          p.score = asked(m).filter((x) => (m.poll || !x.poll) && p.results?.[x.id]).length;
+          const pp = p as Prog & { status?: string; checkedAt?: number };
+          if (pp.status === "done") { pp.status = "doing"; delete pp.checkedAt; }
+          regraded.set(m.id, m);
+        }
       }
+    }
+  }
+  // A question added to a card students had finished: it's theirs to answer, so the card isn't finished any more.
+  for (const m of after) {
+    const old = was.get(m.id);
+    if (!old?.questions || m.poll) continue;
+    const had = new Set(old.questions.map((q) => q.id));
+    if (!asked(m).some((q) => !q.poll && !had.has(q.id))) continue;
+    for (const byCard of Object.values(progress)) {
+      const p = byCard?.[m.id] as (Prog & { status?: string; checkedAt?: number }) | undefined;
+      if (p?.status === "done") { p.status = "doing"; delete p.checkedAt; }
     }
   }
   // Their scores again, and their groups': what's finished has one now, or none.
@@ -164,12 +184,19 @@ export function moveAnswers(before: Module[], after: Module[], progress: Record<
     let touched = false;
     for (const m of marked) {
       const p = byCard[m.id];
+      if (!p) continue;
       for (const q of m.questions ?? []) {
-        const given = p?.dealt?.[q.id] as AnswerValue | undefined;
-        if (q.poll || !p?.first || p.first[q.id] === undefined || given === undefined) continue;
+        if (q.poll) continue;
+        // What they see (✓ or ✗) and the card's own score: their answer as it stands.
+        const now = p.answers?.[q.id] as AnswerValue | undefined;
+        if (now !== undefined && p.results && q.id in p.results) { const ok = isCorrect(q, now); if (p.results[q.id] !== ok) { p.results[q.id] = ok; touched = true; } }
+        // What a bundle's score counts: their first answer, or, once they've had another try, this try's.
+        const given = ((p.attempt ?? 1) > 1 ? now : p.dealt?.[q.id]) as AnswerValue | undefined;
+        if (!p.first || p.first[q.id] === undefined || given === undefined) continue;
         const right = isCorrect(q, given);
         if (p.first[q.id] !== right) { p.first[q.id] = right; touched = true; }
       }
+      if (touched && p.results) p.score = asked(m).filter((x) => (m.poll || !x.poll) && p.results?.[x.id]).length;
     }
     if (!touched) continue;
     for (const gid of new Set(marked.flatMap((m) => [...(scored(m) ? [m.id] : []), ...groupsAbove(m.id, parents)]))) {

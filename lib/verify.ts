@@ -42,8 +42,9 @@ export async function issueCode(u: Holder, extra?: NonNullable<User["verify"]>["
   u.verify = { hash: hashOf(u, code), exp: now + TTL, sent: now, tries: 0, day, n: n + 1, ...(extra ? { claim: extra } : {}) };
   const sent = await sendCode(u.email, code);
   if (!sent && process.env.NODE_ENV !== "production") return { ok: true, devCode: code };
-  // Nothing went out: it doesn't count as a send, so asking again isn't told to wait.
-  if (!sent) { u.verify.sent = 0; u.verify.n = n; return { ok: false, error: "We couldn’t send a code to that address. Check it, or sign in with Google." }; }
+  // Nothing went out: the code doesn't stand (nobody could have read it, so only a guess could match it). It still counts
+  // toward the day's codes and the wait, so asking again and again can't turn into endless guessing.
+  if (!sent) { u.verify = { hash: "", exp: 0, sent: now, tries: TRIES, day, n: n + 1 }; return { ok: false, error: "We couldn’t send a code to that address. Check it, or sign in with Google." }; }
   return { ok: true };
 }
 

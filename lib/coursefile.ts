@@ -49,8 +49,9 @@ export function toCourseFile(course: Course): CourseFile {
         ...(l.n !== undefined ? { number: l.n } : {}),
         title: l.title,
         ...(l.goal ? { goal: l.goal } : {}),
-        // A card's link to the teacher's own saved copy means nothing in someone else's course.
-        modules: l.modules.map(({ collected: _c, ...m }) => m as Module),
+        // A card's link to the teacher's own saved copy means nothing in someone else's course; nor do the co-teachers
+        // picked to give feedback on it (their emails stay here, and in another course nobody would be asked).
+        modules: l.modules.map(({ collected: _c, reviewers: _r, ...m }) => m as Module),
       })),
     })),
   };

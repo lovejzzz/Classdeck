@@ -251,12 +251,16 @@ export async function GET(request: Request) {
     }
   }
   if (me) {
+    // Someone known only as a classmate keeps their email to themselves, even once a letter passes between them.
+    const roles = new Map<string, Set<string>>();
+    for (const p of coursePairs(session)) if (p.account) (roles.get(p.account) ?? roles.set(p.account, new Set()).get(p.account)!).add(p.role);
+    const onlyClassmate = (id: string) => { const r = roles.get(id); return !!r && [...r].every((x) => x === "Classmate"); };
     for (const k of Object.keys(d.letters)) {
       const [a, b] = k.split("~");
       if (a !== me.id && b !== me.id) continue;
       const t = person(a === me.id ? b : a);
       if (!t) continue;
-      showEmail(t);
+      if (!onlyClassmate(a === me.id ? b : a)) showEmail(t);
       add(t.key, letterMsgs(me.id, t.person!, true));
     }
   }

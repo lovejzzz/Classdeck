@@ -395,14 +395,14 @@ export const ADMIN_TOOLS: Tool[] = [
   confirmer({
     name: "keep_back", title: "Keep a lesson or week back", annotations: change,
     quiet: (a) => noRealStudents(a.course_id),
-    description: "Hide a lesson or week from the class for now (unit_id: its id): nobody gets it until open_to_everyone gives it back. For “hide this lesson”, “not yet”, “keep Week 3 back”. The teacher still sees it on the map, marked Kept back. (Students an answer already sent there keep it.)",
+    description: "Hide a lesson or week from the class for now (unit_id: its id): nobody gets it until open_to_everyone gives it back. For “hide this lesson”, “not yet”, “keep Week 3 back”. The teacher still sees it on the map, marked Kept back. (Students an answer already sent there keep it, and so does anyone who already opened a card in it: that card stays on their board so their work isn't lost from view.)",
     input: { ...COURSE_ID, unit_id: { type: "string" } }, required: ["course_id", "unit_id"],
     plan(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const u = c.weeks.flatMap((w) => [w, ...w.lessons] as { id: string; title: string; off?: unknown }[]).find((x) => x.id === a.unit_id);
       if (!u) throw new ToolError("No such lesson or week in this course.");
       if (u.off) throw new ToolError(`“${u.title}” is kept back already: no student gets it.`);
-      return { about: `Keeps “${u.title}” back from the class in “${c.title}”`, text: "Nobody gets it (anyone who had it no longer sees it, except students an answer sent there) until it's given to everyone again. Their work on it stays saved." };
+      return { about: `Keeps “${u.title}” back from the class in “${c.title}”`, text: "Nobody else gets it until it's given to everyone again. Students who already opened a card in it keep that card (so their work stays in view), and so do students an answer sent there; everyone else no longer sees it. Their work stays saved." };
     },
     async act(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);

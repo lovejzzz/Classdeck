@@ -7,7 +7,7 @@ import { fmtSec } from "@/lib/grading";
 import { FEEL } from "@/lib/onboarding";
 import { toast } from "@/lib/toast";
 import type { CardGrade, ExternalUpdate, Level, Review, Skill } from "@/lib/types";
-import { fmtGrade } from "@/lib/gradeview";
+import { gradeNow, fmtGrade } from "@/lib/gradeview";
 import { Icon } from "../Icon";
 import { MediaView } from "../cards/Media";
 import { InlineText } from "../RichText";
@@ -37,7 +37,7 @@ export function ReviewNote({ review, big, skills = [], levels = [], note, gradin
         <span className="flex-1" />
         <span className="font-normal text-ink-3">{stamp(review.at)}</span>
       </div>
-      {grading && review.grade !== undefined && <p className="mt-1.5 font-mono text-[17px] font-semibold text-ink" aria-label="Your grade">{fmtGrade(grading, review.grade)}</p>}
+      {grading && review.grade !== undefined && <p className="mt-1.5 font-mono text-[17px] font-semibold text-ink" aria-label="Your grade">{fmtGrade(grading, gradeNow(grading, review)!)}</p>}
       {review.text && <p className={`mt-1.5 whitespace-pre-wrap leading-relaxed text-ink ${big ? "text-[16px]" : "text-[14px]"}`}><InlineText text={review.text} /></p>}
       {review.attachments?.map((a) => <div key={a.id} className="mt-2"><MediaView a={a} /></div>)}
       {review.levels && Object.keys(review.levels).length > 0 && (

@@ -458,6 +458,8 @@ type Op = { op?: unknown; id?: unknown; text?: unknown; title?: unknown; when?: 
 export async function lookBack(user: User, a: Assistant): Promise<{ about: number; know: number; suggest: number } | undefined> {
   const setup = aiOf(user);
   if (!setup || a.review?.running) return undefined;
+  // After one that failed (no credit, the AI down), not again for half an hour: it would only fail, and cost, again.
+  if (a.review?.failedAt && Date.now() - a.review.failedAt < 30 * 60_000) return undefined;
   const since = a.review?.at ?? 0;
   const lines = a.chat.filter((l) => l.at > since && !l.job).slice(-60);
   const fixes = (a.corrections ?? []).slice(-6);
@@ -519,7 +521,7 @@ export async function lookBack(user: User, a: Assistant): Promise<{ about: numbe
     return did;
   } catch (e) {
     console.error("[assistant] looking back", e instanceof Error ? e.message : e);
-    a.review = { at: a.review?.at ?? 0, turns: a.review?.turns ?? 0 };
+    a.review = { at: a.review?.at ?? 0, turns: a.review?.turns ?? 0, failedAt: Date.now() };
     return undefined;
   }
 }

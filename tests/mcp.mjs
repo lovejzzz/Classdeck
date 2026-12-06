@@ -57,7 +57,8 @@ const list = await rpc(link, "tools/list", {});
 const names = (list.result?.tools ?? []).map((t) => t.name);
 check("the tools are listed", ["list_courses", "get_course", "get_card", "list_students", "review_queue", "get_work", "get_discussion", "create_course", "add_lesson", "add_cards", "update_card", "update_lesson", "update_week", "get_lesson", "give_feedback", "send_reminder", "move_card", "move_lesson", "move_week", "copy_lesson", "copy_week", "update_course", "make_narration", "find_videos", "make_video", "check_video", "list_tools", "test_tool", "ai_status", "demo_students", "act_as_demo", "student_view", "check_course", "demo_walkthrough", "list_questions"].every((n) => names.includes(n)), names);
 check("reads are marked read-only, feedback as reaching students", list.result.tools.find((t) => t.name === "get_course").annotations.readOnlyHint === true && list.result.tools.find((t) => t.name === "give_feedback").annotations.readOnlyHint === false);
-check("deleting is cards, lessons and weeks only (never a course), each marked destructive", names.filter((n) => /delete|remove/.test(n)).sort().join() === "delete_cards,delete_lesson,delete_week,remove_student" && list.result.tools.filter((t) => /^delete_/.test(t.name)).every((t) => t.annotations.destructiveHint === true), names);
+check("an outside app can't change the class list or share a course", !["invite_students", "remove_student", "let_in", "share_course", "set_joining"].some((n) => names.includes(n)), names);
+check("deleting is cards, lessons and weeks only (never a course), each marked destructive", names.filter((n) => /delete|remove/.test(n)).sort().join() === "delete_cards,delete_lesson,delete_week" && list.result.tools.filter((t) => /^delete_/.test(t.name)).every((t) => t.annotations.destructiveHint === true), names);
 check("the Bearer header works too", (await rpc(link, "tools/list", {}, { bearer: true })).result?.tools?.length === names.length);
 
 // ——— Build a course ———

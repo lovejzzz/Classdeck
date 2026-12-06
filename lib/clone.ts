@@ -38,6 +38,8 @@ export function cloneLesson(src: Lesson, title?: string, ids?: Map<string, strin
     attachments: m.attachments?.map((a) => ({ ...a, id: uid("a-") })),
     audience: m.audience.kind === "branch" ? { ...m.audience, slot: slot(m.audience.slot) } : m.audience.kind === "student" && m.audience.groups ? { ...m.audience, groups: m.audience.groups.map(groupRef) } : m.audience,
     grouping: m.grouping && poll(m.grouping),
+    // A sign-up poll copied starts open: its groups are new and empty, so a lock would turn every vote away.
+    ...(m.signup?.locked ? { signup: { ...m.signup, locked: undefined } } : {}),
   }));
   l.branches = Object.fromEntries(Object.entries(l.branches ?? {}).map(([k, v]) => [slot(k), v]));
   l.choiceSlots = l.choiceSlots?.map(slot);

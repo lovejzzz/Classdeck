@@ -11,7 +11,10 @@ import { EXTRA_TOOLS, PROMPTS } from "./tools3";
 import { POWER_TOOLS } from "./tools4";
 import { ADMIN_TOOLS } from "./tools5";
 
-const TOOLS = [...BASE_TOOLS, ...MORE_TOOLS, ...POWER_TOOLS, ...ADMIN_TOOLS, ...EXTRA_TOOLS];
+// Who's in a class and who it's shared with are the teacher's own, on the site: an outside AI app (as its sign-in
+// page says) can't change the class list or share a course. (Olive, inside Questhand, asks the teacher first.)
+const NOT_FOR_APPS = new Set(["invite_students", "remove_student", "let_in", "share_course", "set_joining"]);
+const TOOLS = [...BASE_TOOLS, ...MORE_TOOLS, ...POWER_TOOLS, ...ADMIN_TOOLS, ...EXTRA_TOOLS].filter((t) => !NOT_FOR_APPS.has(t.name));
 
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };

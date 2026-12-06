@@ -9,6 +9,11 @@ export function fmtGrade(g: CardGrade, v: number) {
   return g.by === "points" ? `${n} / ${g.out}` : `${n}%`;
 }
 
+/** A grade given with feedback, in the card's terms as they are now: given out of another total (the card was 10
+ *  points then, 20 now), it keeps its share. */
+export const gradeNow = (g: CardGrade, review: { grade?: number; gradeOut?: number }): number | undefined =>
+  review.grade === undefined ? undefined : review.gradeOut && review.gradeOut !== gradeMax(g) ? Math.round((review.grade / review.gradeOut) * gradeMax(g) * 100) / 100 : review.grade;
+
 /** A grade as a share of the most it can be (0 to 1), for averages across cards graded differently. */
 export const gradeShare = (g: CardGrade, v: number) => Math.max(0, Math.min(1, v / gradeMax(g)));
 

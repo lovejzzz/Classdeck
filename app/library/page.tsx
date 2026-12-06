@@ -130,6 +130,7 @@ export default function LibraryPage() {
   // A saved card open in the card editor (as on the map): its cards as a lesson, and the one showing.
   const [ed, setEd] = useState<{ id: string; lesson: Lesson; cur: string } | null>(null);
 
+  const seen = useRef(new Set<string>());
   const load = useCallback(async () => {
     const [t, c] = await Promise.all([
       fetch("/api/templates").then((r) => (r.status === 401 || r.status === 403 ? null : r.json())).catch(() => ({})),
@@ -138,6 +139,7 @@ export default function LibraryPage() {
     if (!t || !c) return setOut(true);
     setTemplates(t.templates ?? []);
     setCards(c.cards ?? []);
+    for (const x of c.cards ?? []) seen.current.add(x.id);
   }, []);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once, from this tab's history
@@ -174,8 +176,10 @@ export default function LibraryPage() {
   }
   async function send(next: SavedCard[]) {
     setCards(next);
-    const r = await post("/api/library", "PUT", { cards: next });
+    // (The cards this page knows of: one saved meanwhile elsewhere, another tab or Olive, is kept, not dropped.)
+    const r = await post("/api/library", "PUT", { cards: next, known: [...seen.current] });
     if (!r.ok) { toast(r.error ?? "That didn’t save", { icon: "x", tone: "bad" }); await load(); return false; }
+    if (Array.isArray(r.cards) && r.cards.length !== next.length) { setCards(r.cards as SavedCard[]); for (const x of r.cards as SavedCard[]) seen.current.add(x.id); }
     void loadLibrary(true);
     return true;
   }

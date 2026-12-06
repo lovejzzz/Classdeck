@@ -35,7 +35,9 @@ function clean(m: Partial<Module>, inSet?: Set<string>): Module | null {
 /** A set's cards, cleaned; or what's wrong with them. */
 function cleanSet(given: Partial<Module>[]): Module[] | string {
   const ids = new Set(given.map((m) => String(m?.id ?? "")).filter(Boolean));
-  const modules = given.slice(0, 60).map((m) => clean(m, ids));
+  // (Not cut short without a word: a set kept with some of its cards gone would have wires to nothing.)
+  if (given.length > 60) return `That's ${given.length} cards: Saved cards keep up to 60 together. Save a lesson or a bundle at a time.`;
+  const modules = given.map((m) => clean(m, ids));
   if (!modules.length || modules.some((m) => !m)) return "That didn’t look like a set of cards";
   if (JSON.stringify(modules).length > MAX_BYTES * 8) return "This is too big to save";
   return modules as Module[];
@@ -78,7 +80,7 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
-  let body: { id?: unknown; name?: unknown; module?: Partial<Module>; modules?: Partial<Module>[]; cards?: unknown };
+  let body: { id?: unknown; name?: unknown; module?: Partial<Module>; modules?: Partial<Module>[]; cards?: unknown; known?: unknown[] };
   try {
     body = JSON.parse(await request.text(), (k, v) => (UNSAFE_KEY.test(k) ? undefined : v));
   } catch {
@@ -88,6 +90,9 @@ export async function PUT(request: Request) {
   if (Array.isArray(body.cards)) {
     const list = whole(body.cards);
     if (typeof list === "string") return Response.json({ ok: false, error: list }, { status: 400 });
+    // Cards saved meanwhile somewhere the page didn't see (another tab, Olive): kept, after the page's own.
+    const known = Array.isArray(body.known) ? new Set(body.known.map(String)) : null;
+    if (known) for (const c of t.cards ?? []) if (!known.has(c.id) && !list.some((x) => x.id === c.id)) list.push(c);
     t.cards = list;
     save();
     return Response.json({ ok: true, cards: list });

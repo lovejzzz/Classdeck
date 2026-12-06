@@ -37,7 +37,10 @@ export function markFinished(course: Course, studentId: string): string[] {
           const key = m.choice ? `slot ${m.choice.slot}` : m.id;
           slots.set(key, !!slots.get(key) || isFinished(m, mine()[m.id]));
         }
-      if (!any || ![...slots.values()].every(Boolean)) continue;
+      // Nothing in it for this student (its cards are all for others): it's finished for them, so what it opens isn't
+      // closed to them for good. (A lesson with no cards yet at all isn't.)
+      const hasCards = course.weeks.some((w) => w.lessons.some((l) => u.lessons.includes(l.id) && l.modules.length > 0));
+      if ((!any && !hasCards) || ![...slots.values()].every(Boolean)) continue;
       (all[studentId] ??= {})[u.id] = { status: "done", updatedAt: Date.now() };
       marked = grew = true;
     }

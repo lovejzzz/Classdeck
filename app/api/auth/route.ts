@@ -1,7 +1,8 @@
 import { isAvatar } from "@/lib/avatars";
-import { clientIp } from "@/lib/origin";
+import { clientIp, publicOrigin } from "@/lib/origin";
 import { canTeach, DEMO, checkSecret, endSession, getSession, hashSecret, roleOf, startSession, teacherOf, throttled } from "@/lib/auth";
 import { uid } from "@/lib/profile";
+import { takeBackSeat } from "@/lib/seats";
 import { verifyGoogle } from "@/lib/google";
 import { findInvite } from "@/lib/hooks";
 import { db, save } from "@/lib/store";
@@ -46,6 +47,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  // Only from Questhand's own pages: another site can't sign someone in (into an account of its own) behind their back.
+  const from = request.headers.get("origin");
+  if (from && from !== publicOrigin(request) && from !== new URL(request.url).origin) return Response.json({ ok: false, error: "Not from Questhand." }, { status: 403 });
   const body = await request.json().catch(() => ({}));
   const ip = clientIp(request);
   const d = db();
@@ -214,7 +218,9 @@ export async function POST(request: Request) {
       const name = String(body.name ?? "").trim().slice(0, 60) || u.name;
       const taken = nameTaken(course, name);
       if (taken) return taken;
-      const st = { id: uid("s-"), name, email: u.email, userId: u.id, joinedAt: Date.now() };
+      // (Someone the teacher removed, coming back with the code: their old place, once they're in.)
+      const back = mode === "approve" ? undefined : takeBackSeat(course, { userId: u.id, email: u.email });
+      const st = { id: back?.id ?? uid("s-"), name, email: u.email, userId: u.id, joinedAt: Date.now() };
       if (mode === "approve") (course.waiting ??= []).push(st);
       else {
         course.students.push(st);

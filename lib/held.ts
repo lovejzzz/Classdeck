@@ -20,7 +20,7 @@ export interface Held {
    */
   back?: { title: string; inbound: { from: string; q: string; option: number; to: string }[] };
   /** Each card: where it goes (its lesson, and the card before it) and how it will be; null: it will be deleted. */
-  cards: Record<string, { lesson: string; after: string | null; now: Module | null }>;
+  cards: Record<string, { lesson: string; after: string | null; now: Module | null; /** When it came onto Hold as it is. */ at?: number }>;
 }
 
 export const canon = (v: unknown): unknown =>

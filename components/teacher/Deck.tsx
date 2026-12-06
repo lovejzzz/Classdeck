@@ -651,7 +651,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     lastTrash.current = entry.id;
     lastHeld.current = heldCards();
     if (entry.lessons.some((x) => x.cards.some((c) => lastHeld.current[c.m.id]))) entry.held = true;
-    void op(course.id, { op: "trashPut", entry });
+    keepOrPutBack(entry, before);
     if (after.length === 1) change(after[0]);
     else changeMany(after);
     return before;
@@ -679,9 +679,18 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     lastTrash.current = entry.id;
     lastHeld.current = heldCards();
     if (entry.lessons.some((x) => x.cards.some((c) => lastHeld.current[c.m.id]))) entry.held = true;
-    void op(course.id, { op: "trashPut", entry });
+    keepOrPutBack(entry, before);
     if (changed.length === 1) change(changed[0]); else if (changed.length) changeMany(changed);
     return before;
+  }
+  /** Into the trash; if the trash won't take it (too big, say), the cards weren't really deleted: they're put back. */
+  function keepOrPutBack(entry: TrashEntry, before: Lesson[]) {
+    const held = lastHeld.current;
+    void op<{ ok?: boolean; error?: string }>(course.id, { op: "trashPut", entry }).then((r) => {
+      if (r.ok !== false) return;
+      if (before.length === 1) change(before[0], true, held); else void changeMany(before, true, held);
+      toast(`Not deleted: ${r.error ?? "it couldn’t be kept in the trash"}. Delete fewer cards at a time.`, { icon: "x", tone: "bad" });
+    });
   }
   const deletedToast = (title: string, before: Lesson[]) => {
     const tid = lastTrash.current, held = lastHeld.current;

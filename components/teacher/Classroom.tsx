@@ -23,7 +23,7 @@ import { SharedDoc } from "../SharedDoc";
 import { DocReview } from "./DocReview";
 import { STATUS_LABEL, TYPE_META, suitOfCard } from "@/lib/ui";
 import type { Attachment, CardGrade, CourseState, Lesson, Level, Module, Review, Skill } from "@/lib/types";
-import { fmtGrade, gradeMax, readGrade } from "@/lib/gradeview";
+import { gradeNow, fmtGrade, gradeMax, readGrade } from "@/lib/gradeview";
 import { download, toCsv } from "@/lib/download";
 import { toast } from "@/lib/toast";
 import { ask as confirm } from "../Confirm";
@@ -932,7 +932,7 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
   const [files, setFiles] = useState<Attachment[]>(kept?.files ?? start.files);
   const [back, setBack] = useState(kept?.back ?? start.back);
   // The grade, as typed (a graded card only).
-  const [grade, setGrade] = useState(sent && review.grade !== undefined ? String(review.grade) : "");
+  const [grade, setGrade] = useState(sent && review.grade !== undefined ? String(grading ? gradeNow(grading, review) : review.grade) : "");
   const badGrade = !!grading && grade.trim() !== "" && readGrade(grading, grade.trim()) === undefined;
   // (What it opened with isn't a draft; only a change to it is.)
   useEffect(() => {
@@ -942,7 +942,7 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
   // Edit starts from the feedback as it is now (it may have been changed since this opened).
   function edit() {
     const now = { text: review?.text ?? "", rubric: review?.levels ?? {}, files: review?.attachments ?? [], back: review?.verdict === "revise" };
-    setGrade(review?.grade !== undefined ? String(review.grade) : "");
+    setGrade(review?.grade !== undefined ? String(grading ? gradeNow(grading, review) : review.grade) : "");
     setStart(now); setText(now.text); setRubric(now.rubric); setFiles(now.files); setBack(now.back); setRating(rateOpen || Object.keys(now.rubric).length > 0); setEditing(true);
   }
   function cancel() { setText(start.text); setRubric(start.rubric); setFiles(start.files); setBack(start.back); setEditing(false); }
@@ -992,7 +992,7 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
             <button onClick={edit} disabled={busy} className="btn btn-quiet press h-7 px-2 text-[12px]">Edit</button>
             <button onClick={remove} disabled={busy} className="btn btn-quiet press h-7 px-2 text-[12px] hover:!text-bad">Delete</button>
           </div>
-          {grading && review.grade !== undefined && <p className="mt-1.5 font-mono text-[15px] font-semibold">{fmtGrade(grading, review.grade)}</p>}
+          {grading && review.grade !== undefined && <p className="mt-1.5 font-mono text-[15px] font-semibold">{fmtGrade(grading, gradeNow(grading, review)!)}</p>}
           {review.text ? <p className="mt-1 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed"><InlineText text={review.text} /></p> : !review.attachments?.length && !review.levels ? <p className="mt-1 text-[13px] text-ink-3">No words, marked as seen.</p> : null}
           {review.levels && <div className="mt-2 flex flex-wrap gap-1">{Object.entries(review.levels).map(([k, v]) => <span key={k} className="chip h-5 bg-lane text-[11px]">{skills.find((x) => x.id === k)?.name ?? k} · {levels.find((l) => l.n === v)?.name ?? v}</span>)}</div>}
           {review.attachments?.map((a) => <div key={a.id} className="mt-2"><MediaView a={a} /></div>)}

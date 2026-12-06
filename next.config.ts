@@ -15,6 +15,10 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(self), microphone=(self), display-capture=(self), geolocation=()" },
+          // Always https once seen; no plugins, no <base> pointing elsewhere, framed only by itself. (Scripts and
+          // connections aren't limited site-wide yet: what runs anyone's code is sandboxed with its own CSP.)
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
+          { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'self'; frame-ancestors 'self'" },
         ],
       },
     ];
