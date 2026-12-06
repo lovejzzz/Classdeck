@@ -1,0 +1,21 @@
+// Olive's glow stays where she's at while she reads round it: a card stays lit while she reads its lesson or the
+// course; it moves for something she does elsewhere, or a read in another lesson. Runs anywhere:
+//   npx tsx tests/olive-focus.test.ts
+import { steady, type LiveStep } from "../lib/olivefocus";
+
+let bad = 0;
+const check = (name: string, ok: boolean) => { if (!ok) { bad++; console.log(`  ✗ ${name}`); } else console.log(`  ✓ ${name}`); };
+const card = { course: "c1", lesson: "l1", card: "m1" };
+const read = (on: LiveStep["on"]): LiveStep => ({ text: "Reading", done: false, kind: "read", on });
+const did = (on: LiveStep["on"]): LiveStep => ({ text: "Changing", done: false, kind: "did", on });
+check("reading its lesson keeps the card", steady(card, read({ course: "c1", lesson: "l1" })).on === card);
+check("reading the course keeps the card", steady(card, read({ course: "c1" })).on === card);
+check("a card pointed at (no lesson known) stays while she reads its lesson", steady({ course: "c1", card: "m1" }, read({ course: "c1", lesson: "l1" })).on?.card === "m1");
+check("reading another lesson moves her", steady(card, read({ course: "c1", lesson: "l2" })).on?.lesson === "l2");
+check("another course moves her", steady(card, read({ course: "c2" })).on?.course === "c2");
+check("changing the lesson moves her", steady(card, did({ course: "c1", lesson: "l1" })).on?.card === undefined);
+check("another card moves her", steady(card, read({ course: "c1", lesson: "l1", card: "m2" })).on?.card === "m2");
+check("several cards move her", steady(card, did({ course: "c1", cards: ["m2", "m3"] })).on?.cards?.length === 2);
+check("from a lesson, a card narrows her", steady({ course: "c1", lesson: "l1" }, read({ course: "c1", lesson: "l1", card: "m1" })).on?.card === "m1");
+console.log(bad ? `${bad} wrong` : "all right");
+process.exit(bad ? 1 : 0);

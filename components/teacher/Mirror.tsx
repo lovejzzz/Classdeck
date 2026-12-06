@@ -326,7 +326,9 @@ function MirrorFan({ s }: { s: Summon }) {
   const box = host.getBoundingClientRect(), zoom = box.width / (host.offsetWidth || 1);
   // (The map's empty places for them; failing those, a row under the card.)
   const holes = [...host.querySelectorAll<HTMLElement>("[data-ghost-spot]")].sort((a, b) => Number(a.dataset.ghostSpot) - Number(b.dataset.ghostSpot));
-  const spots = Array.from({ length: n }, (_, i) => to?.[i] ?? (holes[i] ? { x: holes[i].offsetLeft, y: holes[i].offsetTop, h: holes[i].offsetHeight } : { x: parent.offsetLeft + i * (W + 64), y: parent.offsetTop + parent.offsetHeight + 84, h: H }));
+  // (The cards may be in already, hidden: then their own places, from the first moment.)
+  const inNow = to ? [] : cardsIn(s.slot.lesson).filter((x) => !s.known.includes(x.dataset.node!)).sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft);
+  const spots = Array.from({ length: n }, (_, i) => to?.[i] ?? (inNow[i] ? { x: inNow[i].offsetLeft, y: inNow[i].offsetTop, h: inNow[i].offsetHeight } : holes[i] ? { x: holes[i].offsetLeft, y: holes[i].offsetTop, h: holes[i].offsetHeight } : { x: parent.offsetLeft + i * (W + 64), y: parent.offsetTop + parent.offsetHeight + 84, h: H }));
   // Each answer's dot on the card, where its wire starts.
   const dots = [...parent.querySelectorAll<HTMLElement>("[aria-label^='Deal a card for answer']")].map((d) => { const r = d.getBoundingClientRect(); return { x: (r.left + r.width / 2 - box.left) / zoom, y: (r.top + r.height / 2 - box.top) / zoom }; });
   const t = Math.max(clock, s.started), age = (t - s.started) / 1000, built = s.formed ? Math.max(0, t - s.formed) / 1000 : 0;
