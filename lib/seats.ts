@@ -25,3 +25,17 @@ export function noteRemoved(course: Course, st: Student) {
   if (st.demo) return;
   course.removed = [...(course.removed ?? []).filter((x) => x.id !== st.id), { ...st, removedAt: Date.now() }].slice(-300);
 }
+
+/**
+ * A student new to the class (let in, added, joined with the code): into the smallest group of the class's groups and
+ * of each set of groups the teacher made, so a card for a group, or a group's discussion, reaches them too. Not the
+ * groups of a sign-up poll (those are the students' own picks).
+ */
+export function placeInGroups(course: Course, sid: string) {
+  const smallest = <G extends { studentIds: string[] }>(gs: G[]) => [...gs].sort((a, b) => a.studentIds.length - b.studentIds.length)[0];
+  if (course.groups?.length && !course.groups.some((g) => g.studentIds.includes(sid))) smallest(course.groups).studentIds.push(sid);
+  for (const gs of course.groupings ?? []) {
+    if (gs.id.startsWith("gs-") || !gs.groups.length || gs.groups.some((g) => g.studentIds.includes(sid))) continue;
+    smallest(gs.groups).studentIds.push(sid);
+  }
+}

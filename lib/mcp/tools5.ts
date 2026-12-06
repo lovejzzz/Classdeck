@@ -14,7 +14,7 @@ import { shotSince } from "../pageshot";
 import { baseOf } from "../merge";
 import { uid } from "../profile";
 import { parentOf, topOf } from "../branching";
-import { db } from "../store";
+import { db, save } from "../store";
 import { hasLab } from "../labs";
 import type { Course, Lesson, Module } from "../types";
 import { COURSE_ID, ToolError, add, cardFor, change, courseFor, link, noRealStudents, obj, op, reachesStudents, ro, saveLesson, str, studentName, theirs, type Ctx, type Tool } from "./tools";
@@ -456,14 +456,19 @@ export const ADMIN_TOOLS: Tool[] = [
       // A week that moves takes its own days along: its lessons' days and its cards' due dates, as far as it moved.
       const starts = weekStarts(c);
       let along = 0;
-      for (const [id, v] of Object.entries(weeks)) {
+      for (const [id, v] of Object.entries({ ...weeks })) {
         const w = c.weeks.find((x) => x.id === id), was = starts.get(id)?.date;
         if (!w || !v || !was || !/^\d{4}-\d{2}-\d{2}$/.test(v)) continue;
         const by = daysBetween(was, v);
         if (!by) continue;
-        for (const l of w.lessons) {
-          if (l.date && !(l.id in lessons)) { lessons[l.id] = addDays(l.date, by); along++; }
-          for (const m of l.modules) if (m.due && !(m.id in cards)) { cards[m.id] = addDays(m.due, by); along++; }
+        // The weeks after it move along too (the whole schedule from here), unless they're given days of their own here.
+        const at = c.weeks.indexOf(w);
+        for (const x of c.weeks.slice(at)) {
+          if (x !== w) { if (x.id in weeks) continue; if (x.date) { weeks[x.id] = addDays(x.date, by); along++; } }
+          for (const l of x.lessons) {
+            if (l.date && !(l.id in lessons)) { lessons[l.id] = addDays(l.date, by); along++; }
+            for (const m of l.modules) if (m.due && !(m.id in cards)) { cards[m.id] = addDays(m.due, by); along++; }
+          }
         }
       }
       const r = await op(ctx, c.id, { op: "schedule", weeks, lessons, cards });
@@ -489,7 +494,17 @@ export const ADMIN_TOOLS: Tool[] = [
       const c = courseFor(ctx, a.course_id, true);
       const days = typeof a.days === "number" && Number.isInteger(a.days) && a.days !== 0 && Math.abs(a.days) <= 120 ? a.days : undefined;
       const m = shiftFrom(c, String(a.off), days);
-      await op(ctx, c.id, { op: "schedule", weeks: {}, lessons: Object.fromEntries(m.lessons.map((x) => [x.id, x.to])), cards: Object.fromEntries(m.cards.map((x) => [x.id, x.to])) });
+      // A week with a start day of its own on or after that day moves too: as far as its first lesson that moves did
+      // (or by the days given).
+      const moved = new Map(m.lessons.map((x) => [x.id, x]));
+      const weeks: Record<string, string> = {};
+      for (const w of c.weeks) {
+        if (!w.date || w.date < String(a.off)) continue;
+        const first = w.lessons.map((l) => moved.get(l.id)).find(Boolean);
+        const by = first ? daysBetween(first.from, first.to) : days ?? 0;
+        if (by) weeks[w.id] = addDays(w.date, by);
+      }
+      await op(ctx, c.id, { op: "schedule", weeks, lessons: Object.fromEntries(m.lessons.map((x) => [x.id, x.to])), cards: Object.fromEntries(m.cards.map((x) => [x.id, x.to])) });
       const real = c.students.filter((s) => !s.demo).length;
       return `Moved ${plural(m.lessons.length, "lesson")} and ${plural(m.cards.length, "due date")}. ${ctx.origin}/teach/${c.id}?tab=schedule${real ? `\nNow offer once to tell the ${plural(real, "student")}: draft a short note in the teacher's voice (the day off, and the first new day and due date), show the exact words, and send it with message_students to all of them only after their yes.` : ""}`;
     },
@@ -584,6 +599,17 @@ export const ADMIN_TOOLS: Tool[] = [
         const id = String(made.id ?? "");
         await op(ctx, id, { op: "setCourseInfo", title: (typeof a.title === "string" && a.title.trim() ? a.title.trim() : `${c.title} (copy)`).slice(0, 80) });
         const copy = db().courses[id];
+        // Its settings too (a course file holds only its weeks): skills and levels, the certificate's bar (not who has
+        // one), the tools turned on, how it's set up. Not its groups: the new class's students are others.
+        const src = db().courses[c.id];
+        if (copy && src) {
+          copy.skills = structuredClone(src.skills ?? []);
+          if (src.levels?.length) copy.levels = structuredClone(src.levels);
+          copy.certificate = src.certificate ? { percent: src.certificate.percent } : undefined;
+          if (src.enabledConnectors) copy.enabledConnectors = [...src.enabledConnectors];
+          if (src.profile) copy.profile = structuredClone(src.profile);
+          save(copy.id);
+        }
         return copy ? `Made “${copy.title}” (course ${copy.id}), a copy of “${c.title}” without its students. ${link(ctx, copy)}` : "Made the copy.";
       } finally {
         // (The template was only the way across: it goes again.)

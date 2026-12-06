@@ -367,7 +367,7 @@ function StudentCourse({ state, row: r, courseId, onOpen, onMessage, now, readOn
                         ...(li ? [<span key={`gap-${l.id}`} className="w-1.5" />] : []),
                         ...visibleModules(l, sid, state.choices[sid], tree, course).map((m) => {
                           const p = mine[m.id];
-                          const late = isLate(m, p, now);
+                          const late = isLate(m, p, now, course.students.find((x) => x.id === sid)?.joinedAt);
                           const done = isFinished(m, p);
                           const doing = p && p.status !== "todo" && !done;
                           const waiting = r.toReview.some((x) => x.m.id === m.id);

@@ -71,7 +71,9 @@ export function groupsChanged(course: Course, before: GroupsBefore) {
     e.past = past.size ? [...past] : undefined;
   }
   const progress = db().progress[course.id] ?? {};
-  for (const m of allCards(course)) {
+  // Cards on Hold too: dealt later, they'd bring back groups that are gone (or miss who's in them now).
+  const held = (db().held[course.id] ?? []).flatMap((h) => Object.values(h.cards).flatMap((c) => (c.now ? [c.now] : [])));
+  for (const m of [...allCards(course), ...held]) {
     const a = m.audience, had = before.cards.get(m.id);
     if (a.kind !== "student" || !a.groups?.length) continue;
     const gone = a.groups.filter((ref) => !groupByRef(course, ref));

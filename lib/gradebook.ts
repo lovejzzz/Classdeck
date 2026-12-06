@@ -28,8 +28,11 @@ export function gradeRows(state: CourseState, now: number) {
     }
     // Optional cards don't count toward finishing (or the certificate).
     const counted = cards.filter(({ m }) => !m.optional);
-    const done = counted.filter(({ m }) => isFinished(m, mine[m.id])).length;
-    const late = counted.filter(({ m }) => isLate(m, mine[m.id], now)).length;
+    // The cards of a bundle finished once stay finished while the student tries it again (only the score changes).
+    const tried = new Set(all.flatMap(({ l }) => l.modules.filter((g) => g.type === "group" && mine[g.id]?.tries?.length).flatMap((g) => leavesOf(g, l.modules).map((c) => c.id))));
+    const finished = (m: Module) => isFinished(m, mine[m.id]) || tried.has(m.id);
+    const done = counted.filter(({ m }) => finished(m)).length;
+    const late = counted.filter(({ m }) => !tried.has(m.id) && isLate(m, mine[m.id], now, st.joinedAt)).length;
     // A card group of questions counts once all its questions are answered, by its best try (a group with tries
     // counts while the student is on another try too).
     const shown = new Set(cards.map(({ m }) => m.id));

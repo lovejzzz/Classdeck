@@ -14,7 +14,8 @@ export function AnswersList({ courseId, studentId, m, p, readOnly, onChanged }: 
   const [now, setNow] = useState<Record<string, boolean | null>>({});
   async function check(qid: string, right: boolean | null) {
     setNow((x) => ({ ...x, [qid]: right }));
-    const r = await op<{ ok?: boolean; error?: string }>(courseId, { op: "checkAnswer", studentId, moduleId: m.id, qid, right });
+    // (With the answer as read here: if they've changed it since, the server says so instead of marking the new one.)
+    const r = await op<{ ok?: boolean; error?: string }>(courseId, { op: "checkAnswer", studentId, moduleId: m.id, qid, right, seen: JSON.stringify(p?.answers?.[qid] ?? null) });
     if (r.ok === false) toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
     await onChanged();
     setNow((x) => Object.fromEntries(Object.entries(x).filter(([k]) => k !== qid)));

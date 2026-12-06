@@ -12,7 +12,6 @@
   "profile": {
    "preset": "custom",
    "density": "comfortable",
-   "autonomy": "free",
    "horizon": "term",
    "entry": "code"
   },

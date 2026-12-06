@@ -3,6 +3,21 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.83",
+    date: "2026-12-06",
+    changes: [
+      "Students' work is never lost when a card changes: made another kind (Choices ↔ Page), or a question turned open or back, what they'd done stays on the card to read (“What you had before your teacher changed this card”), and the card is theirs to do again.",
+      "A certificate earned stays earned. A bundle finished once counts as finished while it's tried again. Feedback on classmates' pages, once given as asked, stays done as more classmates hand in. Poll results show only after voting.",
+      "Due dates end at midnight in the course's time zone (its teacher's), for everyone; a card due before a student joined isn't late for them.",
+      "New students (let in, added, or joining with the code) go into the smallest group, in the class's groups and in each set of groups the teacher made. A student removed comes off cards' student lists.",
+      "Marking an open answer right or wrong after the student just changed it asks you to look again. Versions the teacher has seen are never dropped when there are many.",
+      "Hold: dealing a change to a card someone deleted meanwhile asks whether to bring it back; a card moved meanwhile stays where it is now; group changes reach cards on Hold; a card is on one Hold at a time.",
+      "Trash: putting things back says where they went if their lesson is gone, reconnects answers by their words, and drops due dates that have passed and students who've left. A bundle left with one card goes into the trash with it (and comes back with it). A full trash says what it let go. Students' work on cards gone for good goes too.",
+      "Copies: a lesson or week copied with cards only an answer elsewhere opens puts those on Hold; course files, templates and copies leave out Olive's changes you haven't accepted and changes still waiting; Copy course brings the skills, levels, certificate and tools.",
+      "Rules: a bundle can't open cards by score when none of its questions has a right answer, and a card an answer opens can't go into a bundle. Moving a week's start moves the whole schedule after it; a day off moves weeks' own start days too. A student with nothing yet doesn't see the names of weeks and lessons kept back. Two settings that never did anything are gone.",
+    ],
+  },
+  {
     version: "0.5.82",
     date: "2026-12-06",
     changes: [

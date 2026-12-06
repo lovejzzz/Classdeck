@@ -120,10 +120,25 @@ export function answerText(q: Question, a: AnswerValue | undefined): string {
 
 const DAY = 86400000;
 
-/** Midnight at the end of the due date, local time. */
+// The course's time zone (its teacher's, course.timeZone): a due date ends at midnight there, for everyone, so the
+// teacher, the students and the server agree on what's late. Set where a course is shown or worked on (setDueZone);
+// unset, the computer's own.
+let zone: string | undefined;
+export function setDueZone(tz: string | undefined) { zone = tz && validZone(tz) ? tz : undefined; }
+const validZone = (tz: string) => { try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch { return false; } };
+/** How far a time zone is ahead of UTC at a moment (ms). */
+function offsetAt(t: number, tz: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(t));
+  const g = (k: string) => Number(parts.find((x) => x.type === k)?.value ?? 0);
+  return Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - Math.floor(t / 1000) * 1000;
+}
+
+/** Midnight at the end of the due date, in the course's time zone (or local time). */
 export function dueAt(due: string): number {
   const [y, m, d] = due.split("-").map(Number);
-  return new Date(y, (m ?? 1) - 1, d ?? 1, 23, 59, 59).getTime();
+  if (!zone) return new Date(y, (m ?? 1) - 1, d ?? 1, 23, 59, 59).getTime();
+  const guess = Date.UTC(y, (m ?? 1) - 1, d ?? 1, 23, 59, 59);
+  return guess - offsetAt(guess - offsetAt(guess, zone), zone);
 }
 
 /** How a due date reads on a card: "Due today", "Due Thu", "2 days late". */
@@ -167,7 +182,8 @@ export function dueOf(m: Pick<Module, "due" | "dueTime" | "attachments">, now: n
 export const isFinished = (m: Module, p: Progress | undefined) => p?.status === "done" || (m.type === "group" && !!p?.tries?.length);
 
 // A meeting that has happened isn't late work: its date was when to join, not a deadline.
-export const isLate = (m: Module, p: Progress | undefined, now: number) => !!m.due && !isMeeting(m) && !isFinished(m, p) && dueAt(m.due) < now;
+// A card whose due date had passed before the student joined the class isn't late for them (`joined`: when they did).
+export const isLate = (m: Module, p: Progress | undefined, now: number, joined?: number) => !!m.due && !isMeeting(m) && !isFinished(m, p) && dueAt(m.due) < now && !(joined && dueAt(m.due) < joined);
 
 /** A date `n` days from now as YYYY-MM-DD (local). */
 export function isoDay(n: number, from = Date.now()): string {

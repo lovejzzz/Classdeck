@@ -1,6 +1,7 @@
 import type { AnswerValue, Lesson, Module, Progress } from "./types";
 import { groupScore, groupsAbove, parentOf, SCORE, scored } from "./branching";
 import { asked, isCorrect, isFree, isVote } from "./grading";
+import { kindOf } from "./kinds";
 
 /**
  * Two tabs (or two teachers) editing the same lesson. A lesson is saved whole, so a page showing an older copy used
@@ -85,8 +86,42 @@ type Prog = Progress;
  * dropped: they can answer again. When the right answer itself changes (a mistake in the key fixed), each student's
  * first answer is marked again, and the score of a card group it's in follows.
  */
+/** What a student had on a card (its questions as they were, and what they wrote), as words to keep (asWas). */
+function workAsText(old: Module, p: Prog, only?: string): string {
+  const lines: string[] = [];
+  for (const q of old.questions ?? []) {
+    if (only && q.id !== only) continue;
+    const a = p.answers?.[q.id];
+    if (a === undefined || a === null || a === "") continue;
+    const said = typeof a === "string" ? a : Array.isArray(a) ? (a as number[]).map((i) => q.options?.[i] ?? "").filter(Boolean).join(", ") : typeof a === "number" ? q.options?.[a] ?? "" : JSON.stringify(a);
+    if (said) lines.push(`${q.text.trim() || "Question"}\n→ ${said}`);
+  }
+  const pp = p as Prog & { output?: string; responses?: string[] };
+  if (!only && pp.output?.trim()) lines.push(pp.output.trim());
+  if (!only) for (const r of pp.responses ?? []) if (r?.trim()) lines.push(r.trim());
+  return lines.join("\n\n").slice(0, 12_000);
+}
+const keepAsWas = (p: Prog, text: string) => { if (text.trim()) p.asWas = [...(p.asWas ?? []), { at: Date.now(), text }].slice(-5); };
+
 export function moveAnswers(before: Module[], after: Module[], progress: Record<string, Record<string, Prog>> | undefined) {
   if (!progress) return;
+  // A card made another kind (Choices ↔ Page…): what students had done on it doesn't fit it now. It's kept, to read
+  // (asWas), and the card is theirs to do again.
+  {
+    const old0 = new Map(before.map((m) => [m.id, m]));
+    for (const m of after) {
+      const old = old0.get(m.id);
+      if (!old || m.type === "group" || kindOf(old) === kindOf(m)) continue;
+      for (const byCard of Object.values(progress)) {
+        const p = byCard?.[m.id] as (Prog & { status?: string; output?: string; responses?: string[]; checkedAt?: number }) | undefined;
+        if (!p) continue;
+        keepAsWas(p, workAsText(old, p));
+        for (const k of ["answers", "results", "first", "dealt", "drafts"] as const) delete (p as unknown as Record<string, unknown>)[k];
+        delete p.output; delete p.responses; delete p.score;
+        if (p.status === "done") { p.status = "doing"; delete p.checkedAt; }
+      }
+    }
+  }
   const was = new Map(before.map((m) => [m.id, m]));
   /** Cards with a question that's graded now, or isn't any more. */
   const regraded = new Map<string, Module>();
@@ -101,6 +136,8 @@ export function moveAnswers(before: Module[], after: Module[], progress: Record<
           const p = byCard?.[m.id] as (Prog & { status?: string; drafts?: Record<string, unknown>; checkedAt?: number }) | undefined;
           if (!p) continue;
           const had = (p.answers as Record<string, unknown> | undefined)?.[q.id] !== undefined;
+          // (What they'd answered is kept to read, not lost.)
+          if (had) keepAsWas(p as Prog, workAsText(old, p as Prog, q.id));
           for (const k of ["answers", "results", "first", "dealt", "drafts"] as const) delete (p as unknown as Record<string, Record<string, unknown> | undefined>)[k]?.[q.id];
           if (had && p.status === "done") { p.status = "doing"; delete p.checkedAt; }
         }

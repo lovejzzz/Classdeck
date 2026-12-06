@@ -18,9 +18,12 @@ export interface Held {
    * Undealt: put back from the trash, waiting to be dealt again. What dealt these cards before (answers, score ranges)
    * deals them again once they're dealt; discarded, they go back to the trash.
    */
-  back?: { title: string; inbound: { from: string; q: string; option: number; to: string }[] };
+  back?: { title: string; inbound: { from: string; q: string; option: number; to: string; text?: string }[] };
   /** Each card: where it goes (its lesson, and the card before it) and how it will be; null: it will be deleted. */
-  cards: Record<string, { lesson: string; after: string | null; now: Module | null; /** When it came onto Hold as it is. */ at?: number }>;
+  cards: Record<string, { lesson: string; after: string | null; now: Module | null; /** When it came onto Hold as it is. */ at?: number;
+    /** A change to a card students had (not a new one): the lesson it was in then. Moved since, it goes where it is
+     *  now; deleted since, Deal asks before bringing it back. */
+    from?: string }>;
 }
 
 export const canon = (v: unknown): unknown =>
@@ -35,9 +38,14 @@ const putAfter = (list: Module[], m: Module, after: string | null) => { const i 
 
 /** Lessons with what's held laid over them. (Lessons nothing is held in come back as they are.) */
 export function overlay(lessons: Lesson[], held: Held[]): Lesson[] {
-  const cards = Object.assign({}, ...held.map((h) => h.cards)) as Held["cards"];
-  if (!Object.keys(cards).length) return lessons;
+  const raw = Object.assign({}, ...held.map((h) => h.cards)) as Held["cards"];
+  if (!Object.keys(raw).length) return lessons;
   const at = locate(lessons), touched = new Set<string>();
+  // A change to a card that has since been moved to another lesson (and not moved on Hold): it's where the card is now.
+  const cards = Object.fromEntries(Object.entries(raw).map(([id, c]) => {
+    const live = at.get(id);
+    return [id, c.from && live && live.l !== c.from && c.lesson === c.from ? { ...c, lesson: live.l, after: live.before } : c];
+  })) as Held["cards"];
   const out = new Map(lessons.map((l) => {
     const modules = l.modules.flatMap((m) => {
       const c = cards[m.id];
@@ -105,13 +113,14 @@ export function split(next: Lesson[], live: Lesson[], held: Held[], into: string
       const changed = !same(h.cards[id].now, m) || h.cards[id].lesson !== l;
       if (!differs) delete h.cards[id];
       else {
-        h.cards[id] = { lesson: l, after: before, now: m };
+        const from = h.cards[id].from ?? was?.l;
+        h.cards[id] = { lesson: l, after: before, now: m, ...(from ? { from } : {}) };
         if (into && changed && h.id !== into) merge(h.id, into);
       }
     } else if (differs && (into ?? keep[id])) {
       const u = unit(into ?? keep[id]);
       if (!into) u.kept = true;
-      u.cards[id] = { lesson: l, after: before, now: m };
+      u.cards[id] = { lesson: l, after: before, now: m, ...(was ? { from: was.l } : {}) };
     }
   }
   // Gone from the lessons they were in.
@@ -186,4 +195,15 @@ export function withHeld(course: Course, held: Held[] = []): Course {
   if (!held.length) return course;
   const shown = new Map(overlay(course.weeks.flatMap((w) => w.lessons), held).map((l) => [l.id, l]));
   return { ...course, weeks: course.weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => shown.get(l.id)!) })) };
+}
+
+/**
+ * The course for a file, a template or a copy of it: what students have, and the teacher's own new cards still on Hold.
+ * Not Olive's changes the teacher hasn't accepted, nor changes and deletions of cards students have that are still
+ * waiting: those are decisions not made yet.
+ */
+export function forCopy(course: Course, held: Held[] = []): Course {
+  const live = new Set(course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => m.id))));
+  const mine = held.filter((h) => !h.olive).map((h) => ({ ...h, cards: Object.fromEntries(Object.entries(h.cards).filter(([id, c]) => c.now && !live.has(id) && !c.from)) })).filter((h) => Object.keys(h.cards).length);
+  return withHeld(course, mine);
 }

@@ -67,6 +67,13 @@ export default function TeachPage() {
   // Back from Student View: this is the teacher again, not the student they were testing as.
   if (typeof window !== "undefined") setPreview(null);
   const { state, error, refresh, needAuth, authDetail } = useCourse(courseId, undefined, 3000);
+  // A course without a time zone yet takes its teacher's (due dates end at midnight there).
+  const noZone = !!state && !state.course.timeZone && !state.course.sample;
+  useEffect(() => {
+    if (!noZone) return;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz) void op(courseId, { op: "setTimeZone", timeZone: tz }).catch(() => {});
+  }, [noZone, courseId]);
   // Their AI (Settings → AI): their assistants in the Inbox answer with it.
   const aiSetup = useAiSetup();
   const { connectors } = useConnectors(courseId);

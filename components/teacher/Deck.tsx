@@ -23,7 +23,7 @@ import { CourseMap } from "./CourseMap";
 import { newCard, type CardKind } from "@/lib/kinds";
 import { lessonNumbers, marked, numberIn, nextNumber } from "@/lib/numbers";
 import { copiedUnits } from "@/lib/copied";
-import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, leavesOf, wiresOf } from "@/lib/branching";
+import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, keptWire, leavesOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
 
 /** The time, for grouping quick edits into one undo step (only ever called from event handlers). */
@@ -262,7 +262,23 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   const takeHand = () => { if (readOnly) return; win.current ??= { unit: uid("h-") }; setAdding(win.current.unit); };
   const windowUnit = () => (curModule ? unitOf(unitsNow.current, curModule.id) : undefined);
   /** Deal: what this card's unit holds goes to students. */
+  /** Changes on Hold to cards deleted since (by someone else, or another tab). */
+  const goneSince = (us: Held[]) => { const live = new Set(liveNow().flatMap((l) => l.modules.map((m) => m.id))); return us.flatMap((u) => Object.entries(u.cards).filter(([id, c]) => c.from && c.now && !live.has(id)).map(([id, c]) => ({ u, id, title: c.now!.title }))); };
+  /** Before dealing them: bring those back (students' work on them with them), or leave them out. */
+  function askGone(us: Held[], then: (fixed: Held[]) => void): boolean {
+    const g = goneSince(us);
+    if (!g.length) return false;
+    void choose({ title: g.length === 1 ? `“${g[0].title || "A card"}” was deleted` : `${g.length} cards were deleted`, body: "They were deleted since your change to them went on Hold. Bring them back with your change (students' work on them comes back too), or deal without them?", options: [{ id: "back", label: "Bring back", main: true }, { id: "out", label: "Deal without them" }] }).then((pick) => {
+      if (!pick) return; // (Closed: nothing dealt, nothing changed.)
+      const yes = pick === "back";
+      const fixed = us.map((u) => { const cards = { ...u.cards }; for (const x of g.filter((y) => y.u === u)) { if (yes) { const { from: _f, ...c } = cards[x.id]; cards[x.id] = c; } else delete cards[x.id]; } return { ...u, cards }; }); // eslint-disable-line @typescript-eslint/no-unused-vars
+      setUnits(unitsNow.current.map((h) => fixed.find((f) => f.id === h.id) ?? h));
+      then(fixed.filter((u) => Object.keys(u.cards).length));
+    });
+    return true;
+  }
   function deal(u = windowUnit(), title = curModule?.title || "the card", stay = false): boolean {
+    if (u && askGone([u], ([f]) => { if (f) deal(f, title, stay); })) return false;
     // A question whose right answer isn't marked would grade everyone wrong: it's marked first.
     const bare = u && Object.values(u.cards).find((c) => c.now && needsKey(c.now));
     if (bare?.now) {
@@ -295,6 +311,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   }
   /** Deal several things on Hold at once. What has a question with no right answer marked stays. */
   function dealMany(us: Held[], record = true) {
+    if (askGone(us, (fixed) => dealMany(fixed, record))) return;
     const bare = us.filter((u) => Object.values(u.cards).some((c) => c.now && needsKey(c.now))), go = us.filter((u) => !bare.includes(u));
     const cards = (list: Held[]) => list.reduce((n, u) => n + newIn(u), 0);
     const first = bare.length ? Object.values(bare[0].cards).find((c) => c.now && needsKey(c.now)) : undefined;
@@ -646,7 +663,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     const entry: TrashEntry = {
       id: uid("t-"), at: Date.now(), title: all.find((m) => m.id === id)?.title || "Untitled card",
       lessons: before.map((l) => ({ lessonId: l.id, lessonTitle: l.title, cards: l.modules.map((m, index) => ({ m, index })).filter((x) => gone.has(x.m.id)) })).filter((x) => x.cards.length),
-      inbound: wiresOf(all).filter((w) => gone.has(w.to) && !gone.has(w.from)).map((w) => ({ from: w.from, q: w.q, option: w.option, to: w.to })),
+      inbound: wiresOf(all).filter((w) => gone.has(w.to) && !gone.has(w.from)).map((w) => keptWire(all, w)),
     };
     lastTrash.current = entry.id;
     lastHeld.current = heldCards();
@@ -674,7 +691,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     const entry: TrashEntry = {
       id: uid("t-"), at: Date.now(), title: `${gone.size} cards`,
       lessons: before.map((l) => ({ lessonId: l.id, lessonTitle: l.title, cards: l.modules.map((m, index) => ({ m, index })).filter((x) => gone.has(x.m.id)) })).filter((x) => x.cards.length),
-      inbound: wiresOf(all).filter((w) => gone.has(w.to) && !gone.has(w.from)).map((w) => ({ from: w.from, q: w.q, option: w.option, to: w.to })),
+      inbound: wiresOf(all).filter((w) => gone.has(w.to) && !gone.has(w.from)).map((w) => keptWire(all, w)),
     };
     lastTrash.current = entry.id;
     lastHeld.current = heldCards();
@@ -686,7 +703,9 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   /** Into the trash; if the trash won't take it (too big, say), the cards weren't really deleted: they're put back. */
   function keepOrPutBack(entry: TrashEntry, before: Lesson[]) {
     const held = lastHeld.current;
-    void op<{ ok?: boolean; error?: string }>(course.id, { op: "trashPut", entry }).then((r) => {
+    void op<{ ok?: boolean; error?: string; trashFull?: string[] }>(course.id, { op: "trashPut", entry }).then((r) => {
+      // The trash is full: older things had to go to make room. Said, not done quietly.
+      if (r.ok !== false && r.trashFull?.length) toast(`The trash was full, so ${r.trashFull.length === 1 ? `“${r.trashFull[0]}” is` : `${r.trashFull.length} older things are`} gone for good to make room.`, { icon: "trash", tone: "plain" });
       if (r.ok !== false) return;
       if (before.length === 1) change(before[0], true, held); else void changeMany(before, true, held);
       toast(`Not deleted: ${r.error ?? "it couldn’t be kept in the trash"}. Delete fewer cards at a time.`, { icon: "x", tone: "bad" });
@@ -700,10 +719,11 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   async function restoreTrash(e: TrashEntry) {
     // Put back on the server, where it was: Undealt, waiting for Deal.
     await flushAll();
-    const r = await op<{ ok?: boolean; error?: string }>(course.id, { op: "trashRestore", id: e.id });
+    const r = await op<{ ok?: boolean; error?: string; notes?: string[] }>(course.id, { op: "trashRestore", id: e.id });
     if (r.ok === false) return toast(r.error ?? "That didn’t work", { icon: "x", tone: "bad" });
     await onRefresh();
-    toast(`“${e.title}” is back, Undealt. Deal it when it’s ready.`, { icon: "reset" });
+    // (What came back differently: another lesson, a wire that couldn't be made, a date that had passed.)
+    toast([`“${e.title}” is back, Undealt. Deal it when it’s ready.`, ...(r.notes ?? [])].join(" "), { icon: "reset" });
   }
   /** A copy of a card, held, opened in its place. */
   function duplicateCard(id: string) {

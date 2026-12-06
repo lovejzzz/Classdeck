@@ -1,7 +1,6 @@
 // 数据模型：课程 → 周 → 课 → 模块。模块是最小单位。
 
 export type Density = "spacious" | "comfortable" | "compact";
-export type Autonomy = "sequential" | "free";
 export type Horizon = "lesson" | "week" | "term";
 export type Entry = "code" | "account";
 export type PresetId = "primary" | "secondary" | "higher";
@@ -9,7 +8,6 @@ export type PresetId = "primary" | "secondary" | "higher";
 export interface Profile {
   preset: PresetId | "custom";
   density: Density;
-  autonomy: Autonomy;
   horizon: Horizon;
   entry: Entry;
 }
@@ -277,8 +275,6 @@ export interface Module {
   signup?: { max?: number; names?: boolean; locked?: boolean };
   /** What a student sees of a sign-up poll: how many are in each option's group, who (if shown), and theirs. */
   signupView?: { counts: number[]; names?: string[][]; max?: number; mine?: number; /** Your own name as it shows in the names. */ me?: string; locked?: boolean };
-  /** 为真时，必须先完成前面的模块才能打开（覆盖课程的自主权设置）。 */
-  gate?: boolean;
   /** 只在发给学生时设置：这张卡片不是全班共有的（分支或个人模块）。 */
   personal?: boolean;
   /** The suit the teacher put the card down as. Unset: worked out from its type. */
@@ -523,7 +519,8 @@ export interface TrashEntry {
   /** Each lesson the cards came from, and where each card sat in it. */
   lessons: { lessonId: string; lessonTitle: string; cards: { m: Module; index: number }[] }[];
   /** Answers (or score ranges) on cards that stayed, which dealt these cards. */
-  inbound: { from: string; q: string; option: number; to: string }[];
+  /** What dealt these cards: an answer (question `q`, option `option`, whose words were `text`), a score, a lesson. */
+  inbound: { from: string; q: string; option: number; to: string; text?: string }[];
   /** It was deleted while held (students never had it): put back, it's held. */
   held?: boolean;
   /** A whole lesson or week (its cards are in `lessons` too, to show), and where it was. */
@@ -580,7 +577,9 @@ export interface Course {
    * Certificate of completion: on when set. A student earns it by finishing `percent` of their cards, or when the
    * teacher gives it (`given`: student → when). Students receive only `mine`, their own standing.
    */
-  certificate?: { percent: number; given?: Record<string, number>; mine?: { earned: boolean; done: number; total: number; at?: number } };
+  /** The course's time zone (its teacher's, IANA, e.g. "America/New_York"): due dates end at midnight there. */
+  timeZone?: string;
+  certificate?: { percent: number; given?: Record<string, number>; /** Earned by work, when (kept: a certificate isn't taken back if cards are added later). */ earned?: Record<string, number>; mine?: { earned: boolean; done: number; total: number; at?: number } };
   /** Sent to a student only: their overall grade, the teacher's (`set`) or worked out from graded cards (`pct`, 0 to 1). */
   myGrade?: { set?: string; pct?: number };
   /** A visitor's copy of the public sample course: when it expires (ms). Nobody owns it; it is never listed or claimed. */
@@ -647,8 +646,14 @@ export interface Progress {
   /** Sent to the student only: handed in, but the card isn't done until they comment on `peerLeft` more classmates. */
   handedIn?: boolean;
   peerLeft?: number;
+  /** They gave all the feedback on classmates' pages the card asked for, at the time: done, and it stays so as more
+   *  classmates hand in (lib/pages feedbackLeft). */
+  peerMet?: boolean;
   /** Feedback from earlier rounds (newest first): a revision asked, then the work looked at again. */
   earlier?: Review[];
+  /** What they'd done before the teacher changed the card's kind or a question's form (lib/merge): kept to read, not
+   *  lost. Oldest first. */
+  asWas?: { at: number; text: string }[];
   /** The card was put back in the student's hand by "Ask to revise" (so taking that back, or approving, finishes it again). */
   reopened?: boolean;
   /** Comments on the student's own copy of a Text card: the teacher's (on a passage, `quote`) and replies to them. */

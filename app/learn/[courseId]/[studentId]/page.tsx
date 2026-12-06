@@ -73,7 +73,7 @@ interface LiftState {
   hero?: boolean;
 }
 
-const FIXED_PROFILE: Profile = { preset: "custom", density: "comfortable", autonomy: "free", horizon: "term", entry: "code" };
+const FIXED_PROFILE: Profile = { preset: "custom", density: "comfortable", horizon: "term", entry: "code" };
 
 /** The bell's sections for a student, each of which can be turned off. */
 const STUDENT_SECTIONS = [

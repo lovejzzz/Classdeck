@@ -454,6 +454,15 @@ export function deleteCardIn(lessons: Lesson[], id: string): { before: Lesson[];
   const gone = new Set([id, ...branchBelow(all, id)]);
   // A card group goes with its cards (and theirs).
   for (const g of all.filter((m) => gone.has(m.id) && m.type === "group")) for (const x of [...(g.members ?? []), ...leavesOf(g, all).map((c) => c.id)]) { gone.add(x); branchBelow(all, x).forEach((y) => gone.add(y)); }
+  // A bundle left with fewer than two cards stops being one: its frame (title, access, tries, score paths) goes into
+  // the trash with the card, rather than vanishing, so putting the card back brings the bundle back. (Its other card
+  // stays, on its own; what only its score dealt goes with it.)
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const g of all) if (g.type === "group" && !gone.has(g.id) && (g.members ?? []).some((x) => gone.has(x)) && (g.members ?? []).filter((x) => !gone.has(x)).length < 2) {
+      gone.add(g.id); branchBelow(all, g.id).forEach((y) => gone.add(y)); grew = true;
+    }
+  }
   const before: Lesson[] = [];
   const after: Lesson[] = [];
   for (const l of lessons) {
@@ -629,3 +638,9 @@ export function syncBundles(weeks: Week[]) {
     }
   }
 }
+
+/** A wire kept in the trash, with the words of the answer that dealt it (options can be reordered meanwhile). */
+export const keptWire = (all: Module[], w: { from: string; q: string; option: number; to: string }) => {
+  const text = all.find((m) => m.id === w.from)?.questions?.find((q) => q.id === w.q)?.options?.[w.option];
+  return { from: w.from, q: w.q, option: w.option, to: w.to, ...(text?.trim() ? { text: text.trim() } : {}) };
+};

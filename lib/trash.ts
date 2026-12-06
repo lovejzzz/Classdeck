@@ -1,7 +1,7 @@
 // The trash: what's deleted waits here for 30 days, to be put back, before it's gone for good. Cards, lessons and
 // weeks wait in their course's trash (course.trash, on the map's trash bin); whole courses in their teacher's
 // (lib/coursebin.ts). Deleting by hand and deleting through an AI land in the same place.
-import { DONE, SCORE, slotOf, targetsOf, unitsIn, wiresOf, deleteCardIn } from "./branching";
+import { DONE, SCORE, keptWire, slotOf, targetsOf, unitsIn, wiresOf, deleteCardIn } from "./branching";
 import type { Held } from "./held";
 import type { Course, Lesson, Module, TrashEntry } from "./types";
 
@@ -35,8 +35,12 @@ export function keepTrash(list: TrashEntry[] | undefined, now = Date.now()): Tra
 }
 
 /** Into a course's trash (newest last). */
-export function putInTrash(course: Course, entry: TrashEntry, now = Date.now()) {
-  course.trash = keepTrash([...(course.trash ?? []).filter((x) => x.id !== entry.id), entry], now);
+export function putInTrash(course: Course, entry: TrashEntry, now = Date.now()): string[] {
+  const before = [...(course.trash ?? []).filter((x) => x.id !== entry.id), entry];
+  course.trash = keepTrash(before, now);
+  // What had to go to make room (not what was past its 30 days): named, for the teacher to be told.
+  const kept = new Set((course.trash ?? []).map((x) => x.id));
+  return before.filter((x) => !kept.has(x.id) && goneAt(x.at) > now).map((x) => x.title);
 }
 
 const lessonsIn = (c: Course) => c.weeks.flatMap((w) => w.lessons);
@@ -77,7 +81,7 @@ export function deleteCards(course: Course, held: Held[] | undefined, ids: strin
   const entry: TrashEntry = {
     id: uid(), at: now, title,
     lessons: before.map((l) => ({ lessonId: l.id, lessonTitle: l.title, cards: l.modules.map((m, index) => ({ m, index })).filter((x) => gone.has(x.m.id)) })).filter((x) => x.cards.length),
-    inbound: wiresOf(all).filter((w) => gone.has(w.to) && !gone.has(w.from)).map((w) => ({ from: w.from, q: w.q, option: w.option, to: w.to })),
+    inbound: wiresOf(all).filter((w) => gone.has(w.to) && !gone.has(w.from)).map((w) => keptWire(all, w)),
     ...(taken.length ? { heldParts: taken } : {}),
     ...(by ? { by } : {}),
   };
@@ -87,7 +91,7 @@ export function deleteCards(course: Course, held: Held[] | undefined, ids: strin
 /** What dealt a lesson or week (or the lessons in a week): answers and scores on cards, and lessons or weeks finished. */
 function inboundTo(course: Course, ids: Set<string>, inside: Set<string>) {
   const cards = lessonsIn(course).flatMap((l) => l.modules);
-  const fromCards = wiresOf(cards).filter((w) => ids.has(w.to) && !inside.has(w.from)).map((w) => ({ from: w.from, q: w.q, option: w.option, to: w.to }));
+  const fromCards = wiresOf(cards).filter((w) => ids.has(w.to) && !inside.has(w.from)).map((w) => keptWire(cards, w));
   const fromUnits = [...unitsIn(course.weeks).values()].flatMap((u) => (inside.has(u.id) ? [] : (u.next ?? []).filter((to) => ids.has(to)).map((to) => ({ from: u.id, q: DONE, option: 0, to }))));
   return [...fromCards, ...fromUnits];
 }
@@ -115,7 +119,7 @@ export function unitEntry(course: Course, held: Held[] | undefined, kind: "lesso
 }
 
 /** Put answers, scores and finished lessons back to dealing what's back, where they're still free to. */
-function rewire(course: Course, inbound: TrashEntry["inbound"], back: Set<string>) {
+function rewire(course: Course, inbound: TrashEntry["inbound"], back: Set<string>, notes?: string[]) {
   const units = unitsIn(course.weeks);
   for (const w of inbound) {
     if (!back.has(w.to)) continue;
@@ -128,10 +132,14 @@ function rewire(course: Course, inbound: TrashEntry["inbound"], back: Set<string
       if (m.id !== w.from) return m;
       if (w.q === SCORE) return m.bands?.[w.option] && !m.bands[w.option].next ? { ...m, bands: m.bands.map((b, i) => (i === w.option ? { ...b, next: w.to } : b)) } : m;
       return { ...m, questions: m.questions?.map((q) => {
-        if (q.id !== w.q || targetsOf(q, w.option).includes(w.to)) return q;
+        if (q.id !== w.q) return q;
+        // The answer by its words (its options may have been reordered since); reworded or gone, no wire, and it's said.
+        const option = w.text ? q.options.findIndex((o) => o.trim() === w.text) : w.option;
+        if (option < 0 || option >= q.options.length) { notes?.push(`“${w.text ?? "An answer"}” isn't an answer on “${m.title}” any more: connect it again on the map.`); return q; }
+        if (targetsOf(q, option).includes(w.to)) return q;
         const next = [...(q.next ?? [])];
         while (next.length < q.options.length) next.push(null);
-        next[w.option] = slotOf([...targetsOf(q, w.option), w.to]);
+        next[option] = slotOf([...targetsOf(q, option), w.to]);
         return { ...q, next };
       }) };
     });
@@ -151,7 +159,21 @@ export function rewireUnit(course: Course, e: TrashEntry) {
  * Hold for them comes back with them, in the same unit. Returns what's on Hold after, or an error to say; the caller
  * takes the entry out of the trash and saves.
  */
-export function restoreEntry(course: Course, held: Held[] | undefined, e: TrashEntry, uid: () => string, now = Date.now()): { held: Held[] } | { error: string } {
+export function restoreEntry(course: Course, held: Held[] | undefined, e: TrashEntry, uid: () => string, now = Date.now()): { held: Held[]; notes: string[] } | { error: string } {
+  const notes: string[] = [];
+  const today = new Date(now).toISOString().slice(0, 10);
+  const inClass = new Set(course.students.map((s) => s.id));
+  /** A card back from the trash: a due date that has passed, and students no longer in the class, don't come back with it. */
+  const freshen = (m: Module): Module => {
+    let x = m;
+    if (x.due && x.due < today) { notes.push(`“${x.title}” had a due date that has passed (${x.due}): it has none now.`); x = { ...x, due: undefined, dueTime: undefined }; }
+    if (x.audience?.kind === "student") {
+      const ids = (x.audience.studentIds ?? [x.audience.studentId]).filter(Boolean) as string[];
+      const kept = ids.filter((id) => inClass.has(id));
+      if (kept.length !== ids.length) { notes.push(`“${x.title}” was for students who have left the class: they're off its list.`); x = { ...x, audience: { ...x.audience, studentIds: kept, studentId: kept[0] ?? "" } }; }
+    }
+    return x;
+  };
   const have = new Set(lessonsIn(course).flatMap((l) => [l.id, ...l.modules.map((m) => m.id)]).concat(course.weeks.map((w) => w.id)));
   const back = new Set<string>();
   // Where each card goes: its lesson, and the card it came after.
@@ -181,8 +203,10 @@ export function restoreEntry(course: Course, held: Held[] | undefined, e: TrashE
   const cards: Held["cards"] = {};
   const lessons = lessonsIn(course);
   for (const part of parts) {
-    const lesson = lessons.find((l) => l.id === part.lessonId) ?? lessons[0];
+    const own = lessons.find((l) => l.id === part.lessonId);
+    const lesson = own ?? lessons[0];
     if (!lesson) continue;
+    if (!own) notes.push(`Its lesson is gone, so ${part.cards.length === 1 ? "it's" : "they're"} in “${lesson.title}”.`);
     let prev: { id: string; index: number } | null = null;
     for (const { m, index } of [...part.cards].sort((a, b) => a.index - b.index)) {
       if (have.has(m.id)) continue;
@@ -190,7 +214,7 @@ export function restoreEntry(course: Course, held: Held[] | undefined, e: TrashE
       const after = prev && prev.index === index - 1 ? prev.id : index > 0 ? lesson.modules[Math.min(index, lesson.modules.length) - 1]?.id ?? null : null;
       const latest = heldNow.get(m.id);
       if (latest?.now === null) continue; // it was on its way out anyway
-      cards[m.id] = { lesson: lesson.id, after, now: (latest?.now ?? m) as Module };
+      cards[m.id] = { lesson: lesson.id, after, now: freshen((latest?.now ?? m) as Module) };
       heldNow.delete(m.id);
       prev = { id: m.id, index };
     }
@@ -198,11 +222,11 @@ export function restoreEntry(course: Course, held: Held[] | undefined, e: TrashE
   for (const [id, c] of heldNow) if (c.now && !have.has(id) && !cards[id] && lessonsIn(course).some((l) => l.id === c.lesson)) cards[id] = c;
   if (!Object.keys(cards).length && !back.size) return { error: "Those cards are already back" };
   // A lesson or week is dealt again at once by what dealt it; its cards, and cards, once they're dealt.
-  rewire(course, e.inbound, back);
+  rewire(course, e.inbound, back, notes);
   const inbound = e.inbound.filter((w) => cards[w.to]);
   const list = [...(held ?? [])];
   if (Object.keys(cards).length) list.push({ id: uid(), at: now, kept: true, back: { title: e.title, inbound }, cards });
-  return { held: list };
+  return { held: list, notes: [...new Set(notes)] };
 }
 
 /** Undealt cards just dealt: what dealt them before deals them again. */

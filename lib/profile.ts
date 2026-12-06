@@ -4,9 +4,9 @@ import { followUps, leavesOf, type TreeView } from "./branching";
 import { groupingsOf } from "./shared";
 
 export const PRESETS: Record<PresetId, Omit<Profile, "preset">> = {
-  primary: { density: "spacious", autonomy: "sequential", horizon: "lesson", entry: "code" },
-  secondary: { density: "comfortable", autonomy: "free", horizon: "week", entry: "code" },
-  higher: { density: "compact", autonomy: "free", horizon: "term", entry: "account" },
+  primary: { density: "spacious", horizon: "lesson", entry: "code" },
+  secondary: { density: "comfortable", horizon: "week", entry: "code" },
+  higher: { density: "compact", horizon: "term", entry: "account" },
 };
 
 export const PRESET_LABELS: Record<PresetId, string> = {

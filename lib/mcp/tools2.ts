@@ -283,7 +283,8 @@ export const MORE_TOOLS: Tool[] = [
       const r = await op(ctx, c.id, { op: "duplicateLesson", lessonId: l.id });
       // (Into another week, in one go: copying and then forgetting to move it is how a copy ends up in the wrong week.)
       if (w) await op(ctx, c.id, { op: "moveLesson", lessonId: String(r.lessonId), weekId: w.id, beforeLessonId: a.before_lesson_id });
-      return `Copied “${l.title}”${w ? ` into ${w.title}` : ", right after itself"} (the copy is lesson ${r.lessonId}). ${link(ctx, c, String(r.lessonId))}`;
+      const held = Number(r.heldCopies) || 0;
+      return `Copied “${l.title}”${w ? ` into ${w.title}` : ", right after itself"} (the copy is lesson ${r.lessonId}).${held ? ` ${held} of its cards are only dealt by answers outside it, so their copies wait on Hold: connect them, then deal them.` : ""} ${link(ctx, c, String(r.lessonId))}`;
     },
   },
   {
@@ -294,9 +295,10 @@ export const MORE_TOOLS: Tool[] = [
       const c = courseFor(ctx, a.course_id, true);
       const w = weekOf(c, a.week_id);
       const before = new Set(c.weeks.map((x) => x.id));
-      await op(ctx, c.id, { op: "duplicateWeek", weekId: w.id });
+      const r = await op(ctx, c.id, { op: "duplicateWeek", weekId: w.id });
       const copy = db().courses[c.id]!.weeks.find((x) => !before.has(x.id));
-      return `Copied “${w.title}”${copy ? ` (the copy is “${copy.title}”, week id ${copy.id})` : ""}.`;
+      const held = Number(r.heldCopies) || 0;
+      return `Copied “${w.title}”${copy ? ` (the copy is “${copy.title}”, week id ${copy.id})` : ""}.${held ? ` ${held} of its cards are only dealt by answers outside it, so their copies wait on Hold: connect them, then deal them.` : ""}`;
     },
   },
   {

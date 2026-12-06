@@ -32,7 +32,21 @@ export async function sweepUploads(now = Date.now()): Promise<{ marked: number; 
   for (const c of Object.values(d.courses)) {
     if (!c.trash?.length) continue;
     const left = keepTrash(c.trash, now);
-    if ((left?.length ?? 0) !== c.trash.length) { c.trash = left; save(c.id); }
+    if ((left?.length ?? 0) !== c.trash.length) {
+      // Cards gone for good (their 30 days are over, or the trash was full): students' work on them goes too, unless
+      // the card is back in the course, on Hold, or still in the trash in another entry. (Their files then go below,
+      // a week after nothing points to them.)
+      const stays = new Set([
+        ...c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => m.id))),
+        ...(d.held[c.id] ?? []).flatMap((h) => Object.keys(h.cards)),
+        ...(left ?? []).flatMap((e) => [...e.lessons.flatMap((x) => x.cards.map((y) => y.m.id)), ...(e.unit?.kind === "week" ? e.unit.week.lessons.flatMap((l) => l.modules.map((m) => m.id)) : e.unit ? e.unit.lesson.modules.map((m) => m.id) : [])]),
+      ]);
+      const goneCards = new Set(c.trash.filter((e) => !(left ?? []).includes(e)).flatMap((e) => [...e.lessons.flatMap((x) => x.cards.map((y) => y.m.id)), ...(e.unit?.kind === "week" ? e.unit.week.lessons.flatMap((l) => l.modules.map((m) => m.id)) : e.unit ? e.unit.lesson.modules.map((m) => m.id) : [])]).filter((id) => !stays.has(id)));
+      let cleared = 0;
+      for (const byCard of Object.values(d.progress[c.id] ?? {})) for (const id of goneCards) if (byCard[id]) { delete byCard[id]; cleared++; }
+      if (cleared) console.log(`[sweep] ${c.id}: students' work on ${goneCards.size} card(s) deleted for good (${cleared} entries)`);
+      c.trash = left; save(c.id);
+    }
   }
   let marked = 0, kept = 0;
   const deleted: string[] = [...binnedFiles];

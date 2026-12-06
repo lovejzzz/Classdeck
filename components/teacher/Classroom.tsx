@@ -40,6 +40,7 @@ import { Avatar, Icon, StatusIcon } from "../Icon";
 import { FormAnswers, FormFill, FormTable } from "./ActivityForm";
 import { DiscussionThread } from "./DiscussionThread";
 import { averaged, countedOf, groupScore, leavesOf, parentOf, treeView, triedGroup, triesFor, scored } from "@/lib/branching";
+import { AsWas } from "../AsWas";
 
 /** The longest feedback note (the server keeps the same). */
 const FEEDBACK_MAX = 5000;
@@ -140,7 +141,7 @@ export function Classroom({
   const waitingCell = (sid: string) => wallWaiting(sid) ?? pageWaiting(sid), owingCell = (sid: string) => wallOwing(sid) ?? pageOwing(sid);
   const waiting = course.students.filter((st) => !!waitingCell(st.id));
   const owing = course.students.filter((st) => !!owingCell(st.id));
-  const lateCard = (sid: string) => lesson.modules.find((m) => visible[sid].has(m.id) && isLate(m, progress[sid]?.[m.id], now))?.id;
+  const lateCard = (sid: string) => lesson.modules.find((m) => visible[sid].has(m.id) && isLate(m, progress[sid]?.[m.id], now, course.students.find((x) => x.id === sid)?.joinedAt))?.id;
   // A student who hasn't joined the class yet (invited by email, no account linked) isn't overdue: they're not in yet.
   const overdue = course.students.filter((st) => joined(st) && !!lateCard(st.id));
   // Finished written work the teacher hasn't responded to yet.
@@ -470,6 +471,7 @@ export function Classroom({
             {hasReview && (
               <div className="border-t border-line bg-[#fafaf9] p-5 [--fb:#fafaf9] lg:min-h-0 lg:[&_textarea]:min-h-[10rem] lg:overflow-y-auto lg:overscroll-contain lg:border-l lg:border-t-0 flex flex-col [&>section:last-child]:flex-1 [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0" data-feedback>
               {selProgress?.review && selProgress.output && <ChangedSince review={selProgress.review} now={selProgress.output} />}
+              <AsWas list={selProgress?.asWas} teacher />
               <EarlierFeedback earlier={selProgress?.earlier} teacher edit={{ courseId, studentId: sel.sid, moduleId: sel.mid }} />
               {selProgress?.ai && <AiNote ai={selProgress.ai} teacher work={selProgress.work} />}
               <ReviewBox key={`${sel.sid}-${sel.mid}-${selProgress?.review?.at ?? 0}-${awaitingFeedback(selProgress ?? undefined)}`}
@@ -614,7 +616,7 @@ export function Classroom({
                   const shown = p?.score;
                   // A poll has no right answer: no score.
                   const hasScore = gradedOf(m).length > 0 && shown !== undefined && status === "done";
-                  const late = isLate(m, p, now);
+                  const late = isLate(m, p, now, s.joinedAt);
                   const rv = p?.review;
                   return (
                     <td key={m.id} className="border-b border-line/70 px-2 py-1.5 group-last:border-b-0">

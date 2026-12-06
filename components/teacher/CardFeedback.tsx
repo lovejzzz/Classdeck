@@ -17,6 +17,7 @@ import { FeedThread } from "../student/PeerWork";
 import { AnswersList } from "./AnswersList";
 import { DraftMark, DraftPanel, useOliveDrafts } from "./OliveDrafts";
 import { awaitingFeedback, isNote, keepsVersions, openAnswers, openPage, sharedDoc, submittedOf, waitsOn, workState, writesOwn } from "@/lib/kinds";
+import { AsWas } from "../AsWas";
 
 /** Does this teacher give feedback on this card? (No teachers picked: all of them do.) */
 export const reviewsCard = (m: Module, email?: string) => m.teacherFeedback !== false && (!m.reviewers?.length || (!!email && m.reviewers.includes(email.toLowerCase())));
@@ -101,6 +102,7 @@ export function CardFeedback({ course, m, progress, readOnly }: { course: Course
               notes={(p?.peerNotes ?? []).map((n) => ({ ...n, name: course.students.find((x) => x.id === n.by)?.name, stale: (m.writers !== "group" && !!n.on && n.on !== version(p?.output ?? "")) || undefined }))} />
           )}
           <DraftPanel job={olive.job} entry={olive.by.get(sel.id)} name={sel.name} />
+          <AsWas list={p?.asWas} teacher />
           <EarlierFeedback earlier={p?.earlier} teacher edit={readOnly ? undefined : { courseId: course.id, studentId: sel.id, moduleId: m.id }} />
           {p?.ai && <AiNote ai={p.ai} teacher work={p.work} />}
           {!readOnly && (

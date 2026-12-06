@@ -36,6 +36,7 @@ import { isRich, plainText } from "@/lib/markdown";
 import { WorkComposer } from "./WorkComposer";
 import { CardShow } from "../CardShow";
 import { FeedThread, OpeningPost, PageView, PeerWork, PostFirst } from "./PeerWork";
+import { AsWas } from "../AsWas";
 
 const WORK_TYPES = new Set(["explore", "practice", "submit", "reflect", "selfcheck"]);
 
@@ -526,6 +527,8 @@ export function CardDetail(p: DetailProps) {
             <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />
           </div>
         )}
+
+        <AsWas list={p.progress?.asWas} />
 
         {/* What they wrote with a group they've since left: to read. */}
         {(m.earlier ?? []).map((md, i) => (

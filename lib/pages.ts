@@ -61,6 +61,7 @@ export const seesPages = (m: Module, p?: Progress) => !!m.peers && (m.peersNow |
 export function feedbackLeft(course: Course, m: Module, me: string): number {
   if (m.peers !== "comment" || !m.peerReplies) return 0;
   const all = db().progress[course.id] ?? {};
+  if (all[me]?.[m.id]?.peerMet) return 0;
   const pages = othersPages(course, m, me);
   const given = pages.filter((x) => all[x.sid][m.id].peerNotes?.some((n) => n.by === me)).length;
   return Math.max(0, Math.min(m.peerReplies, pages.length) - given);

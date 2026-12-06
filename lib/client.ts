@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { ConnectorInfo, ToolResult } from "./connectors/types";
 import { toast } from "./toast";
 import type { CourseState } from "./types";
+import { setDueZone } from "./grading";
 
 /**
  * Student View: while a teacher tests the course as a student, every read and change says so, and the server runs it in
@@ -127,6 +128,8 @@ export function useCourse(courseId: string, as?: string, everyMs = 4000) {
           last.current = raw;
           // Today's lesson follows the lesson dates, in this browser's own calendar day.
           if (data?.course?.weeks) data.course.currentLessonId = todayLessonId(data.course);
+          // Due dates end at midnight in the course's time zone (lib/grading).
+          setDueZone(data?.course?.timeZone);
           setState(data);
         }
         setError(null);

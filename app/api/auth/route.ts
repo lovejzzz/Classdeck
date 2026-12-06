@@ -2,7 +2,7 @@ import { isAvatar } from "@/lib/avatars";
 import { clientIp, publicOrigin } from "@/lib/origin";
 import { canTeach, DEMO, checkSecret, endSession, getSession, hashSecret, roleOf, startSession, teacherOf, throttled } from "@/lib/auth";
 import { uid } from "@/lib/profile";
-import { takeBackSeat } from "@/lib/seats";
+import { placeInGroups, takeBackSeat } from "@/lib/seats";
 import { verifyGoogle } from "@/lib/google";
 import { findInvite } from "@/lib/hooks";
 import { db, save } from "@/lib/store";
@@ -224,8 +224,7 @@ export async function POST(request: Request) {
       if (mode === "approve") (course.waiting ??= []).push(st);
       else {
         course.students.push(st);
-        const g = course.groups?.length ? [...course.groups].sort((a, b) => a.studentIds.length - b.studentIds.length)[0] : undefined;
-        g?.studentIds.push(st.id);
+        placeInGroups(course, st.id);
       }
       save();
       return Response.json({ ok: true, courseId: course.id, studentId: st.id, waiting: mode === "approve" });

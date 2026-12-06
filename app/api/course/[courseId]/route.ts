@@ -25,7 +25,8 @@ import { mailReady, sendInvite, takeAllowance } from "@/lib/mail";
 import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
 import { docKey, entryOf, setText } from "@/lib/collab";
 import { earlierPages, findModule, groupsBefore, groupsChanged, onBoard, treeOf, writersHaving } from "@/lib/board";
-import { noteRemoved, takeBackSeat } from "@/lib/seats";
+import { noteRemoved, placeInGroups, takeBackSeat } from "@/lib/seats";
+import { setDueZone } from "@/lib/grading";
 import { holdCards, overlay, same, type Held, withHeld } from "@/lib/held";
 import { dealtBack, deleteCards, discardedBack, putInTrash, restoreEntry, rewireUnit, unitEntry } from "@/lib/trash";
 import { markCopied } from "@/lib/copied";
@@ -76,8 +77,9 @@ const titles = (course: Course, ids: string[], studentId: string) => {
 };
 const cardTitles = (course: Course, ids: string[]) => ids.map((id) => findModule(course, id)).filter((x): x is { lesson: Lesson; mod: Module } => !!x).map((x) => ({ id: x.mod.id, title: x.mod.title, lessonId: x.lesson.id, lesson: x.lesson.title }));
 /** A poll's votes: how many students picked each choice of its question (their first vote, as it stands). */
-const talliesOf = (course: Course, m: Module): Record<string, number[]> | undefined => {
-  const votes = asked(m).filter((q) => isVote(m, q));
+const talliesOf = (course: Course, m: Module, mine?: Progress): Record<string, number[]> | undefined => {
+  // (For a student: only the questions they've voted on. Seeing how the class voted first would sway their vote.)
+  const votes = asked(m).filter((q) => isVote(m, q) && (!mine || mine.answers?.[q.id] !== undefined));
   if (!votes.length) return undefined;
   return Object.fromEntries(votes.map((q) => {
     const counts = q.options.map(() => 0);
@@ -117,7 +119,16 @@ function forStudent(full: Course, studentId: string, chosen: Record<string, stri
   // A lesson with nothing in it for them yet isn't shown. When that's today's, the next one that has cards is (or the
   // one before). A course with nothing at all stays as it is, and says so.
   const all = out.weeks.flatMap((w) => w.lessons), kept = (l: Lesson) => l.modules.length > 0;
-  if (!all.some(kept)) return out;
+  // Nothing for them yet: the course's outline, but not weeks and lessons kept back or not theirs yet (their names
+  // would give away what's coming, or what's meant for others).
+  if (!all.some(kept)) {
+    const units = unitsIn(full.weeks), tree = treeOf(full, studentId);
+    const closed = (id: string) => (tree.own?.has(id) || !!units.get(id)?.off) && !tree.dealt.has(id);
+    const open = out.weeks.filter((w) => !closed(w.id)).map((w) => ({ ...w, off: undefined, next: undefined, lessons: w.lessons.filter((l) => !closed(l.id)).map((l) => ({ ...l, off: undefined, next: undefined })) })).filter((w) => w.lessons.length);
+    // (Nothing open at all: one plain, empty week, so the page has somewhere to say there's nothing yet.)
+    const first = out.weeks[0], l0 = first?.lessons[0];
+    return { ...out, weeks: open.length || !first || !l0 ? open : [{ ...first, title: "Week 1", off: undefined, next: undefined, lessons: [{ ...l0, title: "Lesson 1", goal: undefined, off: undefined, next: undefined, modules: [] }] }], ...(open.length || !l0 ? {} : { currentLessonId: l0.id }) };
+  }
   const numbers = lessonNumbers(full.weeks);
   const i = all.findIndex((l) => l.id === out.currentLessonId);
   // (Today's is another version of a lesson this student has: theirs.)
@@ -161,7 +172,9 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
     })(),
     certificate: course.certificate && (() => {
       const st = certificates({ course, progress: db().progress[course.id] ?? {}, choices: db().choices[course.id] ?? {} }).get(studentId);
-      return { percent: course.certificate.percent, mine: st ? { earned: st.earned, done: st.done, total: st.total, at: st.given } : undefined };
+      // Earned by their work just now: kept from here on.
+      if (st?.earned && !st.given && !st.earnedAt && course.certificate) { (course.certificate.earned ??= {})[studentId] = Date.now(); save(course.id); }
+      return { percent: course.certificate.percent, mine: st ? { earned: st.earned, done: st.done, total: st.total, at: st.given ?? st.earnedAt } : undefined };
     })(),
     // A sign-up poll that hides who's in each group: a student learns only their own place in those groups.
     groupings: (() => {
@@ -205,7 +218,7 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
           // AI feedback is on only while the teacher has AI connected; students learn whether it watches video.
           aiFeedback: (m.aiFeedback && !!owner?.ai) || undefined,
           aiWatches: (m.aiFeedback && !!videoAi(owner)) || undefined,
-          tallies: talliesOf(course, m),
+          tallies: talliesOf(course, m, prog[m.id] ?? {} as Progress),
           scoreView: scoreView(m, l.modules, prog[m.id]),
           attempts: undefined, scoring: undefined,
           // A discussion that asks for replies: how many this student needs (fewer in a small group).
@@ -246,6 +259,26 @@ const testStudentFor = (sid: string) => (sid === TEST_STUDENT.id ? TEST_STUDENT 
 /** A card's fields that are the teachers' own: never sent to a student or a guest link (the note for the AI can hold
  *  a rubric or the answer; reviewers are co-teachers' emails). */
 const TEACHERS_ONLY = { aiNote: undefined, reviewers: undefined, aiAssistant: undefined, collected: undefined, fromBundle: undefined } as const;
+
+/** A copy of lessons in the same course: a card in them that only an answer (or score) outside them deals has no wire in
+ *  the copy, and would go to everyone. Those copies wait on Hold instead, for the teacher to connect and deal. */
+function holdUnwiredCopies(course: Course, d: ReturnType<typeof db>, courseId: string, src: Lesson[], copies: Lesson[], by?: string): number {
+  const inside = new Set(src.flatMap((l) => l.modules.map((m) => m.id)));
+  const dealtFromOutside = new Set(wiresOf(cardsOf(course.weeks).map((c) => c.m)).filter((w) => inside.has(w.to) && !inside.has(w.from)).map((w) => w.to));
+  if (!dealtFromOutside.size) return 0;
+  let n = 0;
+  src.forEach((l, k) => {
+    const copy = copies[k];
+    if (!copy) return;
+    const ids = new Set(l.modules.flatMap((m, i) => (dealtFromOutside.has(m.id) && copy.modules[i] ? [copy.modules[i].id] : [])));
+    if (!ids.size) return;
+    const units = holdCards([{ ...copy, modules: copy.modules.filter((m) => ids.has(m.id)) }], () => uid("h-"), by);
+    copy.modules = copy.modules.filter((m) => !ids.has(m.id));
+    d.held[courseId] = [...(d.held[courseId] ?? []), ...units];
+    n += ids.size;
+  });
+  return n;
+}
 
 /** After a lesson or week is deleted: cards elsewhere that only its cards dealt (a help card in a later lesson, say)
  *  would go to everyone. They go into the trash with it, in an entry of their own (restore brings them back). */
@@ -294,6 +327,8 @@ function view(request: Request, courseId: string): Response {
   const d = db();
   const course = d.courses[courseId];
   if (!course) return Response.json({ error: "No such course" }, { status: 404 });
+  // Due dates end at midnight in the course's time zone (lib/grading).
+  setDueZone(course.timeZone);
   // Demo students added in 0.1.71 had made-up names: they're Demo Student A and B now.
   for (const st of course.students) { const ds = st.demo ? demoStudent(st.id) : undefined; if (ds && st.id === ds.was && st.name !== ds.name) st.name = ds.name; }
   const query = new URL(request.url).searchParams;
@@ -373,6 +408,9 @@ function view(request: Request, courseId: string): Response {
       if (mod && p.status === "done") {
         const left = feedbackLeft(course, mod, as);
         if (left > 0) { view.status = "doing"; view.handedIn = true; view.peerLeft = left; }
+        // Done with what was asked, having given some: kept, so a classmate handing in later doesn't make it unfinished
+        // again. (Someone with nobody to answer yet hasn't given any: they still owe one once someone hands in.)
+        else if (mod.peers === "comment" && mod.peerReplies && !p.peerMet && othersPages(course, mod, as).some((x) => all[x.sid]?.[mod.id]?.peerNotes?.some((n) => n.by === as))) { p.peerMet = true; save(courseId); }
       }
       own[mid] = view;
     }
@@ -510,6 +548,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
   const d = db();
   const course = d.courses[courseId];
   if (!course) return Response.json({ error: "No such course" }, { status: 404 });
+  // Due dates end at midnight in the course's time zone (lib/grading).
+  setDueZone(course.timeZone);
   // Who may do this? Student actions need that student's session (or the course's teacher);
   // everything else is the teacher's.
   const session = getSession(request);
@@ -585,6 +625,14 @@ async function change(request: Request, courseId: string, body: Record<string, a
   /** Take a student off the class list, and out of every group: the course's, the ones made on cards and by sign-up polls, and a raised hand. */
   function dropStudent(gone: string) {
     course!.students = course!.students.filter((x) => x.id !== gone);
+    // Off the lists of cards picked for some students, and off the pinned works (their work itself stays saved).
+    for (const w of course!.weeks) for (const l of w.lessons) for (const m of l.modules) {
+      const a = m.audience;
+      if (a?.kind !== "student" || !(a.studentIds ?? [a.studentId]).includes(gone)) continue;
+      a.studentIds = (a.studentIds ?? [a.studentId]).filter((x): x is string => !!x && x !== gone);
+      a.studentId = a.studentIds[0] ?? "";
+    }
+    if (d.pins[courseId]) delete d.pins[courseId][gone];
     course!.groups = course!.groups?.map((g) => ({ ...g, studentIds: g.studentIds.filter((x) => x !== gone) }));
     for (const gs of course!.groupings ?? []) for (const g of gs.groups) g.studentIds = g.studentIds.filter((x) => x !== gone);
   }
@@ -658,6 +706,13 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (r.error) return fail(r.error);
       break;
     }
+    case "setTimeZone": {
+      // —— teacher —— The course's time zone, from the teacher's own computer (set once, when it has none).
+      const tz = String(body.timeZone ?? "").slice(0, 60);
+      try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); } catch { return fail("Not a time zone"); }
+      if (!course.timeZone || body.force === true) course.timeZone = tz;
+      break;
+    }
     case "letIn": {
       // Students who added themselves: let them in (into the smallest group) or turn them away.
       const ids = new Set((Array.isArray(body.studentIds) ? body.studentIds : [body.studentId]).map(String));
@@ -682,8 +737,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
           const back = takeBackSeat(course, { userId: st.userId, email: st.email });
           if (back) st.id = back.id;
           course.students.push(st);
-          const g = course.groups?.length ? [...course.groups].sort((x, y) => x.studentIds.length - y.studentIds.length)[0] : undefined;
-          g?.studentIds.push(st.id);
+          placeInGroups(course, st.id);
         }
       } else for (const st of picked) if (d.pins[courseId]) delete d.pins[courseId][st.id];
       extra = { count: picked.length };
@@ -732,13 +786,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // (Someone removed before, added again by name: their old place back, with their work.)
       const added = names.filter((n) => !have.has(n.toLowerCase()) && (have.add(n.toLowerCase()), true)).map((n) => takeBackSeat(course, { name: n }) ?? { id: uid("s-"), name: n.slice(0, 60) });
       course.students.push(...added);
-      // Put each new student in the smallest group so they can use Collab Studio right away.
-      if (course.groups?.length) {
-        for (const st of added) {
-          const g = [...course.groups].sort((a, b) => a.studentIds.length - b.studentIds.length)[0];
-          g.studentIds.push(st.id);
-        }
-      }
+      // Each new student into the smallest group (the class's, and each set the teacher made).
+      for (const st of added) placeInGroups(course, st.id);
       extra = { added: added.length };
       break;
     }
@@ -762,12 +811,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         added.push(back ? { ...back, email } : { id: uid("s-"), name, email });
       }
       course.students.push(...added);
-      if (course.groups?.length) {
-        for (const st of added) {
-          const g = [...course.groups].sort((a, b) => a.studentIds.length - b.studentIds.length)[0];
-          g.studentIds.push(st.id);
-        }
-      }
+      for (const st of added) placeInGroups(course, st.id);
       extra = { added: added.length };
       break;
     }
@@ -868,7 +912,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!e || typeof e.id !== "string" || !Array.isArray(e.lessons) || !Array.isArray(e.inbound)) return fail("Nothing to keep");
       if (JSON.stringify(e).length > 300_000) return fail("Too much to keep in the trash");
       const entry = { id: e.id.slice(0, 40), at: Date.now(), title: String(e.title ?? "").slice(0, 120), lessons: e.lessons, inbound: e.inbound, ...(e.held === true ? { held: true } : {}) };
-      putInTrash(course, entry);
+      { const dropped = putInTrash(course, entry); if (dropped.length) extra = { trashFull: dropped }; }
       break;
     }
     case "deleteCards": {
@@ -906,7 +950,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!course.trash.length) course.trash = undefined;
       renumberLessons(course);
       cleanCourseWiring(course.weeks, d.held[courseId] ?? []);
-      extra = { title: e.title, undealt: true };
+      extra = { title: e.title, undealt: true, ...(r.notes.length ? { notes: r.notes } : {}) };
       break;
     }
     case "hold": {
@@ -939,7 +983,10 @@ async function change(request: Request, courseId: string, body: Record<string, a
         const inbound = [...(h.back?.inbound ?? []), ...g.back!.inbound.filter((w) => h.cards[w.to])];
         h.back = { title: h.back?.title ?? g.back!.title, inbound };
       }
-      const ids = new Set(clean.map((h) => h.id)), list = [...(d.held[courseId] ?? []).filter((h) => !drop.has(h.id) && !ids.has(h.id)), ...clean.filter((h) => !drop.has(h.id))];
+      // A card is in one unit only: put in one here, it leaves any other it was in (an empty one goes).
+      const nowIn = new Set(clean.flatMap((h) => Object.keys(h.cards)));
+      const others = (d.held[courseId] ?? []).filter((h) => !drop.has(h.id) && !clean.some((c) => c.id === h.id)).map((h) => (Object.keys(h.cards).some((id) => nowIn.has(id)) ? { ...h, cards: Object.fromEntries(Object.entries(h.cards).filter(([id]) => !nowIn.has(id))) } : h)).filter((h) => Object.keys(h.cards).length);
+      const ids = new Set(clean.map((h) => h.id)), list = [...others.filter((h) => !ids.has(h.id)), ...clean.filter((h) => !drop.has(h.id))];
       if (list.length) d.held[courseId] = list; else delete d.held[courseId];
       // Undealt cards let go of: dealt, what dealt them deals them again; discarded, back to the trash (not ones still
       // on Hold in another unit, as when two are joined).
@@ -1059,6 +1106,21 @@ async function change(request: Request, courseId: string, body: Record<string, a
         for (const l of course.weeks.flatMap((w) => w.lessons)) if (saved.has(l.id)) for (const g of l.modules) {
           if (g.type !== "group" || incoming.has(g.id) || !(g.members ?? []).some((id) => incoming.has(id))) continue;
           if ((g.bands ?? []).some((b) => b.next)) return fail(`“${g.title || "This bundle"}” opens cards by score. Take those score paths off first (its Grade tab, Score), then unbundle it.`);
+        }
+        const nowCards = cardsOf(course.weeks).map((c) => c.m);
+        const targets = new Set(wiresOf(nowCards).map((w) => w.to));
+        const wasIn = new Map(nowCards.filter((m) => m.type === "group").map((g) => [g.id, new Set(g.members ?? [])]));
+        for (const l of list) for (const g of l.modules) {
+          if (g.type !== "group") continue;
+          // A bundle that opens cards by score, with no question that's marked right or wrong: it never has a score.
+          const leaves = leavesOf(g, l.modules);
+          const bandsWere = JSON.stringify(nowCards.find((x) => x.id === g.id)?.bands ?? null);
+          // (Only when the score paths are being set now: a bundle like this from before doesn't stop the lesson saving.)
+          if (bandsWere !== JSON.stringify(g.bands ?? null) && (g.bands ?? []).some((b) => b.next) && !leaves.some((c) => gradedOf(c).length)) return fail(`“${g.title || "This bundle"}” opens cards by score, but none of its cards has a question with a right answer, so it never has a score. Mark a right answer, or take the score paths off.`);
+          // A card an answer opens can't go into a bundle (the bundle is what's opened, then): the path would be lost and
+          // the bundle would go to everyone.
+          const fresh = (g.members ?? []).filter((id) => !wasIn.get(g.id)?.has(id) && targets.has(id));
+          if (fresh.length) return fail(`“${nowCards.find((m) => m.id === fresh[0])?.title || "That card"}” is opened by an answer: it can't go into a bundle. Take that path off first, or point it at the bundle instead.`);
         }
       }
       // What the page started from: changes made meanwhile elsewhere (another tab, a co-teacher) are kept.
@@ -1332,8 +1394,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
         const same = !!last && (last.output ?? "").trim() === (p.output ?? "").trim() && JSON.stringify(last.responses ?? []) === JSON.stringify(p.responses ?? []) && (last.work ?? []).map((w) => w.id).join() === (p.work ?? []).map((w) => w.id).join();
         if (!same) {
           const all = [...(p.submissions ?? []), { id: uid("v-"), at: Date.now(), output: p.output, responses: p.responses, work: p.work ? structuredClone(p.work) : undefined }];
-          // At most 30 kept: the first, and the latest 29.
-          p.submissions = all.length > 30 ? [all[0], ...all.slice(-29)] : all;
+          // At most 30 kept, but never one the teacher has seen: past 30, the oldest unseen one goes (not the first,
+          // nor this one). Only if all of them have been seen, past 60, the oldest seen one does.
+          while (all.length > 30) { const i = all.findIndex((v, k) => k > 0 && k < all.length - 1 && !v.seenAt); if (i < 0) break; all.splice(i, 1); }
+          while (all.length > 60) all.splice(1, 1);
+          p.submissions = all;
           // Handed in again (after feedback, say): it waits for the teacher again.
           p.handedAt = Date.now();
         }
@@ -1600,6 +1665,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!found || !q || !isOpen(q) || !course.students.some((st) => st.id === body.studentId)) return fail("No such answer");
       const p = mine(body.studentId, found.mod.id);
       if (p.answers?.[q.id] === undefined) return fail("They haven’t handed that in");
+      // Marked as it was read: changed since (handed in again just now), it isn't marked unseen.
+      if (typeof body.seen === "string" && body.seen !== JSON.stringify(p.answers[q.id])) return fail("They’ve just changed this answer. Look at it again.");
       if (typeof body.right === "boolean") { (p.results ??= {})[q.id] = body.right; (p.first ??= {})[q.id] = body.right; }
       else { delete p.results?.[q.id]; delete p.first?.[q.id]; }
       rescore(found, body.studentId);
@@ -1699,7 +1766,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // —— teacher —— Turn the certificate of completion on (with the share of cards that earns it) or off.
       if (body.percent === null || body.on === false) { course.certificate = undefined; break; }
       const percent = Math.max(1, Math.min(100, Math.round(Number(body.percent) || 80)));
-      course.certificate = { percent, given: course.certificate?.given };
+      course.certificate = { percent, given: course.certificate?.given, earned: course.certificate?.earned };
       break;
     }
     case "setGrade": {
@@ -2120,7 +2187,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       course.weeks.splice(i + 1, 0, copy);
       if (body.hold === true) toHold = copy.lessons;
       copyOf = { id: copy.id, from: unitsIn(course.weeks).get(String(body.weekId))!.title };
-      extra = { weekId: copy.id };
+      const waiting = body.hold === true ? 0 : holdUnwiredCopies(course, d, courseId, course.weeks[i].lessons, copy.lessons, teacherOf(session)?.email);
+      extra = { weekId: copy.id, ...(waiting ? { heldCopies: waiting } : {}) };
       break;
     }
     case "moveWeek": {
@@ -2176,7 +2244,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
         w.lessons.splice(i + 1, 0, copy);
         if (body.hold === true) toHold = [copy];
         copyOf = { id: copy.id, from: unitsIn(course.weeks).get(String(body.lessonId))!.title };
-        extra = { lessonId: copy.id };
+        const waiting = body.hold === true ? 0 : holdUnwiredCopies(course, d, courseId, [w.lessons[i]], [copy], teacherOf(session)?.email);
+        extra = { lessonId: copy.id, ...(waiting ? { heldCopies: waiting } : {}) };
         break;
       }
       break;
