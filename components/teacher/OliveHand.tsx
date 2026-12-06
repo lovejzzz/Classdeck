@@ -28,7 +28,15 @@ export function noteAssistants(list: Seen[]) {
 }
 export const oliveBusy = () => Date.now() < busyUntil;
 /** Something of hers is about to change on the page (a request handed on): watch for it from now. */
-export type On = { course?: string; lesson?: string; card?: string };
+export type On = { course?: string; lesson?: string; card?: string; cards?: string[] };
+/** The cards in view their words name by title (lib/olivefocus namedCards): where she starts when nothing's open or pointed at. */
+export function namedOn(words: string): On | null {
+  const course = location.pathname.match(/^\/teach\/([\w-]+)/)?.[1];
+  if (!course) return null;
+  const inView = [...document.querySelectorAll<HTMLElement>("[data-node][data-node-title]")].filter((n) => { const r = n.getBoundingClientRect(); return r.width > 2 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; });
+  const ids = namedCards(words, inView.map((n) => ({ id: n.dataset.node!, title: n.dataset.nodeTitle! })));
+  return ids.length === 1 ? { course, card: ids[0] } : ids.length ? { course, cards: ids } : null;
+}
 /** Where she's starting, known on the page before the server says (the card open, the one pointed at): she's there at once. */
 let early: { on: On; at: number } | null = null;
 export const oliveStarts = (on?: On | null) => {
@@ -405,13 +413,14 @@ export function screenNow(): string {
   } else {
     const bands = [...document.querySelectorAll<HTMLElement>("[data-lesson-band]")].filter(vis);
     if (bands.length) {
-      const cards = (b: HTMLElement) => [...document.querySelectorAll<HTMLElement>(`[data-node-lesson="${CSS.escape(b.dataset.lessonBand!)}"]`)].filter(vis).map((n) => `“${t(n.dataset.nodeTitle, 40)}”${n.closest("[data-hold]") || n.querySelector("[data-hold]") ? " (on Hold)" : ""}`);
-      out.push(`On the map, in view: ${bands.slice(0, 6).map((b) => { const c = cards(b); return `lesson “${t(b.dataset.lessonTitle, 40)}”${c.length ? `: ${c.slice(0, 8).join(", ")}${c.length > 8 ? ` +${c.length - 8}` : ""}` : ""}`; }).join("; ")}${bands.length > 6 ? `; +${bands.length - 6} more lessons` : ""}`);
+      const cards = (b: HTMLElement) => [...document.querySelectorAll<HTMLElement>(`[data-node-lesson="${CSS.escape(b.dataset.lessonBand!)}"]`)].filter(vis).map((n) => `“${t(n.dataset.nodeTitle, 40)}” (${n.dataset.node})${n.closest("[data-hold]") || n.querySelector("[data-hold]") ? " (on Hold)" : ""}`);
+      // (With their ids, so a card in view is changed at once, without reading the course to find it.)
+      out.push(`On the map, in view (card and lesson ids are real, for your tools): ${bands.slice(0, 6).map((b) => { const c = cards(b); return `lesson “${t(b.dataset.lessonTitle, 40)}” (${b.dataset.lessonBand})${c.length ? `: ${c.slice(0, 8).join(", ")}${c.length > 8 ? ` +${c.length - 8}` : ""}` : ""}`; }).join("; ")}${bands.length > 6 ? `; +${bands.length - 6} more lessons` : ""}`);
     }
   }
   const toast = [...document.querySelectorAll<HTMLElement>(".toaster .toast-in .line-clamp-2.opacity-100")].filter(vis).map((x) => t(x.innerText, 120)).find(Boolean);
   if (toast) out.push(`Message just shown: “${toast}”`);
-  return out.join("\n").slice(0, 1400);
+  return out.join("\n").slice(0, 2400);
 }
 /** A button in the window in front, by its words, pressed for them as they watch. */
 export function pressButton(label: string): boolean {
@@ -496,9 +505,12 @@ export function whereNow(look?: unknown) {
   return { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), ...(look ? { look } : {}), buttons: buttonsNow(), screen: screenNow(), ...(openCardNow() ? { open: openCardNow() } : {}), ...(v01() ? { pressable: pressablesNow() } : {}) };
 }
 /** After a press of hers: wait for the page to settle, then she goes on with the same piece of work, seeing what came up. */
-export async function goOn(id: string, pressed: string, look?: unknown): Promise<{ ok: boolean; assistant?: unknown; error?: string }> {
+export async function goOn(id: string, pressed: string, look?: unknown): Promise<{ ok: boolean; assistant?: unknown; error?: string; settled?: boolean }> {
   await Promise.race([clicking.catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
   await settled();
+  // (Update pressed and nothing came up, no question, nothing left waiting: that was the end of it, and she's said so.
+  // Asking her again would only have her say it twice, seconds later.)
+  if (pressed === "Update" && !document.querySelector("[role=alertdialog]") && !document.querySelector("[data-editor-window] [data-card-update]:not(:disabled)")) return { ok: true, settled: true };
   return fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "talk", id, cont: { pressed }, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where: whereNow(look) }) }).then((x) => x.json()).catch(() => ({ ok: false, error: "Couldn’t reach Questhand." }));
 }
 /** The open card's Update (or Deal) button, pressed for them as they watch: her pointer goes to it and presses it. */
@@ -562,7 +574,7 @@ export function PortalDoor({ go }: { go: (url: string) => void }) {
 
 // ——— Where she is: at the thing she's working on now, like someone else's cursor in a shared doc. ———
 export type { LiveStep } from "@/lib/olivefocus";
-import { steady, type LiveStep } from "@/lib/olivefocus";
+import { namedCards, steady, type LiveStep } from "@/lib/olivefocus";
 
 /** Where a step is on screen: several cards (bundling, deleting a few) are one box round just those cards. */
 function spotOf(on: NonNullable<LiveStep["on"]>): { r: DOMRect; el: Element; nodes?: Element[] } | null {

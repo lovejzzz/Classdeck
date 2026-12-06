@@ -15,7 +15,7 @@ import { countOf, okAnswer, wantsNew } from "@/lib/callwords";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
 import { showSpot } from "./AssistantShow";
-import { MagicLayer, PortalDoor, Presence, boxOf, buttonsNow, screenNow, fieldFrom, goOn, labsNow, oliveDoes, oliveStarts, openCardNow, pressablesNow, sendPage, startOn, typeInto, v01, type LiveStep } from "./OliveHand";
+import { MagicLayer, PortalDoor, Presence, boxOf, buttonsNow, screenNow, fieldFrom, goOn, labsNow, namedOn, oliveDoes, oliveStarts, openCardNow, pressablesNow, sendPage, startOn, typeInto, v01, type LiveStep } from "./OliveHand";
 import { readA11y } from "@/lib/prefs";
 import { Mirror, followWork, summoning, useWorkTag, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
@@ -452,7 +452,7 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
   if (where.open && !where.open.waiting && inCard) where.open = { ...where.open, boxes: "update" as const };
   // From now, what changes on the page is hers (through the mirror).
   // (A new card asked for at an empty place shows itself as it's made; anything else, she's at the card pointed at.)
-  oliveStarts((slot && wantsNew(words)) || field ? null : here);
+  oliveStarts((slot && wantsNew(words)) || field ? null : here ?? namedOn(words));
   // A card asked for at a place on the map: a mirror opens there, and it comes out of it as it's made.
   // (Only for something new: a removal or a change asked with the mouse on an empty place makes nothing there.)
   const many = countOf(words);
@@ -526,7 +526,7 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
       hops++;
       // (Not said: each press read out, "Pressed Got it, going on", is noise. The screen shows it.)
       const g = await goOn(a.id, pressed);
-      if (g.ok) { lines = (g.assistant as Assistant).chat.length; set({ waiting: true }); i = 0; continue; }
+      if (g.ok && !g.settled) { lines = (g.assistant as Assistant).chat.length; set({ waiting: true }); i = 0; continue; }
     }
     // Something waiting for their OK: her conversation opens on their screen at it (Do it is there), and a spoken yes does it.
     const waitingIds = await waitingFor(a.id, last.proposals);

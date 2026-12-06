@@ -13,7 +13,7 @@ import { DraftCards } from "./CardDraft";
 import { LivePiece } from "../LivePiece";
 import { startCall, useCall, VoiceBar } from "./VoiceTalk";
 import { CourseCardById, coursesChanged } from "../CourseCard";
-import { applyLook, goOn, labsNow, noteAssistants, oliveDoes, oliveStarts, sendPage, startOn, v01, whereNow } from "./OliveHand";
+import { applyLook, goOn, labsNow, namedOn, noteAssistants, oliveDoes, oliveStarts, sendPage, startOn, v01, whereNow } from "./OliveHand";
 import { useRouter } from "next/navigation";
 import { readA11y } from "@/lib/prefs";
 import { ChangeReview } from "./ChangeReview";
@@ -401,7 +401,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     chain.current = 0;
     const where = whereNow(readA11y());
     // She's at the open card at once.
-    oliveStarts(startOn());
+    oliveStarts(startOn() ?? namedOn(words));
     const r = await post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where });
     // (What they're looking at, for her to see if she needs to.)
     if (r.ok) void sendPage();
@@ -437,6 +437,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
         const r = await goOn(a.id, pressed, readA11y());
         setSending(false);
         if (!r.ok) { toast(r.error ?? `${a.name} couldn’t go on.`, { icon: "x", tone: "bad" }); return; }
+        if (r.settled) return;
         asked.current = { words: q.words, lines: (r.assistant as Assistant).chat.length };
         replace(r.assistant as Assistant);
       })();

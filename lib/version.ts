@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.13",
+    date: "2026-12-06",
+    changes: [
+      "Name a card you can see (“shorten the Drop, cover, and roll card”) and Olive's glow is on it from the moment you ask, not seconds later once she's found it.",
+      "Olive knows the ids of the cards and lessons in view, so she changes a card you can see at once, without reading the whole course first.",
+      "Reordering or rewording a question no longer has Olive read every question in the course.",
+      "After Olive presses Update and nothing more comes up, she's done: no second answer a few seconds later saying it again.",
+    ],
+  },
+  {
     version: "0.6.12",
     date: "2026-12-06",
     changes: [
