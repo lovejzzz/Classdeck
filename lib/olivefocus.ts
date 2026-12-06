@@ -6,7 +6,9 @@ export type LiveStep = { text: string; past?: string; done: boolean; kind?: stri
  *  lesson or a course never widens her or moves her: she stays where she was (and with nothing lit, nothing lights). */
 export function steady(cur: LiveStep["on"] | undefined, next: LiveStep): LiveStep {
   const on = next.on;
-  if (!on || on.card || on.cards?.length) return next;
+  // (A step that's nowhere, thinking or reading her notes, leaves her where she is: no flicker off and back on.)
+  if (!on) return cur ? { ...next, on: cur } : next;
+  if (on.card || on.cards?.length) return next;
   if (next.kind && next.kind !== "read") return next;
   return { ...next, on: cur };
 }

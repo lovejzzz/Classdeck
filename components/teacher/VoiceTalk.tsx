@@ -429,7 +429,8 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
   delegatedAt = Date.now();
   // She's at the card open or pointed at the moment she says "on it" (writing in a box, or a card from the mirror, show
   // themselves).
-  const here = boxThen ? null : startOn(hovered);
+  // (A card they've named, in view, from the words heard so far: she goes there at once, not first to the mouse.)
+  const here = boxThen ? null : (!document.querySelector("[data-editor-window]") && namedOn(heard)) || startOn(hovered);
   oliveStarts(here);
   // The last words of the request can arrive just after the voice decides to hand it on.
   await new Promise((r) => setTimeout(r, 700));

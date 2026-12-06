@@ -20,6 +20,8 @@ check("changing the lesson moves her", steady(card, did({ course: "c1", lesson: 
 check("another card moves her", steady(card, read({ course: "c1", lesson: "l1", card: "m2" })).on?.card === "m2");
 check("several cards move her", steady(card, did({ course: "c1", cards: ["m2", "m3"] })).on?.cards?.length === 2);
 check("from a lesson, a card narrows her", steady({ course: "c1", lesson: "l1" }, read({ course: "c1", lesson: "l1", card: "m1" })).on?.card === "m1");
+check("a step that's nowhere keeps her where she is", steady(card, { text: "Thinking", done: false }).on === card);
+check("with nothing lit, a step that's nowhere lights nothing", steady(undefined, { text: "Thinking", done: false }).on === undefined);
 const cards = [{ id: "a", title: "If your clothes catch fire" }, { id: "b", title: "Drop, cover, and roll" }, { id: "c", title: "Tie a square knot" }, { id: "d", title: "Tie a square knot" }, { id: "e", title: "Quiz" }, { id: "f", title: "Check your square knot" }, { id: "g", title: "Square knot" }];
 check("a card named by its title", namedCards("Swap options C and D on the If your clothes catch fire card.", cards).join() === "a");
 check("punctuation and case don't matter", namedCards("make the text on the drop cover and roll card shorter", cards).join() === "b");
