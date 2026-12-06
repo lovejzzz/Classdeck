@@ -309,6 +309,9 @@ export interface Module {
   picked?: boolean;
   /** Due date, YYYY-MM-DD. */
   due?: string;
+  /** A card in a bundle: who gets it, or when it's due, came from that bundle (its Bundle access), by the bundle's id
+   *  (lib/branching syncBundles). Taken off again when the bundle no longer says it. */
+  fromBundle?: { audience?: string; due?: string };
   /** A meeting card (a Zoom/Meet/Teams link on it): the meeting's time on its due date, "HH:MM". */
   dueTime?: string;
   /** Question cards: AI (the teacher's own, set up in Settings → AI) gives students feedback once they hand in. */

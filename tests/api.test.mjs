@@ -581,8 +581,15 @@ async function main() {
       const r = await A.op(tid, { op: "saveLesson", lesson: { ...l1, modules: l1.modules.filter((m) => m.id !== "m-sq") } });
       const after = courseOf(await A.state(tid)).weeks[0].lessons;
       const ids0 = after[0].modules.map((m) => m.id);
-      check("deleting a quiz removes the cards only its scores dealt", !["m-low", "m-mid", "m-top"].some((x) => ids0.includes(x)) && (r.removedFollowUps ?? []).length === 3, [ids0, r.removedFollowUps]);
-      const r2 = await A.op(tid, { op: "saveLesson", lesson: { ...after[0], modules: after[0].modules.filter((m) => m.id !== "m-ch") } });
+      // (Taking the quiz's frame away with its cards left in the lesson is an unbundle: while its score opens cards, it's
+      // refused, so those cards don't lose what deals them. Deleting the quiz itself takes its cards too: below.)
+      check("unbundling a quiz whose score opens cards is refused, nothing lost", r.ok === false && /score/i.test(r.error ?? "") && ["m-low", "m-mid", "m-top", "m-sq"].every((x) => ids0.includes(x)), [r, ids0]);
+      const quiz = new Set(["m-sq", ...(after[0].modules.find((m) => m.id === "m-sq")?.members ?? [])]);
+      const r1 = await A.op(tid, { op: "saveLesson", lesson: { ...after[0], modules: after[0].modules.filter((m) => !quiz.has(m.id)) } });
+      const ids1 = courseOf(await A.state(tid)).weeks[0].lessons[0].modules.map((m) => m.id);
+      check("deleting a quiz (with its cards) removes the cards only its scores dealt", !["m-low", "m-mid", "m-top"].some((x) => ids1.includes(x)) && (r1.removedFollowUps ?? []).length === 3, [ids1, r1.removedFollowUps]);
+      const after1 = courseOf(await A.state(tid)).weeks[0].lessons;
+      const r2 = await A.op(tid, { op: "saveLesson", lesson: { ...after1[0], modules: after1[0].modules.filter((m) => m.id !== "m-ch") } });
       const l2now = courseOf(await A.state(tid)).weeks[0].lessons[1].modules.map((m) => m.id);
       check("deleting a source removes its follow-up in a later lesson", !l2now.includes("m-l2x") && l2now.includes("m-l2a") && r2.removedFollowUps?.includes("m-l2x"), [l2now, r2]);
       void l2;

@@ -592,3 +592,39 @@ export function triedGroup(cardId: string, modules: Module[]): Module | undefine
   const g = modules.find((x) => x.id === (parents.has(cardId) ? topOf(cardId, parents) : cardId));
   return g && triesFor(g) > 1 && scored(g) ? g : undefined;
 }
+
+/**
+ * A bundle's access is its cards' (who gets them, when they're due: Bundle access): written onto each card in it, so
+ * everything that reads a card (the student's board, lateness, the gradebook) sees it. Only a bundle that says so
+ * passes it down: a bundle for everyone with no date leaves its cards as they are. What a bundle passed down and no
+ * longer says is taken off again (fromBundle). Run after every teacher change.
+ */
+export function syncBundles(weeks: Week[]) {
+  for (const w of weeks) for (const l of w.lessons) {
+    const parents = parentOf(l.modules);
+    const byId = new Map(l.modules.map((m) => [m.id, m]));
+    for (const m of l.modules) {
+      const top = parents.has(m.id) ? byId.get(topOf(m.id, parents)) : undefined;
+      const shell = top?.type === "group" ? top : undefined;
+      const from = m.fromBundle;
+      // Who gets it.
+      if (shell?.audience && shell.audience.kind === "student") {
+        m.audience = structuredClone(shell.audience);
+        m.fromBundle = { ...m.fromBundle, audience: shell.id };
+      } else if (from?.audience) {
+        m.audience = { kind: "all" };
+        if (m.fromBundle) delete m.fromBundle.audience;
+      }
+      // When it's due.
+      if (shell?.due) {
+        m.due = shell.due;
+        if (shell.dueTime) m.dueTime = shell.dueTime; else delete m.dueTime;
+        m.fromBundle = { ...m.fromBundle, due: shell.id };
+      } else if (from?.due) {
+        delete m.due; delete m.dueTime;
+        if (m.fromBundle) delete m.fromBundle.due;
+      }
+      if (m.fromBundle && !m.fromBundle.audience && !m.fromBundle.due) delete m.fromBundle;
+    }
+  }
+}

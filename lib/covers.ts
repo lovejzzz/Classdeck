@@ -8,6 +8,7 @@ import { autoCover, COVER_COLORS, isCoverColor, isMotif, MOTIFS } from "./coverl
 import { db, save, type User } from "./store";
 import type { Course } from "./types";
 import { storedName, UPLOAD_DIR } from "./uploads";
+import { safeGet } from "./connectors/safety";
 
 type Made = { covers: CoverIdea[]; photo: string; scene: string; byAi: boolean; /** The AI was asked (and paid for). */ asked: boolean };
 export type CoverIdea = { motif: string; color: string; seed: number };
@@ -113,7 +114,12 @@ async function pictureBytes(src: string): Promise<{ data: string; mimeType: stri
       const ext = mine.split(".").pop() ?? "png";
       return b ? { data: b.toString("base64"), mimeType: ext === "jpg" ? "image/jpeg" : `image/${ext}` } : null;
     }
-  } else if (/^https:\/\//i.test(src)) r = await fetch(src, { signal: AbortSignal.timeout(20_000), redirect: "follow" }).catch(() => null);
+  } else if (/^https:\/\//i.test(src)) {
+    // (Any https address a card holds: through safeGet, so it can't make the server reach inside the network.)
+    const g = await safeGet(src, { maxBytes: 10_000_000, timeoutMs: 20_000 }).catch(() => null);
+    if (!g || g.status !== 200 || !/^image\/(png|jpe?g|webp|gif)/.test(g.type) || !g.bytes.length) return null;
+    return { data: g.bytes.toString("base64"), mimeType: g.type.split(";")[0] };
+  }
   const ext = mine?.split(".").pop()?.toLowerCase();
   const type = mine ? (ext === "jpg" || ext === "jpeg" ? "image/jpeg" : `image/${ext}`) : r?.headers.get("content-type") ?? "";
   if (!r?.ok || !/^image\/(png|jpe?g|webp|gif)/.test(type)) return null;

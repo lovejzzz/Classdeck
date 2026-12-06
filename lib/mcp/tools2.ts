@@ -7,6 +7,8 @@ import { asked as askedOf } from "../grading";
 import { aiOf, openKey } from "../aifeedback";
 import { actAs } from "../auth";
 import { allConnectors, describe, getConnector } from "../connectors/registry";
+import { safeGet } from "../connectors/safety";
+import { ConnectorError } from "../connectors/types";
 import { kindOf, reviewableCard } from "../kinds";
 import { meetingOf } from "../media";
 import { COVER_COLORS, MOTIFS, isCoverColor, isMotif } from "../coverlib";
@@ -176,9 +178,11 @@ async function linkOk(u: string): Promise<string | null> {
       return r.ok ? null : "the YouTube video isn't available (removed, private, or a wrong link)";
     }
     if (meetingOf(u)) return null;
-    const r = await fetch(u, { method: "GET", redirect: "follow", signal: AbortSignal.timeout(8000), headers: { "user-agent": "Mozilla/5.0 (Questhand course check)" } });
+    // (Through safeGet: a card's link can't make the server reach inside the network. Only https can be checked.)
+    if (!/^https:\/\//i.test(u)) return null;
+    const r = await safeGet(u, { maxBytes: 64_000, cut: true, timeoutMs: 8000, userAgent: "Mozilla/5.0 (Questhand course check)" });
     return r.status >= 400 && r.status !== 403 && r.status !== 405 ? `answers ${r.status}` : null;
-  } catch { return "couldn't be reached"; }
+  } catch (e) { return e instanceof ConnectorError && e.code === "forbidden" ? "isn't a public web address" : "couldn't be reached"; }
 }
 
 // ——— Quality: what makes a course weaker even when nothing is broken ———
@@ -399,8 +403,10 @@ export const MORE_TOOLS: Tool[] = [
   },
   {
     name: "make_video", title: "Make a video", annotations: { ...add, openWorldHint: true, title: "Make a video" },
-    description: "Generate a short video clip from a description (Google Veo, with the teacher's own Gemini key) and put it on a card. It costs real money on the teacher's key (Google charges per second of video), so first call without confirm to see what will happen, tell the teacher, and only call with confirm: true once they agree. It takes a minute or two: check with check_video.",
-    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, prompt: { type: "string", description: "What the clip shows, in detail" }, confirm: { type: "boolean" } }, ["course_id", "card_id", "prompt"]),
+    description: "Generate a short video clip from a description (Google Veo, with the teacher's own Gemini key) and put it on a card. It costs real money on the teacher's key (Google charges per second of video), so first call without confirm to see what will happen, tell the teacher, and only call with confirmed: true once they agree. It takes a minute or two: check with check_video.",
+    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, prompt: { type: "string", description: "What the clip shows, in detail" }, confirmed: { type: "boolean", description: "after the teacher's yes" } }, ["course_id", "card_id", "prompt"]),
+    // It spends the teacher's money: always their yes first (a Do it), whatever an assistant may do on its own.
+    asks: (a) => ({ about: `make a short video (Google Veo) for a card`, text: `About 8 seconds of video, showing: ${String(a.prompt ?? "").slice(0, 300)}. Google charges your key per second of video, often a few dollars a clip.` }),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const { m } = cardFor(c, a.card_id);
@@ -411,7 +417,7 @@ export const MORE_TOOLS: Tool[] = [
       const model = await veoModel(key);
       if (!model) throw new ToolError("Your Google key doesn't offer a video model (Veo). Check your Google AI Studio plan; until then, put an existing video on the card with a link.");
       const prompt = str(a.prompt, "prompt", 2000);
-      if (a.confirm !== true) return `Ready to make an ~8-second clip with ${model.replace("models/", "")} for “${m.title}”. Google charges your key per second of video (often a few dollars a clip). Ask the teacher; call again with confirm: true to start.`;
+      if (a.confirmed !== true) return `Ready to make an ~8-second clip with ${model.replace("models/", "")} for “${m.title}”. Google charges your key per second of video (often a few dollars a clip). Ask the teacher; call again with confirmed: true to start.`;
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/${model}:predictLongRunning`, {
         method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, signal: AbortSignal.timeout(30_000),
         body: JSON.stringify({ instances: [{ prompt }], parameters: { aspectRatio: "16:9" } }),

@@ -20,7 +20,7 @@ import { foldWeeks } from "@/lib/cardmodel";
 import { faceOf, familyOf, keepsVersions, kindOf, kindWeeks, reviewableCard, unfinished, writesOwn } from "@/lib/kinds";
 import { quizWeeks, quizzesToGroups } from "@/lib/quizgroups";
 import { markFinished } from "@/lib/flow";
-import { leadsTo, keepBack, portsInto, unitsIn, canBranch, countedOf, averaged, cardsOf, cleanCourseWiring, deals, wiresOf, dealsByScore, groupScore, groupsAbove, leavesOf, orphansOf, parentOf, pathsFor, SCORE, scoreCount, scored, scoresIn, triedGroup, triesFor } from "@/lib/branching";
+import { leadsTo, keepBack, syncBundles, portsInto, unitsIn, canBranch, countedOf, averaged, cardsOf, cleanCourseWiring, deals, wiresOf, dealsByScore, groupScore, groupsAbove, leavesOf, orphansOf, parentOf, pathsFor, SCORE, scoreCount, scored, scoresIn, triedGroup, triesFor } from "@/lib/branching";
 import { mailReady, sendInvite, takeAllowance } from "@/lib/mail";
 import { inviteUrl, issueInvite, postUpdate, revokeInvites } from "@/lib/hooks";
 import { docKey, entryOf, setText } from "@/lib/collab";
@@ -240,6 +240,30 @@ const TEST_STUDENT = { id: "s-test", name: "Test student" };
 /** Student View's demo student: every course has one, in no class list or grades; their progress is kept between tests. */
 const DEMO_STUDENT = { id: "s-demo", name: "Demo student" };
 const testStudentFor = (sid: string) => (sid === TEST_STUDENT.id ? TEST_STUDENT : sid === DEMO_STUDENT.id ? DEMO_STUDENT : undefined);
+
+/** After a lesson or week is deleted: cards elsewhere that only its cards dealt (a help card in a later lesson, say)
+ *  would go to everyone. They go into the trash with it, in an entry of their own (restore brings them back). */
+function followUpsGo(course: Course, d: ReturnType<typeof db>, courseId: string, before: Module[], by?: string): string[] {
+  const orphans = [...orphansOf(before, cardsOf(course.weeks).map((c) => c.m))];
+  if (!orphans.length) return [];
+  const r = deleteCards(course, d.held[courseId], orphans, () => uid("t-"), by);
+  const after = new Map(r.lessons.map((l) => [l.id, l]));
+  for (const w of course.weeks) w.lessons = w.lessons.map((l) => after.get(l.id) ?? l);
+  if (r.held.length) d.held[courseId] = r.held; else delete d.held[courseId];
+  putInTrash(course, r.entry);
+  return orphans;
+}
+
+/** Moving lessons or weeks so that a card would come after the answer or score that deals it: the wire couldn't stay
+ *  (wires only point forward), and the card would go to everyone. What breaks, said, or null if nothing does. */
+function wiresLostBy(before: Week[], after: Week[], held: Held[]): string | null {
+  const count = (ws: Week[]) => wiresOf(cardsOf(ws).map((c) => c.m)).length;
+  const was = count(before);
+  const trial = structuredClone(after);
+  cleanCourseWiring(trial, held);
+  if (count(trial) >= was) return null;
+  return "That would put a card before the answer or score that opens it, and it would go to everyone. Move the card that opens it too, or take that path off first.";
+}
 
 export async function GET(request: Request, { params }: Ctx) {
   const { courseId } = await params;
@@ -846,6 +870,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (r.held.length) d.held[courseId] = r.held; else delete d.held[courseId];
       putInTrash(course, r.entry);
       cleanCourseWiring(course.weeks, d.held[courseId] ?? []);
+      // A lesson or week only a deleted card dealt is kept back, not opened to everyone.
+      keepBack(course.weeks, portsWere);
       extra = { trashId: r.entry.id, title: r.entry.title, cards: r.entry.lessons.reduce((n, l) => n + l.cards.length, 0) };
       break;
     }
@@ -1006,6 +1032,16 @@ async function change(request: Request, courseId: string, body: Record<string, a
         if (new Set(ids).size !== ids.length) return fail("Two cards in this course have the same id");
       }
       const cardsBefore = cardsOf(course.weeks).map((c) => c.m);
+      // A bundle taken apart (Unbundle, or a card taken out of a two-card bundle) while its score opens cards: those
+      // cards would lose what deals them (and go to everyone, or be deleted). Asked to undo the score paths first.
+      {
+        const incoming = new Set(list.flatMap((l) => l.modules.map((m) => m.id)));
+        const saved = new Set(list.map((l) => l.id));
+        for (const l of course.weeks.flatMap((w) => w.lessons)) if (saved.has(l.id)) for (const g of l.modules) {
+          if (g.type !== "group" || incoming.has(g.id) || !(g.members ?? []).some((id) => incoming.has(id))) continue;
+          if ((g.bands ?? []).some((b) => b.next)) return fail(`“${g.title || "This bundle"}” opens cards by score. Take those score paths off first (its Grade tab, Score), then unbundle it.`);
+        }
+      }
       // What the page started from: changes made meanwhile elsewhere (another tab, a co-teacher) are kept.
       const bases = (body.op === "saveLessons" ? body.bases : body.lesson ? { [body.lesson.id]: body.base } : {}) as Record<string, LessonBase | undefined> | undefined;
       for (let k = 0; k < list.length; k++) {
@@ -1276,6 +1312,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
           const all = [...(p.submissions ?? []), { id: uid("v-"), at: Date.now(), output: p.output, responses: p.responses, work: p.work ? structuredClone(p.work) : undefined }];
           // At most 30 kept: the first, and the latest 29.
           p.submissions = all.length > 30 ? [all[0], ...all.slice(-29)] : all;
+          // Handed in again (after feedback, say): it waits for the teacher again.
+          p.handedAt = Date.now();
         }
       }
       // A run of the code in their answer (in their browser): kept so AI feedback knows what the code did.
@@ -1388,7 +1426,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
     case "star": {
       const p = mine(body.studentId, body.moduleId);
       if (body.starred) {
-        const count = Object.values(prog[body.studentId] ?? {}).filter((x) => x.starred).length;
+        // (Only works still in the course count: a star on a deleted card can't be taken off.)
+        const here = new Set(course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => m.id))));
+        const count = Object.entries(prog[body.studentId] ?? {}).filter(([id, x]) => x.starred && here.has(id)).length;
         if (!p.starred && count >= 3) return fail("You can keep three selected works. Unstar one first.");
       }
       p.starred = !!body.starred;
@@ -2012,6 +2052,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // Into the trash first (with what was on Hold in it), for 30 days. A week's last lesson takes its week along,
       // so restoring brings the week back too, where it was.
       const last = w.lessons.length === 1;
+      const cardsWere = cardsOf(course.weeks).map((c) => c.m);
       const t = unitEntry(course, d.held[courseId], last ? "week" : "lesson", last ? w.id : String(body.lessonId), () => uid("t-"), byOf(body.by))!;
       putInTrash(course, t.entry);
       w.lessons = w.lessons.filter((l) => l.id !== body.lessonId);
@@ -2019,6 +2060,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       extra = { trashId: t.entry.id };
       if (!w.lessons.length) course.weeks = course.weeks.filter((x) => x !== w);
       if (course.currentLessonId === body.lessonId) course.currentLessonId = course.weeks[0].lessons[0].id;
+      { const gone = followUpsGo(course, d, courseId, cardsWere, byOf(body.by)); if (gone.length) extra = { ...extra, removedFollowUps: gone }; }
       break;
     }
     case "deleteWeek": {
@@ -2026,12 +2068,14 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!course.weeks.some((x) => x.id === body.weekId)) return fail("No such week");
       if (course.weeks.length <= 1) return fail("A course needs at least one week");
       const gone = new Set(course.weeks.find((x) => x.id === body.weekId)!.lessons.map((l) => l.id));
+      const cardsWere = cardsOf(course.weeks).map((c) => c.m);
       const t = unitEntry(course, d.held[courseId], "week", String(body.weekId), () => uid("t-"), byOf(body.by))!;
       putInTrash(course, t.entry);
       course.weeks = course.weeks.filter((x) => x.id !== body.weekId);
       if (t.held.length) d.held[courseId] = t.held; else delete d.held[courseId];
       extra = { trashId: t.entry.id };
       if (gone.has(course.currentLessonId)) course.currentLessonId = course.weeks[0].lessons[0].id;
+      { const lost = followUpsGo(course, d, courseId, cardsWere, byOf(body.by)); if (lost.length) extra = { ...extra, removedFollowUps: lost }; }
       break;
     }
     case "duplicateWeek": {
@@ -2055,6 +2099,12 @@ async function change(request: Request, courseId: string, body: Record<string, a
     }
     case "moveWeek": {
       // —— teacher —— A week to a new place: before another week, or at the end.
+      {
+        const trial = structuredClone(course.weeks), k = trial.findIndex((w) => w.id === body.weekId);
+        if (k >= 0) { const [tw] = trial.splice(k, 1); const t = body.beforeWeekId ? trial.findIndex((x) => x.id === body.beforeWeekId) : trial.length; if (t >= 0) trial.splice(t, 0, tw); }
+        const lost = wiresLostBy(course.weeks, trial, d.held[courseId] ?? []);
+        if (lost) return fail(lost);
+      }
       const i = course.weeks.findIndex((w) => w.id === body.weekId);
       if (i < 0) return fail("No such week");
       const [w] = course.weeks.splice(i, 1);
@@ -2069,6 +2119,15 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const to = course.weeks.find((w) => w.id === body.weekId);
       if (!from || !to) return fail("No such lesson or week");
       if (from !== to && from.lessons.length <= 1) return fail("That's the only lesson in its week: move the week instead");
+      {
+        const trial = structuredClone(course.weeks), tf = trial.find((w) => w.id === from.id)!, tt = trial.find((w) => w.id === to.id)!;
+        const tl = tf.lessons.find((x) => x.id === body.lessonId)!;
+        tf.lessons = tf.lessons.filter((x) => x !== tl);
+        const t = body.beforeLessonId ? tt.lessons.findIndex((x) => x.id === body.beforeLessonId) : tt.lessons.length;
+        tt.lessons.splice(t < 0 ? tt.lessons.length : t, 0, tl);
+        const lost = wiresLostBy(course.weeks, trial, d.held[courseId] ?? []);
+        if (lost) return fail(lost);
+      }
       const l = from.lessons.find((x) => x.id === body.lessonId)!;
       from.lessons = from.lessons.filter((x) => x !== l);
       const at = body.beforeLessonId ? to.lessons.findIndex((x) => x.id === body.beforeLessonId) : to.lessons.length;
@@ -2165,6 +2224,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
   }
     // Every group is "… Group": named that way whatever made it (the teacher, a sign-up poll, Make groups).
     nameGroups(course);
+    // A bundle's access (who gets it, when it's due) is its cards': written onto them.
+    if (!STUDENT_OPS.has(body.op)) syncBundles(course.weeks);
     // Groups changed, whatever changed them: nobody loses a card or a page they'd begun.
     groupsChanged(course, groupsWere);
     // After anything that adds or moves lessons, placeholder names follow position: Lesson 1, 2, 3 across the course.

@@ -3,6 +3,21 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.81",
+    date: "2026-12-06",
+    changes: [
+      "Safer all round, after a full review of the site. Python in a student's work now runs in a sealed box: pressing Run can no longer act as whoever pressed it, and the code can't send anything anywhere.",
+      "Links the server fetches (files attached from the web, link checks, link previews, pictures to draw from) can only reach public https addresses, checked at every redirect. Link previews need you to be signed in.",
+      "Deleting a course only ever removes that course's own things: a course named like someone's account can no longer take their templates with it.",
+      "When an account is taken over by its real owner (signing up with the code, signing in with Google, or a new password), apps let in before and the personal AI link stop working. An account must confirm its email before it can let an AI app in or make a personal link.",
+      "AI feedback on a student's work comes at most once a minute per card, a dozen times a day per card, and within a daily amount for the class, so the teacher's key can't be run up. Every AI answer also has a ceiling on its length.",
+      "Olive: sending drafts to students, starting a plan and resuming one are the teacher's own presses on her laptop. Taking a round back now puts back only the cards she changed (never the whole course), and keeps anything changed since. In a turn where she read students' work, she doesn't change what she remembers or how she talks. Students' feedback no longer includes the teacher's other files or what Olive knows about the teacher. A student's text can't pretend its work has ended. Making a video always waits for the teacher's Do it.",
+      "Bundles: who gets a bundle and when it's due (Bundle access) now applies to every card in it. A bundle whose score opens cards can't be unbundled until those score paths are taken off (the cards it opens were being lost). Handing in again after feedback puts the work back in the teacher's queue.",
+      "Deleting a lesson or a week, or a card through Olive, no longer sends everyone the cards only it opened: those go to the trash with it (or their lesson is kept back). Moving a lesson or week so that a card would come before what opens it is refused, instead of quietly opening it to everyone.",
+      "Also: signing in can only send you on to a page of this site; spreadsheets downloaded from Questhand keep students' text as text; the admin role needs a confirmed email; saving waits a moment instead of failing while a backup runs; stars on deleted cards no longer count; joining with a class code doesn't relink an account its teacher unlinked.",
+    ],
+  },
+  {
     version: "0.5.80",
     date: "2026-12-05",
     changes: [

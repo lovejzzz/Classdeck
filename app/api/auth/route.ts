@@ -98,8 +98,8 @@ export async function POST(request: Request) {
       if (!ok.ok) { save(); return fail(ok.error); }
       const c = u.verify.claim;
       u.hash = c.hash; u.salt = c.salt;
-      // Nothing whoever had it before set up keeps a way in: their AI app's link, or their AI key.
-      u.mcp = undefined; u.ai = undefined;
+      // Nothing whoever had it before set up keeps a way in: their AI app's link, apps they let in, or their AI key.
+      u.mcp = undefined; u.mcpApps = undefined; u.ai = undefined;
       setAccountName(u, c.first, c.last);
       u.emailVerified = true; u.mustVerify = undefined; u.verify = undefined;
       for (const [k, s] of Object.entries(d.sessions)) if (s.userId === u.id) delete d.sessions[k];
@@ -160,6 +160,8 @@ export async function POST(request: Request) {
       u.hash = h.hash; u.salt = h.salt;
       // Reading the code proves the address is theirs.
       u.emailVerified = true; u.mustVerify = undefined; u.verify = undefined;
+      // A new password says someone else may have had the account: their AI app's link and apps they let in stop too.
+      u.mcp = undefined; u.mcpApps = undefined;
       for (const [k, s] of Object.entries(d.sessions)) if (s.userId === u.id) delete d.sessions[k];
       save();
       return Response.json({ ok: true }, { headers: { "Set-Cookie": startSession({ kind: "teacher", userId: u.id }) } });
@@ -192,7 +194,8 @@ export async function POST(request: Request) {
       if (mine) return Response.json({ ok: true, courseId: course.id, studentId: mine.id });
       // Invited by email, and this account has that (confirmed) address: the place on the list is theirs, whichever
       // way they came in. Otherwise they would be on the list twice, and the first one would never have joined.
-      const invited = verified(u) ? course.students.find((x) => !x.userId && x.email?.toLowerCase() === u.email) : undefined;
+      // (Not a place the teacher unlinked this account from: that takes a new invitation link.)
+      const invited = verified(u) ? course.students.find((x) => !x.userId && x.email?.toLowerCase() === u.email && !x.unlinked?.includes(u.id)) : undefined;
       if (invited) {
         if (u.name && !nameTaken({ students: course.students, waiting: course.waiting?.filter((x) => x.userId !== u.id) }, u.name, invited.id)) invited.name = u.name;
         invited.userId = u.id;
@@ -269,7 +272,7 @@ export async function POST(request: Request) {
         u.hash = "";
         u.salt = "";
         // Unless the address was proven theirs, their AI app's link and AI key go too.
-        if (!u.emailVerified) { u.mcp = undefined; u.ai = undefined; }
+        if (!u.emailVerified) { u.mcp = undefined; u.mcpApps = undefined; u.ai = undefined; }
         for (const [k, s] of Object.entries(d.sessions)) if (s.userId === u.id) delete d.sessions[k];
       }
       u.google = who.sub;

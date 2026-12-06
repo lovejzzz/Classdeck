@@ -1,7 +1,7 @@
 import { cloneLesson } from "./clone";
 import { uid } from "./profile";
 import { fromPreset } from "./profile";
-import { db } from "./store";
+import { db, idTaken } from "./store";
 import { randomCode } from "./uploads";
 import { DEFAULT_LEVELS } from "./skillsets";
 import { kindWeeks } from "./kinds";
@@ -18,7 +18,8 @@ export function makeCourse(ownerId: string, title: string, weeks: Week[], extra:
   const d = db();
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24).replace(/-+$/, "") || "course";
   let id = slug;
-  while (d.courses[id] || d.binned?.[id]) id = `${slug}-${randomCode(4).toLowerCase()}`;
+  // (Not any id already in use: a title can be anything, even a teacher's account id.)
+  while (idTaken(id)) id = `${slug}-${randomCode(4).toLowerCase()}`;
   const codes = new Set(Object.values(d.courses).map((c) => c.joinCode));
   let code = "";
   do code = randomCode(6); while (codes.has(code));

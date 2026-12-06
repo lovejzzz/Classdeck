@@ -12,7 +12,11 @@ export default function Login() {
   const router = useRouter();
   const query = useQuery();
   const next = query?.get("next");
-  const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  // Only somewhere on this site (a backslash or an encoded one can turn "/…" into another site's address).
+  const safeNext = (() => {
+    if (!next || !next.startsWith("/") || typeof window === "undefined") return "/";
+    try { const u = new URL(next, window.location.origin); return u.origin === window.location.origin ? u.pathname + u.search + u.hash : "/"; } catch { return "/"; }
+  })();
   const [mode, setMode] = useState<"login" | "signup" | null>(null);
   const signup = (mode ?? (query?.get("mode") === "signup" ? "signup" : "login")) === "signup";
   return (

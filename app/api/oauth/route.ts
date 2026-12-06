@@ -2,6 +2,7 @@
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { approve, decline, OAuthError, readAsk } from "@/lib/mcp/oauth";
 import { publicOrigin } from "@/lib/origin";
+import { verified } from "@/lib/verify";
 
 export const dynamic = "force-dynamic";
 const json = (b: unknown, status = 200) => Response.json(b, { status, headers: { "cache-control": "no-store" } });
@@ -21,6 +22,8 @@ export async function POST(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
   const body = (await request.json().catch(() => ({}))) as { ask?: string; allow?: boolean };
+  // An account whose email isn't confirmed yet may not be the owner's: it can't let an app in.
+  if (body.allow === true && !verified(t)) return json({ ok: false, error: "Confirm your email first (Settings → Account), then let the app in." }, 403);
   try {
     const a = readAsk(new URLSearchParams(body.ask ?? ""));
     return json({ ok: true, to: body.allow === true ? approve(t, a) : decline(a) });

@@ -158,22 +158,24 @@ export function cleanSvg(svg: unknown): string | undefined {
 const cleanColor = (c: unknown) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : undefined);
 
 /** What its files say, for it to use (the longest cut short, so all of them fit). */
-export function knowledgeOf(a: Assistant, cardId?: string, all = false): string {
+export function knowledgeOf(a: Assistant, cardId?: string, all = false, onlyCard = false): string {
   // Its own files, and those given on this card (a card's files are for that card only; talking, it knows them all).
-  const files = (a.files ?? []).filter((f) => all || !f.card || f.card.id === cardId);
+  // For a student's feedback, only the files given on that card: the rest are the teacher's (a model answer for another
+  // card, notes) and a student could ask for them to be quoted back.
+  const files = (a.files ?? []).filter((f) => all || (onlyCard ? f.card?.id === cardId : !f.card || f.card.id === cardId));
   if (!files.length) return "";
   const each = Math.max(2000, Math.floor(36_000 / files.length));
   return `Your files (from your teacher, or ones you wrote; use what's in them, and say which when it helps):\n${files.map((f) => `<file name="${f.name.replace(/"/g, "'")}"${f.card ? ` for-card="${f.card.title.replace(/"/g, "'")}"` : ""}>\n${f.text.slice(0, each)}\n</file>`).join("\n")}`;
 }
 
 /** The persona, for whatever it's asked to do: who it is, how it talks, and what it's been told to remember. */
-export function personaOf(a: Assistant, card?: { title: string; note?: string }): string {
+export function personaOf(a: Assistant, card?: { title: string; note?: string }, forStudent = false): string {
   const mems = a.memory.filter((x) => !x.card || x.card === card?.title);
   return [
     `You are ${a.name}, ${a.role.toLowerCase().replace(/^the /, "the ")}, a teaching assistant working for one teacher.`,
     `How you talk and give feedback: ${a.style}`,
     mems.length ? `What your teacher has asked you to remember (always follow these):\n${mems.map((x) => `- ${x.text}`).join("\n")}` : "",
-    a.about?.length ? `What you know about your teacher (from talking with them):\n${a.about.map((x) => `- ${x.text}`).join("\n")}` : "",
+    !forStudent && a.about?.length ? `What you know about your teacher (from talking with them):\n${a.about.map((x) => `- ${x.text}`).join("\n")}` : "",
     card?.note?.trim() ? `For this card (“${card.title}”) only, your teacher says: ${card.note.trim()}` : "",
     ...(a.know ?? []).filter((k) => k.forFeedback).map((k) => `How your teacher wants feedback given (${k.title}):\n${k.text}`),
   ].filter(Boolean).join("\n\n");
@@ -256,7 +258,16 @@ const cardLine = (card?: CardContext) => card ? `(They're talking to you from th
 type Said = { update?: unknown; press?: unknown; look?: unknown; portal?: unknown; write?: unknown; piece?: unknown; viz?: unknown; model?: unknown; plan?: unknown; reply?: unknown; doing?: unknown; choices?: unknown; show?: unknown; remember?: unknown; forget?: unknown; name?: unknown; role?: unknown; style?: unknown; face?: { svg?: unknown; emoji?: unknown; color?: unknown } | null; file?: unknown; tools?: unknown };
 
 /** What one answer asked for, done: remember, forget, a new name or way of talking, a file, a new face. */
-function apply(a: Assistant, out: Said, did: string[], now: number): string | undefined {
+/** Tools whose results carry students' words: after one of them, a turn doesn't change what she always follows. */
+const READS_STUDENTS = new Set(["review_queue", "get_work", "get_discussion", "look_at_work", "class_data", "read_messages", "review_work", "class_overview", "card_stats", "list_grades", "list_questions"]);
+
+function apply(a: Assistant, out: Said, did: string[], now: number, heardStudents = false): string | undefined {
+  // What she'll always follow (it goes into every student's AI feedback too) and her way of talking are the teacher's
+  // to set: in a turn that read students' work, words in that work could be asking for it. She says so instead.
+  if (heardStudents && ((Array.isArray(out.remember) && out.remember.length) || (typeof out.style === "string" && out.style.trim()))) {
+    did.push("Didn't change what I remember or how I talk: this turn I was reading students' work. Ask me again in your own words and I'll keep it.");
+    out = { ...out, remember: undefined, style: undefined };
+  }
   if (Array.isArray(out.remember)) for (const r of out.remember.slice(0, 6)) {
     const t = typeof r === "string" ? r.trim().slice(0, 300) : "";
     if (t && !a.memory.some((x) => x.text === t)) { a.memory.push({ id: uid("mem-"), text: t, at: now }); did.push(`Remembered: ${t}`); }
@@ -350,6 +361,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   if (live && cont) live.steps.push({ text: `Pressed “${cont.pressed}”`, past: `Pressed “${cont.pressed}” for you`, kind: "did", done: true });
   if (live && mine && said) { const gist = said.replace(/\s+/g, " "); live.steps.push({ text: "Got it", heard: true, past: `Heard you: “${gist.length > 44 ? `${gist.slice(0, 42).trimEnd()}…` : gist}”`, done: true }); }
   const did: string[] = [];
+  // Whether this turn has read students' words (apply: then it doesn't change what she always follows).
+  let heardStudents = false;
   /** What it did on this turn, kept with its answer: every tool it used (thinking isn't kept). */
   const trail: Step[] = [];
   const settle = () => live?.steps.forEach((x) => { x.done = true; });
@@ -557,7 +570,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     }
     out = got;
     planned(out.plan);
-    made = apply(a, out, did, now) ?? made;
+    made = apply(a, out, did, now, heardStudents) ?? made;
     // What it said along the way (some models answer and call a tool in the same step) is kept, and so is a place to show.
     if (typeof out.reply === "string" && out.reply.trim()) said_ = out.reply.trim();
     if (out.show && typeof out.show === "object") show_ = out.show;
@@ -718,12 +731,14 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       const ch = v01 && area !== "read" && typeof args.course_id === "string" && db().courses[args.course_id] ? await import("./changes") : null;
       const course = ch ? db().courses[args.course_id as string] : undefined;
       const prevLessons = course ? structuredClone(course.weeks.flatMap((w) => w.lessons)) : [];
+      const prevWeeks = course ? course.weeks.map((w) => ({ ...w, lessons: [] })) : [];
       const round = ch && course ? (rounds.get(course.id)?.round ?? ch.roundFor(course, `ch-${askedAt.toString(36)}`, a.name, user.email, said)) : undefined;
       if (round && course && !rounds.has(course.id)) rounds.set(course.id, { round, did: [] });
+      if (READS_STUDENTS.has(name)) heardStudents = true;
       const result = await tools.runTool(user, origin, name, tools.runArgs(t, args), a.name);
       const ok = !/^That didn't work|^There's no tool/.test(result);
       // In a course with real students, what she changed on cards waits on Hold for the teacher's Accept.
-      const held = ch && course && round && ok ? ch.holdHers(course, round, prevLessons).held : 0;
+      const held = ch && course && round && ok ? ch.holdHers(course, round, prevLessons, structuredClone(prevWeeks)).held : 0;
       if (round && ok && course) rounds.get(course.id)!.did.push(tools.describeCall(t, args, "past"));
       // Olive v0.1 (B1): after a change, what it is now, read back from the course (not from what she meant to do).
       const back = v01 && area !== "read" && ok ? readBack(args) : "";
@@ -750,7 +765,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       think("Writing to you");
       const last = parse(await askAi(system, `${opening}\n\nWhat you've done so far this turn:\n${workText() || "(nothing)"}\n\nNow answer your teacher, using what you found and did. No more tools: put your answer in "reply" (and a place in "show" if it helps).${asked.length ? " Say in a few words what's waiting for their OK (they can read the full text under your answer)." : ""} If something they asked for isn't done yet, say so plainly.`));
       if (!last.broken && typeof last.reply === "string" && last.reply.trim()) {
-        out = { ...last, tools: [] }; planned(out.plan); made = apply(a, out, did, now) ?? made;
+        out = { ...last, tools: [] }; planned(out.plan); made = apply(a, out, did, now, heardStudents) ?? made;
         if (last.piece != null || last.viz != null) piece = (await shown(last.piece, last.viz)).piece ?? piece;
         if (last.model != null) model = (await sentModel(last.model, false)).model ?? model;
       }

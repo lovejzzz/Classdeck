@@ -25,6 +25,11 @@ export interface Change {
   state: ChangeState;
   /** Cards (by id) the teacher said no to: kept as they were. */
   declined?: string[];
+  /** The cards her own tools changed in this round, as each was right after her last change to it (null: she took it
+   *  out). Only these are ever taken back; what anyone else changed meanwhile isn't hers. */
+  hers?: Record<string, Module | null>;
+  /** Lesson and week fields (title, date, kept back…) her tools changed, as she left them: by lesson or week id. */
+  hersUnits?: Record<string, Record<string, unknown>>;
 }
 export type Snapshot = { title: string; weeks: Course["weeks"]; held: Held[] };
 
@@ -54,7 +59,28 @@ export function roundFor(c: Course, turn: string, by: string, teacher: string, a
  * (one unit, hers, this round's) and the course's live cards put back as students have them. Lesson, week and course
  * fields (titles, dates) stay live: they're in the changeset, to take back. `prev`: the lessons before this tool ran.
  */
-export function holdHers(c: Course, x: Change, prev: Lesson[]): { held: number } {
+export function holdHers(c: Course, x: Change, prev: Lesson[], prevWeeks?: Course["weeks"]): { held: number } {
+  // Which cards this tool changed, as it left them: what an Undo may take back.
+  {
+    const was0 = new Map(prev.flatMap((l) => l.modules.map((m) => [m.id, JSON.stringify(m)])));
+    const live0 = new Map(c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => [m.id, m]))));
+    const noted = (x.hers ??= {});
+    for (const [id, m] of live0) if (was0.get(id) !== JSON.stringify(m)) noted[id] = structuredClone(m);
+    for (const id of was0.keys()) if (!live0.has(id)) noted[id] = null;
+    // Lesson and week fields too (not their cards): the round's before has them as they were.
+    const units = (x.hersUnits ??= {});
+    const fieldsOf = (u: object) => Object.fromEntries(Object.entries(u).filter(([k]) => k !== "modules" && k !== "lessons"));
+    const prevById = new Map([...prev.map((l) => [l.id, fieldsOf(l)] as const), ...(prevWeeks ?? []).map((w) => [w.id, fieldsOf(w)] as const)]);
+    for (const w of c.weeks) {
+      const pw = prevById.get(w.id);
+      if (pw) { const now = fieldsOf(w); for (const k of new Set([...Object.keys(now), ...Object.keys(pw)])) if (JSON.stringify(now[k]) !== JSON.stringify(pw[k])) (units[w.id] ??= {})[k] = structuredClone(now[k]); }
+      for (const l of w.lessons) {
+        const p0 = prevById.get(l.id); if (!p0) continue;
+        const now = fieldsOf(l);
+        for (const k of new Set([...Object.keys(now), ...Object.keys(p0)])) if (JSON.stringify(now[k]) !== JSON.stringify(p0[k])) (units[l.id] ??= {})[k] = structuredClone(now[k]);
+      }
+    }
+  }
   if (!realStudents(c)) return { held: 0 };
   const d = db();
   let unitId = x.held?.[0] ?? `h-o${x.id.slice(-8)}`;
@@ -160,36 +186,68 @@ export function sayRound(x: Change, now?: Course): string {
 
 // ——— Taking it back, accepting it ———
 
-/** Take a whole round back: the course as it was before it. What the teacher (or anyone) changed since on the same
- *  things is kept and named, not overwritten. Her units on Hold for the round are dropped. */
+/** Take a whole round back, card by card: each card her tools changed goes back to how it was before the round, unless
+ *  someone has changed it again since (that one is kept, and named). Nothing else in the course is touched. Her units on
+ *  Hold for the round are dropped. */
 export function undoRound(c: Course, x: Change): { undone: number; kept: string[] } {
   const d = db();
-  const after = x.after ?? snap(c);
-  const cur = snap(c);
   const kept: string[] = [];
-  // Untouched since: the whole course goes back as it was.
-  if (JSON.stringify(cur.weeks) === JSON.stringify(after.weeks) && cur.title === after.title) {
-    c.title = x.before.title;
-    c.weeks = structuredClone(x.before.weeks);
-  } else {
-    // Changed since: only what she changed and nobody has changed again goes back.
-    const was = new Map(x.before.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => [m.id, m]))));
-    const hers = new Map(after.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => [m.id, m]))));
-    for (const w of c.weeks) for (const l of w.lessons) l.modules = l.modules.flatMap((m) => {
-      const a = hers.get(m.id), b = was.get(m.id);
-      if (!a || JSON.stringify(a) === JSON.stringify(b)) return [m];
-      if (JSON.stringify(a) !== JSON.stringify(m)) { kept.push(m.title); return [m]; }
-      return b ? [structuredClone(b)] : [];
-    });
-    if (c.title === after.title) c.title = x.before.title;
+  let undone = 0;
+  const beforeCards = x.before.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m, j) => ({ m, lesson: l.id, prevId: l.modules[j - 1]?.id ?? null }))));
+  const was = new Map(beforeCards.map((y) => [y.m.id, y]));
+  // (A round from before rounds kept their own cards: what differs between its before and after, if it finished.)
+  const hers: Record<string, Module | null> = x.hers ?? (x.after ? Object.fromEntries((() => {
+    const a = new Map(x.after!.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => [m.id, m]))));
+    const out: [string, Module | null][] = [];
+    for (const [id, m] of a) if (JSON.stringify(m) !== JSON.stringify(was.get(id)?.m)) out.push([id, m]);
+    for (const id of was.keys()) if (!a.has(id)) out.push([id, null]);
+    return out;
+  })()) : {});
+  const ids = new Set(Object.keys(hers));
+  // Cards she changed or added: back as they were (or out, if she made them), unless changed again since.
+  for (const w of c.weeks) for (const l of w.lessons) l.modules = l.modules.flatMap((m) => {
+    if (!ids.has(m.id)) return [m];
+    const mine = hers[m.id], b = was.get(m.id)?.m;
+    // Already as it was (her change waits on Hold, which goes below): nothing to do here.
+    if (b && JSON.stringify(b) === JSON.stringify(m)) return [m];
+    if (mine && JSON.stringify(mine) !== JSON.stringify(m)) { kept.push(m.title); return [m]; }
+    undone++;
+    return b ? [structuredClone(b)] : [];
+  });
+  // Cards she took out: back where they were (after the card before them, if it's still there).
+  const here = new Set(c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => m.id))));
+  for (const id of ids) {
+    if (hers[id] !== null || here.has(id)) continue;
+    const b = was.get(id);
+    const lesson = b && c.weeks.flatMap((w) => w.lessons).find((l) => l.id === b.lesson);
+    if (!b || !lesson) continue;
+    const at = b.prevId ? lesson.modules.findIndex((m) => m.id === b.prevId) + 1 : 0;
+    lesson.modules.splice(at, 0, structuredClone(b.m));
+    undone++;
   }
+  // Lesson fields she changed (a title, a date): back, unless changed again since.
+  const unitsBefore = new Map(x.before.weeks.flatMap((w) => [[w.id, w as unknown as Record<string, unknown>] as const, ...w.lessons.map((l) => [l.id, l as unknown as Record<string, unknown>] as const)]));
+  for (const w of c.weeks) for (const u of [w, ...w.lessons] as unknown as Record<string, unknown>[]) {
+    const mine = x.hersUnits?.[u.id as string], b = unitsBefore.get(u.id as string);
+    if (!mine || !b) continue;
+    for (const [k, v] of Object.entries(mine)) {
+      if (JSON.stringify(u[k]) !== JSON.stringify(v)) { kept.push(String(u.title ?? "a lesson")); continue; }
+      if (b[k] === undefined) delete u[k]; else u[k] = structuredClone(b[k]);
+      undone++;
+    }
+  }
+  // Lessons and weeks made in the round that are empty now (their cards were hers, taken back): gone with them.
+  const old = new Set(x.before.weeks.flatMap((w) => [w.id, ...w.lessons.map((l) => l.id)]));
+  for (const w of c.weeks) w.lessons = w.lessons.filter((l) => old.has(l.id) || l.modules.length);
+  c.weeks = c.weeks.filter((w) => old.has(w.id) || w.lessons.length);
+  if (x.after && c.title === x.after.title) c.title = x.before.title;
   // Her units for this round, off Hold.
   const mine = new Set(x.held ?? []);
   const left = (d.held[c.id] ?? []).filter((h) => !mine.has(h.id));
   if (left.length) d.held[c.id] = left; else delete d.held[c.id];
   x.state = "undone"; x.last = Date.now();
   save(c.id);
-  return { undone: diffOf({ ...x, after }, c).cards.length, kept };
+  return { undone, kept };
 }
 
 /** One card of a round taken back (the teacher's "not this one"): as it was before, off her Hold; the rest stays. */
@@ -205,6 +263,9 @@ export function undoCard(c: Course, x: Change, cardId: string): boolean {
   for (const w of c.weeks) for (const l of w.lessons) {
     const i = l.modules.findIndex((m) => m.id === cardId);
     if (i < 0) continue;
+    // Changed again since her change (by the teacher, say): that's kept, not overwritten.
+    const mine = x.hers?.[cardId] ?? x.after?.weeks.flatMap((w) => w.lessons.flatMap((y) => y.modules)).find((m) => m.id === cardId);
+    if (mine && JSON.stringify(mine) !== JSON.stringify(l.modules[i])) continue;
     touched = true;
     if (was) l.modules[i] = structuredClone(was.m); else l.modules.splice(i, 1);
   }

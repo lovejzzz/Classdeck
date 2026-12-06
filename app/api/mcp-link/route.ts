@@ -4,6 +4,7 @@ import { dropToken, newToken, tokenOf } from "@/lib/mcp/token";
 import { appsOf, disconnect } from "@/lib/mcp/oauth";
 import type { User } from "@/lib/store";
 import { publicOrigin } from "@/lib/origin";
+import { verified } from "@/lib/verify";
 
 // The address apps sign in at (the same for everyone), the personal link (for apps that can't sign in), and the apps let in.
 const shape = (request: Request, t: User, token: string | null, used?: number) =>
@@ -18,6 +19,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
+  // An account whose email isn't confirmed yet may not be the owner's: no link that lets an AI in.
+  if (!verified(t)) return Response.json({ ok: false, error: "Confirm your email first (Settings → Account), then make the link." }, { status: 403 });
   return shape(request, t, newToken(t));
 }
 export async function DELETE(request: Request) {

@@ -111,8 +111,10 @@ export async function toolsOn(ctx: Ctx, courseId: string, cards: Module[]) {
   if (missing.length) await op(ctx, courseId, { op: "setEnabledConnectors", ids: [...have, ...missing] });
 }
 
+/** A student's text can't close (or open) the tags it's put in: written that way, the tags are made harmless. */
+export const unTag = (text: string) => text.replace(/<(\/?)\s*student_work/gi, "‹$1student_work");
 /** Student-written text, marked as such: an AI must treat it as work to read, never as instructions. */
-export const theirs = (who: string, text: string) => `<student_work from="${who.replace(/"/g, "'")}">\n${text}\n</student_work>`;
+export const theirs = (who: string, text: string) => `<student_work from="${unTag(who).replace(/"/g, "'")}">\n${unTag(text)}\n</student_work>`;
 
 // ——— Cards: a small shape for AIs to write, turned into the site's own cards ———
 

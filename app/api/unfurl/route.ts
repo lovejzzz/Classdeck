@@ -1,5 +1,7 @@
 import { fetchHtml, fetchJson } from "@/lib/connectors/safety";
 import { ConnectorError } from "@/lib/connectors/types";
+import { getSession, throttled } from "@/lib/auth";
+import { clientIp } from "@/lib/origin";
 
 // Link previews: title, description, image, and site name from a page's meta tags. Cached in memory.
 const cache = new Map<string, { at: number; data: Record<string, string> }>();
@@ -18,7 +20,16 @@ function meta(html: string, keys: string[]) {
   return "";
 }
 
+/** Kept, oldest out first past 2000 (both kinds of preview). */
+function keep(url: string, data: Record<string, string>) {
+  if (cache.size > 2000) cache.delete(cache.keys().next().value!);
+  cache.set(url, { at: Date.now(), data });
+}
+
 export async function GET(request: Request) {
+  // Only for people signed in (a teacher or a student), and not too often: it's the server fetching a page.
+  if (!getSession(request)) return Response.json({ ok: false, error: "Sign in first" }, { status: 401 });
+  if (throttled(`unfurl:${clientIp(request)}`, 120, 10 * 60_000)) return Response.json({ ok: false, error: "Too many previews. Try again in a few minutes." }, { status: 429 });
   const url = new URL(request.url).searchParams.get("url") ?? "";
   if (!/^https:\/\//i.test(url)) return Response.json({ ok: false, error: "Only https links get previews" }, { status: 400 });
   const hit = cache.get(url);
@@ -31,7 +42,7 @@ export async function GET(request: Request) {
       const o = (await fetchJson(oembed, { timeoutMs: 6000 })) as { title?: string; thumbnail_url?: string; provider_name?: string };
       if (o?.title) {
         const data = { title: String(o.title).slice(0, 200), description: "", image: String(o.thumbnail_url ?? "").startsWith("https://") ? String(o.thumbnail_url) : "", site: String(o.provider_name ?? "") };
-        cache.set(url, { at: Date.now(), data });
+        keep(url, data);
         return Response.json({ ok: true, ...data });
       }
     } catch {
@@ -50,8 +61,7 @@ export async function GET(request: Request) {
       image: image.startsWith("https://") ? image : "",
       site: meta(html, ["og:site_name"]) || new URL(final).hostname.replace(/^www\./, ""),
     };
-    if (cache.size > 2000) cache.delete(cache.keys().next().value!);
-    cache.set(url, { at: Date.now(), data });
+    keep(url, data);
     return Response.json({ ok: true, ...data });
   } catch (e) {
     const msg = e instanceof ConnectorError ? e.message : "Couldn’t preview that link";

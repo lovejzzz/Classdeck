@@ -100,7 +100,8 @@ export function isAdmin(session: Session | null): boolean {
   if (!t) return false;
   const list = (process.env.ADMIN_EMAILS ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
   if (!list.length) return process.env.NODE_ENV !== "production";
-  return list.includes(t.email.toLowerCase());
+  // Only once the address is proven theirs: anyone can sign up with an admin's address before the admin does.
+  return proven(t) && list.includes(t.email.toLowerCase());
 }
 
 export type Role = "owner" | "editor" | "viewer";

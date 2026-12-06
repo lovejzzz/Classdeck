@@ -193,9 +193,14 @@ const FILE = path.join(DIR, "questhand.db");
 /** The database's name before the product was renamed Questhand; moved to FILE on first start. */
 const OLD_FILE = path.join(DIR, "classdeck.db");
 const LEGACY = path.join(DIR, "db.json");
-// One row per id. Mostly per course; "templates" is per teacher (by user id), "letters" per pair of accounts, "shares"
-// per shared template, "pending" per email address (none of those ids can match a course id).
+// One row per id. Mostly per course; "templates" and "laptop" are per teacher (by user id), "letters" per pair of
+// accounts, "shares" per shared template, "pending" per email address. Those are never a course's own: deleting,
+// binning or restoring a course touches only BY_COURSE (and a new course's id can't be one of their ids).
 const PER_COURSE = ["courses", "progress", "posts", "toolLog", "events", "choices", "studio", "marks", "live", "pins", "uptake", "nudges", "plans", "demo", "dms", "collab", "held", "templates", "letters", "shares", "pending", "coverIdeas", "binned", "changes", "laptop"] as const;
+const NOT_BY_COURSE = new Set<string>(["templates", "letters", "shares", "pending", "laptop"]);
+const BY_COURSE = PER_COURSE.filter((k) => !NOT_BY_COURSE.has(k));
+/** An id already used for something else in the store (a course, a teacher's templates, a share…): a new course can't take it. */
+export const idTaken = (id: string) => { const d = db(); return !!d.users[id] || PER_COURSE.some((k) => (d[k] as Record<string, unknown> | undefined)?.[id] !== undefined); };
 const GLOBAL = ["users", "sessions", "customConnectors", "uploads"] as const;
 
 const g = globalThis as unknown as { __lmsdb?: DB; __lmsfilled?: boolean; __lmssql?: DatabaseSync; __lmswritten?: Map<string, string>; __preview?: DB; __previews?: Map<string, { at: number; data: Record<string, unknown> }> };
@@ -243,7 +248,7 @@ function sql(): DatabaseSync {
       for (const ext of ["", "-wal", "-shm"]) if (fs.existsSync(OLD_FILE + ext)) fs.renameSync(OLD_FILE + ext, FILE + ext);
     }
     const conn = new DatabaseSync(FILE);
-    conn.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
+    conn.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
     g.__lmssql = conn;
   }
   return g.__lmssql;
@@ -379,9 +384,9 @@ export function save(courseId?: string) {
 export function removeCourse(id: string): string[] {
   const d = db();
   // Everyone in it (its teachers by email, its students and those waiting by account), and the files it points to.
-  const data = Object.fromEntries(PER_COURSE.map((k) => [k, (d[k] as Record<string, unknown>)[id]]));
+  const data = Object.fromEntries(BY_COURSE.map((k) => [k, (d[k] as Record<string, unknown>)[id]]));
   const { members, files } = courseFiles(id, data);
-  for (const k of PER_COURSE) delete (d[k] as Record<string, unknown>)[id];
+  for (const k of BY_COURSE) delete (d[k] as Record<string, unknown>)[id];
   // Its students signed out everywhere; its shared documents open in memory closed (they'd write themselves back).
   closeCourse(id);
   // Only files that belong to this course go: uploaded by someone in it, and used nowhere else.
@@ -428,12 +433,12 @@ export function binCourse(id: string, by?: string, now = Date.now()) {
   if (d.binned?.[id]) return false; // never over another course already waiting there
   // Set aside first, whole; only then taken out of the site.
   const data: Record<string, unknown> = {};
-  for (const k of PER_COURSE) {
+  for (const k of BY_COURSE) {
     const v = k === "binned" ? undefined : (d[k] as Record<string, unknown> | undefined)?.[id];
     if (v !== undefined) data[k] = v;
   }
   (d.binned ??= {})[id] = { at: now, ownerId: c.ownerId, title: c.title, ...(by ? { by } : {}), data };
-  for (const k of PER_COURSE) if (k !== "binned") delete (d[k] as Record<string, unknown> | undefined)?.[id];
+  for (const k of BY_COURSE) if (k !== "binned") delete (d[k] as Record<string, unknown> | undefined)?.[id];
   closeCourse(id);
   save(id);
   return true;
@@ -450,7 +455,7 @@ export function restoreCourse(id: string): string | null {
     const codes = new Set(Object.values(d.courses).map((x) => x.joinCode));
     do c.joinCode = randomCode(6); while (codes.has(c.joinCode));
   }
-  for (const [k, v] of Object.entries(b.data)) if ((PER_COURSE as readonly string[]).includes(k) && k !== "binned") ((d as unknown as Record<string, Record<string, unknown>>)[k] ??= {})[id] = v;
+  for (const [k, v] of Object.entries(b.data)) if ((BY_COURSE as readonly string[]).includes(k) && k !== "binned") ((d as unknown as Record<string, Record<string, unknown>>)[k] ??= {})[id] = v;
   delete d.binned[id];
   // Brought up to date like everything else (it may have waited through a release).
   g.__lmsfilled = false;

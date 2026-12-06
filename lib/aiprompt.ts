@@ -133,6 +133,7 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
     picks ? `What the student picked earlier in the course (their own goals and focus; use it when it's relevant, don't list it back):\n${picks}` : "",
     revision ? `This is a revision. The teacher asked for changes: “${plain(revision.text).slice(0, 1500)}”${x.before?.ai ? `\nYour feedback last time: “${plain(x.before.ai).slice(0, 1500)}”` : ""}\nStart ${guidedParts(m)?.[0]?.label ?? "Works well"} with what improved since then, if anything, and keep to what the teacher asked.` : "",
     "<student_work>",
+    ...[
     words ? `Written:\n${words.slice(0, 8000)}` : "",
     said.length ? `What they said in their recordings (a browser transcript, may have small errors):\n${said.join("\n").slice(0, 12000)}` : "",
     ran ? `When they ran their code in the browser, ${ran.error ? `it stopped with an error:\n${ran.error.slice(0, 1500)}${ran.output ? `\nafter printing:\n${ran.output.slice(0, 1500)}` : ""}` : ran.output.trim() ? `it printed:\n${ran.output.slice(0, 2500)}` : "it ran and printed nothing."}` : code ? "They haven't run this code (or changed it since): judge it by reading." : "",
@@ -140,6 +141,7 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
     looked.length ? `Attached for you to look at: ${looked.map(label).join(", ")}. Look closely and say what you actually see in ${looked.length > 1 ? "them" : "it"} (a drawing, a photo, a page).` : "",
     heardOnly ? "You can read what they said in their video but can't watch it: don't comment on how they look, move, or where they look." : "",
     unseen.length ? `Also attached, which you can't open: ${unseen.map(label).join(", ")}. Don't pretend you've seen ${unseen.length > 1 ? "them" : "it"}; if it matters for the card, say you couldn't look at it.` : "",
+    ].map((x) => (x ? x.replace(/<(\/?)\s*student_work/gi, "‹$1student_work") : x)),
     "</student_work>",
   ].filter(Boolean);
 

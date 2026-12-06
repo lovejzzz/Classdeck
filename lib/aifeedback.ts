@@ -304,7 +304,8 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
     const effort = noEffort.has(model) ? undefined : thinking ? (thinking === "xhigh" ? "high" : thinking) : json ? "low" : undefined;
     const go = (effort?: string) => send("https://api.openai.com/v1/chat/completions", {
       method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, ...(effort ? { reasoning_effort: effort } : {}), messages: [{ role: "system", content: system }, { role: "user", content: media.length ? [
+      // (A ceiling on what one answer can cost, as Anthropic's has: far above any real answer, thinking included.)
+      body: JSON.stringify({ model, max_completion_tokens: 32_000, ...(effort ? { reasoning_effort: effort } : {}), messages: [{ role: "system", content: system }, { role: "user", content: media.length ? [
         ...media.map((m) => (isPdf(m) ? { type: "file", file: { filename: m.name || "file.pdf", file_data: `data:application/pdf;base64,${m.bytes.toString("base64")}` } } : { type: "image_url", image_url: { url: `data:${m.mime};base64,${m.bytes.toString("base64")}` } })),
         { type: "text", text },
       ] : text }] }),
@@ -353,7 +354,7 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
     // An assistant's turn is JSON it writes itself: Google is told so, and told not to call functions of its own
     // (it tries, with none declared, and then says nothing). A model that turns either down is asked without it.
     const call = (level?: Thinking) => {
-      const config = { ...(level ? { thinkingConfig: { thinkingLevel: level } } : {}), ...(json && !noJson.has(model) ? { responseMimeType: "application/json" } : {}) };
+      const config = { maxOutputTokens: 32_000, ...(level ? { thinkingConfig: { thinkingLevel: level } } : {}), ...(json && !noJson.has(model) ? { responseMimeType: "application/json" } : {}) };
       return send(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
         body: JSON.stringify({ system_instruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], ...(Object.keys(config).length ? { generationConfig: config } : {}), ...(json && !noCalls.has(model) ? { toolConfig: { functionCallingConfig: { mode: "NONE" } } } : {}) }),
@@ -478,6 +479,24 @@ export function feedbackInput(course: Course, m: Module, studentId: string, p: P
  * Start AI feedback on a student's handed-in card (if the course gives it and there's something to read or watch).
  * Marks the card "working" now; the feedback lands on the card when it's ready.
  */
+// How often AI feedback may start (in memory: a restart forgets, which only ever allows a little more).
+const fed = new Map<string, number[]>();
+const DAY = 24 * 3600_000;
+export function feedbackWait(courseId: string, studentId: string, cardId: string, p: Progress, students: number): string | null {
+  // (Online only, or when a test asks for it: test suites hand in again and again on purpose.)
+  if (process.env.NODE_ENV !== "production" && !process.env.QH_LIMITS) return null;
+  const now = Date.now();
+  const recent = (k: string) => (fed.get(k) ?? []).filter((t) => now - t < DAY);
+  if (p.ai?.state === "working" && now - p.ai.at < 5 * 60_000) return "Feedback on the last hand-in is still being written. Try again in a minute.";
+  const mine = recent(`${courseId}:${studentId}:${cardId}`), course = recent(courseId);
+  if (mine.length && now - mine[mine.length - 1] < 60_000) return "AI feedback can come once a minute. Hand it in again in a minute.";
+  if (mine.length >= 12) return "That's all the AI feedback on this card for today. Your teacher will see your work.";
+  if (course.length >= 300 + 30 * students) return "AI feedback for this class is resting until tomorrow. Your teacher will see your work.";
+  for (const k of [`${courseId}:${studentId}:${cardId}`, courseId]) fed.set(k, [...recent(k), now]);
+  if (fed.size > 20_000) fed.delete(fed.keys().next().value!);
+  return null;
+}
+
 export function startAiFeedback(course: Course, m: Module, studentId: string, p: Progress): void {
   const setup = aiFor(course, m);
   if (!setup) return;
@@ -487,7 +506,8 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
   const watcher = videoAi(owner);
   const facts = feedbackInput(course, m, studentId, p, !!watcher);
   const helper = assistantFor(owner, m.aiAssistant);
-  const persona = helper ? [personaOf(helper, { title: m.title, note: m.aiNote }), knowledgeOf(helper, m.id)].filter(Boolean).join("\n\n") : "";
+  // (For a student: not what she knows about the teacher, and only the files given on this card.)
+  const persona = helper ? [personaOf(helper, { title: m.title, note: m.aiNote }, true), knowledgeOf(helper, m.id, false, true)].filter(Boolean).join("\n\n") : "";
   const remind = helper ? reminderOf(helper, { title: m.title, note: m.aiNote }) : "";
   // After the house rules, so where the teacher has said otherwise (shorter, a question at the end…) the teacher wins.
   const voiced = (x: ReturnType<typeof feedbackPrompt>) => (persona ? { ...x, system: `${x.system}\n\n${persona}\n\nYour teacher's instructions come before the general rules above. Where they differ (length, which parts to include, how to end), follow your teacher: keep within any word limit they set, even if that means one short sentence per part or leaving a part out.`, text: remind ? `${x.text}\n\n${remind}` : x.text } : x);
@@ -499,6 +519,13 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
   const use = film && watcher ? watcher : setup;
   const input = crypto.createHash("sha256").update(JSON.stringify([use.provider, use.model, prompt.fingerprint, persona])).digest("base64url").slice(0, 16);
   if (p.ai?.state === "done" && p.ai.input === input) return;
+  // Not too often, on the teacher's key: one at a time, a minute apart, and so many a day for this student on this card
+  // and for the course. Past that, feedback they already have stays; otherwise they're told when to try again.
+  const wait = feedbackWait(course.id, studentId, m.id, p, course.students?.length ?? 0);
+  if (wait) {
+    if (p.ai?.state !== "done") p.ai = { state: "error", at: Date.now(), model: use.model, error: wait, input: "" };
+    return;
+  }
   const at = Date.now();
   p.ai = { state: "working", at, model: use.model, watched: !!film, input };
   const courseId = course.id;
