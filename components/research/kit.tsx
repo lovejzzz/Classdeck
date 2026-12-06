@@ -73,7 +73,7 @@ function Peek({ rect: r, anchor, s, cite, onClose }: { rect: DOMRect; anchor: Re
   }, [anchor, onClose]);
   const link = s.doi ? `https://doi.org/${s.doi}` : s.url;
   return createPortal(
-    <div ref={box} role="dialog" aria-label={`From “${s.title}”`} data-research-peek className="fixed z-[90] grid w-[min(420px,calc(100vw-24px))] grid-cols-[60px_minmax(0,1fr)] gap-3.5 rounded-2xl bg-white p-4 shadow-[0_30px_70px_-24px_rgba(20,20,18,.55),0_0_0_1px_#e7e4dc]" style={{ left: at.left, top: at.top }}>
+    <div ref={box} role="dialog" aria-label={`From “${s.title}”`} data-research-peek data-over-inbox className="fixed z-[90] grid w-[min(420px,calc(100vw-24px))] grid-cols-[60px_minmax(0,1fr)] gap-3.5 rounded-2xl bg-white p-4 shadow-[0_30px_70px_-24px_rgba(20,20,18,.55),0_0_0_1px_#e7e4dc]" style={{ left: at.left, top: at.top }}>
       <PaperThumb s={s} w={60} />
       <div className="min-w-0">
         <p className="text-[13px] font-semibold leading-snug text-ink">{s.title}</p>

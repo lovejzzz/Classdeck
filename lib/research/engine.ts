@@ -62,7 +62,7 @@ const SYNTH = `You write a research brief for a teacher from notes your readers 
 - Disagreement between sources is reported as it is, both sides with their quotes, never smoothed over.
 - "forClass" is your own suggestion for their class: practical, short, no new facts.
 - "gaps": what this search couldn't cover (only abstracts read, books, other languages, little classroom evidence…).
-JSON only: {"answer": "one or two sentences", "findings": [{"text": "…", "who": "e.g. 8th-grade science classes, 2 schools", "cites": [{"note": "S1", "quote": "…"}], "calc"?: {…}}], "disagreements": [{"question": "…", "sides": [{"label": "short name of the position", "text": "…", "cites": [{"note": "S2", "quote": "…"}]}]}], "forClass": "…", "gaps": ["…"]}`;
+JSON only: {"answer": "the plain answer in one short sentence (at most 25 words), as you'd say it to the teacher; the details go in findings", "findings": [{"text": "…", "who": "e.g. 8th-grade science classes, 2 schools", "cites": [{"note": "S1", "quote": "…"}], "calc"?: {…}}], "disagreements": [{"question": "…", "sides": [{"label": "short name of the position", "text": "…", "cites": [{"note": "S2", "quote": "…"}]}]}], "forClass": "…", "gaps": ["…"]}`;
 
 const strongKinds = new Set(["meta-analysis", "review"]);
 /** Families of authors: two sources sharing an author aren't independent. */

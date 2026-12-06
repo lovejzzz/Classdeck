@@ -23,6 +23,8 @@ export function useBrief(id: string | undefined) {
   return b;
 }
 
+/** The question as asked, not the search instructions Olive may have added after it: its first sentence. */
+const asked = (q: string) => { const m = /^.{12,220}?[?.](?=\s|$)/.exec(q.trim()); return m ? m[0] : q.slice(0, 220); };
 const numbers = (b: B) => new Map(b.sources.map((s, i) => [s.id, i + 1]));
 const byId = (b: B) => new Map(b.sources.map((s) => [s.id, s]));
 
@@ -55,7 +57,8 @@ type Slide = { key: string; body: React.ReactNode };
 /** The brief, opened: page by page, or as one page. */
 export function BriefReader({ b, mode, accent, onMode, onClose }: { b: B; mode: "pages" | "page"; accent: string; onMode: (m: "pages" | "page") => void; onClose: () => void }) {
   const num = useMemo(() => numbers(b), [b]), src = useMemo(() => byId(b), [b]);
-  const chips = (cites: B["findings"][number]["cites"]) => <div className="mt-3 flex flex-wrap gap-1.5">{cites.map((c, k) => { const s = src.get(c.source); return s ? <Chip key={k} n={num.get(c.source) ?? 0} s={s} cite={c} /> : null; })}</div>;
+  // (One chip a source: several quotes from one paper are still one source.)
+  const chips = (cites: B["findings"][number]["cites"]) => <div className="mt-3 flex flex-wrap gap-1.5">{cites.filter((c, k) => cites.findIndex((x) => x.source === c.source) === k).map((c) => { const s = src.get(c.source); return s ? <Chip key={c.source} n={num.get(c.source) ?? 0} s={s} cite={c} /> : null; })}</div>;
   const finding = (f: B["findings"][number], big = false) => {
     const k = big ? keyNumber(f.text) : null;
     return (
@@ -67,7 +70,7 @@ export function BriefReader({ b, mode, accent, onMode, onClose }: { b: B; mode: 
     );
   };
   const slides: Slide[] = [
-    { key: "answer", body: <div><p className="text-[12.5px] text-ink-3">{b.question}</p><p className="mt-3 text-[26px] font-semibold leading-[1.25] tracking-tight text-ink">{b.answer}</p><div className="mt-4"><Meter c={b.confidence} accent={accent} /></div><p className="mt-1.5 text-[13px] text-ink-2">{b.why}</p></div> },
+    { key: "answer", body: <div><p className="text-[12.5px] text-ink-3">{asked(b.question)}</p><p className="mt-3 text-[26px] font-semibold leading-[1.25] tracking-tight text-ink">{b.answer}</p><div className="mt-4"><Meter c={b.confidence} accent={accent} /></div><p className="mt-1.5 text-[13px] text-ink-2">{b.why}</p></div> },
     ...b.findings.map((f, i) => ({ key: `f${i}`, body: finding(f, true) })),
     ...b.disagreements.map((d, i) => ({ key: `d${i}`, body: <TwoSides d={d} num={num} sources={src} /> })),
     ...(b.forClass ? [{ key: "class", body: <div><p className="text-[13px] font-medium" style={{ color: accent }}>Olive’s suggestion for your class</p><p className="mt-2 text-[20px] font-medium leading-snug text-ink">{b.forClass}</p><p className="mt-3 text-[12.5px] text-ink-3">Hers, not the sources’: what they show is on the pages before.</p></div> }] : []),
@@ -78,6 +81,7 @@ export function BriefReader({ b, mode, accent, onMode, onClose }: { b: B; mode: 
   useEffect(() => { const t = requestAnimationFrame(() => setOn(true)); return () => cancelAnimationFrame(t); }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (document.querySelector("[data-research-peek]")) return; // (a source open over it: that closes first)
       if (e.key === "Escape") { e.stopImmediatePropagation(); onClose(); }
       else if (mode === "pages" && e.key === "ArrowRight") { e.stopImmediatePropagation(); setAt((x) => Math.min(slides.length - 1, x + 1)); }
       else if (mode === "pages" && e.key === "ArrowLeft") { e.stopImmediatePropagation(); setAt((x) => Math.max(0, x - 1)); }
@@ -89,11 +93,11 @@ export function BriefReader({ b, mode, accent, onMode, onClose }: { b: B; mode: 
   async function download() {
     const { markdownToDocx } = await import("@/lib/docx");
     const blob = new Blob([markdownToDocx(briefMarkdown(b)) as BlobPart], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${b.question.replace(/[\\/:*?"<>|]/g, "").slice(0, 60) || "Research"}.docx`; a.click();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${asked(b.question).replace(/[\\/:*?"<>|]/g, "").slice(0, 60) || "Research"}.docx`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   return createPortal(
-    <div className={`fixed inset-0 z-[80] flex items-center justify-center p-3 transition-colors duration-300 sm:p-8 ${on ? "bg-ink/45" : "bg-ink/0"}`} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} role="dialog" aria-modal="true" aria-label="Research brief" data-brief-reader>
+    <div className={`fixed inset-0 z-[80] flex items-center justify-center p-3 transition-colors duration-300 sm:p-8 ${on ? "bg-ink/45" : "bg-ink/0"}`} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} role="dialog" aria-modal="true" aria-label="Research brief" data-brief-reader data-over-inbox>
       <div className={`flex max-h-full w-full max-w-[46rem] flex-col transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${on ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"}`}>
         <div className="mb-2 flex items-center gap-2 px-1 text-[12.5px] text-white">
           <span className="inline-flex rounded-full bg-white/15 p-[3px]">
@@ -116,7 +120,7 @@ export function BriefReader({ b, mode, accent, onMode, onClose }: { b: B; mode: 
         ) : (
           <div className="min-h-0 overflow-y-auto rounded-[22px] bg-[#fffdf8] shadow-[0_30px_80px_-20px_rgba(0,0,0,.5)]">
             <div className="px-7 pb-6 pt-8 sm:px-10">
-              <p className="text-[12.5px] text-ink-3">{b.question}</p>
+              <p className="text-[12.5px] text-ink-3">{asked(b.question)}</p>
               <h2 className="mt-2 text-[26px] font-semibold leading-[1.25] tracking-tight text-ink">{b.answer}</h2>
               <div className="mt-3"><Meter c={b.confidence} accent={accent} /></div>
               <p className="mt-1 text-[13px] text-ink-2">{b.why}</p>

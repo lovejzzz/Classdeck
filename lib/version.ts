@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.86",
+    date: "2026-12-06",
+    changes: [
+      "Research briefs read better: the answer at the top is one short sentence, the question is shown as you asked it, a finding shows each source once, and authors from ERIC are named the right way round (Agarwal, not K.).",
+      "Closing a source's quote with Escape closes only the quote, not the Inbox or the brief under it.",
+    ],
+  },
+  {
     version: "0.5.85",
     date: "2026-12-06",
     changes: [

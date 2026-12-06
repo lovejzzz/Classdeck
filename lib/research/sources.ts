@@ -92,6 +92,8 @@ async function crossref(q: string, n: number): Promise<Source[]> {
   return (r?.message?.items ?? []).map(fromCrossref).filter((s) => s.title);
 }
 
+/** "Agarwal, Pooja K." as "Pooja K. Agarwal" (as the other services give names). */
+export const firstLast = (n: string) => { const m = /^([^,]+),\s*(.+)$/.exec(n.trim()); return m ? `${m[2]} ${m[1]}` : n.trim(); };
 type ERICDoc = { id: string; title?: string; author?: string[]; publicationdateyear?: number; source?: string; peerreviewed?: string; url?: string; e_fulltextauth?: number | string; description?: string; publicationtype?: string[] };
 async function eric(q: string, n: number): Promise<Source[]> {
   const r = await getJson<{ response?: { docs?: ERICDoc[] } }>(`https://api.ies.ed.gov/eric/?search=${enc(q)}&rows=${n}&format=json&fields=id,title,author,publicationdateyear,source,peerreviewed,url,e_fulltextauth,description,publicationtype`);
@@ -100,8 +102,9 @@ async function eric(q: string, n: number): Promise<Source[]> {
     const full = String(d.e_fulltextauth) === "1" && /^ED/.test(d.id) ? `https://files.eric.ed.gov/fulltext/${d.id}.pdf` : undefined;
     const doi = d.url && /doi\.org\//i.test(d.url) ? doiOf(d.url) : undefined;
     return {
-      id: doi ?? `eric:${d.id}`, doi, url: doi ? `https://doi.org/${doi}` : d.url ?? `https://eric.ed.gov/?id=${d.id}`, title, authors: (d.author ?? []).slice(0, 12),
-      year: d.publicationdateyear, venue: d.source, kind: kindOf((d.publicationtype ?? []).join(" ").toLowerCase().includes("report") ? "report" : "article", title),
+      id: doi ?? `eric:${d.id}`, doi, url: doi ? `https://doi.org/${doi}` : d.url ?? `https://eric.ed.gov/?id=${d.id}`, title, authors: (d.author ?? []).slice(0, 12).map(firstLast),
+      // (ERIC calls most journal papers "Journal Articles; Reports - Research": a paper in a journal is a study.)
+      year: d.publicationdateyear, venue: d.source, kind: kindOf(/journal articles/i.test((d.publicationtype ?? []).join(" ")) || !/report/i.test((d.publicationtype ?? []).join(" ")) ? "article" : "report", title),
       reviewed: d.peerreviewed === "T" ? true : d.peerreviewed === "F" ? false : undefined, abstract: d.description?.slice(0, 4000),
       ...(full ? { open: { url: full, pdf: full } } : {}), from: ["ERIC"],
     } satisfies Source;

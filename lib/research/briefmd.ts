@@ -13,7 +13,8 @@ export const CONF_WORDS: Record<Brief["confidence"], { label: string; level: num
 
 /** "Agarwal et al. 2021", "Roediger & Karpicke 2006", "Wikipedia". */
 export function shortCite(s: Source): string {
-  const last = (n: string) => n.trim().split(/\s+/).pop() ?? n;
+  // ("Last, First", as some services give it: the part before the comma.)
+  const last = (n: string) => (n.includes(",") ? n.split(",")[0].trim() : n.trim().split(/\s+/).pop() ?? n);
   const who = s.authors.length === 0 ? (s.kind === "encyclopedia" ? "Wikipedia" : s.venue ?? (s.url ? new URL(s.url).hostname.replace(/^www\./, "") : "Source")) : s.authors.length === 1 ? last(s.authors[0]) : s.authors.length === 2 ? `${last(s.authors[0])} & ${last(s.authors[1])}` : `${last(s.authors[0])} et al.`;
   return `${who}${s.year ? ` ${s.year}` : ""}`;
 }
