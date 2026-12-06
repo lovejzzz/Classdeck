@@ -276,6 +276,84 @@ export const ADMIN_TOOLS: Tool[] = [
       return `Removed ${name}. ${link(ctx, c)}`;
     },
   }),
+  {
+    name: "rename_student", title: "Rename a student", annotations: { ...change, title: "Rename a student" },
+    description: "Change the name a student goes by in a course (what the teacher and classmates see). Names are unique in a class.",
+    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, name: { type: "string" } }, ["course_id", "student_id", "name"]),
+    async run(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const was = studentName(c, String(a.student_id));
+      if (!c.students.some((s) => s.id === a.student_id)) throw new ToolError("No such student in this course (list_students).");
+      await op(ctx, c.id, { op: "renameStudent", studentId: String(a.student_id), name: String(a.name ?? "") });
+      return `${was} is now ${studentName(courseFor(ctx, a.course_id), String(a.student_id))}. ${link(ctx, c)}`;
+    },
+  },
+  confirmer({
+    name: "reset_student_signin", title: "Reset a student's sign-in", annotations: change,
+    description: "A student can't get in, or the wrong person signed in as them: their sign-in is reset (their PIN cleared, their old links and account unlinked, whoever is signed in as them signed out). Their work stays. A new invitation (invite_students with send) then links whoever opens it.",
+    input: { ...COURSE_ID, student_id: { type: "string" } }, required: ["course_id", "student_id"],
+    plan(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const st = c.students.find((s) => s.id === a.student_id);
+      if (!st) throw new ToolError("No such student in this course (list_students).");
+      return { about: `Resets ${st.name}'s sign-in to “${c.title}”`, text: `Whoever is signed in as ${st.name} is signed out, and their links stop working. Their work stays.` };
+    },
+    async act(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      await op(ctx, c.id, { op: "resetPin", studentId: String(a.student_id) });
+      return `Reset ${studentName(c, String(a.student_id))}'s sign-in. Send them a new invitation (invite_students with send) to let them back in. ${link(ctx, c)}`;
+    },
+  }),
+  confirmer({
+    name: "moderate_post", title: "Pin, approve, hide or remove a post", annotations: change,
+    description: "A post in a discussion (get_discussion gives each post_id): pin it to the top (pinned), approve it or hold it back from the class (approved: false hides it till approved), move it under a topic (section), or remove it for good (remove: true).",
+    input: { ...COURSE_ID, post_id: { type: "string" }, pinned: { type: "boolean" }, approved: { type: "boolean" }, section: { type: "string" }, remove: { type: "boolean" } }, required: ["course_id", "post_id"],
+    plan(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const p = (db().posts[c.id] ?? []).find((x) => x.id === a.post_id);
+      if (!p) throw new ToolError("No such post (get_discussion gives each post_id).");
+      const what = a.remove === true ? "Removes" : [typeof a.pinned === "boolean" ? (a.pinned ? "pins" : "unpins") : "", typeof a.approved === "boolean" ? (a.approved ? "approves" : "hides from the class") : "", typeof a.section === "string" ? `moves under “${a.section}”` : ""].filter(Boolean).join(", ") || "Changes nothing on";
+      return { about: `${what.replace(/^./, (x) => x.toUpperCase())} ${studentName(c, p.studentId)}'s post`, text: `“${String(p.text).slice(0, 160)}”${a.remove === true ? " is gone for good." : ""}` };
+    },
+    async act(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      await op(ctx, c.id, { op: "moderatePost", postId: String(a.post_id), ...(a.remove === true ? { remove: true } : {}), ...(typeof a.pinned === "boolean" ? { pinned: a.pinned } : {}), ...(typeof a.approved === "boolean" ? { approved: a.approved } : {}), ...(typeof a.section === "string" ? { section: a.section } : {}) });
+      return `Done. ${link(ctx, c)}`;
+    },
+  }),
+  {
+    name: "comment_on_work", title: "Comment on a student's work", annotations: { ...reachesStudents, title: "Comment on a student's work" },
+    description: "A comment on a student's own copy of a Text card or Page, as the teacher, on a passage of it (quote: the words, copied exactly) or on the whole; or a reply to a comment there (reply_to: its id). The student sees it beside their work. For a verdict on handed-in work use give_feedback.",
+    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, card_id: { type: "string" }, text: { type: "string" }, quote: { type: "string" }, reply_to: { type: "string" } }, ["course_id", "student_id", "card_id", "text"]),
+    async run(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const { m } = cardFor(c, a.card_id);
+      if (!c.students.some((s) => s.id === a.student_id)) throw new ToolError("No such student in this course (list_students).");
+      await op(ctx, c.id, { op: "docNote", studentId: String(a.student_id), moduleId: m.id, text: String(a.text ?? ""), ...(a.quote ? { quote: String(a.quote) } : {}), ...(a.reply_to ? { replyTo: String(a.reply_to) } : {}) });
+      return `Commented on ${studentName(c, String(a.student_id))}'s “${m.title}”. ${link(ctx, c)}`;
+    },
+  },
+  {
+    name: "set_skills", title: "Set the course's skills", annotations: { ...change, title: "Set the course's skills" },
+    description: "The skills students practise and are rated on in a course (up to 10; give every skill to keep, existing ones with their id, so ratings already given stay; one left out is taken off every card), and optionally the four level names (each {name, description}).",
+    inputSchema: obj({ ...COURSE_ID, skills: { type: "array", items: { type: "object", properties: { id: { type: "string" }, name: { type: "string" } }, required: ["name"] } }, levels: { type: "array", items: { type: "object", properties: { name: { type: "string" }, description: { type: "string" } }, required: ["name"] } } }, ["course_id", "skills"]),
+    async run(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      await op(ctx, c.id, { op: "setSkills", skills: a.skills, ...(Array.isArray(a.levels) ? { levels: a.levels } : {}) });
+      const now = courseFor(ctx, a.course_id);
+      return `Skills: ${(now.skills ?? []).map((s) => `${s.name} (${s.id})`).join(", ")}${Array.isArray(a.levels) ? `. Levels: ${(now.levels ?? []).map((l) => l.name).join(", ")}` : ""}. ${link(ctx, c)}`;
+    },
+  },
+  {
+    name: "set_time_zone", title: "Set the course's time zone", annotations: { ...change, title: "Set the course's time zone" },
+    description: "The time zone a course's days and due times are in (an IANA name such as America/New_York or Europe/London).",
+    inputSchema: obj({ ...COURSE_ID, time_zone: { type: "string" } }, ["course_id", "time_zone"]),
+    async run(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      await op(ctx, c.id, { op: "setTimeZone", timeZone: String(a.time_zone ?? ""), force: true });
+      return `“${c.title}” is now on ${courseFor(ctx, a.course_id).timeZone} time. ${link(ctx, c)}`;
+    },
+  },
   confirmer({
     name: "set_joining", title: "Change how students join", annotations: change,
     description: "How students join a course with its class code: open (join_open), whether they're let straight in or wait for the teacher (self_join: \"open\" or \"approve\"), and a new class code (new_code: the old one stops working).",

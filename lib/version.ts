@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.98",
+    date: "2026-12-06",
+    changes: [
+      "Olive can do the rest of what a teacher does by hand: duplicate a card (or a bundle with its cards), rename a student, reset a student's sign-in (after your yes), pin, approve, hide or remove a discussion post (after your yes), comment on a passage of a student's work, set the course's skills and levels, and set its time zone.",
+    ],
+  },
+  {
     version: "0.5.97",
     date: "2026-12-06",
     changes: [

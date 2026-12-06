@@ -118,6 +118,40 @@ async function main() {
     check("undone: the cards stay, the bundle goes", !l2().modules.some((m) => m.type === "group") && ["m-b", "m-o", "m-s"].every((x) => ids().includes(x)) && /undone/.test(undone), { undone, ids: ids() });
   }
 
+  // —— What a teacher does that she does too: duplicate, rename a student, posts, comments, skills, time zone ——
+  {
+    const l1 = () => c.weeks[0].lessons[0];
+    const dup = await runTool(user, origin, "copy_card", { course_id: c.id, card_id: "m-q" });
+    const copy = l1().modules[1];
+    check("a card duplicated right after itself, with its questions", copy.title === "Which is bigger? (copy)" && copy.id !== "m-q" && copy.questions?.[0].text === "1/2 or 1/3?" && /Duplicated/.test(dup), { dup, ids: l1().modules.map((m) => m.title) });
+    await runTool(user, origin, "copy_card", { course_id: c.id, card_id: "m-a", to_lesson_id: "l2", title: "Draw a half again" });
+    check("a copy into another lesson, at its end, named", c.weeks[0].lessons[1].modules.at(-1)?.title === "Draw a half again", c.weeks[0].lessons[1].modules.map((m) => m.title));
+    await runTool(user, origin, "rename_student", { course_id: c.id, student_id: "s-demo-a", name: "Ada" });
+    check("a student renamed", c.students.find((s) => s.id === "s-demo-a")?.name === "Ada", c.students.map((s) => s.name));
+    const clash = await runTool(user, origin, "rename_student", { course_id: c.id, student_id: "s-demo-b", name: "ada" }).catch((e) => String(e));
+    check("names stay unique in a class", c.students.find((s) => s.id === "s-demo-b")?.name === "Demo Student B" && /already called/.test(String(clash)), clash);
+    (d.posts[c.id] ??= []).push({ id: "p-1", moduleId: "m-b", studentId: "s-demo-a", text: "My third", createdAt: Date.now() } as never);
+    const disc = await runTool(user, origin, "get_discussion", { course_id: c.id, card_id: "m-b" });
+    check("a discussion's posts come with their ids", /post_id p-1/.test(disc), disc);
+    const ask = await runTool(user, origin, "moderate_post", { course_id: c.id, post_id: "p-1", pinned: true });
+    check("moderating a post asks first", /Ready: Pins/.test(ask) && !d.posts[c.id][0].pinned, ask);
+    await runTool(user, origin, "moderate_post", { course_id: c.id, post_id: "p-1", pinned: true, confirmed: true });
+    check("then pins it", d.posts[c.id][0].pinned === true, d.posts[c.id][0]);
+    await runTool(user, origin, "moderate_post", { course_id: c.id, post_id: "p-1", remove: true, confirmed: true });
+    check("and removes it", !d.posts[c.id].some((p) => p.id === "p-1"), d.posts[c.id]);
+    await runTool(user, origin, "comment_on_work", { course_id: c.id, student_id: "s-demo-a", card_id: "m-a", text: "Nice shading here.", quote: "A half." });
+    const note = d.progress[c.id]["s-demo-a"]["m-a"].notes?.at(-1);
+    check("a comment on a student's work, on a passage", note?.text === "Nice shading here." && note.quote === "A half." && note.by === "teacher", note);
+    await runTool(user, origin, "set_skills", { course_id: c.id, skills: [{ name: "Comparing" }, { name: "Explaining" }] });
+    check("the course's skills set", c.skills?.map((s) => s.name).join() === "Comparing,Explaining", c.skills);
+    await runTool(user, origin, "set_time_zone", { course_id: c.id, time_zone: "Europe/London" });
+    check("its time zone set", c.timeZone === "Europe/London", c.timeZone);
+    const badTz = await runTool(user, origin, "set_time_zone", { course_id: c.id, time_zone: "Mars/Base" }).catch((e) => String(e));
+    check("a time zone that isn't one is refused", c.timeZone === "Europe/London" && /time zone/i.test(String(badTz)), badTz);
+    const reset = await runTool(user, origin, "reset_student_signin", { course_id: c.id, student_id: "s-demo-b" });
+    check("resetting a sign-in asks first", /Ready: Resets/.test(reset), reset);
+  }
+
   console.log(`${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.log(`  ✗ ${f}`);
   process.exit(failures.length ? 1 : 0);

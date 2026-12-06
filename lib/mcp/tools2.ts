@@ -249,6 +249,29 @@ export const MORE_TOOLS: Tool[] = [
     },
   },
   {
+    name: "copy_card", title: "Duplicate a card", annotations: { ...add, title: "Duplicate a card" },
+    description: "Duplicate a card, as the map's Duplicate does: an exact copy (its text, questions, pictures, files, settings) right after it, or at the end of another lesson (to_lesson_id), named “… (copy)” unless a title is given. A bundle is copied with copies of its cards. Students' work isn't copied.",
+    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, to_lesson_id: { type: "string", description: "Optional: another lesson, to put the copy at its end" }, title: { type: "string" } }, ["course_id", "card_id"]),
+    async run(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const { l: from, m } = cardFor(c, a.card_id);
+      const to = a.to_lesson_id ? lessonOf(c, a.to_lesson_id).l : from;
+      const fresh = () => `m-${Math.random().toString(36).slice(2, 9)}`;
+      const top: Module = { ...structuredClone(m), id: fresh(), title: typeof a.title === "string" && a.title.trim() ? clip(a.title.trim(), 120) : `${m.title} (copy)` };
+      // (Answers that deal cards point at cards of their own lesson: a copy elsewhere deals nothing until it's wired.)
+      if (to.id !== from.id) { top.questions = top.questions?.map((q) => ({ ...q, next: undefined })); top.bands = undefined; }
+      delete (top as Partial<Module>).fromBundle;
+      const inner = m.type === "group" ? (m.members ?? []).map((id) => from.modules.find((x) => x.id === id)).filter((x): x is Module => !!x).map((x) => ({ ...structuredClone(x), id: fresh(), ...(to.id !== from.id ? { questions: x.questions?.map((q) => ({ ...q, next: undefined })) } : {}) })) : [];
+      if (inner.length) top.members = inner.map((x) => x.id);
+      const next = structuredClone(to);
+      const last = m.type === "group" ? Math.max(next.modules.findIndex((x) => x.id === m.id), ...(m.members ?? []).map((id) => next.modules.findIndex((x) => x.id === id))) : next.modules.findIndex((x) => x.id === m.id);
+      next.modules.splice(to.id === from.id ? last + 1 : next.modules.length, 0, top, ...inner);
+      cleanGroups([{ lessons: [next] }]);
+      await saveLesson(ctx, c, next, to);
+      return `Duplicated “${m.title}” as “${top.title}” (card_id ${top.id})${inner.length ? ` with copies of its ${inner.length} cards` : ""}, in “${to.title}”. ${link(ctx, c, to.id)}`;
+    },
+  },
+  {
     name: "bundle_cards", title: "Bundle cards", annotations: { ...change, title: "Bundle cards" },
     description: "Put cards of one lesson together in a bundle (students go through them as slides, one Done at the end; who gets it and when it's due are the bundle's), as a teacher does by drawing a box around them on the map. The cards stay as they are, in the order given; the bundle takes the first card's place, and an answer that dealt the first card deals the bundle. A card already in another bundle leaves it. With bundle_id, the cards join that bundle instead (at its end); give all of a bundle's cards with its bundle_id to put them in a new order. A new bundle needs two cards at least. Undo with unbundle.",
     inputSchema: obj({ ...COURSE_ID, card_ids: { type: "array", items: { type: "string" }, description: "The cards, in the order students should meet them" }, title: { type: "string", description: "The bundle's name (optional; otherwise Bundle 1, Bundle 2…)" }, bundle_id: { type: "string", description: "Optional: an existing bundle to add the cards to" } }, ["course_id", "card_ids"]),

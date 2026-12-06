@@ -714,7 +714,7 @@ export const TOOLS: Tool[] = [
       }
       const posts = (db().posts[c.id] ?? []).filter((p) => p.moduleId === m.id);
       if (!posts.length) return "No posts yet.";
-      return cap(posts.map((p) => theirs(who(p.studentId), `${clip(p.text, 2000)}${(p.comments ?? []).map((r) => `\n  ↳ ${who(r.from)}: ${clip(r.text, 800)}`).join("")}`)).join("\n\n"));
+      return cap(posts.map((p) => `(post_id ${p.id}${p.pinned ? ", pinned" : ""}${p.approved === false ? ", waiting for approval" : ""})\n` + theirs(who(p.studentId), `${clip(p.text, 2000)}${(p.comments ?? []).map((r) => `\n  ↳ ${who(r.from)}: ${clip(r.text, 800)}`).join("")}`)).join("\n\n"));
     },
   },
   {

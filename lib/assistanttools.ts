@@ -178,7 +178,7 @@ function namesIn(courseId: unknown, ids: unknown): string {
 /** How a call is said: while it's happening ("Reading…"), as something to do ("Read…"), or once it's done ("Read…"). */
 export type Form = "ing" | "do" | "past";
 const VERBS: Record<string, [string, string, string]> = {
-  look: ["Looking at", "Look at", "Looked at"], bundle: ["Bundling", "Bundle", "Bundled"], unbundle: ["Unbundling", "Unbundle", "Unbundled"], walk: ["Walking", "Walk", "Walked"], read: ["Reading", "Read", "Read"], make: ["Making", "Make", "Made"], add: ["Adding", "Add", "Added"],
+  look: ["Looking at", "Look at", "Looked at"], bundle: ["Bundling", "Bundle", "Bundled"], reset: ["Resetting", "Reset", "Reset"], comment: ["Commenting", "Comment", "Commented"], unbundle: ["Unbundling", "Unbundle", "Unbundled"], walk: ["Walking", "Walk", "Walked"], read: ["Reading", "Read", "Read"], make: ["Making", "Make", "Made"], add: ["Adding", "Add", "Added"],
   change: ["Changing", "Change", "Changed"], rename: ["Renaming", "Rename", "Renamed"], move: ["Moving", "Move", "Moved"], copy: ["Copying", "Copy", "Copied"],
   give: ["Giving", "Give", "Gave"], remind: ["Reminding", "Remind", "Reminded"], find: ["Looking for", "Look for", "Looked for"], record: ["Recording", "Record", "Recorded"],
   check: ["Checking", "Check", "Checked"], keep: ["Keeping back", "Keep back", "Kept back"], turn: ["Turning on", "Turn on", "Turned on"],
@@ -221,6 +221,13 @@ export function describeCall(t: Tool, args: Record<string, unknown>, form: Form 
     case "set_cover": return `${v("change")} the cover of ${course || "the course"}`;
     case "move_card": return `${v("move")} the card ${card || ""}`.trim();
     case "bundle_cards": { const ids = Array.isArray(args.card_ids) ? args.card_ids as unknown[] : []; const t = ids.map((x) => cardIn(cid, x)?.title).filter(Boolean); return `${v("bundle")} ${t.length && t.length <= 3 ? t.map((x) => q(x)).join(" and ") : `${ids.length} cards`}${args.bundle_id ? ` into ${q(cardIn(cid, args.bundle_id)?.title ?? "the bundle")}` : ""}`; }
+    case "copy_card": return `${v("copy")} the card ${card || ""}`.trim();
+    case "rename_student": return `${v("rename")} ${namesIn(cid, args.student_id)} to ${q(args.name)}`;
+    case "reset_student_signin": return `${v("reset")} ${namesIn(cid, args.student_id)}’s sign-in`;
+    case "moderate_post": return `${args.remove === true ? v("remove") : v("change")} a post${inCourse}`;
+    case "comment_on_work": return `${v("comment")} on ${namesIn(cid, args.student_id)}’s ${card || "work"}`;
+    case "set_skills": return `${v("set")} the skills${inCourse}`;
+    case "set_time_zone": return `${v("set")} the time zone${inCourse}`;
     case "unbundle": return `${v("unbundle")} ${q(cardIn(cid, args.bundle_id)?.title ?? "the bundle")}`;
     case "move_lesson": return `${v("move")} the lesson ${lesson || ""}`.trim();
     case "move_week": return `${v("move")} ${week || "a week"}`;
