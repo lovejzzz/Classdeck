@@ -21,9 +21,16 @@ const FILLER = /(?:\s|,)*\b(?:thanks|thank you|thank you so much|olive|then|now|
 const FOR_SOMETHING = /\b(?:say|says|saying|tell|telling|write|writing|wrote|type|text|message|send|add|called|named|titled|title|word|words|card|slide|sign|reply|answer)\b/;
 const NOT = /\b(?:don'?t|do not|not|never|no need to|wait)\b/;
 
+/** Said straight out: "hang up", "end the call". No goodbye back to wait for: the call ends. */
+export function saysHangUp(said: string): boolean {
+  const t = said.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim();
+  return isGoodbye(said) && /\b(?:hang up|end (?:the )?call)(?: now)?$/.test(t.replace(/\b(?:please|olive|thanks|thank you|okay|ok|now)\b/g, "").replace(/\s+/g, " ").trim());
+}
+
 /** Is this (what the teacher just said) a goodbye that ends the call? */
 export function isGoodbye(said: string): boolean {
-  const t = said.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”"]/g, '"').replace(/\s+/g, " ").trim();
+  // (A word heard cut off, "-bye", is still the word.)
+  const t = said.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”"]/g, '"').replace(/(^|\s)[-–—]+(?=\w)/g, "$1").replace(/\s+/g, " ").trim();
   if (!t || t.length > 240) return false;
   // The last thing said: after the last full stop, exclamation, semicolon or dash, and after any "but"/"and also".
   const clauses = t.split(/[.!;…]+|\s[-–—]\s|\bbut\b|\band (?:also|then)\b/).map((x) => x.trim()).filter(Boolean);

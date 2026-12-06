@@ -9,7 +9,8 @@ import { actAs } from "../auth";
 import { allConnectors, describe, getConnector } from "../connectors/registry";
 import { safeGet } from "../connectors/safety";
 import { ConnectorError } from "../connectors/types";
-import { kindOf, reviewableCard } from "../kinds";
+import { kindOf, newCard, reviewableCard } from "../kinds";
+import { cleanGroups, mapSlot } from "../branching";
 import { meetingOf } from "../media";
 import { COVER_COLORS, MOTIFS, isCoverColor, isMotif } from "../coverlib";
 import { CoverError, drawCover, drawPicture } from "../covers";
@@ -245,6 +246,70 @@ export const MORE_TOOLS: Tool[] = [
         await op(ctx, c.id, { op: "saveLessons", lessons: [{ ...to, modules: place(to.modules) }, { ...from, modules: from.modules.filter((x) => !moving.has(x.id)) }], bases: { [to.id]: baseOf(to), [from.id]: baseOf(from) } });
       }
       return `Moved “${m.title}”${cards.length > 1 ? ` (with its ${cards.length - 1} cards)` : ""} to “${to.title}”. ${link(ctx, c, to.id)}`;
+    },
+  },
+  {
+    name: "bundle_cards", title: "Bundle cards", annotations: { ...change, title: "Bundle cards" },
+    description: "Put cards of one lesson together in a bundle (students go through them as slides, one Done at the end; who gets it and when it's due are the bundle's), as a teacher does by drawing a box around them on the map. The cards stay as they are, in the order given; the bundle takes the first card's place, and an answer that dealt the first card deals the bundle. A card already in another bundle leaves it. With bundle_id, the cards join that bundle instead (at its end); give all of a bundle's cards with its bundle_id to put them in a new order. A new bundle needs two cards at least. Undo with unbundle.",
+    inputSchema: obj({ ...COURSE_ID, card_ids: { type: "array", items: { type: "string" }, description: "The cards, in the order students should meet them" }, title: { type: "string", description: "The bundle's name (optional; otherwise Bundle 1, Bundle 2…)" }, bundle_id: { type: "string", description: "Optional: an existing bundle to add the cards to" } }, ["course_id", "card_ids"]),
+    async run(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const ids = [...new Set((Array.isArray(a.card_ids) ? a.card_ids : []).map(String))];
+      if (!ids.length) throw new ToolError("Which cards? Give their ids in card_ids.");
+      const { l } = cardFor(c, ids[0]);
+      for (const id of ids) if (!l.modules.some((m) => m.id === id)) throw new ToolError(`${id} isn't a card in “${l.title}”: a bundle's cards are all in one lesson (move_card first).`);
+      const into = a.bundle_id ? l.modules.find((m) => m.id === a.bundle_id && m.type === "group") : undefined;
+      if (a.bundle_id && !into) throw new ToolError(`${a.bundle_id} isn't a bundle in “${l.title}”.`);
+      if (!into && ids.length < 2) throw new ToolError("A bundle needs two cards at least.");
+      if (into && ids.includes(into.id)) throw new ToolError("A bundle can't go into itself.");
+      const next = structuredClone(l);
+      const moving = new Set(ids);
+      // Out of any other bundle first.
+      for (const g of next.modules) if (g.type === "group" && g.id !== into?.id && g.members?.some((x) => moving.has(x))) g.members = g.members.filter((x) => !moving.has(x));
+      let g: Module;
+      if (into) {
+        g = next.modules.find((m) => m.id === into.id)!;
+        g.members = [...(g.members ?? []).filter((x) => !moving.has(x)), ...ids];
+        if (typeof a.title === "string" && a.title.trim()) g.title = clip(a.title.trim(), 120);
+      } else {
+        const used = new Set(next.modules.filter((m) => m.type === "group").map((m) => m.title));
+        let k = 1;
+        while (used.has(`Bundle ${k}`)) k++;
+        g = { ...newCard("content", "Bundle"), type: "group", kind: "group", suit: "question", members: ids, title: typeof a.title === "string" && a.title.trim() ? clip(a.title.trim(), 120) : `Bundle ${k}` };
+        const first = ids[0];
+        const to = (x: string) => (x === first ? g.id : x);
+        next.modules = next.modules.map((m) => ({
+          ...m,
+          ...(m.questions?.some((q) => q.next) ? { questions: m.questions.map((q) => (q.next ? { ...q, next: q.next.map((slot) => mapSlot(slot, to)) } : q)) } : {}),
+          ...(m.bands?.some((b) => b.next === first) ? { bands: m.bands.map((b) => (b.next === first ? { ...b, next: g.id } : b)) } : {}),
+        }));
+        const at = next.modules.findIndex((m) => m.id === first);
+        next.modules.splice(at, 0, g);
+      }
+      cleanGroups([{ lessons: [next] }]);
+      const kept = next.modules.find((m) => m.id === g.id);
+      if (!kept) throw new ToolError("That bundle wouldn't hold: check the cards (a bundle inside another can hold only cards).");
+      await saveLesson(ctx, c, next, l);
+      const names = (kept.members ?? []).map((id) => `“${next.modules.find((m) => m.id === id)?.title ?? id}”`).join(", ");
+      return `${into ? "Added to" : "Bundled as"} “${kept.title}” (bundle_id ${kept.id}): ${names}. ${link(ctx, c, l.id)}`;
+    },
+  },
+  {
+    name: "unbundle", title: "Unbundle", annotations: { ...change, title: "Unbundle" },
+    description: "Take cards out of their bundle (the cards stay in the lesson, where the bundle was), or with only bundle_id, undo the whole bundle and keep all its cards, as Unbundle (keep the cards) does.",
+    inputSchema: obj({ ...COURSE_ID, bundle_id: { type: "string" }, card_ids: { type: "array", items: { type: "string" }, description: "Optional: only these cards come out" } }, ["course_id", "bundle_id"]),
+    async run(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const { l, m } = cardFor(c, a.bundle_id);
+      if (m.type !== "group") throw new ToolError(`“${m.title}” isn't a bundle.`);
+      const out = Array.isArray(a.card_ids) && a.card_ids.length ? new Set(a.card_ids.map(String)) : null;
+      const next = structuredClone(l);
+      if (!out) next.modules = next.modules.filter((x) => x.id !== m.id).map((x) => (x.type === "group" && x.members?.includes(m.id) ? { ...x, members: x.members.flatMap((id) => (id === m.id ? m.members ?? [] : [id])) } : x));
+      else { const g = next.modules.find((x) => x.id === m.id)!; g.members = (g.members ?? []).filter((id) => !out.has(id)); }
+      cleanGroups([{ lessons: [next] }]);
+      await saveLesson(ctx, c, next, l);
+      const still = next.modules.find((x) => x.id === m.id);
+      return still ? `Took ${out!.size} card${out!.size === 1 ? "" : "s"} out of “${m.title}”; it still holds ${still.members?.length ?? 0}. ${link(ctx, c, l.id)}` : `“${m.title}” is undone; its cards stay in the lesson. ${link(ctx, c, l.id)}`;
     },
   },
   {

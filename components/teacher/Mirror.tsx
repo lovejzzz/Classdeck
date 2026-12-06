@@ -175,6 +175,35 @@ export function goToSummon(go: (url: string) => void) {
   else go(`/teach/${now.slot.course}`);
 }
 
+/**
+ * Where the card being made stands: in a real gap in its lesson's row, right after the card it follows (or where the
+ * first card is, when it comes first), never over a card. The cards after it step aside to make that room.
+ */
+function placeOf(host: HTMLElement, s: Summon): { x: number; y: number; push: string[]; by: number } {
+  const band = host.querySelector<HTMLElement>(`[data-lesson-band="${CSS.escape(s.slot.lesson)}"]`);
+  const all = s.known.map((id) => host.querySelector<HTMLElement>(`[data-node="${CSS.escape(id)}"]`)).filter((n): n is HTMLElement => !!n);
+  const top = all.length ? Math.min(...all.map((n) => n.offsetTop)) : (band?.offsetTop ?? s.slot.y - H / 2) + TOP;
+  const row = all.filter((n) => n.offsetTop - top < 8).sort((a, b) => a.offsetLeft - b.offsetLeft);
+  const minX = (band?.offsetLeft ?? 0) + 24;
+  // (The card is already in the lesson, still hidden: its own place is the gap, and nothing needs to move.)
+  const fresh = cardsIn(s.slot.lesson).filter((n) => !s.known.includes(n.dataset.node!)).sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft)[0];
+  if (fresh) return { x: fresh.offsetLeft, y: fresh.offsetTop, push: [], by: 0 };
+  // (The space between cards in the row, as the map lays them out.)
+  const gap = row.length > 1 ? Math.max(16, Math.min(80, row[1].offsetLeft - row[0].offsetLeft - row[0].offsetWidth)) : 28;
+  const after = s.slot.after ? row.find((n) => n.dataset.node === s.slot.after) : undefined;
+  const before = !after && s.slot.before ? row.find((n) => n.dataset.node === s.slot.before) : undefined;
+  const x = after ? after.offsetLeft + after.offsetWidth + gap : before ? before.offsetLeft : row.length && !s.slot.before ? row.at(-1)!.offsetLeft + row.at(-1)!.offsetWidth + gap : Math.max(minX, s.slot.x - W / 2);
+  const push = row.filter((n) => n.offsetLeft >= x - 1).map((n) => n.dataset.node!);
+  return { x, y: top, push, by: W + gap };
+}
+/** The cards after the gap, moved aside (by a rule, as the map may draw them afresh): "" puts them back. */
+function makeRoom(ids: string[], by: number) {
+  let el = document.getElementById("mirror-room");
+  if (!el) { el = document.createElement("style"); el.id = "mirror-room"; document.head.appendChild(el); }
+  const motion = still() ? "" : "transition:translate .45s cubic-bezier(.2,.7,.2,1);";
+  el.textContent = ids.length ? `[data-node]{${motion}}` + ids.map((id) => `[data-node="${CSS.escape(id)}"]{translate:${by}px 0!important}`).join("") : "";
+}
+
 type Holo = { begin(lesson?: string): void; live(steps: Step[]): void; answered(ok: boolean): void; arrived(card: { title?: string; color?: string[] }): void; close(): void; size(w: number, h: number): void; destroy(): void };
 
 const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -248,10 +277,12 @@ export function Mirror() {
       const fresh = cardsIn(s.slot.lesson).filter((n) => !s.known.includes(n.dataset.node!));
       if (!fresh.length || !now || now.key !== s.key) return;
       const first = fresh.sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft)[0];
-      if (!hidden.current.length) hide(fresh.map((n) => n.dataset.node!));
+      if (!hidden.current.length) { hide(fresh.map((n) => n.dataset.node!)); makeRoom([], 0); }
       // (Made before it had been seen being built: built for a moment first, hidden till then.)
       const wait = holo.current ? 3500 - (Date.now() - s.started) : 0;
       if (wait > 0) { clearTimeout(later.current); later.current = setTimeout(look, wait); return; }
+      // (The map now lays the cards out with it: the room made for it goes at once, so nothing moves twice.)
+      makeRoom([], 0);
       put({ ...now, phase: "arrived" });
       setTo({ x: first.offsetLeft, y: first.offsetTop, h: first.offsetHeight });
       first.scrollIntoView({ block: "nearest", inline: "nearest", behavior: still() ? "auto" : "smooth" });
@@ -295,16 +326,22 @@ export function Mirror() {
     io.observe(el);
     return () => { io.disconnect(); seenNow(false); };
   }, [shown, key]);
-  // Leaving before it's done: nothing is left hidden.
-  useEffect(() => () => unhide(), []);
+  // Room for it in the row, while it's being made (once it lands, the map lays the cards out with it in its place).
+  const making = !!(s && host && s.phase !== "arrived" && s.phase !== "closing");
+  const room = s && host && making ? placeOf(host, s) : null;
+  const roomKey = room ? `${room.push.join()}|${room.by}` : "";
+  useEffect(() => {
+    if (!roomKey) { makeRoom([], 0); return; }
+    const [ids, by] = roomKey.split("|");
+    makeRoom(ids ? ids.split(",") : [], Number(by));
+  }, [roomKey]);
+  // Leaving before it's done: nothing is left hidden or moved aside.
+  useEffect(() => () => { unhide(); makeRoom([], 0); }, []);
   if (!s || !host) return null;
 
-  // Where it stands: at the pointed place, level with the lesson's cards; then on the card it became.
-  const band = host.querySelector<HTMLElement>(`[data-lesson-band="${CSS.escape(s.slot.lesson)}"]`);
-  const row = s.known.map((id) => host.querySelector<HTMLElement>(`[data-node="${CSS.escape(id)}"]`)).filter((n): n is HTMLElement => !!n);
-  const rowTop = row.length ? Math.min(...row.map((n) => n.offsetTop)) : (band?.offsetTop ?? s.slot.y - H / 2) + TOP;
-  const minX = (band?.offsetLeft ?? 0) + 24;
-  const at = to ?? { x: Math.max(minX, s.slot.x - W / 2), y: rowTop, h: H };
+  // Where it stands: in the gap made for it in the lesson's row; then on the card it became.
+  const place = room ?? placeOf(host, s);
+  const at = to ?? { x: place.x, y: place.y, h: H };
   // How far it's come: a little while it reads and thinks; most of the way while it builds; whole when it lands.
   const t = Math.max(clock, s.started), age = (t - s.started) / 1000, built = s.formed ? Math.max(0, t - s.formed) / 1000 : 0;
   const p = s.phase === "arrived" ? 1 : s.phase === "closing" ? 0 : s.formed ? 0.45 + 0.47 * (1 - Math.exp(-built / 6)) : 0.12 + 0.33 * (1 - Math.exp(-age / 6));

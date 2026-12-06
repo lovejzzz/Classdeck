@@ -1,5 +1,5 @@
 // Olive v0.2 (C2): which words end a call. Runs anywhere: npx tsx tests/hangup.test.ts
-import { isGoodbye } from "../lib/hangup";
+import { isGoodbye, saysHangUp } from "../lib/hangup";
 
 const ends = [
   "Okay, bye!", "Bye Olive", "Thanks, bye.", "Alright, that's all for now, thanks Olive.", "Talk to you later.",
@@ -7,6 +7,8 @@ const ends = [
   "That's it for today.", "Okay I'm done for today, thank you", "You can hang up now.", "Thanks so much, see you later.",
   "Bye! Thanks Olive.", "Great, that's everything. Bye for now.", "Perfect. Have a good weekend.", "We're all set, thanks.",
   "Okay cool, catch you later",
+  // (From a real call: a cut-off word, and a goodbye after a long sentence.)
+  " -bye", " Uh, bye", "Um I- I'll fix it. I- I'll make you do it Uh, later. I'll update the website. Okay. So, bye", "bye You can hang up",
 ];
 const stays = [
   "Tell the class goodbye.", "Can you write 'see you tomorrow' on the last slide?", "Add a card called Goodbye.",
@@ -21,5 +23,11 @@ const stays = [
 let bad = 0;
 for (const s of ends) if (!isGoodbye(s)) { bad++; console.log(`  ✗ should end the call: “${s}”`); }
 for (const s of stays) if (isGoodbye(s)) { bad++; console.log(`  ✗ should not end the call: “${s}”`); }
-console.log(`${ends.length + stays.length - bad} of ${ends.length + stays.length} right`);
+// "Hang up" said straight out ends it at once; a goodbye waits for hers.
+const now = ["You can hang up", "bye You can hang up", "Please hang up now", "Okay, end the call", "hang up Olive"];
+const wait = ["Okay, bye!", "Talk to you later.", "Don't hang up yet.", "Can you hang up the poster card?"];
+for (const s of now) if (!saysHangUp(s)) { bad++; console.log(`  ✗ should hang up now: “${s}”`); }
+for (const s of wait) if (saysHangUp(s)) { bad++; console.log(`  ✗ shouldn't hang up at once: “${s}”`); }
+const all = ends.length + stays.length + now.length + wait.length;
+console.log(`${all - bad} of ${all} right`);
 process.exit(bad ? 1 : 0);

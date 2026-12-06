@@ -10,7 +10,7 @@ import { dlog, dlogging } from "@/lib/debuglog";
 import { useRouter } from "next/navigation";
 import type { Assistant } from "@/lib/assistants";
 import { dismiss, toast } from "@/lib/toast";
-import { isGoodbye } from "@/lib/hangup";
+import { isGoodbye, saysHangUp } from "@/lib/hangup";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
 import { showSpot } from "./AssistantShow";
@@ -267,13 +267,21 @@ function heardWords(from: "me" | "ai", delta: string) {
     if (lastFrom !== "me") turnWords = "";
     turnWords = (turnWords + delta).slice(-400);
     lastFrom = "me";
-    // (They kept talking: not yet. What they say now is looked at afresh.)
-    stopLeaving();
-    if (isGoodbye(turnWords)) void armLeaving(false);
+    // (They kept talking: not yet, unless what they say now is a goodbye too, "bye… bye". Looked at afresh.)
+    const bye = isGoodbye(turnWords);
+    if (!bye) stopLeaving();
+    else if (saysHangUp(turnWords)) { stopLeaving(); void hangUpNow(); }
+    else void armLeaving(false);
   } else {
     if (lastFrom === "me" && isGoodbye(turnWords)) void armLeaving(true);
     lastFrom = "ai";
   }
+}
+/** "Hang up": no goodbye to wait for, a moment to hear it said, then the call ends. */
+async function hangUpNow() {
+  if (!(await labsNow()).includes("olive02") || call.state !== "on") return;
+  const id = toast(`Hanging up…`, { icon: "mic", tone: "plain" });
+  window.setTimeout(() => { dismiss(id); if (call.state === "on") endCall(); }, 700);
 }
 async function armLeaving(expectAi: boolean) {
   if (!(await labsNow()).includes("olive02") || call.state !== "on") return;
@@ -283,7 +291,7 @@ async function armLeaving(expectAi: boolean) {
   l.tick = window.setInterval(() => {
     if (leaving !== l) return;
     const now = Date.now();
-    if (lv.ai > 0.06 || lv.me > 0.06) {
+    if (lv.ai > 0.06) {
       l.quietSince = now;
       if (lv.ai > 0.06) l.aiHeard = true;
       // (She's saying more: wait for her to finish.)
@@ -291,10 +299,10 @@ async function armLeaving(expectAi: boolean) {
     }
     if (l.countdown) return;
     // Her goodbye heard (or, if she's said nothing, a pause), then quiet for 600ms.
-    const ready = l.aiHeard || now - l.at > (l.expectAi ? 4000 : 2500);
-    if (ready && now - l.quietSince >= 600) {
+    const ready = l.aiHeard || now - l.at > (l.expectAi ? 2500 : 1500);
+    if (ready && now - l.quietSince >= 500) {
       l.toast = toast(`Hanging up…`, { icon: "mic", tone: "plain", action: { label: "Keep talking", run: () => stopLeaving() } });
-      l.countdown = window.setTimeout(() => { if (leaving === l) { stopLeaving(); endCall(); } }, 3000);
+      l.countdown = window.setTimeout(() => { if (leaving === l) { stopLeaving(); endCall(); } }, 1500);
     }
   }, 100);
 }
@@ -705,8 +713,8 @@ export function OliveDock() {
       <span className="olive-slot relative flex-none" aria-live="polite">
         {stage === "awake" && (
           <span className="olive-slot-in gap-1.5">
-            <button type="button" onClick={() => pick(() => openInboxAt(a!.id, router.push))} aria-label={`Write to ${who.name}`} data-tip="Text" className="olive-ghost"><Icon name="message" size={15} /></button>
-            {d?.voice && <button type="button" onClick={() => pick(() => void startCall(a!))} aria-label={`Call ${who.name}`} data-tip="Call" className="olive-ghost olive-ghost-call"><Icon name="mic" size={15} /></button>}
+            <button type="button" onClick={() => pick(() => openInboxAt(a!.id, router.push))} aria-label={`Write to ${who.name}`} data-tip="Text" data-tip-below="" className="olive-ghost"><Icon name="message" size={15} /></button>
+            {d?.voice && <button type="button" onClick={() => pick(() => void startCall(a!))} aria-label={`Call ${who.name}`} data-tip="Call" data-tip-below="" className="olive-ghost olive-ghost-call"><Icon name="mic" size={15} /></button>}
           </span>
         )}
         {(stage === "dial" || stage === "hang") && <span className={`olive-slot-in olive-signal ${stage === "hang" ? "olive-signal-back" : ""}`} aria-label={stage === "dial" ? "Calling" : "Hanging up"}>{LINK_DOTS.map((_, i) => <i key={i} style={{ "--c": i % 9 } as React.CSSProperties} />)}</span>}

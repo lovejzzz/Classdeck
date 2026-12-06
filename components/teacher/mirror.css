@@ -198,3 +198,6 @@ html.olive-look::view-transition-new(root) { z-index: 2; }
 /* The hologram (holo.js): a canvas around the place, bigger than the card for its light. */
 .mirror-holo { position: absolute; pointer-events: none; }
 .mirror[data-holo] .mirror-tab { animation-delay: .9s; }
+/* While a card is being made, the map (with the card and its tab) is drawn over the floating + Card piles, so nothing
+   covers what she's writing. */
+[data-map-inner]:has(> .mirror) { z-index: 11; }

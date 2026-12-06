@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.97",
+    date: "2026-12-06",
+    changes: [
+      "Olive can bundle cards that are already in a lesson (and add to a bundle, put its cards in a new order, or undo it, keeping the cards), the same as drawing a box around them on the map.",
+      "Olive v0.2 (Labs): hanging up is quicker. \"Hang up\" ends the call at once; after a goodbye, the call ends a moment after hers, and noise in your room no longer holds it open. A goodbye heard cut off (\"-bye\") still counts.",
+      "When Olive makes a card on the map, it's built in a real gap in the row (the cards after it step aside), never over a card, and what she's writing stays on top of the + Card pile.",
+      "The Text and Call labels under Olive's face show below the buttons, not cut off at the top of the window.",
+    ],
+  },
+  {
     version: "0.5.96",
     date: "2026-12-06",
     changes: [

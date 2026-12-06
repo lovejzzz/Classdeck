@@ -98,6 +98,26 @@ async function main() {
   await runTool(user, origin, "save_to_library", { course_id: c.id, card_ids: ["m-b"], as_new: true });
   check("as_new makes another", (user.cards ?? []).length === n + 1, (user.cards ?? []).length);
 
+  // —— Bundles: made from cards already there, added to, put in order, undone ——
+  {
+    const l2 = () => c.weeks[0].lessons[1];
+    const ids = () => l2().modules.map((m) => m.id);
+    const made = await runTool(user, origin, "bundle_cards", { course_id: c.id, card_ids: ["m-b", "m-o"], title: "Thirds practice" });
+    const g = l2().modules.find((m) => m.type === "group");
+    check("two cards bundled, named, in place of the first", !!g && g.title === "Thirds practice" && g.members?.join() === "m-b,m-o" && ids()[0] === g.id && ids().slice(1, 3).join() === "m-b,m-o" && /Bundled as/.test(made), { made, ids: ids() });
+    await runTool(user, origin, "bundle_cards", { course_id: c.id, card_ids: ["m-s"], bundle_id: g!.id });
+    check("a card added to the bundle, at its end", l2().modules.find((m) => m.id === g!.id)?.members?.join() === "m-b,m-o,m-s", l2().modules.find((m) => m.id === g!.id)?.members);
+    await runTool(user, origin, "bundle_cards", { course_id: c.id, card_ids: ["m-s", "m-b", "m-o"], bundle_id: g!.id });
+    check("all its cards, in a new order", l2().modules.find((m) => m.id === g!.id)?.members?.join() === "m-s,m-b,m-o", l2().modules.find((m) => m.id === g!.id)?.members);
+    let bad = ""; try { await runTool(user, origin, "bundle_cards", { course_id: c.id, card_ids: ["m-a", "m-b"] }); } catch (e) { bad = String((e as Error).message); }
+    const badText = bad || (await runTool(user, origin, "bundle_cards", { course_id: c.id, card_ids: ["m-a", "m-b"] }).catch((e) => String(e)));
+    check("cards of two lessons can't be one bundle", /one lesson/.test(badText), badText);
+    await runTool(user, origin, "unbundle", { course_id: c.id, bundle_id: g!.id, card_ids: ["m-s"] });
+    check("one card taken out, the bundle keeps the rest", l2().modules.find((m) => m.id === g!.id)?.members?.join() === "m-b,m-o" && ids().includes("m-s"), ids());
+    const undone = await runTool(user, origin, "unbundle", { course_id: c.id, bundle_id: g!.id });
+    check("undone: the cards stay, the bundle goes", !l2().modules.some((m) => m.type === "group") && ["m-b", "m-o", "m-s"].every((x) => ids().includes(x)) && /undone/.test(undone), { undone, ids: ids() });
+  }
+
   console.log(`${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.log(`  ✗ ${f}`);
   process.exit(failures.length ? 1 : 0);
