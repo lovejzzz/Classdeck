@@ -5,12 +5,13 @@
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { openKey } from "@/lib/aifeedback";
 import { assistantsOf } from "@/lib/assistants";
+import { hasLab } from "@/lib/labs";
 
 /** The voice model: fixed here (it's the voice, not the thinking; that stays the assistant's own AI). */
 const VOICE_MODEL = "gpt-live-1.1";
 
 /** What the voice is told: who it is, that it hands the work on, and how to say what comes back. */
-function instructionsOf(a: { name: string; role: string; chat: { from: string; text: string }[] }) {
+function instructionsOf(a: { name: string; role: string; chat: { from: string; text: string }[] }, v02 = false) {
   const recent = a.chat.filter((l) => l.text).slice(-8).map((l) => `${l.from === "me" ? "Teacher" : a.name}: ${l.text.replace(/\s+/g, " ").slice(0, 300)}`).join("\n");
   return [
     `You are ${a.name}, ${a.role.toLowerCase()} on Questhand, where a teacher builds courses as decks of cards. This is the voice of a conversation with the teacher: speak naturally and briefly (one to three sentences), in the language the teacher speaks. Let them finish: no "mm", "mm-hmm" or other sounds while they're still talking, and a plain "you're welcome" (not "mm-hmm") to thanks.`,
@@ -25,6 +26,8 @@ Do not delegate when: greetings, thanks and small talk; "okay", "mm", "yeah", "c
 While a request is running, what the teacher adds to or corrects about it is delegated as it comes: it replaces the running one, with both their words.
 Delegate at once: the moment the teacher has said what they want, before anything else, even if it's vague. Don't ask them to choose or explain first: the working self decides the details (and can ask them itself).
 A spoken promise ("On it", "I'll pick something", "I'm checking") does not start any work. Only say you're on it after you've delegated. Never say you're working, picking, choosing or checking unless a delegated request is running. Don't guess results while waiting, and don't say something is done until its result comes back.`,
+    // Olive v0.2 (C2): the page hangs up after a goodbye; the voice only says hers.
+    v02 ? `When the teacher says goodbye ("bye", "talk to you later", "that's all for now"), say a short goodbye back, in one sentence, and stop: the call ends by itself a moment later. If something is still being worked on, say it will be in the Inbox. Never say goodbye first.` : "",
     `As the teacher speaks you're told which page they're on and what their mouse is on: "this", "here" and "that one" mean it.`,
     `While it works you're told how it's going: pass that on in a few words, in your own way, and keep talking with the teacher meanwhile. Don't go quiet while it works.`,
     `When a result comes back, tell the teacher what was done or found in plain spoken words: no links, no code, no lists read out. If it says something needs their OK, tell them to press Do it on the screen. If it couldn't, say so simply.`,
@@ -50,7 +53,7 @@ export async function POST(request: Request) {
     body: JSON.stringify({
       session: {
         model: VOICE_MODEL,
-        instructions: instructionsOf(a),
+        instructions: instructionsOf(a, hasLab(t, "olive02")),
         audio: { output: { voice: "marin" } },
         delegation: { type: "client", acknowledgement_delay_ms: 300 },
         // Quiet for a minute (the most OpenAI allows), the call ends: at 30 seconds it ended while the teacher read or

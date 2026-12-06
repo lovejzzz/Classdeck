@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.5.88",
+    date: "2026-12-06",
+    changes: [
+      "Olive v0.2 (Labs): on a call, say goodbye (\"bye\", \"talk to you later\", \"that's all for now\") and Olive says hers and hangs up herself, once you've both been quiet a moment. You get three seconds to keep talking (or press Keep talking). A goodbye you ask her to write or say to someone else, a question, or \"don't hang up\" never ends the call, and work she's doing goes on: it comes to the Inbox.",
+    ],
+  },
+  {
     version: "0.5.87",
     date: "2026-12-06",
     changes: [

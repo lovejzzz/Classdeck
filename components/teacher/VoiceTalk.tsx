@@ -9,7 +9,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { dlog, dlogging } from "@/lib/debuglog";
 import { useRouter } from "next/navigation";
 import type { Assistant } from "@/lib/assistants";
-import { toast } from "@/lib/toast";
+import { dismiss, toast } from "@/lib/toast";
+import { isGoodbye } from "@/lib/hangup";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
 import { showSpot } from "./AssistantShow";
@@ -191,7 +192,57 @@ function chime() {
   try { const o = sfxOut(0.3), t = sfx!.currentTime + 0.02; note1(o, t, 523, 0.35, 0.4, 0.008); note1(o, t + 0.12, 784, 0.6, 0.4, 0.008); } catch { /* fine without */ }
 }
 
+// ——— Olive v0.2 (C2): a goodbye ends the call ———
+// The teacher's words this turn (since she last spoke). When they end on a goodbye, she says hers, and once both have
+// been quiet a moment (600ms) the page gives three seconds to keep talking, then hangs up. Work she's doing goes on.
+let turnWords = "", lastFrom: "me" | "ai" | null = null;
+type Leaving = { at: number; expectAi: boolean; aiHeard: boolean; quietSince: number; tick: number; countdown?: number; toast?: number };
+let leaving: Leaving | null = null;
+function stopLeaving() {
+  if (!leaving) return;
+  clearInterval(leaving.tick); clearTimeout(leaving.countdown);
+  if (leaving.toast) dismiss(leaving.toast);
+  leaving = null;
+}
+function heardWords(from: "me" | "ai", delta: string) {
+  if (from === "me") {
+    if (lastFrom !== "me") turnWords = "";
+    turnWords = (turnWords + delta).slice(-400);
+    lastFrom = "me";
+    // (They kept talking: not yet. What they say now is looked at afresh.)
+    stopLeaving();
+    if (isGoodbye(turnWords)) void armLeaving(false);
+  } else {
+    if (lastFrom === "me" && isGoodbye(turnWords)) void armLeaving(true);
+    lastFrom = "ai";
+  }
+}
+async function armLeaving(expectAi: boolean) {
+  if (!(await labsNow()).includes("olive02") || call.state !== "on") return;
+  if (leaving) { leaving.expectAi ||= expectAi; return; }
+  const l: Leaving = { at: Date.now(), expectAi, aiHeard: false, quietSince: Date.now(), tick: 0 };
+  leaving = l;
+  l.tick = window.setInterval(() => {
+    if (leaving !== l) return;
+    const now = Date.now();
+    if (lv.ai > 0.06 || lv.me > 0.06) {
+      l.quietSince = now;
+      if (lv.ai > 0.06) l.aiHeard = true;
+      // (She's saying more: wait for her to finish.)
+      if (l.countdown && lv.ai > 0.06) { clearTimeout(l.countdown); l.countdown = undefined; if (l.toast) dismiss(l.toast); l.toast = undefined; }
+    }
+    if (l.countdown) return;
+    // Her goodbye heard (or, if she's said nothing, a pause), then quiet for 600ms.
+    const ready = l.aiHeard || now - l.at > (l.expectAi ? 4000 : 2500);
+    if (ready && now - l.quietSince >= 600) {
+      l.toast = toast(`Hanging up…`, { icon: "mic", tone: "plain", action: { label: "Keep talking", run: () => stopLeaving() } });
+      l.countdown = window.setTimeout(() => { if (leaving === l) { stopLeaving(); endCall(); } }, 3000);
+    }
+  }, 100);
+}
+
 function cleanup() {
+  stopLeaving(); turnWords = ""; lastFrom = null;
   stopRing();
   // What was said goes in the conversation, as one line she sums up (once).
   const whole = said.filter((l) => l.text.trim()), who = call.id, took = Date.now() - began;
@@ -396,9 +447,10 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
         if (said.at(-1)?.from !== "me") beganSpeaking();
         heard = (heard + e.delta).slice(-1200);
         hear("me", e.delta);
+        heardWords("me", e.delta);
         set({ caption: { who: "me", text: (call.caption?.who === "me" ? call.caption.text : "") + e.delta } });
       }
-      else if (e.type === "session.output_transcript.delta" && e.delta) { hear("ai", e.delta); checkPromise(who); set({ caption: { who: "ai", text: ((call.caption?.who === "ai" ? call.caption.text : "") + e.delta).slice(-240) } }); }
+      else if (e.type === "session.output_transcript.delta" && e.delta) { hear("ai", e.delta); heardWords("ai", e.delta); checkPromise(who); set({ caption: { who: "ai", text: ((call.caption?.who === "ai" ? call.caption.text : "") + e.delta).slice(-240) } }); }
       else if (e.type === "session.delegation.created" && e.delegation) void handOn(e.delegation.id, who);
       else if (e.type === "session.closed") {
         // (Not hung up here: a minute with nobody speaking ends it on OpenAI's side. Said, so it isn't a mystery.)
