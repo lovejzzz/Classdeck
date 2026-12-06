@@ -559,7 +559,8 @@ export type LiveStep = { text: string; past?: string; done: boolean; on?: { cour
 /** Where a step is on screen: several cards (bundling, deleting a few) are one box round just those cards. */
 function spotOf(on: NonNullable<LiveStep["on"]>): { r: DOMRect; el: Element } | null {
   if (on.cards?.length) {
-    const els = on.cards.map((id) => document.querySelector(`[data-node="${CSS.escape(id)}"]`)).filter((x): x is Element => !!x);
+    // (A card folded into its bundle on the map: the bundle, where it is.)
+    const els = [...new Set(on.cards.map((id) => document.querySelector(`[data-node="${CSS.escape(id)}"]`) ?? document.querySelector(`[data-node-members~="${CSS.escape(id)}"]`)).filter((x): x is Element => !!x))];
     if (els.length) {
       const rs = els.map((e) => e.getBoundingClientRect());
       const l = Math.min(...rs.map((x) => x.left)), t = Math.min(...rs.map((x) => x.top)), r = Math.max(...rs.map((x) => x.right)), b = Math.max(...rs.map((x) => x.bottom));
@@ -574,7 +575,7 @@ function targetOf(on: NonNullable<LiveStep["on"]>): Element | null {
   const esc = (x: string) => CSS.escape(x);
   if (on.card) {
     const open = new URLSearchParams(location.search).get("card") === on.card ? document.querySelector("[data-editor-window]") : null;
-    const el = open ?? document.querySelector(`[data-node="${esc(on.card)}"]`);
+    const el = open ?? document.querySelector(`[data-node="${esc(on.card)}"]`) ?? document.querySelector(`[data-node-members~="${esc(on.card)}"]`);
     if (el) return el;
   }
   if (on.lesson) { const el = document.querySelector(`[data-lesson-band="${esc(on.lesson)}"]`); if (el) return el; }

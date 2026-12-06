@@ -2313,6 +2313,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   data-node={m.id}
                   data-node-lesson={nd.lessonId}
                   data-node-title={m.title}
+                  data-node-members={m.type === "group" && m.members?.length ? m.members.join(" ") : undefined}
                   data-magic={`card:${m.id}`}
                   data-magic-v={`${m.title}|${m.kind ?? m.type}|${(m.body ?? "").length}|${(m.body ?? "").slice(0, 40)}|${m.questions?.length ?? 0}|${m.minutes ?? ""}|${m.look?.image ?? ""}|${m.look?.color ?? ""}|${m.look?.icon ?? ""}|${m.look?.label ?? ""}`}
                   // The rest of the card holds and drags like its head and picture (they start it themselves): not its

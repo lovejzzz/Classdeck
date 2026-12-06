@@ -807,7 +807,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       const id = (k: string) => (typeof args[k] === "string" && /^[\w-]{1,80}$/.test(args[k] as string) ? args[k] as string : undefined);
       // (Several cards: exactly those, not their whole lesson. A bundle by its id is the bundle.)
       const several = Array.isArray(args.card_ids) ? (args.card_ids as unknown[]).filter((x): x is string => typeof x === "string" && /^[\w-]{1,80}$/.test(x)).slice(0, 30) : [];
-      const on = { course: id("course_id"), lesson: id("lesson_id"), card: id("card_id") ?? (several.length === 1 ? several[0] : undefined) ?? (several.length ? undefined : id("bundle_id")), ...(several.length > 1 ? { cards: [...new Set([...(id("bundle_id") ? [id("bundle_id")!] : []), ...several])] } : {}) };
+      // (And their lesson, for when they aren't on the page as cards of their own.)
+      const lessonOfCards = several.length && id("course_id") ? db().courses[id("course_id")!]?.weeks.flatMap((w) => w.lessons).find((l) => l.modules.some((m) => m.id === several[0]))?.id : undefined;
+      const on = { course: id("course_id"), lesson: id("lesson_id") ?? lessonOfCards, card: id("card_id") ?? (several.length === 1 ? several[0] : undefined) ?? (several.length ? undefined : id("bundle_id")), ...(several.length > 1 ? { cards: [...new Set([...(id("bundle_id") ? [id("bundle_id")!] : []), ...several])] } : {}) };
       const s = begin({ text: tools.describeCall(t, args), past: tools.describeCall(t, args, "past"), kind: area === "read" ? "read" : "did", done: false, ...(on.course || on.card ? { on } : {}) });
       // Olive v0.1 (B3): a change to a course joins this request's round there (the course before it, kept first).
       const ch = v01 && area !== "read" && typeof args.course_id === "string" && db().courses[args.course_id] ? await import("./changes") : null;
