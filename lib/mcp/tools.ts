@@ -877,7 +877,7 @@ export const TOOLS: Tool[] = [
       const at2 = from && !a.after_card_id && !a.before_card_id && !group ? list.findIndex((m) => m.id === from.id) + 1 : at;
       list.splice(at2 > 0 || (at2 === 0 && !!a.before_card_id) ? at2 : list.length, 0, ...modules);
       await saveLesson(ctx, c, { ...found.l, modules: list }, found.l);
-      return `Added ${modules.length} card${modules.length === 1 ? "" : "s"} to “${found.l.title}”: ${modules.map((m) => `${m.title} (${m.id})`).join(", ")}${from ? `, dealt by the answers of “${from.title}”` : ""}. ${link(ctx, c, found.l.id)}`;
+      return `Added ${modules.length} card${modules.length === 1 ? "" : "s"} to “${found.l.title}”: ${modules.map((m) => `${m.title} (${m.id})${m.versions ? `, with versions behind it: ${m.versions.others.map((o, i) => `${i + 2} “${o.title}”`).join(", ")} (1 is the card itself, picked)` : ""}`).join("; ")}${from ? `, dealt by the answers of “${from.title}”` : ""}. ${link(ctx, c, found.l.id)}`;
     },
   },
   {
