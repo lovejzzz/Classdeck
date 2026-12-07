@@ -241,6 +241,9 @@ export interface Submission {
 export type CardSource = { claim: string; outcome: "sourced" | "looks_wrong" | "unsourced"; title?: string; link?: string; quote?: string; instead?: string };
 
 export interface Module {
+  /** A new card Olive made in more than one way (lib/versions.ts): `at` is the version the card holds now, `picked`
+   *  the one on the map, `others` the rest, each a card's own parts with its number. Teacher only. */
+  versions?: { at: number; picked: number; others: (Partial<Module> & { n: number })[] };
   /** Olive v0.2 (S5): its statements and their sources, for the teacher only. */
   sources?: CardSource[];
   id: string;

@@ -258,7 +258,7 @@ const testStudentFor = (sid: string) => (sid === TEST_STUDENT.id ? TEST_STUDENT 
 
 /** A card's fields that are the teachers' own: never sent to a student or a guest link (the note for the AI can hold
  *  a rubric or the answer; reviewers are co-teachers' emails). */
-const TEACHERS_ONLY = { aiNote: undefined, reviewers: undefined, aiAssistant: undefined, collected: undefined, fromBundle: undefined, sources: undefined } as const;
+const TEACHERS_ONLY = { aiNote: undefined, reviewers: undefined, aiAssistant: undefined, collected: undefined, fromBundle: undefined, sources: undefined, versions: undefined } as const;
 
 /** A copy of lessons in the same course: a card in them that only an answer (or score) outside them deals has no wire in
  *  the copy, and would go to everyone. Those copies wait on Hold instead, for the teacher to connect and deal. */

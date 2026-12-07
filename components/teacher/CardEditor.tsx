@@ -53,6 +53,8 @@ import { cardColor, suitOfCard } from "@/lib/ui";
 import { useLibrary } from "./NewCardFan";
 import { DEFAULT_GROUPING, groupingOf, groupingsOf, signupGroupId, signupGroupingId } from "@/lib/shared";
 import { CardShow } from "../CardShow";
+import { dropShown, pickShown, showVersion, versionsOf } from "@/lib/versions";
+import { MiniFace } from "./MiniCard";
 
 /** Yes or no, remembered in this browser. */
 function useKept(key: string): [boolean, (v: boolean) => void] {
@@ -311,6 +313,8 @@ export function CardEditor({
   useEffect(() => { lessonRef.current = lesson; });
   /** Put a version of this card in place, in the latest copy of its lesson. */
   const put = (next: Module) => onChange({ ...lessonRef.current, modules: lessonRef.current.modules.map((x) => (x.id === next.id ? next : x)) });
+  // Its other versions (dealing it deals the one shown, and the rest go: Deck).
+  const versionsShown = !library && !!m.versions?.others.length;
 
   // Changes go through the course's own undo and history (in the bar above the map), like every other edit.
   const set = (patch: Partial<Module>) => put(patch.attachments ? videoTitled({ ...m, ...patch }) : { ...m, ...patch });
@@ -635,6 +639,9 @@ export function CardEditor({
         <button onClick={() => setWide(!wide)} aria-pressed={wide} aria-label={wide ? "Back to its size" : "Full screen"} title={wide ? "Back to its size" : "Full screen"} className="btn btn-quiet press hidden h-8 w-8 flex-none justify-center px-0 lg:inline-flex"><Corners in={wide} size={15} /></button>
         <button onClick={onClose} aria-label="Close editor" className="btn btn-quiet press h-8 w-8 flex-none justify-center px-0"><Icon name="x" size={16} /></button>
       </div>
+      {/* A new card Olive made in more than one way (lib/versions.ts): every version as a small card, to look through
+          one at a time in this window; the one shown is lifted, the one on the map ringed. */}
+      {versionsShown && <VersionsBar m={m} onShow={(n) => put(showVersion(m, n))} />}
       {/* The parts of a card, one at a time, in the order a teacher makes one: what it says, how students answer, who
           gives feedback (cards where students hand in something), who gets it and when, and how its front looks. */}
       <div className="flex-none border-b border-line px-4 py-2 sm:px-6">
@@ -1277,7 +1284,20 @@ export function CardEditor({
       </div>
       </div>
       </div>
+      {versionsShown && (
+        <div className="flex-none bg-white px-4 pt-2.5 sm:px-6">
+          {m.versions!.at === m.versions!.picked
+            ? <p data-version-picked className="flex h-10 items-center justify-center gap-1.5 rounded-[10px] border border-dashed border-[#c9cde9] bg-[#f6f7fd] text-[13px] font-semibold text-[#3a4290]"><Icon name="check" size={14} /> Picked: this is the one on the map</p>
+            : <button type="button" data-version-pick onClick={() => put(pickShown(m))} data-olive="Pick this one: this version becomes the card on the map"
+                className="press h-10 w-full rounded-[10px] bg-[#4b56a8] text-[13.5px] font-semibold text-white hover:bg-[#3f4996]">Pick this one instead</button>}
+        </div>
+      )}
       <div className="flex flex-none items-center justify-end gap-2 border-t border-line bg-white px-4 py-2.5 sm:px-6">
+        {versionsShown && <>
+          <button type="button" onClick={() => put(dropShown(m))} data-olive="Delete this version: only this version goes; the card and its other versions stay"
+            className="press flex h-9 items-center gap-1.5 rounded-lg px-2 text-[12.5px] text-bad hover:bg-bad/[0.06]"><Icon name="trash" size={13} /> Delete this version</button>
+          <span className="flex-1" />
+        </>}
         {library ? <>
           <span className="min-w-0 flex-1 truncate text-[12px] text-ink-3">{dirty ? "Not kept yet" : ""}</span>
           {dirty ? <button onClick={() => void onUpdate?.()} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5">Update</button>
@@ -1650,5 +1670,29 @@ function GradeSetting({ grade, auto, onChange, others = 0 }: { grade?: CardGrade
         </div>
       )}
     </section>
+  );
+}
+
+/** The versions of a new card Olive made in more than one way, side by side above its window: each a small card (the
+ *  size of a bundle's fanned cards), pressed to show it in the window; arrows step through them. */
+function VersionsBar({ m, onShow }: { m: Module; onShow: (n: number) => void }) {
+  const all = versionsOf(m), v = m.versions!;
+  const i = all.findIndex((x) => x.n === v.at);
+  const go = (d: number) => onShow(all[(i + d + all.length) % all.length].n);
+  return (
+    <div data-versions className="flex flex-none items-center justify-center gap-3 border-b border-line bg-[#fafaf9] px-4 pb-2 pt-3.5">
+      <button type="button" onClick={() => go(-1)} aria-label="Previous version" className="btn btn-quiet press h-8 w-8 justify-center px-0"><Icon name="back" size={16} /></button>
+      {all.map((x, k) => (
+        <div key={x.n} className="flex flex-col items-center gap-1">
+          <button type="button" data-version={x.n} onClick={() => onShow(x.n)} aria-current={x.n === v.at} aria-label={`Version ${k + 1} of ${all.length}${x.n === v.picked ? ", picked" : ""}: ${x.m.title || "Untitled card"}`}
+            className={`version-pick block rounded-[10px] border bg-white ${x.n === v.picked ? "border-[#4b56a8] ring-2 ring-[#4b56a8]/25" : "border-line"} ${x.n === v.at ? "" : "opacity-80 hover:opacity-100"}`}
+            style={{ width: 92, height: 128 }}>
+            <MiniFace m={x.m} />
+          </button>
+          <span className={`h-4 text-[11px] font-semibold ${x.n === v.picked ? "text-[#3a4290]" : "text-ink-3"}`}>{x.n === v.picked ? "✓ Picked" : `${k + 1}`}</span>
+        </div>
+      ))}
+      <button type="button" onClick={() => go(1)} aria-label="Next version" className="btn btn-quiet press h-8 w-8 justify-center px-0"><Icon name="back" size={16} className="rotate-180" /></button>
+    </div>
   );
 }

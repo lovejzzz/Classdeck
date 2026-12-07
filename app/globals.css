@@ -226,6 +226,14 @@ button:disabled { cursor: not-allowed; }
   transition: box-shadow 0.25s var(--ease-out), border-color 0.2s, opacity 0.2s, transform 0.25s var(--ease-out);
 }
 .tree-node:hover { transform: translateY(-1px); box-shadow: 0 1px 1px rgba(20, 20, 18, 0.04), 0 4px 10px -4px rgba(20, 20, 18, 0.08), 0 22px 44px -20px rgba(20, 20, 18, 0.5); }
+/* A card's other versions (lib/versions.ts): their edges slide out from under it, settling with a little spring. */
+@keyframes versions-in { from { opacity: 0; transform: translate(-6px, -6px); } }
+.versions-edge { animation: versions-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards; transition: left 0.35s var(--ease-out), top 0.35s var(--ease-out); }
+/* The versions above a card in its window: each the size of a bundle's fanned card; the one shown lifts, the picked one is ringed. */
+.version-pick { transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2), box-shadow 0.25s, opacity 0.2s; }
+.version-pick:hover { transform: translateY(-3px); }
+.version-pick[aria-current="true"] { transform: translateY(-6px); box-shadow: 0 0 0 2px #1b1b1a, 0 14px 24px -12px rgba(20, 20, 18, 0.5); }
+@media (prefers-reduced-motion: reduce) { .versions-edge { animation: none; } .version-pick, .version-pick:hover, .version-pick[aria-current="true"] { transition: none; } }
 /* A picked card (open in the editor, or one of several picked): a solid 2.5px edge in the map's blue, with a soft halo. */
 .tree-node.tree-picked, .tree-node.tree-picked:hover { box-shadow: 0 0 0 2.5px #4b56a8, 0 0 0 7px rgba(75, 86, 168, 0.16), 0 14px 32px -18px rgba(20, 20, 18, 0.38); }
 /* A card group's hand in the card editor: cards spring into place, lift when pointed at, rise when picked. */

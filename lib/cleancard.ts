@@ -103,5 +103,17 @@ export function cleanCard(raw: Module): Module {
   m.questions = m.questions?.map((q) => (q.kind === "open" ? { id: q.id, kind: "open" as const, text: String(q.text ?? ""), options: [] } : q));
   m.optional = m.optional === true || undefined;
   if (m.suit !== undefined && !["learn", "do", "share"].includes(m.suit)) m.suit = undefined;
+  // Its other versions (lib/versions.ts): each cleaned as a card, numbered apart from the one it holds.
+  if (m.versions !== undefined) {
+    const v = m.versions, int = (x: unknown) => (Number.isInteger(x) && (x as number) >= 1 && (x as number) <= 9 ? (x as number) : 0);
+    const at = int(v?.at);
+    const seen = new Set([at]);
+    const others = at && Array.isArray(v?.others) ? v.others.filter((o) => o && typeof o === "object" && int(o.n) && !seen.has(o.n) && seen.add(o.n)).slice(0, 4).map((o) => {
+      const c: Record<string, unknown> = { ...cleanCard({ ...o, id: m.id, audience: m.audience, tools: Array.isArray(o.tools) ? o.tools : [], versions: undefined } as Module) };
+      for (const k of ["id", "versions", "members", "fromBundle", "due", "dueTime", "audience", "collected", "personal"]) delete c[k];
+      return { ...(c as Partial<Module>), n: o.n };
+    }) : [];
+    m.versions = others.length ? { at, picked: seen.has(int(v.picked)) ? int(v.picked) : at, others } : undefined;
+  }
   return m;
 }

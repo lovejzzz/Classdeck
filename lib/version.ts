@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.16",
+    date: "2026-12-06",
+    changes: [
+      "Ask Olive for a few ways to make a card and she makes one card with versions: hers on the map, the others lying under it (an edge for each), and “2 more ideas” under it.",
+      "Open it and the versions sit above the card's window as small cards: press one to see all of it in the window (and change it), then “Pick this one instead”. Close the window and the picked one is on the map.",
+      "Delete this version, in the window's corner, takes one away; with one left it's a plain card. Dealing a card deals the version shown, and the others go.",
+      "On a call, say which one (“two”) and Olive picks it for you.",
+    ],
+  },
+  {
     version: "0.6.15",
     date: "2026-12-06",
     changes: [

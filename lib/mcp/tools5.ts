@@ -4,6 +4,7 @@
 // templates; the Schedule's days. Anything that reaches students, changes who's in a course or shares it waits for the
 // teacher's yes: a first call shows exactly what will happen, and only `confirmed: true` does it (a Questhand assistant
 // shows it as a Do it card). Never deleting a whole course: that stays the teacher's, in Settings.
+import { settle } from "../versions";
 import { actAs } from "../auth";
 import { addDays, daysBetween, shiftFrom, weekStarts } from "../dates";
 import { feedbackInput, aiOf, ask, uploadBytes, videoAi, type Media } from "../aifeedback";
@@ -117,7 +118,7 @@ export const ADMIN_TOOLS: Tool[] = [
         // (Just this lesson's: a card that goes to another lesson would land here, at the end, as if its place were gone.)
         const here: Held = { ...dealing, cards: Object.fromEntries(Object.entries(dealing.cards).filter(([id, x]) => x.lesson === l.id || before.modules.some((m) => m.id === id))) };
         const only = overlay([before], [here])[0];
-        await op(ctx, c.id, { op: "saveLesson", lesson: { ...only, modules: only.modules.map((m) => (dealing.cards[m.id] ? withoutBlanks(m) : m)) }, base: baseOf(before) });
+        await op(ctx, c.id, { op: "saveLesson", lesson: { ...only, modules: only.modules.map((m) => (dealing.cards[m.id] ? settle(withoutBlanks(m)) : m)) }, base: baseOf(before) });
       }
       await op(ctx, c.id, { op: "hold", put: [], drop: us.map((h) => h.id) });
       return `Dealt ${plural(Object.values(dealing.cards).filter((x) => x.now).length, "card")}: students have ${Object.keys(dealing.cards).length > 1 ? "them" : "it"} now. ${link(ctx, c)}`;

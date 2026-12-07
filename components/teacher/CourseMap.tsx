@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups, scored, deals, DONE, leadsTo, type Unit } from "@/lib/branching";
 import { bandTone, cardColor, pathColor, suitOfCard, suitOfKind } from "@/lib/ui";
@@ -27,6 +27,7 @@ import { zoomOf } from "@/lib/zoom";
 import { MapPop } from "./MapPop";
 import { useFanRoom } from "./Mirror";
 import { KindPick, copyOfSaved } from "./KindPick";
+import { MiniFace, OliveDot } from "./MiniCard";
 import type { SavedCard } from "@/lib/store";
 import { daysLeft } from "@/lib/trash";
 
@@ -2300,6 +2301,29 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   onHot: (on) => setHot((h) => (on ? nd.m.id : h === nd.m.id ? null : h)),
                 }} />;
             })}
+            {/* A new card Olive made in more than one way: the others lie under it (an edge for each, down and to the
+                right, like a deck), and a line under it says how many; it opens the card, to look through them. */}
+            {[...nodes.values()].map((nd) => {
+              const { m } = nd;
+              const more = m.versions?.others.length ?? 0;
+              if (!more || moving?.id === m.id) return null;
+              const p = at(m.id), far = level === "far";
+              return (
+                <Fragment key={`versions-${m.id}`}>
+                  {[...Array(Math.min(more, 3))].map((_, k) => (
+                    <span key={k} aria-hidden="true" className="versions-edge pointer-events-none absolute rounded-[18px] border border-[#deded9] bg-white shadow-[0_1px_3px_rgba(20,20,18,0.08)]"
+                      style={{ left: p.x + 6 * (more - k), top: p.y + 6 * (more - k), width: W, height: nd.h, opacity: held?.get(m.id) === false ? 0.5 : 1, animationDelay: `${k * 60}ms` }} />
+                  ))}
+                  {!far && (
+                    <button type="button" data-versions-line={m.id} onClick={() => onEdit(nd.lessonId, m.id)}
+                      className="press absolute z-10 flex items-center gap-1.5 whitespace-nowrap rounded-full py-0.5 pr-2 text-[12.5px] font-semibold text-[#3a4290] hover:bg-[#4b56a8]/[0.07]"
+                      style={{ left: p.x, top: p.y + nd.h + 6 * more + 10 }}>
+                      <OliveDot size={18} />{more} more idea{more === 1 ? "" : "s"}
+                    </button>
+                  )}
+                </Fragment>
+              );
+            })}
             {[...nodes.values()].map((nd, i) => {
               const { m } = nd;
               const p = at(m.id);
@@ -3009,18 +3033,13 @@ function Fan({ members, x, y, open, faded, adding, bad, act }: {
       onPointerEnter={() => act?.onHot(true)} onPointerLeave={() => act?.onHot(false)}>
       {shown.map((c, i) => {
         const a = angle(i);
-        const suit = suitOfCard(c);
         const dragged = drag?.id === c.id;
         return (
           <span key={c.id} role={live ? "button" : undefined} aria-label={live ? `Open ${c.title || "this card"} (drag to move it in the bundle)` : undefined} aria-hidden={live ? undefined : true}
             data-fan-card={live ? c.id : undefined} onPointerDown={live ? (e) => press(e, c.id) : undefined}
             className={`fan-card absolute left-1/2 top-0 block rounded-[10px] border bg-white transition-opacity duration-200 ${live ? "cursor-pointer touch-none" : ""} ${dragged ? (drag?.out ? "!border-dashed !border-[#4b56a8] opacity-60" : "!border-[#4b56a8] ring-2 ring-[#4b56a8]/25") : ""} ${adding ? (c === adding ? `${bad ? "!border-bad" : "!border-[#4b56a8] ring-2 ring-[#4b56a8]/25"}` : "opacity-30") : ""} ${c.type === "group" ? "border-[#c9cdee] shadow-[3px_-3px_0_-1px_#fff,3px_-3px_0_0_#d9dcf1,6px_-6px_0_-1px_#fff,6px_-6px_0_0_#e3e5f5,0_6px_14px_-8px_rgba(20,20,18,0.45)]" : "border-line shadow-[0_6px_14px_-8px_rgba(20,20,18,0.45)]"}`}
             style={{ width: 92, height: 128, marginLeft: -46, "--a": `${a}deg`, "--d": `${i * 55}ms`, zIndex: dragged ? 20 : i } as React.CSSProperties}>
-            <span data-fan-face className="relative block h-full overflow-hidden rounded-[9px] bg-white">
-              <span className="flex h-[46px] items-center justify-center" style={{ background: cardColor(c)?.foil ? cardColor(c)!.cover : c.type === "group" ? "#4b56a8" : suit.tint }}><IconSheet m={c} tint={c.type === "group" ? "#4b56a8" : suit.tint} h={32} /></span>
-              <span className="block truncate px-2.5 pt-1 text-center text-[7px] font-semibold uppercase tracking-[0.05em]" style={{ color: c.type === "group" ? "#4b56a8" : suit.tint }}>{c.type === "group" ? `Group · ${c.members?.length ?? 0}` : faceMeta(c).name}</span>
-              <span className="block truncate px-2.5 text-center text-[9.5px] font-semibold leading-tight text-ink">{c.title || "Untitled card"}</span>
-            </span>
+            <MiniFace m={c} />
             {live && jiggle && act.onTakeOut && (
               <button type="button" data-fan-delete onClick={(e) => { e.stopPropagation(); setJiggle(false); act.onTakeOut!(c); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Take ${c.title || "this card"} out of the bundle`} title="Take out of the bundle"
                 className="pop absolute -right-2 -top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#4b56a8] text-white shadow-md hover:bg-[#3a4491]">

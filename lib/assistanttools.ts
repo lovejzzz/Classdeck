@@ -183,7 +183,7 @@ const VERBS: Record<string, [string, string, string]> = {
   give: ["Giving", "Give", "Gave"], remind: ["Reminding", "Remind", "Reminded"], find: ["Looking for", "Look for", "Looked for"], record: ["Recording", "Record", "Recorded"],
   check: ["Checking", "Check", "Checked"], keep: ["Keeping back", "Keep back", "Kept back"], turn: ["Turning on", "Turn on", "Turned on"],
   delete: ["Deleting", "Delete", "Deleted"], restore: ["Restoring", "Restore", "Restored"], message: ["Messaging", "Message", "Messaged"], set: ["Setting", "Set", "Set"],
-  deal: ["Dealing", "Deal", "Dealt"], discard: ["Discarding", "Discard", "Discarded"], mark: ["Marking", "Mark", "Marked"], invite: ["Inviting", "Invite", "Invited"],
+  pick: ["Picking", "Pick", "Picked"], deal: ["Dealing", "Deal", "Dealt"], discard: ["Discarding", "Discard", "Discarded"], mark: ["Marking", "Mark", "Marked"], invite: ["Inviting", "Invite", "Invited"],
   letIn: ["Letting in", "Let in", "Let in"], remove: ["Removing", "Remove", "Removed"], share: ["Sharing", "Share", "Shared"], save: ["Saving", "Save", "Saved"], start: ["Starting", "Start", "Started"],
 };
 
@@ -215,6 +215,7 @@ export function describeCall(t: Tool, args: Record<string, unknown>, form: Form 
     case "add_cards": return `${v("add")} ${cards || "some"} card${cards === 1 ? "" : "s"}${lesson ? ` to ${lesson}` : inCourse ? ` to ${course}` : ""}`;
     case "update_card": return `${v("change")} the card ${card || ""}`.trim();
     case "update_lesson": return `${v("change")} the lesson ${lesson || ""}`.trim();
+    case "card_versions": return args.pick !== undefined ? `${v("pick")} version ${String(args.pick)} of ${card || "the card"}` : `${v("change")} the versions of ${card || "the card"}`;
     case "update_week": return `${v(typeof args.title === "string" ? "rename" : "change")} ${week || "a week"}`;
     case "update_course": return `${v("rename")} ${course || "the course"}`;
     case "set_card_picture": return `${v("change")} the picture on ${card || "a card"}`;

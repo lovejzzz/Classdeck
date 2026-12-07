@@ -981,7 +981,7 @@ function dealtFrom(args: Record<string, unknown>): { from?: string; count?: numb
   return d && typeof d.card_id === "string" && /^[\w-]{1,80}$/.test(d.card_id) && n ? { from: d.card_id, count: Math.min(n, 8) } : {};
 }
 /** Olive v0.1: tools whose changes are to cards (and so can wait on Hold for the teacher's Accept). */
-const HOLDABLE = new Set(["update_card", "add_cards", "move_card", "set_card_picture", "bundle_cards", "unbundle", "copy_card"]);
+const HOLDABLE = new Set(["update_card", "card_versions", "add_cards", "move_card", "set_card_picture", "bundle_cards", "unbundle", "copy_card"]);
 /** Olive v0.1 (B1): words that say something was done ("I renamed…", "Done:"), checked against what was really done. */
 const CLAIMS = /(^|[.!]\s+)(done\b|all set\b)|\bi(?:['’]ve| have)?\s+(?:now\s+)?(?:changed|renamed|added|made|moved|deleted|removed|set|updated|pressed|saved|put|gave|sent|turned|opened|closed|fixed|copied|created|wrote|reordered|swapped|hid|dealt)\b/i;
 /** What a card, lesson or week is now (by the ids a change named), in a line: read from the course itself. */

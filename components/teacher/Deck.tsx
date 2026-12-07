@@ -8,6 +8,7 @@ import { dayRange, lessonDates, localDay, shortDate, weekEnd, weekStarts } from 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { baseOf, type LessonBase } from "@/lib/merge";
 import { op } from "@/lib/client";
+import { backToPicked, settle } from "@/lib/versions";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { uid } from "@/lib/profile";
 import { toast } from "@/lib/toast";
@@ -292,7 +293,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       const live = liveNow(), full = overlay(live, unitsNow.current);
       const ids = new Set([...full, ...live].filter((l) => l.modules.some((m) => u.cards[m.id]) || Object.values(u.cards).some((c) => c.lesson === l.id)).map((l) => l.id));
       // Options left blank go now (while they're being written, they stay in the window).
-      const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.map((m) => (u.cards[m.id] ? withoutBlanks(m) : m)) }));
+      const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.map((m) => (u.cards[m.id] ? settle(withoutBlanks(m)) : m)) }));
       dealt.current.add(u.id);
       setAdding(null);
       win.current = null;
@@ -321,7 +322,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     const n = cards(go), what = `${n} card${n === 1 ? "" : "s"}`, live = liveNow(), full = overlay(live, unitsNow.current);
     const dealing: Held = { id: uid("h-"), at: 0, cards: Object.assign({}, ...go.map((u) => u.cards)) };
     const ids = new Set([...full, ...live].filter((l) => l.modules.some((m) => dealing.cards[m.id])).map((l) => l.id));
-    const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.map((m) => (dealing.cards[m.id] ? withoutBlanks(m) : m)) }));
+    const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.map((m) => (dealing.cards[m.id] ? settle(withoutBlanks(m)) : m)) }));
     // Undo puts them back on Hold: the lessons as students had them, and what was held.
     if (record) redoStack.current = [];
     undoStack.current = undoStack.current.map((x) => ({ ...x, held: less(x.held, dealing), lessons: overlay(x.lessons, [dealing]) }));
@@ -377,23 +378,33 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   }
   /** The window has changes to a card students have, not updated: they're updated or discarded, never left half done. */
   const undecided = () => { const u = windowUnit(); return !!u && !isNew() && openedWith.current !== JSON.stringify(u.cards); };
-  const updateOrDiscard = () => choose({ title: `Update “${curModule?.title || "this card"}”?`, options: [
+  const updateOrDiscard = (title = curModule?.title) => choose({ title: `Update “${title || "this card"}”?`, options: [
     { id: "discard", label: "Discard changes", danger: true },
     { id: "update", label: "Update", main: true },
   ] });
   useEffect(() => { undecidedNow.current = () => openRef.current && undecided(); });
   /** Leaving the window (the ✕, a press outside, Esc, Back). A card students don't have yet is held. */
+  /** A card with other versions (lib/versions.ts), looked through in the window: the picked one goes back on the map. */
+  function backToPickedVersion(): Module | undefined {
+    const v = curModule?.versions;
+    if (!cur || !curModule || !v || v.at === v.picked) return curModule;
+    const l = lessonNow(cur.id) ?? cur, back = backToPicked(l.modules.find((x) => x.id === curModule.id) ?? curModule);
+    change({ ...l, modules: l.modules.map((x) => (x.id === curModule.id ? back : x)) });
+    return back;
+  }
   async function leave(then?: () => void) {
+    const shown = backToPickedVersion();
     if (!undecided()) { hold(); return then?.(); }
-    const what = await updateOrDiscard();
+    const what = await updateOrDiscard(shown?.title);
     if (!what) return;
     if (what === "update") { if (!deal()) return; } else discard();
     then?.();
   }
   /** Going to another card in the open window. */
   async function leaveFor(go: () => void) {
+    const shown = backToPickedVersion();
     if (!undecided()) { keep(); return go(); }
-    const what = await updateOrDiscard();
+    const what = await updateOrDiscard(shown?.title);
     if (!what) return;
     if (what === "update") { if (!deal(windowUnit(), undefined, true)) return; } else letDrop(windowUnit());
     requestAnimationFrame(() => go());
