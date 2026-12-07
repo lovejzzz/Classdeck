@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.20",
+    date: "2026-12-06",
+    changes: [
+      "The text toolbar has one List button, with a menu like Alignment's: bulleted or numbered.",
+      "Something to try on a card (a picture or page Olive made) sits on the card without a frame or title bar; point at it and a full-screen button shows in its top-right corner, opening it full screen.",
+      "A bundle's preview keeps one height: the row at the bottom with the small cards stays in the same place on every page (a long page scrolls above it), and the small cards' shadows are no longer cut off.",
+    ],
+  },
+  {
     version: "0.6.19",
     date: "2026-12-06",
     changes: [

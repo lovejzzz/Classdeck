@@ -129,3 +129,44 @@ export function AlignTools({ editor }: { editor: Editor }) {
     </>
   );
 }
+
+/** Lists on the toolbar: one button, its menu the two kinds (dots or numbers); the one the text is in shows, and
+ *  picking it again takes the list away. */
+export function ListTools({ editor }: { editor: Editor }) {
+  const now = useEditorState({ editor, selector: ({ editor: e }) => (e.isActive("bulletList") ? "ul" : e.isActive("orderedList") ? "ol" : null) });
+  const [open, setOpen] = useState<{ x: number; y: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { const t = e.target as Node; if (!list.current?.contains(t) && !button.current?.contains(t)) setOpen(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); setOpen(null); editor.commands.focus(); } };
+    document.addEventListener("pointerdown", away, true); window.addEventListener("scroll", away, true); window.addEventListener("keydown", esc, true);
+    return () => { document.removeEventListener("pointerdown", away, true); window.removeEventListener("scroll", away, true); window.removeEventListener("keydown", esc, true); };
+  }, [open, editor]);
+  const kinds = [
+    { id: "ul" as const, name: "Bulleted list", icon: "list-bullets", run: () => editor.chain().focus().toggleBulletList().run() },
+    { id: "ol" as const, name: "Numbered list", icon: "list-numbers", run: () => editor.chain().focus().toggleOrderedList().run() },
+  ];
+  const shown = kinds.find((k) => k.id === now) ?? kinds[0];
+  const show = () => {
+    if (open) return setOpen(null);
+    const r = button.current!.getBoundingClientRect();
+    setOpen({ x: Math.max(8, Math.min(r.left, innerWidth - 120)), y: r.bottom + 4 });
+  };
+  return (
+    <>
+      <button ref={button} type="button" aria-haspopup="menu" aria-expanded={!!open} aria-label={now ? `List: ${shown.name}` : "List"} title="List" aria-pressed={!!now}
+        onMouseDown={(e) => e.preventDefault()} onClick={show}
+        className={`press flex h-7 items-center gap-0.5 rounded-md px-1 ${now ? "bg-ink text-white" : open ? "bg-lane text-ink" : "text-ink-2 hover:bg-lane hover:text-ink"}`}>
+        <Icon name={shown.icon} size={14} /><Icon name="chevron" size={9} />
+      </button>
+      {open && createPortal(
+        <div ref={list} role="menu" aria-label="Lists" className="pop fixed z-[80] flex gap-0.5 rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ left: open.x, top: open.y }}>
+          {kinds.map((k) => (
+            <button key={k.id} type="button" role="menuitemcheckbox" aria-checked={now === k.id} aria-label={k.name} title={now === k.id ? `${k.name} (again: no list)` : k.name} onMouseDown={(e) => e.preventDefault()} onClick={() => { setOpen(null); k.run(); }}
+              className={`press grid h-8 w-8 place-items-center rounded-lg ${now === k.id ? "bg-ink text-white" : "text-ink-2 hover:bg-lane hover:text-ink"}`}><Icon name={k.icon} size={15} /></button>
+          ))}
+        </div>, document.body)}
+    </>
+  );
+}

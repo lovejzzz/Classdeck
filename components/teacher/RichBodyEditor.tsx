@@ -13,7 +13,7 @@ import type { Doc } from "yjs";
 import { Icon } from "../Icon";
 import { RichText } from "../RichText";
 import { clearFormatting, ColorTool, StyleTools, TextStyle } from "./TextStyle";
-import { AlignedHeading, AlignedParagraph, AlignLine, AlignTools } from "./TextAlign";
+import { AlignedHeading, AlignedParagraph, AlignLine, AlignTools, ListTools } from "./TextAlign";
 import { unlinkJustTyped } from "./PlainUrl";
 import { RichTable } from "./RichTable";
 import { TableTools } from "./TableTools";
@@ -120,7 +120,6 @@ function Toolbar({ editor }: { editor: Editor }) {
     editor,
     selector: ({ editor: e }) => ({
       b: e.isActive("bold"), i: e.isActive("italic"), s: e.isActive("strike"),
-      ul: e.isActive("bulletList"), ol: e.isActive("orderedList"),
       table: e.isActive("table"), code: e.isActive("codeBlock"),
     }),
   });
@@ -136,8 +135,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       <Tool label="Italic" title="Italic (⌘I)" on={st.i} onClick={() => c().toggleItalic().run()}><span className="font-serif italic">I</span></Tool>
       <Tool label="Strikethrough" on={st.s} onClick={() => c().toggleStrike().run()}><s>S</s></Tool>
       <span className="mx-0.5 h-4 w-px bg-line" />
-      <Tool label="Bulleted list" on={st.ul} onClick={() => c().toggleBulletList().run()}><span className="text-[15px] leading-none">•</span></Tool>
-      <Tool label="Numbered list" on={st.ol} onClick={() => c().toggleOrderedList().run()}><span className="font-mono text-[11px]">1.</span></Tool>
+      <ListTools editor={editor} />
       <Tool label="Divider" onClick={() => c().setHorizontalRule().run()}><span className="font-mono">—</span></Tool>
       <Tool label="Code" title="Code: Python gets a Run button; a web page (HTML, starting with <) runs right in the card, as a calculator, an animation… Tab indents" on={st.code} onClick={() => c().toggleCodeBlock({ language: "python" }).run()}><span className="font-mono text-[11px]">{"</>"}</span></Tool>
       <Tool label="Table" title="Add a table" on={st.table} onClick={() => (st.table ? undefined : c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}><Icon name="addtable" size={15} /></Tool>

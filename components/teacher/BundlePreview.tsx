@@ -61,7 +61,8 @@ export function BundlePreview({ bundle, cards, start, onClose }: { bundle: Modul
     <div className={`fixed inset-0 z-[70] flex items-center justify-center p-3 transition-[background-color,backdrop-filter] duration-300 sm:p-8 ${on && !leaving ? "bg-ink/45 backdrop-blur-[2px]" : "bg-ink/0"}`}
       onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }} role="dialog" aria-modal="true" aria-label={`Preview of ${bundle.title || "the bundle"}`} data-bundle-preview>
       <div className={`flex max-h-full w-full max-w-[44rem] flex-col transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${on && !leaving ? "translate-y-0 scale-100 opacity-100" : "translate-y-3 scale-[0.97] opacity-0"}`}>
-        <div className="relative min-h-0 overflow-y-auto rounded-2xl bg-white shadow-[0_30px_80px_-20px_rgba(0,0,0,0.5)]"
+        {/* One height for every page, so the row at the bottom (and its small cards) never moves: a long page scrolls. */}
+        <div className="relative flex h-[min(86vh,760px)] min-h-0 flex-col overflow-hidden rounded-2xl bg-white shadow-[0_30px_80px_-20px_rgba(0,0,0,0.5)]"
           onTouchStart={(e) => setSwipe({ x: e.touches[0].clientX, y: e.touches[0].clientY })}
           onTouchEnd={(e) => {
             if (!swipe) return;
@@ -70,7 +71,7 @@ export function BundlePreview({ bundle, cards, start, onClose }: { bundle: Modul
             if (Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.6) go(dx < 0 ? at + 1 : at - 1);
           }}>
           {/* What this is, and the way out, in the box itself. */}
-          <div className="flex items-center gap-2 px-6 pt-5 sm:px-8 sm:pt-6">
+          <div className="flex flex-none items-center gap-2 px-6 pt-5 sm:px-8 sm:pt-6">
             <span className="flex items-center gap-1.5 rounded-full bg-lane px-2.5 py-1 text-[12px] font-medium text-ink-2"><Icon name="eye" size={13} /> Preview only · as students see it</span>
             <span className="flex-1" />
             <button onClick={close} aria-label="Close the preview" title="Close (Esc)" className="press -mr-2 grid h-9 w-9 place-items-center rounded-full text-ink-2 hover:bg-lane hover:text-ink"><Icon name="x" size={17} /></button>
@@ -78,16 +79,18 @@ export function BundlePreview({ bundle, cards, start, onClose }: { bundle: Modul
           {!page ? (
             <div className="grid min-h-[16rem] place-items-center p-8 text-center text-[14px] text-ink-2">No cards in this bundle yet. Add one, and it shows here as a page.</div>
           ) : (
-            <div className="flex min-h-[min(70vh,580px)] flex-col px-6 pb-6 pt-3 sm:px-8 sm:pb-8">
+            <>
+            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 pb-6 pt-3 sm:px-8">
               <div key={page.m.id} className={turn ? `page-in-${turn}` : ""}>
                 <PageBody m={page.m} answers={answers} onAnswer={(id, v) => setAnswers((a) => ({ ...a, [id]: v }))} />
               </div>
-              <div className="h-6 flex-none" />
-              <div className="mt-auto flex flex-wrap items-center gap-3 border-t border-line pt-4">
-                {at > 0 && <button onClick={() => go(at - 1)} aria-label={`Back: ${pages[at - 1].m.title}`} title="Back (←)" className="btn btn-ghost press h-9 w-9 justify-center px-0"><Icon name="chevron" size={14} className="rotate-90" /></button>}
+            </div>
+            <div className="mx-6 flex flex-none flex-wrap items-center gap-3 border-t border-line py-3 sm:mx-8">
+                {/* (Kept in its place on the first page too, unseen, so the small cards beside it never shift.) */}
+                <button onClick={() => go(at - 1)} disabled={at === 0} aria-hidden={at === 0} tabIndex={at === 0 ? -1 : undefined} aria-label={at > 0 ? `Back: ${pages[at - 1].m.title}` : undefined} title="Back (←)" className={`btn btn-ghost press h-9 w-9 justify-center px-0 ${at === 0 ? "invisible" : ""}`}><Icon name="chevron" size={14} className="rotate-90" /></button>
                 {pages.length > 1 && (
                   // Each page as a small card (its real face); the one open is bigger.
-                  <span className="flex min-w-0 flex-1 items-end gap-1.5 overflow-x-auto py-1 sm:flex-none" role="group" aria-label="Pages">
+                  <span className="-my-3 flex min-w-0 flex-1 items-end gap-1.5 overflow-x-auto px-1.5 pb-4 pt-3 sm:flex-none" role="group" aria-label="Pages">
                     {pages.map((x, k) => (
                       <button key={x.m.id} onClick={() => go(k)} aria-label={`Page ${k + 1}: ${x.m.title}`} aria-current={k === at ? "page" : undefined} title={x.m.title}
                         className={`press relative flex-none overflow-hidden rounded-[7px] border bg-white transition-[width,height,box-shadow,opacity] duration-300 ${k === at ? "border-ink shadow-[0_8px_18px_-10px_rgba(20,20,18,0.55)]" : "border-line opacity-80 hover:opacity-100"}`}
@@ -103,8 +106,8 @@ export function BundlePreview({ bundle, cards, start, onClose }: { bundle: Modul
                 ) : (
                   <button onClick={close} title="In the preview this only closes it" className="btn btn-dark press h-9 px-4"><Icon name="check" size={14} /> {submits ? "Submit" : "Done"}</button>
                 )}
-              </div>
             </div>
+            </>
           )}
         </div>
       </div>

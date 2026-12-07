@@ -119,14 +119,14 @@ export function LivePiece({ html, title, onFix, onSay, className = "" }: { html:
   const broke = (m: string) => setError((was) => was ?? (onFix || Date.now() - born.current < 2500 ? m : null));
   if (error && !onFix) return null;
   return (
-    <figure className={`m-0 overflow-hidden rounded-2xl border border-line bg-white ${className}`} aria-label={name}>
-      <figcaption className="flex items-center gap-1.5 border-b border-line px-3 py-1.5 text-[12px] text-ink-2">
-        <Icon name="sparkles" size={12} className="flex-none text-[#4b56a8]" />
-        <span className="min-w-0 flex-1 truncate">{name}</span>
-        <button type="button" onClick={() => setBig(true)} aria-label={`Open “${name}” larger`} title="Larger" className="press grid h-6 w-6 flex-none place-items-center rounded-md text-ink-3 hover:bg-lane hover:text-ink"><Icon name="unfold" size={12} /></button>
-      </figcaption>
+    // No frame of its own: the piece sits on the card as it is; pointed at, a full-screen button shows in its corner.
+    <figure className={`group relative m-0 overflow-hidden rounded-2xl ${className}`} aria-label={name}>
+      <button type="button" onClick={() => setBig(true)} aria-label={`Open “${name}” full screen`} title="Full screen"
+        className="press absolute right-2 top-2 z-10 grid h-8 w-8 place-items-center rounded-lg bg-white/90 text-ink-2 opacity-0 shadow-[0_2px_8px_-2px_rgba(20,20,18,0.35)] backdrop-blur transition-opacity hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13.5 4H20v6.5M10.5 20H4v-6.5" /></svg>
+      </button>
       {!big && <Frame key={html} html={html} title={name} onError={broke} onSay={onSay} />}
-      {big && <p className="px-3 py-3 text-[12.5px] text-ink-3">Open larger.</p>}
+      {big && <p className="px-3 py-3 text-[12.5px] text-ink-3">Open full screen.</p>}
       {error && onFix && (
         <div className="flex flex-wrap items-center gap-2 border-t border-[#ecd9b8] bg-[#fdf7ea] px-3 py-2 text-[12.5px]">
           <span className="min-w-0 flex-1">Something in this didn’t run: <span className="text-ink-3">{error}</span></span>
@@ -135,7 +135,7 @@ export function LivePiece({ html, title, onFix, onSay, className = "" }: { html:
       )}
       {big && createPortal(
         <div data-over-inbox className="fixed inset-0 z-[96] grid place-items-center bg-ink/35 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setBig(false); }} role="dialog" aria-modal="true" aria-label={name}>
-          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex h-[94vh] w-full max-w-[min(96vw,1400px)] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div className="flex flex-none items-center gap-2 border-b border-line px-4 py-2.5 text-[13px]"><Icon name="sparkles" size={13} className="text-[#4b56a8]" /><span className="min-w-0 flex-1 truncate font-medium">{name}</span><button type="button" onClick={() => setBig(false)} className="btn btn-ghost press h-8 px-3 text-[12.5px]">Close</button></div>
             <div className="min-h-0 flex-1 overflow-y-auto"><Frame key={html} html={html} title={name} tall={1400} onError={broke} onEsc={() => setBig(false)} onSay={(w) => { setBig(false); onSay?.(w); }} /></div>
           </div>
