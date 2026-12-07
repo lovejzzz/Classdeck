@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.19",
+    date: "2026-12-06",
+    changes: [
+      "In a bundle's window, going from one card to the next no longer slides the cards down the side in again: the card's words and its toolbar stay where they are instead of rewrapping.",
+      "Opening a bundle's Cards, the cards down the side take their room at once and slide in on their own, so the words beside them are laid out once.",
+    ],
+  },
+  {
     version: "0.6.18",
     date: "2026-12-06",
     changes: [

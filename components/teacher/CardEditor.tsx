@@ -45,7 +45,8 @@ import { BundlePreview, bundlePages } from "./BundlePreview";
 import "./rail.css";
 
 /** Where the bundle's cards were (in the Cards tab, or tucked away) when an editor last changed: the next one starts there. */
-const railSince = { on: false, at: 0 };
+/** Where the bundle's card rail is: on or not, whether an open editor shows it now (`live`), and when that last changed. */
+const railSince = { on: false, live: false, at: 0 };
 /** The card edited last in each bundle: its Cards tab opens on it again. */
 const lastCardIn = new Map<string, string>();
 import { KindPick, copyOfSaved } from "./KindPick";
@@ -558,11 +559,13 @@ export function CardEditor({
   // The cards slide in with the Cards tab and out with the others. The editor is drawn again for each card it opens, so
   // where the rail was a moment ago (in the editor just closed for this one) is where it starts.
   const railOn = !!railGroup && (inBundle || tab === "answers");
-  const [railShown, setRailShown] = useState(() => railSince.on && Date.now() - railSince.at < 800);
+  // (The editor for the next card is drawn while the one before is still open: it reads that one's rail, so the rail
+  // stays where it is and the page doesn't slide in again and rewrap.)
+  const [railShown, setRailShown] = useState(() => railOn && railSince.on && (railSince.live || Date.now() - railSince.at < 800));
   useEffect(() => {
-    railSince.on = railOn; railSince.at = Date.now();
+    railSince.on = railOn; railSince.live = railOn; railSince.at = Date.now();
     const t = requestAnimationFrame(() => requestAnimationFrame(() => setRailShown(railOn)));
-    return () => { cancelAnimationFrame(t); railSince.at = Date.now(); };
+    return () => { cancelAnimationFrame(t); railSince.live = false; railSince.at = Date.now(); };
   }, [railOn]);
   const [previewing, setPreviewing] = useState(false);
   const addInto = (into: string, card: Module) => {
