@@ -220,13 +220,15 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
     const size = (id: string) => (isGhost(id) ? { h: CARD_H, ports: new Map<string, number>() } as ReturnType<typeof rowsOf> : rowsOf(byId.get(id)!, level, readOnly, membersOf(id), lesson.modules, opened.has(id)));
     // A card group (not zoomed far out) has its cards fanned out above it: its sleeve sits that much lower.
     const fanned = (id: string) => level !== "far" && !isGhost(id) && byId.get(id)?.type === "group";
+    // A card with other versions: room under it for their edges and the line saying how many.
+    const versionsRoom = (id: string) => { const n = isGhost(id) ? 0 : byId.get(id)?.versions?.others.length ?? 0; return n ? 6 * Math.min(n, 3) + (level === "far" ? 0 : 34) : 0; };
     // How wide each card's family is (the card, or what it deals side by side below it), and each card's depth.
     const span = new Map<string, number>();
     const depthOf = new Map<string, number>();
     const rowH: number[] = [];
     const measure = (id: string, d: number): number => {
       depthOf.set(id, d);
-      rowH[d] = Math.max(rowH[d] ?? 0, size(id).h + (fanned(id) ? FAN : 0));
+      rowH[d] = Math.max(rowH[d] ?? 0, size(id).h + (fanned(id) ? FAN : 0) + versionsRoom(id));
       const k = kids.get(id) ?? [];
       const below = k.reduce((n, c) => n + measure(c, d + 1), 0) + Math.max(0, k.length - 1) * HGAP;
       const s = Math.max(W, below);
@@ -2312,12 +2314,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 <Fragment key={`versions-${m.id}`}>
                   {[...Array(Math.min(more, 3))].map((_, k) => (
                     <span key={k} aria-hidden="true" className="versions-edge pointer-events-none absolute rounded-[18px] border border-[#deded9] bg-white shadow-[0_1px_3px_rgba(20,20,18,0.08)]"
-                      style={{ left: p.x + 6 * (more - k), top: p.y + 6 * (more - k), width: W, height: nd.h, opacity: held?.get(m.id) === false ? 0.5 : 1, animationDelay: `${k * 60}ms` }} />
+                      style={{ left: p.x + 6 * (Math.min(more, 3) - k), top: p.y + 6 * (Math.min(more, 3) - k), width: W, height: nd.h, opacity: held?.get(m.id) === false ? 0.5 : 1, animationDelay: `${k * 60}ms` }} />
                   ))}
                   {!far && (
                     <button type="button" data-versions-line={m.id} onClick={() => onEdit(nd.lessonId, m.id)}
                       className="press absolute z-10 flex items-center gap-1.5 whitespace-nowrap rounded-full py-0.5 pr-2 text-[12.5px] font-semibold text-[#3a4290] hover:bg-[#4b56a8]/[0.07]"
-                      style={{ left: p.x, top: p.y + nd.h + 6 * more + 10 }}>
+                      style={{ left: p.x, top: p.y + nd.h + 6 * Math.min(more, 3) + 10 }}>
                       <OliveDot size={18} />{more} more idea{more === 1 ? "" : "s"}
                     </button>
                   )}

@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.21",
+    date: "2026-12-06",
+    changes: [
+      "Asked for a few ways to make a card, Olive now makes one card with versions behind it on the map, instead of separate drafts in the conversation.",
+      "A card with versions has room under it in its lesson, so “2 more ideas” sits inside the lesson, not on its edge.",
+    ],
+  },
+  {
     version: "0.6.20",
     date: "2026-12-06",
     changes: [

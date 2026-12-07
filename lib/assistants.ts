@@ -684,7 +684,13 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       halt();
       const key = JSON.stringify([c.name, c.args ?? {}]);
       ran.add(key);
-      const name = c.name as string, args = (c.args && typeof c.args === "object" ? c.args : {}) as Record<string, unknown>;
+      let name = c.name as string, args = (c.args && typeof c.args === "object" ? c.args : {}) as Record<string, unknown>;
+      // Versions to pick from are one card with the others behind it on the map (lib/versions.ts), not drafts here.
+      const ways = name === "show_card" && args.pick_one === true && Array.isArray(args.cards) ? args.cards as Record<string, unknown>[] : [];
+      if (ways.length > 1 && ways.every((x) => x && typeof x === "object" && x.kind !== "group")) {
+        name = "add_cards";
+        args = { course_id: args.course_id, lesson_id: args.lesson_id, ...(typeof args.after_card_id === "string" ? { after_card_id: args.after_card_id } : {}), cards: [{ ...ways[0], versions: ways.slice(1, 4) }] };
+      }
       const head = `\n${name}(${JSON.stringify(args).slice(0, 300)}):\n`;
       // 3D models: how to write one (told only when it's about to), and a draft built to see what the engine says.
       if (name === "kiln_guide") {
