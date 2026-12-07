@@ -9,7 +9,7 @@ import { db } from "../lib/store";
 import { makeCourse } from "../lib/newcourse";
 import { sealKey } from "../lib/aifeedback";
 import { cleanCard } from "../lib/cleancard";
-import { assistantsOf, talk, parse } from "../lib/assistants";
+import { assistantsOf, talk, parse, claims } from "../lib/assistants";
 import { changesOf, undoRound } from "../lib/changes";
 import { runTool } from "../lib/assistanttools";
 import type { Course, Module } from "../lib/types";
@@ -140,6 +140,11 @@ async function main() {
   r = await runTool(user, "http://x", "update_card", { course_id: c.id, card_id: "m-w", changes: { feedback_when: "right_away" } });
   check("a page-only part on another card is said to do nothing", /feedback_when did nothing/.test(r), r);
 
+  check("saying it changed nothing isn't a claim", !claims("Both are demo students. I changed nothing.") && !claims("Nothing was changed.") && claims("I renamed it.") && claims("I changed nothing else, but I added a hint."));
+  // A question answered from the outline, saying it changed nothing, goes out as said (not "I didn't get that done").
+  script = [{ reply: "Ava and Ben, both demo students; groups Red and Blue. I changed nothing.", tools: [] }];
+  const qa = await talk(user, a, "Change nothing: who are my students?", undefined, false, "http://x", { where });
+  check("an answer that says it changed nothing goes out as said", /both demo students/.test(qa.reply), qa.reply);
   check("parse marks a plain answer", parse("I did it.").plain === true && !parse('{"reply":"ok","tools":[]}').plain);
 
   console.log(failures.length ? `\n${failures.length} failed:\n${failures.join("\n")}` : `\nall ${passed} passed`);

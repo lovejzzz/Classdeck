@@ -643,7 +643,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       // Olive v0.1 (B1): she says she did something, and nothing was done this turn (no change, nothing waiting for an
       // OK, nothing pressed or shown on the page): she's told so once, and either does it now or says plainly it isn't.
       const acted = did.length || asked.length || out.press || press_ || out.update === true || out.show || show_ || out.write || write_ || out.look || look_ || out.portal || portal_ || piece || model || made || cont;
-      if (v01 && answered && !acted && !checkedClaim && CLAIMS.test(String(out.reply)) && step < max - 1) {
+      if (v01 && answered && !acted && !checkedClaim && claims(String(out.reply)) && step < max - 1) {
         checkedClaim = true;
         thinking.text = "Checking it’s really done";
         works.push({ text: `(Check before you answer: your answer says you did something (“${String(out.reply).slice(0, 160)}”), but nothing was changed this turn: no tool changed anything, nothing is waiting for their OK, and nothing was pressed or shown on their page. If it still needs doing, do it now with your tools; if it's already how they want it, say that; if you can't, say so plainly and do the nearest thing you can. Don't say it's done unless the results above show it.)` });
@@ -676,12 +676,12 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         }
         if (loose.length) out.reply = withoutCites(String(out.reply), loose);
       }
-      if (v01 && answered && !acted && checkedClaim && CLAIMS.test(String(out.reply))) {
+      if (v01 && answered && !acted && checkedClaim && claims(String(out.reply))) {
         out.reply = "I didn't get that done: nothing was changed or pressed this time. Say it again and I'll try once more, or do it yourself and I'll check it.";
       }
       // (B1) Changes made, and the answer says done: once, before it goes, it's held against what they asked and what the
       // course now reads back (the right card, place, date), so "done" is said only of what's done.
-      if (v01 && answered && acted && !checkedClaim && CLAIMS.test(String(out.reply)) && step < max - 1) {
+      if (v01 && answered && acted && !checkedClaim && claims(String(out.reply)) && step < max - 1) {
         checkedClaim = true;
         thinking.text = "Checking it’s really done";
         works.push({ text: `(Check before you answer: they asked “${said.slice(0, 300)}”. Your answer says “${String(out.reply).slice(0, 200)}”. Look at the read-backs above: is each thing they asked now so, on the right card, in the right place, with the right date or text? If something isn't, fix it now with your tools; if you can't, answer without saying it's done and say plainly what's different. If it's all so, give the same answer again.)` });
@@ -1007,6 +1007,9 @@ function dealtFrom(args: Record<string, unknown>): { from?: string; count?: numb
 const HOLDABLE = new Set(["update_card", "card_versions", "add_cards", "move_card", "set_card_picture", "bundle_cards", "unbundle", "copy_card"]);
 /** Olive v0.1 (B1): words that say something was done ("I renamed…", "Done:"), checked against what was really done. */
 const CLAIMS = /(^|[.!]\s+)(done\b|all set\b)|\bi(?:['’]ve| have)?\s+(?:now\s+)?(?:changed|renamed|added|made|moved|deleted|removed|set|updated|pressed|saved|put|gave|sent|turned|opened|closed|fixed|copied|created|wrote|reordered|swapped|hid|dealt)\b/i;
+/** (v0.3) Saying it did nothing isn't a claim: "I changed nothing", "Nothing was changed", "I haven't moved it". */
+const NOT_CLAIMS = /\bi(?:['’]ve| have)?\s+(?:now\s+)?(?:changed|renamed|added|made|moved|deleted|removed|set|updated|pressed|saved|put|gave|sent|turned|opened|closed|fixed|copied|created|wrote|reordered|swapped|hid|dealt|touched)\s+(?:nothing|anything)\b|\bnothing\s+(?:was|has been|is|got)\s+(?:changed|renamed|added|made|moved|deleted|removed|set|updated|pressed|saved|sent|touched)\b/gi;
+export const claims = (reply: string) => CLAIMS.test(reply.replace(NOT_CLAIMS, ""));
 /** What a card, lesson or week is now (by the ids a change named), in a line: read from the course itself. */
 async function readBack(args: Record<string, unknown>): Promise<string> {
   const id = (k: string) => (typeof args[k] === "string" ? args[k] as string : undefined);
