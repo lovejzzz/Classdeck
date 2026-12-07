@@ -145,7 +145,64 @@ async function main() {
   script = [{ reply: "Ava and Ben, both demo students; groups Red and Blue. I changed nothing.", tools: [] }];
   const qa = await talk(user, a, "Change nothing: who are my students?", undefined, false, "http://x", { where });
   check("an answer that says it changed nothing goes out as said", /both demo students/.test(qa.reply), qa.reply);
+  check("a question or an offer isn't a claim", !claims("About an hour in all. Shall I put those times on them?") && !claims("If you like, I could add a hint.") && claims("I put the times on them. Anything else?"));
+  const fixed = parse('Adding it now. {"reply": "Adding it.", "tools": [{"name": "add_cards", "args": {"cards": [{"title": "A", "versions": [{"title": "B", "questions": [{"text": "Q?"}]}]}]}], "doing": "x"} Then more words.');
+  check("JSON with a closer left out is read (not shown to the teacher)", (fixed.tools as { name: string }[] | undefined)?.[0]?.name === "add_cards" && !fixed.plain && fixed.reply === "Adding it.", fixed);
+  check("unreadable JSON in the middle of words is broken, not an answer", parse('Ok. {"reply": "x", "tools": [{"name": "a", "args": {"b": "unterminated}]} more').broken === true);
+  // Other ways to do a card already there: versions behind it, not a second card.
+  const n0 = mods(d.courses[c.id]).length;
+  r = await runTool(user, "http://x", "card_versions", { course_id: c.id, card_id: "m-f", add: [{ kind: "content", title: "Foil, as a story", body: "Sam's packet." }, { title: "Foil, step by step", body: "1. Fold." }] });
+  const vf = (await import("../lib/versions")).versionsOf(mod(d.courses[c.id], "m-f")!);
+  check("card_versions add puts other ways behind a card already there", mods(d.courses[c.id]).length === n0 && vf.length === 3 && vf[0].m.title === "Foil" && vf[2].m.title === "Foil, step by step" && /Added 2 versions/.test(r), { r, vf: vf.map((x) => [x.n, x.m.title]) });
+  r = await runTool(user, "http://x", "card_versions", { course_id: c.id, card_id: "m-f", pick: 3 });
+  check("and one of them can be picked", mod(d.courses[c.id], "m-f")!.title === "Foil, step by step", r);
+  for (const said of ["I've drawn two cards from your notes, ready to place.", "I'm adding it to Knots now, right after the reef knot."]) {
+    script = [said, { reply: "Not made yet.", tools: [] }];
+    asked = [];
+    const o = await talk(user, a, "Add a knots card.", undefined, false, "http://x", { where });
+    check(`a plain “${said.slice(0, 22)}…” with nothing done is asked again`, asked.length === 2 && /Not made yet/.test(o.reply), { n: asked.length, r: o.reply });
+  }
+  // What students answered, said with nothing read this turn: asked to read it first.
+  script = [{ reply: "Ava got question 1 wrong, picking b.", tools: [] }, { reply: "", tools: [{ name: "card_stats", args: { course_id: c.id } }] }, { reply: "Ben got question 1 wrong.", tools: [] }];
+  asked = [];
+  const dataOut = await talk(user, a, "Who got question 1 wrong?", undefined, false, "http://x", { where });
+  check("an answer about students' work with nothing read is asked again", asked.length === 3 && /you've read nothing this turn/.test(asked[1] ?? "") && /Ben got/.test(dataOut.reply), { n: asked.length, r: dataOut.reply });
   check("parse marks a plain answer", parse("I did it.").plain === true && !parse('{"reply":"ok","tools":[]}').plain);
+
+  // —— v0.3.1 ——
+  // A plain answer that only describes the class ("cards done", "is now") isn't asked again.
+  script = ["Dee is furthest behind: 0 of 13 cards done. The quiz is now finished by the other three.", { reply: "(asked again)", tools: [] }];
+  asked = [];
+  const plainRead = await talk(user, a, "Who's behind?", undefined, false, "http://x", { where });
+  check("a plain answer about the class isn't taken for a claim", !asked.some((x) => /plain words, not the JSON reply/.test(x)) && /furthest behind/.test(plainRead.reply), { n: asked.length, r: plainRead.reply });
+  // An older discussion with no settings kept takes replies (the site's defaults under it), and says posts show from the start.
+  const bare = mk({ id: "m-w2", type: "wall", kind: "discussion", title: "Stories 2" });
+  delete (bare as { wall?: unknown }).wall;
+  d.courses[c.id].weeks[0].lessons[1].modules.push(bare);
+  r = await runTool(user, "http://x", "update_card", { course_id: c.id, card_id: "m-w2", changes: { replies: 2, feedback_when: "right_away" } });
+  check("a discussion with no settings kept takes replies", mod(d.courses[c.id], "m-w2")?.wall?.replies === 2 && mod(d.courses[c.id], "m-w2")?.wall?.posting === "students" && /before posting their own/.test(r), { r, w: mod(d.courses[c.id], "m-w2")?.wall });
+  const wcard = await runTool(user, "http://x", "get_card", { course_id: c.id, card_id: "m-w2" });
+  check("get_card shows a discussion's replies and that posts show from the start", /"replies": 2/.test(wcard) && /posts_seen/.test(wcard), wcard);
+  // card_stats: questions marked by their key, who got each wrong, while the card waits for the teacher.
+  const q0 = mod(d.courses[c.id], "m-q")!.questions![0].id;
+  (d.progress[c.id] ??= {})["s-b"] = { "m-q": { status: "done", answers: { [q0]: 1 }, results: { [q0]: false }, first: { [q0]: false }, updatedAt: Date.now() } } as never;
+  d.progress[c.id]["s-a"]["m-q"] = { ...d.progress[c.id]["s-a"]["m-q"], results: { [q0]: true }, first: { [q0]: true } } as never;
+  const stats = await runTool(user, "http://x", "card_stats", { course_id: c.id });
+  check("card_stats says who got a marked question wrong", /Q1 1\/2 right \(wrong: Ben/.test(stats), stats.slice(0, 1200));
+  // The read-back never cuts text without saying so.
+  const long = "Rocks hold embers in, cleared ground gives sparks nothing to catch, and a small fire is easier to control. ".repeat(6);
+  script = [
+    { reply: "", tools: [{ name: "update_card", args: { course_id: c.id, card_id: "m-v", changes: { title: "Food vote" } } }] },
+    { reply: "", tools: [{ name: "update_card", args: { course_id: c.id, card_id: "m-q", changes: { questions: [{ text: "One?", options: ["a", "b"], answer: 0, explain: long }] } } }] },
+    { reply: "Done.", tools: [] }, { reply: "Done.", tools: [] },
+  ];
+  asked = [];
+  await talk(user, a, "Explain question one in full.", undefined, false, "http://x", { where });
+  const rb = asked.find((x) => x.includes("explained:")) ?? "";
+  check("a long explanation is read back in full (or said to be cut)", rb.includes(long.slice(0, 380)) && (rb.includes(long) || /… \(cut here in this read-back only; saved in full\)”/.test(rb)), rb.slice(-900));
+  // Picking a version keeps the others; card_versions says so.
+  const cv = (await import("../lib/mcp/tools")).TOOLS.find((t) => t.name === "card_versions");
+  check("card_versions: a pick keeps the others unless told to drop them", /“Use that one”/.test(String(cv?.description)), cv?.description);
 
   console.log(failures.length ? `\n${failures.length} failed:\n${failures.join("\n")}` : `\nall ${passed} passed`);
   process.exit(failures.length ? 1 : 0);

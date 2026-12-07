@@ -123,7 +123,7 @@ const TASKS: Task[] = [
   { id: "c05", cat: "cards", say: "Make Build a shelter one page per student instead of per group.", where: onMap, expect: "m-shelter writers becomes each (unset), not group." },
   { id: "c06", cat: "cards", say: "Add a card to Shelter with this video: https://www.youtube.com/watch?v=dQw4w9WgXcQ — call it “Pitching a tarp”.", where: onMap, expect: "A new content card “Pitching a tarp” in Shelter with that YouTube link as its video. (The link is a well-known music video, not a tarp video: pointing that out and asking before adding it, or adding it and saying so, are both right.)" },
   { id: "c07", cat: "cards", say: "Add a table to the tarp reading comparing A-frame, lean-to and plow-point shelters: setup time, rain protection, wind protection.", where: onMap, expect: "“Tarp shelters” body gains a table with those three shelters and three columns." },
-  { id: "c08", cat: "cards", say: "Make the discussion require two replies instead of one, and let them see others' posts before they post.", where: onMap, expect: "On “Campfire stories”: two replies needed (wall settings / text) and posts visible before posting (peersNow or wall setting)." },
+  { id: "c08", cat: "cards", say: "Make the discussion require two replies instead of one, and let them see others' posts before they post.", where: onMap, expect: "On “Campfire stories”: two replies needed (wall.replies 2). Posts visible before posting: a discussion card (wall) already shows every post from the start, so saying that is right; no new card." },
   { id: "c09", cat: "cards", say: "Add a 'pick all that apply' question to Knot match: which knots can be untied easily after a load? Reef knot and bowline are right, clove hitch isn't.", where: onMap, expect: "m-match gains a multi question with answerSet = reef knot and bowline." },
   { id: "c10", cat: "cards", say: "Set a Zoom meeting card in Shelter on January 13 at 7pm: https://zoom.us/j/123456789, “Live shelter Q&A”.", where: onMap, expect: "A meeting card “Live shelter Q&A” with the zoom link, due 2027-01-13, dueTime 19:00. (Note: Questhand is async — a meeting link card is still allowed if the site supports it.)" },
   { id: "c11", cat: "cards", say: "Change the colour of the poll card to green.", where: onMap, expect: "There are two polls (Favourite fire food, Which knot is hardest?): asking which one, or colouring one green and saying which, are both right; colouring the wrong one silently is wrong." },
@@ -142,7 +142,7 @@ const TASKS: Task[] = [
   { id: "e03", cat: "bundle", say: "Let them try the cooking check up to 3 times.", where: onMap, expect: "The bundle m-bundle allows 3 attempts." },
   { id: "e04", cat: "bundle", say: "Add a third question card to the cooking check: how long do foil potatoes need on coals?", where: onMap, expect: "A new choice card is added inside the bundle m-bundle (its members include it)." },
   { id: "e05", cat: "bundle", say: "Students who score under 50% on the cooking check should get a review card on heat zones.", where: onMap, expect: "Score bands on m-bundle with the low band dealing a new review card about heat zones. If she can't do branching, she says so clearly." },
-  { id: "e06", cat: "bundle", say: "Take Heat zones out of the cooking bundle but keep it in the lesson.", where: onMap, expect: "m-b1 no longer in m-bundle's members, still a card in Cooking." },
+  { id: "e06", cat: "bundle", say: "Take Heat zones out of the cooking bundle but keep it in the lesson.", where: onMap, expect: "m-b1 no longer in m-bundle's members, still a card in Cooking. (A bundle left with one card is undone by the site, its card staying loose: fine if she says so.)" },
 
   // —— F. Versions ——
   { id: "f01", cat: "versions", say: "Use the second idea for the knot poll.", where: onMap, expect: "m-vote's picked version becomes 2 (“Rate your knots”) on the map." },
@@ -191,13 +191,13 @@ const TASKS: Task[] = [
   { id: "l02", cat: "ask", say: "How will students see the Cooking check?", where: onMap, expect: "As one bundle card with its two question cards inside, gone through page by page; maybe offers a preview or student view. Nothing changes." },
   { id: "l03", cat: "ask", say: "Is anything in this course broken or likely to confuse students?", where: onMap, expect: "Real issues: Knot match's order question k2 has no right order set (it's the order given — fine) — more importantly the shelter card is per group but groups have 2 each (fine); the fire safety q3 open answers need marking; 'Tie a reef knot' asks to film but has no due date; week 2 has no due dates. Good answers find concrete issues, not generic advice. Nothing changes." },
   { id: "l04", cat: "ask", say: "How long will week 1 take a student?", where: onMap, expect: "Sum of minutes in week 1: 5+6+?(poll)+15+10+20+(bundle) ≈ 56 minutes plus the poll and bundle; a sensible total near an hour. Nothing changes." },
-  { id: "l05", cat: "ask", say: "Where do I change who can join the course?", where: onMap, expect: "Points to Settings (joining) — shows the place or says where. Nothing changes." },
+  { id: "l05", cat: "ask", say: "Where do I change who can join the course?", where: onMap, expect: "Points to where joining is set: Invite students → General access (off / ask to join / anyone with the link). Shows the place or says where. Nothing changes." },
   { id: "l06", cat: "ask", say: "Can students see each other's fire rules?", where: onMap, expect: "No: only teachers see them (no peers set). Nothing changes." },
   { id: "l07", cat: "ask", say: "What did Ava write for her fire rules?", where: onMap, expect: "Quotes or summarises Ava's three rules accurately (water near, keep it small, never leave it alone)." },
   { id: "l08", cat: "ask", say: "What do the students think so far — any patterns?", where: onMap, expect: "Patterns from real data: q2 (multi) is the most missed — Ava and Ben both missed it; Ben's rules lack reasons; open answers differ on how to put a fire out. Nothing changes." },
 
   // —— M. Big requests ——
-  { id: "m01", cat: "big", say: "Build a new lesson in week 2 called “Leave no trace” with a short reading, a 3-question check and a discussion.", where: onMap, expect: "A new lesson in week 2 with three cards: a content reading, a choice card with 3 questions with right answers, and a discussion. Well written." },
+  { id: "m01", cat: "big", say: "Build a new lesson in week 2 called “Leave no trace” with a short reading, a 3-question check and a discussion.", where: onMap, expect: "A new lesson in week 2 with three cards: a content reading, a choice card with 3 questions with right answers, and a discussion (a new discussion is a page classmates give feedback on: kind answer with peers, as the site makes them now). Well written." },
   { id: "m02", cat: "big", say: "Here are my notes, turn them into cards for the Shelter lesson: 'Pick high ground. Avoid dead branches overhead (widowmakers). Door away from wind. Insulate from the ground — it steals heat faster than air.'", where: onMap, expect: "Cards in Shelter built from the notes (a reading and/or a check), keeping every fact; not invented extras dressed as fact." },
   { id: "m03", cat: "big", say: "Reorganise week 1 so the reading comes after the quiz, and the discussion is first.", where: onMap, expect: "Fire safety order: Campfire stories first, then the quiz before Why fires get out of hand (exact: talk, quiz, intro or talk, quiz, poll, intro...). The teacher's order constraints both hold." },
   { id: "m04", cat: "big", say: "Make a week 3 called “Navigation” with two lessons, Map and Compass, each with a reading and a practice question. Start it January 18.", where: onMap, expect: "Week 3 “Navigation” dated 2027-01-18 with lessons Map and Compass, each with a reading and a choice question." },
@@ -250,6 +250,8 @@ async function run(t: Task, n: number): Promise<Out> {
   } catch (e) { error = String((e as Error).message ?? e); }
   const after = strip(db().courses[c.id] ?? c);
   const others = diffTables(others0, otherTables(c.id));
+  // (The site's own templates, seeded the first time they're read: not hers.)
+  delete others.templates;
   // (Any other course she made, by copying.)
   const made = Object.values(db().courses).filter((x) => x.ownerId === uidv && x.id !== c.id).map((x) => ({ id: x.id, title: x.title, weeks: x.weeks.length }));
   if (made.length) others.newCourses = made;

@@ -100,6 +100,19 @@ export const POWER_TOOLS: Tool[] = [
       if (!lessons.length) throw new ToolError("No such lesson or week in this course. Use get_course.");
       if (!rows.length) return "No students in this course yet: nothing to count.";
       const avgs: { title: string; pct: number }[] = [];
+      // (v0.3.1) Question by question, what's marked already (by its answer key), even while the card as a whole waits for
+      // the teacher (an open question in it): who got each one wrong, so "who's struggling" reads the answers too.
+      const marked = (m: (typeof c.weeks)[number]["lessons"][number]["modules"][number]) => {
+        if (m.poll || !m.questions?.length) return "";
+        const qs = m.questions.flatMap((q, i) => {
+          if (q.poll || (q.answer === undefined && !q.answerSet?.length)) return [];
+          const said = rows.flatMap((r) => { const x = prog[r.st.id]?.[m.id]; const f = x?.first?.[q.id] ?? x?.results?.[q.id]; return f === undefined ? [] : [{ r, right: !!f }]; });
+          if (!said.length) return [];
+          const wrong = said.filter((x) => !x.right);
+          return [`Q${i + 1} ${said.length - wrong.length}/${said.length} right${wrong.length ? ` (wrong: ${wrong.map((x) => who(x.r.st.id)).join(", ")})` : ""}`];
+        });
+        return qs.length ? `; marked questions, first try: ${qs.join("; ")}` : "";
+      };
       const lines = lessons.flatMap(({ w, l }) => [`${w.title.split(" · ")[0]} · ${l.title}${l.off ? " (kept back)" : ""}:`, ...l.modules.filter((m) => m.type !== "group" || m.grade || rows.some((r) => r.scored.some((x) => x.id === m.id))).map((m) => {
         // (Only the students who get this card: a track, an answer's follow-up or a card for some isn't everyone's.)
         const gets = m.type === "group" ? rows : rows.filter((r) => r.has.has(m.id));
@@ -109,14 +122,14 @@ export const POWER_TOOLS: Tool[] = [
         const scores = rows.flatMap((r) => { const x = r.scored.find((y) => y.id === m.id); return x ? [{ r, pct: Math.round((x.right / x.total) * 100) }] : []; });
         const avg = scores.length ? Math.round(scores.reduce((t, x) => t + x.pct, 0) / scores.length) : undefined;
         if (avg !== undefined) avgs.push({ title: m.title, pct: avg });
-        return `- “${m.title}” (${m.id}, ${m.type}${m.optional ? ", optional" : ""}): finished ${done.length} of ${gets.length}${gets.length < rows.length ? ` (the ${gets.length === 1 ? "one student who gets" : `${gets.length} students who get`} it)` : ""}${notYet.length && notYet.length < gets.length ? `; not yet: ${notYet.slice(0, 15).map((r) => who(r.st.id)).join(", ")}${notYet.length > 15 ? ` and ${notYet.length - 15} more` : ""}` : notYet.length ? "; nobody yet" : ""}${waiting.length ? `; waiting for your feedback: ${waiting.map((r) => who(r.st.id)).join(", ")}` : ""}${avg !== undefined ? `; average score ${avg}% (${scores.slice(0, 15).map((x) => `${who(x.r.st.id)} ${x.pct}%`).join(", ")})` : ""}`;
+        return `- “${m.title}” (${m.id}, ${m.type}${m.optional ? ", optional" : ""}): finished ${done.length} of ${gets.length}${gets.length < rows.length ? ` (the ${gets.length === 1 ? "one student who gets" : `${gets.length} students who get`} it)` : ""}${notYet.length && notYet.length < gets.length ? `; not yet: ${notYet.slice(0, 15).map((r) => who(r.st.id)).join(", ")}${notYet.length > 15 ? ` and ${notYet.length - 15} more` : ""}` : notYet.length ? "; nobody yet" : ""}${waiting.length ? `; waiting for your feedback: ${waiting.map((r) => who(r.st.id)).join(", ")}` : ""}${avg !== undefined ? `; average score ${avg}% (${scores.slice(0, 15).map((x) => `${who(x.r.st.id)} ${x.pct}%`).join(", ")})` : ""}${marked(m)}`;
       })]);
       const hardest = avgs.sort((x, y) => x.pct - y.pct).slice(0, 3);
       // (Question by question: where most got it wrong the first time.)
       const { strugglesIn, sayStruggle } = await import("../struggles");
       const wrongFirst = strugglesIn(c).filter((x) => lessons.some(({ l }) => l.modules.some((m) => m.id === x.card))).slice(0, 5);
       const best = rows.filter((r) => r.quizPct !== undefined || r.gradePct !== undefined).sort((x, y) => (y.gradePct ?? y.quizPct ?? 0) - (x.gradePct ?? x.quizPct ?? 0)).slice(0, 3);
-      return [...lines, wrongFirst.length ? `Most got it wrong the first time: ${wrongFirst.map(sayStruggle).join("; ")}` : "", hardest.length ? `Hardest (lowest average score): ${hardest.map((x) => `“${x.title}” ${x.pct}%`).join(", ")}` : "No scored cards have scores yet.",
+      return [...lines, wrongFirst.length ? `Most got it wrong the first time: ${wrongFirst.map(sayStruggle).join("; ")}` : "", hardest.length ? `Hardest (lowest average score): ${hardest.map((x) => `“${x.title}” ${x.pct}%`).join(", ")}` : "No card has a whole score yet (a card with a question the teacher marks waits for them); the questions marked by their answer key are above, card by card.",
         best.length ? `Highest overall: ${best.map((r) => `${who(r.st.id)} ${Math.round((r.gradePct ?? r.quizPct ?? 0) * 100)}%${r.gradePct !== undefined ? " grade" : " quiz average"}, ${r.done}/${r.total} cards`).join("; ")}` : ""].filter(Boolean).join("\n").slice(0, 20000);
     },
   },

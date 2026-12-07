@@ -3,6 +3,21 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.25",
+    date: "2026-12-07",
+    changes: [
+      "Olive no longer replaces a good answer with “I didn't get that done” when she ends it with a question or an offer (“Shall I put those times on them?”).",
+      "When Olive's answer is broken in a small way (one bracket left out), it's read anyway, so her work isn't lost and nothing she meant as code is shown to you.",
+      "Olive is asked again when she says in plain words that she made, drew, opened or is adding something and nothing was done, and when she describes what students answered without having read their work.",
+      "After a change, Olive's check of the card shows each explanation and text in full, or says plainly where it's cut, so she no longer thinks a saved explanation was cut short.",
+      "“See how each card went” now says, question by question, who got each auto-marked question wrong, even while a quiz waits for you to mark an open question.",
+      "Olive can add other ways to do a card already in the course, as versions behind it, instead of making a second card. “Use that one” picks a version and keeps the others to switch back to.",
+      "Changing how many replies an older discussion card asks for works even on cards from before their settings were kept; Olive knows a discussion shows every post from the start.",
+      "To give a reading again to students who get a question wrong, Olive copies it exactly and puts the copy right after the question.",
+      "In a course with real students, a card you ask Olive to add goes straight on Hold for you to Deal, without a separate draft first.",
+    ],
+  },
+  {
     version: "0.6.24",
     date: "2026-12-07",
     changes: [

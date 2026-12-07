@@ -250,8 +250,8 @@ export const MORE_TOOLS: Tool[] = [
   },
   {
     name: "copy_card", title: "Duplicate a card", annotations: { ...add, title: "Duplicate a card" },
-    description: "Duplicate a card, as the map's Duplicate does: an exact copy (its text, questions, pictures, files, settings) right after it, or at the end of another lesson (to_lesson_id), named “… (copy)” unless a title is given. A bundle is copied with copies of its cards. Students' work isn't copied.",
-    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, to_lesson_id: { type: "string", description: "Optional: another lesson, to put the copy at its end" }, title: { type: "string" } }, ["course_id", "card_id"]),
+    description: "Duplicate a card, as the map's Duplicate does: an exact copy (its text, questions, pictures, files, settings) right after it, or right after another card of its lesson (after_card_id: a review copy after the quiz that deals it), or at the end of another lesson (to_lesson_id), named “… (copy)” unless a title is given. A bundle is copied with copies of its cards. Students' work isn't copied.",
+    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, to_lesson_id: { type: "string", description: "Optional: another lesson, to put the copy at its end" }, after_card_id: { type: "string", description: "Optional: a card of the same lesson to put the copy right after" }, title: { type: "string" } }, ["course_id", "card_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const { l: from, m } = cardFor(c, a.card_id);
@@ -265,10 +265,20 @@ export const MORE_TOOLS: Tool[] = [
       if (inner.length) top.members = inner.map((x) => x.id);
       const next = structuredClone(to);
       const last = m.type === "group" ? Math.max(next.modules.findIndex((x) => x.id === m.id), ...(m.members ?? []).map((id) => next.modules.findIndex((x) => x.id === id))) : next.modules.findIndex((x) => x.id === m.id);
-      next.modules.splice(to.id === from.id ? last + 1 : next.modules.length, 0, top, ...inner);
+      // (Right after a card of its lesson, one not inside a bundle's run: after a bundle, after its last card.)
+      let at = to.id === from.id ? last + 1 : next.modules.length;
+      if (typeof a.after_card_id === "string" && a.after_card_id) {
+        const i = next.modules.findIndex((x) => x.id === a.after_card_id);
+        if (i < 0) throw new ToolError(`${a.after_card_id} isn't a card in “${to.title}”. Nothing was copied.`);
+        const g = next.modules[i];
+        const inBundle = next.modules.find((x) => x.type === "group" && x.members?.includes(g.id));
+        const end = (x: Module) => Math.max(next.modules.indexOf(x), ...(x.members ?? []).map((id) => next.modules.findIndex((y) => y.id === id)));
+        at = end(inBundle ?? g) + 1;
+      }
+      next.modules.splice(at, 0, top, ...inner);
       cleanGroups([{ lessons: [next] }]);
       await saveLesson(ctx, c, next, to);
-      return `Duplicated “${m.title}” as “${top.title}” (card_id ${top.id})${inner.length ? ` with copies of its ${inner.length} cards` : ""}, in “${to.title}”. ${link(ctx, c, to.id)}`;
+      return `Duplicated “${m.title}” as “${top.title}” (card_id ${top.id})${inner.length ? ` with copies of its ${inner.length} cards` : ""}, in “${to.title}”${typeof a.after_card_id === "string" && a.after_card_id ? `, right after “${to.modules.find((x) => x.id === a.after_card_id)?.title ?? a.after_card_id}”` : ""}. ${link(ctx, c, to.id)}`;
     },
   },
   {

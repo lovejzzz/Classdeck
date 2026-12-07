@@ -312,13 +312,33 @@ export const parse = (raw: string): Said & { broken?: boolean; plain?: boolean }
   const text = raw.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
   const json = text.match(/\{[\s\S]*\}/)?.[0] ?? (text.trim().startsWith("{") ? text.trim() : undefined);
   if (!json) return { reply: raw.trim(), plain: true };
-  for (const t of [json, json.replace(/,(\s*[}\]])/g, "$1")]) {
+  const noComma = json.replace(/,(\s*[}\]])/g, "$1");
+  for (const t of [json, noComma, balanced(noComma)]) {
     try { const o = JSON.parse(t) as Said; return o && typeof o === "object" ? { ...o, tools: toolCalls(o.tools) } : { reply: raw.trim() }; } catch { /* next */ }
   }
   // Not JSON after all (a plain answer with a brace in it) or JSON cut off.
   const plain = raw.replace(/```[\s\S]*?(```|$)/g, "").trim();
-  return /^\s*(```(json)?\s*)?\{\s*"/i.test(raw) || !plain ? { broken: true } : { reply: plain, plain: true };
+  // (Its JSON in the middle of words, unreadable: broken too, never shown to the teacher as an answer.)
+  return /^\s*(```(json)?\s*)?\{\s*"/i.test(raw) || /\{\s*"(?:reply|tools)"\s*:/.test(raw) || !plain ? { broken: true } : { reply: plain, plain: true };
 };
+
+/** (v0.3.1) JSON with a closing bracket left out ("}]" where "}}]" was meant), its closers put back where they belong. */
+function balanced(t: string): string {
+  const want: string[] = [];
+  let out = "", inStr = false, esc = false;
+  for (const ch of t) {
+    if (inStr) { out += ch; if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') inStr = true;
+    else if (ch === "{") want.push("}");
+    else if (ch === "[") want.push("]");
+    else if (ch === "}" || ch === "]") {
+      if (want.at(-1) !== ch && want.includes(ch)) while (want.length && want.at(-1) !== ch) out += want.pop();
+      if (want.at(-1) === ch) want.pop(); else continue;
+    }
+    out += ch;
+  }
+  return inStr ? out : out + want.reverse().join("");
+}
 
 /** Its tool calls, whatever it called the parts. */
 function toolCalls(v: unknown): { name: string; args: Record<string, unknown> }[] {
@@ -558,7 +578,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     }
     return checkedPiece(gp);
   };
-  let broken = 0, checkedPlain = false, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false;
+  let broken = 0, checkedPlain = false, checkedData = false, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false;
   // Up to twelve steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
   // an OK waits under its answer, and it goes on with the rest.
   const max = opt.steps ?? 12;
@@ -588,7 +608,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     }
     // (v0.3) Plain words instead of the JSON reply, no tool called this turn, yet it says something was made or changed:
     // nothing was. Asked once more, to do it with tools or to say it isn't done, rather than told to the teacher as done.
-    if (got.plain && !hello && tools && !checkedPlain && step < max - 1 && !did.length && !asked.length && typeof got.reply === "string" && /\b(i['’]ve|i have|i (?:added|made|drafted|drew|changed|moved|set|put|created|wrote|renamed|deleted|built|turned))\b|\b(?:done|drafted|is now|are now)\b/i.test(got.reply)) {
+    if (got.plain && !hello && tools && !checkedPlain && step < max - 1 && !did.length && !asked.length && typeof got.reply === "string" && (claims(got.reply) || PLAIN_WORK.test(got.reply.replace(NOT_CLAIMS, "").replace(OFFERS, "")))) {
       checkedPlain = true;
       console.warn(`[assistant] step ${step + 1}: a plain answer claiming work, with nothing done: ${got.reply.slice(0, 160).replace(/\s+/g, " ")}`);
       works.push({ text: `(Your last answer was plain words, not the JSON reply, and no tool was called this turn, yet it says you made or changed something: “${got.reply.slice(0, 200)}”. Nothing has been done. Answer again with the JSON: call the tools in "tools" to do it now, or, if it isn't done, say so plainly.)` });
@@ -656,6 +676,17 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         checkedAlready = true;
         thinking.text = "Looking again";
         works.push({ text: `(Check before you answer: your answer says something is already there or already done (“${String(out.reply).slice(0, 160)}”), but you haven't looked this turn. Your teacher may have changed it since (deleted or undone it). Look now with your tools, then answer from what you find, and do what they asked if it isn't there.)` });
+        answered = false;
+        continue;
+      }
+      // (v0.3.1) What students did, said without reading anything this turn: the outline has no answers, scores or work
+      // in it, so it's made up (it once gave a whole table of answers no one gave). Once, she's asked to read it first.
+      const studentsHere = here ? (db().courses[here]?.students ?? []) : [];
+      const namesStudent = studentsHere.some((s) => { const first = s.name.split(/\s+/)[0]; return first.length > 1 && new RegExp(`\\b${first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(String(out.reply)); });
+      if (v01 && answered && !checkedData && ran.size === 0 && tools && namesStudent && /\b(?:got|answered|picked|chose|scored|wrote|missed|handed in|submitted|right|wrong|finished|done|started|score|answers?)\b/i.test(String(out.reply)) && step < max - 1) {
+        checkedData = true;
+        thinking.text = "Reading their work";
+        works.push({ text: `(Check before you answer: your answer says what students did or answered (“${String(out.reply).slice(0, 160)}”), but you've read nothing this turn, and the outline above has no answers, scores or work in it. Read it now (card_stats for who's done what and who got each question wrong; get_work or get_student for their actual answers), then answer only from what you read.)` });
         answered = false;
         continue;
       }
@@ -1009,7 +1040,13 @@ const HOLDABLE = new Set(["update_card", "card_versions", "add_cards", "move_car
 const CLAIMS = /(^|[.!]\s+)(done\b|all set\b)|\bi(?:['’]ve| have)?\s+(?:now\s+)?(?:changed|renamed|added|made|moved|deleted|removed|set|updated|pressed|saved|put|gave|sent|turned|opened|closed|fixed|copied|created|wrote|reordered|swapped|hid|dealt)\b/i;
 /** (v0.3) Saying it did nothing isn't a claim: "I changed nothing", "Nothing was changed", "I haven't moved it". */
 const NOT_CLAIMS = /\bi(?:['’]ve| have)?\s+(?:now\s+)?(?:changed|renamed|added|made|moved|deleted|removed|set|updated|pressed|saved|put|gave|sent|turned|opened|closed|fixed|copied|created|wrote|reordered|swapped|hid|dealt|touched)\s+(?:nothing|anything)\b|\bnothing\s+(?:was|has been|is|got)\s+(?:changed|renamed|added|made|moved|deleted|removed|set|updated|pressed|saved|sent|touched)\b/gi;
-export const claims = (reply: string) => CLAIMS.test(reply.replace(NOT_CLAIMS, ""));
+/** (v0.3.1) Questions and offers aren't claims either: "Shall I put those times on them?", "If you like, I could add…". */
+const OFFERS = /[^.!?\n]*\?|\b(?:shall|should|can|could|will|would|may|might|must|to|let)\s+(?:i|me)\s+\w+/gi;
+/** (v0.3.1) In a plain answer (no JSON, no tool), work said as done or under way: "I've drawn two cards", "I'm adding it now". Looking and reading aren't. */
+const PLAIN_WORK = /\bi(?:['’]ve| have)\s+(?:now\s+|just\s+|also\s+)?(?!(?:not|never|no|looked|read|checked|found|seen|noticed|been|got|had|gone|kept|left|asked|counted)\b)[a-z]+\b|\bi(?:['’]m| am)\s+(?:now\s+|just\s+)?(?:adding|making|putting|drawing|building|setting|changing|moving|creating|writing|turning|placing|copying|deleting|removing|renaming|updating|fixing|sending)\b|\bi\s+(?:drafted|drew|built)\b/i;
+export const claims = (reply: string) => CLAIMS.test(reply.replace(NOT_CLAIMS, "").replace(OFFERS, ""));
+/** (v0.3.1) Text cut for a read-back, said so when it is: a cut never reads as what was saved. */
+const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}… (cut here in this read-back only; saved in full)` : t);
 /** What a card, lesson or week is now (by the ids a change named), in a line: read from the course itself. */
 async function readBack(args: Record<string, unknown>): Promise<string> {
   const id = (k: string) => (typeof args[k] === "string" ? args[k] as string : undefined);
@@ -1028,11 +1065,11 @@ async function readBack(args: Record<string, unknown>): Promise<string> {
       const { cardOut, wiringOf } = await import("./mcp/tools");
       const o = cardOut(m, wiringOf(c), c) as Record<string, unknown>;
       const right = (q: NonNullable<import("./types").Module["questions"]>[number], j: number) => (q.kind === "multi" ? (q.answerSet ?? []).includes(j) : j === q.answer);
-      const q = (m.questions ?? []).map((x, i) => `Q${i + 1}${x.kind && x.kind !== "choice" ? ` (${x.kind === "multi" ? "pick all that apply" : x.kind})` : x.poll ? " (vote)" : ""} “${x.text.slice(0, 80)}” [${x.options.map((op, j) => `${right(x, j) ? "✓" : ""}${op}${x.next?.[j] ? ` → deals “${[x.next[j]].flat().filter(Boolean).map((cid) => lessons.flatMap((y) => y.l.modules).find((y) => y.id === cid)?.title ?? cid).join("”, “")}”` : ""}`).join(" / ").slice(0, 400)}]${x.explain ? ` (explained: “${x.explain.slice(0, 80)}”)` : ""}`).join("; ");
+      const q = (m.questions ?? []).map((x, i) => `Q${i + 1}${x.kind && x.kind !== "choice" ? ` (${x.kind === "multi" ? "pick all that apply" : x.kind})` : x.poll ? " (vote)" : ""} “${cut(x.text, 200)}” [${x.options.map((op, j) => `${right(x, j) ? "✓" : ""}${op}${x.next?.[j] ? ` → deals “${[x.next[j]].flat().filter(Boolean).map((cid) => lessons.flatMap((y) => y.l.modules).find((y) => y.id === cid)?.title ?? cid).join("”, “")}”` : ""}`).join(" / ")}]${x.explain ? ` (explained: “${cut(x.explain, 400)}”)` : ""}`).join("; ");
       const changed = args.changes && typeof args.changes === "object" ? Object.keys(args.changes as object) : [];
       const SAME: Record<string, string[]> = { body: ["body"], start: ["start"], criteria: ["criteria"], link: ["links"], videos: ["videos"], attach: ["attached"], checklist: ["checklist"], prompts: ["prompts"], writers: ["writers"], feedback: ["feedback"], feedback_when: ["feedback"], replies: ["feedback", "discussion"], ai_feedback: ["ai_feedback"], teacher_feedback: ["teacher_feedback"], grade: ["grade"], signup: ["signup"], look: ["look"], attempts: ["tries"], scoring: ["tries"], score_deals: ["score_deals"], skills: ["skills"], show_at: ["answers_shown"], peers_in: ["feedback"], peers_by: ["feedback"], show: ["show"], due_time: ["due_time"], tools: ["tools"], form: ["form"] };
-      const parts = [...new Set(changed.flatMap((k) => SAME[k] ?? []))].map((k) => `${k}: ${o[k] === undefined ? "(none)" : typeof o[k] === "string" ? `“${String(o[k]).slice(0, 500)}”` : JSON.stringify(o[k]).slice(0, 500)}`);
-      return `card “${m.title}” in “${l.title}” (${w.title}), for ${String(o.for)}${m.due ? `, due ${m.due}` : ""}${m.optional ? ", optional" : ""}${m.minutes ? `, ${m.minutes} min` : ""}${parts.length ? `; ${parts.join("; ")}` : ""}${q ? `; ${q}` : ""}`.slice(0, 2400);
+      const parts = [...new Set(changed.flatMap((k) => SAME[k] ?? []))].map((k) => `${k}: ${o[k] === undefined ? "(none)" : typeof o[k] === "string" ? `“${cut(String(o[k]), 900)}”` : cut(JSON.stringify(o[k]), 900)}`);
+      return cut(`card “${m.title}” in “${l.title}” (${w.title}), for ${String(o.for)}${m.due ? `, due ${m.due}` : ""}${m.optional ? ", optional" : ""}${m.minutes ? `, ${m.minutes} min` : ""}${parts.length ? `; ${parts.join("; ")}` : ""}${q ? `; ${q}` : ""}`, 4000);
     }
     return `card ${cardId}: not in the course any more`;
   }

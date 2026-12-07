@@ -557,7 +557,7 @@ export const ADMIN_TOOLS: Tool[] = [
   },
   confirmer({
     name: "shift_schedule", title: "Move the schedule along", annotations: reachesStudents,
-    description: "A day with no class (\"no class next Wednesday\", a snow day, a holiday): from that day on, every lesson moves to the next class day and the last one a class later, and due dates move with them. Or, with days, everything from that day on moves that many days (\"push everything back a week\": 7). Shows each move first. After it's done, offer once to tell the students (message_students, their yes to the exact words).",
+    description: "A day with no class (\"no class next Wednesday\", a snow day, a holiday): from that day on, every lesson moves to the next class day and the last one a class later, and due dates move with them. Or, with days, everything from that day on moves that many days (\"push everything back a week\": 7): lessons' days and week starts too. Only for the whole course's calendar: moving some due dates (\"push this week's due dates back two days\", \"give them two more days on X\") is set_dates cards, each new date. Shows each move first. After it's done, offer once to tell the students (message_students, their yes to the exact words).",
     input: { ...COURSE_ID, off: { type: "string", description: "YYYY-MM-DD: the day with no class (or the day from which everything moves)" }, days: { type: "number", description: "Optional: move by this many days instead of one class" } }, required: ["course_id", "off"],
     plan(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
