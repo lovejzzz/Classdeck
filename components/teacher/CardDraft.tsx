@@ -167,7 +167,7 @@ export function DraftCards({ prs, by, connected, going, onAnswer }: { prs: Propo
           </div>
         ) : pr.state === "done"
           ? <p className="mt-2.5 flex items-start gap-1.5 text-[12.5px] text-ink-2"><Icon name="check" size={12} className="mt-[3px] flex-none text-ok" /><span>In “{lesson}” now.{pr.href && <a href={pr.href} className="ml-1.5 whitespace-nowrap text-[#4b56a8] hover:underline">Open →</a>}</span></p>
-          : <p className={`mt-2.5 text-[12px] ${pr.result ? "text-warn" : "text-ink-3"}`}>{pr.result ? `Didn’t work: ${pr.result}` : "Not placed"}</p>;
+          : <p className={`mt-2.5 text-[12px] ${pr.result ? "text-warn" : "text-ink-3"}`}>{pr.result ? `Didn’t work: ${pr.result}` : pr.replaced ? "Replaced by the newer draft below" : "Not placed"}</p>;
       })()}
       {versions && waiting.length > 0 && !placed && <button type="button" disabled={busy} onClick={() => waiting.forEach((pr) => onAnswer(pr, false))} className="btn btn-ghost press mt-2.5 h-7 px-2.5 text-[12px]">None of these</button>}
       {versions && !waiting.length && !placed && <p className="mt-2 text-[12px] text-ink-3">Not placed</p>}

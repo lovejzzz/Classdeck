@@ -65,7 +65,7 @@ export type Job = { id: string; title: string; prompt: string; rule: JobRule; ne
 export type Correction = { id: string; courseId: string; card: string; ai: string; teacher: string; at: number };
 /** Something an assistant reads: a file the teacher gave it (its words, taken out), or one it wrote itself. */
 /** Something it would do that needs the teacher's OK: the tool and what it'd send, until they answer. */
-export type Proposal = { id: string; name: string; args: Record<string, unknown>; title: string; at: number; state: "waiting" | "done" | "declined";
+export type Proposal = { id: string; name: string; args: Record<string, unknown>; title: string; at: number; state: "waiting" | "done" | "declined"; /** (v0.3) A drawn card she drew again (changed as asked): this one is set aside for the newer one. */ replaced?: boolean;
   /** What the teacher sees before saying yes: who it reaches, what about, and the words themselves. */ to?: string; about?: string; text?: string;
   /** What came of it (once done), or why it didn't work. */ result?: string;
   /** Cards it drew for the teacher to look at first (show_card): how they look, opened and read before they're placed
@@ -308,16 +308,16 @@ function apply(a: Assistant, out: Said, did: string[], now: number, heardStudent
  * tool's arguments "arguments" or "input"; all of that is read. An answer that was meant as JSON but can't be read (cut
  * off, usually: too much in one go) comes back as broken, so it's asked again rather than dropped without a word.
  */
-export const parse = (raw: string): Said & { broken?: boolean } => {
+export const parse = (raw: string): Said & { broken?: boolean; plain?: boolean } => {
   const text = raw.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
   const json = text.match(/\{[\s\S]*\}/)?.[0] ?? (text.trim().startsWith("{") ? text.trim() : undefined);
-  if (!json) return { reply: raw.trim() };
+  if (!json) return { reply: raw.trim(), plain: true };
   for (const t of [json, json.replace(/,(\s*[}\]])/g, "$1")]) {
     try { const o = JSON.parse(t) as Said; return o && typeof o === "object" ? { ...o, tools: toolCalls(o.tools) } : { reply: raw.trim() }; } catch { /* next */ }
   }
   // Not JSON after all (a plain answer with a brace in it) or JSON cut off.
   const plain = raw.replace(/```[\s\S]*?(```|$)/g, "").trim();
-  return /^\s*(```(json)?\s*)?\{\s*"/i.test(raw) || !plain ? { broken: true } : { reply: plain };
+  return /^\s*(```(json)?\s*)?\{\s*"/i.test(raw) || !plain ? { broken: true } : { reply: plain, plain: true };
 };
 
 /** Its tool calls, whatever it called the parts. */
@@ -445,7 +445,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   // What it asked to do lately, and what its teacher answered (pressed under its answers, so not in the lines above).
   // (Everything still waiting first, however many came since: then the latest few they answered.)
   const lately = (a.pending ?? []).filter((x) => now - x.at < 36 * 3600_000);
-  const asks = [...lately.filter((x) => x.state === "waiting").slice(-10), ...lately.filter((x) => x.state !== "waiting").slice(-4)].map((x) => `- ${x.title}: ${x.state === "waiting" ? `still waiting for their OK${x.name === "add_cards" && x.cards?.length ? ` (a card you drew, not in the course yet: course_id ${String(x.args.course_id)}, lesson_id ${String(x.args.lesson_id)}${x.args.after_card_id ? `, after_card_id ${String(x.args.after_card_id)}` : ""}; its cards: ${x.cards.map((m) => `“${m.title}”`).join(", ")})` : ""}` : x.state === "done" ? "they said yes, and it's done" : "they said no (or it didn't work)"}`).join("\n");
+  const asks = [...lately.filter((x) => x.state === "waiting").slice(-10), ...lately.filter((x) => x.state !== "waiting").slice(-4)].map((x) => `- ${x.title}: ${x.state === "waiting" ? `still waiting for their OK${x.name === "add_cards" && x.cards?.length ? ` (a card you drew, not in the course yet: course_id ${String(x.args.course_id)}, lesson_id ${String(x.args.lesson_id)}${x.args.after_card_id ? `, after_card_id ${String(x.args.after_card_id)}` : ""}; its cards: ${x.cards.map((m) => `“${m.title}”`).join(", ")})` : ""}` : x.replaced ? "replaced by the card you drew again after it" : x.state === "done" ? "they said yes, and it's done" : "they said no (or it didn't work)"}`).join("\n");
   const mind = hello ? null : await import("./assistantmind");
   if (!opt.job) a.origin = origin;
   const system = [personaOf(a), `What you remember now (id: text):\n${a.memory.map((x) => `${x.id}: ${x.text}${x.card ? ` (on “${x.card}”)` : ""}`).join("\n") || "(nothing yet)"}`, knowIndex(a), knowledgeOf(a, undefined, true), ACTS, tools && may ? tools.toolsPrompt(may) : "", mind ? mind.OWN_TOOLS : "", mind && v01 ? mind.V01_TOOLS : "", mind && v02 ? mind.V02_TOOLS : "", tools && v01 ? V01_WAY : "", mind ? mind.madeIndex(a) : "", hello ? "" : WAY].filter(Boolean).join("\n\n");
@@ -464,8 +464,12 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     const { learnStyle } = await import("./style");
     learnStyle(user, a, db().courses[here]);
   }
+  // (v0.3) The course they're on, its outline with ids, given up front: what she'd otherwise look up first, nearly every
+  // time, to turn "this card" or a title into an id.
+  const outline = here && tools && db().courses[here] ? await tools.runTool(user, origin, "get_course", { course_id: here }).catch(() => "") : "";
+  const outlineLine = outline && !/^That didn't work|^There's no tool/.test(outline) ? `The course on their screen, as it is now (with every id: no need to call get_course for it; get_card gives a card in full):\n${outline}` : "";
   const keptLine = a.kept?.length ? `Pieces you kept (use one again with "from": its name): ${a.kept.map((k) => `${k.name} (${k.piece.viz ? k.piece.viz.type : "page"})`).join(", ")}` : "";
-  const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", v01 && a.gist?.text && before.length > 16 ? `Earlier in your conversation (summed up): ${a.gist.text}` : "", recent ? `Your conversation so far:\n${recent}` : "", asks ? `What you asked your teacher's OK for lately:\n${asks}` : "", modelTold ? MODEL_HOW : "", pageTold ? `How a page of your own (a piece) is written: ${PIECE_HOW}\n${PIECE_SAY}` : "", keptLine, cardLine(card), whereLine(opt.where), v01 ? pressLine(opt.where) : "", dataLine, hello
+  const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", v01 && a.gist?.text && before.length > 16 ? `Earlier in your conversation (summed up): ${a.gist.text}` : "", recent ? `Your conversation so far:\n${recent}` : "", asks ? `What you asked your teacher's OK for lately:\n${asks}` : "", modelTold ? MODEL_HOW : "", pageTold ? `How a page of your own (a piece) is written: ${PIECE_HOW}\n${PIECE_SAY}` : "", keptLine, cardLine(card), outlineLine, whereLine(opt.where), v01 ? pressLine(opt.where) : "", dataLine, hello
     ? `This is the first time you meet your teacher${card ? `, on the card “${card.title}”` : ""}. Say hello in one or two short sentences, easy and natural, like a new colleague: who you are, and that you're here when they want you. No list of what you can do, no sales pitch, and no questions: just hello. No choices.`
     : opt.job ? `This is “${opt.job}”, a task your teacher asked you to do on your own. It's running now and your teacher isn't here, so don't ask them anything. Do it with your tools, then write your teacher a short report (that's your reply): what you found or did, plainly. Anything that needs their OK: call it anyway, it will wait for them.${a.tz ? ` (It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)` : ""} What to do:\n${said}`
     : cont ? `What your teacher asked (you're still on it): ${said}\n\n(You just pressed “${cont.pressed}” on their page for them, and the page has settled: their screen now is above. If that finished what they asked, tell them in a line or two what you did, as done. If there's more, go on now: press the next thing (one per reply), or use your tools. If a question came up that only they can answer, ask them in a few words, with the choices as buttons. Don't press the same thing again unless the screen shows it didn't take.)`
@@ -554,7 +558,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     }
     return checkedPiece(gp);
   };
-  let broken = 0, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false;
+  let broken = 0, checkedPlain = false, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false;
   // Up to twelve steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
   // an OK waits under its answer, and it goes on with the rest.
   const max = opt.steps ?? 12;
@@ -571,7 +575,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     // (A stand-in for an answer, as a model sometimes writes in place of one — "_json_placeholder", "<reply>" — is none.)
     if (typeof got.reply === "string" && /^\s*[<{[_]*[\w-]*(placeholder|reply|answer|todo|tbd)[\w-]*[>}\]_]*\s*$/i.test(got.reply)) got.reply = "";
     const empty = !got.broken && !(typeof got.reply === "string" && got.reply.trim()) && !(Array.isArray(got.tools) && got.tools.length)
-      && !Object.entries(got).some(([k, v]) => k !== "reply" && k !== "tools" && k !== "doing" && v != null && v !== "" && !(Array.isArray(v) && !v.length));
+      && !Object.entries(got).some(([k, v]) => k !== "reply" && k !== "tools" && k !== "doing" && k !== "plain" && v != null && v !== "" && !(Array.isArray(v) && !v.length));
     if (got.broken || empty) {
       console.warn(`[assistant] step ${step + 1}: ${empty ? "an empty" : "an unreadable"} answer from ${setup.model}: ${raw.slice(0, 300).replace(/\s+/g, " ")}`);
       if (broken++ < 2) {
@@ -581,6 +585,14 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         continue;
       }
       break;
+    }
+    // (v0.3) Plain words instead of the JSON reply, no tool called this turn, yet it says something was made or changed:
+    // nothing was. Asked once more, to do it with tools or to say it isn't done, rather than told to the teacher as done.
+    if (got.plain && !hello && tools && !checkedPlain && step < max - 1 && !did.length && !asked.length && typeof got.reply === "string" && /\b(i['’]ve|i have|i (?:added|made|drafted|drew|changed|moved|set|put|created|wrote|renamed|deleted|built|turned))\b|\b(?:done|drafted|is now|are now)\b/i.test(got.reply)) {
+      checkedPlain = true;
+      console.warn(`[assistant] step ${step + 1}: a plain answer claiming work, with nothing done: ${got.reply.slice(0, 160).replace(/\s+/g, " ")}`);
+      works.push({ text: `(Your last answer was plain words, not the JSON reply, and no tool was called this turn, yet it says you made or changed something: “${got.reply.slice(0, 200)}”. Nothing has been done. Answer again with the JSON: call the tools in "tools" to do it now, or, if it isn't done, say so plainly.)` });
+      continue;
     }
     // Something live with it: looked over first. One that can't be shown goes back to it, with why (twice at most).
     if ((got.piece != null || got.viz != null) && !hello) {
@@ -752,6 +764,11 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
           const d = await tools.draftCards(user, origin, args);
           const pick = d.sets.length > 1 ? uid("pk-") : undefined;
           const named = (cards: { title: string }[]) => (cards.length === 1 ? `“${cards[0].title}”` : `${cards.length} cards`);
+          // (v0.3) Drawing a card again that still waits to be placed ("make it harder", "due the 14th"): the newer one
+          // replaces it, so pressing every button never puts both in.
+          const tops = new Set(d.sets.flatMap((set) => { const inner = new Set(set.cards.flatMap((m) => m.members ?? [])); return set.cards.filter((m) => !inner.has(m.id)).map((m) => m.title.trim().toLowerCase()); }));
+          const replaced = (a.pending ?? []).filter((p) => p.state === "waiting" && p.name === "add_cards" && p.cards?.length && p.args.course_id === args.course_id && p.args.lesson_id === args.lesson_id && p.cards.some((m) => tops.has(m.title.trim().toLowerCase())));
+          for (const p of replaced) { p.state = "declined"; p.replaced = true; }
           for (const set of d.sets) {
             // (A group's own cards come with it: the ones to name are the ones at the top.)
             const inner = new Set(set.cards.flatMap((m) => m.members ?? []));
@@ -842,9 +859,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       const held = ch && course && round && ok ? ch.holdHers(course, round, prevLessons, structuredClone(prevWeeks)).held : 0;
       if (round && ok && course) rounds.get(course.id)!.did.push(tools.describeCall(t, args, "past"));
       // Olive v0.1 (B1): after a change, what it is now, read back from the course (not from what she meant to do).
-      const back = v01 && area !== "read" && ok ? readBack(args) : "";
+      const back = v01 && area !== "read" && ok ? await readBack(args) : "";
       // (Reading a card that has a version waiting on Hold: what she reads is what students have; she's told the other too.)
-      const waits = v01 && area === "read" && ok && typeof args.course_id === "string" && typeof args.card_id === "string" && (db().held[args.course_id] ?? []).some((h) => h.cards[args.card_id as string]?.now) ? readBack(args) : "";
+      const waits = v01 && area === "read" && ok && typeof args.course_id === "string" && typeof args.card_id === "string" && (db().held[args.course_id] ?? []).some((h) => h.cards[args.card_id as string]?.now) ? await readBack(args) : "";
       works.push({ key, text: `${head}${seen(result)}${waits ? `\n(That is the card as students have it now. A changed version waits on Hold for your teacher's Accept, and it is: ${waits})` : ""}${back ? `\n(Read back, as it is now: ${back})` : ""}${held ? `\n(This course has real students, so your change to ${held === 1 ? "this card" : `${held} cards`} waits on Hold, marked as yours, for your teacher's Accept: students still have ${held === 1 ? "it" : "them"} as before. Say so in your answer; don't say students have it.)` : ""}` });
       // (No picture of their screen came: nothing went wrong for them to see. She reads it with her other tools.)
       if (name === "look_at_page" && /No picture of their screen/.test(result)) { trail.splice(trail.indexOf(s), 1); if (live) live.steps.splice(live.steps.indexOf(s), 1); continue; }
@@ -991,7 +1008,7 @@ const HOLDABLE = new Set(["update_card", "card_versions", "add_cards", "move_car
 /** Olive v0.1 (B1): words that say something was done ("I renamed…", "Done:"), checked against what was really done. */
 const CLAIMS = /(^|[.!]\s+)(done\b|all set\b)|\bi(?:['’]ve| have)?\s+(?:now\s+)?(?:changed|renamed|added|made|moved|deleted|removed|set|updated|pressed|saved|put|gave|sent|turned|opened|closed|fixed|copied|created|wrote|reordered|swapped|hid|dealt)\b/i;
 /** What a card, lesson or week is now (by the ids a change named), in a line: read from the course itself. */
-function readBack(args: Record<string, unknown>): string {
+async function readBack(args: Record<string, unknown>): Promise<string> {
   const id = (k: string) => (typeof args[k] === "string" ? args[k] as string : undefined);
   const c0 = id("course_id") ? db().courses[id("course_id")!] : undefined;
   if (!c0) return "";
@@ -1003,9 +1020,16 @@ function readBack(args: Record<string, unknown>): string {
     for (const { w, l } of lessons) {
       const m = l.modules.find((x) => x.id === cardId);
       if (!m) continue;
-      const titleOf = (id: string) => lessons.flatMap((y) => y.l.modules).find((y) => y.id === id)?.title ?? id;
-      const q = (m.questions ?? []).map((x, i) => `Q${i + 1} “${x.text.slice(0, 60)}” [${x.options.map((o, j) => `${j === x.answer ? "✓" : ""}${o}${x.next?.[j] ? ` → deals ${[x.next[j]].flat().filter(Boolean).map((id) => `“${titleOf(String(id))}”`).join(", ")}` : ""}`).join(" / ").slice(0, 300)}]`).join("; ");
-      return `card “${m.title}” in “${l.title}” (${w.title})${m.due ? `, due ${m.due}` : ""}${m.optional ? ", optional" : ""}${m.minutes ? `, ${m.minutes} min` : ""}${q ? `; ${q}` : ""}`.slice(0, 600);
+      // (v0.3) Each question with every right answer marked (pick-all ones too), and the new value of each part that
+      // was changed, as the card now says it: so what she checks against is what's there, not only its title.
+      const { cardOut, wiringOf } = await import("./mcp/tools");
+      const o = cardOut(m, wiringOf(c), c) as Record<string, unknown>;
+      const right = (q: NonNullable<import("./types").Module["questions"]>[number], j: number) => (q.kind === "multi" ? (q.answerSet ?? []).includes(j) : j === q.answer);
+      const q = (m.questions ?? []).map((x, i) => `Q${i + 1}${x.kind && x.kind !== "choice" ? ` (${x.kind === "multi" ? "pick all that apply" : x.kind})` : x.poll ? " (vote)" : ""} “${x.text.slice(0, 80)}” [${x.options.map((op, j) => `${right(x, j) ? "✓" : ""}${op}${x.next?.[j] ? ` → deals “${[x.next[j]].flat().filter(Boolean).map((cid) => lessons.flatMap((y) => y.l.modules).find((y) => y.id === cid)?.title ?? cid).join("”, “")}”` : ""}`).join(" / ").slice(0, 400)}]${x.explain ? ` (explained: “${x.explain.slice(0, 80)}”)` : ""}`).join("; ");
+      const changed = args.changes && typeof args.changes === "object" ? Object.keys(args.changes as object) : [];
+      const SAME: Record<string, string[]> = { body: ["body"], start: ["start"], criteria: ["criteria"], link: ["links"], videos: ["videos"], attach: ["attached"], checklist: ["checklist"], prompts: ["prompts"], writers: ["writers"], feedback: ["feedback"], feedback_when: ["feedback"], replies: ["feedback", "discussion"], ai_feedback: ["ai_feedback"], teacher_feedback: ["teacher_feedback"], grade: ["grade"], signup: ["signup"], look: ["look"], attempts: ["tries"], scoring: ["tries"], score_deals: ["score_deals"], skills: ["skills"], show_at: ["answers_shown"], peers_in: ["feedback"], peers_by: ["feedback"], show: ["show"], due_time: ["due_time"], tools: ["tools"], form: ["form"] };
+      const parts = [...new Set(changed.flatMap((k) => SAME[k] ?? []))].map((k) => `${k}: ${o[k] === undefined ? "(none)" : typeof o[k] === "string" ? `“${String(o[k]).slice(0, 500)}”` : JSON.stringify(o[k]).slice(0, 500)}`);
+      return `card “${m.title}” in “${l.title}” (${w.title}), for ${String(o.for)}${m.due ? `, due ${m.due}` : ""}${m.optional ? ", optional" : ""}${m.minutes ? `, ${m.minutes} min` : ""}${parts.length ? `; ${parts.join("; ")}` : ""}${q ? `; ${q}` : ""}`.slice(0, 2400);
     }
     return `card ${cardId}: not in the course any more`;
   }

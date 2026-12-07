@@ -205,16 +205,14 @@ async function main() {
   await answerProposal(user, a, drawn!.id, true, "http://x");
   const placedCard = lessonOf().modules.find((m) => m.title === "Leaves and light");
   check("pressed, it's in the lesson, and opens at the card", drawn!.state === "done" && !!placedCard && drawn!.href === `/teach/${draft.id}?card=${placedCard!.id}`, [drawn!.state, drawn!.href, drawn!.result]);
-  // Versions to pick from: one is placed, the others go.
+  // Versions of one card (0.6.21): one card with the others behind it, in the lesson, not separate drafts to pick from.
   script = [
     { tools: [{ name: "show_card", args: { course_id: draft.id, lesson_id: "l1", pick_one: true, cards: [{ kind: "content", title: "Version A", body: "Short." }, { kind: "content", title: "Version B", body: "Longer." }] } }] },
-    { reply: "Two versions: pick one." },
+    { reply: "One card, with another version behind it." },
   ];
   await talk(user, a, "Give me two versions of an intro card.", undefined, false, "http://x");
-  const [va, vb] = (a.chat.at(-1)!.proposals ?? []).map((id) => a.pending!.find((x) => x.id === id)!);
-  check("versions are each their own press, picked as one", !!va?.pick && va.pick === vb?.pick && va.cards?.length === 1 && vb.cards?.[0].title === "Version B", [va, vb]);
-  await answerProposal(user, a, vb.id, true, "http://x");
-  check("picking one places it and lets the other go", vb.state === "done" && va.state === "declined" && lessonOf().modules.some((m) => m.title === "Version B") && !lessonOf().modules.some((m) => m.title === "Version A"), [va.state, vb.state]);
+  const vcard = lessonOf().modules.find((m) => m.title === "Version A");
+  check("versions are one card, the others behind it", !!vcard && vcard.versions?.others.length === 1 && vcard.versions.others[0].title === "Version B" && !lessonOf().modules.some((m) => m.title === "Version B"), vcard?.versions);
   // A card that can't be made is said to it at once (so it puts it right), and nothing waits.
   script = [
     { tools: [{ name: "show_card", args: { course_id: draft.id, lesson_id: "l1", cards: [{ kind: "quiz", title: "" }] } }] },

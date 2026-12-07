@@ -225,6 +225,23 @@ export function undoRound(c: Course, x: Change): { undone: number; kept: string[
     lesson.modules.splice(at, 0, structuredClone(b.m));
     undone++;
   }
+  // (v0.3) Cards she moved (to another lesson, or to another place in theirs): back where they were, unless moved again
+  // since. A move doesn't change a card, so the comparison above never sees it.
+  const placeIn = (weeks: Course["weeks"]) => new Map(weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m, j) => [m.id, `${l.id}|${l.modules[j - 1]?.id ?? ""}`] as const))));
+  const placeAfter = x.after ? placeIn(x.after.weeks) : null;
+  for (const y of beforeCards) {
+    const now = placeIn(c.weeks).get(y.m.id);
+    if (!now || now === `${y.lesson}|${y.prevId ?? ""}`) continue;
+    if (placeAfter && placeAfter.get(y.m.id) !== now) continue;
+    const lesson = c.weeks.flatMap((w) => w.lessons).find((l) => l.id === y.lesson);
+    if (!lesson) continue;
+    let card: Module | undefined;
+    for (const w of c.weeks) for (const l of w.lessons) { const i = l.modules.findIndex((m) => m.id === y.m.id); if (i >= 0) card = l.modules.splice(i, 1)[0]; }
+    if (!card) continue;
+    const at = y.prevId ? lesson.modules.findIndex((m) => m.id === y.prevId) + 1 : 0;
+    lesson.modules.splice(at < 0 ? lesson.modules.length : at, 0, card);
+    undone++;
+  }
   // Lesson fields she changed (a title, a date): back, unless changed again since.
   const unitsBefore = new Map(x.before.weeks.flatMap((w) => [[w.id, w as unknown as Record<string, unknown>] as const, ...w.lessons.map((l) => [l.id, l as unknown as Record<string, unknown>] as const)]));
   // (A round her tools didn't note field by field, such as a Do it from the Inbox or one from before: what differs
@@ -256,6 +273,7 @@ export function undoRound(c: Course, x: Change): { undone: number; kept: string[
   // Her units for this round, off Hold.
   const mine = new Set(x.held ?? []);
   const left = (d.held[c.id] ?? []).filter((h) => !mine.has(h.id));
+  undone += (d.held[c.id] ?? []).length - left.length;
   if (left.length) d.held[c.id] = left; else delete d.held[c.id];
   x.state = "undone"; x.last = Date.now();
   save(c.id);

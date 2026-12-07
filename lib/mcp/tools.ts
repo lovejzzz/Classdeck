@@ -80,9 +80,18 @@ export async function op(ctx: Ctx, courseId: string, body: Record<string, unknow
   return j;
 }
 export async function saveLesson(ctx: Ctx, c: Course, lesson: Lesson, before: Lesson) {
+  skillsIn(c, lesson.modules);
   await op(ctx, c.id, { op: "saveLesson", lesson, base: baseOf(before) });
   await toolsOn(ctx, c.id, lesson.modules);
   heldToo(c.id, before, lesson);
+}
+/** Skills given by name or id, as the course's skill ids (ones the course doesn't have are left off). */
+export function skillsIn(c: Course, cards: Module[]) {
+  for (const m of cards) {
+    if (!m.skills) continue;
+    const ids = m.skills.map((x) => c.skills?.find((k) => k.id === x || k.name.trim().toLowerCase() === String(x).trim().toLowerCase())?.id).filter((x): x is string => !!x);
+    m.skills = ids.length ? [...new Set(ids)] : undefined;
+  }
 }
 /** A card the teacher has changes of their own waiting on (held, or open in its window) gets the same change in
  *  that copy too: it shows in the window at once, and Update doesn't put the card back the way it was. */
@@ -124,7 +133,7 @@ const QUESTION_SCHEMA = {
   type: "object",
   properties: {
     text: { type: "string" },
-    type: { type: "string", enum: ["choice", "multi", "vote", "open"], description: "choice (default): pick one. open: students write the answer and the teacher says whether it's right (no options, no answer). vote: no right answer (among a quiz card's other questions; for a card that's only a vote, make a poll). multi: pick all that apply (each option picked deals its card). For something students make (an essay, a drawing, a recording, a file), make a page card." },
+    type: { type: "string", enum: ["choice", "multi", "vote", "open", "order", "short"], description: "order and short: only to keep (or edit the wording and options of) a put-in-order or short-answer question a card already has; new ones can't be made. choice (default): pick one. open: students write the answer and the teacher says whether it's right (no options, no answer). vote: no right answer (among a quiz card's other questions; for a card that's only a vote, make a poll). multi: pick all that apply (each option picked deals its card). For something students make (an essay, a drawing, a recording, a file), make a page card." },
     options: { type: "array", items: { type: "string" }, description: "2–8 choices" },
     answer: { description: "Quiz: index of the right option (0-based), or a list of indexes for pick-all-that-apply. null: no right answer, not graded", anyOf: [{ type: "integer" }, { type: "array", items: { type: "integer" } }, { type: "null" }] },
     explain: { type: "string", description: "Quiz: why the answer is right (shown after answering)" },
@@ -151,7 +160,11 @@ const CARD_PROPS: Record<string, unknown> = {
   checklist: { type: "array", items: { type: "string" }, description: "Steps to follow: they become numbered steps in the card's text" },
   prompts: { type: "array", items: { type: "string" }, description: "page: several questions to answer: they become a numbered list in the card's text" },
   questions: { type: "array", items: QUESTION_SCHEMA, description: "quiz and poll: the questions" },
-  signup: { type: "object", properties: { max_per_option: { type: "integer" } }, description: "poll: a sign-up sheet (each option is a slot; students see who signed up)" },
+  signup: { type: "object", properties: { max_per_option: { type: "integer" }, names: { type: "boolean", description: "students see who signed up for each option (default: only how many)" } }, description: "poll: a sign-up sheet (each option is a group students join; their vote puts them in it)" },
+  skills: { type: "array", items: { type: "string" }, description: "The course skills this card practises, by id or name (get_course lists them; add one with set_skills first). Replaces the card's list; [] takes them off" },
+  show_answers: { type: "string", enum: ["each", "end"], description: "quiz: when students see what's right: after each question (default) or once they hand the whole card in" },
+  peers_in: { type: "string", enum: ["everyone", "group", "some"], description: "page with feedback: classmates: which classmates give it: everyone who has the card (default), those in the student's group, or only some students (peers_by)" },
+  peers_by: { type: "array", items: { type: "string" }, description: "With peers_in some: the students who give feedback (student ids)" },
   form: { type: "object", properties: { title: { type: "string" }, questions: { type: "array", items: { type: "object", properties: { text: { type: "string" }, options: { type: "array", items: { type: "string" } } }, required: ["text"] } }, finish: { type: "boolean", description: "Sending it finishes the card" } }, required: ["title"], description: "A short form each student fills in on the card" },
   groups_from: { type: "string", description: "page: the groups that write it come from a sign-up poll (that poll's ref in this call, or its card id): each group that signed up for one option writes one page together. Sets writers to group." },
   writers: { type: "string", enum: ["each", "group", "class"], description: "page: who writes it. each student their own (default), each group one together, live, or the whole class one together" },
@@ -175,9 +188,10 @@ type QIn = { text?: string; type?: string; options?: string[]; answer?: number |
 type CardIn = {
   ref?: string; kind?: string; title?: string; body?: string; minutes?: number; criteria?: string; link?: string; clip?: { start?: number; end?: number };
   videos?: { title?: string; url?: string; optional?: boolean }[]; attach?: { url?: string; name?: string }[]; checklist?: string[]; prompts?: string[];
-  questions?: QIn[]; signup?: { max_per_option?: number }; form?: { title?: string; questions?: { text?: string; options?: string[] }[]; finish?: boolean };
+  questions?: QIn[]; signup?: { max_per_option?: number; names?: boolean }; form?: { title?: string; questions?: { text?: string; options?: string[] }[]; finish?: boolean };
   writers?: string; start?: string; feedback?: string; feedback_when?: string; feedback_prompts?: boolean; replies?: number; tools?: { tool?: string; action?: string }[]; cards?: CardIn[]; attempts?: number; scoring?: string; score_deals?: { min?: number; deals?: string | null }[];
   optional?: boolean; ai_feedback?: boolean; due?: string; look?: unknown; teacher_feedback?: boolean; groups_from?: string; grade?: { by?: string; out_of?: number }; show?: unknown;
+  skills?: string[]; show_answers?: string; peers_in?: string; peers_by?: string[];
 };
 /** A card's grading from an AI's card: points out of a whole number, or a percentage. */
 function gradeOf(g: CardIn["grade"], where: string): Module["grade"] {
@@ -240,7 +254,7 @@ async function showOf(v: unknown): Promise<{ piece?: Piece; model?: Module["mode
 }
 
 /** A card's questions, checked (a quiz needs its answers; deals are wired once the call's cards have ids). */
-function questionsOf(x: CardIn, kind: string, where: string): Question[] {
+function questionsOf(x: CardIn, kind: string, where: string, had: Question[] = []): Question[] {
   const qs = Array.isArray(x.questions) ? x.questions : [];
   if (!qs.length) throw new ToolError(`${where}: a ${kind} needs questions`);
   return qs.slice(0, 30).map((q, i) => {
@@ -251,6 +265,10 @@ function questionsOf(x: CardIn, kind: string, where: string): Question[] {
     if (!q.text) throw new ToolError(`${here}: needs text`);
     const out: Question = { id: uid("q-"), text: String(q.text).slice(0, 1000), options };
     const gone = type as string;
+    // (An old put-in-order or short-answer question the card already has stays, its words and options editable: the
+    // site keeps them; only new ones can't be made.)
+    const old = (gone === "short" || gone === "order") ? had.find((h) => h.kind === gone && (h.text === String(q.text) || had.filter((y) => y.kind === gone).length === 1)) : undefined;
+    if (old) return { ...old, text: String(q.text).slice(0, 1000), ...(gone === "order" ? { options: options.length >= 2 ? options : old.options } : { ...(Array.isArray(q.accept) && q.accept.length ? { accept: q.accept.map(String).slice(0, 10) } : {}) }), ...(typeof q.explain === "string" ? { explain: q.explain.slice(0, 600) } : {}) };
     if (gone === "short" || gone === "order") throw new ToolError(`${here}: Questhand no longer has ${gone === "short" ? "short answers; use open (the teacher checks it), or give options to pick from" : "put-in-order questions; use choice or multi"}`);
     if (gone === "open") {
       if (kind !== "quiz") throw new ToolError(`${here}: an open question goes on a quiz card`);
@@ -291,13 +309,13 @@ function pageFields(x: CardIn, kind: string) {
     ...(kind === "worksheet" && x.start === undefined ? { body: "" } : {}),
     ...(start?.trim() ? { start } : {}),
     ...(x.groups_from ? { writers: "group", __groupsFrom: String(x.groups_from) } : x.writers === "group" || x.writers === "class" ? { writers: x.writers } : {}),
-    ...(mates && x.writers !== "class" ? { peers: "comment", peersNow: when === "right_away" || undefined, peerReplies: Number.isInteger(x.replies) ? Math.max(0, Math.min(5, x.replies!)) || undefined : undefined, ...(x.feedback_prompts ?? kind === "discussion" ? { peerPrompts: true } : {}) } : {}),
+    ...(mates && x.writers !== "class" ? { peers: "comment", ...(x.peers_in === "group" ? { peersIn: "group" } : x.peers_in === "some" && Array.isArray(x.peers_by) && x.peers_by.length ? { peersIn: "some", peersBy: x.peers_by.map(String).slice(0, 200) } : {}), peersNow: when === "right_away" || undefined, peerReplies: Number.isInteger(x.replies) ? Math.max(0, Math.min(5, x.replies!)) || undefined : undefined, ...(x.feedback_prompts ?? kind === "discussion" ? { peerPrompts: true } : {}) } : {}),
     ...(x.ai_feedback ? { aiFeedback: true } : {}),
   };
 }
 
 /** One card from an AI, as the site's card (a group comes with its cards after it). */
-function toModules(x: CardIn, where: string): Module[] {
+function toModules(x: CardIn, where: string, had: Question[] = []): Module[] {
   onlyKnown(x as Record<string, unknown>, CARD_FIELDS, where);
   const kind = x.kind as (typeof CARD_KINDS)[number];
   if (!CARD_KINDS.includes(kind)) throw new ToolError(`${where}: kind must be one of ${CARD_KINDS.join(", ")}`);
@@ -313,13 +331,14 @@ function toModules(x: CardIn, where: string): Module[] {
     ...(x.grade ? { grade: gradeOf(x.grade, where) } : {}),
     ...(x.teacher_feedback === false ? { teacherFeedback: false } : {}),
     ...(x.show !== undefined ? { [SHOW]: x.show } : {}),
+    ...(Array.isArray(x.skills) && x.skills.length ? { skills: x.skills.map(String).slice(0, 10) } : {}),
   };
   applyExtras(m, x, kind, where);
   switch (kind) {
     case "content": Object.assign(m, { type: "read", kind: "content" }); break;
     case "page": case "answer": case "worksheet": case "discussion": Object.assign(m, pageFields(x, kind)); break;
-    case "quiz": Object.assign(m, { type: "practice", kind: "choice", questions: questionsOf(x, kind, where) }); break;
-    case "poll": Object.assign(m, { type: "practice", kind: "choice", poll: true, questions: questionsOf(x, kind, where), ...(x.signup ? { signup: { ...(Number.isInteger(x.signup.max_per_option) ? { max: Math.max(1, x.signup.max_per_option!) } : {}) } } : {}) }); break;
+    case "quiz": Object.assign(m, { type: "practice", kind: "choice", questions: questionsOf(x, kind, where, had), ...(x.show_answers === "end" ? { showAt: "end" } : {}) }); break;
+    case "poll": Object.assign(m, { type: "practice", kind: "choice", poll: true, questions: questionsOf(x, kind, where, had), ...(x.signup ? { signup: { ...(Number.isInteger(x.signup.max_per_option) ? { max: Math.max(1, x.signup.max_per_option!) } : {}), ...(x.signup.names ? { names: true } : {}) } } : {}) }); break;
     case "group": {
       const inner = (Array.isArray(x.cards) ? x.cards : []).flatMap((c, i) => {
         if (c?.kind === "group") throw new ToolError(`${where}, card ${i + 1}: a group can't hold another group`);
@@ -488,16 +507,33 @@ export function styleOf(c: Course): string {
   ].filter(Boolean).join("\n");
 }
 
-export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>) {
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+/** Who the students are, in a line: whether anyone real gets what changes (demo students are the teacher's own tries). */
+export function studentsLine(c: Course): string {
+  const real = c.students.filter((s) => !s.demo).length, demo = c.students.length - real;
+  if (!c.students.length) return "no students yet (what you change reaches nobody)";
+  if (!real) return `${plural(demo, "student")}, all demo students (the teacher's own tries: what you change reaches nobody real, and changes to cards don't wait on Hold)`;
+  return `${plural(real, "real student")}${demo ? ` and ${plural(demo, "demo student")}` : ""} (changes to cards wait on Hold for the teacher's Accept)`;
+}
+/** Every way the class is split into groups, with each group's students: the course's own Discussion groups first. */
+export function groupsLine(c: Course): string {
+  const all = [{ id: "default", name: "Discussion groups", groups: c.groups ?? [] }, ...(c.groupings ?? [])].filter((g) => g.groups.length);
+  if (!all.length) return "Student groups: none yet";
+  return `Student groups:\n${all.map((g) => `- ${g.name} (grouping ${g.id}): ${g.groups.map((x) => `${x.name} (group ${x.id}: ${x.studentIds.map((id) => studentName(c, id)).join(", ") || "nobody yet"})`).join("; ")}`).join("\n")}`;
+}
+export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>, c?: Course) {
   const k = kindOf(m);
   const kind = k === "choice" ? (m.poll ? "poll" : "quiz") : k === "answer" ? "page" : k;
-  const audience = m.audience?.kind === "student" ? "only some students" : m.audience?.kind === "branch" ? `one path of a choice (${m.audience.variant})` : undefined;
+  // (Who "some students" are, by name and group, when the course is at hand: "only some students" alone can't be checked.)
+  const groupNames = (keys: string[]) => keys.map((k) => { const [gid, id] = k.split("~"); const g = (gid === "default" ? c?.groups : c?.groupings?.find((x) => x.id === gid)?.groups)?.find((x) => x.id === id); return g ? `group ${g.name}` : k; });
+  const audience = m.audience?.kind === "student" ? (c ? `only ${[...(m.audience.studentIds ?? [m.audience.studentId]).filter(Boolean).map((id) => studentName(c, id)), ...groupNames(m.audience.groups ?? [])].join(", ") || "some students"}` : "only some students") : m.audience?.kind === "branch" ? `one path of a choice (${m.audience.variant})` : "everyone in the course";
   const vs = versionsOf(m);
   return {
     id: m.id, kind, title: m.title, body: clip(m.body, 6000) || undefined, minutes: m.minutes, criteria: m.criteria, optional: m.optional || undefined,
     // Other versions waiting behind it (the teacher picks; card_versions): which is on the map, and each one's title.
-    versions: vs.length ? vs.map((x, i) => `${i + 1}: “${x.m.title}”${x.n === m.versions!.picked ? " (picked, on the map)" : ""}${x.n === m.versions!.at && x.n !== m.versions!.picked ? " (open in the window now)" : ""}`) : undefined,
-    ai_feedback: m.aiFeedback || undefined, due: m.due, due_time: m.dueTime,
+    versions: vs.length ? vs.map((x, i) => `${i + 1}: “${x.m.title}”${x.n === m.versions!.picked ? " (picked, on the map)" : ""}${x.n === m.versions!.at && x.n !== m.versions!.picked ? " (open in the window now)" : ""} — ${clip([x.m.body, ...(x.m.questions ?? []).map((q) => `${q.text} [${q.options.join(" / ")}]`)].filter(Boolean).join(" "), 300)}`) : undefined,
+    ai_feedback: m.aiFeedback ? true : k === "answer" || k === "choice" ? false : undefined, due: m.due, due_time: m.dueTime,
+    answers_shown: k === "choice" && !m.poll && m.questions?.some((q) => !q.poll) ? (m.showAt === "end" ? "once they hand it all in" : "after each question") : undefined,
     teacher_feedback: m.teacherFeedback === false ? false : undefined,
     grade: m.grade ? (m.grade.by === "points" ? { by: "points", out_of: m.grade.out } : { by: "percent" }) : undefined,
     links: m.attachments?.filter((a) => a.kind === "link").map((a) => `${a.name ? `${a.name}: ` : ""}${a.url}${a.start !== undefined || a.end !== undefined ? ` (from ${a.start ?? 0}s${a.end ? ` to ${a.end}s` : ""})` : ""}`),
@@ -517,10 +553,10 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>) {
     score_deals: m.bands?.length && w ? m.bands.map((b) => `${b.min}+ → ${b.next ? w.title.get(b.next) ?? b.next : "nothing"}`) : undefined,
     start: m.start?.trim() ? clip(m.start, 6000) : undefined,
     show: showLine(m),
-    writers: m.writers && m.writers !== "each" ? m.writers : undefined,
-    feedback: m.peers === "comment" ? { from: m.peersIn === "group" ? "teachers and their group" : m.peersIn === "some" ? "teachers and some students" : "teachers and classmates", when: m.peersNow ? "right_away" : "after_hand_in", each_to: m.peerReplies, prompts: m.peerPrompts } : undefined,
+    writers: k === "answer" ? (m.writers === "group" ? "each group writes one page together" : m.writers === "class" ? "the whole class writes one page together" : "each student writes their own") : undefined,
+    feedback: k === "answer" && m.peers !== "comment" ? { from: m.peers === "see" ? "teachers only (classmates see each other's pages)" : "teachers only" } : m.peers === "comment" ? { from: m.peersIn === "group" ? "teachers and their group" : m.peersIn === "some" ? `teachers and some students${c && m.peersBy?.length ? `: ${m.peersBy.map((id) => studentName(c, id)).join(", ")}` : ""}` : "teachers and classmates", when: m.peersNow ? "right_away" : "after_hand_in", each_to: m.peerReplies, prompts: m.peerPrompts } : undefined,
     discussion: m.wall ? { replies: m.wall.replies, anonymous: m.wall.anonymous || undefined, by_groups: m.wall.byGroup || undefined } : undefined,
-    signup: m.signup ? { max_per_option: m.signup.max } : undefined,
+    signup: m.signup ? { max_per_option: m.signup.max, names_shown: !!m.signup.names } : undefined,
     form: m.form ? m.form.title : undefined,
     skills: m.skills?.length ? m.skills : undefined,
     for: audience,
@@ -590,11 +626,10 @@ export const TOOLS: Tool[] = [
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id);
       const w = wiringOf(c);
-      const groupings = (c.groupings ?? []).map((g) => `${g.name} (${g.groups.length} groups)`);
       const out = [
-        `${c.title}${c.subtitle ? ` — ${c.subtitle}` : ""} (id ${c.id}) · ${c.students.length} students · ${link(ctx, c)}`,
-        c.skills?.length ? `Skills: ${c.skills.map((s) => s.name).join(", ")}` : "",
-        groupings.length ? `Student groups: ${groupings.join("; ")}` : "",
+        `${c.title}${c.subtitle ? ` — ${c.subtitle}` : ""} (id ${c.id}) · ${studentsLine(c)} · ${link(ctx, c)}`,
+        c.skills?.length ? `Skills: ${c.skills.map((s) => `${s.name} (id ${s.id})`).join(", ")}` : "",
+        groupsLine(c),
         c.certificate?.percent ? `Certificate at ${c.certificate.percent}% of cards done` : "",
         c.currentLessonId ? `Today’s lesson: ${lessonsOf(c).find((x) => x.l.id === c.currentLessonId)?.l.title ?? "—"}` : "",
         `How it looks:\n${styleOf(c)}`,
@@ -641,7 +676,7 @@ export const TOOLS: Tool[] = [
       const prog = db().progress[c.id] ?? {};
       const st = c.students.map((s) => prog[s.id]?.[m.id]?.status ?? "todo");
       const count = (x: string) => st.filter((y) => y === x).length;
-      return cap(`${w.title} · ${l.title} (lesson id ${l.id})\n${tidy(cardOut(m, wiringOf(c)))}\nClass: ${count("done")} done, ${count("doing")} started, ${count("todo")} not started.`);
+      return cap(`${w.title} · ${l.title} (lesson id ${l.id})\n${tidy(cardOut(m, wiringOf(c), c))}\nClass: ${count("done")} done, ${count("doing")} started, ${count("todo")} not started.`);
     },
   },
   {
@@ -654,7 +689,7 @@ export const TOOLS: Tool[] = [
       if (!found) throw new ToolError("No lesson with that id. Use get_course.");
       const w = wiringOf(c);
       const { l } = found;
-      return cap(`${found.w.title} · ${l.title} (lesson id ${l.id})${l.date ? ` · ${l.date}` : ""}${l.goal ? `\nGoal: ${l.goal}` : ""}\n\n${l.modules.map((m, i) => `${i + 1}. ${tidy(cardOut(m, w))}`).join("\n\n")}`, 40_000);
+      return cap(`${found.w.title} · ${l.title} (lesson id ${l.id})${l.date ? ` · ${l.date}` : ""}${l.goal ? `\nGoal: ${l.goal}` : ""}\n\n${l.modules.map((m, i) => `${i + 1}. ${tidy(cardOut(m, w, c))}`).join("\n\n")}`, 40_000);
     },
   },
   {
@@ -777,14 +812,14 @@ export const TOOLS: Tool[] = [
   {
     name: "add_lesson", title: "Add a lesson", annotations: { ...add, title: "Add a lesson" },
     description: "Add a lesson (with its cards) to an existing week (week_id): at its end, or right after or before one of its lessons (after_lesson_id / before_lesson_id). Or as a new week: at the end, or before a given week (before_week_id, e.g. before a wrap-up week). Name a new week like the course's other weeks (for example “Week 8 · Storytelling”).",
-    inputSchema: obj({ ...COURSE_ID, week_id: { type: "string", description: "Add to this week (from get_course); leave out for a new week" }, after_lesson_id: { type: "string", description: "In that week: put it right after this lesson" }, before_lesson_id: { type: "string", description: "In that week: put it right before this lesson" }, new_week_title: { type: "string" }, before_week_id: { type: "string", description: "New week: put it before this week" }, title: { type: "string" }, goal: { type: "string" }, date: { type: "string", description: "YYYY-MM-DD" }, cards: { type: "array", items: CARD_SCHEMA } }, ["course_id", "title"]),
+    inputSchema: obj({ ...COURSE_ID, week_id: { type: "string", description: "Add to this week (from get_course); leave out for a new week" }, after_lesson_id: { type: "string", description: "In that week: put it right after this lesson" }, before_lesson_id: { type: "string", description: "In that week: put it right before this lesson" }, new_week_title: { type: "string" }, new_week_date: { type: "string", description: "New week: the day it starts, YYYY-MM-DD (default: the lesson's date)" }, before_week_id: { type: "string", description: "New week: put it before this week" }, title: { type: "string" }, goal: { type: "string" }, date: { type: "string", description: "YYYY-MM-DD" }, cards: { type: "array", items: CARD_SCHEMA } }, ["course_id", "title"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const title = str(a.title, "title", 80);
       const modules = cardsIn(a.cards, "Lesson", [], unitsIn(c.weeks).keys());
       await withFiles(modules, ctx);
       const fields = { title, ...(a.goal ? { goal: String(a.goal).slice(0, 200) } : {}), ...(day(a.date) ? { date: day(a.date) } : {}) };
-      let lessonId: string;
+      let lessonId: string, newWeek = "";
       if (a.week_id) {
         if (!c.weeks.some((w) => w.id === a.week_id)) throw new ToolError("No week with that id. Use get_course.");
         lessonId = String((await op(ctx, c.id, { op: "addLesson", weekId: a.week_id, title })).lessonId);
@@ -802,11 +837,15 @@ export const TOOLS: Tool[] = [
         const at = a.before_week_id ? c.weeks.findIndex((w) => w.id === a.before_week_id) : c.weeks.length;
         if (at < 0) throw new ToolError("No week with that before_week_id. Use get_course.");
         const weekTitle = typeof a.new_week_title === "string" && a.new_week_title.trim() ? a.new_week_title.trim().slice(0, 80) : `Week ${c.weeks.length}`;
+        const weekDate = day(a.new_week_date) ?? day(a.date);
         const r = await op(ctx, c.id, { op: "insertWeek", index: at, week: { id: "new", title: weekTitle, lessons: [{ id: "new-l", ...fields, modules, branches: {} }] } });
         lessonId = db().courses[c.id]!.weeks.find((w) => w.id === r.weekId)!.lessons[0].id;
+        newWeek = String(r.weekId ?? "");
+        // (The new week's own day, so it sits in the Schedule where it was asked for, not a week after the last.)
+        if (weekDate && newWeek) await op(ctx, c.id, { op: "schedule", weeks: { [newWeek]: weekDate }, lessons: fields.date ? { [lessonId]: fields.date } : {}, cards: {} });
         await toolsOn(ctx, c.id, modules);
       }
-      return `Added “${title}” (lesson id ${lessonId}) with ${modules.length} cards. ${link(ctx, c, lessonId)}`;
+      return `Added “${title}” (lesson id ${lessonId})${newWeek ? ` in a new week, “${db().courses[c.id]!.weeks.find((w) => w.id === newWeek)?.title ?? ""}” (week id ${newWeek}${db().courses[c.id]!.weeks.find((w) => w.id === newWeek)?.date ? `, from ${db().courses[c.id]!.weeks.find((w) => w.id === newWeek)!.date}` : ""})` : ""}, with ${modules.length} cards. ${link(ctx, c, lessonId)}`;
     },
   },
   {
@@ -882,7 +921,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "update_card", title: "Change a card", annotations: { ...change, title: "Change a card" },
-    description: "Change a card: give only what changes (title, body, criteria, minutes, link, questions, optional, ai_feedback, teacher_feedback, grade (null: not graded), due, show (null: taken off)). Questions replace the card's questions (a question's deals can point at other cards in the lesson, by id). Students' answers to questions that stay are kept.",
+    description: "Change a card: give only what changes (title, body, criteria, minutes, link, questions, optional, ai_feedback, teacher_feedback, grade (null: not graded), due, show (null: taken off), skills, show_answers, writers, feedback, peers_in and peers_by, signup, look, attempts, score_deals). Questions replace the card's questions (a question's deals can point at other cards in the lesson, by id). Students' answers to questions that stay are kept.",
     inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, changes: { type: "object", properties: { ...(CARD_SCHEMA.properties as Schema), grade: { anyOf: [CARD_PROPS.grade, { type: "null" }] }, show: { anyOf: [CARD_PROPS.show, { type: "null" }] }, due_time: { type: "string", description: "HH:MM, for meetings" } }, additionalProperties: false } }, ["course_id", "card_id", "changes"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
@@ -924,7 +963,31 @@ export const TOOLS: Tool[] = [
         if (typeof ch.feedback_prompts === "boolean") next.peerPrompts = ch.feedback_prompts || undefined;
         if (Number.isInteger(ch.replies)) next.peerReplies = Math.max(0, Math.min(5, ch.replies!)) || undefined;
       }
-      if (ch.signup !== undefined) next.signup = ch.signup ? { ...(Number.isInteger(ch.signup.max_per_option) ? { max: ch.signup.max_per_option } : {}) } : undefined;
+      // (An older discussion card, a wall: how many classmates each replies to.)
+      if (m.wall && Number.isInteger(ch.replies)) next.wall = { ...m.wall, replies: Math.max(0, Math.min(5, ch.replies!)) || undefined };
+      if (ch.signup !== undefined) next.signup = ch.signup ? { ...(Number.isInteger(ch.signup.max_per_option) ? { max: ch.signup.max_per_option } : m.signup?.max ? { max: m.signup.max } : {}), ...((ch.signup.names ?? m.signup?.names) ? { names: true } : {}), ...(m.signup?.locked ? { locked: true } : {}) } : undefined;
+      if (ch.skills !== undefined) {
+        const want = (Array.isArray(ch.skills) ? ch.skills : []).map(String);
+        const unknown = want.filter((x) => !c.skills?.some((k) => k.id === x || k.name.trim().toLowerCase() === x.trim().toLowerCase()));
+        if (unknown.length) throw new ToolError(`The course has no skill ${unknown.map((x) => `“${x}”`).join(", ")} (its skills: ${(c.skills ?? []).map((k) => k.name).join(", ") || "none"}). Add it with set_skills first. Nothing was changed.`);
+        next.skills = want.length ? want : undefined;
+      }
+      if (ch.show_answers !== undefined) {
+        if (kindOf(m) !== "choice" || m.poll) throw new ToolError("show_answers is for a quiz. Nothing was changed.");
+        next.showAt = ch.show_answers === "end" ? "end" : undefined;
+      }
+      if (ch.peers_in !== undefined || ch.peers_by !== undefined) {
+        if (kindOf(m) !== "answer") throw new ToolError("peers_in is for a page. Nothing was changed.");
+        const by = (Array.isArray(ch.peers_by) ? ch.peers_by.map(String) : m.peersBy ?? []);
+        const unknown = by.filter((id) => !c.students.some((x) => x.id === id));
+        if (unknown.length) throw new ToolError(`No student ${unknown.join(", ")} in this course (list_students). Nothing was changed.`);
+        const how = ch.peers_in ?? (by.length ? "some" : m.peersIn);
+        if (how === "some" && !by.length) throw new ToolError("peers_in some needs peers_by: the students who give feedback. Nothing was changed.");
+        next.peers = "comment";
+        if (!m.peers) next.peersNow = next.peersNow ?? true;
+        next.peersIn = how === "group" || how === "some" ? how : undefined;
+        next.peersBy = how === "some" ? by : undefined;
+      }
       if (Number.isInteger(ch.attempts)) next.attempts = ch.attempts! > 1 ? Math.min(10, ch.attempts!) : undefined;
       if (ch.scoring !== undefined) next.scoring = ch.scoring === "average" ? "average" : undefined;
       if (!next.attempts || next.attempts < 2) next.scoring = undefined;
@@ -934,7 +997,7 @@ export const TOOLS: Tool[] = [
       if (extra[PENDING] || ch.show !== undefined) await withFiles([next], ctx);
       if (Array.isArray(ch.questions)) {
         const units = [...unitsIn(c.weeks).keys()];
-        const made = toModules({ kind: cardOut(m).kind, title: next.title, questions: ch.questions } as CardIn, "Card")[0];
+        const made = toModules({ kind: cardOut(m).kind, title: next.title, questions: ch.questions } as CardIn, "Card", m.questions ?? [])[0];
         wireDeals([made], new Map(), new Set([...units, ...l.modules.map((x) => x.id), ...heldCardIds(c.id)]), "Card");
         // Keep the ids of questions whose text stays, so students' answers stay with them.
         next.questions = made.questions?.map((q) => ({ ...q, id: m.questions?.find((o) => o.text === q.text)?.id ?? q.id }));
@@ -944,8 +1007,18 @@ export const TOOLS: Tool[] = [
         wireDeals([next], new Map(), new Set([...unitsIn(c.weeks).keys(), ...l.modules.map((x) => x.id), ...heldCardIds(c.id)]), "changes");
       }
       if (ch.cards !== undefined) throw new ToolError("Add cards to a group with add_cards (into_group_id), not here");
+      const statusOf = () => Object.fromEntries(Object.entries(db().progress[c.id] ?? {}).map(([sid, p]) => [sid, (p as Record<string, { status?: string }>)[m.id]?.status ?? "todo"]));
+      const was = statusOf();
       await saveLesson(ctx, c, { ...l, modules: l.modules.map((x) => (x.id === m.id ? next : x)) }, l);
-      return `Changed “${next.title}” (${m.id}). ${link(ctx, c, l.id)}`;
+      // (v0.3) What it did to students who'd already worked on it, said, so she doesn't guess.
+      const now = statusOf();
+      const back = Object.keys(was).filter((sid) => was[sid] === "done" && now[sid] !== "done").map((sid) => studentName(c, sid));
+      const kept = Object.keys(was).filter((sid) => was[sid] === "done" && now[sid] === "done").length;
+      const onStudents = back.length ? ` ${back.length === 1 ? `${back[0]} had finished it and now has` : `${back.length} students who had finished it (${back.join(", ")}) now have`} new questions to answer: it's back to "started" for them.` : kept && Array.isArray(ch.questions) ? ` ${kept === 1 ? "1 student who'd finished it keeps" : `${kept} students who'd finished it keep`} their answers and stay finished.` : "";
+      // (Parts that only a page has, given for another kind of card: said, never dropped without a word.)
+      const unused: string[] = kindOf(m) === "answer" ? [] : [...(["writers", "start", "feedback", "feedback_when", "feedback_prompts"] as const).filter((k) => ch[k] !== undefined), ...(!m.wall && ch.replies !== undefined ? ["replies"] : [])];
+      const note = unused.length ? ` (${unused.join(", ")} did nothing: ${unused.length === 1 ? "it's" : "they're"} for a page, and this is ${m.wall ? "an older discussion card, where everyone sees the posts right away" : `a ${cardOut(m).kind} card`}.)` : "";
+      return `Changed “${next.title}” (${m.id}).${onStudents}${note} ${link(ctx, c, l.id)}`;
     },
   },
   {

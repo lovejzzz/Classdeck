@@ -3,6 +3,24 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.23",
+    date: "2026-12-07",
+    changes: [
+      "Olive v0.3, from a 95-request test of her: on a course page she starts with its outline, ids and all, so she no longer looks the course up before nearly every request.",
+      "Olive sees every group in a course with who's in it (she used to miss the Discussion groups and say there were none), and whether its students are real or demo ones (she sometimes guessed wrong and said changes wait on Hold).",
+      "Reading a card, Olive sees all of its Access: who gets it, by name; who writes; who gives feedback, the usual settings included; and when answers show. Its other versions come with what each one asks.",
+      "After a change, Olive checks the card as it now is: every field she changed and every right answer, pick-all-that-apply ones too. She no longer says right answers were lost when they weren't.",
+      "Olive can set which skills a card practises, show a quiz's answers only once it's handed in, have only some students give feedback on a page, and show names on a sign-up.",
+      "Olive keeps an older put-in-order or short-answer question on a card when she changes something else on it, instead of rewriting it.",
+      "When Olive changes a quiz's questions, she's told what happened to students who'd finished it, and says so.",
+      "Olive's undo puts back a card she moved, to another lesson or to another place in its own; when nothing could be put back, she says so.",
+      "If Olive answers in plain words that she made something when nothing was done, she's asked again, so she does it or says it isn't done.",
+      "Asked to change a card she drew and you haven't placed yet, Olive replaces the earlier draft, marked “Replaced by the newer draft below”, so only one waits.",
+      "Olive builds a week you've spelled out lesson by lesson herself, instead of sending it to her laptop as a plan; a week she starts gets the day you asked for.",
+      "Olive can change how many replies an older discussion card asks for.",
+    ],
+  },
+  {
     version: "0.6.22",
     date: "2026-12-06",
     changes: [
