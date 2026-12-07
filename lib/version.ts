@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.18",
+    date: "2026-12-06",
+    changes: [
+      "A bundle's preview: the pages at the bottom are small cards (each its real face) instead of dots, and the open one is bigger, easy to press.",
+      "“Preview only · as students see it” and the close button are inside the preview's box, at its top, easy to read; the line under it is gone.",
+      "Questions in the preview can be tried: pick answers, tick boxes, type. Nothing is sent or scored.",
+      "Unbundle has its own icon: layers, struck through.",
+    ],
+  },
+  {
     version: "0.6.17",
     date: "2026-12-06",
     changes: [

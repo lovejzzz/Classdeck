@@ -13,6 +13,7 @@ import { MathText, hasMath } from "../MathText";
 import { MediaView } from "../cards/Media";
 import { CardShow } from "../CardShow";
 import { Icon } from "../Icon";
+import { MiniFace } from "./MiniCard";
 
 const shown = (a: Attachment) => a.kind === "image" || a.kind === "video" || (a.kind === "link" && !!videoEmbed(a.url));
 
@@ -29,7 +30,7 @@ export function bundlePages(bundle: Module, cards: Module[]): { m: Module; part?
 
 /**
  * A bundle as students will turn through it, to try from the editor: its pages one at a time (← →, a swipe, the dots),
- * each laid out as students see it, and its last button (Done, or Submit). Only to look: nothing is answered or saved.
+ * each laid out as students see it, and its last button (Done, or Submit). Questions can be tried; nothing is sent or scored.
  */
 export function BundlePreview({ bundle, cards, start, onClose }: { bundle: Module; cards: Module[]; start?: string; onClose: () => void }) {
   const pages = bundlePages(bundle, cards);
@@ -51,6 +52,8 @@ export function BundlePreview({ bundle, cards, start, onClose }: { bundle: Modul
     return () => window.removeEventListener("keydown", key, true);
   });
   const [swipe, setSwipe] = useState<{ x: number; y: number } | null>(null);
+  // What's tried on the pages (choices picked, words typed): kept while turning, never sent or scored.
+  const [answers, setAnswers] = useState<Record<string, number[] | string>>({});
   const page = pages[at];
   const submits = pages.some((x) => keepsVersions(x.m));
 
@@ -58,13 +61,7 @@ export function BundlePreview({ bundle, cards, start, onClose }: { bundle: Modul
     <div className={`fixed inset-0 z-[70] flex items-center justify-center p-3 transition-[background-color,backdrop-filter] duration-300 sm:p-8 ${on && !leaving ? "bg-ink/45 backdrop-blur-[2px]" : "bg-ink/0"}`}
       onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }} role="dialog" aria-modal="true" aria-label={`Preview of ${bundle.title || "the bundle"}`} data-bundle-preview>
       <div className={`flex max-h-full w-full max-w-[44rem] flex-col transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${on && !leaving ? "translate-y-0 scale-100 opacity-100" : "translate-y-3 scale-[0.97] opacity-0"}`}>
-        <div className="mb-2 flex items-center gap-2 px-1 text-[12.5px] text-white">
-          <span className="flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 font-medium"><Icon name="eye" size={13} /> Preview · as students see it</span>
-          <span className="hidden text-white/70 sm:inline">Nothing here is answered or handed in.</span>
-          <span className="flex-1" />
-          <button onClick={close} aria-label="Close the preview" className="press grid h-8 w-8 place-items-center rounded-full bg-white/15 hover:bg-white/25"><Icon name="x" size={15} /></button>
-        </div>
-        <div className="min-h-0 overflow-y-auto rounded-2xl bg-white shadow-[0_30px_80px_-20px_rgba(0,0,0,0.5)]"
+        <div className="relative min-h-0 overflow-y-auto rounded-2xl bg-white shadow-[0_30px_80px_-20px_rgba(0,0,0,0.5)]"
           onTouchStart={(e) => setSwipe({ x: e.touches[0].clientX, y: e.touches[0].clientY })}
           onTouchEnd={(e) => {
             if (!swipe) return;
@@ -72,19 +69,31 @@ export function BundlePreview({ bundle, cards, start, onClose }: { bundle: Modul
             setSwipe(null);
             if (Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.6) go(dx < 0 ? at + 1 : at - 1);
           }}>
+          {/* What this is, and the way out, in the box itself. */}
+          <div className="flex items-center gap-2 px-6 pt-5 sm:px-8 sm:pt-6">
+            <span className="flex items-center gap-1.5 rounded-full bg-lane px-2.5 py-1 text-[12px] font-medium text-ink-2"><Icon name="eye" size={13} /> Preview only · as students see it</span>
+            <span className="flex-1" />
+            <button onClick={close} aria-label="Close the preview" title="Close (Esc)" className="press -mr-2 grid h-9 w-9 place-items-center rounded-full text-ink-2 hover:bg-lane hover:text-ink"><Icon name="x" size={17} /></button>
+          </div>
           {!page ? (
             <div className="grid min-h-[16rem] place-items-center p-8 text-center text-[14px] text-ink-2">No cards in this bundle yet. Add one, and it shows here as a page.</div>
           ) : (
-            <div key={page.m.id} className={`flex min-h-[min(74vh,620px)] flex-col p-6 sm:p-8 ${turn ? `page-in-${turn}` : ""}`}>
-              <PageBody m={page.m} />
+            <div className="flex min-h-[min(70vh,580px)] flex-col px-6 pb-6 pt-3 sm:px-8 sm:pb-8">
+              <div key={page.m.id} className={turn ? `page-in-${turn}` : ""}>
+                <PageBody m={page.m} answers={answers} onAnswer={(id, v) => setAnswers((a) => ({ ...a, [id]: v }))} />
+              </div>
               <div className="h-6 flex-none" />
               <div className="mt-auto flex flex-wrap items-center gap-3 border-t border-line pt-4">
                 {at > 0 && <button onClick={() => go(at - 1)} aria-label={`Back: ${pages[at - 1].m.title}`} title="Back (←)" className="btn btn-ghost press h-9 w-9 justify-center px-0"><Icon name="chevron" size={14} className="rotate-90" /></button>}
                 {pages.length > 1 && (
-                  <span className="flex flex-1 items-center gap-1.5 sm:flex-none" role="group" aria-label="Pages">
+                  // Each page as a small card (its real face); the one open is bigger.
+                  <span className="flex min-w-0 flex-1 items-end gap-1.5 overflow-x-auto py-1 sm:flex-none" role="group" aria-label="Pages">
                     {pages.map((x, k) => (
-                      <button key={x.m.id} onClick={() => go(k)} aria-label={`Page ${k + 1}: ${x.m.title}`} aria-current={k === at ? "page" : undefined}
-                        className={`press h-[7px] rounded-full transition-[width,background-color] duration-300 ${k === at ? "w-5 bg-ink" : "w-[7px] bg-line-strong hover:bg-ink-3"}`} />
+                      <button key={x.m.id} onClick={() => go(k)} aria-label={`Page ${k + 1}: ${x.m.title}`} aria-current={k === at ? "page" : undefined} title={x.m.title}
+                        className={`press relative flex-none overflow-hidden rounded-[7px] border bg-white transition-[width,height,box-shadow,opacity] duration-300 ${k === at ? "border-ink shadow-[0_8px_18px_-10px_rgba(20,20,18,0.55)]" : "border-line opacity-80 hover:opacity-100"}`}
+                        style={{ width: k === at ? 58 : 40, height: k === at ? 80 : 56 }}>
+                        <span className="absolute left-0 top-0 block origin-top-left transition-transform duration-300" style={{ width: 92, height: 128, transform: `scale(${(k === at ? 58 : 40) / 92})` }}><MiniFace m={x.m} /></span>
+                      </button>
                     ))}
                   </span>
                 )}
@@ -104,8 +113,9 @@ export function BundlePreview({ bundle, cards, start, onClose }: { bundle: Modul
   );
 }
 
-/** One page as students see it: what it says and shows, and where they'd answer (drawn, not working). */
-function PageBody({ m }: { m: Module }) {
+/** One page as students see it: what it says and shows, and its questions to try (picked or typed here, never
+ *  sent or scored). */
+function PageBody({ m, answers, onAnswer }: { m: Module; answers: Record<string, number[] | string>; onAnswer: (id: string, v: number[] | string) => void }) {
   const media = (m.attachments ?? []).filter(shown);
   const words = plainText(m.body ?? "").trim();
   const layout = m.choice || suitOfCard(m).id !== "content" || m.piece || m.model ? null
@@ -135,14 +145,21 @@ function PageBody({ m }: { m: Module }) {
         <div key={q.id} className="mt-5">
           {q.text.trim() && <p className="mb-2.5 text-[15px] font-medium">{all.length > 1 ? `${i + 1}. ` : ""}{q.text}</p>}
           {q.kind === "open" || q.kind === "short" ? (
-            <div className="h-20 rounded-xl border border-dashed border-line-strong bg-[#fbfbfa] p-3 text-[13px] text-ink-3">Their answer goes here</div>
+            <textarea value={typeof answers[q.id] === "string" ? answers[q.id] as string : ""} onChange={(e) => onAnswer(q.id, e.target.value)} placeholder="Their answer goes here" rows={q.kind === "short" ? 1 : 3}
+              className="w-full resize-y rounded-xl border border-line-strong bg-white p-3 text-[14px] outline-none focus:border-ink" />
           ) : (
-            <div className="grid gap-2">
-              {q.options.filter((o) => o.trim()).map((o, k) => (
-                <div key={k} className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3.5 py-2.5 text-[14px]">
-                  <span className={`h-4 w-4 flex-none border border-line-strong ${q.kind === "multi" ? "rounded-[4px]" : "rounded-full"}`} />{o}
-                </div>
-              ))}
+            <div className="grid gap-2" role={q.kind === "multi" ? "group" : "radiogroup"} aria-label={q.text || `Question ${i + 1}`}>
+              {q.options.map((o, k) => ({ o, k })).filter(({ o }) => o.trim()).map(({ o, k }) => {
+                const now = Array.isArray(answers[q.id]) ? answers[q.id] as number[] : [];
+                const on = now.includes(k), multi = q.kind === "multi";
+                return (
+                  <button key={k} type="button" role={multi ? "checkbox" : "radio"} aria-checked={on}
+                    onClick={() => onAnswer(q.id, multi ? (on ? now.filter((x) => x !== k) : [...now, k]) : [k])}
+                    className={`press flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-[14px] transition-colors ${on ? "border-ink bg-ink/[0.03]" : "border-line bg-white hover:border-line-strong"}`}>
+                    <span className={`grid h-4 w-4 flex-none place-items-center border ${on ? "border-ink bg-ink" : "border-line-strong"} ${multi ? "rounded-[4px]" : "rounded-full"}`}>{on && (multi ? <Icon name="check" size={10} className="text-white" strokeWidth={3} /> : <span className="h-1.5 w-1.5 rounded-full bg-white" />)}</span>{o}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

@@ -625,7 +625,7 @@ export function CardEditor({
             onChange({ ...lessonRef.current, modules: lessonRef.current.modules.filter((x) => x.id !== g.id).map((x) => (x.type === "group" && x.members?.includes(g.id) ? { ...x, members: x.members.flatMap((id) => (id === g.id ? g.members ?? [] : [id])) } : x)) });
             if (g.id === m.id) onClose();
           }} title="Unbundle: the cards stay, the bundle goes" data-olive="Unbundle: takes the cards out of the bundle (they stay in the lesson); the bundle goes"
-            className="btn btn-quiet press mr-0.5 h-8 gap-1.5 px-2.5 text-[12.5px]"><Icon name="split" size={14} /> Unbundle</button>
+            className="btn btn-quiet press mr-0.5 h-8 gap-1.5 px-2.5 text-[12.5px]"><Icon name="layers-off" size={14} /> Unbundle</button>
         )}
         <div ref={moreRef} className="relative">
           <button onClick={() => setMore((v) => !v)} aria-label="More actions" aria-expanded={more} aria-haspopup="menu" title="Duplicate, collect, delete"
