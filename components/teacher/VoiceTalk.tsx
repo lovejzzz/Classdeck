@@ -5,6 +5,7 @@
 // The microphone and the voice go straight between this page and OpenAI (WebRTC). When the voice hands a request on,
 // the words heard since the last one go to the assistant as if typed, with where the teacher is and what the mouse is on
 // as they speak; what it answers is given back to the voice to tell, in a few spoken words.
+import { okOnCards } from "./OkBox";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dlog, dlogging } from "@/lib/debuglog";
 import { useRouter } from "next/navigation";
@@ -533,8 +534,10 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
     }
     // Something waiting for their OK: her conversation opens on their screen at it (Do it is there), and a spoken yes does it.
     const waitingIds = await waitingFor(a.id, last.proposals);
-    if (waitingIds.length) window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: a.id, cancelable: true }));
-    const ok = waitingIds.length ? ` (${waitingIds.length === 1 ? "One thing waits" : `${waitingIds.length} things wait`} for the teacher's OK. Your conversation is open on their screen with a Do it button, and they can just say yes. Ask them in a few words: yes?)` : "";
+    // (With the Inbox closed and the card on screen, the Do it box sits on the card itself: OkBox.)
+    const onCards = waitingIds.length > 0 && okOnCards(a.id, waitingIds);
+    if (waitingIds.length && !onCards) window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: a.id, cancelable: true }));
+    const ok = waitingIds.length ? ` (${waitingIds.length === 1 ? "One thing waits" : `${waitingIds.length} things wait`} for the teacher's OK. ${onCards ? "A Do it box is on the card on their screen" : "Your conversation is open on their screen with a Do it button"}, and they can just say yes. Ask them in a few words: yes?)` : "";
     // A press can bring up a question ("Update the saved copy?"): said with the answer, so she asks them about it.
     let then = "";
     if ((last.update || last.press) && !v01()) {

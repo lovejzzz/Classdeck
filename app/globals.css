@@ -234,6 +234,21 @@ button:disabled { cursor: not-allowed; }
 .version-pick:hover { transform: translateY(-3px); }
 .version-pick[aria-current="true"] { transform: translateY(-6px); box-shadow: 0 0 0 2px #1b1b1a, 0 14px 24px -12px rgba(20, 20, 18, 0.5); }
 @media (prefers-reduced-motion: reduce) { .versions-edge { animation: none; } .version-pick, .version-pick:hover, .version-pick[aria-current="true"] { transition: none; } }
+/* Olive's Do it box on a call (components/teacher/OkBox.tsx), motion A: the ring and strike draw in, the card greys, the
+   bar springs up; done, a deleted card sinks away; kept, it all draws back. */
+.ok-ring { position: absolute; inset: -7px; border: 2px dashed #4b56a8; border-radius: 22px; opacity: 0; transform: scale(1.05); transition: opacity 0.35s, transform 0.35s; }
+.ok-del .ok-ring { border-color: #bf3e39; }
+.ok-box.ask .ok-ring { opacity: 1; transform: none; }
+.ok-strike { position: absolute; left: 14px; right: 14px; top: 59%; height: 2px; background: #bf3e39; transform: scaleX(0); transform-origin: left; transition: transform 0.4s 0.15s; }
+.ok-box.ask .ok-strike { transform: scaleX(1); }
+.ok-box.done .ok-strike, .ok-box.kept .ok-strike { transition-delay: 0s; }
+.ok-bar { position: absolute; left: 10px; right: 10px; bottom: 10px; max-width: 300px; margin: 0 auto; background: #fff; border-radius: 12px; box-shadow: 0 14px 30px -12px rgba(20, 20, 18, 0.55), 0 0 0 1px rgba(20, 20, 18, 0.06); padding: 10px; opacity: 0; transform: translateY(12px); transition: opacity 0.3s 0.3s, transform 0.45s 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.25); }
+.ok-box.ask .ok-bar { opacity: 1; transform: none; }
+.ok-ed .ok-bar { bottom: 66px; }
+.ok-box.done .ok-bar, .ok-box.kept .ok-bar { transition-delay: 0s; }
+.tree-node.ok-asking { filter: grayscale(0.7) opacity(0.6); transition: filter 0.45s, transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.45s; }
+.tree-node.ok-gone { opacity: 0 !important; transform: scale(0.82) translateY(10px); }
+@media (prefers-reduced-motion: reduce) { .ok-ring, .ok-strike, .ok-bar, .tree-node.ok-asking { transition: none; } }
 /* A picked card (open in the editor, or one of several picked): a solid 2.5px edge in the map's blue, with a soft halo. */
 .tree-node.tree-picked, .tree-node.tree-picked:hover { box-shadow: 0 0 0 2.5px #4b56a8, 0 0 0 7px rgba(75, 86, 168, 0.16), 0 14px 32px -18px rgba(20, 20, 18, 0.38); }
 /* A card group's hand in the card editor: cards spring into place, lift when pointed at, rise when picked. */

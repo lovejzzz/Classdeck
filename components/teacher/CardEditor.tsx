@@ -30,7 +30,7 @@ import { PeerFeedback } from "./PeerFeedback";
 import { AiAssistant, assistantOn, useAssistants } from "./AiAssistant";
 import { AssistantFace } from "../AssistantFace";
 import { GroupingPicker, SignupGroups } from "./Groupings";
-import { bandLabel, bandsOf, canBranch, deals, DEFAULT_BANDS, parentOf, topOf, SCORE, scoreCount, scored, forAll, snapBands, targetsOf, triesFor, flowsOf, unitsIn, wiresOf } from "@/lib/branching";
+import { bandLabel, bandsOf, canBranch, deals, parentOf, topOf, SCORE, scoreCount, scored, forAll, targetsOf, triesFor, flowsOf, unitsIn, wiresOf } from "@/lib/branching";
 import { CardFace } from "../cards/CardFace";
 import { AudioPlayer } from "../cards/Media";
 import { MediaLift } from "../cards/MediaLift";
@@ -539,8 +539,8 @@ export function CardEditor({
   // The tabs: a card's own parts; in a bundle, the bundle's (its Cards holds the card being edited, whose own parts are
   // in a row of their own under them).
   type Tab = "details" | "answers" | "feedback" | "access";
-  const ownTabs: [Tab, string][] = [["details", "Details"], ...(kind === "content" || (kind === "group" && inBundle) ? [] : [["answers", kind === "group" ? "Cards" : "Answers"] as [Tab, string]]), ...(feedbackTab || gradeTab ? [["feedback", "Grade"] as [Tab, string]] : []), ...(inBundle ? [] : [["access", kind === "group" ? "Bundle access" : "Access"] as [Tab, string]])];
-  const bundleTabs: [Tab, string][] = [["details", "Details"], ["answers", "Cards"], ["feedback", "Grade"], ["access", "Bundle access"]];
+  const ownTabs: [Tab, string][] = [["details", "Details"], ...(kind === "content" || (kind === "group" && inBundle) ? [] : [["answers", kind === "group" ? "Cards" : "Answers"] as [Tab, string]]), ...(feedbackTab || gradeTab ? [["feedback", kind === "group" ? "Bundle grade" : "Grade"] as [Tab, string]] : []), ...(inBundle ? [] : [["access", kind === "group" ? "Bundle access" : "Access"] as [Tab, string]])];
+  const bundleTabs: [Tab, string][] = [["details", "Details"], ["answers", "Cards"], ["feedback", "Bundle grade"], ["access", "Bundle access"]];
   const topTab: Tab = inBundle ? "answers" : tab;
   const firstPage = railGroup && bundlePages(railGroup, lesson.modules)[0]?.m.id;
   const pickBundleTab = (id: Tab) => {
@@ -618,6 +618,15 @@ export function CardEditor({
         <span className="min-w-0 flex-1" />
         {/* Undo, redo and history (they cover this card's changes too), beside the ⋯. */}
         {undoBar && <div className="mr-1 flex items-center gap-0.5">{undoBar}</div>}
+        {/* A bundle (or a card in one, on its Cards tab): take its cards out of it, kept where they are. */}
+        {railGroup && !library && (
+          <button onClick={() => {
+            const g = railGroup;
+            onChange({ ...lessonRef.current, modules: lessonRef.current.modules.filter((x) => x.id !== g.id).map((x) => (x.type === "group" && x.members?.includes(g.id) ? { ...x, members: x.members.flatMap((id) => (id === g.id ? g.members ?? [] : [id])) } : x)) });
+            if (g.id === m.id) onClose();
+          }} title="Unbundle: the cards stay, the bundle goes" data-olive="Unbundle: takes the cards out of the bundle (they stay in the lesson); the bundle goes"
+            className="btn btn-quiet press mr-0.5 h-8 gap-1.5 px-2.5 text-[12.5px]"><Icon name="split" size={14} /> Unbundle</button>
+        )}
         <div ref={moreRef} className="relative">
           <button onClick={() => setMore((v) => !v)} aria-label="More actions" aria-expanded={more} aria-haspopup="menu" title="Duplicate, collect, delete"
             className={`btn btn-quiet press h-8 w-8 justify-center px-0 ${more ? "bg-lane" : ""}`}><Icon name="more" size={16} /></button>
@@ -629,7 +638,6 @@ export function CardEditor({
                   <Icon name="star" size={13} className={starred ? "text-[#d39b1f]" : ""} /> {starred ? "Saved" : "Save"}{starred && <Icon name="check" size={12} className="ml-auto text-ink-3" />}
                 </button>
               )}
-              {kind === "group" && <button role="menuitem" onClick={() => { setMore(false); onChange({ ...lessonRef.current, modules: lessonRef.current.modules.filter((x) => x.id !== m.id).map((x) => (x.type === "group" && x.members?.includes(m.id) ? { ...x, members: x.members.flatMap((id) => (id === m.id ? m.members ?? [] : [id])) } : x)) }); onClose(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="split" size={13} /> Unbundle (keep the cards)</button>}
               {kind === "content" && <button role="menuitem" onClick={() => { setMore(false); toKind(other.start); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="swap" size={13} /> Make it a {other.name} card</button>}
               <button role="menuitem" onClick={() => { setMore(false); onDelete(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] text-bad hover:bg-bad/[0.06]"><Icon name="trash" size={13} /> Delete</button>
             </div>
@@ -1247,28 +1255,21 @@ export function CardEditor({
 
           {tab === "feedback" && (
             <div className="space-y-6">
-              {kind === "group" && (scoreCount(m, lesson.modules) > 0 || onTree) && (
-          <Panel title="Score">
-            {scoreCount(m, lesson.modules) > 0 && (parentOf(lesson.modules).has(m.id) ? (
-              <p className="mt-2 text-[12px] text-ink-3">Attempts are set on the bundle this one is in.</p>
-            ) : (
-              <div className="text-[12.5px]">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-ink-2">Attempts allowed</span>
-                  <Seg value={String(triesFor(m))} options={[["1", "1"], ["2", "2"], ["3", "3"]]} onPick={(v) => set({ attempts: v === "1" ? undefined : Number(v) })} />
-                  {triesFor(m) > 1 && (
-                    <>
-                      <span className="ml-2 text-ink-2">Counts</span>
-                      <Seg value={m.scoring === "average" ? "average" : "best"} options={[["best", "Best try"], ["average", "Average"]]} onPick={(v) => set({ scoring: v === "average" ? "average" : undefined })} />
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
-            {onTree && <div className="mt-3">{onTree && <button onClick={() => { if (!m.bands?.length) set({ bands: snapBands(DEFAULT_BANDS, scoreCount(m, lessonRef.current.modules)) }); onTree(); }} className="btn btn-ghost press h-8 px-3 text-[12.5px] text-[#4b56a8]"><Icon name="split" size={12} /> Branch by score on the map</button>}</div>}
-          </Panel>
-              )}
               <GradeSetting grade={m.grade} auto={kind === "group" || (!!m.questions?.length && !openAnswers(m))} onChange={(g) => set({ grade: g })}
+                below={kind === "group" && scoreCount(m, lesson.modules) > 0 ? (parentOf(lesson.modules).has(m.id) ? (
+                  <p className="text-[12px] text-ink-3">Attempts are set on the bundle this one is in.</p>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                    <span className="text-ink-2">Attempts allowed</span>
+                    <Seg value={String(triesFor(m))} options={[["1", "1"], ["2", "2"], ["3", "3"]]} onPick={(v) => set({ attempts: v === "1" ? undefined : Number(v) })} />
+                    {triesFor(m) > 1 && (
+                      <>
+                        <span className="ml-2 text-ink-2">Counts</span>
+                        <Seg value={m.scoring === "average" ? "average" : "best"} options={[["best", "Best try"], ["average", "Average"]]} onPick={(v) => set({ scoring: v === "average" ? "average" : undefined })} />
+                      </>
+                    )}
+                  </div>
+                )) : undefined}
                 others={everyCard.reduce((t, c) => t + (c.id !== m.id && c.grade?.weight ? c.grade.weight : 0), 0)} />
               {feedbackTab && course && progress && <CardFeedback course={course} m={m} progress={progress} />}
             </div>
@@ -1614,7 +1615,7 @@ function focusNewOption(button: HTMLElement) {
 const wallDefaults = { posting: "students" as const, comments: true, reactions: "likes" as const, anonymous: false, approval: false };
 
 /** How a card is graded: not at all (the default), out of some points, or as a percentage. */
-function GradeSetting({ grade, auto, onChange, others = 0 }: { grade?: CardGrade; auto: boolean; onChange: (g: CardGrade | undefined) => void; /** The weights of the course's other graded cards, added up. */ others?: number }) {
+function GradeSetting({ grade, auto, onChange, others = 0, below }: { /** More of how it's marked, at the bottom of the box (a bundle's attempts). */ below?: React.ReactNode; grade?: CardGrade; auto: boolean; onChange: (g: CardGrade | undefined) => void; /** The weights of the course's other graded cards, added up. */ others?: number }) {
   const [out, setOut] = useState(grade?.by === "points" ? String(grade.out) : "10");
   const [wt, setWt] = useState(grade?.weight ? String(grade.weight) : "");
   // Its weight goes with it when it changes from points to a percentage (or back).
@@ -1669,6 +1670,7 @@ function GradeSetting({ grade, auto, onChange, others = 0 }: { grade?: CardGrade
           </p>
         </div>
       )}
+      {below && <div className="mt-4 border-t border-line pt-4">{below}</div>}
     </section>
   );
 }

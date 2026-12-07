@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.17",
+    date: "2026-12-06",
+    changes: [
+      "On a call with the Inbox closed, what Olive asks to do waits on the card itself: a dashed ring round it (red and struck through for a delete), the card greyed, and Do it and Keep on it. Say yes or no, or press: done, the card sinks away; kept, it all draws back.",
+      "A bundle's window has Unbundle beside ⋯, on every tab (it wasn't there on Cards).",
+      "A bundle's Grade tab is called Bundle grade, with Attempts allowed inside it, under the grade. The Branch by score button in the window is gone (branch from the bundle on the map).",
+    ],
+  },
+  {
     version: "0.6.16",
     date: "2026-12-06",
     changes: [
