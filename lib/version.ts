@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.38",
+    date: "2026-12-08",
+    changes: [
+      "Start over in Student View puts a demo student's lessons back into their packs: the cards on screen fly up from their rows, slide down inside their lesson's pack and the strip seals it again. Before, the lessons stayed open after starting over. With Reduce motion on, the rows simply become packs again.",
+    ],
+  },
+  {
     version: "0.6.37",
     date: "2026-12-08",
     changes: [

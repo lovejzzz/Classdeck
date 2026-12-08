@@ -36,7 +36,7 @@ import { suitOfCard } from "@/lib/ui";
 import { keepsVersions } from "@/lib/kinds";
 import type { Lesson, Module, Profile, Progress, Status } from "@/lib/types";
 import { zoomOf } from "@/lib/zoom";
-import { PackOpening, SealedPack, type PackInfo } from "@/components/student/LessonPack";
+import { PackClosing, PackOpening, SealedPack, type PackInfo, type Repack } from "@/components/student/LessonPack";
 import { reducedMotion } from "@/lib/spring";
 
 const narrowQuery = "(max-width: 639px)";
@@ -132,6 +132,8 @@ export default function LearnPage() {
   const [unsealed, setUnsealed] = useState<Set<string>>(new Set());
   /** Opened with Reduce motion: its row fades in where the pack was. */
   const [fadeRow, setFadeRow] = useState<string | null>(null);
+  /** Start over (Student View): the opened lessons on screen go back into their packs (their rows hidden meanwhile). */
+  const [resealing, setResealing] = useState<{ ids: Set<string>; groups: Repack[] } | null>(null);
   const markOpened = (id: string) => setOpened((o) => {
     if (o.has(id)) return o;
     const next = new Set(o).add(id);
@@ -554,6 +556,29 @@ export default function LearnPage() {
     const wk = course.weeks.find((w) => w.lessons.includes(l));
     return { eyebrow: wk ? wk.title.split(" · ")[0] : "Lesson", title: l.title, date: l.date ? shortDate(l.date) : undefined, count: cardsOf(l).length, tints: cardsOf(l).map((m) => suitOfCard(m).tint), cover: l.pack };
   };
+  /** After Start over: every lesson is a sealed pack again (as for a student who hasn't opened any). */
+  async function resealAll() {
+    try { localStorage.removeItem(packKey); } catch {}
+    setOpened(new Set());
+    setUnsealed(new Set());
+    setFadeRow(null);
+    setLocal({});
+    await refresh();
+  }
+  function startOver() {
+    const groups: Repack[] = [], ids = new Set<string>();
+    if (!reducedMotion()) for (const l of lessons) {
+      if (isSealed(l)) continue;
+      const ms = cardsOf(l), rects = ms.map((m) => els.current.get(m.id)?.getBoundingClientRect() ?? null);
+      if (!ms.length || rects.some((r) => !r) || rects[0]!.bottom < 0 || rects[0]!.top > window.innerHeight) continue;
+      const z = rects[0]!.width / size.w;
+      groups.push({ info: packInfo(l), faces: ms.map((m) => toCard(l, m, l.modules.indexOf(m)).front), cards: rects as DOMRect[], at: { left: rects[0]!.left, top: rects[0]!.top - 12 * z, zoom: z } });
+      ids.add(l.id);
+      if (groups.length >= 4) break;
+    }
+    if (groups.length) setResealing({ ids, groups });
+    else void resealAll();
+  }
   function openPack(l: Lesson, el: HTMLElement) {
     setUnsealed((u) => new Set(u).add(l.id));
     if (reducedMotion()) { setFadeRow(l.id); markOpened(l.id); return; }
@@ -591,7 +616,7 @@ export default function LearnPage() {
         ) : l.modules.length ? (
           // Cards in a card group sit together in a frame with the group's name (and score, once done).
           // (Just unsealed: hidden while the pack's cards fly to it; with Reduce motion it fades in.)
-          <div className={`flex items-start gap-4 ${fadeRow === l.id ? "lp-row-in" : ""}`} style={packOpening && !packOpening.shown ? { opacity: 0, pointerEvents: "none" } : undefined}>
+          <div className={`flex items-start gap-4 ${fadeRow === l.id ? "lp-row-in" : ""}`} style={(packOpening && !packOpening.shown) || resealing?.ids.has(l.id) ? { opacity: 0, pointerEvents: "none" } : undefined}>
             {segmentsOf(l).map((seg) => {
               const table = (
                 <CardTable
@@ -653,7 +678,8 @@ export default function LearnPage() {
     <MarksContext.Provider value={{ courseId, me: studentId, marks: state.marks ?? [], names: Object.fromEntries(course.students.map((s) => [s.id, s.name])), refresh: synced }}>
     <main className="flex-1 overflow-x-hidden">
       {!isPreview && <ConnectionBanner needAuth={needAuth} error={error} signInHref={`/learn/${courseId}`} />}
-      {isPreview && <PreviewBar courseId={courseId} studentId={studentId} students={course.students} onReset={() => { setLocal({}); refresh(); }} />}
+      {isPreview && <PreviewBar courseId={courseId} studentId={studentId} students={course.students} onReset={startOver} />}
+      {resealing && <PackClosing groups={resealing.groups} size={size} onDone={async () => { await resealAll(); requestAnimationFrame(() => setResealing(null)); }} />}
 
       {handMode && (
       <div className="mx-auto max-w-6xl px-4 pt-8">

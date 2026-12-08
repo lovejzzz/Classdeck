@@ -395,3 +395,72 @@ function PreviewRun({ info, faces, box, onAgain }: { info: PackInfo; faces: Reac
     </div>
   );
 }
+
+export interface Repack { info: PackInfo; faces: React.ReactNode[]; cards: DOMRect[]; at: { left: number; top: number; zoom: number } }
+/**
+ * Start over, in Student View: the opening played backwards. Over each lesson's row on screen its empty pack appears
+ * where the row starts, its cards fly up above it, slide down inside it (behind its front) and the strip seals the top
+ * again. `onDone` swaps the rows for their sealed packs.
+ */
+export function PackClosing({ groups, size, onDone }: { groups: Repack[]; size: Size; onDone: () => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  const P = packSize(size);
+  useEffect(() => {
+    let alive = true;
+    const el = root.current!;
+    const anim = (e: Element, k: Keyframe[], o: KeyframeAnimationOptions) => e.animate(k, { fill: "forwards", ...o });
+    (async () => {
+      await Promise.all(groups.map(async (g, gi) => {
+        const box = el.querySelector<HTMLElement>(`[data-g="${gi}"]`)!;
+        const pk = box.querySelector<HTMLElement>("[data-pack]")!, st = box.querySelector<HTMLElement>(".lp-stripclip")!;
+        const cs = [...box.querySelectorAll<HTMLElement>("[data-card]")];
+        const z = g.at.zoom, cx = g.at.left + (P.w * z) / 2, cy = g.at.top + (P.h * z) / 2;
+        // The pack's own place, and a card's centre above its body (clear of it) and inside it.
+        const bodyTop = cy - (P.h * z) / 2 + (P.strip - 2) * z, inY = cy + ((P.strip - 2) / 2) * z;
+        const above = bodyTop - (size.h * z) / 2 - 3;
+        st.style.clipPath = "inset(0 0 0 100%)";
+        // 1 · The empty pack comes up into its place, open at the top.
+        anim(pk, [{ transform: `translate(0px,40px) scale(${z * 0.96})`, opacity: 0 }, { transform: `translate(0px,0px) scale(${z})`, opacity: 1 }], { duration: 360, delay: gi * 90, easing: "cubic-bezier(.2,.75,.25,1)" });
+        // 2 · Its cards gather above it, the last first, as one stack.
+        await Promise.all(cs.map((c, i) => {
+          const r = g.cards[i];
+          const from = `translate(${(r.left + r.width / 2 - cx).toFixed(1)}px,${(r.top + r.height / 2 - cy).toFixed(1)}px) scale(${r.width / size.w})`;
+          const to = `translate(${(Math.min(i, 6) * 0.8).toFixed(1)}px,${(above - cy).toFixed(1)}px) scale(${z})`;
+          c.style.transform = from;
+          return anim(c, [{ transform: from }, { transform: `translate(${((r.left + r.width / 2 - cx) * 0.5).toFixed(1)}px,${((r.top + r.height / 2 - cy) * 0.5 + (above - cy) * 0.5 - 30).toFixed(1)}px) scale(${z}) rotate(${(i % 2 ? 3 : -3)}deg)`, offset: 0.55 }, { transform: to }], { duration: 560, delay: gi * 90 + 120 + (cs.length - 1 - i) * Math.min(60, 300 / Math.max(1, cs.length)), easing: "cubic-bezier(.3,.6,.3,1)" }).finished;
+        }));
+        if (!alive) return;
+        // 3 · Behind the pack's front (they're clear of it, so nothing jumps), down inside it.
+        cs.forEach((c) => { c.style.zIndex = "1"; });
+        await Promise.all(cs.map((c, i) => anim(c, [{ transform: `translate(${(Math.min(i, 6) * 0.8).toFixed(1)}px,${(above - cy).toFixed(1)}px) scale(${z})` }, { transform: `translate(${(Math.min(i, 6) * 0.8).toFixed(1)}px,${(inY - cy + Math.min(i, 6)).toFixed(1)}px) scale(${z})` }], { duration: 340, delay: i * 25, easing: "cubic-bezier(.55,0,.6,1)" }).finished));
+        if (!alive) return;
+        // 4 · The strip seals the top again, and the pack gives a little.
+        await anim(st, [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)" }], { duration: 380, easing: "cubic-bezier(.45,.05,.55,.95)" }).finished;
+        anim(pk, [{ transform: `translate(0px,0px) scale(${z})` }, { transform: `translate(0px,3px) scale(${z})`, offset: 0.4 }, { transform: `translate(0px,0px) scale(${z})` }], { duration: 260, easing: "cubic-bezier(.2,.75,.25,1)" });
+        await wait(260);
+      }));
+      if (alive) onDone();
+    })();
+    return () => { alive = false; };
+    // Runs once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return createPortal(
+    <div ref={root} className="pointer-events-none fixed inset-0 z-[70]" aria-hidden="true">
+      {groups.map((g, gi) => {
+        const z = g.at.zoom;
+        return (
+          <div key={gi} data-g={gi} className="absolute" style={{ left: g.at.left + (P.w * z) / 2, top: g.at.top + (P.h * z) / 2, width: 0, height: 0 }}>
+            {g.faces.map((f, i) => (
+              <div key={i} data-card className="absolute rounded-[14px] will-change-transform" style={{ left: -size.w / 2, top: -size.h / 2, width: size.w, height: size.h, zIndex: 50 + g.faces.length - i }}>{f}</div>
+            ))}
+            <div data-pack className="absolute will-change-transform" style={{ left: -P.w / 2, top: -P.h / 2, width: P.w, height: P.h, zIndex: 40, opacity: 0 }}>
+              <PackArt info={g.info} size={size} />
+            </div>
+          </div>
+        );
+      })}
+    </div>,
+    document.body,
+  );
+}
