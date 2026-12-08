@@ -96,6 +96,7 @@ export function LookPanel({ m, onLook, onClose, inline = false }: { m: Module; o
     if (!b) return;
     let p = b.parentElement;
     while (p && !/(auto|scroll|hidden)/.test(getComputedStyle(p).overflowX)) p = p.parentElement;
+    // zoom-safe: two of the page's own rects compared with each other, both in the same (zoomed) space.
     const over = !!p && b.getBoundingClientRect().right > p.getBoundingClientRect().right - 2;
     if (over) setBelow(true);
     const f = requestAnimationFrame(() => box.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }));
