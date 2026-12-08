@@ -4,7 +4,7 @@
 // a clear coat, opal fire, a night sky, ink in water, rain on a window). `face` says how the card's words and icon sit
 // on it. Pure data: components/finish/engine.js draws them.
 
-export type FinishKit = "tone" | "dichroic" | "glow" | "gallery" | "sky" | "atelier" | "credits" | "indie";
+export type FinishKit = "tone" | "dichroic" | "glow" | "gallery" | "sky" | "atelier" | "credits" | "indie" | "holo" | "holofoil";
 export type FinishFace = {
   /** Where the words sit: at the foot, in the middle, at the top (with a big icon), or on a slanted band. */
   words: "foot" | "middle" | "top" | "band";
@@ -15,7 +15,7 @@ export type FinishFace = {
   /** Light words on it (a dark material) or dark words (a light one). */
   dark: boolean;
 };
-export type FinishSpec = { base: string; tint: string; face: FinishFace; flakes?: Record<string, unknown>; mat?: Record<string, unknown> };
+export type FinishSpec = { base: string; tint: string; face: FinishFace; flakes?: Record<string, unknown>; mat?: Record<string, unknown>; /** A holo foil, by its number in engine.js HOLO_FS. */ holo?: number };
 
 const BRIGHT = ["#ff4f9a", "#21c7f5", "#33d68a", "#ffd23a", "#9b6bff", "#ffffff", "#ff7a3d"];
 const RISO = "radial-gradient(circle, rgba(255,72,160,.45) 1.5px, transparent 2px) 0 0/8px 8px, radial-gradient(circle, rgba(42,127,255,.4) 1.5px, transparent 2px) 3px 3px/8px 8px, #fdf6ea";
@@ -70,3 +70,22 @@ export const FINISHES: Record<string, FinishSpec> = {
     mat: { kind: 36, A: "#ece8e0", B: "#14182a", C: "#3a5aa0", Q: [0, 2, 0, 1] },
   },
 };
+
+// Holo foils: the nine picked from holo-card-presets.html (`kind` is its number there, less one), each in the "HOLO card"
+// layout: the icon large in the middle, the title in heavy type, a rule, and the kind in spaced capitals. Their words
+// default to what reads on each: black ink with a pale halo on the light and busy ones, near-white on the dark ones,
+// printed foil on plain black.
+export const HOLO_FOILS: { id: string; kind: number; name: string; base: string; tint: string; /** Light words (a dark foil). */ dark?: boolean; /** The words printed in foil (on plain black). */ foil?: boolean }[] = [
+  { id: "h-rainbow", kind: 1, name: "Rainbow foil", base: "linear-gradient(120deg,#ffc9e3,#cbd8ff 30%,#c4f6e8 55%,#fff1bd 78%,#f1cdff)", tint: "#5a54b0" },
+  { id: "h-glitter", kind: 2, name: "Glitter foil", base: "radial-gradient(circle at 30% 30%,#fff 0 3%,transparent 4%) 0 0/9px 9px,#cdc3cc", tint: "#6a5a68" },
+  { id: "h-pearl", kind: 3, name: "Pearl", base: "radial-gradient(circle at 35% 30%,#fff,#efe9e3 45%,#dcd3e4)", tint: "#7a6a80" },
+  { id: "h-oil", kind: 4, name: "Oil slick", base: "linear-gradient(160deg,#1a1320,#2e5c50 40%,#1a1320 60%,#5e2c60)", tint: "#9ad8c0", dark: true },
+  { id: "h-silk", kind: 5, name: "Silk foil", base: "linear-gradient(130deg,#e9ecf2,#c8cbd6 30%,#f6e8f0 50%,#cfe0ee 70%,#eef0f4)", tint: "#5a6070" },
+  { id: "h-black", kind: 6, name: "Black foil", base: "radial-gradient(circle at 35% 30%,#2a2a2e,#0d0d0f 60%)", tint: "#c8b8f0", dark: true, foil: true },
+  { id: "h-aurora", kind: 11, name: "Aurora foil", base: "linear-gradient(180deg,#0b0b12 20%,#7a2bd9 38%,#22c1e0 50%,#e8e24a 62%,#e0452a 74%,#0b0b12 90%)", tint: "#e0d0ff", dark: true },
+  { id: "h-rays", kind: 12, name: "Ray foil", base: "repeating-conic-gradient(from 0deg at 50% 36%,#d8c8f0 0 6deg,#c6e6f2 6deg 12deg,#f0d6e0 12deg 18deg)", tint: "#5a5490" },
+  { id: "h-vivid", kind: 15, name: "Vivid foil", base: "linear-gradient(135deg,#ff6d9f,#ffc06d 25%,#f0ff6d 45%,#6dffb5 62%,#6dc8ff 80%,#b96dff)", tint: "#5a2a70" },
+];
+HOLO_FOILS.forEach((h) => {
+  FINISHES[h.id] = { base: h.base, tint: h.tint, holo: h.kind, face: { words: "foot", align: "center", icon: "plain", kit: h.foil ? "holofoil" : "holo", dark: !!h.dark } };
+});

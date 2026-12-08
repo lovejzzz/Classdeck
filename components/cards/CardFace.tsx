@@ -132,7 +132,7 @@ export function CardFace({
         )}
       </>
     );
-    return <FinishCard id={foil.id} m={m} words={words} extras={extras} iconSize={big ? 44 : 30} />;
+    return <FinishCard id={foil.id} m={m} words={words} extras={extras} iconSize={big ? 44 : 30} pick={edit?.pick} />;
   }
   // The usual card's words, in the teacher's own type if they set one.
   const plainKind = typed({ color: ink, fontSize: big ? 11 : 9.5 }, m.look?.type?.kind), plainTitle = typed({ fontSize: big ? 17 : 13.5 }, m.look?.type?.title);

@@ -2526,7 +2526,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       <CardPaper w={W} h={nd.h} right={level === "far" ? [] : nd.notches ?? []} top={inbound.length || joining ? (level === "far" ? 19 : 12) : 0} dashed={moving?.id === m.id}
                         className={sleeve ? "tree-sleeve" : ""} fill={lv ? lv.spec.base : sleeve ? undefined : `${layer} top / 100% ${artH(m, level) + 2}px no-repeat, #fff`}
                         edge={moving?.id === m.id ? "#4b56a8" : moving?.into === m.id ? (whyInto(moving.id, m.id) ? "#bf3e39" : "#4b56a8") : isSel || picks.has(m.id) || (drag?.over === m.id && targetable) ? "#4b56a8" : lv ? "rgba(20,20,18,.16)" : hot === m.id && !drag ? "#cfcfca" : "#deded9"}>
-                        {lv && <><LiveFinish id={lv.id} host=".tree-node" seed={seedOf(m)} />{lv.spec.face.icon === "huge" && <FinishIcon m={m} spec={lv.spec} size={level === "far" ? 60 : 40} />}</>}
+                        {lv && <><LiveFinish id={lv.id} host=".tree-node" seed={seedOf(m)} />{lv.spec.face.icon === "huge" && <FinishIcon m={m} spec={lv.spec} size={level === "far" ? 60 : 40} />}{lv.spec.holo !== undefined && level !== "far" && <span aria-hidden="true" data-holo-panel={lv.spec.face.dark ? "dark" : "light"} className="pointer-events-none absolute inset-x-0 bottom-0 backdrop-blur-[6px]" style={{ top: artH(m, level), background: lv.spec.face.dark ? "rgba(12,12,16,.58)" : "rgba(255,255,255,.66)" }} />}</>}
                       </CardPaper>
                     );
                   })()}

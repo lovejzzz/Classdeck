@@ -244,12 +244,11 @@ void main(){
       if (hs > lim) { float tw = .55 + .45 * sin(uTime * (1. + hs * 3.) + hs * 40.); float near = uPtr.z > 0. ? exp(-dot(px - uPtr.xy, px - uPtr.xy) / 3000.) : 0.;
         col += vec3(1., .96, .9) * exp(-dot(f, f) * (k == 0 ? 40. : 9.)) * tw * (hs - lim) / (1. - lim) * (1.3 + near * 2.); }
     }
-  } else if (uKind == 36) {                 // ink blooming in milky water; the pointer drops more in
+  } else if (uKind == 36) {                 // ink blooming in milky water
     vec2 p = px * .007; vec2 q = vec2(fbm(p + vec2(0., uTime * .05)), fbm(p + vec2(5.2, 1.3) - uTime * .04));
     float ink = smoothstep(.38, .8, fbm(p * .9 + 3. * q - vec2(0., uTime * .015)));
     float edge = smoothstep(.3, .45, ink) * (1. - smoothstep(.45, .7, ink));
     col = mix(uA * (.96 + .06 * fbm(px * .02)), uB, ink * .92) + uC * edge * .18;
-    if (uPtr.z > 0.) { float dd = length(px - uPtr.xy); col = mix(col, uB, exp(-dd * dd / 900.) * .5); }
   } else if (uKind == 50) {                 // rain on a window, from the simulated water map
     vec2 uv = px / uRes; vec4 w = texture2D(uWater, uv);
     float a = smoothstep(.22, .32, w.a);
@@ -309,6 +308,168 @@ function glr() {
   return GLR;
 }
 
+// Holo foils (the "HOLO card" materials, numbered as in holo-card-presets.html less one): foil boards lit by two soft lights. The card leans with the pointer
+// (tilt), which turns the colours, slides a glare across it and catches sparkles; a soft dent follows the pointer.
+const HOLO_FS = `#extension GL_OES_standard_derivatives : enable
+precision highp float;
+varying vec2 vUv;
+uniform vec2 uRes, uTilt; uniform vec3 uPtr; uniform float uT, uKind;
+const vec3 L1 = vec3(-0.3638, -0.4851, 0.7954);
+const vec3 L2 = vec3(0.6418, 0.3209, 0.6965);
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec2 h22(vec2 p) { float n = h21(p); return vec2(n, h21(p + n + 17.1)); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * vn(p); p = p * 2.03 + vec2(1.7, 9.2); a *= .5; } return s; }
+vec3 spec(float t) { return .5 + .5 * cos(6.28318 * (t + vec3(0., .33, .67))); }
+vec4 vor(vec2 p) { vec2 i = floor(p), f = fract(p); float d1 = 8., d2 = 8.; vec2 id = vec2(0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)); vec2 c = g + h22(i + g) * .8 + .1; float d = length(c - f);
+    if (d < d1) { d2 = d1; d1 = d; id = i + g; } else if (d < d2) d2 = d; }
+  return vec4(d1, d2 - d1, id); }
+vec3 env(vec3 R) { float k1 = exp((dot(R, L1) - 1.) * 16.), k2 = exp((dot(R, L2) - 1.) * 7.) * .45; return vec3(.32 - .18 * R.y) + vec3(1.) * k1 * 1.05 + vec3(.9, .95, 1.) * k2; }
+float lum(vec3 c) { return dot(c, vec3(.333)); }
+float lobe(vec3 R, float k) { return exp((dot(R, L1) - 1.) * k) + .55 * exp((dot(R, L2) - 1.) * k * .7); }
+vec3 refl(vec3 E, vec3 N) { return reflect(-E, N); }
+void main() {
+  vec2 uv = vUv; float asp = uRes.x / uRes.y; vec2 au = uv * vec2(asp, 1.);
+  float a = uTilt.x * .2618, b = uTilt.y * .2618;
+  vec3 N = normalize(vec3(sin(a), sin(b), cos(a) * cos(b)));
+  vec2 dd = (uv - uPtr.xy) * vec2(asp, 1.);
+  N = normalize(N + vec3(dd * uPtr.z * exp(-dot(dd, dd) * 9.) * 1.6, 0.));
+  vec3 E = normalize(vec3(-(uv - .5) * uRes, 1500.));
+  vec3 R = refl(E, N); float el = lum(env(R)); float ang = R.x * 1.7 + R.y * 1.2;
+  float id = uKind; vec3 c = vec3(0.); float sp = .1, rf = 1.;
+  if (id < .5) {
+    float br = vn(uv * vec2(6., 900.)) * .35 + vn(uv * vec2(2., 260.)) * .3 + .35;
+    vec3 Rm = refl(E, normalize(N + vec3(0., (br - .5) * .07, 0.)));
+    c = vec3(.7, .72, .75) * (.7 + .3 * br) * (.45 + .75 * lum(env(Rm))) + spec(ang * .5 + uv.y * .4) * .07 + lobe(Rm, 26.) * .35; sp = .12;
+  } else if (id < 1.5) {
+    float f = fbm(uv * vec2(2.2, 3.) + vec2(0., uT * .012));
+    c = mix(vec3(.84, .86, .9), spec(uv.x * .5 + uv.y * .8 + f * 1.7 + ang * 1.1), .6) * (.55 + .55 * el) + lobe(R, 20.) * .3; sp = .25;
+  } else if (id < 2.5) {
+    vec4 v = vor(au * 62.); float r = h21(v.zw);
+    vec3 Rm = refl(E, normalize(N + vec3((h22(v.zw) - .5) * .9, 0.)));
+    float fl = exp((dot(Rm, L1) - 1.) * 38.) + .6 * exp((dot(Rm, L2) - 1.) * 28.);
+    c = vec3(.8, .75, .79) * (.45 + .35 * r) * (.6 + .5 * el) + spec(r + ang) * fl * 1.5 + fl * .5;
+    c *= .7 + .3 * smoothstep(0., .07, v.y); sp = .08;
+  } else if (id < 3.5) {
+    float f = fbm(uv * 2.4 + uT * .01);
+    c = mix(vec3(.96, .94, .91), spec(ang * .8 + f * .7 + uv.y * .4), .22) * (.74 + .34 * el) + lobe(R, 10.) * .18; sp = .05;
+  } else if (id < 4.5) {
+    float th = fbm(uv * vec2(2., 2.6) + vec2(uT * .015, 0.)) * 3.2 + ang * .9;
+    float band = smoothstep(.15, .85, .5 + .5 * sin(th * 6.28));
+    c = vec3(.02, .018, .026) + spec(th) * (.08 + .8 * band * band) * (.45 + .6 * el); rf = .5;
+  } else if (id < 5.5) {
+    vec2 q = uv * vec2(1.6, 2.1); vec2 w = vec2(fbm(q + uT * .01), fbm(q + 3.1));
+    float f = fbm(q + w * 2.3); float band = abs(fract(f * 4.) - .5);
+    vec3 Rm = refl(E, normalize(N + vec3(dFdx(f), dFdy(f), 0.) * 28.));
+    c = mix(vec3(.87, .88, .91), spec(f * 3. + ang), .38 * smoothstep(.32, 0., band)) * (.5 + .6 * lum(env(Rm))) + lobe(Rm, 22.) * .3;
+  } else if (id < 6.5) {
+    c = vec3(.03) + vec3(.05) * vn(uv * 300.) + vec3(.1) * lobe(R, 8.); sp = .03; rf = .25;
+  } else if (id < 7.5) {
+    vec2 cell = floor(au * 240.); float g = h21(cell);
+    vec3 Rm = refl(E, normalize(N + vec3((h22(cell) - .5) * 1.2, 0.)));
+    float fl = exp((dot(Rm, L1) - 1.) * 30.);
+    c = vec3(.85, .8, .73) * (.72 + .28 * g) * (.6 + .4 * el) + spec(g + ang) * fl * 1.1 + fl * .35; sp = 0.;
+  } else if (id < 8.5) {
+    vec2 p = au * 13.; vec2 r = mat2(.7071, -.7071, .7071, .7071) * p; vec2 cell = floor(r); vec2 f = fract(r) - .5;
+    bool A = f.x > f.y, B = f.x > -f.y;
+    vec2 n2 = A && B ? vec2(1, 0) : (!A && !B ? vec2(-1, 0) : (A ? vec2(0, -1) : vec2(0, 1)));
+    n2 = mat2(.7071, .7071, -.7071, .7071) * n2;
+    float t = A ? (B ? 0. : 1.) : (B ? 2. : 3.);
+    vec3 Rm = refl(E, normalize(N + vec3(n2 * .42, 0.)));
+    vec3 col = spec(h21(cell + t * 7.1) * .3 + dot(Rm.xy, vec2(1.4, 1.)) * 1.3);
+    float line = smoothstep(0., .035, min(min(abs(f.x - f.y), abs(f.x + f.y)), min(.5 - abs(f.x), .5 - abs(f.y))));
+    c = mix(vec3(.93, .92, .95), col, .5) * (.5 + .75 * exp((dot(Rm, L1) - 1.) * 4.)) * (.62 + .38 * line); sp = .2;
+  } else if (id < 9.5) {
+    vec3 base = mix(vec3(.035, .045, .12), vec3(.08, .06, .19), uv.y);
+    float m = exp(-pow((uv.x * .8 - uv.y + .12 + (fbm(uv * 3.) - .5) * .35) * 3.2, 2.));
+    c = base + spec(uv.y + ang) * m * .22 * (.6 + el);
+    vec4 v = vor(au * 38.); float r = h21(v.zw);
+    c += step(.8, r) * smoothstep(.07, 0., v.x) * (.55 + .45 * sin(uT * 2.2 + r * 40.)) * vec3(.95, .95, 1.); sp = .14; rf = .35;
+  } else if (id < 10.5) {
+    vec4 v = vor(au * 34.); float r = h21(v.zw);
+    vec3 Rm = refl(E, normalize(N + vec3((h22(v.zw) - .5) * .8, 0.)));
+    c = r < .3 ? mix(vec3(.8), spec(r * 7. + ang * .8), .7) * (.45 + 1.1 * exp((dot(Rm, L1) - 1.) * 9.)) : vec3(.86, .85, .88) * (.55 + .45 * el);
+    c *= .72 + .28 * smoothstep(0., .05, v.y); sp = .22;
+  } else if (id < 11.5) {
+    float f = fbm(uv * vec2(1.5, 2.5) + vec2(0., uT * .02));
+    float bb = sin(uv.y * 9. + f * 5. + uTilt.y * 3.5 + ang * 2.);
+    c = mix(vec3(.03, .03, .055), spec(uv.y * 1.2 + f + ang * .8) * 1.15, smoothstep(0., .9, bb)) + vec3(smoothstep(.92, 1., bb) * .45); sp = .05; rf = .45;
+  } else if (id < 12.5) {
+    vec2 d = (uv - vec2(.5, .36)) * vec2(asp, 1.); float an = atan(d.y, d.x) / 6.28318 * 56.;
+    float ri = floor(an), fr = fract(an) - .5;
+    vec3 Rm = refl(E, normalize(N + vec3(vec2(-d.y, d.x) / max(length(d), .001) * fr * 1.1, 0.)));
+    c = mix(vec3(.86), spec(ri * .031 + ang * 1.2 + length(d)), .65) * (.48 + .7 * exp((dot(Rm, L1) - 1.) * 6.));
+  } else if (id < 13.5) {
+    float f = fbm(uv * 1.8 + uT * .015), g = fbm(uv * 3. + f * 2.);
+    c = (mix(mix(vec3(.99, .82, .91), vec3(.76, .86, 1.), f), vec3(.86, .79, 1.), g * .6) + spec(g + ang) * .1) * (.8 + .3 * el);
+  } else if (id < 14.5) {
+    float x = uv.x * asp * 26.; float i = floor(x), fr = fract(x) - .5;
+    vec3 Rm = refl(E, normalize(N + vec3(fr * 1.4, 0., 0.)));
+    c = mix(vec3(.9), spec(i * .045 + ang * 1.4 + Rm.x), .7) * (.42 + .9 * exp((dot(Rm, L1) - 1.) * 4.)) * (.76 + .24 * smoothstep(.5, .36, abs(fr)));
+  } else if (id < 15.5) {
+    vec2 q = uv * vec2(2., 2.5); vec2 w = vec2(fbm(q), fbm(q + 5.2));
+    float f = fbm(q + w * 2.5 + uT * .01);
+    c = spec(f * 4. + ang * 1.2) * 1.08 * (.68 + .4 * el) + lobe(R, 24.) * .35; sp = .2;
+  } else if (id < 16.5) {
+    float f = fbm(uv * vec2(1.2, 2.));
+    c = mix(vec3(.83, .81, .95), spec(uv.y * 2.2 + f * .8 + ang * .8), .35) * (.74 + .36 * el); sp = .08;
+  } else if (id < 17.5) {
+    vec4 v = vor(au * 8.5); float r = h21(v.zw);
+    vec3 Rm = refl(E, normalize(N + vec3((h22(v.zw) - .5) * .8, 0.)));
+    c = mix(vec3(.85, .88, .94), spec(r + dot(Rm.xy, vec2(1.2, .8)) * 1.5), .32) * (.45 + .9 * exp((dot(Rm, L1) - 1.) * 8.));
+    float fine = smoothstep(.015, 0., abs(fbm(au * 14. + r * 9.) - .5)) * .35;
+    c = mix(c, vec3(1.), smoothstep(.035, 0., v.y) * .8 + fine); sp = .15;
+  } else if (id < 18.5) {
+    float r = 1. - abs(fbm(uv * 9.) * 2. - 1.);
+    vec3 Rm = refl(E, normalize(N + vec3(dFdx(r), dFdy(r), 0.) * 22.));
+    c = vec3(1., .77, .36) * (.22 + .9 * lum(env(Rm))) * (.82 + .18 * r) + vec3(1., .9, .7) * lobe(Rm, 30.) * .35; sp = .08;
+  } else {
+    vec2 s = au * vec2(11., 15.); float row = floor(s.y); s.x += mod(row, 2.) * .5;
+    vec2 cell = floor(s); vec2 f = fract(s) - .5;
+    vec3 Rm = refl(E, normalize(N + vec3(f * 1.1, 0.)));
+    float edge = smoothstep(.5, .4, length(f * vec2(1., 1.15)));
+    c = mix(vec3(.9), spec(h21(cell) * .2 + ang + f.y * .6), .45) * (.62 + .7 * exp((dot(Rm, L1) - 1.) * 5.)) * (.55 + .45 * edge);
+  }
+  c += vec3(exp(-pow((dot(uv - .5, vec2(.8, 1.)) + uTilt.x * .9 + uTilt.y * .7) * 3.2, 2.))) * .2 * rf;
+  vec4 v = vor(au * 95.); vec2 sd = (h22(v.zw) - .5) * 1.6;
+  float fl = smoothstep(.16, 0., v.x) * pow(max(0., 1. - length(R.xy * 2.4 - sd)), 10.);
+  c += (vec3(.7) + .5 * spec(h21(v.zw))) * fl * sp * 3.;
+  gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
+}`;
+let HOLO;
+function holoGL() {
+  if (HOLO !== undefined) return HOLO;
+  try {
+    const cv = document.createElement("canvas"); cv.width = 560; cv.height = 760;
+    const gl = cv.getContext("webgl", { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false });
+    if (!gl || !gl.getExtension("OES_standard_derivatives")) return (HOLO = null);
+    const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec2 a; varying vec2 vUv; void main(){ vUv = vec2(a.x * .5 + .5, .5 - a.y * .5); gl_Position = vec4(a, 0., 1.); }"));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, HOLO_FS)); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+    gl.useProgram(pr);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const al = gl.getAttribLocation(pr, "a"); gl.enableVertexAttribArray(al); gl.vertexAttribPointer(al, 2, gl.FLOAT, false, 0, 0);
+    const U = {}; for (const n of ["uRes", "uTilt", "uPtr", "uT", "uKind"]) U[n] = gl.getUniformLocation(pr, n);
+    HOLO = {
+      draw(ctx, w, h, t, st, kind) {
+        const d = dpr(), W = Math.round(w * d), H = Math.round(h * d);
+        if (W > cv.width || H > cv.height) { cv.width = Math.max(W, cv.width); cv.height = Math.max(H, cv.height); }
+        gl.viewport(0, 0, W, H);
+        gl.uniform2f(U.uRes, w, h); gl.uniform2f(U.uTilt, st.light.x * 1.8, st.light.y * 1.8);
+        gl.uniform1f(U.uT, st.reduced ? 0 : t * .001); gl.uniform1f(U.uKind, kind);
+        gl.uniform3f(U.uPtr, st.ptr ? st.ptr.x : .5, st.ptr ? st.ptr.y : .5, st.ptr && !st.reduced ? .35 : 0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(cv, 0, cv.height - H, W, H, 0, 0, W, H);
+      },
+    };
+  } catch { HOLO = null; }
+  return HOLO;
+}
+
 /**
  * Starts a finish on a canvas. Returns null when it can't be drawn here (no WebGL for a lit material): the caller keeps
  * the cover. draw(t, { tilt, vel, ptr, reduced }) paints one frame: tilt in −1…1, ptr a fraction of the card or null.
@@ -316,6 +477,7 @@ function glr() {
 export function createFinish(canvas, spec, seed = 7) {
   const ctx = canvas.getContext("2d"); if (!ctx) return null;
   if (spec.mat && !glr()) return null;
+  if (spec.holo !== undefined && !holoGL()) return null;
   let w = 0, h = 0, flakes = null, rain = null, trail = [];
   const fit = () => {
     const nw = canvas.clientWidth, nh = canvas.clientHeight; if (!nw || !nh) return false;
@@ -336,8 +498,9 @@ export function createFinish(canvas, spec, seed = 7) {
       }
       trail = trail.filter((p) => now - p.t < 1100);
       const light = s.tilt, amt = Math.max(0, Math.min(1, Math.hypot(light.x, light.y * 1.2) * 1.05 - .22));
-      const st = { light, amt, vel: s.vel || 0, trail, now, reduced: !!s.reduced };
-      if (flakes) { const d = dpr(); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, w, h); flakes.draw(ctx, w, h, t, st); }
+      const st = { light, amt, vel: s.vel || 0, trail, now, reduced: !!s.reduced, ptr: s.ptr };
+      if (spec.holo !== undefined) HOLO.draw(ctx, w, h, t, st, spec.holo);
+      else if (flakes) { const d = dpr(); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, w, h); flakes.draw(ctx, w, h, t, st); }
       else {
         if (rain) { const dt = Math.min(3, lastT ? (t - lastT) / 16.7 : 1); if (!s.reduced) rain.step(light, dt); rain.draw(); }
         GLR.draw(ctx, w, h, t, st, spec.mat, rain);

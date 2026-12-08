@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.55",
+    date: "2026-12-08",
+    changes: [
+      "Nine holo foils at the end of a card's colour list: Rainbow, Glitter, Pearl, Oil slick, Silk, Black, Aurora, Rays and Vivid. Each leans with the pointer: its colours turn, a glare slides across and sparkles catch the light.",
+      "A holo card is laid out like a foil trading card: its icon large in the middle, the title in heavy type, a rule, and the kind in spaced capitals. Its words come in a colour that reads on that foil (black with a pale halo, near-white on the dark ones, printed foil on Black); the card's type box can still change it.",
+      "On the course map, a holo card shows its foil at the top and its words on a frosted panel below, so the text and answers stay readable.",
+      "On the live finishes added earlier today, the card's icon opens the pictures and icons again when pressed (Berry's, in its corner, too).",
+      "Ink in water no longer leaves a dark blot under the pointer.",
+    ],
+  },
+  {
     version: "0.6.54",
     date: "2026-12-08",
     changes: [

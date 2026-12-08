@@ -1,5 +1,5 @@
 import type { Module, ModuleType, Status } from "./types";
-import { FINISHES } from "./finishes";
+import { FINISHES, HOLO_FOILS } from "./finishes";
 import { familyOf, kindOf, PICKABLE, type CardKind } from "./kinds";
 import type { ToolResult } from "./connectors/types";
 
@@ -58,6 +58,8 @@ export const CARD_COLORS: CardColor[] = [
     const f = FINISHES[id];
     return { id, name: LIVE_NAMES[id], tint: f.tint, cover: f.base, frame: f.base, foil: "live" as const };
   }),
+  // Holo foils (lib/finishes.ts HOLO_FOILS): nine foil boards in the "HOLO card" layout.
+  ...HOLO_FOILS.map((h) => ({ id: h.id, name: h.name, tint: h.tint, cover: h.base, frame: h.base, foil: "live" as const })),
 ];
 /** Colours no longer offered (gold, silver, platinum): cards that have one keep it. */
 export const RETIRED_COLORS: CardColor[] = [

@@ -41,6 +41,17 @@ export function kitType(kit: FinishKit, dark: boolean, tint: string, part: "kind
       { fontFamily: FAMILY.manrope, fontWeight: 500, letterSpacing: ".32em", fontSize: base * .58, color: soft }],
     credits: [{ fontFamily: FAMILY.outfit, fontWeight: 300, textTransform: "uppercase", letterSpacing: ".34em", fontSize: base * .95, color: ink },
       { fontFamily: FAMILY.cormorant, fontStyle: "italic", fontWeight: 600, textTransform: "none", letterSpacing: ".02em", fontSize: base * .95, color: soft }],
+    // Holo foils: black ink with a pale halo (it reads on busy colour), near-white with a dark shadow on dark foil.
+    holo: [{ fontFamily: FAMILY.inter, fontWeight: 800, letterSpacing: "-.035em", lineHeight: 1, fontSize: base * 1.55, color: dark ? "#f7f4ee" : "#111111",
+      textShadow: dark ? "0 1px 2px rgba(0,0,0,.55), 0 0 12px rgba(0,0,0,.45)" : "0 0 1px rgba(255,255,255,.9), 0 0 8px rgba(255,255,255,.7), 0 0 16px rgba(255,255,255,.45)" },
+      { fontFamily: FAMILY.inter, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".3em", fontSize: base * .5, color: dark ? "rgba(247,244,238,.9)" : "#111111",
+        textShadow: dark ? "0 1px 2px rgba(0,0,0,.6)" : "0 0 6px rgba(255,255,255,.85)",
+        borderTop: `1.5px solid ${dark ? "rgba(247,244,238,.7)" : "#111111"}`, paddingTop: ".55em", marginTop: ".5em", width: "100%" }],
+    // Printed foil, on plain black.
+    holofoil: [{ fontFamily: FAMILY.inter, fontWeight: 800, letterSpacing: "-.035em", lineHeight: 1, fontSize: base * 1.55,
+      backgroundImage: "linear-gradient(100deg, #ff9ad5, #8fb3ff 30%, #7ef2d4 55%, #ffe27a 80%, #ff9ad5)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" },
+      { fontFamily: FAMILY.inter, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".3em", fontSize: base * .5, color: "rgba(243,239,230,.82)",
+        borderTop: "1.5px solid rgba(243,239,230,.55)", paddingTop: ".55em", marginTop: ".5em", width: "100%" }],
     indie: [{ fontFamily: FAMILY.instrument, fontWeight: 400, textTransform: "lowercase", lineHeight: .98, fontSize: base * 1.75, color: ink },
       { fontFamily: FAMILY.outfit, fontWeight: 500, letterSpacing: ".5em", fontSize: base * .55, color: soft }],
   };
@@ -54,6 +65,11 @@ export function FinishIcon({ m, spec, size }: { m: Module; spec: FinishSpec; siz
   if (icon === "huge") return (
     <span aria-hidden="true" className="pointer-events-none absolute -bottom-[14%] -right-[18%] text-white" style={{ filter: "drop-shadow(0 6px 14px rgba(20,20,18,.18))", opacity: .92 }}>
       <CardIcon m={m} size={size * 3.4} strokeWidth={1.4} />
+    </span>
+  );
+  if (kit === "holo" || kit === "holofoil") return (
+    <span aria-hidden="true" className="inline-grid" style={kit === "holofoil" ? { color: "#f3efe6", filter: "drop-shadow(-1px 0 0 rgba(255,120,200,.7)) drop-shadow(1px 0 0 rgba(110,200,255,.7))" } : spec.face.dark ? { color: "#f7f4ee", filter: "drop-shadow(0 1px 3px rgba(0,0,0,.6))" } : { color: "#111111", filter: "drop-shadow(0 0 5px rgba(255,255,255,.8))" }}>
+      <CardIcon m={m} size={size * 1.5} strokeWidth={1.9} />
     </span>
   );
   if (kit === "tone") return (
@@ -74,7 +90,7 @@ export function FinishIcon({ m, spec, size }: { m: Module; spec: FinishSpec; siz
  * at the foot, in the middle, at the top beside a huge icon, or on a slanted band. `words` is the kind and the title (or
  * their inputs, in the editor); `extras` are the pills and footer that sit at the bottom.
  */
-export function FinishCard({ id, m, words, extras, iconSize }: { id: string; m: Module; words: ReactNode; extras?: ReactNode; iconSize: number }) {
+export function FinishCard({ id, m, words, extras, iconSize, pick }: { id: string; m: Module; words: ReactNode; extras?: ReactNode; iconSize: number; /** The editor: the icon is pressed to change the picture and icon, as on any card. */ pick?: { open: boolean; onToggle: () => void } }) {
   const spec = FINISHES[id], f = spec.face;
   const place: CSSProperties =
     f.words === "middle" ? { top: 0, bottom: 0, left: "8%", right: "8%", justifyContent: "center" }
@@ -86,8 +102,13 @@ export function FinishCard({ id, m, words, extras, iconSize }: { id: string; m: 
       <LiveFinish id={id} seed={seedOf(m)} />
       {f.words === "band" && <span aria-hidden="true" className="absolute -left-[12%] -right-[12%] bottom-[10%] h-[34%] -rotate-[8deg] backdrop-blur-[6px]" style={{ background: f.dark ? "rgba(10,10,30,.38)" : "rgba(255,255,255,.55)" }} />}
       {f.icon === "huge" && <FinishIcon m={m} spec={spec} size={iconSize} />}
-      {f.icon === "plain" && <span className="absolute inset-x-0 top-[17%] flex justify-center"><FinishIcon m={m} spec={spec} size={iconSize} /></span>}
-      <div className={`absolute flex flex-col ${f.align === "left" ? "items-start text-left" : "items-center text-center"} ${f.words === "band" ? "-rotate-[8deg]" : ""}`} style={place}>
+      {f.icon === "huge" && pick && <button type="button" onClick={pick.onToggle} aria-label="Change the picture" aria-expanded={pick.open} title="Change the picture" className="finish-pick finish-pick-corner absolute bottom-0 right-0 z-[2] h-[40%] w-[48%] rounded-tl-[45%]" />}
+      {f.icon === "plain" && (
+        <span className="absolute inset-x-0 top-[17%] z-[2] flex justify-center">
+          {pick ? <button type="button" onClick={pick.onToggle} aria-label="Change the picture" aria-expanded={pick.open} title="Change the picture" className="finish-pick rounded-[10px] p-1"><FinishIcon m={m} spec={spec} size={iconSize} /></button> : <FinishIcon m={m} spec={spec} size={iconSize} />}
+        </span>
+      )}
+      <div className={`absolute flex ${f.kit === "holo" || f.kit === "holofoil" ? "flex-col-reverse" : "flex-col"} ${f.align === "left" ? "items-start text-left" : "items-center text-center"} ${f.words === "band" ? "-rotate-[8deg]" : ""}`} style={place}>
         {words}
       </div>
       {extras}
