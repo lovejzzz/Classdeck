@@ -66,7 +66,7 @@ export function NotebookPanels({ items, kind, name, empty, onSave, onRemove }: {
   return (
     <div>
       {!items.length && !add && <p className="mb-2 pt-1.5 text-[12.5px] text-ink-3">{empty}</p>}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="list" aria-label={kind === "about" ? `What ${name} knows about you` : `${name}’s know-how`}>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(3,minmax(0,11rem))]" role="list" aria-label={kind === "about" ? `What ${name} knows about you` : `${name}’s know-how`}>
         {shown.map((p) => open === p.id
           ? <Editor key={p.id} p={p} kind={kind} onCancel={() => setOpen(null)} onSave={async (text, title) => { if (await onSave(p.id, text, title)) setOpen(null); }} onRemove={() => { setOpen(null); onRemove(p.id); }} />
           : <Tile key={p.id} p={p} onOpen={() => setOpen(p.id)} />)}
@@ -74,7 +74,7 @@ export function NotebookPanels({ items, kind, name, empty, onSave, onRemove }: {
           ? <Editor p={{ id: "", short: "", full: "" }} kind={kind} onCancel={() => setOpen(null)} onSave={async (text, title) => { if (await onSave(null, text, title)) setOpen(null); }} />
           : (
             <button type="button" onClick={() => setOpen("+new")} role="listitem"
-              className="press flex aspect-[5/4] flex-col items-center justify-center gap-1 rounded-[4px] border-[1.5px] border-dashed border-line-strong text-[12px] text-ink-3 hover:border-ink-3 hover:text-ink">
+              className="press flex min-h-[7.25rem] flex-col items-center justify-center gap-1 rounded-[4px] border-[1.5px] border-dashed border-line-strong text-[12px] text-ink-3 hover:border-ink-3 hover:text-ink">
               <Icon name="plus" size={16} />{kind === "about" ? `Tell ${name} something` : "Add a way of doing"}
             </button>
           )}
@@ -89,8 +89,8 @@ function Tile({ p, onOpen }: { p: Panel; onOpen: () => void }) {
   const pic = p.title ? picOf(p.title, p.full) : picOf(p.full);
   return (
     <button type="button" onClick={onOpen} role="listitem" title={p.full.length > p.short.length ? p.full.slice(0, 300) : undefined}
-      className="press group flex aspect-[5/4] flex-col overflow-hidden rounded-[4px] border-[1.5px] border-[#1b1b1a] bg-white text-left transition-transform duration-150 hover:-rotate-[0.6deg]">
-      <span className="relative flex h-[52%] flex-none items-center justify-center border-b-[1.5px] border-[#1b1b1a]"
+      className="press group flex min-h-[7.25rem] flex-col overflow-hidden rounded-[4px] border-[1.5px] border-[#1b1b1a] bg-white text-left transition-transform duration-150 hover:-rotate-[0.6deg]">
+      <span className="relative flex h-14 flex-none items-center justify-center border-b-[1.5px] border-[#1b1b1a]"
         style={{ backgroundColor: groundOf(p.id), backgroundImage: "radial-gradient(rgba(27,27,26,0.14) 0.9px, transparent 1.2px)", backgroundSize: "5px 5px" }}>
         <Icon name={pic} size={22} strokeWidth={1.8} className="text-[#1b1b1a]" />
         {p.tag && <span className="absolute left-1 top-1 rounded-[3px] border border-[#1b1b1a] bg-white px-1 text-[9.5px] leading-[14px]">{p.tag}</span>}

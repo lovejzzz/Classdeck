@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.30",
+    date: "2026-12-08",
+    changes: [
+      "Olive's Notebook panels stay small on a wide window: three to a row at most, each a strip of picture and its line, instead of large boxes that were mostly empty.",
+    ],
+  },
+  {
     version: "0.6.29",
     date: "2026-12-08",
     changes: [
