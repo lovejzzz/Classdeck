@@ -1,5 +1,6 @@
 "use client";
 
+import "./mapjoin.css";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups, scored, deals, DONE, leadsTo, type Unit } from "@/lib/branching";
@@ -2458,6 +2459,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const fromLesson = inbound.length ? lessons.find((l) => l.modules.some((x) => x.id === inbound[0].from)) : undefined;
               const fromElsewhere = !!fromLesson && fromLesson.id !== nd.lessonId;
               const targetable = drag ? canTarget(drag.port, m.id) : false;
+              // A line being pulled out of an answer is over this card, and can deal it.
+              const joining = !!drag && drag.over === m.id && targetable && drag.port.q !== DONE;
               const lessonCards = lessons.find((l) => l.id === nd.lessonId)?.modules ?? [];
               const scoring = isQuiz(m, lessonCards);
               const bands = scoring ? bandsOf(m) : [];
@@ -2506,10 +2509,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 >
                   {(() => {
                     // A live finish fills the paper itself, inside its outline, with a darker edge (a light one shows as a white rim).
-                    const lv = liveOf(m);
+                    const lv = liveOf(m), sleeve = m.type === "group" && level !== "far";
+                    // Under the card's coloured top, the paper is that colour too: where the two meet at the rounded corners,
+                    // nothing white shows through (no light rim).
+                    const own = cardColor(m), tops = m.type === "group" && nd.members?.length && !own ? `linear-gradient(90deg, ${[...nd.members, nd.members[nd.members.length - 1]].map((c) => suitOfCard(c).tint).join(", ")})` : own?.foil ? own.cover : suit.tint;
+                    const layer = tops.includes("gradient(") ? tops : `linear-gradient(${tops}, ${tops})`;
                     return (
-                      <CardPaper w={W} h={nd.h} right={level === "far" ? [] : nd.notches ?? []} top={inbound.length ? (level === "far" ? 19 : 12) : 0} dashed={moving?.id === m.id}
-                        className={m.type === "group" && level !== "far" ? "tree-sleeve" : ""} fill={lv?.spec.base}
+                      <CardPaper w={W} h={nd.h} right={level === "far" ? [] : nd.notches ?? []} top={inbound.length || joining ? (level === "far" ? 19 : 12) : 0} dashed={moving?.id === m.id}
+                        className={sleeve ? "tree-sleeve" : ""} fill={lv ? lv.spec.base : sleeve ? undefined : `${layer} top / 100% ${artH(m, level) + 2}px no-repeat, #fff`}
                         edge={moving?.id === m.id ? "#4b56a8" : moving?.into === m.id ? (whyInto(moving.id, m.id) ? "#bf3e39" : "#4b56a8") : isSel || picks.has(m.id) || (drag?.over === m.id && targetable) ? "#4b56a8" : lv ? "rgba(20,20,18,.16)" : hot === m.id && !drag ? "#cfcfca" : "#deded9"}>
                         {lv && <><LiveFinish id={lv.id} host=".tree-node" seed={seedOf(m)} />{lv.spec.face.icon === "huge" && <FinishIcon m={m} spec={lv.spec} size={level === "far" ? 60 : 40} />}</>}
                       </CardPaper>
@@ -2528,7 +2535,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       <Icon name="layers" size={12} />
                     </button>
                   )}
-                  {inbound.length > 0 && <span className="absolute left-1/2 top-[-1px] z-10 -translate-x-1/2 -translate-y-1/2"><Diamond size={level === "far" ? 18 : 10} fill={colorOf(inbound[0])} edge={colorOf(inbound[0])} /></span>}
+                  {/* Its diamond: lit by the lines into it; and, while a line pulled out of an answer is over the card, where
+                      that line will join it (it comes up as the line reaches it). */}
+                  {(inbound.length > 0 || joining) && <span key={joining && !inbound.length ? "joining" : "in"} className={`absolute left-1/2 top-[-1px] z-10 -translate-x-1/2 -translate-y-1/2 ${joining && !inbound.length ? "diamond-up" : ""}`}><Diamond size={level === "far" ? 18 : 10} fill={joining ? colorOf(drag!.port) : colorOf(inbound[0])} edge={joining ? colorOf(drag!.port) : colorOf(inbound[0])} /></span>}
                   {(() => {
                     const own = cardColor(m), top = artH(m, level);
                     // A group's colours are its cards'.
@@ -2537,8 +2546,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     return (
                       <>
                         {/* The coloured top, with the card's picture: dragging it moves the card, like its head. */}
-                        <div onPointerDown={(e) => { const t = e.target as HTMLElement; const own = t.closest("button, a, input, audio, video, [role=slider]"); if (!own || (own.tagName === "BUTTON" && (own as HTMLElement).dataset.art !== undefined)) startMove(e, m.id); }} className={`relative flex-none select-none overflow-hidden rounded-t-[17px] ${own?.foil === "holo" ? `holo holo-${own.id}` : ""} ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
-                          style={{ height: top, background: live ? "transparent" : own?.foil ? own.cover : blend ?? suit.tint, ...(inbound.length ? { clipPath: (() => { const n = level === "far" ? 19 : 12, x = W / 2 - 1; return `path(evenodd, "M0 0H${W}V${top}H0ZM${x - n} -1L${x - 2.5} ${n - 3.5}Q${x} ${n - 1} ${x + 2.5} ${n - 3.5}L${x + n} -1Z")`; })() } : {}) }}>
+                        <div onPointerDown={(e) => { const t = e.target as HTMLElement; const own = t.closest("button, a, input, audio, video, [role=slider]"); if (!own || (own.tagName === "BUTTON" && (own as HTMLElement).dataset.art !== undefined)) startMove(e, m.id); }} className={`relative -mx-px -mt-px flex-none select-none overflow-hidden rounded-t-[18px] ${own?.foil === "holo" ? `holo holo-${own.id}` : ""} ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
+                          style={{ height: top, background: live ? "transparent" : own?.foil ? own.cover : blend ?? suit.tint, ...(inbound.length || joining ? { clipPath: (() => { const n = level === "far" ? 19 : 12, x = W / 2; return `path(evenodd, "M0 0H${W}V${top}H0ZM${x - n} -1L${x - 2.5} ${n - 3.5}Q${x} ${n - 1} ${x + 2.5} ${n - 3.5}L${x + n} -1Z")`; })() } : {}) }}>
                           {live ? (live.spec.face.icon === "plain" && <span className="absolute inset-0 flex items-center justify-center"><FinishIcon m={m} spec={live.spec} size={level === "far" ? 56 : top > 100 ? 44 : 22} /></span>) : <MapArt m={m} tint={suit.tint} h={level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged || justMoved.current) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />}
                         </div>
                       </>

@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.53",
+    date: "2026-12-08",
+    changes: [
+      "Pulling a line from an answer over a card it can deal: the card's diamond comes up where the line will join it (in its notch at the top), before you let go.",
+      "Cards on the map have no light rim round their rounded corners any more: their coloured top now fills the card's edge exactly.",
+    ],
+  },
+  {
     version: "0.6.52",
     date: "2026-12-08",
     changes: [
