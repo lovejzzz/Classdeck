@@ -1872,22 +1872,22 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const keyOf = (w: Wire) => `${w.from}-${w.q}-${w.option}-${w.to}`;
   /**
    * Where a band between two cards runs: from just outside its answer's diamond to the top of the card it deals. Straight;
-   * but where that would cross its own card, it's hooked round a peg just outside one of the card's right corners, as a
-   * rubber band round a pin, each answer on its own peg: the bottom one for a card below, the top one for a card above
-   * or behind it (whichever way doesn't cross the card, and is the shorter).
+   * but where that would cross its own card, it goes round the card like a line on a transit map: out to the right, down
+   * (or up) the gap beside the card, across under (or over) it, and down into the card it deals, each turn rounded
+   * (lib/elastic bandPath). Each answer has its own lane, a little further out, so lines side by side don't merge.
    */
   type P = { x: number; y: number };
   const roundCard = (from: string, a: P, b: P, lane = 0): P[] => {
     const nid = nodeOf(from), n = nodes.get(nid), p = at(nid);
     if (!n) return [a, b];
-    // Does a straight piece run through the card? Sample along it.
-    const crosses = (u: P, v: P) => [0.1, 0.25, 0.4, 0.55, 0.7, 0.85].some((t) => { const x = u.x + (v.x - u.x) * t, y = u.y + (v.y - u.y) * t; return x > p.x + 4 && x < p.x + W - 4 && y > p.y + 4 && y < p.y + n.h - 4; });
-    if (!crosses(a, b)) return [a, b];
-    const x = p.x + W + 14 + lane * 6, low = { x, y: p.y + n.h + 14 + lane * 6 }, high = { x, y: p.y - 14 - lane * 6 };
-    const len = (q: P) => Math.hypot(q.x - a.x, q.y - a.y) + Math.hypot(b.x - q.x, b.y - q.y);
-    const ok = [low, high].filter((q) => !crosses(q, b));
-    const peg = (ok.length ? ok : [low, high]).sort((u, v) => len(u) - len(v))[0];
-    return [a, peg, b];
+    // Does the straight way run through the card? Sample along it.
+    const crosses = [0.1, 0.25, 0.4, 0.55, 0.7, 0.85].some((t) => { const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; return x > p.x + 4 && x < p.x + W - 4 && y > p.y + 4 && y < p.y + n.h - 4; });
+    if (!crosses) return [a, b];
+    const gx = p.x + W + 16 + lane * 6, bottom = p.y + n.h;
+    // Under the card (for a card below), or over it (for one above, or earlier in the same row); the last stretch comes
+    // down into the card it deals.
+    const midY = b.y > a.y ? Math.max(bottom + 18 + lane * 6, Math.min(b.y - 24, bottom + 56 + lane * 6)) : Math.min(p.y - 18 - lane * 6, b.y - 24);
+    return [a, { x: gx, y: a.y }, { x: gx, y: midY }, { x: b.x, y: midY }, b];
   };
   const bandEnds = (w: Wire) => {
     const p0 = portPos(w), a = { x: p0.x + (level === "far" ? 0 : 9), y: p0.y }, b = inPos(w.to);

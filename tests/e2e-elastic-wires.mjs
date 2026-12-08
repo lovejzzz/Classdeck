@@ -44,8 +44,9 @@ const scissorsShown = (page) => page.evaluate(() => [...document.querySelectorAl
 
 {
   const { ctx, page } = await open(false);
-  // (a band: straight, or hooked round a peg: "M … (L …) Q …"; its halo is drawn the same way, so two paths a band)
-  const bands = await page.evaluate(() => [...document.querySelectorAll("svg path")].filter((p) => /^M [\d.-]+ [\d.-]+ (L [\d.-]+ [\d.-]+ )?Q /.test(p.getAttribute("d") || "")).length);
+  // (a band: straight, or round its card with rounded turns: "M … (L … Q … …)* Q …"; its halo is drawn the same way, so
+  // two paths a band)
+  const bands = await page.evaluate(() => [...document.querySelectorAll("svg path")].filter((p) => /^M [\d.-]+ [\d.-]+ (L [\d.-]+ [\d.-]+ Q [\d.-]+ [\d.-]+ [\d.-]+ [\d.-]+ )*Q /.test(p.getAttribute("d") || "")).length);
   check("wires between cards are drawn as straight bands", bands >= 3, bands);
   // point at A's band (q → b1): the scissors come
   const pa = await lineAt(page, "q", "b1", 0.5);

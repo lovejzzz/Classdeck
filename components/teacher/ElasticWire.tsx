@@ -11,7 +11,7 @@ type P = { x: number; y: number };
  * with a soft halo so it reads on the dotted map. A band that has just been made twangs as it catches.
  */
 export function ElasticBand({ pts, color, k, on, dashed, fresh, flow }: {
-  /** From the answer's diamond to the card's, round a peg if the straight way would cross its own card. */
+  /** From the answer's diamond to the card's, round its own card (down the gap beside it) if the straight way would cross it. */
   pts: P[]; color: string;
   /** The map's line scale (2 zoomed right out). */
   k: number;
@@ -25,7 +25,7 @@ export function ElasticBand({ pts, color, k, on, dashed, fresh, flow }: {
   flow?: boolean;
 }) {
   const band = useRef<SVGPathElement>(null), halo = useRef<SVGPathElement>(null);
-  const L = polyLength(pts), d = bandPath(pts), peg = pts.length > 2 ? pts[1] : null;
+  const L = polyLength(pts), d = bandPath(pts);
   // (Its ends as they are now: a card dealt by the answer moves under it as the band twangs, and the twang must end
   // where the band is, not where it was made.)
   const now = useRef(pts);
@@ -48,24 +48,17 @@ export function ElasticBand({ pts, color, k, on, dashed, fresh, flow }: {
       <path ref={halo} d={d} fill="none" stroke={color} strokeOpacity={on ? 0.18 : 0.08} strokeWidth={(on ? 10 : 7) * k} strokeLinecap="round" style={{ transition: "stroke-opacity 0.25s, stroke-width 0.25s" }} />
       <path ref={band} d={d} fill="none" stroke={color} strokeWidth={(bandWidth(L) + (on ? 0.6 : 0)) * k} strokeLinecap="round" strokeDasharray={dashed ? `${7 * k} ${6 * k}` : undefined} style={{ transition: "stroke-width 0.2s" }} />
       {flow && <path d={d} fill="none" stroke={color} strokeWidth={2.6 * k} strokeLinecap="round" className="tree-flow" />}
-      {/* the peg it's hooked round */}
-      {peg && <circle cx={peg.x} cy={peg.y} r={2.2 * k} fill="#fff" stroke="#c9c9c4" strokeWidth={k} />}
     </>
   );
 }
 
 /**
  * A band being pulled out of an answer (or waiting on the menu): thinner and paler the further it's stretched. It runs
- * the way it will when it's made: round the peg at its card's corner when the straight way would cross the card.
+ * the way it will when it's made: round its card, down the gap beside it, when the straight way would cross the card.
  */
 export function PulledBand({ pts, color, k }: { pts: P[]; color: string; k: number }) {
-  const L = polyLength(pts), peg = pts.length > 2 ? pts[1] : null;
-  return (
-    <>
-      <path d={bandPath(pts)} fill="none" stroke={color} strokeOpacity={Math.max(0.5, Math.min(0.95, 1.2 - L / 600))} strokeWidth={bandWidth(L) * k} strokeLinecap="round" />
-      {peg && <circle cx={peg.x} cy={peg.y} r={2.2 * k} fill="#fff" stroke="#c9c9c4" strokeWidth={k} />}
-    </>
-  );
+  const L = polyLength(pts);
+  return <path d={bandPath(pts)} fill="none" stroke={color} strokeOpacity={Math.max(0.5, Math.min(0.95, 1.2 - L / 600))} strokeWidth={bandWidth(L) * k} strokeLinecap="round" />;
 }
 
 const BLADE = "M -1.4 0 C -1.5 -4 -0.8 -10 0.2 -14 C 0.6 -11.5 1.5 -4.5 1.4 0 Z";
@@ -117,7 +110,7 @@ export function CutBand({ snap, onDone }: { snap: Snap; onDone: () => void }) {
   useEffect(() => {
     const { pts, f } = snap, a = pts[0], b = pts[pts.length - 1];
     const L = polyLength(pts), rest = (l: number) => Math.max(18, Math.min(90, l * 0.4)), w0 = bandWidth(L) * snap.k;
-    // Each half from its diamond to the cut (round the peg, if it went round one: cut, it slips off).
+    // Each half from its diamond to the cut (round its card's turns, if it went round the card).
     const halves = [new Chain(upTo(pts, f), 20, rest(L * f), undefined, 11 + snap.id), new Chain(upTo([...pts].reverse(), 1 - f), 20, rest(L * (1 - f)), undefined, 29 + snap.id)];
     const anchors = [a, b], paths = [p1, p2];
     if (reducedMotion()) { done.current(); return; }

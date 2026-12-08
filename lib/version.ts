@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.52",
+    date: "2026-12-08",
+    changes: [
+      "A line from an answer to a card it would have to cross its own card to reach (below and to the left, or earlier in the row) now goes round the card like a line on a transit map: out to the right, down the gap beside it, across under it (or over it), and down into its card, every turn rounded. No more sharp fold at a peg.",
+      "Each answer's line keeps to its own lane, a little further out, so lines side by side don't run into one another. Lines that don't cross their card stay straight; the line you pull out of an answer runs the same way.",
+    ],
+  },
+  {
     version: "0.6.51",
     date: "2026-12-08",
     changes: [

@@ -9,14 +9,21 @@ type P = { x: number; y: number };
 /** A band's width at a stretched length: thinner the longer it is (px, at the map's own scale). */
 export const bandWidth = (len: number) => clamp(3.4 * Math.sqrt(150 / Math.max(len, 1)), 1.1, 3.6);
 
-/** A band through its points (two, or three when it's hooked round a peg), the middle of its last stretch pushed sideways
- *  by `off` (its twang): straight stretches, the last a quadratic through its shifted middle. */
-export function bandPath(pts: P[], off = 0) {
-  const a = pts[pts.length - 2], b = pts[pts.length - 1];
-  const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L;
-  const cx = (a.x + b.x) / 2 + nx * off * 2, cy = (a.y + b.y) / 2 + ny * off * 2;
-  const head = pts.slice(0, -1).map((q, i) => `${i ? "L" : "M"} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(" ");
-  return `${head} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+/** A band through its points (two when straight; more when it runs round its card, down the gap beside it), each inner
+ *  turn rounded (radius `r`, less where a stretch is short), the middle of its last stretch pushed sideways by `off`
+ *  (its twang): the last stretch a quadratic through its shifted middle. */
+export function bandPath(pts: P[], off = 0, r = 12) {
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`, from = pts[0];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i - 1], q = pts[i], s = pts[i + 1];
+    const l1 = Math.hypot(q.x - p.x, q.y - p.y) || 1, l2 = Math.hypot(s.x - q.x, s.y - q.y) || 1, rr = Math.min(r, l1 / 2, l2 / 2);
+    const u = { x: q.x - ((q.x - p.x) / l1) * rr, y: q.y - ((q.y - p.y) / l1) * rr }, v = { x: q.x + ((s.x - q.x) / l2) * rr, y: q.y + ((s.y - q.y) / l2) * rr };
+    d += ` L ${u.x.toFixed(1)} ${u.y.toFixed(1)} Q ${q.x.toFixed(1)} ${q.y.toFixed(1)} ${v.x.toFixed(1)} ${v.y.toFixed(1)}`;
+    from = v;
+  }
+  const b = pts[pts.length - 1], L = Math.hypot(b.x - from.x, b.y - from.y) || 1, nx = -(b.y - from.y) / L, ny = (b.x - from.x) / L;
+  const cx = (from.x + b.x) / 2 + nx * off * 2, cy = (from.y + b.y) / 2 + ny * off * 2;
+  return `${d} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
 }
 export const polyLength = (pts: P[]) => pts.slice(1).reduce((s, q, i) => s + Math.hypot(q.x - pts[i].x, q.y - pts[i].y), 0);
 /** The point a fraction f along a band, and the band's direction there (degrees). */
@@ -62,7 +69,7 @@ export class Chain {
   r0: number;
   rStart: number;
   h = 1 / 960;
-  /** `path`: from its diamond (held) to the cut (free), round a peg if it went round one. */
+  /** `path`: from its diamond (held) to the cut (free), round its card's turns if it went round the card. */
   constructor(path: P[], n: number, restTotal: number, private o = IN_THE_AIR, seed = 1) {
     this.n = n;
     const L = polyLength(path) || 1;
