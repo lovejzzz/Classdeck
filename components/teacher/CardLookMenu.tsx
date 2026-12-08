@@ -6,6 +6,8 @@ import { uploadFile } from "@/lib/client";
 import { toast } from "@/lib/toast";
 import { CARD_COLORS, suitOfCard } from "@/lib/ui";
 import type { Module } from "@/lib/types";
+import { clamp, onFrame, reducedMotion, Spring } from "@/lib/spring";
+import { JELLY } from "@/lib/jelly";
 
 /** A button set into a corner of the card, on white and in the card's dark colour, so it reads on any colour, foil or photo.
  *  With a mouse it shows while the pointer is on the card (or it has the focus); a touch screen has no hover, so it's always there. */
@@ -76,6 +78,7 @@ export function LookPanel({ m, onLook, onClose, inline = false }: { m: Module; o
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const swatches = useRef<HTMLDivElement>(null);
   const look = m.look ?? {};
   const pictures = (m.attachments ?? []).filter((a) => a.kind === "image" && a.url !== look.image);
   const family = suitOfCard({ ...m, look: undefined });
@@ -129,7 +132,8 @@ export function LookPanel({ m, onLook, onClose, inline = false }: { m: Module; o
           ))}
         </div>
       )}
-      <div className={`grid gap-1.5 ${inline ? "grid-cols-6 px-0.5" : "grid-cols-3"}`} role="group" aria-label="Card colour">
+      <div ref={swatches} className={`relative grid gap-1.5 ${inline ? "grid-cols-6 px-0.5" : "grid-cols-3"}`} role="group" aria-label="Card colour">
+        <SwatchRing grid={swatches} at={CARD_COLORS.findIndex((c) => (!c.foil && c.tint === family.tint ? !look.color || look.color === c.id : look.color === c.id))} />
         {CARD_COLORS.map((c) => {
           // The family's own colour is the one a card has with no colour set.
           const own = !c.foil && c.tint === family.tint;
@@ -137,8 +141,8 @@ export function LookPanel({ m, onLook, onClose, inline = false }: { m: Module; o
           return (
             <button key={c.id} role="menuitemradio" aria-checked={on} onClick={() => put({ ...look, color: own ? undefined : c.id })} title={own ? `${c.name} (its own colour)` : c.name} aria-label={c.name}
               className="press relative aspect-square rounded-full transition-transform hover:scale-110"
-              // The picked one has a dark ring a little outside it (in the same shadow as the swatch's own edge).
-              style={{ background: c.cover, boxShadow: [c.frame ? "inset 0 0 0 2px rgba(255,255,255,0.65), 0 1px 3px rgba(0,0,0,0.18)" : `inset 0 0 0 1.5px ${c.tint}55`, ...(on ? ["0 0 0 2px #fff", "0 0 0 4px #1b1b1a"] : [])].join(", ") }}>
+              // (The picked one's dark ring is SwatchRing, which slides from one to the next.)
+              style={{ background: c.cover, boxShadow: c.frame ? "inset 0 0 0 2px rgba(255,255,255,0.65), 0 1px 3px rgba(0,0,0,0.18)" : `inset 0 0 0 1.5px ${c.tint}55` }}>
               {!c.frame && <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ background: c.tint }} />}
             </button>
           );
@@ -147,4 +151,56 @@ export function LookPanel({ m, onLook, onClose, inline = false }: { m: Module; o
       <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload(f); }} />
     </div>
   );
+}
+
+/**
+ * The dark ring round the picked colour: one ring that slides to the next pick (lib/jelly.ts), stretching long and thin
+ * on the way and wobbling once as it arrives. Placed by the swatches' offsets, which are the page's own pixels.
+ */
+function SwatchRing({ grid, at }: { grid: React.RefObject<HTMLDivElement | null>; at: number }) {
+  const ring = useRef<HTMLSpanElement>(null);
+  const st = useRef<{ x: Spring; y: Spring; wob: Spring; size: number; angle: number; off: (() => void) | null; placed: boolean } | null>(null);
+  st.current ??= { x: new Spring(0, JELLY.ring.k, JELLY.ring.c), y: new Spring(0, JELLY.ring.k, JELLY.ring.c), wob: new Spring(0, JELLY.wobble.k, JELLY.wobble.c), size: 0, angle: 0, off: null, placed: false };
+  useEffect(() => {
+    const s = st.current!;
+    const place = () => {
+      const b = grid.current?.querySelectorAll<HTMLElement>("[role=menuitemradio]")[at];
+      const el = ring.current;
+      if (!b || !el) { if (el) el.style.opacity = "0"; return; }
+      s.size = b.offsetWidth + 8;
+      el.style.width = el.style.height = `${s.size}px`;
+      el.style.opacity = "1";
+      s.x.target = b.offsetLeft - 4;
+      s.y.target = b.offsetTop - 4;
+      // The first time (and with less movement) it's simply there.
+      if (!s.placed || reducedMotion()) { s.x.snap(s.x.target); s.y.snap(s.y.target); s.wob.snap(0); s.placed = true; draw(); return; }
+      if (s.off) return;
+      s.off = onFrame((dt) => {
+        const vx0 = s.x.v, vy0 = s.y.v;
+        s.x.step(dt); s.y.step(dt);
+        const v = Math.hypot(s.x.v, s.y.v);
+        if (v > 30) s.angle = Math.atan2(s.y.v, s.x.v);
+        // Slowing down as it arrives squashes it along its path; then it wobbles back.
+        const along = v > 1 ? (((s.x.v - vx0) / dt) * s.x.v + ((s.y.v - vy0) / dt) * s.y.v) / v : 0;
+        if (along < 0) s.wob.v += 0.0016 * -along * dt;
+        s.wob.step(dt);
+        draw();
+        if (s.x.resting && s.y.resting && s.wob.resting) { s.off?.(); s.off = null; }
+      });
+    };
+    const draw = () => {
+      const el = ring.current;
+      if (!el) return;
+      const str = clamp(Math.hypot(s.x.v, s.y.v) / 1400, 0, 0.35), w = clamp(s.wob.x, -0.18, 0.18);
+      el.style.transform = `translate(${s.x.x}px, ${s.y.x}px) rotate(${s.angle}rad) scale(${1 + str - w}, ${1 - str * 0.45 + w * 0.6})`;
+    };
+    place();
+    // (A new size, the menu laid out again: there at once. Its first report, on observing, isn't a change.)
+    let first = true;
+    const ro = new ResizeObserver(() => { if (first) { first = false; return; } s.placed = false; place(); });
+    if (grid.current) ro.observe(grid.current);
+    return () => ro.disconnect();
+  }, [at, grid]);
+  useEffect(() => () => { const s = st.current; s?.off?.(); if (s) s.off = null; }, []);
+  return <span ref={ring} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 z-10 rounded-full border-2 border-[#1b1b1a] opacity-0" />;
 }

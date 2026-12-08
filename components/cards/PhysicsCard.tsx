@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clamp, onFrame, reducedMotion, Spring } from "@/lib/spring";
+import { damp } from "@/lib/jelly";
 import { zoomOf } from "@/lib/zoom";
 
 export interface Slot {
@@ -127,6 +128,12 @@ export function PhysicsCard(props: PhysicsCardProps) {
       s.x.target = tx;
       s.y.target = ty;
       s.rot.target = tr;
+      // Dealt: from the moment it flies until just after it lands (0.7 s), it turns on a softer spring than it flies
+      // (lib/jelly.ts), so it comes in tilted and straightens up with a small sway. Before and after that, its usual turn,
+      // so a card that's pressed soon after is already still (and opens from exactly where it is).
+      const landing = !!p.deal && t > s.dealUntil && t < s.dealUntil + 0.7;
+      s.rot.k = landing ? 220 : 200;
+      s.rot.c = landing ? damp(220, 0.3) : 16;
       s.scale.target = ts;
       s.lift.target = d.active ? -10 : s.hover ? -20 : 0;
       s.tx.target = s.hover && !d.active ? -(s.my - 0.5) * 20 : 0;

@@ -1,5 +1,6 @@
 "use client";
 
+import { JELLY, springEasing } from "@/lib/jelly";
 import { InlineText } from "@/components/RichText";
 import { BackCloses } from "@/components/BackCloses";
 import { AccountMenu } from "@/components/AccountMenu";
@@ -241,7 +242,9 @@ export default function LearnPage() {
     if (!was) return;
     flipFrom.current = null;
     if ((document.documentElement.dataset.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
-    const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+    // On a spring, each a beat after the one before it, so the push runs along the row (lib/jelly.ts).
+    const { easing, ms } = springEasing(JELLY.lean.k, JELLY.lean.c * 1.4);
+    let n = 0;
     document.querySelectorAll<HTMLElement>("[data-seg]").forEach((el) => {
       const a = was.get(el.dataset.seg!);
       // (A new run of cards: its cards grow into place themselves.)
@@ -249,7 +252,7 @@ export default function LearnPage() {
       // (Moved on the screen; the slide is in the page's own pixels, which a bigger text size zooms: lib/zoom.ts.)
       const b = el.getBoundingClientRect(), k = zoomOf(el), dx = (a.left - b.left) / k, dy = (a.top - b.top) / k;
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
-      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 560, easing: ease });
+      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: ms, easing, delay: Math.min(n++, 5) * 40, fill: "backwards" });
     });
   }, [held]);
   function deal(ids: string[], again = false) {

@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.34",
+    date: "2026-12-08",
+    changes: [
+      "Lines between cards on the course map are elastic bands: straight and taut, thinner the further they're stretched. Pulled out of an answer, a band stretches after your pointer; caught on a card, it twangs. Where the straight way would cross its own card, it's hooked round a small peg at the card's corner.",
+      "Point at a band and a pair of small scissors sits on it under your pointer, one blade behind the band, sliding along it with you (no words on it any more). Click to cut it there: each half springs back as rubber does, whips past its diamond, bounces and wobbles, and is drawn in as it goes, its diamond fading with it, gone in about a second.",
+      "Things you press feel softer: buttons press down into the page and spring back, the switches in Settings and Accessibility squash, slide and can be dragged across, and the ring round a card's colour slides to the one you pick.",
+      "On the map, a card you drag leans with your hand and settles with a small sway where you put it down. Toasts rise on a spring, and Olive squashes and hops when you press her, her head and ear tufts a beat behind.",
+      "Students: a card dealt to you comes in tilted and straightens up as it lands, and the cards after it make room one after another. With Reduce motion on, none of this moves.",
+    ],
+  },
+  {
     version: "0.6.33",
     date: "2026-12-08",
     changes: [

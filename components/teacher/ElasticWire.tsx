@@ -1,0 +1,137 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { onFrame, reducedMotion } from "@/lib/spring";
+import { along, bandPath, bandWidth, Chain, leftAfterCut, polyLength, twang, upTo } from "@/lib/elastic";
+
+type P = { x: number; y: number };
+
+/**
+ * A wire between two cards as an elastic band (lib/elastic.ts): straight and taut, thinner the further it's stretched,
+ * with a soft halo so it reads on the dotted map. A band that has just been made twangs as it catches.
+ */
+export function ElasticBand({ pts, color, k, on, dashed, fresh, flow }: {
+  /** From the answer's diamond to the card's, round a peg if the straight way would cross its own card. */
+  pts: P[]; color: string;
+  /** The map's line scale (2 zoomed right out). */
+  k: number;
+  /** Pointed at, or its card picked: a touch thicker. */
+  on?: boolean;
+  /** Into another lesson. */
+  dashed?: boolean;
+  /** Just made: it twangs. */
+  fresh?: boolean;
+  /** Students have taken it (with students' paths shown). */
+  flow?: boolean;
+}) {
+  const band = useRef<SVGPathElement>(null), halo = useRef<SVGPathElement>(null);
+  const L = polyLength(pts), d = bandPath(pts), peg = pts.length > 2 ? pts[1] : null;
+  useEffect(() => {
+    if (!fresh || reducedMotion()) return;
+    let t = 0;
+    const off = onFrame((dt) => {
+      t += dt;
+      const p = bandPath(pts, twang(t));
+      band.current?.setAttribute("d", p); halo.current?.setAttribute("d", p);
+      if (t > 0.5) { band.current?.setAttribute("d", d); halo.current?.setAttribute("d", d); off(); }
+    });
+    return off;
+    // the twang plays once, as the band is made
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <>
+      <path ref={halo} d={d} fill="none" stroke={color} strokeOpacity={on ? 0.18 : 0.08} strokeWidth={(on ? 10 : 7) * k} strokeLinecap="round" style={{ transition: "stroke-opacity 0.25s, stroke-width 0.25s" }} />
+      <path ref={band} d={d} fill="none" stroke={color} strokeWidth={(bandWidth(L) + (on ? 0.6 : 0)) * k} strokeLinecap="round" strokeDasharray={dashed ? `${7 * k} ${6 * k}` : undefined} style={{ transition: "stroke-width 0.2s" }} />
+      {flow && <path d={d} fill="none" stroke={color} strokeWidth={2.6 * k} strokeLinecap="round" className="tree-flow" />}
+      {/* the peg it's hooked round */}
+      {peg && <circle cx={peg.x} cy={peg.y} r={2.2 * k} fill="#fff" stroke="#c9c9c4" strokeWidth={k} />}
+    </>
+  );
+}
+
+/** A band being pulled out of an answer (or waiting on the menu): thinner and paler the further it's stretched. */
+export function PulledBand({ a, b, color, k }: { a: P; b: P; color: string; k: number }) {
+  const L = Math.hypot(b.x - a.x, b.y - a.y);
+  return <path d={bandPath([a, b])} fill="none" stroke={color} strokeOpacity={Math.max(0.5, Math.min(0.95, 1.2 - L / 600))} strokeWidth={bandWidth(L) * k} strokeLinecap="round" />;
+}
+
+const BLADE = "M -1.4 0 C -1.5 -4 -0.8 -10 0.2 -14 C 0.6 -11.5 1.5 -4.5 1.4 0 Z";
+/**
+ * The mini scissors on a band (cutter-ideas.html, 1): steel blades about 14 px, small black rings, straddling the band.
+ * Drawn in two parts, so one blade can go behind the band: "back" (that blade) before it, "front" (the rest) after it.
+ */
+export function MiniScissors({ pts, f, k, part, closing }: { pts: P[]; f: number; k: number; part: "back" | "front"; closing?: boolean }) {
+  const at = along(pts, f), deg = at.deg;
+  const open = closing ? 0 : 15;
+  const turn = (a: number) => ({ transform: `rotate(${a}deg)`, transition: "transform 90ms ease-in" });
+  const handle = <><path d="M 0 0 L 0 4" stroke="#2d2d2b" strokeWidth={1.6} /><ellipse cx={0} cy={7.5} rx={2.6} ry={3.4} fill="none" stroke="#2d2d2b" strokeWidth={1.5} /></>;
+  return (
+    <g transform={`translate(${at.x.toFixed(1)} ${at.y.toFixed(1)}) rotate(${deg.toFixed(1)}) scale(${k}) translate(0 8)`} style={{ pointerEvents: "none" }}>
+      {part === "back" ? (
+        <g style={turn(open)}><path d={BLADE} fill="#dcdcd8" stroke="#6f6f6a" strokeWidth={0.5} /></g>
+      ) : (
+        <>
+          <g style={turn(open)}>{handle}</g>
+          <g style={turn(-open)}><path d={BLADE} fill="#e6e6e2" stroke="#6f6f6a" strokeWidth={0.5} />{handle}</g>
+          <circle r={1} fill="#8a8a84" />
+        </>
+      )}
+    </g>
+  );
+}
+
+export type Snap = {
+  id: number;
+  /** The band as it was (its points, as ElasticBand's), and how far along it the cut was. */
+  pts: P[]; f: number; color: string; k: number;
+  /** The answer's diamond and the card's (where the halves go home); left out when another wire keeps that diamond lit. */
+  port?: { at: P; size: number; color: string };
+  sock?: { at: P; size: number; color: string };
+};
+
+/**
+ * A band just cut ("In the air"): each half springs back to its own natural length (40% of what it was stretched to), a
+ * wave running down it, so it whips past its diamond, bounces back out and wobbles; all the while it's drawn into its
+ * diamond, and the diamond fades with it, gone together in about 0.95 s.
+ */
+export function CutBand({ snap, onDone }: { snap: Snap; onDone: () => void }) {
+  const p1 = useRef<SVGPathElement>(null), p2 = useRef<SVGPathElement>(null), dPort = useRef<SVGGElement>(null), dSock = useRef<SVGGElement>(null);
+  const done = useRef(onDone);
+  useEffect(() => { done.current = onDone; });
+  useEffect(() => {
+    const { pts, f } = snap, a = pts[0], b = pts[pts.length - 1];
+    const L = polyLength(pts), rest = (l: number) => Math.max(18, Math.min(90, l * 0.4)), w0 = bandWidth(L) * snap.k;
+    // Each half from its diamond to the cut (round the peg, if it went round one: cut, it slips off).
+    const halves = [new Chain(upTo(pts, f), 20, rest(L * f), undefined, 11 + snap.id), new Chain(upTo([...pts].reverse(), 1 - f), 20, rest(L * (1 - f)), undefined, 29 + snap.id)];
+    const anchors = [a, b], paths = [p1, p2];
+    if (reducedMotion()) { done.current(); return; }
+    let age = 0;
+    const off = onFrame((dt) => {
+      age += dt;
+      const left = leftAfterCut(age);
+      halves.forEach((c, i) => {
+        c.r = c.rStart * Math.max(0.002, left);
+        c.step(dt, anchors[i]);
+        paths[i].current?.setAttribute("d", c.shape(w0));
+      });
+      for (const g of [dPort.current, dSock.current]) if (g) { g.setAttribute("opacity", left.toFixed(3)); g.style.scale = String(0.8 + 0.2 * left); }
+      if (left <= 0) { off(); done.current(); }
+    });
+    return off;
+  }, [snap]);
+  const half = { fill: snap.color, stroke: "#fff", strokeWidth: 0.9 * snap.k, paintOrder: "stroke" as const, strokeLinejoin: "round" as const };
+  return (
+    <g style={{ pointerEvents: "none" }}>
+      <path ref={p1} {...half} />
+      <path ref={p2} {...half} />
+      {snap.port && <g transform={`translate(${snap.port.at.x} ${snap.port.at.y})`}><g ref={dPort}><Rhomb size={snap.port.size} color={snap.port.color} /></g></g>}
+      {snap.sock && <g transform={`translate(${snap.sock.at.x} ${snap.sock.at.y})`}><g ref={dSock}><Rhomb size={snap.sock.size} color={snap.sock.color} /></g></g>}
+    </g>
+  );
+}
+
+/** A map diamond (MapShapes Diamond: a rounded square on its point, with a 2 px edge), in SVG. */
+const Rhomb = ({ size, color }: { size: number; color: string }) => (
+  <rect x={-(size - 2) / 2} y={-(size - 2) / 2} width={size - 2} height={size - 2} rx={2} transform="rotate(45)" fill={color} stroke={color} strokeWidth={2} />
+);

@@ -1,5 +1,6 @@
 "use client";
 
+import { JellySwitch } from "../JellySwitch";
 import { op } from "@/lib/client";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { toast } from "@/lib/toast";
@@ -161,12 +162,7 @@ type Part = "course" | "class" | "sharing" | "files" | "delete";
 
 /** A switch, for a setting that's on or off. */
 function Switch({ on, label, onChange, disabled }: { on: boolean; label: string; onChange: (on: boolean) => void; disabled?: boolean }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
-      className={`relative h-[22px] w-[38px] flex-none rounded-full p-[3px] transition-colors duration-300 disabled:opacity-50 ${on ? "bg-ok" : "bg-line-strong"}`}>
-      <span className={`block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-300 ease-[var(--ease-spring)] ${on ? "translate-x-4" : ""}`} />
-    </button>
-  );
+  return <JellySwitch on={on} onChange={onChange} label={label} disabled={disabled} width={38} height={22} knob={16} inset={3} onClass="bg-ok" offClass="bg-line-strong" />;
 }
 /** One line of a list: what it is, a few words more if needed, and its control. */
 function Row({ label, hint, children }: { label: React.ReactNode; hint?: React.ReactNode; children?: React.ReactNode }) {

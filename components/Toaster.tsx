@@ -55,7 +55,7 @@ export function Toaster() {
               className="toast-in absolute inset-x-0 bottom-0 origin-top transition-[transform,opacity] duration-400 ease-[var(--ease-out)]"
               style={{ height: H, transform: `translateY(${y}px) scale(${scale})`, opacity, zIndex: 100 - Math.max(i, 0) }}
             >
-              <div className="flex h-full items-center gap-2.5 rounded-xl border border-line bg-white px-3.5 text-[13px] shadow-[0_10px_30px_-12px_rgba(20,20,18,0.28)]">
+              <div className="toast-set flex h-full items-center gap-2.5 rounded-xl border border-line bg-white px-3.5 text-[13px] shadow-[0_10px_30px_-12px_rgba(20,20,18,0.28)]">
                 <span className={t.tone === "ok" ? "text-ok" : t.tone === "bad" ? "text-bad" : "text-ink-2"}>
                   <Icon name={t.icon} size={15} strokeWidth={2} />
                 </span>

@@ -1,5 +1,6 @@
 "use client";
 
+import { JellySwitch } from "./JellySwitch";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { A11Y_DEFAULT, readA11y, saveA11y, type A11y, type Theme } from "@/lib/prefs";
@@ -78,10 +79,8 @@ export function A11ySettings() {
             <span className="block text-[13.5px]">{t.label}</span>
             <span className="block text-[12px] text-ink-3">{t.hint}</span>
           </span>
-          <button role="switch" aria-checked={t.on} aria-label={t.label} onClick={t.flip}
-            className={`press relative h-6 w-10 flex-none rounded-full transition-colors ${t.on ? "bg-ink" : "bg-line-strong"}`}>
-            <span className={`absolute left-0 top-0.5 h-5 w-5 rounded-full shadow-sm transition-transform ${t.on ? "translate-x-[18px]" : "translate-x-0.5"}`} style={{ background: t.on ? "var(--color-canvas)" : "#fff" }} />
-          </button>
+          <JellySwitch on={t.on} onChange={() => t.flip()} label={t.label} width={40} height={24} knob={20} inset={2} onClass="bg-ink" offClass="bg-line-strong"
+            knobColor={(on) => (on ? "var(--color-canvas)" : "#fff")} />
         </div>
       ))}
     </section>

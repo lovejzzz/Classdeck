@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { clamp, onFrame, reducedMotion, Spring } from "@/lib/spring";
+import { damp, JELLY, PRESS_PEAK_MS } from "@/lib/jelly";
 import "./owl.css";
 
 /**
@@ -48,6 +50,7 @@ export function OwlLens({ color, size, mood, className = "" }: { color: string; 
   const small = size < 36;
   const still = !mood;
   const [now, setNow] = useState<{ mood: OwlMood; beat: Beat } | null>(null);
+  const { body: jBody, head: jHead, tuftL, tuftR, down: jDown } = useOwlJelly(!still);
   // What it does next, one thing after another, with a pause between: picked as it goes, so it never loops the same way.
   useEffect(() => {
     if (!mood || mood === "listening" || mood === "wave" || mood === "sleep" || mood === "wake") return;
@@ -69,7 +72,7 @@ export function OwlLens({ color, size, mood, className = "" }: { color: string; 
   const home: Depth = mood === "listening" ? "near" : mood === "speaking" ? "close" : small || mood === "wave" || mood === "sleep" || mood === "wake" ? "close" : mood === "working" ? "desk" : "mid";
   const brown = "#8a5a3c", dark = "#6c4229", cream = "#f6e8d2", gold = "#f2a03d";
   return (
-    <span aria-hidden="true" className={`owl-lens ${className}`} style={{ width: size, height: size, ["--c" as string]: color }}
+    <span aria-hidden="true" className={`owl-lens ${className}`} style={{ width: size, height: size, ["--c" as string]: color }} data-no-jelly onPointerDown={jDown}
       data-mood={mood ?? "idle"} data-act={beat?.[0] || undefined} data-depth={beat?.[1] ?? home} data-still={still || undefined} data-small={small || undefined}>
       <svg viewBox="0 0 100 100" width={size} height={size}>
         <defs>
@@ -100,6 +103,7 @@ export function OwlLens({ color, size, mood, className = "" }: { color: string; 
           {/* The owl: where it is in the room, then its body (hop, waddle), then each part. */}
           <g className="owl-pos">
             <ellipse className="owl-shadow" cx="50" cy="83.2" rx="15" ry="3" fill="#0b0b1e" fillOpacity=".3" />
+            <g ref={jBody}>
             <g className="owl-hop">
               <path d="M44 80.5v3.6M44 81l-3 3.2M44 81l3 3.2M56 80.5v3.6M56 81l-3 3.2M56 81l3 3.2" fill="none" stroke={gold} strokeWidth="1.8" strokeLinecap="round" />
               <path d="M50 44C36 44 31 56 31 66C31 77 39 83 50 83C61 83 69 77 69 66C69 56 64 44 50 44Z" fill={brown} />
@@ -110,7 +114,8 @@ export function OwlLens({ color, size, mood, className = "" }: { color: string; 
               <path className="owl-wing owl-wing-l" d="M33 56C27 62 27 74 33 80C38 76 40 66 37 56Z" fill={dark} />
               <path className="owl-wing owl-wing-r" d="M67 56C73 62 73 74 67 80C62 76 60 66 63 56Z" fill={dark} />
               <g className="owl-head">
-                <path d="M35 31L31 17L44 25ZM65 31L69 17L56 25Z" fill={dark} />
+              <g ref={jHead}>
+                <path ref={tuftL} d="M35 31L31 17L44 25Z" fill={dark} /><path ref={tuftR} d="M65 31L69 17L56 25Z" fill={dark} />
                 <ellipse cx="50" cy="39" rx="20" ry="16.5" fill={brown} />
                 <circle cx="41.5" cy="40" r="9.6" fill={cream} /><circle cx="58.5" cy="40" r="9.6" fill={cream} />
                 <circle cx="41.5" cy="40" r="6.7" fill="#fff" /><circle cx="58.5" cy="40" r="6.7" fill="#fff" />
@@ -124,6 +129,8 @@ export function OwlLens({ color, size, mood, className = "" }: { color: string; 
                 {/* The beak in two, so it can open as it talks. */}
                 <path className="owl-beak-lo" d="M46.6 46L50 51L53.4 46Z" fill="#d98a2e" /><path d="M50 42.5L46.6 46L53.4 46Z" fill={gold} /><path d="M46.6 46h6.8" stroke="#c9792a" strokeWidth=".7" />
               </g>
+              </g>
+            </g>
             </g>
           </g>
 
@@ -137,4 +144,67 @@ export function OwlLens({ color, size, mood, className = "" }: { color: string; 
       </svg>
     </span>
   );
+}
+
+/**
+ * Pressing the owl (lib/jelly.ts): she squashes under the finger; let go and she hops, stretched in the air and
+ * squashed as she lands. Her head is a second spring, so it nods a beat after her body lands, and her ear tufts a
+ * third, so they flick last. (In SVG units: the lens is 100 across. Her own moves in owl.css carry on round this.)
+ */
+function useOwlJelly(live: boolean) {
+  const body = useRef<SVGGElement>(null), head = useRef<SVGGElement>(null), tuftL = useRef<SVGPathElement>(null), tuftR = useRef<SVGPathElement>(null);
+  const st = useRef<{ sq: Spring; hy: Spring; hr: Spring; tf: Spring; y: number; vy: number; air: boolean; t0: number; off: (() => void) | null } | null>(null);
+  st.current ??= { sq: new Spring(0, JELLY.press.k, damp(JELLY.press.k, 0.3)), hy: new Spring(0, 150, damp(150, 0.24)), hr: new Spring(0, 150, damp(150, 0.24)), tf: new Spring(0, 260, damp(260, 0.18)), y: 0, vy: 0, air: false, t0: 0, off: null };
+  useEffect(() => () => { const s = st.current; s?.off?.(); if (s) s.off = null; }, []);
+  const draw = () => {
+    const s = st.current!;
+    const sq = s.sq.x, stretch = s.air ? clamp(-s.vy / 170 * 0.08, -0.06, 0.08) : 0;
+    body.current?.setAttribute("transform", `translate(50 84) translate(0 ${s.y}) scale(${1 + 0.1 * sq - stretch * 0.6} ${1 - 0.12 * sq + stretch}) translate(-50 -84)`);
+    head.current?.setAttribute("transform", `translate(0 ${clamp(s.hy.x, -5, 6)}) rotate(${clamp(s.hr.x, -12, 12)} 50 46)`);
+    const t = clamp(s.tf.x, -1, 1) * 18;
+    tuftL.current?.setAttribute("transform", `rotate(${-t} 39 28)`);
+    tuftR.current?.setAttribute("transform", `rotate(${t} 61 28)`);
+  };
+  const wake = () => {
+    const s = st.current!;
+    if (s.off) return;
+    s.off = onFrame((dt) => {
+      if (reducedMotion()) { s.sq.snap(0); s.hy.snap(0); s.hr.snap(0); s.tf.snap(0); s.y = 0; s.air = false; }
+      else {
+        if (s.air) {
+          s.vy += 1400 * dt;
+          s.y += s.vy * dt;
+          // Landing: the body squashes, the head drops a beat later, the tufts flick.
+          if (s.y >= 0) { s.y = 0; s.air = false; s.sq.v += s.vy * 0.05; s.hy.v += s.vy * 0.5; s.tf.v += s.vy * 0.08; s.vy = 0; }
+        }
+        const v0 = s.sq.v;
+        s.sq.step(dt);
+        s.hy.v += ((s.sq.v - v0) / dt) * 0.012 * dt;
+        s.hy.step(dt); s.hr.step(dt);
+        s.tf.v += -s.hy.v * 0.6 * dt;
+        s.tf.step(dt);
+      }
+      draw();
+      if (!s.air && s.sq.target === 0 && [s.sq, s.hy, s.hr, s.tf].every((x) => x.resting)) { s.off?.(); s.off = null; }
+    });
+  };
+  const down = (e: React.PointerEvent) => {
+    if (!live || e.button !== 0 || reducedMotion()) return;
+    const s = st.current!;
+    s.t0 = performance.now();
+    s.sq.target = 1;
+    wake();
+    const up = () => {
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+      setTimeout(() => {
+        s.sq.target = 0;
+        if (!s.air) { s.air = true; s.vy = -165 - 30 * s.sq.x; s.hr.v += (Math.random() < 0.5 ? -1 : 1) * 60; }
+        wake();
+      }, Math.max(0, PRESS_PEAK_MS * 2 - (performance.now() - s.t0)));
+    };
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+  };
+  return { body, head, tuftL, tuftR, down };
 }

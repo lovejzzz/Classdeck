@@ -5,6 +5,7 @@ import { LastPage } from "@/components/LastPage";
 import { DebugRecorder } from "@/components/DebugRecorder";
 import { SkipLink } from "@/components/SkipLink";
 import { Toaster } from "@/components/Toaster";
+import { JellyPress } from "@/components/JellyPress";
 import { ConfirmHost } from "@/components/Confirm";
 import { NameGate } from "@/components/NameGate";
 import { VerifyGate } from "@/components/VerifyGate";
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             which measure where to sit and would otherwise land off by the same factor. */}
         <div className="qh-page flex min-h-full flex-1 flex-col">{children}</div>
         <Toaster />
+        <JellyPress />
         <NameGate />
         <VerifyGate />
         <ConfirmHost />

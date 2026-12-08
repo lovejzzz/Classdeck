@@ -21,7 +21,10 @@ import { FinishIcon, kitType, liveOf, seedOf } from "../finish/FinishFace";
 import { Icon } from "../Icon";
 import { elbow } from "../mapPath";
 import { toast } from "@/lib/toast";
-import { reducedMotion } from "@/lib/spring";
+import { clamp, onFrame, reducedMotion, Spring } from "@/lib/spring";
+import { JELLY } from "@/lib/jelly";
+import { CutBand, ElasticBand, MiniScissors, PulledBand, type Snap } from "./ElasticWire";
+import { nearestF } from "@/lib/elastic";
 import { ask } from "../Confirm";
 import { loadLibrary, useLibrary } from "./NewCardFan";
 import { EDITOR_EASE, EDITOR_MS, editorLeft } from "@/lib/editorslot";
@@ -532,7 +535,22 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const [hot, setHot] = useState<string | null>(null);
   /** The lesson whose pack cover window is open. */
   const [packFor, setPackFor] = useState<string | null>(null);
+  // Wires between cards are elastic bands (components/teacher/ElasticWire.tsx): pointed at, the mini scissors sit on the
+  // band where the pointer is; a click cuts it there, and its halves go home to their diamonds (`snaps`, while they do).
+  const [snip, setSnip] = useState<{ key: string; f: number; closing?: boolean } | null>(null);
+  const [snaps, setSnaps] = useState<Snap[]>([]);
+  const snapSeq = useRef(0);
+  // Every wire there was at the last drawing: one that isn't is new, and twangs as it's drawn.
+  const seenWires = useRef<Set<string> | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
+  // A card just put down after a drag: it settles from the ghost's tilt with a small sway (lib/jelly.ts).
+  const [settling, setSettling] = useState<string | null>(null);
+  const ghostTilt = useRef(2);
+  useEffect(() => {
+    if (!settling) return;
+    const t = setTimeout(() => setSettling(null), 1600);
+    return () => clearTimeout(t);
+  }, [settling]);
   // Words edited in place on a card (double-click a title, a question or an answer).
   const [typing, setTyping] = useState<{ id: string; field: string; value: string } | null>(null);
   // A card being dragged to another lesson, and where the pointer is.
@@ -1068,19 +1086,21 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
    * Delete one line (double-clicked, or from a node's menu). What then goes to everyone is said first.
    * Like everything done on the map it happens now, and Undo (and the history) takes it back.
    */
-  const cut = async (w: Wire) => {
+  /** Delete a line (asking first if that gives its card to everyone). Says whether it went. */
+  const cut = async (w: Wire): Promise<boolean> => {
     const u = units.get(w.to), last = into(w.to).length === 1;
     const card = u ? undefined : all.find((x) => x.m.id === w.to)?.m, lone = card && wires.filter((x) => x.to === w.to).length === 1;
     if (w.q !== DONE && (u ? last && u.cards.length : lone)) {
       const name = u?.title ?? (card!.title || "this card");
-      if (!(await ask({ title: `Give “${name}” to everyone?`, body: `Nothing else deals it, so without “${whyOf(w)}” every student gets it. You can undo this.`, confirm: "Delete the line" }))) return;
+      if (!(await ask({ title: `Give “${name}” to everyone?`, body: `Nothing else deals it, so without “${whyOf(w)}” every student gets it. You can undo this.`, confirm: "Delete the line" }))) return false;
     }
     if (w.q === DONE) {
-      if (last && u?.cards.length && !(await ask({ title: `Give “${u.title}” to everyone?`, body: `Nothing else opens it, so without “${whyOf(w)}” every student gets it. You can undo this.`, confirm: "Delete the line" }))) return;
+      if (last && u?.cards.length && !(await ask({ title: `Give “${u.title}” to everyone?`, body: `Nothing else opens it, so without “${whyOf(w)}” every student gets it. You can undo this.`, confirm: "Delete the line" }))) return false;
       await onLink(w.from, w.to, false);
-      return;
+      return true;
     }
     unwire(w, w.to);
+    return true;
   };
   const setBands = (m: Module, bands: { min: number; next: string | null }[] | undefined) => {
     const l = lessonWith(m.id);
@@ -1609,7 +1629,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     if (from.id === to) {
       if (before === undefined) return;
       const changed = applyMove(lessons, id, to, before);
-      if (changed.length) onChange(changed[0]);
+      if (changed.length) { onChange(changed[0]); setSettling(id); }
       return;
     }
     const why = whyNot(id, to);
@@ -1619,6 +1639,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     born.delete(id);
     await onChangeMany(changed);
     setFresh(id);
+    setSettling(id);
     toast(`Moved “${m.title}” to ${lessons.find((l) => l.id === to)?.title}`, { icon: "layers" });
   }
   /** Where a dragged card would land: the trash bin, or a lesson and the card in its row it would go before. */
@@ -1840,12 +1861,46 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   for (const nid of new Set(drawn.map((w) => nodeOf(w.from)))) {
     drawn.filter((w) => nodeOf(w.from) === nid).sort((x, y) => portPos(x).y - portPos(y).y).forEach((w, i) => laneOf.set(w, i));
   }
+  const keyOf = (w: Wire) => `${w.from}-${w.q}-${w.option}-${w.to}`;
+  /**
+   * Where a band between two cards runs: from just outside its answer's diamond to the top of the card it deals. Straight;
+   * but where that would cross its own card (a card below and to the left), it's hooked round a peg just outside the
+   * card's bottom right corner, as a rubber band round a pin, each answer on its own peg.
+   */
+  const bandEnds = (w: Wire) => {
+    const p0 = portPos(w), a = { x: p0.x + (level === "far" ? 0 : 9), y: p0.y }, b = inPos(w.to);
+    const nid = nodeOf(w.from), n = nodes.get(nid), p = at(nid);
+    if (!n) return { a, b, pts: [a, b] };
+    // Does the straight way run through the card (its body, below the diamond)? Sample along it.
+    const crosses = [0.15, 0.3, 0.45, 0.6, 0.75, 0.9].some((t) => { const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; return x > p.x + 4 && x < p.x + W - 4 && y > p.y + 4 && y < p.y + n.h - 4; });
+    if (!crosses) return { a, b, pts: [a, b] };
+    const lane = laneOf.get(w) ?? 0, peg = { x: p.x + W + 14 + lane * 6, y: p.y + n.h + 14 + lane * 6 };
+    return { a, b, pts: [a, peg, b] };
+  };
+  /** Cut a band where the scissors are: they close (0.1 s), the line is deleted (asking first if that gives its card to
+   *  everyone), and its halves spring home to their diamonds, which fade with them. */
+  const snipWire = async (w: Wire) => {
+    const key = keyOf(w), f = snip?.key === key ? snip.f : 0.5, { pts } = bandEnds(w), c = colorOf(w), k = level === "far" ? 2 : 1;
+    const still = !reducedMotion();
+    if (still) { setSnip({ key, f, closing: true }); await new Promise((r) => setTimeout(r, 100)); }
+    // (A diamond another line still keeps lit stays as it is.)
+    const portStays = wires.some((x) => keyOf(x) !== key && x.from === w.from && x.q === w.q && x.option === w.option);
+    const sockStays = wires.some((x) => keyOf(x) !== key && x.to === w.to), tp = at(w.to);
+    const gone = await cut(w);
+    setSnip(null);
+    if (gone && still) setSnaps((l) => [...l, { id: ++snapSeq.current, pts, f, color: c, k,
+      port: portStays ? undefined : { at: portPos(w), size: 12, color: c },
+      sock: sockStays ? undefined : { at: { x: tp.x + W / 2, y: tp.y - 1 }, size: level === "far" ? 18 : 10, color: c } }]);
+  };
+  useEffect(() => { seenWires.current = new Set(wires.map(keyOf)); });
   /**
    * A wire's path at right angles: out of the answer's port into the gap right of the card, down into the gap below it
    * (or, for a card further down, to just above that card), across, and into the target card's top. Never behind a card
    * it leaves. Returns the path and where its label goes.
    */
   const route = (w: Wire) => {
+    // Between two cards: an elastic band, straight from the answer's diamond to the card's.
+    if (!units.has(w.to)) { const { pts } = bandEnds(w), u = pts[pts.length - 2], v = pts[pts.length - 1]; return { d: pts.map((q, i) => `${i ? "L" : "M"} ${q.x} ${q.y}`).join(" "), mid: { x: (u.x + v.x) / 2, y: (u.y + v.y) / 2 } }; }
     const nid = nodeOf(w.from), n = nodes.get(nid)!, p = at(nid);
     const p0 = portPos(w), a = { x: p0.x + (level === "far" ? 0 : 9), y: p0.y }, unit = units.has(w.to), k = unit ? (lanes.get(`${w.from}>${w.to}`) ?? 0) % 6 : laneOf.get(w) ?? 0;
     // Into a lesson or week: to the gutter just above it, then into its left point.
@@ -1924,6 +1979,26 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       onPointerDown={(e) => e.stopPropagation()} onPointerEnter={() => setHot(w.from)} onPointerLeave={() => setHot((x) => (x === w.from ? null : x))}
       onDoubleClick={(e) => { e.stopPropagation(); setHot(null); void cut(w); }}><title>Double-click to delete this line</title></path>
   );
+  /** A band between two cards takes the pointer: the scissors follow it along the band, and a click cuts it there. */
+  const snipHit = (w: Wire, k: number) => {
+    const { pts } = bandEnds(w), key = keyOf(w);
+    return (
+      <path d={pts.map((q, i) => `${i ? "L" : "M"} ${q.x} ${q.y}`).join(" ")} data-line={`${w.from}>${w.to}`} fill="none" stroke="#000" strokeOpacity={0} strokeWidth={14 * k} style={{ pointerEvents: "stroke", cursor: "pointer" }}
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerMove={(e) => {
+          if (snip?.closing) return;
+          setSnip({ key, f: clamp(nearestF(pts, toCanvas(e.clientX, e.clientY)), 0.08, 0.92) });
+        }}
+        onPointerLeave={() => setSnip((x) => (x && !x.closing && x.key === key ? null : x))}
+        onClick={(e) => { e.stopPropagation(); void snipWire(w); }}><title>Click to cut this line</title></path>
+    );
+  };
+  /** The mini scissors on the band being pointed at: one part before the bands (its back blade), one after. */
+  const scissors = (part: "back" | "front") => {
+    const w = snip && drawn.find((x) => keyOf(x) === snip.key && !units.has(x.to));
+    if (!w || !snip) return null;
+    return <MiniScissors part={part} pts={bandEnds(w).pts} f={snip.f} k={level === "far" ? 2 : 1} closing={snip.closing} />;
+  };
   const snap = drag?.over && canTarget(drag.port, drag.over) ? inPos(drag.over) : null;
 
   // The course's weeks, each with its lessons, for the contents panel on the left.
@@ -2177,7 +2252,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
             {/* Where a line is pressed (double-click deletes it): under the cards, so their clicks and ports win. */}
             {!readOnly && (
               <svg width={canvasW} height={height} className="pointer-events-none absolute inset-0 overflow-visible" aria-hidden="true">
-                {drawn.map((w) => <g key={`hit-${w.from}-${w.q}-${w.option}-${w.to}`}>{hit(w, route(w).d, level === "far" ? 2 : 1)}</g>)}
+                {drawn.map((w) => <g key={`hit-${w.from}-${w.q}-${w.option}-${w.to}`}>{units.has(w.to) ? hit(w, route(w).d, level === "far" ? 2 : 1) : snipHit(w, level === "far" ? 2 : 1)}</g>)}
                 {flows.map((w, k) => { const d = flowPath(w, k); return d ? <g key={`hitf-${w.from}-${w.to}`}>{hit(w, d, level === "far" ? 2 : 1)}</g> : null; })}
               </svg>
             )}
@@ -2186,6 +2261,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               <defs>
                 <marker id="map-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill={INK} /></marker>
               </defs>
+              {snip && scissors("back")}
               {drawn.map((w) => {
                 const { d } = route(w);
                 const on = hot === w.from || hot === w.to || selected === w.from || selected === w.to;
@@ -2194,6 +2270,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 const cross = nodes.get(nodeOf(w.from))!.li !== nodes.get(w.to)?.li;
                 const c = colorOf(w);
                 const k = level === "far" ? 2 : 1;
+                if (!units.has(w.to)) {
+                  const { pts } = bandEnds(w), key = keyOf(w);
+                  return (
+                    <g key={key} style={{ opacity: dim ? 0.22 : 1, transition: "opacity 0.25s" }}>
+                      <ElasticBand pts={pts} color={c} k={k} on={on || snip?.key === key} dashed={cross} flow={n > 0 && live} fresh={!!seenWires.current && !seenWires.current.has(key)} />
+                    </g>
+                  );
+                }
                 return (
                   <g key={`${w.from}-${w.q}-${w.option}-${w.to}`} style={{ opacity: dim ? 0.22 : 1, transition: "opacity 0.25s" }}>
                     {/* A soft halo under the line, so paths read as paths on the dotted canvas. */}
@@ -2214,8 +2298,15 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   </g>
                 );
               })}
-              {drag && <path d={curve(portPos(drag.port), snap ?? drag, !!snap && units.has(drag.over!))} fill="none" stroke={colorOf(drag.port)} strokeWidth={2.2} strokeDasharray={snap ? undefined : "6 6"} markerEnd="url(#map-arrow)" className={snap ? "" : "tree-dash"} />}
-              {menu && "port" in menu && menu.mode === "new" && <path d={curve(portPos(menu.port), menu)} fill="none" stroke={INK} strokeWidth={2.2} strokeDasharray="6 6" markerEnd="url(#map-arrow)" className="tree-dash" />}
+              {/* A band pulled out of an answer stretches after the pointer (into a lesson or week, today's routed line). */}
+              {drag && (drag.port.q === DONE || (snap && units.has(drag.over!))
+                ? <path d={curve(portPos(drag.port), snap ?? drag, !!snap && units.has(drag.over!))} fill="none" stroke={colorOf(drag.port)} strokeWidth={2.2} strokeDasharray={snap ? undefined : "6 6"} markerEnd="url(#map-arrow)" className={snap ? "" : "tree-dash"} />
+                : <PulledBand a={{ x: portPos(drag.port).x + (level === "far" ? 0 : 9), y: portPos(drag.port).y }} b={snap ?? drag} color={colorOf(drag.port)} k={level === "far" ? 2 : 1} />)}
+              {menu && "port" in menu && menu.mode === "new" && (menu.port.q === DONE
+                ? <path d={curve(portPos(menu.port), menu)} fill="none" stroke={INK} strokeWidth={2.2} strokeDasharray="6 6" markerEnd="url(#map-arrow)" className="tree-dash" />
+                : <PulledBand a={{ x: portPos(menu.port).x + (level === "far" ? 0 : 9), y: portPos(menu.port).y }} b={menu} color={colorOf(menu.port)} k={level === "far" ? 2 : 1} />)}
+              {snip && scissors("front")}
+              {snaps.map((x) => <CutBand key={x.id} snap={x} onDone={() => setSnaps((l) => l.filter((y) => y.id !== x.id))} />)}
             </svg>
 
             {/* Weeks and lessons are named on signposts. Each point is a node, seen when pointed at or once it leads somewhere:
@@ -2393,8 +2484,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     }
                     onEdit(nd.lessonId, m.id);
                   }}
-                  className={`tree-node absolute flex cursor-pointer flex-col isolate rounded-[18px] border border-transparent ${moving?.id === m.id ? "opacity-35" : ""} ${fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "" : "tree-target") : isSel || picks.has(m.id) ? "tree-picked" : drag?.over === m.id && targetable ? "tree-target" : drag && !targetable && m.id !== drag.port.from ? "opacity-45" : ""}`}
-                  style={{ left: p.x, top: p.y, width: W, height: nd.h, animationDelay: `${Math.min(i, 14) * 25}ms`, opacity: held?.get(m.id) === false && moving?.id !== m.id ? 0.5 : undefined, ...(moving?.onto === m.id ? { outline: "3px solid #4b56a8", outlineOffset: 6, borderRadius: 20 } : {}) }}
+                  className={`tree-node absolute flex cursor-pointer flex-col isolate rounded-[18px] border border-transparent ${moving?.id === m.id ? "opacity-35" : ""} ${settling === m.id ? (fresh === m.id ? "tree-land tree-land-ring" : "tree-land") : fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "" : "tree-target") : isSel || picks.has(m.id) ? "tree-picked" : drag?.over === m.id && targetable ? "tree-target" : drag && !targetable && m.id !== drag.port.from ? "opacity-45" : ""}`}
+                  style={{ left: p.x, top: p.y, width: W, height: nd.h, animationDelay: `${Math.min(i, 14) * 25}ms`, ...(settling === m.id ? { ["--tilt" as string]: `${ghostTilt.current}deg` } : {}), opacity: held?.get(m.id) === false && moving?.id !== m.id ? 0.5 : undefined, ...(moving?.onto === m.id ? { outline: "3px solid #4b56a8", outlineOffset: 6, borderRadius: 20 } : {}) }}
                 >
                   <CardPaper w={W} h={nd.h} right={level === "far" ? [] : nd.notches ?? []} top={inbound.length ? (level === "far" ? 19 : 12) : 0} dashed={moving?.id === m.id}
                     className={m.type === "group" && level !== "far" ? "tree-sleeve" : ""}
@@ -2616,7 +2707,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 );
               }
               return (
-                <div className="pointer-events-none absolute z-30 rotate-[2deg] overflow-hidden rounded-[18px] border border-[#4b56a8] bg-white shadow-[0_24px_50px_-18px_rgba(20,20,18,0.55)]" style={{ left: moving.x - W / 2, top: moving.y - 20, width: W }}>
+                <DragGhost x={moving.x - W / 2} y={moving.y - 20} width={W} onTilt={(t) => { ghostTilt.current = t; }}>
                   <span className="absolute inset-y-0 left-3.5 flex h-[38px] items-center" style={{ color: suitOfCard(m).tint }}><CardIcon m={m} size={15} /></span>
                   <span className="block truncate py-[9px] pl-9 pr-3.5 text-[14px] font-semibold text-ink">{m.title || "Untitled card"}</span>
                   {moving.join ? (
@@ -2628,7 +2719,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   ) : moving.to && moving.to !== lessonWith(moving.id)?.id && (
                     <span className={`block border-t border-line px-3.5 py-1.5 text-[11.5px] ${bad ? "text-bad" : "text-[#4b56a8]"}`}>{bad ? "Can’t go here" : `Move to ${lessons.find((l) => l.id === moving.to)?.title}`}</span>
                   )}
-                </div>
+                </DragGhost>
               );
             })()}
             <MapPop id={menu ? ("add" in menu ? `add-${menu.add}` : "into" in menu ? `into-${menu.into}` : `port-${menu.port.from}-${menu.port.q}-${menu.port.option}`) : null} anchor={menuAnchor} lift={menu && "port" in menu ? 24 : 0} over={!!menu && "add" in menu && !lessons.find((l) => l.id === menu.add)?.modules.length} onClose={() => setMenu(null)}
@@ -3160,6 +3251,47 @@ function PortPicker({ into, intos, onInto, onKind, saved, existing, lessons, who
           </label>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * The card being dragged on the map, held in the hand (lib/jelly.ts): it lifts, trails the pointer a little and leans
+ * with the hand's acceleration, tipping back as the hand starts and forward as it stops. It only turns, never skews, so
+ * its words keep their shape. Its last tilt is handed on, so the card it lands as settles from it.
+ */
+function DragGhost({ x, y, width, onTilt, children }: { x: number; y: number; width: number; onTilt: (deg: number) => void; children: React.ReactNode }) {
+  const el = useRef<HTMLDivElement>(null);
+  const st = useRef<{ x: Spring; y: Spring; lean: Spring; lift: Spring; off: (() => void) | null } | null>(null);
+  st.current ??= { x: new Spring(x, JELLY.follow.k, JELLY.follow.c), y: new Spring(y, JELLY.follow.k, JELLY.follow.c), lean: new Spring(0, JELLY.lean.k, JELLY.lean.c), lift: new Spring(0, 500, 2 * 0.6 * Math.sqrt(500)), off: null };
+  const [startAt] = useState(() => `translate(${x}px, ${y}px) rotate(2deg)`);
+  const tilt = useRef(onTilt);
+  useEffect(() => { tilt.current = onTilt; });
+  useEffect(() => {
+    const s = st.current!;
+    s.x.target = x;
+    s.y.target = y;
+    s.lift.target = 1;
+    if (s.off) return;
+    s.off = onFrame((dt) => {
+      if (reducedMotion()) { s.x.snap(s.x.target); s.y.snap(s.y.target); s.lean.snap(0); s.lift.snap(0); }
+      else {
+        const v0 = s.x.v;
+        s.x.step(dt); s.y.step(dt);
+        s.lean.v += -0.05 * ((s.x.v - v0) / dt) * dt;
+        s.lean.step(dt); s.lift.step(dt);
+      }
+      const deg = 2 + clamp(s.lean.x * 0.5, -6, 6);
+      if (el.current) el.current.style.transform = `translate(${s.x.x}px, ${s.y.x}px) rotate(${deg}deg) scale(${1 + 0.04 * s.lift.x})`;
+      tilt.current(Math.round(deg * 10) / 10);
+      if (s.x.resting && s.y.resting && s.lean.resting && s.lift.resting) { s.off?.(); s.off = null; }
+    });
+  }, [x, y]);
+  useEffect(() => () => { const s = st.current; s?.off?.(); if (s) s.off = null; }, []);
+  return (
+    <div ref={el} className="pointer-events-none absolute left-0 top-0 z-30 overflow-hidden rounded-[18px] border border-[#4b56a8] bg-white shadow-[0_24px_50px_-18px_rgba(20,20,18,0.55)]"
+      style={{ width, transform: startAt, transformOrigin: `50% 20px` }}>
+      {children}
     </div>
   );
 }
