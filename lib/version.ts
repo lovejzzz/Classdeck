@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.37",
+    date: "2026-12-08",
+    changes: [
+      "Opening a lesson pack, the cards come out of the pack: they stay behind its front while it drops away, and come forward only once it's gone. Before, they jumped in front of the pack just as it began to drop. The same in a lesson's Preview on the map.",
+    ],
+  },
+  {
     version: "0.6.36",
     date: "2026-12-08",
     changes: [

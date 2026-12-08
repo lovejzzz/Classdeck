@@ -218,9 +218,11 @@ export function PackOpening({ from, info, size, faces, targets, onReveal, onDone
       }));
       await wait(560);
       if (!alive) return;
-      // 4 · The pack drops away; the cards come down to the row's first place as one stack.
+      // 4 · The pack drops away: the cards stay where they rose, still behind its front, and it uncovers them as it
+      // goes. Only once it's gone do they come forward, down to the row's first place as one stack.
+      await anim(pk, [{ transform: tf(packHeld), opacity: 1 }, { transform: tf({ ...packHeld, y: vh * 0.3 }), opacity: 1, offset: 0.7 }, { transform: tf({ ...packHeld, y: vh * 0.45 }), opacity: 0 }], { duration: 420, easing: IN }).finished;
+      if (!alive) return;
       pk.style.zIndex = "1";
-      anim(pk, [{ transform: tf(packHeld), opacity: 1 }, { transform: tf({ ...packHeld, y: vh * 0.45 }), opacity: 0 }], { duration: 400, easing: IN });
       const T = targets();
       const first = T.find(Boolean);
       if (!first) { skip(); return; }
@@ -360,7 +362,9 @@ function PreviewRun({ info, faces, box, onAgain }: { info: PackInfo; faces: Reac
       }));
       await wait(520);
       if (!alive) return;
-      anim(pk, [{ transform: tf(held), opacity: 1 }, { transform: tf({ ...held, y: box.h * 0.6 }), opacity: 0 }], { duration: 400, easing: IN });
+      // (The pack drops away first, uncovering the cards; they come forward only once it's gone.)
+      await anim(pk, [{ transform: tf(held), opacity: 1 }, { transform: tf({ ...held, y: box.h * 0.42 }), opacity: 1, offset: 0.7 }, { transform: tf({ ...held, y: box.h * 0.6 }), opacity: 0 }], { duration: 420, easing: IN }).finished;
+      if (!alive) return;
       pk.style.zIndex = "1";
       const lag = n > 1 ? Math.min(45, 260 / (n - 1)) : 0;
       await Promise.all(cs.map((c, i) => anim(c, [{ transform: tf(pose[i]) }, { transform: tf(row(i)) }], { duration: 620, delay: 120 + i * lag, easing: "cubic-bezier(.25,.9,.3,1)" }).finished));
