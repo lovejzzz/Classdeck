@@ -1,4 +1,5 @@
 import { gradeMax, readGrade } from "@/lib/gradeview";
+import { isPackCover } from "@/lib/packcovers";
 import { gradeRows } from "@/lib/gradebook";
 import { certificates } from "@/lib/certificate";
 import { verified } from "@/lib/verify";
@@ -1137,6 +1138,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
         // Once students have begun a page, who writes it stays.
         keepWriters(course, next.modules);
         if (next.date !== undefined && !(typeof next.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(next.date))) next.date = undefined;
+        // A pack cover is one of the covers there are (lib/packcovers.js), or none.
+        if (next.pack !== undefined && !isPackCover(next.pack)) delete next.pack;
         for (const w of course.weeks) {
           const i = w.lessons.findIndex((l) => l.id === next.id);
           if (i < 0) continue;

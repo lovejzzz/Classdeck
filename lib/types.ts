@@ -437,6 +437,8 @@ export interface Lesson {
   copied?: { from: string; look: string };
   /** Card trees: students see every path out of this lesson's cards (titles and the answers that deal them), not card backs. */
   openPaths?: boolean;
+  /** Its pack's cover (lib/packcovers.js), picked on the course map. Unset: the plain paper pack. */
+  pack?: string;
   /** Sent to students only: the card groups in this lesson, with their cards (shown framed together) and paths out. */
   decks?: (DeckView & { parts?: DeckView[] })[];
   /** 分支分配：slot → 学生 → 版本。没有记录的学生拿该 slot 的第一个版本。 */

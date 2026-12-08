@@ -2,15 +2,17 @@
 // zoom-safe: the opening is drawn into <body> (not zoomed) and placed only from screen rects (the sealed pack's, the
 // row's cards'); it scales itself by the ratio of those rects to its own size, so a bigger text size lines up too.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { reducedMotion } from "@/lib/spring";
 import { createPortal } from "react-dom";
 import "./lesson-pack.css";
+import { coverLayers, coverPaper, isPackCover, stripLayers } from "@/lib/packcovers";
 
 // A lesson the student hasn't opened yet waits on the table as a paper pack. Opening it (a tear along the top, or a
 // click): it's held up, the strip comes off, the cards rise out of it each showing a strip of its colour, the pack
 // drops away and the cards slide out from under the first into their row (lesson-pack-ideas.html, option C).
 
-export interface PackInfo { eyebrow: string; title: string; date?: string; count: number; tints: string[] }
+export interface PackInfo { eyebrow: string; title: string; date?: string; count: number; tints: string[]; /** The teacher's cover (lib/packcovers): unset, the plain paper pack. */ cover?: string }
 type Size = { w: number; h: number };
 
 /** The pack's own size for cards of a size: a little wider, with a tear strip on top. */
@@ -32,10 +34,41 @@ function zig(w: number, h: number, { top = false, bottom = false, a = 3, n = 0 }
   return `polygon(${p.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(",")})`;
 }
 
-function PackArt({ info, size, stripRef, flapRef }: { info: PackInfo; size: Size; stripRef?: React.Ref<HTMLDivElement>; flapRef?: React.Ref<HTMLDivElement> }) {
+/** The light on a cover follows the pointer across it (an opal's colours drift, a paper cut's layers shift). */
+const tilt = (e: React.PointerEvent<HTMLElement>) => {
+  // zoom-safe: a ratio of the pointer to the element's own box, both in screen pixels.
+  const el = e.currentTarget, r = el.getBoundingClientRect();
+  el.style.setProperty("--mx", (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3));
+  el.style.setProperty("--my", (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3));
+};
+const untilt = (e: React.PointerEvent<HTMLElement>) => { e.currentTarget.style.setProperty("--mx", "0"); e.currentTarget.style.setProperty("--my", "0"); };
+
+export function PackArt({ info, size, stripRef, flapRef }: { info: PackInfo; size: Size; stripRef?: React.Ref<HTMLDivElement>; flapRef?: React.Ref<HTMLDivElement> }) {
   const P = packSize(size);
   const k = P.k;
   const bodyH = P.h - P.strip + 2;
+  const cover = isPackCover(info.cover) ? info.cover! : null;
+  if (cover) {
+    const paper = coverPaper(cover);
+    const words = { title: info.title, week: info.eyebrow, count: info.count };
+    return (
+      <div className="lp-pack" style={{ width: P.w, height: P.h }} onPointerMove={tilt} onPointerLeave={untilt}>
+        <div className="lp-body lp-paper lp-cover" style={{ height: bodyH, background: paper, clipPath: zig(P.w, bodyH, { bottom: true, a: 3.5 * k }) }}>
+          <div className="absolute inset-0" dangerouslySetInnerHTML={{ __html: coverLayers(cover, words) }} />
+          <div className="lp-ridge" style={{ bottom: 0, height: 13 * k }} />
+        </div>
+        <div ref={stripRef} className="lp-stripclip" style={{ height: P.strip }}>
+          <div className="lp-strip lp-paper lp-cover" style={{ background: paper, clipPath: zig(P.w, P.strip, { top: true, a: 3.5 * k }) }}>
+            <div className="absolute inset-0" dangerouslySetInnerHTML={{ __html: stripLayers(cover) }} />
+            <div className="lp-ridge" style={{ top: 0, height: 11 * k }} />
+            <div className="lp-perf" />
+            <div className="lp-notch" style={{ left: 9 * k, top: 6 * k }} />
+          </div>
+        </div>
+        {flapRef && <div ref={flapRef} className="lp-flap" style={{ width: P.w * 0.36, height: P.strip - 4 * k, top: 2 * k }} />}
+      </div>
+    );
+  }
   return (
     <div className="lp-pack" style={{ width: P.w, height: P.h }}>
       <div className="lp-body lp-paper" style={{ height: bodyH, clipPath: zig(P.w, bodyH, { bottom: true, a: 3.5 * k }) }}>
@@ -237,5 +270,124 @@ export function PackOpening({ from, info, size, faces, targets, onReveal, onDone
       </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * The teacher's preview (the cover window): the pack as a student gets it, in a box. Tear it (pull along the top, or
+ * press it): its cards rise showing their colours, the pack drops away and they spread out; then it seals itself
+ * again, to try once more. Nothing is marked opened.
+ */
+export function PackPreview({ info, faces, box }: { info: PackInfo; faces: React.ReactNode[]; box: { w: number; h: number } }) {
+  const [run, setRun] = useState(0);
+  return <PreviewRun key={`${run}:${info.cover ?? ""}`} info={info} faces={faces.slice(0, 8)} box={box} onAgain={() => setRun((r) => r + 1)} />;
+}
+
+const FACE = { w: 180, h: 252 };
+function PreviewRun({ info, faces, box, onAgain }: { info: PackInfo; faces: React.ReactNode[]; box: { w: number; h: number }; onAgain: () => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  const pack = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const flap = useRef<HTMLDivElement>(null);
+  const cards = useRef<(HTMLDivElement | null)[]>([]);
+  const P = packSize(FACE);
+  const n = faces.length;
+  const s = Math.min((box.h * 0.66) / P.h, (box.w * 0.62) / P.w);
+  const cx = box.w / 2, cy = box.h * 0.47;
+  const inY = ((P.strip - 2) / 2) * s;
+  useEffect(() => {
+    let alive = true;
+    const pk = pack.current!, st = strip.current!, fl = flap.current!, cs = cards.current.filter(Boolean) as HTMLDivElement[];
+    const anim = (el: Element, k: Keyframe[], o: KeyframeAnimationOptions) => el.animate(k, { fill: "forwards", ...o });
+    const held: Pose = { x: 0, y: 0, r: 0, s };
+    pk.style.transform = tf(held);
+    const pose: Pose[] = cs.map((_, i) => ({ x: Math.min(i, 6) * 0.6, y: inY + Math.min(i, 6), r: 0, s }));
+    cs.forEach((c, i) => { c.style.transform = tf(pose[i]); });
+    // Where they end: a row across the box, as small as it takes to fit.
+    const sc = Math.min(s * 0.62, (box.w - 40 - (n - 1) * 12) / (n * FACE.w));
+    const row = (i: number): Pose => ({ x: (i - (n - 1) / 2) * (FACE.w * sc + 12), y: box.h * 0.04, r: 0, s: sc });
+    let p = 0, phase: "wait" | "drag" | "go" = "wait";
+    const tearTo = (v: number) => {
+      p = Math.max(p, Math.min(1, v));
+      st.style.clipPath = `inset(0 0 0 ${(p * 100).toFixed(1)}%)`;
+      fl.style.opacity = p > 0 ? "1" : "0";
+      fl.style.transform = `translate(${(p * P.w - 4).toFixed(1)}px,0) rotate(${(-14 - 14 * Math.min(1, p * 3)).toFixed(1)}deg) scaleX(${(0.3 + 0.7 * Math.min(1, p * 3.5)).toFixed(2)})`;
+    };
+    let release: () => void = () => {};
+    const torn = new Promise<void>((r) => { release = r; });
+    const autoTear = () => {
+      if (phase === "go") return;
+      phase = "go";
+      if (reducedMotion()) { tearTo(1); release(); return; }
+      const start = p, t0 = performance.now(), ms = 520 * (1 - start) + 60;
+      const step = (now: number) => {
+        const f = Math.min(1, (now - t0) / ms), e = f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2;
+        tearTo(start + (1 - start) * e);
+        if (f < 1) requestAnimationFrame(step); else release();
+      };
+      requestAnimationFrame(step);
+    };
+    const down = (e: PointerEvent) => {
+      if (phase !== "wait") return;
+      const r = pk.getBoundingClientRect();
+      if (e.clientY <= r.top + r.height * 0.3 && e.clientX >= r.left - 16 && e.clientX <= r.right) { phase = "drag"; root.current?.setPointerCapture(e.pointerId); }
+      else autoTear();
+    };
+    const move = (e: PointerEvent) => { if (phase !== "drag") return; const r = pk.getBoundingClientRect(); tearTo((e.clientX - r.left) / r.width); if (p >= 0.9) autoTear(); };
+    const up = () => { if (phase === "drag") autoTear(); };
+    const el = root.current!;
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    (async () => {
+      await torn;
+      if (!alive) return;
+      cs.forEach((c) => { c.style.opacity = "1"; });
+      if (reducedMotion()) {
+        pk.style.opacity = "0";
+        cs.forEach((c, i) => { c.style.transform = tf(row(i)); });
+        await wait(2200);
+        if (alive) onAgain();
+        return;
+      }
+      anim(fl, [{ transform: fl.style.transform, opacity: 1 }, { transform: `translate(${P.w * 1.2}px,${-P.strip * 2.5}px) rotate(14deg)`, opacity: 1, offset: 0.4 }, { transform: `translate(${P.w * 1.5}px,${box.h}px) rotate(80deg)`, opacity: 0 }], { duration: 820, easing: "cubic-bezier(.3,.2,.6,1)" });
+      const stepUp = n > 1 ? Math.min(0.075, 0.42 / (n - 1)) : 0;
+      await Promise.all(cs.map((c, i) => {
+        const to = { ...pose[i], y: inY - FACE.h * s * (0.1 + stepUp * i) };
+        const a = anim(c, [{ transform: tf(pose[i]) }, { transform: tf(to) }], { duration: 380, delay: 80 + i * 35, easing: BACK });
+        pose[i] = to;
+        return a.finished;
+      }));
+      await wait(520);
+      if (!alive) return;
+      anim(pk, [{ transform: tf(held), opacity: 1 }, { transform: tf({ ...held, y: box.h * 0.6 }), opacity: 0 }], { duration: 400, easing: IN });
+      pk.style.zIndex = "1";
+      const lag = n > 1 ? Math.min(45, 260 / (n - 1)) : 0;
+      await Promise.all(cs.map((c, i) => anim(c, [{ transform: tf(pose[i]) }, { transform: tf(row(i)) }], { duration: 620, delay: 120 + i * lag, easing: "cubic-bezier(.25,.9,.3,1)" }).finished));
+      await wait(2000);
+      if (!alive) return;
+      await Promise.all(cs.map((c) => anim(c, [{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: "linear" }).finished));
+      if (alive) onAgain();
+    })();
+    return () => {
+      alive = false;
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+    };
+    // Runs once per seal (the key starts it over).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div ref={root} className="relative touch-none select-none overflow-hidden" style={{ width: box.w, height: box.h, cursor: "pointer" }} aria-label="Preview: tear the pack open as a student would" role="img">
+      {faces.map((f, i) => (
+        <div key={i} ref={(e) => { cards.current[i] = e; }} className="absolute rounded-[14px] will-change-transform" style={{ left: cx - FACE.w / 2, top: cy - FACE.h / 2, width: FACE.w, height: FACE.h, zIndex: 10 + n - i, opacity: 0 }}>
+          {f}
+        </div>
+      ))}
+      <div ref={pack} className="absolute will-change-transform" style={{ left: cx - P.w / 2, top: cy - P.h / 2, width: P.w, height: P.h, zIndex: 40 }}>
+        <PackArt info={info} size={FACE} stripRef={strip} flapRef={flap} />
+      </div>
+    </div>
   );
 }

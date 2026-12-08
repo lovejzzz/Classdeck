@@ -549,7 +549,7 @@ export default function LearnPage() {
   const isSealed = (l: Lesson) => !opened.has(l.id) && opening?.lessonId !== l.id && cardsOf(l).length > 0 && !cardsOf(l).some((m) => server[m.id] || local[m.id]);
   const packInfo = (l: Lesson): PackInfo => {
     const wk = course.weeks.find((w) => w.lessons.includes(l));
-    return { eyebrow: wk ? wk.title.split(" · ")[0] : "Lesson", title: l.title, date: l.date ? shortDate(l.date) : undefined, count: cardsOf(l).length, tints: cardsOf(l).map((m) => suitOfCard(m).tint) };
+    return { eyebrow: wk ? wk.title.split(" · ")[0] : "Lesson", title: l.title, date: l.date ? shortDate(l.date) : undefined, count: cardsOf(l).length, tints: cardsOf(l).map((m) => suitOfCard(m).tint), cover: l.pack };
   };
   function openPack(l: Lesson, el: HTMLElement) {
     setUnsealed((u) => new Set(u).add(l.id));

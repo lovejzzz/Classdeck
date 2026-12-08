@@ -30,6 +30,7 @@ import { KindPick, copyOfSaved } from "./KindPick";
 import { MiniFace, OliveDot } from "./MiniCard";
 import type { SavedCard } from "@/lib/store";
 import { daysLeft } from "@/lib/trash";
+import { PackCoverWindow, PackPeek, packInfoOf } from "./PackCover";
 
 // Fixed sizes, so ports and wires are placed from numbers, not by measuring the page.
 // A card on the map is a playing card: 5 wide by 7 tall. Only a card group (a stack) can grow taller.
@@ -527,6 +528,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const savedAll = useLibrary(!readOnly && !!menu);
   const [menuLesson, setMenuLesson] = useState<string | null>(null);
   const [hot, setHot] = useState<string | null>(null);
+  /** The lesson whose pack cover window is open. */
+  const [packFor, setPackFor] = useState<string | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
   // Words edited in place on a card (double-click a title, a question or an answer).
   const [typing, setTyping] = useState<{ id: string; field: string; value: string } | null>(null);
@@ -2229,6 +2232,11 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   {...(u.kind === "lesson" && !readOnly ? { onPointerDownCapture: (e: React.PointerEvent) => startSort(e, u.id), onClickCapture: (e: React.MouseEvent) => { if (noClick.current || sorting) { e.stopPropagation(); e.preventDefault(); } }, onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
                     onKeyDown: (e: React.KeyboardEvent) => { if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && !(e.target as HTMLElement).closest("input")) { e.preventDefault(); e.stopPropagation(); nudge(u.id, e.key === "ArrowUp" ? -1 : 1); } } } : {})} style={{ left: g.x, top: g.y, width: g.w, height: g.h }}
                   onPointerEnter={() => { if (ways.length || on) setHot(u.id); }} onPointerLeave={() => setHot((x) => (x === u.id ? null : x))}>
+                  {u.kind === "lesson" && !readOnly && level !== "far" && (() => {
+                    // Its pack, behind the name: up when the name is pointed at (components/teacher/PackCover.tsx).
+                    const real = lessons.find((l) => l.id === u.id);
+                    return real ? <PackPeek info={packInfoOf(real, weekOf[u.id] ?? "")} h={g.h} onOpen={() => setPackFor(u.id)} /> : null;
+                  })()}
                   <SignPost w={g.w} h={g.h} edge={over ? c : hot === u.id ? "#c9c9c4" : "#dcdcd7"} />
                   {enters && (
                     <span data-in={u.id} data-unit={u.id} role={ways.length && !readOnly ? "button" : undefined} tabIndex={ways.length && !readOnly ? 0 : undefined} aria-label={ways.length ? `What opens ${u.title}` : undefined}
@@ -2258,6 +2266,10 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               );
             })}
 
+            {packFor && (() => {
+              const l = lessons.find((x) => x.id === packFor);
+              return l ? <PackCoverWindow lesson={l} info={packInfoOf(l, weekOf[l.id] ?? "")} onPick={(cover) => onChange({ ...l, pack: cover })} onClose={() => setPackFor(null)} /> : null;
+            })()}
             {/* A lesson on the move: its name at the pointer, and a line where it would go. */}
             {lifted && (() => {
               const g = sign(lifted.id), c = lifted.why ? "#b3261e" : "#4b56a8";

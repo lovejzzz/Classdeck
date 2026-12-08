@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.32",
+    date: "2026-12-08",
+    changes: [
+      "Lesson packs have covers. On the course map, point at a lesson's name: its pack peeks up from behind it. Press the pack to open its window, with 50 covers to choose from (screen-printed posters and opal foils) beside the plain paper one. Pick one and it's the lesson's pack at once.",
+      "Every cover carries the lesson's own name, set to fit: one to three lines at the biggest size that fits, with the week and the number of cards under it. Chinese names break between words.",
+      "The window's Preview is the pack as students get it: tear it along the top (or press it) and its cards rise showing their colours, then spread out; it seals itself again to try once more.",
+      "Students' sealed packs wear the lesson's cover.",
+    ],
+  },
+  {
     version: "0.6.31",
     date: "2026-12-08",
     changes: [
