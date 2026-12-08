@@ -3,6 +3,7 @@
 // (lib/coursebin.ts). Deleting by hand and deleting through an AI land in the same place.
 import { DONE, SCORE, keptWire, slotOf, targetsOf, unitsIn, wiresOf, deleteCardIn } from "./branching";
 import type { Held } from "./held";
+import { addDays, localDay } from "./dates";
 import type { Course, Lesson, Module, TrashEntry } from "./types";
 
 export const TRASH_DAYS = 30;
@@ -15,6 +16,12 @@ const TRASH_MAX = 6_000_000;
 
 /** When an entry deleted at `at` is gone for good. */
 export const goneAt = (at: number) => Math.max(at, TRASH_FROM) + TRASH_MS;
+/** (v0.3.2) The day it was deleted, in the teacher's own calendar (UTC made last night's "today"), and today or yesterday said. */
+function whenDeleted(at: number, now: number): string {
+  const day = localDay(at), today = localDay(now);
+  return day === today ? `today (${day})` : day === addDays(today, -1) ? `yesterday (${day})` : day;
+}
+
 /** "29 days left", for a teacher. */
 export function daysLeft(at: number, now = Date.now()): string {
   const d = Math.max(0, Math.ceil((goneAt(at) - now) / DAY));
@@ -261,6 +268,6 @@ export function trashLines(course: Course, now = Date.now()): string {
   return [...list].reverse().map((e) => {
     const n = e.lessons.reduce((k, l) => k + l.cards.filter((c) => c.m.type !== "group").length, 0);
     const what = e.unit ? `${e.unit.kind}, ${n} card${n === 1 ? "" : "s"}` : `${n} card${n === 1 ? "" : "s"} from ${e.lessons.map((l) => `“${l.lessonTitle}”`).join(", ")}`;
-    return `- ${e.id}: “${e.title}” (${what}), deleted ${new Date(e.at).toISOString().slice(0, 10)}${e.by ? ` by ${e.by}` : ""}, ${daysLeft(e.at, now)}`;
+    return `- ${e.id}: “${e.title}” (${what}), deleted ${whenDeleted(e.at, now)}${e.by ? ` by ${e.by}` : ""}, ${daysLeft(e.at, now)}`;
   }).join("\n");
 }

@@ -578,7 +578,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     }
     return checkedPiece(gp);
   };
-  let broken = 0, checkedPlain = false, checkedData = false, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false;
+  let broken = 0, checkedPlain = false, checkedData = false, checkedButton = false, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false;
   // Up to twelve steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
   // an OK waits under its answer, and it goes on with the rest.
   const max = opt.steps ?? 12;
@@ -608,7 +608,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     }
     // (v0.3) Plain words instead of the JSON reply, no tool called this turn, yet it says something was made or changed:
     // nothing was. Asked once more, to do it with tools or to say it isn't done, rather than told to the teacher as done.
-    if (got.plain && !hello && tools && !checkedPlain && step < max - 1 && !did.length && !asked.length && typeof got.reply === "string" && (claims(got.reply) || PLAIN_WORK.test(got.reply.replace(NOT_CLAIMS, "").replace(OFFERS, "")))) {
+    // (A door opened, a place shown or pressed earlier this turn is done: "I've opened Student View" is true of it.)
+    if (got.plain && !hello && tools && !checkedPlain && step < max - 1 && !did.length && !asked.length && !portal_ && !show_ && !press_ && !look_ && !write_ && typeof got.reply === "string" && (claims(got.reply) || PLAIN_WORK.test(got.reply.replace(NOT_CLAIMS, "").replace(OFFERS, "")))) {
       checkedPlain = true;
       console.warn(`[assistant] step ${step + 1}: a plain answer claiming work, with nothing done: ${got.reply.slice(0, 160).replace(/\s+/g, " ")}`);
       works.push({ text: `(Your last answer was plain words, not the JSON reply, and no tool was called this turn, yet it says you made or changed something: “${got.reply.slice(0, 200)}”. Nothing has been done. Answer again with the JSON: call the tools in "tools" to do it now, or, if it isn't done, say so plainly.)` });
@@ -690,6 +691,15 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         answered = false;
         continue;
       }
+      // (v0.3.2) "Press Do it below" with nothing waiting for their OK this turn: there is no button. (She once said a deal
+      // was ready for Do it, having only listed what was on Hold.) Once, she's asked to call the tool that puts it there.
+      if (v01 && answered && !checkedButton && !asked.length && tools && DO_IT.test(String(out.reply)) && step < max - 1) {
+        checkedButton = true;
+        thinking.text = "Checking it’s waiting for you";
+        works.push({ text: `(Check before you answer: your answer tells them to press Do it (“${String(out.reply).slice(0, 160)}”), but nothing is waiting for their OK this turn: no tool you called asked for it, so there's no button under your answer. Call the tool now (it puts the Do it button there), or answer without the button.)` });
+        answered = false;
+        continue;
+      }
       // (B1) Told once and still saying it did something nothing shows was done: that isn't said. The plain truth goes
       // instead, so "done" is never said of what wasn't.
       // Olive v0.2 (step 0): a source named that she hasn't read this turn (in what her tools returned, her files, or
@@ -712,7 +722,10 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       }
       // (B1) Changes made, and the answer says done: once, before it goes, it's held against what they asked and what the
       // course now reads back (the right card, place, date), so "done" is said only of what's done.
-      if (v01 && answered && acted && !checkedClaim && claims(String(out.reply)) && step < max - 1) {
+      // (v0.3.2 Only for changes: a door opened or a place shown is there on their page as she says, nothing to read back.
+      // Asked anyway, she once answered again in plain words and named a different student from the one the door opens on.)
+      const changed = did.length || asked.length || made || piece || model;
+      if (v01 && answered && changed && !checkedClaim && claims(String(out.reply)) && step < max - 1) {
         checkedClaim = true;
         thinking.text = "Checking it’s really done";
         works.push({ text: `(Check before you answer: they asked “${said.slice(0, 300)}”. Your answer says “${String(out.reply).slice(0, 200)}”. Look at the read-backs above: is each thing they asked now so, on the right card, in the right place, with the right date or text? If something isn't, fix it now with your tools; if you can't, answer without saying it's done and say plainly what's different. If it's all so, give the same answer again.)` });
@@ -1043,7 +1056,9 @@ const NOT_CLAIMS = /\bi(?:['’]ve| have)?\s+(?:now\s+)?(?:changed|renamed|added
 /** (v0.3.1) Questions and offers aren't claims either: "Shall I put those times on them?", "If you like, I could add…". */
 const OFFERS = /[^.!?\n]*\?|\b(?:shall|should|can|could|will|would|may|might|must|to|let)\s+(?:i|me)\s+\w+/gi;
 /** (v0.3.1) In a plain answer (no JSON, no tool), work said as done or under way: "I've drawn two cards", "I'm adding it now". Looking and reading aren't. */
-const PLAIN_WORK = /\bi(?:['’]ve| have)\s+(?:now\s+|just\s+|also\s+)?(?!(?:not|never|no|looked|read|checked|found|seen|noticed|been|got|had|gone|kept|left|asked|counted)\b)[a-z]+\b|\bi(?:['’]m| am)\s+(?:now\s+|just\s+)?(?:adding|making|putting|drawing|building|setting|changing|moving|creating|writing|turning|placing|copying|deleting|removing|renaming|updating|fixing|sending)\b|\bi\s+(?:drafted|drew|built)\b/i;
+const PLAIN_WORK = /\bi(?:['’]ve| have)\s+(?:now\s+|just\s+|also\s+)?(?!(?:not|never|no|looked|read|checked|found|seen|noticed|been|got|had|gone|kept|left|asked|counted)\b)[a-z]+\b|\bi(?:['’]m| am)\s+(?:now\s+|just\s+|also\s+)?(?!(?:not|sorry|happy|glad|afraid|unable|able|sure|looking|reading|checking|thinking|seeing|wondering|guessing|assuming|hoping|missing)\b)[a-z]+ing\b|\bi\s+(?:drafted|drew|built)\b/i;
+/** (v0.3.2) Telling them to press Do it, under this answer (not one from before). */
+const DO_IT = /\b(?:press|tap|click|hit|use)\s+(?:the\s+)?\**\s*do it\b(?![^.\n]{0,50}\b(?:earlier|above|last|before|previous|that message))/i;
 export const claims = (reply: string) => CLAIMS.test(reply.replace(NOT_CLAIMS, "").replace(OFFERS, ""));
 /** (v0.3.1) Text cut for a read-back, said so when it is: a cut never reads as what was saved. */
 const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}… (cut here in this read-back only; saved in full)` : t);

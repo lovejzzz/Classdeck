@@ -17,7 +17,7 @@ import { uid, DEFAULT_WALL } from "../profile";
 import { CARD_COLORS } from "../ui";
 import { CARD_ICONS } from "../cards";
 import { db, save, type User } from "../store";
-import { addDays, lessonDates, weekStarts } from "../dates";
+import { addDays, lessonDates, localDay, todayLessonId, weekStarts } from "../dates";
 import { getConnector } from "../connectors/registry";
 import { keepFile } from "./files";
 import { vizOf, vizPiece } from "../viz";
@@ -167,7 +167,7 @@ const CARD_PROPS: Record<string, unknown> = {
   peers_by: { type: "array", items: { type: "string" }, description: "With peers_in some: the students who give feedback (student ids)" },
   form: { type: "object", properties: { title: { type: "string" }, questions: { type: "array", items: { type: "object", properties: { text: { type: "string" }, options: { type: "array", items: { type: "string" } } }, required: ["text"] } }, finish: { type: "boolean", description: "Sending it finishes the card" } }, required: ["title"], description: "A short form each student fills in on the card" },
   groups_from: { type: "string", description: "page: the groups that write it come from a sign-up poll (that poll's ref in this call, or its card id): each group that signed up for one option writes one page together. Sets writers to group." },
-  writers: { type: "string", enum: ["each", "group", "class"], description: "page: who writes it. each student their own (default), each group one together, live, or the whole class one together" },
+  writers: { type: "string", enum: ["each", "group", "class"], description: "page: who writes it. each student their own (default); group: each of the course's student groups (Red Group, Blue Group…) writes one page of its own together, live; or the whole class one together. “Let the Red group write it together” is group on this card: every group then writes its own page, Red included; never a copy for one group." },
   replies: { type: "integer", description: "page with feedback: classmates: how many classmates’ pages each student gives feedback on (default 1)" },
   tools: { type: "array", items: { type: "object", properties: { tool: { type: "string" }, action: { type: "string" } }, required: ["tool", "action"] }, description: "Tools students use right on the card (from list_tools), e.g. the AI tutor's “ask”" },
   cards: { type: "array", items: { type: "object" }, description: "group: the cards inside it (same shape)" },
@@ -540,7 +540,7 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>, c?: Course) 
     tools: m.tools?.length ? m.tools.map((t) => `${t.connector}: ${t.action}`) : undefined,
     attached: m.attachments?.filter((a) => a.kind !== "link").map((a) => `${a.kind}${a.name ? `: ${a.name}` : ""}`),
     questions: m.questions?.map((q) => ({
-      text: q.text, options: q.options, ...(q.poll ? { type: "vote" } : q.kind && q.kind !== "choice" ? { type: q.kind } : {}),
+      id: q.id, text: q.text, options: q.options, ...(q.poll ? { type: "vote" } : q.kind && q.kind !== "choice" ? { type: q.kind } : {}),
       ...(m.poll || q.poll ? {} : { answer: q.answerSet ?? q.answer, accept: q.accept, explain: q.explain }),
       ...(q.next?.some(Boolean) && w ? { deals: q.next.map((n, i) => (n ? `${q.options[i]} → ${[n].flat().map((id) => w.title.get(id) ?? id).join(", ")}` : null)).filter(Boolean) } : {}),
     })),
@@ -602,6 +602,15 @@ export const reachesStudents = { readOnlyHint: false, destructiveHint: false, id
 export const obj = (properties: Schema, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
 export const COURSE_ID = { course_id: { type: "string", description: "From list_courses" } };
 
+/** (v0.3.2) Today's lesson, said only when it's today's: before the first lesson's day the course hasn't begun, and saying
+ * "today's lesson" then had her call a lesson a month away today's. */
+function todayLine(c: Course): string {
+  const today = localDay(), id = todayLessonId(c, today), title = lessonsOf(c).find((x) => x.l.id === id)?.l.title;
+  if (!title) return "";
+  const first = [...lessonDates(c).values(), ...weekStarts(c).values()].map((x) => x.date).sort()[0];
+  return first && first > today ? `Not begun yet: today is ${today}, and the course's first day is ${first} (its first lesson: ${lessonsOf(c)[0]?.l.title ?? title})` : `Today’s lesson: ${title} (today is ${today})`;
+}
+
 export const TOOLS: Tool[] = [
   {
     name: "list_courses", title: "List my courses", annotations: { ...ro, title: "List my courses" },
@@ -631,7 +640,7 @@ export const TOOLS: Tool[] = [
         c.skills?.length ? `Skills: ${c.skills.map((s) => `${s.name} (id ${s.id})`).join(", ")}` : "",
         groupsLine(c),
         c.certificate?.percent ? `Certificate at ${c.certificate.percent}% of cards done` : "",
-        c.currentLessonId ? `Today’s lesson: ${lessonsOf(c).find((x) => x.l.id === c.currentLessonId)?.l.title ?? "—"}` : "",
+        todayLine(c),
         `How it looks:\n${styleOf(c)}`,
         "Legend: ↳ a card inside a bundle (a card group); ⤷ a card only dealt to some students (by an answer or score); [kind] content, page, choice/quiz/poll, discussion (an older wall of posts), group.",
       ].filter(Boolean);
@@ -644,14 +653,16 @@ export const TOOLS: Tool[] = [
         const only = (u: { id: string; off?: boolean }) => (w.dealtBy.has(u.id) ? ` · only for students dealt it by ${w.dealtBy.get(u.id)!.join(" / ")}` : u.off ? " · kept back: nobody gets it (until it's given to everyone, or an answer deals it)" : "");
         // (Its days: the week's start, given or following the week before, and each lesson's, its own or by the pattern.)
         const st = starts.get(wk.id);
-        const lines = [`\n## ${names.get(wk.id)} (week id ${wk.id})${st ? ` · starts ${st.date}${st.own ? "" : " (following the week before)"} to ${addDays(st.date, 6)}` : ""}${only(wk)}`];
+        // (v0.3.2) Its cards' times added up, so "how long is week 1" is read, not worked out from each card.
+        const timed = wk.lessons.flatMap((l) => l.modules).filter((m) => m.type !== "group"), mins = timed.reduce((n, m) => n + (m.minutes ?? 0), 0), untimed = timed.filter((m) => !m.minutes).length;
+        const lines = [`\n## ${names.get(wk.id)} (week id ${wk.id})${st ? ` · starts ${st.date}${st.own ? "" : " (following the week before)"} to ${addDays(st.date, 6)}` : ""}${only(wk)}${timed.length ? ` · cards' times add up to ${mins} min${untimed ? ` (${untimed} with no time set)` : ""}` : ""}`];
         for (const l of wk.lessons) {
           const ld = days.get(l.id);
           lines.push(`### ${l.title} (lesson id ${l.id})${only(l)}${ld ? ` · ${ld.date}${ld.own ? "" : " (by the pattern)"}` : ""}${l.goal ? ` · goal: ${l.goal}` : ""}`);
           for (const m of l.modules) {
             const k = cardOut(m, w);
             const mark = `${w.inGroup.has(m.id) ? "  ↳ " : "- "}${w.dealtBy.has(m.id) ? "⤷ " : ""}`;
-            lines.push(`${mark}[${k.kind}] ${m.title} (card id ${m.id})${m.optional ? " · optional" : ""}${m.due ? ` · due ${m.due}` : ""}${m.aiFeedback ? " · AI feedback" : ""}${k.for ? ` · ${k.for}` : ""}${k.dealt_by ? ` · dealt by ${k.dealt_by.join(" / ")}` : ""}${snippets && m.body ? ` — ${clip(m.body.replace(/\s+/g, " "), 90)}` : ""}`);
+            lines.push(`${mark}[${k.kind}] ${m.title} (card id ${m.id})${m.optional ? " · optional" : ""}${m.type === "group" ? "" : m.minutes ? ` · ${m.minutes} min` : " · no time set"}${m.due ? ` · due ${m.due}` : ""}${m.aiFeedback ? " · AI feedback" : ""}${k.for ? ` · ${k.for}` : ""}${k.dealt_by ? ` · dealt by ${k.dealt_by.join(" / ")}` : ""}${snippets && m.body ? ` — ${clip(m.body.replace(/\s+/g, " "), 90)}` : ""}`);
           }
         }
         return { id: wk.id, text: lines.join("\n") };
@@ -1024,7 +1035,10 @@ export const TOOLS: Tool[] = [
       const at = l.modules.findIndex((x) => x.id === m.id);
       const above = [...new Set((next.questions ?? []).flatMap((q) => (q.next ?? []).flat()).filter((x): x is string => typeof x === "string"))].map((id) => l.modules.findIndex((x) => x.id === id)).filter((i) => i >= 0 && i < at).map((i) => `“${l.modules[i].title}”`);
       const upNote = above.length ? ` (${above.join(", ")} ${above.length === 1 ? "sits" : "sit"} above this card in the lesson: whoever an answer deals it to finds it back up there. To have it follow this card, move it with move_card, after_card_id ${m.id}.)` : "";
-      return `Changed “${next.title}” (${m.id}).${onStudents}${note}${upNote} ${link(ctx, c, l.id)}`;
+      // (v0.3.2) Group writing: which groups now write a page together, named, so "Red writes together" is seen to cover Red.
+      const gs = !next.grouping || next.grouping === "default" ? c.groups : c.groupings?.find((g) => g.id === next.grouping)?.groups;
+      const grp = next.writers === "group" && m.writers !== "group" ? (gs?.length ? ` Each group now writes one page of its own together: ${gs.map((g) => `${g.name} (${g.studentIds.map((id) => studentName(c, id)).join(", ") || "nobody yet"})`).join("; ")}.` : " (The course has no student groups yet: set_groups makes them, and until then each student writes alone.)") : "";
+      return `Changed “${next.title}” (${m.id}).${onStudents}${grp}${note}${upNote} ${link(ctx, c, l.id)}`;
     },
   },
   {

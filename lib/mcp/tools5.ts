@@ -9,7 +9,7 @@ import { actAs } from "../auth";
 import { addDays, daysBetween, shiftFrom, weekStarts } from "../dates";
 import { feedbackInput, aiOf, ask, uploadBytes, videoAi, type Media } from "../aifeedback";
 import { feedbackPrompt } from "../aiprompt";
-import { needsKey, withoutBlanks } from "../grading";
+import { isOpen, needsKey, withoutBlanks } from "../grading";
 import { overlay, type Held } from "../held";
 import { shotSince } from "../pageshot";
 import { baseOf } from "../merge";
@@ -143,12 +143,15 @@ export const ADMIN_TOOLS: Tool[] = [
   {
     name: "mark_answer", title: "Mark an open answer", annotations: { ...reachesStudents, title: "Mark an open answer" },
     description: "Say whether a student's answer to an open question is right (true) or wrong (false), or take the mark back (null). The student sees it, and their score (and what it deals) follows. Read the answer first (get_work). Show the teacher the marks you'd give and get their yes.",
-    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, card_id: { type: "string" }, question_id: { type: "string", description: "The question's id (get_card)" }, right: { type: ["boolean", "null"] } }, ["course_id", "student_id", "card_id", "question_id", "right"]),
+    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, card_id: { type: "string" }, question_id: { type: "string", description: "The question's id (get_card), or its number on the card (\"3\")" }, right: { type: ["boolean", "null"] } }, ["course_id", "student_id", "card_id", "question_id", "right"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const { m } = cardFor(c, a.card_id);
-      const q = m.questions?.find((x) => x.id === a.question_id);
-      if (!q) throw new ToolError("No such question on this card (get_card lists them).");
+      // (v0.3.2) Its id, or its number ("3", "Q3"): the number is how the teacher and the read-back name it.
+      const qs = m.questions ?? [], said = String(a.question_id ?? "").trim(), n = /^q?(\d+)$/i.exec(said)?.[1];
+      const q = qs.find((x) => x.id === said) ?? (n ? qs[Number(n) - 1] : undefined);
+      if (!q) throw new ToolError(`No such question on this card. Its questions: ${qs.map((x, i) => `Q${i + 1} id ${x.id}${isOpen(x) ? " (open)" : ""}`).join(", ") || "none"}.`);
+      if (!isOpen(q)) throw new ToolError(`Q${qs.indexOf(q) + 1} isn't an open question: it marks itself by its answer key, and no one marks it by hand. Nothing was changed. (A card's own grade, for a graded card, goes with give_feedback; to count every answer right, the answer key itself would have to change.)`);
       await op(ctx, c.id, { op: "checkAnswer", moduleId: m.id, qid: q.id, studentId: str(a.student_id, "student_id", 60), right: typeof a.right === "boolean" ? a.right : null });
       return `${studentName(c, String(a.student_id))}'s answer to “${q.text.slice(0, 80)}” is ${a.right === true ? "marked right" : a.right === false ? "marked wrong" : "not marked any more"}.`;
     },
@@ -557,7 +560,7 @@ export const ADMIN_TOOLS: Tool[] = [
   },
   confirmer({
     name: "shift_schedule", title: "Move the schedule along", annotations: reachesStudents,
-    description: "A day with no class (\"no class next Wednesday\", a snow day, a holiday): from that day on, every lesson moves to the next class day and the last one a class later, and due dates move with them. Or, with days, everything from that day on moves that many days (\"push everything back a week\": 7): lessons' days and week starts too. Only for the whole course's calendar: moving some due dates (\"push this week's due dates back two days\", \"give them two more days on X\") is set_dates cards, each new date. Shows each move first. After it's done, offer once to tell the students (message_students, their yes to the exact words).",
+    description: "A day with no class (\"no class next Wednesday\", a snow day, a holiday): from that day on, every lesson moves to the next class day and the last one a class later, and due dates move with them. Or, with days, everything from that day on moves that many days (\"push everything back a week\": 7): lessons' days and week starts too. Only for the whole course's calendar: moving some due dates (\"push this week's due dates back two days\", \"give them two more days on X\") is set_dates cards, each new date; right after talking about some cards' due dates, \"push them all back\" means those cards. Shows each move first. After it's done, offer once to tell the students (message_students, their yes to the exact words).",
     input: { ...COURSE_ID, off: { type: "string", description: "YYYY-MM-DD: the day with no class (or the day from which everything moves)" }, days: { type: "number", description: "Optional: move by this many days instead of one class" } }, required: ["course_id", "off"],
     plan(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);

@@ -21,7 +21,9 @@ const check = (name: string, ok: boolean, detail?: unknown) => { if (ok) { passe
 
 let script: (object | string)[] = [];
 let asked: string[] = [];
+let olivesOnly = false; // (later checks: asks that aren't her turn, a summary of the conversation, answered aside)
 globalThis.fetch = (async (_u: string | URL, init?: RequestInit) => {
+  if (olivesOnly && !/Reply with JSON only/.test(String(JSON.parse(String(init?.body ?? "{}")).messages?.[0]?.content ?? ""))) return new Response(JSON.stringify({ choices: [{ message: { content: "A short summary." } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
   asked.push(String(JSON.parse(String(init?.body ?? "{}")).messages?.[1]?.content ?? ""));
   const next = script.shift();
   const content = typeof next === "string" ? next : JSON.stringify(next ?? { reply: "(out of script)" });
@@ -203,6 +205,47 @@ async function main() {
   // Picking a version keeps the others; card_versions says so.
   const cv = (await import("../lib/mcp/tools")).TOOLS.find((t) => t.name === "card_versions");
   check("card_versions: a pick keeps the others unless told to drop them", /“Use that one”/.test(String(cv?.description)), cv?.description);
+
+  // —— v0.3.2 ——
+  // The outline gives each card's time and the week's total, and says "not begun" before the first lesson's day.
+  mod(d.courses[c.id], "m-p")!.minutes = 15;
+  let ol = await runTool(user, "http://x", "get_course", { course_id: c.id });
+  check("the outline gives each card's time and the week's total", /Rules \(card id m-p\) · 15 min/.test(ol) && /no time set/.test(ol) && /cards' times add up to 15 min \(\d+ with no time set\)/.test(ol), ol.slice(0, 1500));
+  d.courses[c.id].weeks[0].date = "2099-01-05";
+  ol = await runTool(user, "http://x", "get_course", { course_id: c.id });
+  check("before the first lesson's day, no lesson is called today's", /Not begun yet: today is \d{4}-\d\d-\d\d, and the course's first day is 20\d\d-\d\d-\d\d \(its first lesson: Fire\)/.test(ol) && !/Today’s lesson/.test(ol), ol.slice(0, 700));
+  delete (d.courses[c.id].weeks[0] as { date?: string }).date;
+  // Question ids are in get_card, and mark_answer takes a question's number too (and says a choice question marks itself).
+  const qid = mod(d.courses[c.id], "m-q")!.questions![0].id;
+  const qcard = await runTool(user, "http://x", "get_card", { course_id: c.id, card_id: "m-q" });
+  check("get_card gives each question's id", qcard.includes(`"id": "${qid}"`), qcard.slice(0, 600));
+  r = await runTool(user, "http://x", "mark_answer", { course_id: c.id, student_id: "s-a", card_id: "m-q", question_id: "1", right: true });
+  check("mark_answer finds a question by its number, and says a choice question marks itself", /Q1 isn't an open question/.test(r), r);
+  // Group writing names the groups that now write together.
+  r = await runTool(user, "http://x", "update_card", { course_id: c.id, card_id: "m-p", changes: { writers: "group" } });
+  check("group writing names each group that now writes together", /Each group now writes one page of its own together: Red Group \(Ava\); Blue Group \(Ben\)/.test(r) && mod(d.courses[c.id], "m-p")!.writers === "group", r);
+  // A door opened ("I've opened Student View") is done: not checked as a claim, not asked again.
+  script = [{ reply: "I've opened a door to Ava's Student View, so you can turn through it.", tools: [], portal: { go: { page: "student", course: c.id, student: "s-a" }, say: "See it as Ava" } }, { reply: "(asked again)", tools: [] }];
+  asked = [];
+  const door = await talk(user, a, "How will students see it?", undefined, false, "http://x", { where });
+  check("a door opened isn't asked again as a claim", asked.length === 1 && /opened a door/.test(door.reply), { n: asked.length, r: door.reply, tail: asked.map((x) => x.slice(-300)) });
+
+  olivesOnly = true;
+  // A plain "I'm marking…" with nothing done is asked again (any "I'm …ing" of work, not a list of verbs).
+  script = ["I'm marking Q3 right for Ava and Ben now.", { reply: "Not marked yet.", tools: [] }];
+  asked = [];
+  const marking = await talk(user, a, "Give them full marks.", undefined, false, "http://x", { where });
+  check("a plain “I'm marking…” with nothing done is asked again", asked.length === 2 && /Not marked yet/.test(marking.reply), { n: asked.length, r: marking.reply, t: asked.map((x) => x.slice(-260)) });
+  // "Press Do it below" with nothing waiting: asked to call the tool, or answer without the button.
+  script = [{ reply: "It's ready: press **Do it** below and all students get it.", tools: [] }, { reply: "It isn't set up yet.", tools: [] }];
+  asked = [];
+  const btn = await talk(user, a, "Deal it now.", undefined, false, "http://x", { where });
+  check("“press Do it” with nothing waiting is asked again", asked.length === 2 && /no button under your answer/.test(asked[1] ?? "") && /isn't set up/.test(btn.reply), { n: asked.length, r: btn.reply });
+  // The trash says yesterday in the teacher's own calendar.
+  const { trashLines } = await import("../lib/trash");
+  const tc = { ...d.courses[c.id], trash: [{ id: "t-x", at: Date.now() - 86_400_000, title: "Gone", lessons: [{ lessonId: "l1", lessonTitle: "Fire", cards: [{ m: mk({ id: "m-g", type: "read", kind: "content", title: "Gone" }), index: 0 }] }], inbound: [] }] } as never;
+  const tl = trashLines(tc);
+  check("the trash says a card deleted a day ago was deleted yesterday", /deleted yesterday \(\d{4}-\d\d-\d\d\)/.test(tl), tl);
 
   console.log(failures.length ? `\n${failures.length} failed:\n${failures.join("\n")}` : `\nall ${passed} passed`);
   process.exit(failures.length ? 1 : 0);

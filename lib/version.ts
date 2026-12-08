@@ -3,6 +3,20 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.26",
+    date: "2026-12-07",
+    changes: [
+      "When Olive opens a door for you (Student View, for one), it's no longer mistaken for a claim of work and asked about again; before, she once answered a second time naming a different student from the one the door opens on.",
+      "Olive is asked again when she tells you to press Do it and nothing is waiting for your OK, and when she says in plain words that she's doing something (“I'm marking…”) without doing it.",
+      "Olive sees each card's time and each week's total, so “how long will week 1 take?” is added up from your times, not guessed.",
+      "Before a course's first day, Olive no longer calls its first lesson “today's lesson”.",
+      "Olive sees each question's id, and can mark an open answer by the question's number; asked to mark a question that marks itself, she's told why it can't be marked by hand.",
+      "Setting a page to group writing names each group that now writes together, so “let the Red group write it together” sets it for the card, not a copy for Red.",
+      "The trash says when something was deleted in your own calendar (“yesterday”), not by the clock in London.",
+      "Right after talking about some cards' due dates, “push them all back” moves those dates, not the whole course's calendar.",
+    ],
+  },
+  {
     version: "0.6.25",
     date: "2026-12-07",
     changes: [
