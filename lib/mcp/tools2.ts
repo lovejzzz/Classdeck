@@ -195,6 +195,12 @@ function sameQuestion(a: string, b: string): boolean {
   // Two “What does this print?” questions about different code aren't the same question.
   const code = (t: string) => (t.match(/```[\s\S]*?```|`[^`]+`/g) ?? []).join("\n").replace(/\s+/g, " ").trim();
   if (code(a) !== code(b)) return false;
+  // Nor are two “Balance this equation” or “Work out the mass” questions with different formulas or numbers: the
+  // particulars (anything with a digit, a formula like NaCl or H₂O, an arrow) are what's asked.
+  const sub = (t: string) => t.replace(/[₀-₉]/g, (d) => String(d.charCodeAt(0) - 0x2080));
+  const parts = (t: string) => new Set((sub(t).match(/(?<![A-Za-z\d])(?:(?:[A-Z][a-z]?\d*(?:\([A-Za-z\d]+\)\d*)?){2,}|[A-Z][a-z]?\d+)(?![a-z\d])|\d+(?:[.,]\d+)?|[→⇌=+×÷^]/g) ?? []).map((s) => s.trim()));
+  const pa = parts(a), pb = parts(b);
+  if ((pa.size || pb.size) && [...pa].sort().join(" ") !== [...pb].sort().join(" ")) return false;
   const x = words(a), y = words(b);
   if (x.size < 3 || y.size < 3) return false;
   const both = [...x].filter((w) => y.has(w)).length;
@@ -657,11 +663,11 @@ export const MORE_TOOLS: Tool[] = [
       const enabled = new Set(c.enabledConnectors ?? []);
       const found: string[] = [];
       const at = (w: { title: string }, l: { title: string }, m?: Module) => `${w.title} › ${l.title}${m ? ` › “${m.title}” (${m.id})` : ""}`;
-      let lastDate = "";
+      let lastDate = "", lastTitle = "";
       const links: { where: string; url: string }[] = [];
       for (const { w, l } of all) {
         if (!l.modules.length) found.push(`${at(w, l)}: the lesson has no cards`);
-        if (l.date) { if (lastDate && l.date < lastDate) found.push(`${at(w, l)}: its date (${l.date}) comes before the lesson before it (${lastDate})`); lastDate = l.date; }
+        if (l.date) { if (lastDate && l.date < lastDate) found.push(`${at(w, l)}: its date (${l.date}) comes before the lesson before it (${lastDate})`); else if (l.date === lastDate) found.push(`${at(w, l)}: on the same day (${l.date}) as the lesson before it, “${lastTitle}”: two lessons that day (set_dates, or move its cards into that lesson)`); lastDate = l.date; lastTitle = l.title; }
         for (const m of l.modules) {
           const where = at(w, l, m);
           const k = kindOf(m);

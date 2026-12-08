@@ -3,9 +3,9 @@
 // "cheating": "found" (and it matches), "found, with differences" (which), "not found" (where it was looked for, and
 // why that doesn't mean it isn't real: scholarly indexes cover books, chapters, older work, government reports and
 // other languages poorly). Only the reference lines leave the site, never the student's name or their writing.
-import { lookupReference, recordOf, type Source } from "./sources";
+import { lookupReference, lookupTitle, recordOf, type Source } from "./sources";
 
-export type RefCheck = { line: string; outcome: "found" | "differs" | "not_found"; note: string; link?: string };
+export type RefCheck = { line: string; outcome: "found" | "differs" | "not_found"; note: string; link?: string; /** The record it matched (found, or found with differences). */ record?: Source };
 
 /** The reference lines in a piece of work: under a heading like "References", or lines that look like references. */
 export function referencesIn(work: string): string[] {
@@ -33,9 +33,12 @@ export async function checkReference(line: string): Promise<RefCheck> {
   let best: { s: Source; fit: number } | null = null;
   if (doi) { const r = await recordOf(doi).catch(() => null); if (r) best = { s: r, fit: Math.max(0.6, titleIn(line, r.title)) }; }
   if (!best) {
-    const found = await lookupReference(line).catch(() => [] as Source[]);
+    // The line as written, and its title alone (after "(year)." up to the next full stop, or a quoted title).
+    const title = /[“"]([^”"]{8,250})[”"]/.exec(line)?.[1] ?? /\(\s*(?:1[6-9]|20)\d{2}[a-z]?\s*\)\.?\s*([^.?!]{8,250}[?!]?)/.exec(line)?.[1];
+    const found = (await Promise.all([lookupReference(line).catch(() => [] as Source[]), title ? lookupTitle(title).catch(() => [] as Source[]) : Promise.resolve([] as Source[])])).flat();
     for (const s of found) {
-      const fit = titleIn(line, s.title) + (s.authors.some((a) => line.toLowerCase().includes(surname(a)) && surname(a).length > 2) ? 0.25 : 0);
+      // (Its title in the line, its authors there, and its year near the line's: the same work, not a later one like it.)
+      const fit = titleIn(line, s.title) + (s.authors.some((a) => line.toLowerCase().includes(surname(a)) && surname(a).length > 2) ? 0.25 : 0) + (y && s.year && Math.abs(y - s.year) <= 1 ? 0.1 : 0);
       if (!best || fit > best.fit) best = { s, fit };
     }
   }
@@ -49,7 +52,8 @@ export async function checkReference(line: string): Promise<RefCheck> {
   const authorOk = !s.authors.length || s.authors.some((x) => surname(x).length > 2 && line.toLowerCase().normalize("NFKD").includes(surname(x)));
   const yearOk = !y || !s.year || Math.abs(y - s.year) <= 1;
   const firstOk = !s.authors[0] || (surname(s.authors[0]).length > 2 && line.toLowerCase().normalize("NFKD").includes(surname(s.authors[0])));
-  if (((!authorOk || !firstOk) && !yearOk) && !doi) {
+  // (Another first author and another title is another work, whatever its year.)
+  if ((((!authorOk || !firstOk) && !yearOk) || (!firstOk && titleIn(line, s.title) < 0.75)) && !doi) {
     return { line, outcome: "not_found", note: `Not found in ${where}: the nearest record, “${s.title}” (${s.year ?? "n.d."}), has another author and year. That doesn't mean it isn't real: books, older work and reports are often missing from these indexes, or listed differently.` };
   }
   if (y && s.year && Math.abs(y - s.year) > 1) diffs.push(`the year is ${y} here and ${s.year} in the record`);
@@ -60,8 +64,8 @@ export async function checkReference(line: string): Promise<RefCheck> {
   const link = s.doi ? `https://doi.org/${s.doi}` : s.url;
   if (s.retracted) diffs.push("the paper has been retracted");
   return diffs.length
-    ? { line, outcome: "differs", note: `Found, with differences: ${diffs.join("; ")}.`, link }
-    : { line, outcome: "found", note: `Found: ${s.title}${s.year ? ` (${s.year})` : ""}${s.venue ? `, ${s.venue}` : ""}.`, link };
+    ? { line, outcome: "differs", note: `Found, with differences: ${diffs.join("; ")}.`, link, record: s }
+    : { line, outcome: "found", note: `Found: ${s.title}${s.year ? ` (${s.year})` : ""}${s.venue ? `, ${s.venue}` : ""}.`, link, record: s };
 }
 
 /** Every reference in a piece of work, checked (at most 12, two at a time). */

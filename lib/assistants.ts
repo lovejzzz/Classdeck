@@ -314,7 +314,14 @@ export const parse = (raw: string): Said & { broken?: boolean; plain?: boolean }
   if (!json) return { reply: raw.trim(), plain: true };
   const noComma = json.replace(/,(\s*[}\]])/g, "$1");
   for (const t of [json, noComma, balanced(noComma)]) {
-    try { const o = JSON.parse(t) as Said; return o && typeof o === "object" ? { ...o, tools: toolCalls(o.tools) } : { reply: raw.trim() }; } catch { /* next */ }
+    try {
+      const o = JSON.parse(t) as Said;
+      if (!o || typeof o !== "object") return { reply: raw.trim() };
+      // (v0.3.4) The answer written as words, then a JSON block for its buttons only ({"choices": […]}, no reply): the
+      // words are the answer. Read as JSON alone, it was empty, and an earlier step's "Let me read…" went out instead.
+      const words = typeof o.reply === "string" && o.reply.trim() ? "" : raw.replace(json, "").replace(/```(?:json)?/gi, "").trim();
+      return { ...o, ...(words ? { reply: words } : {}), tools: toolCalls(o.tools) };
+    } catch { /* next */ }
   }
   // Not JSON after all (a plain answer with a brace in it) or JSON cut off.
   const plain = raw.replace(/```[\s\S]*?(```|$)/g, "").trim();
@@ -578,7 +585,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     }
     return checkedPiece(gp);
   };
-  let broken = 0, checkedPlain = false, checkedData = false, checkedButton = false, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false;
+  let broken = 0, checkedPlain = false, checkedData = false, checkedButton = false, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false, checkedGoingOn = false, checkedFile = false;
   // Up to twelve steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
   // an OK waits under its answer, and it goes on with the rest.
   const max = opt.steps ?? 12;
@@ -697,6 +704,25 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         checkedButton = true;
         thinking.text = "Checking it’s waiting for you";
         works.push({ text: `(Check before you answer: your answer tells them to press Do it (“${String(out.reply).slice(0, 160)}”), but nothing is waiting for their OK this turn: no tool you called asked for it, so there's no button under your answer. Call the tool now (it puts the Do it button there), or answer without the button.)` });
+        answered = false;
+        continue;
+      }
+      // (v0.3.4) "I also made the rubric as a document you can download" with no file made this turn: once, asked to
+      // make it (in "file") or not say so.
+      if (answered && !checkedFile && !made && FILE_CLAIM.test(String(out.reply).replace(OFFERS, "")) && step < max - 1 && !(a.files ?? []).some((f) => f.kind === "made" && f.at > Date.now() - 10 * 60_000)) {
+        checkedFile = true;
+        thinking.text = "Checking the document";
+        works.push({ text: `(Check before you answer: your answer says you made a document or file (“${String(out.reply).slice(0, 200)}”), but none was made this turn. Make it now, in "file" with your answer, or answer without saying it was made.)` });
+        answered = false;
+        continue;
+      }
+      // (v0.3.4) Saying work goes on after the answer ("I'm now filling all 12 lessons in the background, I'll report when
+      // they're done") when nothing does: the turn ends with the answer, and only a laptop job runs on. Once, she's asked
+      // to do it now, or to say plainly what's done and what's left.
+      if (v01 && answered && !checkedGoingOn && !jobMade && tools && GOING_ON.test(String(out.reply).replace(OFFERS, "")) && step < max - 1 && !(await import("./laptop")).jobsOf(user.id).some((j) => j.state === "running" || j.state === "paused")) {
+        checkedGoingOn = true;
+        thinking.text = "Finishing it now";
+        works.push({ text: `(Check before you answer: your answer says work goes on after it (“${String(out.reply).slice(0, 200)}”), but nothing does: this turn ends with your answer, and nothing runs in the background (no laptop job was started). Do the rest now with your tools (for a new course, add_cards to each lesson, a lesson or two per call), then answer when it's done. If it truly can't all be done now, say plainly what is done and what isn't, and offer to go on.)` });
         answered = false;
         continue;
       }
@@ -1056,7 +1082,11 @@ const NOT_CLAIMS = /\bi(?:['’]ve| have)?\s+(?:now\s+)?(?:changed|renamed|added
 /** (v0.3.1) Questions and offers aren't claims either: "Shall I put those times on them?", "If you like, I could add…". */
 const OFFERS = /[^.!?\n]*\?|\b(?:shall|should|can|could|will|would|may|might|must|to|let)\s+(?:i|me)\s+\w+/gi;
 /** (v0.3.1) In a plain answer (no JSON, no tool), work said as done or under way: "I've drawn two cards", "I'm adding it now". Looking and reading aren't. */
-const PLAIN_WORK = /\bi(?:['’]ve| have)\s+(?:now\s+|just\s+|also\s+)?(?!(?:not|never|no|looked|read|checked|found|seen|noticed|been|got|had|gone|kept|left|asked|counted)\b)[a-z]+\b|\bi(?:['’]m| am)\s+(?:now\s+|just\s+|also\s+)?(?!(?:not|sorry|happy|glad|afraid|unable|able|sure|looking|reading|checking|thinking|seeing|wondering|guessing|assuming|hoping|missing)\b)[a-z]+ing\b|\bi\s+(?:drafted|drew|built)\b/i;
+const PLAIN_WORK = /\bi(?:['’]ve| have)\s+(?:now\s+|just\s+|also\s+)?(?!(?:not|never|no|looked|read|checked|found|seen|noticed|been|got|had|gone|kept|left|asked|counted)\b)[a-z]+\b|\bi(?:['’]m| am)\s+(?:now\s+|just\s+|also\s+)?(?!(?:not|sorry|happy|glad|afraid|unable|able|sure|looking(?!\s+(?:up|for|into)\b)|reading|checking|thinking|seeing|wondering|guessing|assuming|hoping|missing)\b)[a-z]+ing\b|\bi\s+(?:drafted|drew|built)\b/i;
+/** (v0.3.4) A document or file said to be made by her. */
+const FILE_CLAIM = /\bi(?:['’]ve|\s+have)?\s+(?:also\s+)?(?:made|written|wrote|put together|created|drafted)\b[^.\n]{0,80}\b(?:as\s+a\s+)?(?:document|file|handout|pdf|word file|printable)\b/i;
+/** (v0.3.4) Work said to go on after the answer: in the background, now, or reported later. */
+const GOING_ON = /\bi(?:['’]m|\s+am|['’]ll\s+be|\s+will\s+be)\b[^.\n]{0,80}\bin the background\b|\bi(?:['’]ll|\s+will)\s+(?:report|tell you|let you know|come back|check in)\b[^.\n]{0,40}\bwhen\b[^.\n]{0,40}\b(?:done|finished|ready|in)\b|\bi(?:['’]m|\s+am)\s+now\s+(?:filling|building|writing|adding|making|putting|finishing|working on|doing)\b/i;
 /** (v0.3.2) Telling them to press Do it, under this answer (not one from before). */
 const DO_IT = /\b(?:press|tap|click|hit|use)\s+(?:the\s+)?\**\s*do it\b(?![^.\n]{0,50}\b(?:earlier|above|last|before|previous|that message))/i;
 export const claims = (reply: string) => CLAIMS.test(reply.replace(NOT_CLAIMS, "").replace(OFFERS, ""));

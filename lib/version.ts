@@ -3,7 +3,20 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
-    version: "0.6.26",
+    version: "0.6.27",
+    date: "2026-12-08",
+    changes: [
+      "Olive checks every reading she suggests against Crossref and OpenAlex before it goes on a card, and writes the citation as the record has it (authors, year, title, journal, volume and pages, with a link and a free copy when there is one). Asked for a seminar's real papers, she now finds them instead of leaving the readings empty.",
+      "Checking a reference also searches by its title alone, so older papers and law reviews without a DOI are found, and a reference that only shares a few words with another work is no longer taken for it. When the indexes are busy, she says a reference couldn't be looked up rather than that it wasn't found.",
+      "Olive is asked again when she says work goes on after her answer (“I'm filling the other lessons in the background”) and nothing is running, when she says she's looking something up without doing it, and when she says she made a document that wasn't made.",
+      "When Olive wrote her answer as words with a separate block for its buttons, the words were lost and an earlier “Let me read…” went out instead: the words are now the answer.",
+      "A card's “Done when” (its rubric) shows to Olive as the card's criteria, and a new one replaces the old line instead of adding a second.",
+      "Checking a course no longer calls two balancing questions with different equations “the same question”, and it says when two lessons fall on the same day.",
+      "What Olive learns about how a course is made counts its quizzes' questions, not its polls', so she no longer tells you quizzes are usually one question long.",
+    ],
+  },
+  {
+    version: "0.6.27",
     date: "2026-12-07",
     changes: [
       "When Olive opens a door for you (Student View, for one), it's no longer mistaken for a claim of work and asked about again; before, she once answered a second time naming a different student from the one the door opens on.",

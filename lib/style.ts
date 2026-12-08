@@ -32,7 +32,8 @@ export function styleIn(courses: Course[]): string {
   if (mins) out.push(`cards of about ${mins} minutes`);
   const words = median(cards.flatMap((c) => { const w = plain(c.body).split(" ").filter(Boolean).length; return w ? [w] : []; }));
   if (words) out.push(words <= 40 ? "short texts (a few sentences)" : words >= 150 ? `long texts (about ${Math.round(words / 50) * 50} words)` : `texts of about ${Math.round(words / 10) * 10} words`);
-  const quizzes = cards.filter((c) => c.questions?.length);
+  // (Quizzes only: a poll is one question with no right answer, and polls would make every quiz look one question long.)
+  const quizzes = cards.filter((c) => c.questions?.length && !c.poll && !c.questions.every((q) => q.poll));
   const opts = median(quizzes.flatMap((q) => q.questions!.map((x) => x.options.length)));
   if (quizzes.length >= 2 && opts) out.push(`quizzes with ${median(quizzes.map((q) => q.questions!.length))} question${median(quizzes.map((q) => q.questions!.length)) === 1 ? "" : "s"} of ${opts} options`);
   const asks = cards.filter((c) => /\?\s*$/.test(c.title ?? "")).length;

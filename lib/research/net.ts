@@ -68,13 +68,16 @@ export async function get(url: string, opts: { maxBytes?: number; accept?: strin
   return got;
 }
 
+/** How many asks a service turned away (too many at once, or down): a "not found" counted after one may only mean that. */
+const busy: { n: number } = ((globalThis as { __qhBusy?: { n: number } }).__qhBusy ??= { n: 0 });
+export const busyCount = () => busy.n;
 /** A service's JSON answer, or null when it has none (not there, an error). */
 export async function getJson<T = unknown>(url: string): Promise<T | null> {
   try {
     let r = await get(url, { maxBytes: 5_000_000, accept: "application/json", timeoutMs: 20_000 });
     // Too many at once (a service's limit): once more, after a pause.
     if (r.status === 429 && !process.env.QH_RESEARCH_REPLAY) { await new Promise((x) => setTimeout(x, 2500)); r = await get(url, { maxBytes: 5_000_000, accept: "application/json", timeoutMs: 20_000 }); }
-    if (r.status < 200 || r.status >= 300) return null;
+    if (r.status < 200 || r.status >= 300) { if (r.status === 429 || r.status >= 500) busy.n++; return null; }
     return JSON.parse(r.bytes.toString("utf8")) as T;
   } catch { return null; }
 }

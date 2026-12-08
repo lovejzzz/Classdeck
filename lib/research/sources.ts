@@ -179,6 +179,19 @@ export async function lookupReference(line: string, n = 3): Promise<Source[]> {
   return [...(cr?.message?.items ?? []).map(fromCrossref), ...(oa?.results ?? []).map(fromOpenAlex)].filter((x) => x.title);
 }
 
+/** A work by its title alone (as a reference line gives it): OpenAlex's title search and Crossref's, the closest records.
+ *  A whole reference line can bury the title under names and a journal; its title alone finds older papers and law
+ *  reviews that have no DOI. */
+export async function lookupTitle(title: string, n = 3): Promise<Source[]> {
+  const t = title.replace(/[^\p{L}\p{N}\s'-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (t.split(" ").length < 2) return [];
+  const [oa, cr] = await Promise.all([
+    getJson<{ results?: OAWork[] }>(`https://api.openalex.org/works?filter=title.search:${enc(t.replace(/,/g, " "))}&per-page=${n}&select=${OA_FIELDS}&mailto=${enc(CONTACT)}${OA_KEY}`),
+    getJson<{ message?: { items?: CRWork[] } }>(`https://api.crossref.org/works?query.title=${enc(t)}&rows=${n}&select=${CR_FIELDS}&mailto=${enc(CONTACT)}`),
+  ]);
+  return [...(oa?.results ?? []).map(fromOpenAlex), ...(cr?.message?.items ?? []).map(fromCrossref)].filter((x) => x.title);
+}
+
 /** A source's record by its DOI, for checking what's said about it (authors, year, title, venue) against the record. */
 export async function recordOf(doi: string): Promise<Source | null> {
   const r = await getJson<{ message?: CRWork }>(`https://api.crossref.org/works/${enc(doi)}?mailto=${enc(CONTACT)}`);

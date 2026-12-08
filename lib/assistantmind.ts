@@ -62,11 +62,12 @@ export const V01_TOOLS = `- my_changes: your recent rounds of changes in a cours
 - whats_new: what changed on Questhand lately, from its changelog, newest first. Use it when your teacher asks what's new or why something looks different, and when something on their page isn't how you remember it: the site is right, your memory isn't. args: {"versions": 4}`;
 /** Olive v0.2's research tools, told only when it's on for the teacher. */
 export const V02_TOOLS = `- fact_check: check the facts on a course's cards (numbers, dates, names, research claims) against sources, on your laptop: what looks wrong comes back with the sentence that says so. The first call counts the statements and says the cost to ask about; call again with confirmed: true on their yes. Changing the cards afterwards is a separate request. args: {"course_id": "…", "weeks": ["week ids or titles, if only some"], "confirmed": true}
-- find_readings: readings or primary sources on a topic for a grade, found where texts are open (Wikisource, the Library of Congress, Wikipedia), written up as reading cards with a guide and questions for the grade; each card names its source and licence. You then add them with add_cards. args: {"topic": "a few words, as a library would file it (e.g. \"Great Chicago Fire 1871\")", "grade": "e.g. 7th grade", "n": 3, "primary": true}
+- check_citations: before any reading, paper, book or chapter goes on a card or into your answer by name, check it here against Crossref and OpenAlex (seconds, free). For a university course's readings (well-known papers and chapters on each topic), name the ones you know, each as a reference line, check them all in one call, and use only what comes back found, written as the record gives it, with its link. Name two or three for each slot, so one that isn't found has a stand-in. args: {"references": ["Authors (year). Title. Journal or publisher.", "…"]}
+- find_readings: open texts and primary sources on a topic for a school grade (not a university's papers: those are check_citations), found where texts are open (Wikisource, the Library of Congress, Wikipedia), written up as reading cards with a guide and questions for the grade; each card names its source and licence. You then add them with add_cards. args: {"topic": "a few words, as a library would file it (e.g. \"Great Chicago Fire 1871\")", "grade": "e.g. 7th grade", "n": 3, "primary": true}
 - design_guide: read it before you make anything people will look at (a page of your own, slides, a handout, a poster): how to make it look considered, not generated, and what never to do. No args: {}
 - look_up: when your teacher asks what research (or a reliable source) says, or asks you to check a fact, or you'd otherwise answer from memory about studies or facts that matter: look it up here, now (about a minute). It searches scholarly databases (and the web), reads the sources themselves, and gives you a brief where every quote and number has been checked against its source. args: {"question": "the teacher's question, in plain words, as they'd say it (it's shown as the brief's title; the search plans itself, so no search instructions or author names)", "students": "their students (age, subject), if known", "links": ["https://… pages your teacher gave"]}
 - research: a deep search on your laptop (several minutes; dozens of sources; citations followed both ways; evidence against looked for on purpose): for "what does the research say about…", a literature review, or when look_up wasn't enough. It costs more: the first call tells you the cost to ask your teacher about; call again with confirmed: true once they say yes. args: {"question": "the teacher's question, in plain words (it's the brief's title)", "students": "…", "links": [...], "confirmed": true}
-Never name a study, author, year or journal from memory: only as a brief gives it.`;
+Never name a study, author, year or journal from memory: only as a brief or check_citations gives it.`;
 
 export const madeIndex = (a: Assistant) => (a.tools?.length ? `Tools you've made (run one with use_tool):\n${a.tools.map((t) => `- ${t.name}: ${t.what}${t.input ? ` · input: ${t.input}` : ""}`).join("\n")}` : "");
 const TOOLS_MAX = 16, CODE_CHARS = 8000;
@@ -272,6 +273,39 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
         const { startResearch } = await import("./laptop");
         const j = await startResearch(user, a.name, q, { links, audience: str(args.students, 200) || undefined });
         return `Started on your laptop: “${j.title}” (job ${j.id}), about ${e.minutes} minutes. The brief comes to the Inbox when it's done; your teacher can watch it on your laptop. Tell them that, in a sentence. Don't wait for it.`;
+      } };
+    }
+    case "check_citations": {
+      // (v0.3) Readings she knows of (a seminar's papers and chapters), checked against Crossref and OpenAlex before any
+      // goes on a card: the record's own authors, year, title and venue come back to use, with a link (and a legal open
+      // copy when there is one). Not found isn't put on a card: the teacher hears which, and why that may not mean much.
+      if (!hasLab(user, "olive02")) return undefined;
+      const refs = (Array.isArray(args.references) ? args.references : []).map((x) => str(x, 400)).filter((x) => x.length > 10).slice(0, 12);
+      return { doing: "Checking the citations", past: `Checked ${refs.length} citation${refs.length === 1 ? "" : "s"}`, run: async () => {
+        if (!refs.length) return "That didn't work: give references, each as a line with authors, year, title and where it was published (references).";
+        const { checkReference } = await import("./research/refs");
+        const { openCopy } = await import("./research/sources");
+        const { getJson, CONTACT } = await import("./research/net");
+        const out: string[] = [];
+        const { busyCount } = await import("./research/net");
+        const busy0 = busyCount();
+        for (let i = 0; i < refs.length; i += 3) {
+          const got = await Promise.all(refs.slice(i, i + 3).map(async (line) => {
+            const r = await checkReference(line).catch((): import("./research/refs").RefCheck => ({ line, outcome: "not_found", note: "Couldn't be checked just now (the index didn't answer)." }));
+            const s = r.record;
+            if (!s) return `✗ ${line}\n   ${r.note}`;
+            const open = s.doi ? await openCopy(s.doi).catch(() => undefined) : s.open;
+            // (Its full record, for a full citation: volume, issue, pages, the year in print, the publisher of a book.)
+            const full = s.doi ? (await getJson<{ message?: { volume?: string; issue?: string; page?: string; publisher?: string; "container-title"?: string[]; "published-print"?: { "date-parts"?: number[][] }; editor?: { given?: string; family?: string }[] } }>(`https://api.crossref.org/works/${encodeURIComponent(s.doi)}?mailto=${encodeURIComponent(CONTACT)}`).catch(() => null))?.message : undefined;
+            const printed = full?.["published-print"]?.["date-parts"]?.[0]?.[0];
+            const detail = full ? [full["container-title"]?.[0] ?? s.venue, full.volume ? `${full.volume}${full.issue ? `(${full.issue})` : ""}` : "", full.page ? `pp. ${full.page.replace("-", "–")}` : "", full.editor?.length ? `eds. ${full.editor.map((e) => [e.given, e.family].filter(Boolean).join(" ")).join(", ")}` : "", full.publisher && s.kind !== "article" ? full.publisher : "", printed && printed !== s.year ? `in print ${printed} (online ${s.year})` : ""].filter(Boolean).join(", ") : "";
+            const who = s.authors.length ? `${s.authors.slice(0, 6).join(", ")}${s.authors.length > 6 ? " et al." : ""}` : "(no authors in the record)";
+            return `${r.outcome === "found" ? "✓" : "≈"} ${line}\n   ${r.note}\n   The record: ${who} (${s.year ?? "n.d."}). ${s.title}.${s.venue ? ` ${s.venue}.` : ""}${s.kind ? ` [${s.kind}]` : ""}${s.retracted ? " RETRACTED." : ""}${detail ? `\n   Full record: ${detail}` : /ssrn|arxiv|dagstuhl|drops|repository|zenodo|preprint/i.test(s.venue ?? "") ? "\n   (This record is a repository copy: if it was published in a journal or proceedings, check that version too, by its own reference line.)" : ""}\n   Link: ${r.link ?? s.url ?? "none"}${open?.url ? `\n   Free to read: ${open.url}${open.license ? ` (${open.license})` : ""}` : ""}`;
+          }));
+          out.push(...got);
+        }
+        const busyNow = busyCount() > busy0 ? `\n\n(Crossref or OpenAlex turned some lookups away just now (too many at once): a ✗ above may only mean it couldn't be looked up. Check those again in a minute before telling your teacher they weren't found.)` : "";
+        return `${out.join("\n")}${busyNow}\n\n✓ found and ≈ found with differences: write each citation as the record gives it (its authors, year, title, venue, and volume, issue and pages from its full record) with its link, never your own version. ✗ not found: don't put it on a card; tell your teacher which couldn't be checked (books, chapters and older work are often missing from these indexes), so they can confirm it or send their own. Never write a citation that isn't ✓ or ≈ here.`;
       } };
     }
     case "find_readings": {

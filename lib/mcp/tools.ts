@@ -133,7 +133,7 @@ const QUESTION_SCHEMA = {
   type: "object",
   properties: {
     text: { type: "string" },
-    type: { type: "string", enum: ["choice", "multi", "vote", "open", "order", "short"], description: "order and short: only to keep (or edit the wording and options of) a put-in-order or short-answer question a card already has; new ones can't be made. choice (default): pick one. open: students write the answer and the teacher says whether it's right (no options, no answer). vote: no right answer (among a quiz card's other questions; for a card that's only a vote, make a poll). multi: pick all that apply (each option picked deals its card). For something students make (an essay, a drawing, a recording, a file), make a page card." },
+    type: { type: "string", enum: ["choice", "multi", "vote", "open", "order", "short"], description: "order and short: only to keep (or edit the wording and options of) a put-in-order or short-answer question a card already has; new ones can't be made. choice (default): pick one. open: students write the answer and the teacher says whether it's right (no options, no answer): for an answer they must work out themselves (a number, an equation's coefficients) rather than pick, use open, or ask for the working on a page. vote: no right answer (among a quiz card's other questions; for a card that's only a vote, make a poll). multi: pick all that apply (each option picked deals its card). For something students make (an essay, a drawing, a recording, a file), make a page card." },
     options: { type: "array", items: { type: "string" }, description: "2–8 choices" },
     answer: { description: "Quiz: index of the right option (0-based), or a list of indexes for pick-all-that-apply. null: no right answer, not graded", anyOf: [{ type: "integer" }, { type: "array", items: { type: "integer" } }, { type: "null" }] },
     explain: { type: "string", description: "Quiz: why the answer is right (shown after answering)" },
@@ -148,7 +148,7 @@ const CARD_PROPS: Record<string, unknown> = {
   title: { type: "string", description: "Short, like a card's name (under 60 characters)" },
   body: { type: "string", description: "What the card says, in Markdown. For a page, the task." },
   start: { type: "string", description: "page: the words already on the page when students open it, in Markdown (headings, prompts, a table to fill in). Leave it out for a blank page." },
-  feedback: { type: "string", enum: ["teachers", "classmates"], description: "page: who gives feedback. classmates means teachers and classmates, on each other’s pages" },
+  feedback: { type: "string", enum: ["teachers", "classmates"], description: "page: who gives feedback. classmates means teachers and classmates, on each other’s pages: set it on the card where the work is handed in (where they see each other’s), never on a separate card for the comments" },
   feedback_when: { type: "string", enum: ["right_away", "after_hand_in"], description: "page with feedback: classmates: they see each other’s pages right away (a discussion; default) or once they’ve handed in their own" },
   feedback_prompts: { type: "boolean", description: "page with feedback: classmates: feedback in three parts (what I noticed, the effect it had, one thing to try next)" },
   minutes: { type: "integer", description: "About how long it takes" },
@@ -529,7 +529,7 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>, c?: Course) 
   const audience = m.audience?.kind === "student" ? (c ? `only ${[...(m.audience.studentIds ?? [m.audience.studentId]).filter(Boolean).map((id) => studentName(c, id)), ...groupNames(m.audience.groups ?? [])].join(", ") || "some students"}` : "only some students") : m.audience?.kind === "branch" ? `one path of a choice (${m.audience.variant})` : "everyone in the course";
   const vs = versionsOf(m);
   return {
-    id: m.id, kind, title: m.title, body: clip(m.body, 6000) || undefined, minutes: m.minutes, criteria: m.criteria, optional: m.optional || undefined,
+    id: m.id, kind, title: m.title, body: clip(m.body, 6000) || undefined, minutes: m.minutes, criteria: m.criteria ?? /(?:^|\n)Done when:\s*([^\n]+)\s*$/.exec(m.body ?? "")?.[1], optional: m.optional || undefined,
     // Other versions waiting behind it (the teacher picks; card_versions): which is on the map, and each one's title.
     versions: vs.length ? vs.map((x, i) => `${i + 1}: “${x.m.title}”${x.n === m.versions!.picked ? " (picked, on the map)" : ""}${x.n === m.versions!.at && x.n !== m.versions!.picked ? " (open in the window now)" : ""} — ${clip([x.m.body, ...(x.m.questions ?? []).map((q) => `${q.text} [${q.options.join(" / ")}]`)].filter(Boolean).join(" "), 300)}`) : undefined,
     ai_feedback: m.aiFeedback ? true : k === "answer" || k === "choice" ? false : undefined, due: m.due, due_time: m.dueTime,
@@ -947,7 +947,8 @@ export const TOOLS: Tool[] = [
       if (ch.kind && ch.kind !== cardOut(m).kind && !(cardOut(m).kind === "page" && ["answer", "worksheet", "discussion"].includes(ch.kind))) throw new ToolError("A card’s kind can’t change. Add a new card instead.");
       if (typeof ch.title === "string" && ch.title.trim()) next.title = ch.title.trim().slice(0, 120);
       if (typeof ch.body === "string") next.body = ch.body.slice(0, 12000);
-      if (typeof ch.criteria === "string") next.criteria = ch.criteria.trim().slice(0, 500) || undefined;
+      // (A card keeps "Done when" as its text's last line: a new one replaces that line, not a second one under it.)
+      if (typeof ch.criteria === "string") { next.criteria = ch.criteria.trim().slice(0, 500) || undefined; next.body = (next.body ?? "").replace(/\n*Done when:[^\n]*\s*$/, ""); }
       if (Number.isFinite(ch.minutes)) next.minutes = Math.max(1, Math.min(240, Math.round(ch.minutes!)));
       if (typeof ch.optional === "boolean") next.optional = ch.optional || undefined;
       if (typeof ch.ai_feedback === "boolean") next.aiFeedback = ch.ai_feedback || undefined;

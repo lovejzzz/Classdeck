@@ -247,6 +247,56 @@ async function main() {
   const tl = trashLines(tc);
   check("the trash says a card deleted a day ago was deleted yesterday", /deleted yesterday \(\d{4}-\d\d-\d\d\)/.test(tl), tl);
 
+  // (Round 4: three whole courses.) A rubric given as criteria is read back (the card keeps it as its text's last line),
+  // and a new one replaces that line rather than adding a second.
+  olivesOnly = false;
+  r = await runTool(user, "http://x", "update_card", { course_id: c.id, card_id: "m-p", changes: { criteria: "Three rules, each with a reason." } });
+  let back = JSON.parse((await runTool(user, "http://x", "get_card", { course_id: c.id, card_id: "m-p" })).replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
+  check("a card's “Done when” is read back as its criteria", back.criteria === "Three rules, each with a reason.", back);
+  await runTool(user, "http://x", "update_card", { course_id: c.id, card_id: "m-p", changes: { criteria: "Argument, use of the reading, clarity (4 points each)." } });
+  const pb = mod(d.courses[c.id], "m-p")!.body ?? "";
+  check("new criteria replace the “Done when” line, not a second one", (pb.match(/Done when:/g) ?? []).length === 1 && /Argument, use of the reading/.test(pb), pb);
+  // Two balancing questions with different equations aren't “the same thing”; two lessons on one day are said.
+  const ch = makeCourse("u-3", "Chem check", [{ id: "cw1", title: "Week 1", date: "2027-01-11", lessons: [
+    { id: "cl1", title: "Balancing", date: "2027-01-11", branches: {}, modules: [mk({ id: "m-b1", type: "practice", kind: "choice", title: "Balance them", questions: [
+      { id: "b1", kind: "choice", text: "Balance __Al + __O₂ → __Al₂O₃. Which coefficients work?", options: ["4, 3, 2", "2, 3, 1"], answer: 0 },
+      { id: "b2", kind: "choice", text: "Balance __Fe₂O₃ + __CO → __Fe + __CO₂. Which coefficients work?", options: ["1, 3, 2, 3", "1, 1, 2, 1"], answer: 0 }] })] },
+    { id: "cl2", title: "Catalysts", date: "2027-01-13", branches: {}, modules: [mk({ id: "m-c1", type: "read", kind: "content", title: "Catalysts", body: "A catalyst speeds a reaction up.", minutes: 5 })] },
+    { id: "cl3", title: "Lab report", date: "2027-01-13", branches: {}, modules: [mk({ id: "m-c2", type: "read", kind: "content", title: "How a lab report works", body: "Six parts.", minutes: 5 })] }] }] as never);
+  d.courses[ch.id] = ch;
+  const cc = await runTool(user, "http://x", "check_course", { course_id: ch.id });
+  check("balancing questions with different equations aren't flagged as the same", !/ask (nearly )?the same thing/.test(cc), cc);
+  check("two lessons on one day are flagged", /Lab report: on the same day \(2027-01-13\) as the lesson before it, “Catalysts”/.test(cc), cc);
+  // A course's style counts quizzes, not polls (polls made every quiz look one question long).
+  const { styleIn } = await import("../lib/style");
+  const st = styleIn([makeCourse("u-3", "Style", [{ id: "sw", title: "W", lessons: [1, 2, 3].map((n) => ({ id: `sl${n}`, title: `L${n}`, branches: {}, modules: [
+    mk({ id: `s-r${n}`, type: "read", kind: "content", title: `R${n}`, body: "Read it.", minutes: 3 }),
+    mk({ id: `s-q${n}`, type: "practice", kind: "choice", title: `Q${n}`, questions: [1, 2, 3].map((k) => ({ id: `q${k}`, kind: "choice", text: `Question ${k}?`, options: ["a", "b", "c"], answer: 0 })) }),
+    mk({ id: `s-p${n}`, type: "practice", kind: "choice", title: `P${n}`, poll: true, questions: [{ id: "p", kind: "choice", text: "Pick?", options: ["a", "b", "c", "d"], poll: true }] })] })) }] as never)]);
+  check("a course's style counts its quizzes' questions, not its polls'", /quizzes with 3 questions of 3 options/.test(st), st);
+  // “I'm looking up…” in plain words, with nothing done, is asked again.
+  olivesOnly = true;
+  script = ["I'm looking up well-known papers for all six weeks now.", { reply: "Not looked up yet.", tools: [] }];
+  asked = [];
+  const look = await talk(user, a, "Use real papers.", undefined, false, "http://x", { where });
+  check("a plain “I'm looking up…” with nothing done is asked again", asked.length >= 2 && /a plain answer|plain words/i.test(asked[1] ?? "") && /Not looked up yet/.test(look.reply), { n: asked.length, r: look.reply, t: asked.map((x) => x.slice(-200)) });
+
+  // Words, then a JSON block for buttons only: the words are the answer, with the buttons.
+  const pw = parse("**Mostly fine.** Three spots could trip them up.\n\nShall I fix them?\n\n```json\n{\"reply\": \"\", \"tools\": [], \"choices\": [\"Yes\", \"No\"]}\n```");
+  check("words before a buttons-only JSON block are the reply", /Mostly fine/.test(String(pw.reply)) && !/choices|```/.test(String(pw.reply)) && JSON.stringify(pw.choices) === '["Yes","No"]', pw);
+  // “I'm now filling them in the background” with nothing running: asked to do it now.
+  olivesOnly = true;
+  script = [{ reply: "The course is made. I'm now filling all 12 lessons in the background, and I'll report here when they're done.", tools: [] }, { reply: "The outline is made; the lessons are still empty. Shall I fill them now?", tools: [] }];
+  asked = [];
+  const bg = await talk(user, a, "Make me a unit.", undefined, false, "http://x", { where });
+  check("“I'm now filling them in the background” with nothing running is asked again", asked.length >= 2 && /nothing runs in the background/.test(asked[1] ?? "") && /still empty/.test(bg.reply), { n: asked.length, r: bg.reply });
+
+  // “I also made the rubric as a document” with no file made: asked to make it or not say so.
+  script = [{ reply: "All six reflections are marked against your rubric. I also made the rubric as a document you can download or print.", tools: [] }, { reply: "Here's the rubric.", tools: [], file: { name: "Rubric", text: "# Rubric\n\n| | 4 | 3 |\n|---|---|---|\n| Argument | clear | ok |" } }];
+  asked = [];
+  const doc = await talk(user, a, "Mark them with a rubric.", undefined, false, "http://x", { where });
+  check("“I made the rubric as a document” with none made is asked again", asked.length >= 2 && /none was made this turn/.test(asked[1] ?? "") && doc.did.some((x) => /Made Rubric/.test(x)), { n: asked.length, did: doc.did });
+
   console.log(failures.length ? `\n${failures.length} failed:\n${failures.join("\n")}` : `\nall ${passed} passed`);
   process.exit(failures.length ? 1 : 0);
 }
