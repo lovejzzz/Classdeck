@@ -59,7 +59,7 @@ export function Shortcuts({ list }: { list: Shortcut[]; /** (No longer shown: th
   return (
     <>
       {open && createPortal(
-        <div className="fade fixed inset-0 z-[80] flex items-center justify-center bg-[rgba(24,24,22,0.25)] p-4 backdrop-blur-[2px]" onClick={() => setOpen(false)}>
+        <div data-mist className="fade fixed inset-0 z-[80] flex items-center justify-center bg-[rgba(24,24,22,0.25)] p-4 backdrop-blur-[2px]" onClick={() => setOpen(false)}>
           <div data-shortcut-sheet tabIndex={-1} className="pop flex max-h-[85vh] w-full max-w-md flex-col rounded-2xl border border-line bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] outline-none" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center px-5 pb-2 pt-4">
               <h2 className="flex-1 text-[15px] font-medium">Keyboard shortcuts</h2>

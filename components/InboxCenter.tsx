@@ -219,7 +219,7 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
         <span className="max-sm:hidden">Inbox</span>
       </button>
       {open && createPortal(
-        <div className={docked ? "fixed inset-y-0 right-0 z-[70] flex justify-end" : `fixed inset-0 z-[70] flex justify-end ${v01On ? "pointer-events-none" : "bg-black/20"}`} style={docked ? { width: dockW } : undefined} data-inbox-docked={docked ? "" : undefined} onPointerDown={(e) => { if (!v01On && e.target === e.currentTarget) close(); }}>
+        <div data-mist className={docked ? "fixed inset-y-0 right-0 z-[70] flex justify-end" : `fixed inset-0 z-[70] flex justify-end ${v01On ? "pointer-events-none" : "bg-black/20"}`} style={docked ? { width: dockW } : undefined} data-inbox-docked={docked ? "" : undefined} onPointerDown={(e) => { if (!v01On && e.target === e.currentTarget) close(); }}>
           <section role="dialog" aria-label="Inbox" className={`pointer-events-auto relative flex h-full w-full bg-white shadow-[-20px_0_60px_-30px_rgba(20,20,18,0.5)] max-sm:flex-col ${docked ? "border-l border-line" : ""} ${dragging ? "select-none" : "transition-[max-width] duration-200"} ${docked || wide ? "" : view.kind === "assistant" && !talking && !picking ? "max-w-[52rem]" : "max-w-[44rem]"}`} style={{ animation: "panel-in 0.3s var(--ease-out) both", ...(!docked && wide ? { maxWidth: wide } : {}) }}>
             {/* Its left edge: drag to make the Inbox wider or narrower. */}
             <div role="separator" aria-orientation="vertical" aria-label="Drag to resize the Inbox" title="Drag to resize · double-click to reset" onPointerDown={drag} onDoubleClick={unwiden}

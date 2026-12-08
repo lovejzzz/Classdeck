@@ -8,7 +8,7 @@ import "./lingering.css";
  * cold window (it blurs and grows a little as it fades), then goes. Nothing in it can be pressed while it clears.
  * `value`: what it shows (null or false: put away); `children` draws it from that.
  */
-export function Lingering<T>({ value, children, ms = 420 }: { value: T | null | false | undefined; children: (v: T) => ReactNode; ms?: number }) {
+export function Lingering<T>({ value, children, ms = 145 }: { value: T | null | false | undefined; children: (v: T) => ReactNode; ms?: number }) {
   const on = value !== null && value !== false && value !== undefined;
   const [kept, setKept] = useState<T | null>(on ? (value as T) : null);
   const [leaving, setLeaving] = useState(false);

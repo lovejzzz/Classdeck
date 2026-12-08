@@ -7,6 +7,7 @@ import { SkipLink } from "@/components/SkipLink";
 import { Toaster } from "@/components/Toaster";
 import { JellyPress } from "@/components/JellyPress";
 import { ConfirmHost } from "@/components/Confirm";
+import { MistHost } from "@/components/MistHost";
 import { NameGate } from "@/components/NameGate";
 import { VerifyGate } from "@/components/VerifyGate";
 import { AssistantShowLayer } from "@/components/teacher/AssistantShow";
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <NameGate />
         <VerifyGate />
         <ConfirmHost />
+        <MistHost />
         <AssistantShowLayer />
         <LastPage />
         <DebugRecorder />

@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.49",
+    date: "2026-12-08",
+    changes: [
+      "Menus and boxes that close now clear like mist instead of vanishing: the menus on the map's weeks, lessons and cards, your account menu, search on the map, the text editor's font, colour, alignment and list menus, a card's More menu and its pictures, the due-date calendar, Are you sure?, sharing, the keyboard shortcuts and the Inbox, and on students' cards the answer lists.",
+      "It's quicker too: 0.145 s, for these and for a card's colour menu and type box (a plain quick fade with reduced motion).",
+    ],
+  },
+  {
     version: "0.6.48",
     date: "2026-12-08",
     changes: [

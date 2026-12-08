@@ -1254,7 +1254,7 @@ function More({ items, label }: { items: [string, () => void][]; label: string }
       </button>
       {/* On the page itself, so it floats above the map's cards whatever the zoom. */}
       {open && at && createPortal(
-        <div ref={list} role="menu" className="pop fixed z-[60] w-60 overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]" style={{ left: at.x, top: at.y }}>
+        <div ref={list} data-mist role="menu" className="pop fixed z-[60] w-60 overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]" style={{ left: at.x, top: at.y }}>
           {items.map(([text, fn]) => (
             text.startsWith("—") ? <div key={text} className="mx-2 my-1 border-t border-line" /> :
             <button key={text} role="menuitem" onClick={() => { setOpen(false); fn(); }} className="press block w-full rounded-lg px-3 py-2 text-left text-[13px] hover:bg-lane">{text}</button>
@@ -1322,7 +1322,7 @@ export function History({ steps, onPick, onClose }: { steps: { label: string; wh
   }, [onClose]);
   const ago = (t: number) => { const m = Math.round((now - t) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
   return (
-    <div ref={box} role="menu" className="pop absolute right-0 top-10 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-white p-1.5 shadow-[0_20px_50px_-18px_rgba(20,20,18,0.3)]">
+    <div ref={box} data-mist role="menu" className="pop absolute right-0 top-10 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-white p-1.5 shadow-[0_20px_50px_-18px_rgba(20,20,18,0.3)]">
       <div className="px-2.5 pb-1.5 pt-1 text-[12px] text-ink-3">Go back to before a change. Redo brings it back.</div>
       <div className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-ink"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Now</div>
       <ul className="max-h-80 overflow-y-auto">

@@ -120,7 +120,7 @@ export function AlignTools({ editor }: { editor: Editor }) {
         <Icon name={way.icon} size={14} /><Icon name="chevron" size={9} />
       </button>
       {open && createPortal(
-        <div ref={list} role="menu" aria-label="Alignment" className="pop fixed z-[80] flex gap-0.5 rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ left: open.x, top: open.y }}>
+        <div ref={list} data-mist role="menu" aria-label="Alignment" className="pop fixed z-[80] flex gap-0.5 rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ left: open.x, top: open.y }}>
           {WAYS.map((w) => (
             <button key={w.name} type="button" role="menuitemradio" aria-checked={now === w.id} aria-label={w.name} title={w.name} onMouseDown={(e) => e.preventDefault()} onClick={() => { setOpen(null); setAlign(editor, w.id); }}
               className={`press grid h-8 w-8 place-items-center rounded-lg ${now === w.id ? "bg-ink text-white" : "text-ink-2 hover:bg-lane hover:text-ink"}`}><Icon name={w.icon} size={15} /></button>
@@ -161,7 +161,7 @@ export function ListTools({ editor }: { editor: Editor }) {
         <Icon name={shown.icon} size={14} /><Icon name="chevron" size={9} />
       </button>
       {open && createPortal(
-        <div ref={list} role="menu" aria-label="Lists" className="pop fixed z-[80] flex gap-0.5 rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ left: open.x, top: open.y }}>
+        <div ref={list} data-mist role="menu" aria-label="Lists" className="pop fixed z-[80] flex gap-0.5 rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ left: open.x, top: open.y }}>
           {kinds.map((k) => (
             <button key={k.id} type="button" role="menuitemcheckbox" aria-checked={now === k.id} aria-label={k.name} title={now === k.id ? `${k.name} (again: no list)` : k.name} onMouseDown={(e) => e.preventDefault()} onClick={() => { setOpen(null); k.run(); }}
               className={`press grid h-8 w-8 place-items-center rounded-lg ${now === k.id ? "bg-ink text-white" : "text-ink-2 hover:bg-lane hover:text-ink"}`}><Icon name={k.icon} size={15} /></button>

@@ -201,7 +201,7 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
       <Lingering value={onLook && menu && !mini}>{() => onLook && <LookPanel m={m} onLook={onLook} onClose={() => setMenu(false)} />}</Lingering>
       {onLook && icons && !mini && (
         // The card's own picture first (picked until another is), then the others.
-        <div role="listbox" aria-label="Pictures" style={{ width: w, height: h, ...(belowMenu ? { top: `calc(100% + 14px + ${belowMenu}px)` } : {}) }} className="icon-pick absolute left-1/2 top-[calc(100%+14px)] z-30 flex -translate-x-1/2 rounded-[14px] bg-white p-2.5 shadow-[0_12px_30px_-12px_rgba(20,20,18,0.35),inset_0_0_0_1px_#e6e5e0]">
+        <div data-mist role="listbox" aria-label="Pictures" style={{ width: w, height: h, ...(belowMenu ? { top: `calc(100% + 14px + ${belowMenu}px)` } : {}) }} className="icon-pick absolute left-1/2 top-[calc(100%+14px)] z-30 flex -translate-x-1/2 rounded-[14px] bg-white p-2.5 shadow-[0_12px_30px_-12px_rgba(20,20,18,0.35),inset_0_0_0_1px_#e6e5e0]">
           <span aria-hidden="true" className="absolute -top-[6px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 bg-white shadow-[-1px_-1px_0_#e6e5e0]" />
           <div className="relative grid flex-1 grid-cols-3 grid-rows-4 gap-2">
             {[[faceMeta(m).icon, faceMeta(m).name] as [string, string], ...CARD_ICONS.filter(([id]) => id !== TWIN[faceMeta(m).icon])].map(([id, name], i) => {
@@ -675,7 +675,7 @@ export function CardEditor({
           <button onClick={() => setMore((v) => !v)} aria-label="More actions" aria-expanded={more} aria-haspopup="menu" title="Duplicate, collect, delete"
             className={`btn btn-quiet press h-8 w-8 justify-center px-0 ${more ? "bg-lane" : ""}`}><Icon name="more" size={16} /></button>
           {more && (
-            <div role="menu" className="pop absolute right-0 top-9 z-10 w-52 rounded-xl border border-line bg-white p-1 shadow-[0_12px_32px_-12px_rgba(20,20,18,0.3)]">
+            <div data-mist role="menu" className="pop absolute right-0 top-9 z-10 w-52 rounded-xl border border-line bg-white p-1 shadow-[0_12px_32px_-12px_rgba(20,20,18,0.3)]">
               <button role="menuitem" onClick={() => { setMore(false); onDuplicate(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="layers" size={13} /> Duplicate</button>
               {onSaveToLibrary && (
                 <button role="menuitemcheckbox" aria-checked={starred} onClick={() => { setMore(false); void onSaveToLibrary(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane">

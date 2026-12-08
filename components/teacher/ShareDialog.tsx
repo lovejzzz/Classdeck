@@ -45,7 +45,7 @@ function ShareBox({ title, placeholder, onAdd, rows, general, link, extra, note,
     setText("");
   }
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/25 p-4 pt-[10vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div data-mist className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/25 p-4 pt-[10vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={title} className="pop w-full max-w-lg rounded-2xl bg-white p-6 shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)]">
         <h2 className="text-[20px] font-medium tracking-tight">{title}</h2>
         {onAdd && (

@@ -4,8 +4,11 @@
   45% { opacity: 0.55; filter: blur(3px); scale: 1.015; }
   100% { opacity: 0; filter: blur(12px); scale: 1.05; }
 }
-.lingering > * { animation: lingering-mist var(--linger, 420ms) ease-out forwards !important; pointer-events: none !important; }
+.lingering > * { animation: lingering-mist var(--linger, 145ms) ease-out forwards !important; pointer-events: none !important; }
 @media (prefers-reduced-motion: reduce) {
   @keyframes lingering-fade { to { opacity: 0; } }
-  .lingering > * { animation: lingering-fade 150ms linear forwards !important; }
+  .lingering > * { animation: lingering-fade 120ms linear forwards !important; }
 }
+/* A box put back for a moment as it closes (MistHost): it clears the same way. */
+.misting { animation: lingering-mist var(--linger, 145ms) ease-out forwards !important; pointer-events: none !important; }
+@media (prefers-reduced-motion: reduce) { .misting { animation: lingering-fade 120ms linear forwards !important; } }

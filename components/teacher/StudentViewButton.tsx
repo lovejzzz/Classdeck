@@ -29,7 +29,7 @@ export function StudentViewButton({ courseId, students }: { courseId: string; st
         <Icon name="eye" size={13} /> <span className="hidden sm:inline">Student View</span>
       </button>
       {open && (
-        <div role="menu" className="pop absolute right-0 top-9 z-40 w-56 rounded-2xl border border-line bg-white p-2 shadow-[0_20px_50px_-18px_rgba(20,20,18,0.3)]">
+        <div data-mist role="menu" className="pop absolute right-0 top-9 z-40 w-56 rounded-2xl border border-line bg-white p-2 shadow-[0_20px_50px_-18px_rgba(20,20,18,0.3)]">
           {(demos.length ? demos : [{ id: DEMO_STUDENT_ID, name: "Demo student" }]).map((s) => (
             <Link role="menuitem" key={s.id} href={href(s.id)} className="press flex items-center gap-2.5 rounded-xl px-2 py-2 text-[13px] font-medium hover:bg-lane">
               <Avatar name={s.name} size={24} />

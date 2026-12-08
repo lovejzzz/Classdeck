@@ -3022,7 +3022,7 @@ function MapSearch({ cards, lessons, open, onOpen, onPick }: {
     </button>
   );
   return (
-    <div className="pointer-events-auto relative">
+    <div data-mist className="pointer-events-auto relative">
       <div className="flex h-7 w-56 items-center gap-1.5 rounded-lg bg-lane px-2">
         <Icon name="search" size={13} className="text-ink-3" />
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a card…" aria-label="Find a card"
@@ -3032,7 +3032,7 @@ function MapSearch({ cards, lessons, open, onOpen, onPick }: {
         <button onClick={() => { setQ(""); onOpen(false); }} aria-label="Close search" className="text-ink-3 hover:text-ink"><Icon name="x" size={11} /></button>
       </div>
       {words.length > 0 && (
-        <div className="pop absolute bottom-10 right-0 w-80 max-w-[calc(100vw-24px)] rounded-2xl border border-line bg-white p-1.5 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]">
+        <div data-mist className="pop absolute bottom-10 right-0 w-80 max-w-[calc(100vw-24px)] rounded-2xl border border-line bg-white p-1.5 shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]">
           {hits.length ? hits.map((h) => (
             <button key={h.m.id} onMouseDown={(e) => e.preventDefault()} onClick={() => { onPick(h.lessonId, h.m.id); setQ(""); }}
               className="press flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-lane">

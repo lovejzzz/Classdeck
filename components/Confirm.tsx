@@ -94,7 +94,7 @@ function Box({ q }: { q: Pending }) {
   const tall = holes.filter((h) => h.h > vh * 0.6);
   const side = tall.length ? Math.min(...tall.map((h) => h.x)) : vw;
   return createPortal(
-    <div data-confirm className="pointer-events-none fixed inset-0 z-[80]">
+    <div data-confirm data-mist className="pointer-events-none fixed inset-0 z-[80]">
       <div className="pointer-events-auto absolute inset-0 bg-ink/25" style={clip ? { clipPath: clip } : undefined} onMouseDown={() => settle(false)} />
       {/* (Beside the Inbox when there's room; over its top when it fills the screen, its box to write in still clear.) */}
       <div className={`absolute inset-0 flex justify-center p-4 ${side < vw && side <= 340 ? "items-start pt-24" : "items-center"}`} style={side < vw && side > 340 ? { paddingRight: vw - side + 16 } : undefined}>

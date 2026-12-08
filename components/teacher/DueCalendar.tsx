@@ -84,7 +84,7 @@ export function DueCalendar({ course, moduleId, cardTitle, due, onPick, onClose 
   const many = scope === "all";
 
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/30 p-3 sm:p-6" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div data-mist className="fixed inset-0 z-[90] flex items-center justify-center bg-black/30 p-3 sm:p-6" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <section role="dialog" aria-modal="true" aria-label="Pick a due date" className="pop flex h-full max-h-[52rem] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-[0_30px_80px_-30px_rgba(20,20,18,0.5)]">
         <header className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
           <div className="min-w-0 flex-1">

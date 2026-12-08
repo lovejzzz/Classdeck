@@ -78,7 +78,7 @@ export function NeedsYou({ state, studentId, onOpen, heading, skip, rows }: {
   const shown = groups.find((g) => g.kind === open);
   const act = (g: (typeof groups)[number]) => (g.items.length === 1 ? onOpen(g.items[0].lesson.id, g.items[0].m.id) : setOpen(open === g.kind ? null : g.kind));
   const menu = (top: string) => shown && (
-    <div role="menu" className={`pop absolute left-0 ${top} z-30 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-white p-1.5 shadow-[0_20px_50px_-18px_rgba(20,20,18,0.3)]`}>
+    <div data-mist role="menu" className={`pop absolute left-0 ${top} z-30 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-white p-1.5 shadow-[0_20px_50px_-18px_rgba(20,20,18,0.3)]`}>
       <ul className="max-h-72 overflow-y-auto">
         {shown.items.map((t) => (
           <li key={t.m.id}>
@@ -131,7 +131,7 @@ export function NeedsYou({ state, studentId, onOpen, heading, skip, rows }: {
         </button>
       ))}
       {shown && (
-        <div role="menu" className={`pop absolute left-0 ${heading ? "top-[3.4rem]" : "top-9"} z-30 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-white p-1.5 shadow-[0_20px_50px_-18px_rgba(20,20,18,0.3)]`}>
+        <div data-mist role="menu" className={`pop absolute left-0 ${heading ? "top-[3.4rem]" : "top-9"} z-30 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-white p-1.5 shadow-[0_20px_50px_-18px_rgba(20,20,18,0.3)]`}>
           <ul className="max-h-72 overflow-y-auto">
             {shown.items.map((t) => (
               <li key={t.m.id}>

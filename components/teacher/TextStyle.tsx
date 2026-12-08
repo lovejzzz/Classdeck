@@ -154,7 +154,7 @@ export function StyleTools({ editor }: { editor: Editor }) {
         <button type="button" aria-label="Bigger" title="Bigger" disabled={st.size !== null && st.size >= MAX_SIZE} onMouseDown={(e) => e.preventDefault()} onClick={() => step(1)} className={small}>+</button>
       </span>
       {open && createPortal(
-        <div ref={list} role="listbox" aria-label="Fonts" data-font-list onKeyDown={keys} className="pop fixed z-[80] max-h-[19rem] w-56 overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ left: open.x, ...(open.up ? { bottom: open.y } : { top: open.y }) }}>
+        <div ref={list} data-mist role="listbox" aria-label="Fonts" data-font-list onKeyDown={keys} className="pop fixed z-[80] max-h-[19rem] w-56 overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ left: open.x, ...(open.up ? { bottom: open.y } : { top: open.y }) }}>
           {[{ id: "", name: "Default" }, ...FONTS].map((f) => (
             <button key={f.id} type="button" role="option" aria-selected={!st.many.font && (st.font ?? "") === f.id} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(f.id || null)}
               className="press flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-[14px] hover:bg-lane focus:bg-lane aria-selected:bg-lane"><span className="flex-1 truncate" style={{ fontFamily: FAMILY[f.id] }}>{f.name}</span>{!st.many.font && (st.font ?? "") === f.id && <Icon name="check" size={12} />}</button>
@@ -197,7 +197,7 @@ export function ColorTool({ editor }: { editor: Editor }) {
         <Icon name="chevron" size={9} />
       </button>
       {open && createPortal(
-        <div ref={list} role="menu" aria-label="Text colour" className="pop fixed z-[80] w-[11.5rem] rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ left: open.x, top: open.y }}>
+        <div ref={list} data-mist role="menu" aria-label="Text colour" className="pop fixed z-[80] w-[11.5rem] rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ left: open.x, top: open.y }}>
           <button type="button" role="menuitemradio" aria-checked={!st.many.color && !st.color} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(null)}
             className="press mb-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-lane">
             <span className="h-4 w-4 rounded-full border border-line-strong bg-ink" />Default{!st.many.color && !st.color && <Icon name="check" size={12} className="ml-auto" />}

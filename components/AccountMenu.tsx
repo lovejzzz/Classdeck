@@ -91,7 +91,7 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
       {/* Their assistant, asleep by the photo until pressed (and on a call, here from page to page). */}
       {me.kind === "teacher" && <><OliveDock /><OkBoxes /></>}
       {open && (
-        <div role="menu" className="pop absolute right-0 top-11 z-40 w-60 rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]">
+        <div data-mist role="menu" className="pop absolute right-0 top-11 z-40 w-60 rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]">
           <div className="flex items-center gap-2.5 px-2.5 py-2">
             {me.kind === "teacher" ? (
               // Press the photo to choose another.
