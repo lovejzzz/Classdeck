@@ -257,8 +257,8 @@ check("bundle: Cards opens its first card, with its cards down the side and the 
 await page.locator('[aria-label="Edit card"] [aria-label="Parts of the card"]').getByRole("tab", { name: "Details" }).click();
 await settle(900);
 check("bundle: its Details again, and the cards slide away", (await railWidth()) < 2 && (await page.locator('[aria-label="Edit card"] input[aria-label="Title"]').inputValue()) === (g6?.title ?? ""));
-await page.locator('[aria-label="Edit card"]').getByRole("button", { name: "More actions" }).click();
-await page.getByRole("menuitem", { name: "Unbundle (keep the cards)" }).click();
+// (Unbundle sits beside ⋯ since 0.6.17.)
+await page.locator('[aria-label="Edit card"]').getByRole("button", { name: "Unbundle", exact: true }).click();
 await settle(600);
 await page.locator("[data-confirm]").getByRole("button", { name: /^Update/ }).click();
 await settle(1500);

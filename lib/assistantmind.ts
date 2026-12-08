@@ -22,11 +22,11 @@ import { SPOTS_PROMPT } from "./spots";
 /** How much it keeps about its teacher and of what it's been told, in characters (tidied, not piled up). */
 export const ABOUT_LIMIT = 1400;
 export const MEMORY_LIMIT = 2200;
-const KNOW_MAX = 12, KNOW_CHARS = 2500;
+export const KNOW_MAX = 12, KNOW_CHARS = 2500;
 /** Every so many turns, it looks back. */
 const REVIEW_EVERY = 5;
 
-const size = (list?: Memory[]) => (list ?? []).reduce((n, x) => n + x.text.length + 1, 0);
+export const size = (list?: Memory[]) => (list ?? []).reduce((n, x) => n + x.text.length + 1, 0);
 const clock = () => Date.now();
 
 // —— Its own tools ——

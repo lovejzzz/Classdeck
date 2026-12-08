@@ -219,7 +219,6 @@ export default function TeachPage() {
               { keys: "3", label: "Schedule", run: () => setTab("schedule") },
               ...(viewer ? [] : [{ keys: "4", label: "Settings", run: () => setTab("settings") }]),
             ]}
-            extra={tab === "map" ? [{ keys: "n", label: "New card in today’s lesson" }, { keys: "mod+d", label: "Duplicate the card you’re editing" }] : []}
           />
           {/* The Inbox: messages (from every course) and this course's notifications. Messages show as conversations, so
               the notes about new messages aren't listed twice. */}

@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Inbox, type InboxData } from "./MessageThread";
 import { Icon } from "./Icon";
-import { hasShortcuts, showShortcuts } from "./ShortcutHelp";
 import { PhotoButton } from "./PhotoPicker";
 import { PackArrivals, rememberName } from "./CardPack";
 import { BoxArrivals } from "./BoxArrivals";
@@ -116,13 +115,6 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
             // On a student's board: a system notification when the teacher sends a reminder and the tab is in the background.
             <button role="menuitem" onClick={async () => { setOpen(false); setCanAsk((await Notification.requestPermission()) === "default"); }} className="press flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-lane">
               <Icon name="clock" size={13} className="text-ink-3" /> Turn on reminders
-            </button>
-          )}
-          {hasShortcuts() && (
-            // (Not on a phone, which has no keyboard to press them on.)
-            <button role="menuitem" onClick={() => { setOpen(false); showShortcuts(); }} className="press hidden w-full items-center rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-lane sm:flex">
-              <span className="flex-1">Keyboard shortcuts</span>
-              <kbd className="font-mono text-[12px] text-ink-3">?</kbd>
             </button>
           )}
           <button role="menuitem" onClick={signOut} className="press block w-full rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-lane">Sign out</button>

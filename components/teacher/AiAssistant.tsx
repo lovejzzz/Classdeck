@@ -24,6 +24,7 @@ import { uploadFile } from "@/lib/client";
 import { PartsEditor, Seg } from "./PeerFeedback";
 import { AI_USUAL_PARTS, aiPartsFrom, peerPartsToWrite, peersGuided } from "@/lib/peerparts";
 import { BriefCard } from "../research/Brief";
+import { NotebookPanels, OliveVersion, shortLine } from "./NotebookPanels";
 
 // The teacher's assistants, loaded once and shared by every card's panel, the row that says who's on a card, and the
 // Inbox, so a conversation shows the same wherever it's had.
@@ -609,6 +610,8 @@ export function AssistantKnows({ a, onFile }: { a: Assistant; onFile: (f: Assist
     setAdding(false);
   }
   const drop = async (body: object) => { const r = await post({ id: a.id, ...body }); if (r.ok) replace(r.assistant); };
+  // Written in the Notebook by the teacher: kept, or why not.
+  const write = async (body: object) => { const r = await post({ id: a.id, ...body }); if (r.ok) { replace(r.assistant); return true; } toast(r.error ?? "Couldn’t keep that", { icon: "x", tone: "bad" }); return false; };
   const list = (items: { id: string; text: string; card?: string }[], which: "mem" | "about", empty: string, gone: (id: string) => void, label: string) => !items.length
     ? <p className="pt-1.5 text-[12.5px] text-ink-3">{empty}</p>
     : (
@@ -626,29 +629,17 @@ export function AssistantKnows({ a, onFile }: { a: Assistant; onFile: (f: Assist
     );
   return (
     <>
-      <span className="pt-1.5 text-ink-2">{a.name} remembers</span>
-      <div>{list(a.memory, "mem", `Nothing yet. What you tell ${a.name} to keep doing shows here.`, (id) => void drop({ op: "forget", memory: id }), "Forget this")}</div>
+      {/* What it was told to keep doing ("from now on…", or Always to a rule it noticed): rules, not all it knows. */}
+      <span className="pt-1.5 text-ink-2">Your rules<span className="block text-[11.5px] text-ink-3">what you told {a.name} to always do</span></span>
+      <div>{list(a.memory, "mem", `None yet. Tell ${a.name} “from now on, …” and it’s kept here. What ${a.name} knows about you and how you like things done are below.`, (id) => void drop({ op: "forget", memory: id }), "Forget this")}</div>
       <span className="pt-1.5 text-ink-2">Knows about you</span>
-      <div>{list(a.about ?? [], "about", `${a.name} gets to know you as you talk: who you teach, and how.`, (id) => void drop({ op: "unlearn", about: id }), "Take this back")}</div>
+      <NotebookPanels kind="about" name={a.name} items={(a.about ?? []).map((x) => ({ id: x.id, short: shortLine(x.text), full: x.text }))}
+        empty={`${a.name} gets to know you as you talk: who you teach, and how. Or write it here yourself.`}
+        onSave={(id, text) => write({ op: "notebook", kind: "about", item: id, text })} onRemove={(id) => void drop({ op: "unlearn", about: id })} />
       <span className="pt-1.5 text-ink-2">Know-how<span className="block text-[11.5px] text-ink-3">how you like things done</span></span>
-      <div>
-        {!a.know?.length ? <p className="pt-1.5 text-[12.5px] text-ink-3">{a.name} writes down how you like things done (feedback, rubrics, a unit…) as you work together, and fixes it when you correct them.</p> : (
-          <ul className="space-y-1">
-            {a.know.map((k) => (
-              <li key={k.id} className="group/kh rounded-lg border border-line bg-white">
-                <div className="flex items-start gap-2 px-2.5 py-1.5">
-                  <button type="button" onClick={() => setKnowOpen((v) => (v === k.id ? null : k.id))} aria-expanded={knowOpen === k.id} className="min-w-0 flex-1 text-left">
-                    <span className="block font-medium">{k.title}{k.forFeedback && <span className="ml-1.5 rounded bg-[#eef0fb] px-1.5 py-px text-[10.5px] font-normal text-[#4b56a8]">feedback</span>}</span>
-                    <span className="block text-[11.5px] text-ink-3">{k.when}</span>
-                  </button>
-                  <button type="button" onClick={() => void drop({ op: "forgetKnow", know: k.id })} aria-label={`Forget “${k.title}”`} title="Forget this" className="press grid h-5 w-5 flex-none place-items-center rounded text-ink-3 opacity-0 hover:text-ink focus-visible:opacity-100 group-hover/kh:opacity-100 pointer-coarse:opacity-100"><Icon name="x" size={11} /></button>
-                </div>
-                {knowOpen === k.id && <div className="border-t border-line px-2.5 py-2 text-[12.5px] leading-relaxed"><RichText text={k.text} /></div>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <NotebookPanels kind="know" name={a.name} items={(a.know ?? []).map((k) => ({ id: k.id, short: k.title, title: k.title, full: k.text, tag: k.forFeedback ? "feedback" : undefined }))}
+        empty={`${a.name} writes down how you like things done (feedback, rubrics, a unit…) as you work together, and fixes it when you correct ${a.name}.`}
+        onSave={(id, text, title) => write({ op: "notebook", kind: "know", item: id, text, title })} onRemove={(id) => void drop({ op: "forgetKnow", know: id })} />
       {/* Tools it wrote for itself (for a job it had no tool for), kept to use again: listed once there are some. */}
       {!!a.tools?.length && <>
         <span className="pt-1.5 text-ink-2">Own tools<span className="block text-[11.5px] text-ink-3">made for jobs it had no tool for</span></span>
@@ -721,6 +712,8 @@ export function AssistantKnows({ a, onFile }: { a: Assistant; onFile: (f: Assist
           <Icon name="upload" size={13} /> {adding ? `${a.name} is reading it…` : "Give a file to read (a rubric, a model answer, notes)"}
         </button>
       </div>
+      {/* Her version, at the foot of the Notebook: pressed, what changed in each. */}
+      <OliveVersion name={a.name} />
     </>
   );
 }

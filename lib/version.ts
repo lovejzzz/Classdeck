@@ -3,6 +3,18 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.29",
+    date: "2026-12-08",
+    changes: [
+      "In a bundle's Cards tab, the small cards down the side look like the cards themselves: each card's picture (or its icon on paper) on its colour, then its title. A card with a picture and long words showed only words before.",
+      "Olive's Notebook is easier to take in: what she knows about you and her know-how are panels, nine to a page, each a small picture and a short line. Press one to change its words or take it away; the last panel adds your own. A line she learned on her own that you change stays as you wrote it.",
+      "“Olive remembers” is now “Your rules”: what you told her to always do. Empty, it says so plainly and points to what she knows about you below, instead of “Nothing yet”.",
+      "Olive's version is at the foot of her Notebook (“Olive v0.2”); press it to see what changed in each of her versions. The v0.1 and v0.2 switches are gone from Settings; they stay on for accounts that have them.",
+      "Keyboard shortcuts moved from the menu under your photo to Settings, and the list now has every one: the map's search, arrows, Space to pan, undo and redo, the card editor's [ and ], the Students tab, the Schedule, Olive, pictures, and Control+Option+Shift+` to record your screen when something goes wrong. “?” in a course shows the ones for that page.",
+      "Settings opens with your account already on it, instead of a grey box first.",
+    ],
+  },
+  {
     version: "0.6.28",
     date: "2026-12-08",
     changes: [

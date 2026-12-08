@@ -8,7 +8,7 @@ import { PlayArt, playableArt } from "./PlayArt";
 import { faceLabel, faceMeta } from "@/lib/kinds";
 
 /** The artwork window: the card's picture or video, or else a small paper card printed with its kind's icon. */
-function Art({ m, playable, big, pick }: { m: Module; playable?: boolean; big?: boolean; /** The editor: its tile is pressed to change its picture. */ pick?: { open: boolean; onToggle: () => void } }) {
+export function Art({ m, playable, big, pick, sheet }: { m: Module; playable?: boolean; big?: boolean; /** The editor: its tile is pressed to change its picture. */ pick?: { open: boolean; onToggle: () => void }; /** The paper card's height, drawn small (a bundle's list of its cards). */ sheet?: number }) {
   const meta = suitOfCard(m);
   const a = heroOf(m);
   if (playable && a && playableArt(a)) return <PlayArt key={a.id} a={a} cover={meta.cover} />;
@@ -46,9 +46,9 @@ function Art({ m, playable, big, pick }: { m: Module; playable?: boolean; big?: 
     <span className="flex h-full w-full items-center justify-center pt-1">
       {pick ? (
         <button type="button" onClick={pick.onToggle} aria-label="Change the picture" aria-expanded={pick.open} title="Change the picture" className="art-pick rounded-[6px]">
-          <IconSheet m={m} tint={meta.tint} h={big ? 92 : 64} />
+          <IconSheet m={m} tint={meta.tint} h={sheet ?? (big ? 92 : 64)} />
         </button>
-      ) : <IconSheet m={m} tint={meta.tint} h={big ? 92 : 64} />}
+      ) : <IconSheet m={m} tint={meta.tint} h={sheet ?? (big ? 92 : 64)} />}
     </span>
   );
 }

@@ -4,7 +4,7 @@ import { getSession, isAdmin, teacherOf, unauthorized } from "@/lib/auth";
 import { hasLab, LABS } from "@/lib/labs";
 import { AiError, aiOf, ask } from "@/lib/aifeedback";
 import { keepShot } from "@/lib/pageshot";
-import { answerProposal, assistantsOf, cleanLook, isLive, newAssistant, talk, type ChatLine, type Field, type Live, type Slot } from "@/lib/assistants";
+import { answerProposal, assistantsOf, cleanLook, isLive, newAssistant, talk, uid, type ChatLine, type Field, type Live, type Slot } from "@/lib/assistants";
 import { publicOrigin } from "@/lib/origin";
 import { save } from "@/lib/store";
 
@@ -271,6 +271,35 @@ export async function POST(request: Request) {
       // A tool it made for itself, taken away by its teacher.
       if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
       a.tools = (a.tools ?? []).filter((x) => x.id !== body.tool);
+      save();
+      return Response.json({ ok: true, assistant: a });
+    }
+    case "notebook": {
+      // The teacher writes in her Notebook: a line of what she knows about them, or a note of know-how, changed or added.
+      // (A line she learned on her own that they change is theirs from then on: lib/style leaves it as they left it.)
+      if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
+      const { ABOUT_LIMIT, KNOW_MAX, KNOW_CHARS, size } = await import("@/lib/assistantmind");
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      if (!text) return Response.json({ ok: false, error: "Write something first" }, { status: 400 });
+      if (body.kind === "about") {
+        const line = text.replace(/\s+/g, " ").slice(0, 400);
+        const x = body.item ? a.about?.find((y) => y.id === body.item) : undefined;
+        if (body.item && !x) return Response.json({ ok: false, error: "That line isn’t there any more" }, { status: 404 });
+        const after = size(a.about) - (x?.text.length ?? -1) + line.length;
+        // (Full: a change that doesn't make it longer is still fine.)
+        if (after > ABOUT_LIMIT && after > size(a.about)) return Response.json({ ok: false, error: `${a.name}’s page about you is full. Take a line away first.` }, { status: 400 });
+        if (x) { x.text = line; x.at = Date.now(); } else (a.about ??= []).push({ id: uid("ab-"), text: line, at: Date.now() });
+      } else if (body.kind === "know") {
+        const title = (typeof body.title === "string" ? body.title.trim() : "").replace(/\s+/g, " ").slice(0, 60);
+        const k = body.item ? a.know?.find((y) => y.id === body.item) : undefined;
+        if (body.item && !k) return Response.json({ ok: false, error: "That note isn’t there any more" }, { status: 404 });
+        if (!title) return Response.json({ ok: false, error: "Give it a short name" }, { status: 400 });
+        if (k) { k.title = title; k.text = text.slice(0, KNOW_CHARS); k.at = Date.now(); }
+        else {
+          if ((a.know?.length ?? 0) >= KNOW_MAX) return Response.json({ ok: false, error: `${a.name} keeps ${KNOW_MAX} notes at most. Take one away first.` }, { status: 400 });
+          (a.know ??= []).push({ id: uid("kh-"), title, when: title, text: text.slice(0, KNOW_CHARS), at: Date.now() });
+        }
+      } else return Response.json({ ok: false, error: "Unknown page" }, { status: 400 });
       save();
       return Response.json({ ok: true, assistant: a });
     }

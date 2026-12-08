@@ -13,8 +13,15 @@ export interface Shortcut {
 
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
+const NAMES: Record<string, () => string> = {
+  mod: () => (isMac() ? "⌘" : "Ctrl"), ctrl: () => (isMac() ? "⌃" : "Ctrl"), alt: () => (isMac() ? "⌥" : "Alt"), shift: () => "⇧",
+  enter: () => "↵", escape: () => "Esc", delete: () => (isMac() ? "⌫" : "Delete"), space: () => "Space",
+  arrows: () => "← ↑ → ↓", left: () => "←", right: () => "→", up: () => "↑", down: () => "↓", pgup: () => "PgUp", pgdn: () => "PgDn",
+  home: () => "Home", end: () => "End", scroll: () => "Scroll", drag: () => "Drag",
+};
 export function displayKeys(keys: string) {
-  return keys.split("+").map((k) => (k === "mod" ? (isMac() ? "⌘" : "Ctrl") : k === "enter" ? "↵" : k === "shift" ? "⇧" : k.length === 1 ? k.toUpperCase() : k));
+  // ("+" itself as a key, as in "mod++": kept.)
+  return keys.split(/\+(?!$)/).map((k) => NAMES[k]?.() ?? (k.length === 1 ? k.toUpperCase() : k));
 }
 
 function matches(e: KeyboardEvent, keys: string) {

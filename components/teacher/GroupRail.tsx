@@ -4,34 +4,26 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Module } from "@/lib/types";
 import { plainText } from "@/lib/markdown";
-import { suitOfCard } from "@/lib/ui";
+import { cardColor, suitOfCard } from "@/lib/ui";
+import { Art } from "../cards/CardFace";
 import { faceMeta } from "@/lib/kinds";
 import { Icon } from "../Icon";
 
-/** The picture a card shows first, if it has one: its own image, a picture in its words, or its art. */
-export function firstPicture(m: Module): string | undefined {
-  return m.attachments?.find((a) => a.kind === "image")?.url ?? m.body?.match(/!\[[^\]]*\]\(([^)\s]+)/)?.[1] ?? m.look?.image;
-}
-
-/** A card drawn as the page students turn to in its bundle: its picture, or its words, small. */
+/** A card drawn as the page students turn to in its bundle, the way the card itself looks: its art window on top (its
+ * picture, or the paper card with its icon) on its colour, then its title and words, small. */
 function Page({ m }: { m: Module }) {
-  const pic = firstPicture(m);
   const words = plainText(m.body ?? "").replace(/\s+/g, " ").trim();
   const q = m.questions?.[0]?.text;
-  const tint = suitOfCard(m).tint;
-  if (pic && words.length < 60)
-    return (
-      <span className="relative block h-full w-full overflow-hidden bg-lane">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={pic} alt="" className="h-full w-full object-cover" draggable={false} />
-        <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/55 to-transparent px-1.5 pb-1 pt-3 text-[9.5px] font-semibold text-white">{m.title}</span>
-      </span>
-    );
+  const foil = cardColor(m);
   return (
-    <span className="flex h-full w-full flex-col overflow-hidden bg-white px-1.5 py-1 text-left">
-      <span className="truncate text-[9.5px] font-semibold leading-tight text-ink">{m.title || "Untitled card"}</span>
-      <span className="mt-0.5 line-clamp-4 text-[8px] leading-snug text-ink-3">{q || words || faceMeta(m).name}</span>
-      <span className="mt-auto h-[2px] w-4 rounded-full" style={{ background: tint }} />
+    <span className="flex h-full w-full flex-col overflow-hidden bg-white text-left">
+      <span className="relative block h-[58%] flex-none overflow-hidden" style={{ background: foil?.foil ? foil.cover : suitOfCard(m).tint }}>
+        <Art m={m} sheet={30} />
+      </span>
+      <span className="flex min-h-0 flex-1 flex-col justify-center px-1.5">
+        <span className="truncate text-[9.5px] font-semibold leading-tight text-ink">{m.title || "Untitled card"}</span>
+        <span className="truncate text-[8px] leading-snug text-ink-3">{q || words || faceMeta(m).name}</span>
+      </span>
     </span>
   );
 }
