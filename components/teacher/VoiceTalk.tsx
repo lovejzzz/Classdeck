@@ -676,7 +676,12 @@ function loadDock(again = false) {
 /** The Inbox, open at this assistant: here if the page has one, otherwise on Your courses. */
 function openInboxAt(id: string, go: (href: string) => void) {
   const handled = !window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: id, cancelable: true }));
-  if (!handled) go(`/?talk=${encodeURIComponent(id)}`);
+  if (!handled) { go(`/?talk=${encodeURIComponent(id)}`); return; }
+  // Text means writing to her: the box to write in has the keys, once it's there. (Left on the map, what they typed went
+  // to the map's own keys: a sentence typed there once made eight cards.)
+  let tries = 0;
+  const focus = () => { const box = document.querySelector<HTMLTextAreaElement>('textarea[aria-label^="Tell "]'); if (box && !box.disabled) box.focus(); else if (tries++ < 40) requestAnimationFrame(focus); };
+  requestAnimationFrame(focus);
 }
 
 /** By the teacher's photo on every page, when their AI is connected: their assistant, asleep. A press wakes her (she gets
