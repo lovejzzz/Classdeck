@@ -2493,9 +2493,17 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   className={`tree-node absolute flex cursor-pointer flex-col isolate rounded-[18px] border border-transparent ${moving?.id === m.id ? "opacity-35" : ""} ${settling === m.id ? (fresh === m.id ? "tree-land tree-land-ring" : "tree-land") : fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "" : "tree-target") : isSel || picks.has(m.id) ? "tree-picked" : drag?.over === m.id && targetable ? "tree-target" : drag && !targetable && m.id !== drag.port.from ? "opacity-45" : ""}`}
                   style={{ left: p.x, top: p.y, width: W, height: nd.h, animationDelay: `${Math.min(i, 14) * 25}ms`, ...(settling === m.id ? { ["--tilt" as string]: `${ghostTilt.current}deg` } : {}), opacity: held?.get(m.id) === false && moving?.id !== m.id ? 0.5 : undefined, ...(moving?.onto === m.id ? { outline: "3px solid #4b56a8", outlineOffset: 6, borderRadius: 20 } : {}) }}
                 >
-                  <CardPaper w={W} h={nd.h} right={level === "far" ? [] : nd.notches ?? []} top={inbound.length ? (level === "far" ? 19 : 12) : 0} dashed={moving?.id === m.id}
-                    className={m.type === "group" && level !== "far" ? "tree-sleeve" : ""}
-                    edge={moving?.id === m.id ? "#4b56a8" : moving?.into === m.id ? (whyInto(moving.id, m.id) ? "#bf3e39" : "#4b56a8") : isSel || picks.has(m.id) || (drag?.over === m.id && targetable) ? "#4b56a8" : hot === m.id && !drag ? "#cfcfca" : "#deded9"} />
+                  {(() => {
+                    // A live finish fills the paper itself, inside its outline, with a darker edge (a light one shows as a white rim).
+                    const lv = liveOf(m);
+                    return (
+                      <CardPaper w={W} h={nd.h} right={level === "far" ? [] : nd.notches ?? []} top={inbound.length ? (level === "far" ? 19 : 12) : 0} dashed={moving?.id === m.id}
+                        className={m.type === "group" && level !== "far" ? "tree-sleeve" : ""} fill={lv?.spec.base}
+                        edge={moving?.id === m.id ? "#4b56a8" : moving?.into === m.id ? (whyInto(moving.id, m.id) ? "#bf3e39" : "#4b56a8") : isSel || picks.has(m.id) || (drag?.over === m.id && targetable) ? "#4b56a8" : lv ? "rgba(20,20,18,.16)" : hot === m.id && !drag ? "#cfcfca" : "#deded9"}>
+                        {lv && <><LiveFinish id={lv.id} host=".tree-node" seed={seedOf(m)} />{lv.spec.face.icon === "huge" && <FinishIcon m={m} spec={lv.spec} size={level === "far" ? 60 : 40} />}</>}
+                      </CardPaper>
+                    );
+                  })()}
                   {jiggle && onDelete && (
                     <button onClick={(e) => { e.stopPropagation(); onDelete(m); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Delete ${m.title || "this card"}`}
                       className="pop absolute -left-2.5 -top-2.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#6f6f6c] text-white shadow-md hover:bg-bad">
@@ -2517,8 +2525,6 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     const live = liveOf(m);
                     return (
                       <>
-                        {/* A live finish covers the whole card (it is the card's picture); it follows the pointer over the card. */}
-                        {live && <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-[5] overflow-hidden rounded-[18px]" style={{ background: live.spec.base, boxShadow: "inset 0 0 0 1px rgba(20,20,18,.12)" }}><LiveFinish id={live.id} host=".tree-node" seed={seedOf(m)} />{live.spec.face.icon === "huge" && <FinishIcon m={m} spec={live.spec} size={level === "far" ? 60 : 40} />}</span>}
                         {/* The coloured top, with the card's picture: dragging it moves the card, like its head. */}
                         <div onPointerDown={(e) => { const t = e.target as HTMLElement; const own = t.closest("button, a, input, audio, video, [role=slider]"); if (!own || (own.tagName === "BUTTON" && (own as HTMLElement).dataset.art !== undefined)) startMove(e, m.id); }} className={`relative flex-none select-none overflow-hidden rounded-t-[17px] ${own?.foil === "holo" ? `holo holo-${own.id}` : ""} ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
                           style={{ height: top, background: live ? "transparent" : own?.foil ? own.cover : blend ?? suit.tint, ...(inbound.length ? { clipPath: (() => { const n = level === "far" ? 19 : 12, x = W / 2 - 1; return `path(evenodd, "M0 0H${W}V${top}H0ZM${x - n} -1L${x - 2.5} ${n - 3.5}Q${x} ${n - 1} ${x + 2.5} ${n - 3.5}L${x + n} -1Z")`; })() } : {}) }}>

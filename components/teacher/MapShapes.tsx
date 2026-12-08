@@ -18,11 +18,13 @@ export function outline(w: number, h: number, r: number, right: number[], top = 
 }
 
 /** The card itself (under what's on it): its paper and its edge, with the notches. */
-export function CardPaper({ w, h, right, top, edge, dashed, className = "" }: { w: number; h: number; right: number[]; top: number; edge: string; dashed?: boolean; className?: string }) {
+export function CardPaper({ w, h, right, top, edge, dashed, className = "", fill, children }: { w: number; h: number; right: number[]; top: number; edge: string; dashed?: boolean; className?: string;
+  /** A card wearing a live finish: the material fills the paper's own outline (no white showing round its corners). */
+  fill?: string; children?: React.ReactNode }) {
   const d = outline(w, h, 18, right, top);
   return (
     <span aria-hidden="true" className="pointer-events-none absolute -inset-px -z-10">
-      <span className={`absolute inset-0 ${className || "bg-white"}`} style={{ clipPath: `path("${d}")` }} />
+      <span className={`absolute inset-0 overflow-hidden ${fill ? "" : className || "bg-white"}`} style={{ clipPath: `path("${d}")`, background: fill }}>{children}</span>
       <svg width={w} height={h} className="absolute inset-0 overflow-visible"><path d={d} fill="none" stroke={edge} strokeWidth={1} strokeDasharray={dashed ? "5 4" : undefined} className="transition-[stroke] duration-200" /></svg>
     </span>
   );

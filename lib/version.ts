@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.45",
+    date: "2026-12-08",
+    changes: [
+      "Typing a card's title on a dark live finish (Rain, Night sky…), the words stay light on a dark glass instead of a white box where white words vanished.",
+      "Cards with a live finish on the map have no white rim round their corners any more: the finish fills the card's own outline, with a soft dark edge.",
+    ],
+  },
+  {
     version: "0.6.44",
     date: "2026-12-08",
     changes: [
