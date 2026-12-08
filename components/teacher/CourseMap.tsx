@@ -42,6 +42,12 @@ import { PackCoverWindow, PackPeek, packInfoOf } from "./PackCover";
 const W = 230;
 const CARD_H = Math.round((W * 7) / 5);
 const HEAD = 60; // its kind and title
+/** A finish's title in the map card's head: its type, set so two lines fit under the kind (a long one smaller), not
+ *  run out of the head and under the card's text. */
+const mapFinishTitle = (st: React.CSSProperties, title: string): React.CSSProperties => {
+  const n = title.trim().length, fit = n <= 16 ? 1 : Math.max(0.64, Math.sqrt(16 / n));
+  return { ...st, fontSize: Math.min(17, Number(st.fontSize) * fit), lineHeight: 1.05 };
+};
 const TOP_ART = 148; // the coloured top of a card, with its picture
 const TOP_ROWS = 46; // the same on a card whose answers (or cards) fill the rest
 const FAR_H = 96; // a card zoomed out: its colour and a big title
@@ -2534,7 +2540,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                         </span>
                         {typing?.id === m.id && typing.field === "title"
                           ? <span className="block px-5 pt-0.5">{typeBox("h-7 text-center text-[14px] font-semibold")}</span>
-                          : <span data-rename onDoubleClick={startTyping(m.id, "title", m.title)} className={`block px-7 pt-0.5 text-center text-[14px] font-semibold leading-snug text-ink ${liveOf(m) ? "line-clamp-2" : "truncate"}`} style={liveOf(m) ? kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "title", 11) : undefined}>{m.title || "Untitled card"}</span>}
+                          : <span data-rename onDoubleClick={startTyping(m.id, "title", m.title)} className={`block px-7 pt-0.5 text-center text-[14px] font-semibold leading-snug text-ink ${liveOf(m) ? "line-clamp-2" : "truncate"}`} style={liveOf(m) ? mapFinishTitle(kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "title", 11), m.title) : undefined}>{m.title || "Untitled card"}</span>}
                       </>
                     )}
                   </Head>

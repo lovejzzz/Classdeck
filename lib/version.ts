@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.35",
+    date: "2026-12-08",
+    changes: [
+      "On Berry, Risograph, Night sky and Rain on glass, a card's longer title is set a little smaller and gets a line more, so “If your clothes catch fire” is no longer cut to “IF YOUR CLOTHES”. On the course map, a finish card's title fits its head instead of running under the card's text.",
+      "A new band whose card moves as it's dealt (into the answer's row) now ends on the card where it lands, not where the card was a moment before.",
+      "Esc on Olive's “What changed” window, or while changing a panel in her Notebook, closes just that, not the whole Inbox with it.",
+    ],
+  },
+  {
     version: "0.6.34",
     date: "2026-12-08",
     changes: [

@@ -26,14 +26,18 @@ export function ElasticBand({ pts, color, k, on, dashed, fresh, flow }: {
 }) {
   const band = useRef<SVGPathElement>(null), halo = useRef<SVGPathElement>(null);
   const L = polyLength(pts), d = bandPath(pts), peg = pts.length > 2 ? pts[1] : null;
+  // (Its ends as they are now: a card dealt by the answer moves under it as the band twangs, and the twang must end
+  // where the band is, not where it was made.)
+  const now = useRef(pts);
+  useEffect(() => { now.current = pts; });
   useEffect(() => {
     if (!fresh || reducedMotion()) return;
     let t = 0;
     const off = onFrame((dt) => {
       t += dt;
-      const p = bandPath(pts, twang(t));
+      const p = bandPath(now.current, twang(t));
       band.current?.setAttribute("d", p); halo.current?.setAttribute("d", p);
-      if (t > 0.5) { band.current?.setAttribute("d", d); halo.current?.setAttribute("d", d); off(); }
+      if (t > 0.5) { const end = bandPath(now.current); band.current?.setAttribute("d", end); halo.current?.setAttribute("d", end); off(); }
     });
     return off;
     // the twang plays once, as the band is made

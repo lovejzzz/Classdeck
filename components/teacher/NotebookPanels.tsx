@@ -112,7 +112,7 @@ function Editor({ p, kind, onSave, onCancel, onRemove }: { p: Panel; kind: "abou
   const save = async () => { if (busy || !text.trim()) return; setBusy(true); await onSave(text, kind === "know" ? title : undefined); setBusy(false); };
   const changed = text.trim() !== p.full.trim() || (kind === "know" && title.trim() !== (p.title ?? "").trim());
   return (
-    <div role="listitem" className="col-span-full rounded-[4px] border-[1.5px] border-[#1b1b1a] bg-white p-2.5"
+    <div role="listitem" data-over-inbox className="col-span-full rounded-[4px] border-[1.5px] border-[#1b1b1a] bg-white p-2.5"
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onCancel(); } if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); } }}>
       {kind === "know" && <input ref={first} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} placeholder="What it’s for (“Writing feedback”)" aria-label="What it’s for" className="field mb-1.5 h-8 w-full py-0 text-[13px] font-medium" />}
       <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} rows={kind === "know" ? 6 : 3} maxLength={kind === "know" ? 2500 : 400}
@@ -150,7 +150,7 @@ export function OliveVersion({ name }: { name: string }) {
         {name} {log.mine}
       </button>
       {open && createPortal(
-        <div className="fade fixed inset-0 z-[80] flex items-center justify-center bg-[rgba(24,24,22,0.25)] p-4 backdrop-blur-[2px]" onClick={() => setOpen(false)}>
+        <div data-over-inbox className="fade fixed inset-0 z-[80] flex items-center justify-center bg-[rgba(24,24,22,0.25)] p-4 backdrop-blur-[2px]" onClick={() => setOpen(false)}>
           <div className="pop flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-line bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)]" role="dialog" aria-modal="true" aria-label={`${name}’s versions`} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center px-5 pb-2 pt-4">
               <h2 className="flex-1 text-[15px] font-medium">What changed in {name}</h2>

@@ -9,6 +9,9 @@ import { faceLabel, faceMeta } from "@/lib/kinds";
 import { FinishCard, finishOf, kitType } from "../finish/FinishFace";
 
 /** The artwork window: the card's picture or video, or else a small paper card printed with its kind's icon. */
+/** How much smaller a long title is set on a live finish (1 for a short one, down to about two thirds). */
+const fitTitle = (t: string) => { const n = t.trim().length; return n <= 16 ? 1 : Math.max(0.64, Math.sqrt(16 / n)); };
+
 export function Art({ m, playable, big, pick, sheet }: { m: Module; playable?: boolean; big?: boolean; /** The editor: its tile is pressed to change its picture. */ pick?: { open: boolean; onToggle: () => void }; /** The paper card's height, drawn small (a bundle's list of its cards). */ sheet?: number }) {
   const meta = suitOfCard(m);
   const a = heroOf(m);
@@ -98,13 +101,15 @@ export function CardFace({
           onChange={(e) => { const v = e.target.value; edit.onLabel(!v.trim() || v.toLowerCase() === kind.name.toLowerCase() ? "" : v); }}
           className={`face-edit w-full rounded-md bg-transparent px-1 py-0.5 outline-none placeholder:opacity-100 ${kindCase} ${live.face.align === "left" ? "text-left" : "text-center"}`}
           style={{ ...kindStyle, "--ph": kindStyle.color } as React.CSSProperties} />
-        <textarea value={m.title} onFocus={caretToEnd} onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title, on the card" rows={2} spellCheck={false}
-          className={`face-edit w-full resize-none rounded-md bg-transparent px-1 py-0.5 leading-[1.1] outline-none ${live.face.align === "left" ? "text-left" : "text-center"}`} style={titleStyle} />
+        <textarea value={m.title} onFocus={caretToEnd} onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title, on the card" rows={3} spellCheck={false}
+          className={`face-edit w-full resize-none rounded-md bg-transparent px-1 py-0.5 leading-[1.1] outline-none ${live.face.align === "left" ? "text-left" : "text-center"}`} style={{ ...titleStyle, fontSize: Number(titleStyle.fontSize) * fitTitle(m.title) }} />
       </>
     ) : (
       <>
         <div className={`max-w-full truncate ${kindCase}`} style={kindStyle}>{word ?? faceLabel(m)}</div>
-        <div className={`max-w-full pt-0.5 leading-[1.1] ${footer || pill ? "line-clamp-2" : "line-clamp-3"}`} style={titleStyle}>{m.title}</div>
+        {/* (A finish's title runs up to twice the usual size: a longer one is set smaller, and gets a line more, so
+            “If your clothes catch fire” isn't cut to “IF YOUR CLOTHES”.) */}
+        <div className={`max-w-full pt-0.5 leading-[1.1] ${footer || pill ? "line-clamp-3" : "line-clamp-4"}`} style={{ ...titleStyle, fontSize: Number(titleStyle.fontSize) * fitTitle(m.title) }}>{m.title}</div>
       </>
     );
     const extras = (
