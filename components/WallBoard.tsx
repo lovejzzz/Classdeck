@@ -55,7 +55,9 @@ function usePromptSelection() {
  * Write a post or a reply: the same text box as a card (formatting, lists, tables, math), and media (record audio,
  * video or the screen, a photo, upload, draw, a link). It can quote the words selected in the card's prompt.
  */
-export function Composer({ placeholder, onSend, compact, topics, onCancel, autoFocusLabel, parts: guide }: {
+export function Composer({ placeholder, onSend, compact, topics, onCancel, autoFocusLabel, parts: guide, initial, sendLabel, noAttach }: {
+  /** Changing something already posted: its words to start from, what the button says, and no new files. */
+  initial?: string; sendLabel?: string; noAttach?: boolean;
   /** Guided feedback on a classmate's post: one box for each part (the card's own, or the three it starts with). */
   parts?: PeerPart[];
   placeholder: string;
@@ -66,7 +68,7 @@ export function Composer({ placeholder, onSend, compact, topics, onCancel, autoF
   autoFocusLabel?: string;
 }) {
   const [zone, setZone] = useState<HTMLElement | null>(null);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initial ?? "");
   const [work, setWork] = useState<Draft[]>([]);
   const [topic, setTopic] = useState(topics?.[0]);
   const [busy, setBusy] = useState(false);
@@ -123,14 +125,14 @@ export function Composer({ placeholder, onSend, compact, topics, onCancel, autoF
         </div>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <AttachMenu compact zone={zone} onAdd={(a) => setWork((x) => [...x, a].slice(0, 6))} />
+        {!noAttach && <AttachMenu compact zone={zone} onAdd={(a) => setWork((x) => [...x, a].slice(0, 6))} />}
         {quote && (
           <button onClick={() => { setText((t) => `> ${quote}\n\n${t}`); setQuote(""); window.getSelection()?.removeAllRanges(); }} title={`Quote: “${quote}”`}
             className="btn btn-quiet press h-8 max-w-[14rem] px-2 text-[12px]"><Icon name="sparkles" size={12} /><span className="truncate">Quote “{quote}”</span></button>
         )}
         <span className="flex-1" />
         {onCancel && <button onClick={onCancel} className="btn btn-quiet press h-8 px-2.5 text-[12.5px]">Cancel</button>}
-        <button onClick={() => void send()} disabled={busy || empty} className="btn btn-dark press h-8 px-4">{busy ? "Sending…" : compact ? "Reply" : "Post"}</button>
+        <button onClick={() => void send()} disabled={busy || empty} className="btn btn-dark press h-8 px-4">{busy ? (sendLabel ? "Saving…" : "Sending…") : sendLabel ?? (compact ? "Reply" : "Post")}</button>
       </div>
     </div>
   );
@@ -153,6 +155,7 @@ export const focusBox = (el: HTMLElement | null) => { if (el && !el.dataset.focu
 /** A reply, with the replies under it (a thread), as deep as it goes. */
 export function Reply({ c, all, depth, ctx }: { c: Comment; all: Comment[]; depth: number; ctx: ThreadCtx }) {
   const [replying, setReplying] = useState(false);
+  const [editing, setEditing] = useState(false);
   const under = all.filter((x) => x.replyTo === c.id).sort((a, b) => a.at - b.at);
   const who = c.from === ctx.me ? "You" : ctx.name(c.from);
   return (
@@ -170,7 +173,12 @@ export function Reply({ c, all, depth, ctx }: { c: Comment; all: Comment[]; dept
             {c.stale && <span>· on an earlier version</span>}
             {c.helpful && <span className="chip h-5 gap-1 bg-ok/10 text-[10.5px] text-ok"><Icon name="check" size={10} />Helpful</span>}
           </div>
-          <div className="mt-0.5"><Body text={c.text} work={c.work} /></div>
+          {editing && ctx.edit ? (
+            <div className="mt-1" ref={focusBox}>
+              <Composer compact noAttach initial={c.text} sendLabel="Save" placeholder="Your reply…" autoFocusLabel="Change your reply" onCancel={() => setEditing(false)}
+                onSend={async (text) => { const ok = await ctx.edit!(c, text); if (ok) setEditing(false); return ok; }} />
+            </div>
+          ) : <div className="mt-0.5"><Body text={c.text} work={c.work} edited={c.edited} /></div>}
           <div className="mt-1 flex items-center gap-1">
             {/* The post's author marks feedback on their work helpful (or not). */}
             {ctx.structured && !c.replyTo && ctx.author === ctx.me && c.from !== ctx.me && (
@@ -179,6 +187,10 @@ export function Reply({ c, all, depth, ctx }: { c: Comment; all: Comment[]; dept
               </button>
             )}
             {ctx.canReply && <button onClick={() => setReplying((r) => !r)} className="press flex h-7 items-center gap-1 rounded-md px-1.5 text-[12px] text-ink-3 hover:bg-lane hover:text-ink"><Icon name="message" size={12} /> Reply</button>}
+            {/* The teacher can change what they wrote, any time. */}
+            {ctx.edit && ctx.teacher && c.from === "teacher" && !editing && (
+              <button onClick={() => setEditing(true)} aria-label="Edit your reply" title="Edit" className="press flex h-7 w-7 items-center justify-center rounded-md text-ink-3 hover:bg-lane hover:text-ink"><Icon name="pencil" size={12} /></button>
+            )}
             {(ctx.teacher || c.from === ctx.me) && (
               <button onClick={() => ctx.remove(c)} aria-label="Delete this reply" className="press flex h-7 w-7 items-center justify-center rounded-md text-ink-3 hover:bg-lane hover:text-bad"><Icon name="trash" size={12} /></button>
             )}
@@ -202,6 +214,8 @@ export function Reply({ c, all, depth, ctx }: { c: Comment; all: Comment[]; dept
 }
 
 export type ThreadCtx = { me: Who; teacher: boolean; canReply: boolean; name: (id: string) => string; send: (text: string, work: Draft[], replyTo?: string) => Promise<boolean>; remove: (c: Comment) => void;
+  /** Change a reply's words (the teacher's own). */
+  edit?: (c: Comment, text: string) => Promise<boolean>;
   /** Structured feedback: the post's author can mark a reply to their post helpful. */
   structured: boolean; author?: string; helpful: (c: Comment) => void };
 

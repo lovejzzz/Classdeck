@@ -49,6 +49,7 @@ const STUDENT_OPS = new Set([
   "feel", "setProgress", "uptake", "chooseBranch", "addWork", "renameWork", "removeWork", "rate", "star", "answer",
   "draftAnswer", "handInAnswers", "retakeGroup", "rehearse", "fillForm", "editPost",
   "messageTeacher", "readMyMessages", "docReply", "handInShared", "peerNote", "removePeerNote", "removeSubmission",
+  "seePosts", "editPeerNote",
 ]);
 
 const AUTO_LESSON = /^Lesson \d+$/;
@@ -543,6 +544,10 @@ export async function POST(request: Request, { params }: Ctx) {
   return change(request, courseId, body);
 }
 
+/** A discussion post someone else has seen: it stays as it was posted (a revision the teacher asks for opens it again). */
+const postSeen = (p: Progress, m?: Module) => !!m && faceOf(m) === "discussion" && p.status === "done" && !!p.seenAt;
+const SEEN_POST = "Others have seen your post, so it stays as it is.";
+
 /** One change to the course, from the teacher or a student (checked here). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function change(request: Request, courseId: string, body: Record<string, any>): Promise<Response> {
@@ -572,7 +577,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
   // A student only acts on cards that are on their own board.
   if (actor && actor !== "teacher" && typeof body.moduleId === "string" && body.moduleId && !canTeach(session, course) && !onBoard(course, actor, body.moduleId)
     // (A card there only to give feedback: feedback, and nothing else.)
-    && !(["peerNote", "removePeerNote"].includes(body.op) && reviewOnly(course, findModule(course, body.moduleId)!.mod, actor))) return fail("That card isn’t on your board");
+    && !(["peerNote", "removePeerNote", "seePosts"].includes(body.op) && reviewOnly(course, findModule(course, body.moduleId)!.mod, actor))) return fail("That card isn’t on your board");
   // React, reply and editing a post name the post: the same rule, by the card it's on.
   if (actor && actor !== "teacher" && ["react", "comment", "editPost"].includes(body.op) && !canTeach(session, course)) {
     const post = (d.posts[courseId] ?? []).find((p) => p.id === (body.op === "react" ? body.id : body.postId));
@@ -1328,9 +1333,47 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (replyTo && !q?.peerNotes?.some((n) => n.id === replyTo)) return fail("That comment isn’t there any more");
       const note = { id: uid("pn-"), by: asTeacher ? "teacher" : (body.studentId as string), text, at: Date.now(), work: work.length ? work : undefined, replyTo, on: version(pageText(course, m, to, q)) };
       for (const sid of sharers(m, to)) {
-        const list = (mine(sid, body.moduleId).peerNotes ??= []);
+        const x = mine(sid, body.moduleId);
+        const list = (x.peerNotes ??= []);
         list.push({ ...note });
         if (list.length > 200) list.splice(0, list.length - 200);
+        // Answered by someone else: they've seen it.
+        if (!own && x.status === "done") x.seenAt ??= note.at;
+      }
+      break;
+    }
+    case "seePosts": {
+      // Discussion posts someone else has had in front of them (a classmate, or the teacher): seen, so they stay as posted.
+      const m = findModule(course, body.moduleId)?.mod;
+      if (!m || faceOf(m) !== "discussion") break;
+      const all = d.progress[courseId] ?? {};
+      const asTeacher = body.asTeacher === true && canTeach(session, course);
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).slice(0, 500);
+      const theirs = asTeacher ? new Set(ids) : seesPages(m, all[body.studentId]?.[body.moduleId]) ? new Set(othersPages(course, m, body.studentId).flatMap((x) => x.ids)) : new Set<string>();
+      const now = Date.now();
+      let changed = false;
+      for (const sid of ids) {
+        const x = all[sid]?.[body.moduleId];
+        if (!theirs.has(sid) || sid === body.studentId && !asTeacher || x?.status !== "done" || x.seenAt) continue;
+        x.seenAt = now;
+        changed = true;
+      }
+      if (!changed) return Response.json({ ok: true });
+      break;
+    }
+    case "editPeerNote": {
+      // The teacher changes their own reply in a thread, any time (a reply that is their feedback changes with it).
+      const q = d.progress[courseId]?.[String(body.to ?? "")]?.[body.moduleId];
+      const n = q?.peerNotes?.find((x) => x.id === body.noteId);
+      if (!q || !n) return fail("That reply isn’t there any more", 404);
+      if (n.by !== "teacher" || !(body.asTeacher === true && canTeach(session, course))) return fail("Only the teacher can change their own replies", 403);
+      const text = String(body.text ?? "").trim().slice(0, 4000);
+      if (!text && !n.work?.length) return fail("Write your reply, or delete it");
+      const now = Date.now();
+      for (const row of Object.values(d.progress[courseId] ?? {})) {
+        const x = row[body.moduleId];
+        for (const y of x?.peerNotes ?? []) if (y.id === n.id) { y.text = text; y.editedAt = now; }
+        if (x?.review?.thread === n.id) x.review = { ...x.review, text };
       }
       break;
     }
@@ -1385,6 +1428,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       }
       const mustWatch = (mod?.playlist ?? []).filter((x) => !x.optional);
       if (body.status === "done" && mustWatch.some((x) => !(p.watched ?? []).includes(x.id))) return fail("Watch the required videos first");
+      // A discussion post someone has seen stays as it was posted (until the teacher asks for a revision).
+      if (postSeen(p, mod) && ((typeof body.output === "string" && body.output.slice(0, 8000).trim() !== (p.output ?? "").trim()) || (body.status && body.status !== "done") || Array.isArray(body.responses))) return fail(SEEN_POST);
       if (Array.isArray(body.responses)) p.responses = body.responses.slice(0, 12).map((x: unknown) => String(x ?? "").slice(0, 4000));
       if (body.status === "done" && steps.length && (p.checks?.length ?? 0) < steps.length) return fail("Tick every step on the checklist first");
       // A Page handed in as it was given says nothing (unless something is added to it).
@@ -1472,6 +1517,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const a = cleanAttachment(body.attachment);
       if (!a) return fail("That file or link can’t be added");
       const p = mine(body.studentId, body.moduleId);
+      if (postSeen(p, findModule(course, body.moduleId)?.mod)) return fail(SEEN_POST);
       p.work = [...(p.work ?? []), a].slice(-12);
       if (p.handedAt) p.editedAt = Date.now();
       if (p.status === "todo") p.status = "doing";
@@ -1505,6 +1551,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
     }
     case "removeWork": {
       const p = mine(body.studentId, body.moduleId);
+      if (postSeen(p, findModule(course, body.moduleId)?.mod)) return fail(SEEN_POST);
       p.work = (p.work ?? []).filter((w) => w.id !== body.workId);
       if (p.handedAt) p.editedAt = Date.now();
       break;
@@ -1924,7 +1971,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (editing !== undefined && p.review?.thread) {
         if (!words && !attachments.length) return fail("Write your reply, or delete it");
         review.thread = p.review.thread;
-        for (const row of Object.values(d.progress[courseId] ?? {})) for (const n of row[body.moduleId]?.peerNotes ?? []) if (n.id === review.thread) { n.text = words; n.work = attachments.length ? attachments : undefined; }
+        for (const row of Object.values(d.progress[courseId] ?? {})) for (const n of row[body.moduleId]?.peerNotes ?? []) if (n.id === review.thread && (n.text !== words || JSON.stringify(n.work ?? []) !== JSON.stringify(attachments))) { n.text = words; n.work = attachments.length ? attachments : undefined; n.editedAt = Date.now(); }
       } else if (editing === undefined && body.thread === true && faceOf(rf.mod) === "discussion" && rf.mod.peers === "comment" && p.status === "done" && (words || attachments.length)) {
         const note = { id: uid("pn-"), by: "teacher", text: words, at: review.at, work: attachments.length ? attachments : undefined, on: version(pageText(course, rf.mod, body.studentId, p)) };
         for (const sid of sharers(rf.mod, body.studentId)) {
@@ -1933,6 +1980,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
           if (list.length > 200) list.splice(0, list.length - 200);
         }
         review.thread = note.id;
+        for (const sid of sharers(rf.mod, body.studentId)) mine(sid, body.moduleId).seenAt ??= review.at;
       }
       // The reply is on the page these students share (a group writing one page: all of them; otherwise just this one):
       // their feedback is that reply. Others sent the same feedback (toGroup) have it as their own.
@@ -1956,7 +2004,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         }
         // Asking for a revision puts the card back in the student's hand; approving it (or taking the request back)
         // without another hand-in finishes it again.
-        if (verdict === "revise" && x.status === "done") { x.status = "doing"; x.reopened = true; if (hasOpen(rf.mod)) reopen(rf, ids[reviewed.indexOf(x)]); }
+        if (verdict === "revise" && x.status === "done") { x.status = "doing"; x.reopened = true; x.seenAt = undefined; if (hasOpen(rf.mod)) reopen(rf, ids[reviewed.indexOf(x)]); }
         else if (verdict === "good" && (x.reopened || was?.verdict === "revise")) { if (x.status !== "done") { x.status = "done"; if (hasOpen(rf.mod)) reopen(rf, ids[reviewed.indexOf(x)], true); } x.reopened = undefined; }
       }
       break;

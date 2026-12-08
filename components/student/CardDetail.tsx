@@ -545,7 +545,10 @@ export function CardDetail(p: DetailProps) {
         {posted && (
           <section className="mt-7 rounded-xl border border-ink/25 px-4 py-3" aria-label="Your post">
             <div className="flex items-center gap-2"><span className="flex-1 text-[13.5px] font-medium">You <Stamp at={p.progress?.handedAt} className="ml-1" /></span>
-              <button onClick={() => setRewriting(true)} className="btn btn-quiet press h-8 px-2.5 text-[12.5px]"><Icon name="pencil" size={12} /> Edit</button></div>
+              {/* Once someone has seen it, it stays as it was posted (replying under it adds to it). */}
+              {p.progress?.seenAt && discussion
+                ? <span className="flex items-center gap-1 text-[12px] text-ink-3" title="Others have seen your post, so it stays as it is."><Icon name="eye" size={12} /> Seen</span>
+                : <button onClick={() => setRewriting(true)} className="btn btn-quiet press h-8 px-2.5 text-[12.5px]"><Icon name="pencil" size={12} /> Edit</button>}</div>
             {/* Rich like classmates see it (lib/pages.ts): a post written in the editor keeps its bold and lists. */}
             <PageView output={output} work={p.progress?.work} rich={writesOwn(m)} edited={p.progress?.editedAt} />
             {m.peers === "comment" && <FeedThread courseId={p.courseId} m={m} to={p.studentId} name="your" notes={p.progress?.peerNotes ?? []} me={p.studentId} canStart={false} onChanged={p.onChanged} />}

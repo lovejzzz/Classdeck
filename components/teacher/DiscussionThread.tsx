@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { Module, ProgressMap, Student } from "@/lib/types";
+import { op } from "@/lib/client";
 import { RichText } from "../RichText";
 import { Avatar, Icon } from "../Icon";
 import { Stamp } from "../Stamp";
@@ -31,6 +32,12 @@ export function DiscussionThread({ m, courseId, students, progress, showOpening,
     .map((st) => ({ st, p: progress?.[st.id]?.[m.id] }))
     .filter((x) => x.p?.status === "done")
     .sort((a, b) => (a.p!.handedAt ?? 0) - (b.p!.handedAt ?? 0));
+  // Posts you've had in front of you are seen: their writers can't change them after.
+  const unseen = readOnly || !courseId ? "" : posts.filter((x) => !x.p!.seenAt).map((x) => x.st.id).join();
+  useEffect(() => {
+    if (!unseen || !courseId) return;
+    void op(courseId, { op: "seePosts", asTeacher: true, studentId: unseen.split(",")[0], moduleId: m.id, ids: unseen.split(",") });
+  }, [unseen, courseId, m.id]);
   return (
     <div>
       {showOpening && m.body.trim() && (

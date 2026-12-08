@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.44",
+    date: "2026-12-08",
+    changes: [
+      "A discussion post stays as it was posted once someone else has seen it (a classmate, or you): its writer sees “Seen” where Edit was. Asking for a revision opens it again, until someone sees the new version.",
+      "Changed before anyone saw it, a post says (edited), as before.",
+      "You can change your own replies in a discussion any time (the pencil beside them), and they say (edited); a reply that is your feedback changes the feedback with it. Deleting one still works any time.",
+    ],
+  },
+  {
     version: "0.6.43",
     date: "2026-12-08",
     changes: [

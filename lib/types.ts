@@ -84,6 +84,8 @@ export interface Comment {
   replyTo?: string;
   /** Feedback on a Page that has changed since. */
   stale?: boolean;
+  /** Changed after it was posted: when. */
+  edited?: number;
   /** Marked helpful by the post's author (structured feedback). */
   helpful?: boolean;
 }
@@ -652,6 +654,9 @@ export interface Progress {
   submissions?: Submission[];
   /** What was handed in (or posted) was changed since: when. */
   editedAt?: number;
+  /** A discussion post someone else (a classmate or the teacher) has seen: when. From then on it stays as it was posted,
+   *  unless the teacher asks for a revision. */
+  seenAt?: number;
   /** Classmates' comments on this work (cards whose classmates can comment), oldest first. To a student they come with
    *  names (`name`), and `mine` on their own. */
   peerNotes?: PeerNote[];
@@ -783,6 +788,8 @@ export interface PeerNote {
   helpful?: boolean;
   /** Sent to students: the page has changed since. */
   stale?: boolean;
+  /** Changed after it was posted (the teacher's own replies can be): when. */
+  editedAt?: number;
 }
 
 /** Sent to a student who has handed in a card whose classmates see each other's work: what each classmate handed in. */

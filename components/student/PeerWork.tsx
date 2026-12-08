@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { op } from "@/lib/client";
 import { toast } from "@/lib/toast";
 import type { Attachment, Comment, Module, PeerNote, PeerWork as PeerWorkT } from "@/lib/types";
@@ -32,7 +32,7 @@ export function FeedThread({ courseId, m, to, name, notes, me, canStart, onChang
 }) {
   const [writing, setWriting] = useState(false);
   const teacher = me === "teacher";
-  const comments: Comment[] = notes.map((n) => ({ id: n.id, from: n.by, text: n.text, at: n.at, work: n.work, replyTo: n.replyTo, stale: n.stale, helpful: n.helpful }));
+  const comments: Comment[] = notes.map((n) => ({ id: n.id, from: n.by, text: n.text, at: n.at, work: n.work, replyTo: n.replyTo, stale: n.stale, helpful: n.helpful, edited: n.editedAt }));
   const names = new Map(notes.map((n) => [n.by, n.name ?? "A classmate"]));
   const top = comments.filter((c) => !c.replyTo || !comments.some((x) => x.id === c.replyTo)).sort((a, b) => a.at - b.at);
   async function send(text: string, work: Draft[], replyTo?: string) {
@@ -52,8 +52,14 @@ export function FeedThread({ courseId, m, to, name, notes, me, canStart, onChang
     },
     name: (id) => (id === "teacher" ? "Teacher" : names.get(id) ?? "A classmate"),
     send,
+    async edit(c, text) {
+      const r = await op<{ ok?: boolean; error?: string }>(courseId, { op: "editPeerNote", asTeacher: true, studentId: to, moduleId: m.id, to, noteId: c.id, text });
+      if (r.ok === false) { toast(r.error ?? "Couldn’t save it", { icon: "x", tone: "bad" }); return false; }
+      await onChanged();
+      return true;
+    },
     async remove(c) {
-      if (!confirm(c.from === me ? "Delete what you wrote (and the replies to it)?" : "Delete this (and the replies to it) for everyone?")) return;
+      if (!confirm(teacher && c.from === "teacher" ? "Delete your reply (and the replies to it)? If it’s your feedback, the feedback goes too." : c.from === me ? "Delete what you wrote (and the replies to it)?" : "Delete this (and the replies to it) for everyone?")) return;
       const r = await op<{ ok?: boolean; error?: string }>(courseId, { op: "removePeerNote", ...(teacher ? { asTeacher: true, studentId: to } : { studentId: me }), moduleId: m.id, to, noteId: c.id });
       if (r.ok === false) return void toast(r.error ?? "Couldn’t delete it", { icon: "x", tone: "bad" });
       toast("Deleted", { icon: "trash", tone: "plain" });
@@ -89,6 +95,14 @@ export function PeerWork({ courseId, studentId, m, peers, left, onChanged, threa
   /** A discussion: the pages read as posts in a thread, replies indented under each. */
   thread?: boolean }) {
   const comment = m.peers === "comment";
+  // A discussion: the posts in front of you are seen (their writers can't change them after).
+  const sent = useRef("");
+  const key = thread ? peers.map((w) => w.studentId).join() : "";
+  useEffect(() => {
+    if (!key || sent.current === key) return;
+    sent.current = key;
+    void op(courseId, { op: "seePosts", studentId, moduleId: m.id, ids: key.split(",") });
+  }, [key, courseId, studentId, m.id]);
   return (
     <section className="mt-7 border-t border-line pt-5" aria-label={thread ? "Posts" : "Your classmates’ pages"}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
