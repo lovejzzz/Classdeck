@@ -35,6 +35,8 @@ import { suitOfCard } from "@/lib/ui";
 import { keepsVersions } from "@/lib/kinds";
 import type { Lesson, Module, Profile, Progress, Status } from "@/lib/types";
 import { zoomOf } from "@/lib/zoom";
+import { PackOpening, SealedPack, type PackInfo } from "@/components/student/LessonPack";
+import { reducedMotion } from "@/lib/spring";
 
 const narrowQuery = "(max-width: 639px)";
 /** The time now (for how long ago a lesson was finished). */
@@ -120,6 +122,21 @@ export default function LearnPage() {
   const rowDoneAt = useRef<{ id: string; at: number } | null>(null);
   const hopped = useRef(new Set<string>());
   const [now] = useState(() => Date.now());
+  // A lesson starts as a sealed pack of its cards; opened once (on this device), it's a row from then on. A lesson
+  // with anything done in it counts as opened. (components/student/LessonPack.tsx)
+  const packKey = `packs:${courseId}:${studentId}`;
+  const [opened, setOpened] = useState<Set<string>>(() => (typeof window === "undefined" ? new Set() : new Set(readOrder(packKey))));
+  const [opening, setOpening] = useState<{ lessonId: string; from: DOMRect; shown: boolean } | null>(null);
+  /** Lessons opened just now: their rows don't deal their cards in again. */
+  const [unsealed, setUnsealed] = useState<Set<string>>(new Set());
+  /** Opened with Reduce motion: its row fades in where the pack was. */
+  const [fadeRow, setFadeRow] = useState<string | null>(null);
+  const markOpened = (id: string) => setOpened((o) => {
+    if (o.has(id)) return o;
+    const next = new Set(o).add(id);
+    try { localStorage.setItem(packKey, JSON.stringify([...next])); } catch {}
+    return next;
+  });
 
   const course = state && {
     ...state.course,
@@ -343,6 +360,7 @@ export default function LearnPage() {
   }
 
   function open(lessonId: string, id: string, el: HTMLElement) {
+    markOpened(lessonId);
     setFresh((f) => (f.has(id) ? new Set([...f].filter((x) => x !== id)) : f));
     setLift({ id, lessonId, from: el.getBoundingClientRect(), open: true, completed: false, el, hero: el === heroRef.current, wasDone: statusOf(id) === "done" });
   }
@@ -526,9 +544,24 @@ export default function LearnPage() {
   })();
   const openWeek = openLesson && course.weeks.find((w) => w.lessons.includes(openLesson));
 
+  /** A lesson's cards on the table (not those still on their way in). */
+  const cardsOf = (l: Lesson) => l.modules.filter((m) => !held.has(m.id));
+  const isSealed = (l: Lesson) => !opened.has(l.id) && opening?.lessonId !== l.id && cardsOf(l).length > 0 && !cardsOf(l).some((m) => server[m.id] || local[m.id]);
+  const packInfo = (l: Lesson): PackInfo => {
+    const wk = course.weeks.find((w) => w.lessons.includes(l));
+    return { eyebrow: wk ? wk.title.split(" · ")[0] : "Lesson", title: l.title, date: l.date ? shortDate(l.date) : undefined, count: cardsOf(l).length, tints: cardsOf(l).map((m) => suitOfCard(m).tint) };
+  };
+  function openPack(l: Lesson, el: HTMLElement) {
+    setUnsealed((u) => new Set(u).add(l.id));
+    if (reducedMotion()) { setFadeRow(l.id); markOpened(l.id); return; }
+    setOpening({ lessonId: l.id, from: el.getBoundingClientRect(), shown: false });
+  }
+
   /** One lesson as a row of cards, scrolling sideways on its own when it has many. */
   const lessonRow = (l: Lesson) => {
     const isToday = l.id === current.id;
+    const sealed = isSealed(l);
+    const packOpening = opening?.lessonId === l.id ? opening : null;
     const ahead = !!l.date && l.date > localDay();
     const rowWidth = Math.max(l.modules.length, 1) * (size.w + 14) - 14;
     return (
@@ -550,9 +583,12 @@ export default function LearnPage() {
           })()}
         </div>
         {l.goal && !isToday && <p className="mt-1 text-[12.5px] text-ink-3" style={{ maxWidth: Math.min(Math.max(rowWidth, 280), 576) }}>{l.goal}</p>}
-        {l.modules.length ? (
+        {sealed ? (
+          <div className="pt-3"><SealedPack info={packInfo(l)} size={size} onOpen={(el) => openPack(l, el)} /></div>
+        ) : l.modules.length ? (
           // Cards in a card group sit together in a frame with the group's name (and score, once done).
-          <div className="flex items-start gap-4">
+          // (Just unsealed: hidden while the pack's cards fly to it; with Reduce motion it fades in.)
+          <div className={`flex items-start gap-4 ${fadeRow === l.id ? "lp-row-in" : ""}`} style={packOpening && !packOpening.shown ? { opacity: 0, pointerEvents: "none" } : undefined}>
             {segmentsOf(l).map((seg) => {
               const table = (
                 <CardTable
@@ -562,6 +598,7 @@ export default function LearnPage() {
                   gap={14}
                   idle={false}
                   draggable={false}
+                  deal={!unsealed.has(l.id)}
                   hiddenId={lift?.id}
                   entering={arriving}
                   register={(id, el) => (el ? els.current.set(id, el) : els.current.delete(id))}
@@ -590,6 +627,18 @@ export default function LearnPage() {
           </div>
         ) : (
           <div className="hatch mt-5 flex items-center justify-center text-[12.5px] text-ink-3" style={{ width: size.w, height: size.h }}>No cards yet</div>
+        )}
+        {packOpening && (
+          <PackOpening
+            key={l.id}
+            from={packOpening.from}
+            info={packInfo(l)}
+            size={size}
+            faces={cardsOf(l).map((m) => toCard(l, m, l.modules.indexOf(m)).front)}
+            targets={() => cardsOf(l).map((m) => els.current.get(m.id)?.getBoundingClientRect() ?? null)}
+            onReveal={() => { markOpened(l.id); setOpening((o) => (o ? { ...o, shown: true } : o)); }}
+            onDone={() => setOpening(null)}
+          />
         )}
       </div>
       </div>

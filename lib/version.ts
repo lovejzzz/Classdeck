@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.31",
+    date: "2026-12-08",
+    changes: [
+      "Each lesson a student hasn't opened yet waits on their table as a sealed paper pack, with the lesson's name, its date, how many cards it holds and a strip of its cards' colours. Press it and it's held up in front of you; tear the strip along the top (or press again and it tears itself). The cards rise out of it, each showing its colour, then the pack drops away and the cards slide out from under the first into the lesson's row.",
+      "A pack is opened once: after that the lesson is its row of cards, as before. A lesson with anything already done in it is never a pack. With Reduce motion on, the pack simply gives way to the row.",
+    ],
+  },
+  {
     version: "0.6.30",
     date: "2026-12-08",
     changes: [

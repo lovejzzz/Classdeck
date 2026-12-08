@@ -1,0 +1,27 @@
+/* A lesson's cards, still sealed in a paper pack (components/student/LessonPack.tsx). */
+.lp-pack { position: relative; filter: drop-shadow(7px 10px 9px rgba(20, 20, 18, 0.15)) drop-shadow(0 1px 1px rgba(20, 20, 18, 0.12)); }
+.lp-paper { background: linear-gradient(170deg, #fdfcfa 0%, #f1efea 48%, #f8f7f3 70%, #ecebe6 100%); }
+.lp-paper::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.75) 44%, transparent 58%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.025) 0 1px, transparent 1px 3px);
+}
+.lp-body { position: absolute; left: 0; right: 0; bottom: 0; }
+.lp-ridge { position: absolute; left: 0; right: 0; height: 14px; background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 3.5px); }
+.lp-stripclip { position: absolute; left: 0; right: 0; top: 0; }
+.lp-strip { position: absolute; inset: 0; }
+.lp-perf { position: absolute; left: 6px; right: 6px; bottom: 2px; border-bottom: 1.5px dashed rgba(0, 0, 0, 0.16); }
+.lp-notch { position: absolute; left: 10px; top: 7px; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid #b04a37; }
+.lp-flap {
+  position: absolute; left: 0; top: 0; transform-origin: 0 100%; opacity: 0;
+  background: repeating-linear-gradient(96deg, #faf9f6 0 3px, #d9d7d0 3px 5px, #f2f0eb 5px 9px, #c9c7c0 9px 10px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
+}
+.lp-band { display: flex; gap: 2px; height: 6px; }
+.lp-band i { flex: 1; border-radius: 1.5px; }
+.lp-sealed { transition: transform 0.25s cubic-bezier(0.2, 0.75, 0.25, 1); }
+.lp-sealed:hover { transform: translateY(-3px) rotate(-0.6deg); }
+.lp-sealed:active { transform: translateY(0) scale(0.985); }
+@keyframes lp-nudge { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(-7deg) translateY(-2px); } 70% { transform: rotate(-3deg); } }
+.lp-row-in { animation: lp-row-in 0.25s linear both; }
+@keyframes lp-row-in { from { opacity: 0; } }
