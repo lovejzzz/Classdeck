@@ -319,6 +319,19 @@ export function Classroom({
   // A student's work on one card, in a window over the page: everyone who has the card along the top, the work on the
   // left, and the feedback beside it (below it on a phone).
   const hasReview = !!(selModule && !readOnly && reviewable(selModule));
+  // A discussion is answered under the student's post, in the thread, rather than in a panel beside it.
+  const talk = !!selModule && faceOf(selModule) === "discussion";
+  const reviewParts = (inl: boolean) => sel && selModule && selStudent ? (
+    <>
+              {selProgress?.review && selProgress.output && <ChangedSince review={selProgress.review} now={selProgress.output} />}
+              <AsWas list={selProgress?.asWas} teacher />
+              <EarlierFeedback earlier={selProgress?.earlier} teacher edit={{ courseId, studentId: sel.sid, moduleId: sel.mid }} />
+              {selProgress?.ai && <AiNote ai={selProgress.ai} teacher work={selProgress.work} />}
+              <ReviewBox key={`${sel.sid}-${sel.mid}-${selProgress?.review?.at ?? 0}-${awaitingFeedback(selProgress ?? undefined)}`}
+                fresh={awaitingFeedback(selProgress ?? undefined)} note={isNote(selProgress ?? undefined)} more={waitingOn(selModule) > (awaitingFeedback(selProgress ?? undefined) ? 1 : 0)} group={groupOnCard(selModule, sel.sid)} courseId={courseId} studentId={sel.sid} moduleId={sel.mid} name={selStudent.name} inline={inl} thread={inl && selModule.peers === "comment"} review={selProgress?.review} done={selProgress?.status === "done"}
+                skills={selModule.skills?.length ? (course.skills ?? []).filter((sk) => selModule.skills!.includes(sk.id)) : course.skills ?? []} rateOpen={!!selModule.skills?.length} levels={course.levels ?? []} grading={selModule.grade} onNext={() => (onNext ? onNext({ sid: sel.sid, mid: sel.mid }) : nextWaiting(sel.sid))} />
+    </>
+  ) : null;
   const workView = sel && selModule && selStudent ? (
           <>
             <div className="flex h-14 flex-none items-center gap-2 pl-4 pr-2.5 sm:pl-5">
@@ -367,7 +380,7 @@ export function Classroom({
               </div>
               <button onClick={() => stepStudent(1)} disabled={people.length < 2} aria-label="Next student (→)" title="Next student (→)" className="btn btn-quiet press h-8 w-7 flex-none justify-center px-0 disabled:opacity-30"><Icon name="chevron" size={13} className="-rotate-90" /></button>
             </div>}
-            <div key={`${sel.sid}-${sel.mid}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${hasReview ? "lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:overflow-hidden lg:grid-rows-[minmax(0,1fr)]" : ""}`}>
+            <div key={`${sel.sid}-${sel.mid}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${hasReview && !talk ? "lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:overflow-hidden lg:grid-rows-[minmax(0,1fr)]" : ""}`}>
             <div className="p-5 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain" data-work>
             {inline && !reviewable(selModule) && (
               // A card with nothing to give feedback on: the class on it, as faces; under it, the one picked.
@@ -423,7 +436,7 @@ export function Classroom({
             })()}
             {faceOf(selModule) === "discussion" ? (
               // A discussion: the whole thread, as on the card, at this student's post.
-              <div className="mt-4 first:mt-0"><DiscussionThread m={selModule} courseId={courseId} students={course.students} progress={progress} focus={sel.sid} of={peopleOn(selModule).length} showOpening readOnly={readOnly} onChanged={() => {}} /></div>
+              <div className="mt-4 first:mt-0"><DiscussionThread m={selModule} courseId={courseId} students={course.students} progress={progress} focus={sel.sid} of={peopleOn(selModule).length} showOpening readOnly={readOnly} onChanged={() => {}} under={hasReview ? reviewParts(true) : undefined} /></div>
             ) : selProgress?.output && (writesOwn(selModule) || sharedDoc(selModule)) ? (
               // Their own copy of a Text card: formatted, and open to comments on any passage.
               readOnly ? <div className="mt-3 rounded-lg bg-lane px-3.5 py-3"><RichText text={selProgress.output} className="text-[13.5px] leading-relaxed" /></div> : <DocReview doc={selProgress.output} notes={selProgress.notes ?? []} courseId={courseId} studentId={sel!.sid} moduleId={selModule.id} onChanged={() => {}} names={Object.fromEntries(course.students.map((x) => [x.id, x.name]))} />
@@ -466,15 +479,9 @@ export function Classroom({
               <p className="mt-6 border-t border-line pt-5 text-[13px] text-ink-2"><span className="font-medium">{selProgress.review.verdict === "revise" ? "Asked for a revision" : "Feedback given"}</span>{selProgress.review.text ? `: ${selProgress.review.text}` : ""}</p>
             )}
             </div>
-            {hasReview && (
+            {hasReview && !talk && (
               <div className="border-t border-line bg-[#fafaf9] p-5 [--fb:#fafaf9] lg:min-h-0 lg:[&_textarea]:min-h-[10rem] lg:overflow-y-auto lg:overscroll-contain lg:border-l lg:border-t-0 flex flex-col [&>section:last-child]:flex-1 [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0" data-feedback>
-              {selProgress?.review && selProgress.output && <ChangedSince review={selProgress.review} now={selProgress.output} />}
-              <AsWas list={selProgress?.asWas} teacher />
-              <EarlierFeedback earlier={selProgress?.earlier} teacher edit={{ courseId, studentId: sel.sid, moduleId: sel.mid }} />
-              {selProgress?.ai && <AiNote ai={selProgress.ai} teacher work={selProgress.work} />}
-              <ReviewBox key={`${sel.sid}-${sel.mid}-${selProgress?.review?.at ?? 0}-${awaitingFeedback(selProgress ?? undefined)}`}
-                fresh={awaitingFeedback(selProgress ?? undefined)} note={isNote(selProgress ?? undefined)} more={waitingOn(selModule) > (awaitingFeedback(selProgress ?? undefined) ? 1 : 0)} group={groupOnCard(selModule, sel.sid)} courseId={courseId} studentId={sel.sid} moduleId={sel.mid} name={selStudent.name} review={selProgress?.review} done={selProgress?.status === "done"}
-                skills={selModule.skills?.length ? (course.skills ?? []).filter((sk) => selModule.skills!.includes(sk.id)) : course.skills ?? []} rateOpen={!!selModule.skills?.length} levels={course.levels ?? []} grading={selModule.grade} onNext={() => (onNext ? onNext({ sid: sel.sid, mid: sel.mid }) : nextWaiting(sel.sid))} />
+              {reviewParts(false)}
               </div>
             )}
             </div>
@@ -904,7 +911,11 @@ const drafts = new Map<string, { text: string; rubric: Record<string, number>; f
  * The teacher's feedback on one piece of work. To write: a note, files, and Submit; tick "Ask for a revision" to send the
  * card back. Once sent it's shown as sent, to change (Edit) or delete; work handed in again starts a new, empty note.
  */
-export function ReviewBox({ courseId, studentId, moduleId, name, review, done, skills, levels, onNext, rateOpen = false, group, fresh = false, note = false, more = false, grading }: {
+export function ReviewBox({ courseId, studentId, moduleId, name, review, done, skills, levels, onNext, rateOpen = false, group, fresh = false, note = false, more = false, grading, inline = false, thread = false }: {
+  /** Under the student's post in a discussion's thread, rather than in a panel of its own. */
+  inline?: boolean;
+  /** It can go in the thread as your reply, for the class to see (the default), or to them only. */
+  thread?: boolean;
   /** The card is graded: a grade goes with the feedback (points out of its total, or a percentage). */
   grading?: CardGrade;
   /** What's there was only a note, sent before anything was handed in. */
@@ -950,6 +961,8 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
   // Rating skills is optional: open when the card names its skills or levels were already given.
   const [rating, setRating] = useState(rateOpen || Object.keys(kept?.rubric ?? start.rubric).length > 0);
   const [toGroup, setToGroup] = useState(false);
+  const [only, setOnly] = useState(false);
+  const posting = thread && done && !sent && !only;
   const whole = !!group && (group.shared || toGroup);
   const who = whole ? group!.name : name;
   // Asking for a revision makes sense once there's work (handed in, or already being revised).
@@ -960,12 +973,12 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
     if (blocked) return;
     setBusy(true);
     const verdict = back ? "revise" : "good";
-    const r = await op<{ ok: boolean; error?: string; reviewed?: number }>(courseId, { op: "review", studentId, moduleId, verdict, text, levels: rubric, attachments: files, toGroup: whole || undefined, ...(grading ? { grade: grade.trim() } : {}), ...(sent ? { edit: review.at } : {}) });
+    const r = await op<{ ok: boolean; error?: string; reviewed?: number }>(courseId, { op: "review", studentId, moduleId, verdict, text, levels: rubric, attachments: files, toGroup: whole || undefined, thread: posting || undefined, ...(grading ? { grade: grade.trim() } : {}), ...(sent ? { edit: review.at } : {}) });
     setBusy(false);
     if (r.ok === false) return toast(r.error ?? "Couldn’t save", { icon: "x", tone: "bad" });
     drafts.delete(draftKey);
     const many = (r.reviewed ?? 1) > 1 ? ` (${r.reviewed} students)` : "";
-    toast(sent ? "Feedback changed" : back ? `Sent back to ${who} for a revision${many}` : `Sent to ${who}${many}`, { icon: back ? "reset" : "check" });
+    toast(sent ? "Feedback changed" : back ? `Sent back to ${who} for a revision${many}` : posting ? "Posted in the thread" : `Sent to ${who}${many}`, { icon: back ? "reset" : "check" });
     if (sent) { setEditing(false); return; }
     // Marking down a list of work: go straight on to the next one waiting (not a teammate who just got this feedback).
     if (done && !whole) onNext?.();
@@ -982,20 +995,20 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
   if (!writing) {
     const asked = review.verdict === "revise";
     return (
-      <section ref={setZone} aria-label="Your feedback" className="relative mt-6 flex flex-col border-t border-line pt-5">
-        <span className="text-[12px] font-medium uppercase tracking-[0.08em] text-ink-3">{group?.shared ? "Feedback to the group" : "Your feedback"}</span>
-        <div className="mt-2 rounded-xl border border-line bg-white px-3.5 py-2.5" data-sent>
+      <section ref={setZone} aria-label="Your feedback" className={inline ? "relative mt-3 flex flex-col" : "relative mt-6 flex flex-col border-t border-line pt-5"}>
+        {!inline && <span className="text-[12px] font-medium uppercase tracking-[0.08em] text-ink-3">{group?.shared ? "Feedback to the group" : "Your feedback"}</span>}
+        <div className={`rounded-xl border border-line bg-white px-3.5 py-2.5 ${inline ? "" : "mt-2"}`} data-sent>
           <div className="flex items-center gap-1 text-[12.5px]">
             <span className={`flex items-center gap-1.5 font-medium ${asked ? "text-warn" : note ? "text-ink-2" : "text-ok"}`}><Icon name={asked ? "reset" : note ? "message" : "check"} size={12} />{asked ? "Asked for a revision" : note ? "Note sent" : "Feedback given"}</span>
-            <span className="text-ink-3">· {stamp(review.at)}</span>
+            <span className="text-ink-3">· {review.thread ? "in the thread" : inline ? `only ${group?.shared ? group.name : name} sees it` : stamp(review.at)}</span>
             <span className="flex-1" />
             <button onClick={edit} disabled={busy} className="btn btn-quiet press h-7 px-2 text-[12px]">Edit</button>
             <button onClick={remove} disabled={busy} className="btn btn-quiet press h-7 px-2 text-[12px] hover:!text-bad">Delete</button>
           </div>
           {grading && review.grade !== undefined && <p className="mt-1.5 font-mono text-[15px] font-semibold">{fmtGrade(grading, gradeNow(grading, review)!)}</p>}
-          {review.text ? <p className="mt-1 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed"><InlineText text={review.text} /></p> : !review.attachments?.length && !review.levels ? <p className="mt-1 text-[13px] text-ink-3">No words, marked as seen.</p> : null}
+          {review.thread ? null : review.text ? <p className="mt-1 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed"><InlineText text={review.text} /></p> : !review.attachments?.length && !review.levels ? <p className="mt-1 text-[13px] text-ink-3">No words, marked as seen.</p> : null}
           {review.levels && <div className="mt-2 flex flex-wrap gap-1">{Object.entries(review.levels).map(([k, v]) => <span key={k} className="chip h-5 bg-lane text-[11px]">{skills.find((x) => x.id === k)?.name ?? k} · {levels.find((l) => l.n === v)?.name ?? v}</span>)}</div>}
-          {review.attachments?.map((a) => <div key={a.id} className="mt-2"><MediaView a={a} /></div>)}
+          {!review.thread && review.attachments?.map((a) => <div key={a.id} className="mt-2"><MediaView a={a} /></div>)}
         </div>
         {!done && <p className="mt-2 text-[12px] text-ink-3">{asked ? `Waiting for ${group?.shared ? group.name : name} to hand in again.` : `${group?.shared ? group.name : name} hasn’t handed this in yet.`}</p>}
         {more && onNext && <div className="mt-auto flex justify-end pt-4"><button onClick={onNext} className="btn btn-dark press h-9 px-4">Next student <Icon name="arrow" size={12} /></button></div>}
@@ -1003,8 +1016,8 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
     );
   }
   return (
-    <section aria-label="Your feedback" className="mt-6 flex flex-col border-t border-line pt-5">
-      <div className="mb-2 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-3">{whole ? "Feedback to the group" : "Your feedback"}</div>
+    <section aria-label="Your feedback" className={inline ? "mt-3 flex flex-col" : "mt-6 flex flex-col border-t border-line pt-5"}>
+      {!inline && <div className="mb-2 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-3">{whole ? "Feedback to the group" : "Your feedback"}</div>}
       {skills.length > 0 && levels.length > 0 && !rating && (
         <button onClick={() => setRating(true)} className="btn btn-quiet press mb-2 h-7 px-2 text-[12px]"><Icon name="plus" size={12} /> Rate skills</button>
       )}
@@ -1063,12 +1076,31 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
           ))}
         </div>
       )}
-      {files.length < 3 && (
+      {files.length < 3 && !inline && (
         <div className="mt-2">
           <AttachMenu compact teacher zone={zone} label="Record how you’d play or say it, so they can hear it." onAdd={(a) => setFiles((f) => (f.length < 3 ? [...f, { ...a, id: `fb-${Math.random().toString(36).slice(2, 9)}` }] : f))} />
         </div>
       )}
       {!done && !sent && <p className="mt-2 text-[12px] text-ink-3">{who} hasn’t handed this in yet, but can read what you send.</p>}
+      {inline ? (
+        // Under the post, one row: what to add, who sees it, and Submit.
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+          {files.length < 3 && <AttachMenu compact teacher zone={zone} label="Record how you’d play or say it, so they can hear it." onAdd={(a) => setFiles((f) => (f.length < 3 ? [...f, { ...a, id: `fb-${Math.random().toString(36).slice(2, 9)}` }] : f))} />}
+          <span className="flex-1" />
+          {thread && done && !sent && (
+            <label className="flex min-w-0 cursor-pointer items-center gap-2 text-[13px]">
+              <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} className="h-4 w-4 flex-none accent-ink" /><span className="max-w-[14rem] truncate">Only {who} sees it</span>
+            </label>
+          )}
+          {canReturn && (
+            <label className="flex min-w-0 cursor-pointer items-center gap-2 text-[13px]">
+              <input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} className="h-4 w-4 flex-none accent-ink" />Ask for a revision
+            </label>
+          )}
+          {sent && <button onClick={cancel} disabled={busy} className="btn btn-quiet press h-9 px-3">Cancel</button>}
+          <button onClick={() => void submit()} disabled={blocked} title={back && !text.trim() && !files.length ? "Say what to revise first" : undefined} className="btn btn-dark press h-9 px-4 disabled:opacity-40">{busy ? "Sending…" : sent ? "Save" : "Submit"}</button>
+        </div>
+      ) : (
       <div className="sticky bottom-0 z-[1] mt-auto pt-4">
         <div className="flex items-center gap-2 border-t border-line bg-[var(--fb,#fff)] py-3">
           {canReturn && (
@@ -1081,6 +1113,7 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
           <button onClick={() => void submit()} disabled={blocked} title={back && !text.trim() && !files.length ? "Say what to revise first" : undefined} className="btn btn-dark press h-9 px-4 disabled:opacity-40">{busy ? "Sending…" : sent ? "Save" : "Submit"}</button>
         </div>
       </div>
+      )}
     </section>
   );
 }

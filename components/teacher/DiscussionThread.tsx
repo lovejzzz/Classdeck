@@ -11,7 +11,7 @@ import { FeedThread, PageView } from "../student/PeerWork";
  * A discussion card's thread, for the teacher: each student's post with its replies, where they can answer too (on the
  * card's Answers, and in Students, where its opening post, the card's own words, shows above it).
  */
-export function DiscussionThread({ m, courseId, students, progress, showOpening, onChanged, focus, readOnly, of }: {
+export function DiscussionThread({ m, courseId, students, progress, showOpening, onChanged, focus, readOnly, of, under }: {
   m: Module; courseId?: string; students: Student[]; progress?: ProgressMap;
   /** Show the opening post (what the card says, on Details) above the posts, as students see it. */
   showOpening?: boolean;
@@ -21,6 +21,8 @@ export function DiscussionThread({ m, courseId, students, progress, showOpening,
   readOnly?: boolean;
   /** How many have the card (Students); everyone in the course otherwise. */
   of?: number;
+  /** Under the focused student's post: your answer to it (Students), in place of a Reply there. */
+  under?: React.ReactNode;
 }) {
   const focused = useRef<HTMLLIElement>(null);
   useEffect(() => { focused.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [focus]);
@@ -47,6 +49,7 @@ export function DiscussionThread({ m, courseId, students, progress, showOpening,
       {focus && !posts.some((x) => x.st.id === focus) && (
         <p className="mt-2 rounded-lg bg-lane px-3 py-2 text-[12.5px] text-ink-2">{students.find((x) => x.id === focus)?.name ?? "They"} {m.peersNow ? "hasn’t posted yet." : "hasn’t posted yet, so they don’t see the others’ posts either."}</p>
       )}
+      {focus && under && !posts.some((x) => x.st.id === focus) && under}
       {!posts.length ? (
         <div className="mt-3 flex flex-col items-center py-6 text-center">
           <span aria-hidden="true" className="block h-[46px] w-[34px] rounded-[7px] border-[1.5px] border-dashed border-line-strong" />
@@ -59,9 +62,10 @@ export function DiscussionThread({ m, courseId, students, progress, showOpening,
               <div className="flex items-center gap-2"><Avatar name={st.name} size={24} /><span className="text-[13.5px] font-medium">{st.name}</span><Stamp at={p!.handedAt} /></div>
               <div className="pl-[34px]"><PageView output={p!.output} work={p!.work} rich edited={p!.editedAt} /></div>
               {courseId && m.peers === "comment" && (
-                <FeedThread courseId={courseId} m={m} to={st.id} name={st.name} me="teacher" canStart={!readOnly} readOnly={readOnly} onChanged={onChanged} indent
+                <FeedThread courseId={courseId} m={m} to={st.id} name={st.name} me="teacher" canStart={!readOnly && !(under && st.id === focus)} readOnly={readOnly} onChanged={onChanged} indent
                   notes={(p!.peerNotes ?? []).map((n) => ({ ...n, name: nameOf(n.by) }))} />
               )}
+              {under && st.id === focus && <div className="pl-[34px]">{under}</div>}
             </li>
           ))}
         </ul>

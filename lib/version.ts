@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.41",
+    date: "2026-12-08",
+    changes: [
+      "On a discussion, you answer a student's post right under it in Students: no feedback panel beside the thread and no separate Reply on their post. What you write goes in the thread as your reply for the class to read, and counts as your feedback on their post.",
+      "Tick “Only … sees it” to send it to that student alone, as feedback that stays out of the thread. Ask for a revision, the grade and Link / Upload / Draw / Record are in the same row.",
+      "Edit changes your reply in the thread too; deleting the feedback, or the reply in the thread, takes both away, and the post waits for feedback again.",
+    ],
+  },
+  {
     version: "0.6.40",
     date: "2026-12-08",
     changes: [

@@ -1345,6 +1345,14 @@ async function change(request: Request, courseId: string, body: Record<string, a
       for (let more = true; more;) { more = false; for (const x of q.peerNotes ?? []) if (x.replyTo && gone.has(x.replyTo) && !gone.has(x.id)) { gone.add(x.id); more = true; } }
       const pm = findModule(course, body.moduleId)?.mod;
       for (const row of Object.values(d.progress[courseId] ?? {})) { const x = row[body.moduleId]; if ((x === q || pm?.writers === "group") && x?.peerNotes) x.peerNotes = x.peerNotes.filter((y) => !gone.has(y.id)); }
+      // Feedback posted as that reply (a discussion's) goes with it: the work waits for feedback again.
+      for (const row of Object.values(d.progress[courseId] ?? {})) {
+        const x = row[body.moduleId];
+        if (!x?.review?.thread || !gone.has(x.review.thread)) continue;
+        x.review = undefined;
+        if (x.reopened && x.status !== "done") x.status = "done";
+        x.reopened = undefined;
+      }
       break;
     }
     case "setProgress": {
@@ -1877,6 +1885,14 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // Feedback (or a grade) given on it, from wherever: the teacher has seen what was handed in, so it stays.
       if (!body.clear) for (const x of reviewed) for (const v of x.submissions ?? []) v.seenAt ??= Date.now();
       if (body.clear) {
+        // Feedback posted in a discussion's thread goes from the thread too (with the answers under it).
+        const tid = p.review?.thread;
+        if (tid) {
+          const gone = new Set([tid]);
+          const all = Object.values(d.progress[courseId] ?? {}).map((row) => row[body.moduleId]).filter((x) => x?.peerNotes);
+          for (let more = true; more;) { more = false; for (const x of all) for (const n of x!.peerNotes!) if (n.replyTo && gone.has(n.replyTo) && !gone.has(n.id)) { gone.add(n.id); more = true; } }
+          for (const x of all) x!.peerNotes = x!.peerNotes!.filter((n) => !gone.has(n.id));
+        }
         for (const x of reviewed) {
           x.review = undefined;
           // Taking back a request to revise: the work was handed in, so it's finished again.
@@ -1902,17 +1918,34 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const grade = rf.mod.grade ? readGrade(rf.mod.grade, body.grade) : undefined;
       if (rf.mod.grade && body.grade !== undefined && body.grade !== "" && body.grade !== null && grade === undefined) return fail(rf.mod.grade.by === "points" ? `A grade is from 0 to ${rf.mod.grade.out}` : "A grade is from 0 to 100%");
       const review: NonNullable<Progress["review"]> = { verdict, text: String(body.text ?? "").slice(0, 5000), at: Date.now(), levels: Object.keys(levels).length ? levels : undefined, attachments: attachments.length ? attachments : undefined, grade, ...(grade !== undefined && rf.mod.grade ? { gradeOut: gradeMax(rf.mod.grade) } : {}) };
+      // On a discussion the feedback is the teacher's reply in the thread, for the class to see, unless it's for them only.
+      // Changed later (Edit), the reply changes with it.
+      const words = review.text.trim();
+      if (editing !== undefined && p.review?.thread) {
+        if (!words && !attachments.length) return fail("Write your reply, or delete it");
+        review.thread = p.review.thread;
+        for (const row of Object.values(d.progress[courseId] ?? {})) for (const n of row[body.moduleId]?.peerNotes ?? []) if (n.id === review.thread) { n.text = words; n.work = attachments.length ? attachments : undefined; }
+      } else if (editing === undefined && body.thread === true && faceOf(rf.mod) === "discussion" && rf.mod.peers === "comment" && p.status === "done" && (words || attachments.length)) {
+        const note = { id: uid("pn-"), by: "teacher", text: words, at: review.at, work: attachments.length ? attachments : undefined, on: version(pageText(course, rf.mod, body.studentId, p)) };
+        for (const sid of sharers(rf.mod, body.studentId)) {
+          const list = (mine(sid, body.moduleId).peerNotes ??= []);
+          list.push({ ...note });
+          if (list.length > 200) list.splice(0, list.length - 200);
+        }
+        review.thread = note.id;
+      }
       for (const x of reviewed) {
         const was = x.review;
         if (editing !== undefined && was && was.verdict === verdict) {
-          if (was.at === editing) x.review = { ...review, at: was.at, on: was.on };
+          if (was.at === editing) x.review = { ...review, at: was.at, on: was.on, thread: x === p ? review.thread : undefined };
           continue;
         }
         const on = typeof x.output === "string" && x.output ? x.output.slice(0, 20000) : undefined;
         // A new round (the work changed since the last feedback) keeps the last one; changing feedback on the same
         // version (a typo, a second thought) just replaces it.
         if (was && editing === undefined && (was.on ?? "") !== (on ?? "")) x.earlier = [was, ...(x.earlier ?? [])].slice(0, 10);
-        x.review = { ...review, on };
+        // (The reply in the thread is on this student's post: others sent the same feedback have it as their own.)
+        x.review = { ...review, on, thread: x === p ? review.thread : undefined };
         // The teacher's own feedback where the AI gave some first: something for the assistant to learn from.
         if (rf.mod.aiFeedback && x.ai?.state === "done" && x.ai.text && review.text.trim() && course.ownerId) {
           const owner = db().users[course.ownerId];

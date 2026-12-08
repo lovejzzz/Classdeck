@@ -142,6 +142,8 @@ export interface Review {
   grade?: number;
   /** What the grade was out of when it was given (lib/gradeview gradeNow): it keeps its share if the card's total changes. */
   gradeOut?: number;
+  /** On a discussion: the feedback was posted as the teacher's reply in the thread (that reply's id), for the class to see. */
+  thread?: string;
 }
 
 /** The parts of a talk, as the speech builder lays them out. */
