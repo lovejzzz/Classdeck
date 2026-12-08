@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.51",
+    date: "2026-12-08",
+    changes: [
+      "A line pulled out of an answer on the map runs the way it will once it's made: round the peg at its card's corner instead of straight over the card's own answers and title.",
+      "A line to a card above or behind its answer's card hooks round the card's top corner (it went round the bottom one, across the card).",
+      "Cutting a line whose card then goes back into its row: the cut half goes home with the card, instead of springing back to where the card was and hanging there alone.",
+      "The halves of a cut line are drawn as smooth rubber, not a jagged line of straight bits.",
+    ],
+  },
+  {
     version: "0.6.50",
     date: "2026-12-08",
     changes: [

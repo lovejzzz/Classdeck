@@ -54,10 +54,18 @@ export function ElasticBand({ pts, color, k, on, dashed, fresh, flow }: {
   );
 }
 
-/** A band being pulled out of an answer (or waiting on the menu): thinner and paler the further it's stretched. */
-export function PulledBand({ a, b, color, k }: { a: P; b: P; color: string; k: number }) {
-  const L = Math.hypot(b.x - a.x, b.y - a.y);
-  return <path d={bandPath([a, b])} fill="none" stroke={color} strokeOpacity={Math.max(0.5, Math.min(0.95, 1.2 - L / 600))} strokeWidth={bandWidth(L) * k} strokeLinecap="round" />;
+/**
+ * A band being pulled out of an answer (or waiting on the menu): thinner and paler the further it's stretched. It runs
+ * the way it will when it's made: round the peg at its card's corner when the straight way would cross the card.
+ */
+export function PulledBand({ pts, color, k }: { pts: P[]; color: string; k: number }) {
+  const L = polyLength(pts), peg = pts.length > 2 ? pts[1] : null;
+  return (
+    <>
+      <path d={bandPath(pts)} fill="none" stroke={color} strokeOpacity={Math.max(0.5, Math.min(0.95, 1.2 - L / 600))} strokeWidth={bandWidth(L) * k} strokeLinecap="round" />
+      {peg && <circle cx={peg.x} cy={peg.y} r={2.2 * k} fill="#fff" stroke="#c9c9c4" strokeWidth={k} />}
+    </>
+  );
 }
 
 const BLADE = "M -1.4 0 C -1.5 -4 -0.8 -10 0.2 -14 C 0.6 -11.5 1.5 -4.5 1.4 0 Z";
@@ -92,6 +100,9 @@ export type Snap = {
   /** The answer's diamond and the card's (where the halves go home); left out when another wire keeps that diamond lit. */
   port?: { at: P; size: number; color: string };
   sock?: { at: P; size: number; color: string };
+  /** The card the band dealt, and how far above its top its diamond sits: if the card moves as the band goes (it goes
+   *  back into its lesson's row), that half goes home to it where it is, not where it was. */
+  to?: string; lift?: number;
 };
 
 /**
@@ -100,7 +111,7 @@ export type Snap = {
  * diamond, and the diamond fades with it, gone together in about 0.95 s.
  */
 export function CutBand({ snap, onDone }: { snap: Snap; onDone: () => void }) {
-  const p1 = useRef<SVGPathElement>(null), p2 = useRef<SVGPathElement>(null), dPort = useRef<SVGGElement>(null), dSock = useRef<SVGGElement>(null);
+  const p1 = useRef<SVGPathElement>(null), p2 = useRef<SVGPathElement>(null), dPort = useRef<SVGGElement>(null), dSock = useRef<SVGGElement>(null), sockAt = useRef<SVGGElement>(null);
   const done = useRef(onDone);
   useEffect(() => { done.current = onDone; });
   useEffect(() => {
@@ -110,9 +121,27 @@ export function CutBand({ snap, onDone }: { snap: Snap; onDone: () => void }) {
     const halves = [new Chain(upTo(pts, f), 20, rest(L * f), undefined, 11 + snap.id), new Chain(upTo([...pts].reverse(), 1 - f), 20, rest(L * (1 - f)), undefined, 29 + snap.id)];
     const anchors = [a, b], paths = [p1, p2];
     if (reducedMotion()) { done.current(); return; }
+    // Where the card it dealt is now, on the map (it may be on its way back into its row).
+    const live = (): P | null => {
+      const svg = p1.current?.ownerSVGElement, el = snap.to ? document.querySelector<HTMLElement>(`[data-node="${CSS.escape(snap.to)}"]`) : null;
+      if (!svg || !el) return null;
+      // zoom-safe: two of the page's own rects compared, and the map's own width over the drawn one.
+      const sr = svg.getBoundingClientRect(), r = el.getBoundingClientRect(), s = sr.width / (svg.width.baseVal.value || sr.width || 1);
+      return { x: (r.left + r.width / 2 - sr.left) / s, y: (r.top - sr.top) / s - (snap.lift ?? 8) };
+    };
     let age = 0;
     const off = onFrame((dt) => {
       age += dt;
+      const now = live();
+      // The card moved: its half moves with it, all of a piece (not yanked after it like a whip). A reading that jumps
+      // further than a card can fly in a frame is a glitch of its landing animation, and is passed over.
+      const was = anchors[1], dx = now ? now.x - was.x : 0, dy = now ? now.y - was.y : 0;
+      if (now && (dx || dy) && Math.hypot(dx, dy) < 400) {
+        for (const q of halves[1].p) { q.x += dx; q.px += dx; q.y += dy; q.py += dy; }
+        anchors[1] = now;
+        // (Its diamond sits on the card's top edge, a little below where the band ends.)
+        sockAt.current?.setAttribute("transform", `translate(${now.x.toFixed(1)} ${(now.y + (snap.lift ?? 8) - 1).toFixed(1)})`);
+      }
       const left = leftAfterCut(age);
       halves.forEach((c, i) => {
         c.r = c.rStart * Math.max(0.002, left);
@@ -130,7 +159,7 @@ export function CutBand({ snap, onDone }: { snap: Snap; onDone: () => void }) {
       <path ref={p1} {...half} />
       <path ref={p2} {...half} />
       {snap.port && <g transform={`translate(${snap.port.at.x} ${snap.port.at.y})`}><g ref={dPort}><Rhomb size={snap.port.size} color={snap.port.color} /></g></g>}
-      {snap.sock && <g transform={`translate(${snap.sock.at.x} ${snap.sock.at.y})`}><g ref={dSock}><Rhomb size={snap.sock.size} color={snap.sock.color} /></g></g>}
+      {snap.sock && <g ref={sockAt} transform={`translate(${snap.sock.at.x} ${snap.sock.at.y})`}><g ref={dSock}><Rhomb size={snap.sock.size} color={snap.sock.color} /></g></g>}
     </g>
   );
 }

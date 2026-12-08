@@ -106,8 +106,20 @@ export class Chain {
       L.push(`${(p[i].x - (dy / d) * w).toFixed(1)} ${(p[i].y + (dx / d) * w).toFixed(1)}`);
       R.push(`${(p[i].x + (dy / d) * w).toFixed(1)} ${(p[i].y - (dx / d) * w).toFixed(1)}`);
     }
-    return `M ${L.join(" L ")} L ${R.reverse().join(" L ")} Z`;
+    // Through its points as a smooth curve (each point a control, the curve passing midway between them), so it reads
+    // as rubber, not as a line of straight bits with corners.
+    return `M ${L[0]} ${smooth(L)} L ${R.reverse()[0]} ${smooth(R)} Z`;
   }
+}
+
+/** The rest of a path through "x y" points, smoothly: a curve from midpoint to midpoint, each point its control. */
+function smooth(q: string[]) {
+  const n = q.map((t) => t.split(" ").map(Number));
+  if (n.length < 3) return n.slice(1).map((t) => `L ${t[0]} ${t[1]}`).join(" ");
+  const mid = (u: number[], v: number[]) => `${((u[0] + v[0]) / 2).toFixed(1)} ${((u[1] + v[1]) / 2).toFixed(1)}`;
+  let d = `L ${mid(n[0], n[1])}`;
+  for (let i = 1; i < n.length - 1; i++) d += ` Q ${n[i][0]} ${n[i][1]} ${mid(n[i], n[i + 1])}`;
+  return `${d} L ${n[n.length - 1][0]} ${n[n.length - 1][1]}`;
 }
 
 /** How much of a cut half (and of its diamond) is left `age` s after the cut: slowly at first, so the bounce shows, then

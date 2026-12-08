@@ -1872,18 +1872,26 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const keyOf = (w: Wire) => `${w.from}-${w.q}-${w.option}-${w.to}`;
   /**
    * Where a band between two cards runs: from just outside its answer's diamond to the top of the card it deals. Straight;
-   * but where that would cross its own card (a card below and to the left), it's hooked round a peg just outside the
-   * card's bottom right corner, as a rubber band round a pin, each answer on its own peg.
+   * but where that would cross its own card, it's hooked round a peg just outside one of the card's right corners, as a
+   * rubber band round a pin, each answer on its own peg: the bottom one for a card below, the top one for a card above
+   * or behind it (whichever way doesn't cross the card, and is the shorter).
    */
+  type P = { x: number; y: number };
+  const roundCard = (from: string, a: P, b: P, lane = 0): P[] => {
+    const nid = nodeOf(from), n = nodes.get(nid), p = at(nid);
+    if (!n) return [a, b];
+    // Does a straight piece run through the card? Sample along it.
+    const crosses = (u: P, v: P) => [0.1, 0.25, 0.4, 0.55, 0.7, 0.85].some((t) => { const x = u.x + (v.x - u.x) * t, y = u.y + (v.y - u.y) * t; return x > p.x + 4 && x < p.x + W - 4 && y > p.y + 4 && y < p.y + n.h - 4; });
+    if (!crosses(a, b)) return [a, b];
+    const x = p.x + W + 14 + lane * 6, low = { x, y: p.y + n.h + 14 + lane * 6 }, high = { x, y: p.y - 14 - lane * 6 };
+    const len = (q: P) => Math.hypot(q.x - a.x, q.y - a.y) + Math.hypot(b.x - q.x, b.y - q.y);
+    const ok = [low, high].filter((q) => !crosses(q, b));
+    const peg = (ok.length ? ok : [low, high]).sort((u, v) => len(u) - len(v))[0];
+    return [a, peg, b];
+  };
   const bandEnds = (w: Wire) => {
     const p0 = portPos(w), a = { x: p0.x + (level === "far" ? 0 : 9), y: p0.y }, b = inPos(w.to);
-    const nid = nodeOf(w.from), n = nodes.get(nid), p = at(nid);
-    if (!n) return { a, b, pts: [a, b] };
-    // Does the straight way run through the card (its body, below the diamond)? Sample along it.
-    const crosses = [0.15, 0.3, 0.45, 0.6, 0.75, 0.9].some((t) => { const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; return x > p.x + 4 && x < p.x + W - 4 && y > p.y + 4 && y < p.y + n.h - 4; });
-    if (!crosses) return { a, b, pts: [a, b] };
-    const lane = laneOf.get(w) ?? 0, peg = { x: p.x + W + 14 + lane * 6, y: p.y + n.h + 14 + lane * 6 };
-    return { a, b, pts: [a, peg, b] };
+    return { a, b, pts: roundCard(w.from, a, b, laneOf.get(w) ?? 0) };
   };
   /** Cut a band where the scissors are: they close (0.1 s), the line is deleted (asking first if that gives its card to
    *  everyone), and its halves spring home to their diamonds, which fade with them. */
@@ -1898,7 +1906,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     setSnip(null);
     if (gone && still) setSnaps((l) => [...l, { id: ++snapSeq.current, pts, f, color: c, k,
       port: portStays ? undefined : { at: portPos(w), size: 12, color: c },
-      sock: sockStays ? undefined : { at: { x: tp.x + W / 2, y: tp.y - 1 }, size: level === "far" ? 18 : 10, color: c } }]);
+      sock: sockStays ? undefined : { at: { x: tp.x + W / 2, y: tp.y - 1 }, size: level === "far" ? 18 : 10, color: c },
+      ...(units.has(w.to) ? {} : { to: w.to, lift: pts[pts.length - 1].y - tp.y < 0 ? tp.y - pts[pts.length - 1].y : 8 }) }]);
   };
   useEffect(() => { seenWires.current = new Set(wires.map(keyOf)); });
   /**
@@ -2309,10 +2318,10 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               {/* A band pulled out of an answer stretches after the pointer (into a lesson or week, today's routed line). */}
               {drag && (drag.port.q === DONE || (snap && units.has(drag.over!))
                 ? <path d={curve(portPos(drag.port), snap ?? drag, !!snap && units.has(drag.over!))} fill="none" stroke={colorOf(drag.port)} strokeWidth={2.2} strokeDasharray={snap ? undefined : "6 6"} markerEnd="url(#map-arrow)" className={snap ? "" : "tree-dash"} />
-                : <PulledBand a={{ x: portPos(drag.port).x + (level === "far" ? 0 : 9), y: portPos(drag.port).y }} b={snap ?? drag} color={colorOf(drag.port)} k={level === "far" ? 2 : 1} />)}
+                : <PulledBand pts={roundCard(drag.port.from, { x: portPos(drag.port).x + (level === "far" ? 0 : 9), y: portPos(drag.port).y }, snap ?? drag)} color={colorOf(drag.port)} k={level === "far" ? 2 : 1} />)}
               {menu && "port" in menu && menu.mode === "new" && (menu.port.q === DONE
                 ? <path d={curve(portPos(menu.port), menu)} fill="none" stroke={INK} strokeWidth={2.2} strokeDasharray="6 6" markerEnd="url(#map-arrow)" className="tree-dash" />
-                : <PulledBand a={{ x: portPos(menu.port).x + (level === "far" ? 0 : 9), y: portPos(menu.port).y }} b={menu} color={colorOf(menu.port)} k={level === "far" ? 2 : 1} />)}
+                : <PulledBand pts={roundCard(menu.port.from, { x: portPos(menu.port).x + (level === "far" ? 0 : 9), y: portPos(menu.port).y }, menu)} color={colorOf(menu.port)} k={level === "far" ? 2 : 1} />)}
               {snip && scissors("front")}
               {snaps.map((x) => <CutBand key={x.id} snap={x} onDone={() => setSnaps((l) => l.filter((y) => y.id !== x.id))} />)}
             </svg>
