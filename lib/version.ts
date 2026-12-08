@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.40",
+    date: "2026-12-08",
+    changes: [
+      "With a card's colour menu open, pressing the card's picture tile opens the pictures and leaves the colour menu open; before, the menu closed, the card slid back from under the press, and the press did nothing.",
+      "Where there's no room beside the card (a narrower window, larger text), the colour menu opens under it, and the pictures under the menu, instead of pushing the card's words out of view.",
+      "In a bundle's fan on the map, its small cards look like the cards: their picture (or the paper card with their icon) on their colour, and a card in a live finish (Night sky, Berry…) wears it, with the finish's own type, there and down the side of the bundle's window.",
+    ],
+  },
+  {
     version: "0.6.39",
     date: "2026-12-08",
     changes: [

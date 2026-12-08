@@ -87,6 +87,15 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
   const [menu, setMenu] = useState(false);
   // The pictures for its tile, open under the card (pressing the tile); a press elsewhere or Esc closes them.
   const [icons, setIcons] = useState(false);
+  // (Both open, and the colour menu under the card rather than beside it: the pictures go under the menu.)
+  const [belowMenu, setBelowMenu] = useState(0);
+  useLayoutEffect(() => {
+    const measure = () => { const el = icons && menu ? ref.current?.parentElement?.querySelector<HTMLElement>('[role=menu][aria-label="Card picture and colour"]') : null; setBelowMenu(el?.style.top ? el.offsetHeight + 12 : 0); };
+    measure();
+    // (The menu decides where it goes as it opens: measured again once it has.)
+    const f = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(f);
+  }, [icons, menu]);
   useEffect(() => {
     if (!icons) return;
     const away = (e: PointerEvent) => { if (!ref.current?.parentElement?.contains(e.target as Node)) setIcons(false); };
@@ -149,7 +158,7 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
       <div ref={ref} className="relative h-full w-full rounded-[14px] shadow-[0_18px_36px_-16px_rgba(20,20,18,0.35)] transition-transform duration-300 ease-[var(--ease-spring)]">
         <CardFace m={m} index={0} playable mark={!onMini} group={looks}
           edit={onLook && onTitle && !mini ? { onTitle, onLabel: (label) => onLook({ ...m.look, label: label || undefined }),
-            pick: { open: icons, onToggle: () => { setMenu(false); if (ref.current) ref.current.style.transform = ""; setIcons((v) => !v); } } } : undefined} />
+            pick: { open: icons, onToggle: () => { if (ref.current) ref.current.style.transform = ""; setIcons((v) => !v); } } } : undefined} />
         {onMini && !mini && <MiniTrigger tint={tint} onMini={() => { setMenu(false); onMini(); }} />}
         {/* The ⋮ and the star are on the card, so they tilt with it. */}
         {onSave && !mini && <SaveStar saved={saved ?? (!!m.collected && library.some((c) => c.id === m.collected))} onSave={onSave} tint={tint} />}
@@ -160,7 +169,7 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
       {onLook && menu && !mini && <LookPanel m={m} onLook={onLook} onClose={() => setMenu(false)} />}
       {onLook && icons && !mini && (
         // The card's own picture first (picked until another is), then the others.
-        <div role="listbox" aria-label="Pictures" style={{ width: w, height: h }} className="icon-pick absolute left-1/2 top-[calc(100%+14px)] z-30 flex -translate-x-1/2 rounded-[14px] bg-white p-2.5 shadow-[0_12px_30px_-12px_rgba(20,20,18,0.35),inset_0_0_0_1px_#e6e5e0]">
+        <div role="listbox" aria-label="Pictures" style={{ width: w, height: h, ...(belowMenu ? { top: `calc(100% + 14px + ${belowMenu}px)` } : {}) }} className="icon-pick absolute left-1/2 top-[calc(100%+14px)] z-30 flex -translate-x-1/2 rounded-[14px] bg-white p-2.5 shadow-[0_12px_30px_-12px_rgba(20,20,18,0.35),inset_0_0_0_1px_#e6e5e0]">
           <span aria-hidden="true" className="absolute -top-[6px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 bg-white shadow-[-1px_-1px_0_#e6e5e0]" />
           <div className="relative grid flex-1 grid-cols-3 grid-rows-4 gap-2">
             {[[faceMeta(m).icon, faceMeta(m).name] as [string, string], ...CARD_ICONS.filter(([id]) => id !== TWIN[faceMeta(m).icon])].map(([id, name], i) => {

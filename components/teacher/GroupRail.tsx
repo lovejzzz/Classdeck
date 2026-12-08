@@ -6,6 +6,8 @@ import type { Module } from "@/lib/types";
 import { plainText } from "@/lib/markdown";
 import { cardColor, suitOfCard } from "@/lib/ui";
 import { Art } from "../cards/CardFace";
+import { liveOf } from "../finish/FinishFace";
+import { MiniFinish } from "./MiniCard";
 import { faceMeta } from "@/lib/kinds";
 import { Icon } from "../Icon";
 
@@ -15,6 +17,7 @@ function Page({ m }: { m: Module }) {
   const words = plainText(m.body ?? "").replace(/\s+/g, " ").trim();
   const q = m.questions?.[0]?.text;
   const foil = cardColor(m);
+  if (liveOf(m)) return <MiniFinish m={m} base={8.5} icon={20} />;
   return (
     <span className="flex h-full w-full flex-col overflow-hidden bg-white text-left">
       <span className="relative block h-[58%] flex-none overflow-hidden" style={{ background: foil?.foil ? foil.cover : suitOfCard(m).tint }}>

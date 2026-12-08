@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { uploadFile } from "@/lib/client";
 import { toast } from "@/lib/toast";
@@ -86,11 +86,27 @@ export function LookPanel({ m, onLook, onClose, inline = false }: { m: Module; o
   // (Its picture tile and the word above its title are part of its look too, and stay.)
   const put = (next: Module["look"]) => onLook(next && Object.values(next).some((v) => v !== undefined) ? next : undefined);
 
-  // Under the card (a phone), it may open out of sight.
-  useEffect(() => { if (!inline) void box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [inline]);
+  // Beside the card, unless that's past the edge of what it's in (a narrow window, larger text): then under it, as on a
+  // phone. (Past the edge, its box scrolled sideways to show it, and pushed the card's words out of view.) Then, if
+  // it opened out of sight, into view.
+  const [below, setBelow] = useState(false);
+  useLayoutEffect(() => {
+    if (inline) return;
+    const b = box.current;
+    if (!b) return;
+    let p = b.parentElement;
+    while (p && !/(auto|scroll|hidden)/.test(getComputedStyle(p).overflowX)) p = p.parentElement;
+    const over = !!p && b.getBoundingClientRect().right > p.getBoundingClientRect().right - 2;
+    if (over) setBelow(true);
+    const f = requestAnimationFrame(() => box.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }));
+    return () => cancelAnimationFrame(f);
+  }, [inline]);
   useEffect(() => {
     if (inline) return;
-    const away = (e: PointerEvent) => { const t = e.target as HTMLElement; if (!box.current?.contains(t) && !t.closest("[data-look-trigger]")) onClose(); };
+    // (The card's own picture tile is part of how it looks: pressing it opens the pictures under the card (under this,
+    // when this is under the card) and leaves this open, rather than closing it, which slid the card back from under the
+    // press so the press went nowhere.)
+    const away = (e: PointerEvent) => { const t = e.target as HTMLElement; if (!box.current?.contains(t) && !t.closest("[data-look-trigger], .art-pick")) onClose(); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
     window.addEventListener("pointerdown", away);
     window.addEventListener("keydown", esc, true);
@@ -107,7 +123,7 @@ export function LookPanel({ m, onLook, onClose, inline = false }: { m: Module; o
   }
 
   return (
-    <div ref={box} role={inline ? "group" : "menu"} aria-label="Card picture and colour"
+    <div ref={box} role={inline ? "group" : "menu"} aria-label="Card picture and colour" style={below ? { left: 0, right: 0, top: "calc(100% + 12px)", width: 132 } : undefined}
       className={inline ? "flex w-full flex-col gap-2 rounded-2xl border border-line bg-white p-2.5" : "pop absolute inset-x-0 top-[calc(100%+12px)] z-20 mx-auto flex w-[132px] scroll-mb-6 after:absolute after:top-full after:h-6 after:w-px after:content-[''] lg:after:hidden flex-col gap-2 rounded-2xl border border-line bg-white p-2 lg:inset-x-auto lg:left-[calc(100%+8px)] lg:top-0 lg:w-[110px] shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)]"}>
       {/* Picture, and beside it (once the card has a picture of its own) the way back to its own art. */}
       <div className="flex gap-1.5">
