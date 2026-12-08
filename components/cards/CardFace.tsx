@@ -1,4 +1,5 @@
 import { typed } from "./typeStyle";
+import { FaceEdit, FaceWords } from "./FaceWords";
 import { artPosition, heroOf } from "@/lib/cards";
 import { videoEmbed } from "@/lib/media";
 import { cardColor, suitOfCard } from "@/lib/ui";
@@ -57,11 +58,6 @@ export function Art({ m, playable, big, pick, sheet }: { m: Module; playable?: b
     </span>
   );
 }
-/** Clicked into from outside: the caret goes to the end of what's there (not wherever the click landed, or all of it). */
-const caretToEnd = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-  const el = e.currentTarget;
-  requestAnimationFrame(() => { const n = el.value.length; el.setSelectionRange(n, n); });
-};
 
 /**
  * The face of a card, laid out like a playing card: its upper half a block of its colour with the picture on it, its
@@ -74,7 +70,8 @@ export function CardFace({
   group?: { tints: string[]; count: number };
   /** The editor's preview: the word above the title and the title are typed straight onto the card (one click). */
   edit?: { onLabel: (label: string) => void; onTitle: (title: string) => void; /** Its picture tile: pressed, the pictures open under the card. */ pick?: { open: boolean; onToggle: () => void };
-    /** Typing in the title or the word above it: its type's tools open (under the card). */ onType?: (part: "title" | "kind") => void };
+    /** Typing in the title or the word above it: its type's tools open (under the card). */ onType?: (part: "title" | "kind") => void;
+    /** Which of its letters are picked out (null: none), so the tools style just those. */ onSelect?: (part: "title" | "kind", sel: { from: number; to: number } | null) => void };
   /** (Kept for callers: the corners no longer carry the icon.) */
   mark?: boolean;
   /** Let the card's video or recording play right on the face (the editor's preview). */
@@ -94,6 +91,17 @@ export function CardFace({
   const word = group && !m.look?.label ? `${group.count} ${group.count === 1 ? "card" : "cards"}` : undefined;
   // A live finish covers the whole card: its words and icon sit on the material, in the finish's own type.
   const live = foil?.foil === "live" ? finishOf(foil.id) : undefined;
+  // In the editor: the word above the title and the title typed straight on the card, showing letters set in a type of
+  // their own (lib/cardtype runs); emptied, or set back to its kind, the word is its kind again.
+  const kindEdit = (className: string, style: React.CSSProperties) => edit && (
+    <FaceEdit part="kind" text={m.look?.label ?? word ?? kind.name} t={m.look?.type?.kind} max={40} label="The word above the title" placeholder={kind.name}
+      onText={(v) => edit.onLabel(!v.trim() || v.toLowerCase() === kind.name.toLowerCase() ? "" : v)} onFocus={() => edit.onType?.("kind")} onSelect={(sel) => edit.onSelect?.("kind", sel)}
+      className={className} style={style} />
+  );
+  const titleEdit = (className: string, style: React.CSSProperties) => edit && (
+    <FaceEdit part="title" text={m.title} t={m.look?.type?.title} max={200} label="Title, on the card" placeholder="Title"
+      onText={edit.onTitle} onFocus={() => edit.onType?.("title")} onSelect={(sel) => edit.onSelect?.("title", sel)} className={className} style={style} />
+  );
   if (live && foil) {
     const base = big ? 17 : 13.5, own = kitType(live.face.kit, live.face.dark, live.tint, "title", base);
     // (The teacher's own type over the finish's, lib/cardtype.)
@@ -101,19 +109,15 @@ export function CardFace({
     const kindCase = kindStyle.textTransform ? "" : "uppercase";
     const words = edit ? (
       <>
-        <input value={m.look?.label ?? word ?? kind.name} onFocus={(e) => { caretToEnd(e); edit.onType?.("kind"); }} data-face="kind" aria-label="The word above the title" maxLength={40} spellCheck={false}
-          onChange={(e) => { const v = e.target.value; edit.onLabel(!v.trim() || v.toLowerCase() === kind.name.toLowerCase() ? "" : v); }}
-          className={`face-edit w-full rounded-md bg-transparent px-1 py-0.5 outline-none placeholder:opacity-100 ${kindCase} ${live.face.align === "left" ? "text-left" : "text-center"}`}
-          style={{ ...kindStyle, "--ph": kindStyle.color } as React.CSSProperties} />
-        <textarea value={m.title} onFocus={(e) => { caretToEnd(e); edit.onType?.("title"); }} data-face="title" onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title, on the card" rows={3} spellCheck={false}
-          className={`face-edit w-full resize-none rounded-md bg-transparent px-1 py-0.5 leading-[1.1] outline-none ${live.face.align === "left" ? "text-left" : "text-center"}`} style={titleStyle} />
+        {kindEdit(`face-edit w-full rounded-md bg-transparent px-1 py-0.5 outline-none ${kindCase} ${live.face.align === "left" ? "text-left" : "text-center"}`, { ...kindStyle, "--ph": kindStyle.color } as React.CSSProperties)}
+        {titleEdit(`face-edit w-full rounded-md bg-transparent px-1 py-0.5 leading-[1.1] outline-none ${live.face.align === "left" ? "text-left" : "text-center"}`, titleStyle)}
       </>
     ) : (
       <>
-        <div className={`max-w-full truncate ${kindCase}`} style={kindStyle}>{word ?? faceLabel(m)}</div>
+        <div className={`max-w-full truncate ${kindCase}`} style={kindStyle}><FaceWords text={word ?? faceLabel(m)} t={m.look?.type?.kind} /></div>
         {/* (A finish's title runs up to twice the usual size: a longer one is set smaller, and gets a line more, so
             “If your clothes catch fire” isn't cut to “IF YOUR CLOTHES”.) */}
-        <div className={`max-w-full pt-0.5 leading-[1.1] ${footer || pill ? "line-clamp-3" : "line-clamp-4"}`} style={titleStyle}>{m.title}</div>
+        <div className={`max-w-full pt-0.5 leading-[1.1] ${footer || pill ? "line-clamp-3" : "line-clamp-4"}`} style={titleStyle}><FaceWords text={m.title} t={m.look?.type?.title} /></div>
       </>
     );
     const extras = (
@@ -144,17 +148,13 @@ export function CardFace({
       {edit ? (
         <>
           {/* It says what the card says (its kind until changed); emptied, or set back to its kind, it's its kind again. */}
-          <input value={m.look?.label ?? word ?? kind.name} onFocus={(e) => { caretToEnd(e); edit.onType?.("kind"); }} data-face="kind" aria-label="The word above the title" maxLength={40} spellCheck={false}
-            onChange={(e) => { const v = e.target.value; edit.onLabel(!v.trim() || v.toLowerCase() === kind.name.toLowerCase() ? "" : v); }}
-            className={`face-edit relative mx-2.5 mt-1.5 w-[calc(100%-1.25rem)] rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold uppercase tracking-[0.07em] outline-none placeholder:opacity-100 ${big ? "text-[11px]" : "text-[9.5px]"}`}
-            style={{ ...plainKind, "--ph": plainKind.color } as React.CSSProperties} />
-          <textarea value={m.title} onFocus={(e) => { caretToEnd(e); edit.onType?.("title"); }} data-face="title" onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title, on the card" rows={2} spellCheck={false}
-            className={`face-edit relative mx-2.5 w-[calc(100%-1.25rem)] resize-none rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold leading-[1.25] text-ink outline-none ${big ? "text-[17px]" : "text-[13.5px]"}`} style={plainTitle} />
+          {kindEdit(`face-edit relative mx-2.5 mt-1.5 w-[calc(100%-1.25rem)] rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold uppercase tracking-[0.07em] outline-none ${big ? "text-[11px]" : "text-[9.5px]"}`, { ...plainKind, "--ph": plainKind.color } as React.CSSProperties)}
+          {titleEdit(`face-edit relative mx-2.5 w-[calc(100%-1.25rem)] rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold leading-[1.25] text-ink outline-none ${big ? "min-h-[46px] text-[17px]" : "min-h-[38px] text-[13.5px]"}`, plainTitle)}
         </>
       ) : (
         <>
-          <div className={`relative truncate px-4 font-semibold uppercase tracking-[0.07em] ${big ? "pt-3 text-[11px]" : "pt-2.5 text-[9.5px]"}`} style={plainKind}>{word ?? faceLabel(m)}</div>
-          <div className={`relative px-4 pt-0.5 font-semibold leading-[1.25] ${big ? "text-[17px]" : "text-[13.5px]"} ${footer || pill ? "line-clamp-2" : "line-clamp-3"}`} style={plainTitle}>{m.title}</div>
+          <div className={`relative truncate px-4 font-semibold uppercase tracking-[0.07em] ${big ? "pt-3 text-[11px]" : "pt-2.5 text-[9.5px]"}`} style={plainKind}><FaceWords text={word ?? faceLabel(m)} t={m.look?.type?.kind} /></div>
+          <div className={`relative px-4 pt-0.5 font-semibold leading-[1.25] ${big ? "text-[17px]" : "text-[13.5px]"} ${footer || pill ? "line-clamp-2" : "line-clamp-3"}`} style={plainTitle}><FaceWords text={m.title} t={m.look?.type?.title} /></div>
         </>
       )}
       <div className="flex-1" />

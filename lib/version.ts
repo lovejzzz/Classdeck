@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.47",
+    date: "2026-12-08",
+    changes: [
+      "Pick out some letters on a card's title, or the word above it (drag across them, or double-click a word), and the type box under the card sets just those: their font, size, colour, bold and italic. With nothing picked, it sets all the words.",
+      "Letters set apart keep their type as the words around them change, wherever the title is typed (on the card, in its Title field, on the map), and show so on the map, in bundles and on students' boards.",
+      "Bold and italic pressed again go back to the card's own, so setting something and taking it back leaves the card unchanged.",
+      "A click on blank space beside the card's words no longer puts the caret in them (and opens their box): only a click on the words does.",
+    ],
+  },
+  {
     version: "0.6.46",
     date: "2026-12-08",
     changes: [

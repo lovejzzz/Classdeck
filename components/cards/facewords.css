@@ -1,0 +1,3 @@
+/* The words typed straight on a card (FaceEdit): kept on their own lines as typed, and saying what goes there when empty. */
+.face-words { white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.face-words:empty::before { content: attr(data-placeholder); color: var(--ph, #8a8a82); opacity: 0.75; pointer-events: none; }

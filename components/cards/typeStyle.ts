@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { CardType } from "@/lib/cardtype";
+import { segments, type CardType, type RunStyle, type TypeRun } from "@/lib/cardtype";
 import { FAMILY } from "../fonts";
 
 /**
@@ -22,3 +22,21 @@ export function typed(base: CSSProperties, t?: CardType): CSSProperties {
 /** Whether the words, as set, are bold or italic (the card's own type counts). */
 export const isBold = (s: CSSProperties) => Number(s.fontWeight ?? 400) >= 600;
 export const isItalic = (s: CSSProperties) => s.fontStyle === "italic";
+
+/** How a run of letters is set, inside its words (its size is out of 16 of theirs). */
+export function runStyle(r: RunStyle): CSSProperties {
+  const out: CSSProperties = {};
+  if (r.font && FAMILY[r.font]) { out.fontFamily = FAMILY[r.font]; out.fontVariationSettings = "normal"; }
+  if (r.size) out.fontSize = `${r.size / 16}em`;
+  if (r.color) { out.color = r.color; out.WebkitTextFillColor = r.color; }
+  if (r.bold !== undefined) out.fontWeight = r.bold ? 700 : 400;
+  if (r.italic !== undefined) out.fontStyle = r.italic ? "italic" : "normal";
+  return out;
+}
+
+/** HTML for the words with their runs, for the editable words on the card (escaped). */
+export function wordsHtml(text: string, runs: TypeRun[]): string {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const css = (r: RunStyle) => Object.entries(runStyle(r)).map(([k, v]) => `${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`).replace(/^webkit/, "-webkit")}:${String(v).replace(/"/g, "'")}`).join(";");
+  return segments(text, runs).map((s) => (s.run ? `<span data-run style="${css(s.run)}">${esc(s.text)}</span>` : esc(s.text))).join("");
+}

@@ -90,9 +90,12 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
   // Typing its title or the word above it: their type's drawer opens under the card, and stays until a press elsewhere
   // (on anything but those words and the drawer), or Esc.
   const [typing, setTyping] = useState<"title" | "kind" | null>(null);
+  // The letters picked out in those words (the box sets just them).
+  const [picked, setPicked] = useState<{ part: "title" | "kind"; from: number; to: number } | null>(null);
   useEffect(() => {
     if (!typing) return;
     const away = (e: PointerEvent) => { const t = e.target as HTMLElement; if (!t.closest?.(".face-edit, [data-type-drawer]")) setTyping(null); };
+
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setTyping(null); } };
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", esc, true);
@@ -172,7 +175,8 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
         <CardFace m={m} index={0} playable mark={!onMini} group={looks}
           edit={onLook && onTitle && !mini ? { onTitle, onLabel: (label) => onLook({ ...m.look, label: label || undefined }),
             pick: { open: icons, onToggle: () => { if (ref.current) ref.current.style.transform = ""; setTyping(null); setIcons((v) => !v); } },
-            onType: (part) => { if (ref.current) ref.current.style.transform = ""; setIcons(false); setMenu(false); setTyping(part); } } : undefined} />
+            onType: (part) => { if (ref.current) ref.current.style.transform = ""; setIcons(false); setMenu(false); setTyping(part); },
+            onSelect: (part, sel) => setPicked(sel && sel.to > sel.from ? { part, ...sel } : null) } : undefined} />
         {onMini && !mini && <MiniTrigger tint={tint} onMini={() => { setMenu(false); onMini(); }} />}
         {/* The ⋮ and the star are on the card, so they tilt with it. */}
         {onSave && !mini && <SaveStar saved={saved ?? (!!m.collected && library.some((c) => c.id === m.collected))} onSave={onSave} tint={tint} />}
@@ -181,6 +185,8 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
       </div>
       {onLook && typing && !mini && !icons && !menu && (
         <CardTypeDrawer part={typing} type={m.look?.type?.[typing]} host={() => ref.current}
+          text={typing === "title" ? m.title : m.look?.label ?? (looks ? `${looks.count} ${looks.count === 1 ? "card" : "cards"}` : faceMeta(m).name)}
+          sel={picked?.part === typing ? picked : null}
           onType={(next) => {
             // (Kept as the server keeps it: set back to the card's own, nothing is left, so the card isn't changed.)
             const type = cleanTypes({ ...m.look?.type, [typing]: next });

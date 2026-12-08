@@ -1,5 +1,6 @@
 "use client";
 import { typed } from "../cards/typeStyle";
+import { FaceWords } from "../cards/FaceWords";
 import { cardColor, suitOfCard } from "@/lib/ui";
 import { faceMeta } from "@/lib/kinds";
 import { IconSheet } from "../cards/CardFrame";
@@ -19,8 +20,8 @@ export function MiniFinish({ m, base, icon }: { m: Module; base: number; icon: n
       {f.icon === "huge" && <span className="absolute -bottom-[10%] -right-[14%] opacity-90" style={{ color: "#fff" }}><FinishIcon m={m} spec={{ ...live.spec, face: { ...f, icon: "plain" } }} size={icon * 1.6} /></span>}
       {f.icon === "plain" && <span className="absolute inset-x-0 top-[14%] flex justify-center"><FinishIcon m={m} spec={live.spec} size={icon} /></span>}
       <span className={`absolute inset-x-[8%] flex flex-col ${f.words === "top" ? "top-[12%]" : f.words === "middle" ? "top-1/2 -translate-y-1/2" : "bottom-[10%]"} ${f.align === "left" ? "items-start text-left" : "items-center text-center"}`}>
-        <span className={`max-w-full truncate ${kind.textTransform ? "" : "uppercase"}`} style={{ ...kind, fontSize: Math.max(5.5, Number(kind.fontSize)) }}>{faceMeta(m).name}</span>
-        <span className="line-clamp-2 max-w-full leading-[1.05]" style={{ ...title, fontSize: Number(title.fontSize) * Math.max(0.64, Math.min(1, Math.sqrt(16 / Math.max(16, m.title.length)))) }}>{m.title || "Untitled card"}</span>
+        <span className={`max-w-full truncate ${kind.textTransform ? "" : "uppercase"}`} style={{ ...kind, fontSize: Math.max(5.5, Number(kind.fontSize)) }}><FaceWords text={m.look?.label ?? faceMeta(m).name} t={m.look?.type?.kind} /></span>
+        <span className="line-clamp-2 max-w-full leading-[1.05]" style={{ ...title, fontSize: Number(title.fontSize) * Math.max(0.64, Math.min(1, Math.sqrt(16 / Math.max(16, m.title.length)))) }}>{m.title ? <FaceWords text={m.title} t={m.look?.type?.title} /> : "Untitled card"}</span>
       </span>
     </span>
   );

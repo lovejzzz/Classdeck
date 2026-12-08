@@ -18,6 +18,7 @@ import { MediaLift } from "../cards/MediaLift";
 import { PlayDot, Recording } from "../cards/PlayArt";
 import { LiveFinish } from "../finish/LiveFinish";
 import { typed } from "../cards/typeStyle";
+import { FaceWords } from "../cards/FaceWords";
 import { FinishIcon, kitType, liveOf, seedOf } from "../finish/FinishFace";
 import { Icon } from "../Icon";
 import { elbow } from "../mapPath";
@@ -2540,14 +2541,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     ) : (
                       <>
                         <span className={`flex items-center justify-center gap-1 pt-[10px] text-[10px] font-semibold uppercase tracking-[0.05em] px-4`} style={liveOf(m) ? { ...kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "kind", 13), fontSize: 10 } : { color: suit.tint }}>
-                          <span className="flex-none whitespace-nowrap" style={m.look?.type?.kind ? typed({ fontSize: 10 }, { ...m.look.type.kind, align: undefined }) : undefined}>{m.type === "group" ? (() => { const gs = (nd.members ?? []).filter((c) => c.type === "group").length, n = leavesOf(m, lessonCards).length; const cards = `${n} card${n === 1 ? "" : "s"}`; return gs ? `${gs} group${gs === 1 ? "" : "s"} · ${cards}` : cards; })() : faceLabel(m)}</span>
+                          <span className="flex-none whitespace-nowrap" style={m.look?.type?.kind ? typed({ fontSize: 10 }, { ...m.look.type.kind, align: undefined }) : undefined}>{m.type === "group" ? (() => { const gs = (nd.members ?? []).filter((c) => c.type === "group").length, n = leavesOf(m, lessonCards).length; const cards = `${n} card${n === 1 ? "" : "s"}`; return gs ? `${gs} group${gs === 1 ? "" : "s"} · ${cards}` : cards; })() : <FaceWords text={faceLabel(m)} t={m.look?.type?.kind} />}</span>
                           <span className="truncate font-medium normal-case tracking-normal text-ink-3">
                             · {unfinished(m) ? <span className="text-[#a0561f]">{blankContent(m) ? "hidden until it has something in it" : "hidden until it has a question"}</span> : fromElsewhere ? `dealt in ${fromLesson?.title}` : inbound.length ? (inbound.some((w) => w.q !== SCORE) ? "dealt by an answer" : "dealt by a score") : m.audience.kind === "student" ? someOf(m) : gateOf(nd.lessonId) ?? "everyone"}{m.optional ? " · optional" : ""}
                           </span>
                         </span>
                         {typing?.id === m.id && typing.field === "title"
                           ? <span className="block px-5 pt-0.5">{typeBox("h-7 text-center text-[14px] font-semibold")}</span>
-                          : <span data-rename onDoubleClick={startTyping(m.id, "title", m.title)} className={`block px-7 pt-0.5 text-center text-[14px] font-semibold leading-snug text-ink ${liveOf(m) ? "line-clamp-2" : "truncate"}`} style={typed(liveOf(m) ? mapFinishTitle(kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "title", 11), m.title) : { fontSize: 14 }, m.look?.type?.title)}>{m.title || "Untitled card"}</span>}
+                          : <span data-rename onDoubleClick={startTyping(m.id, "title", m.title)} className={`block px-7 pt-0.5 text-center text-[14px] font-semibold leading-snug text-ink ${liveOf(m) ? "line-clamp-2" : "truncate"}`} style={typed(liveOf(m) ? mapFinishTitle(kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "title", 11), m.title) : { fontSize: 14 }, m.look?.type?.title)}>{m.title ? <FaceWords text={m.title} t={m.look?.type?.title} /> : "Untitled card"}</span>}
                       </>
                     )}
                   </Head>
