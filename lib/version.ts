@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.50",
+    date: "2026-12-08",
+    changes: [
+      "For testing on a computer that runs the site itself (never on questhand.com): an Are you sure? box can be opened that does nothing either way, so it can be checked without deleting anything.",
+    ],
+  },
+  {
     version: "0.6.49",
     date: "2026-12-08",
     changes: [

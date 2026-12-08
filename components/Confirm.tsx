@@ -35,6 +35,10 @@ export function choose(q: Choose): Promise<string | null> {
   });
 }
 
+// For trying the box out locally (tests, the dev server): window.__qhAsk({ title: "…" }) opens one that does nothing,
+// whatever is pressed. Never on the live site.
+if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") (window as unknown as { __qhAsk?: typeof ask }).__qhAsk = ask;
+
 function settle(ok: boolean) {
   const c = current;
   current = null;
