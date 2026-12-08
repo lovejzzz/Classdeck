@@ -32,6 +32,8 @@ export function ElasticBand({ pts, color, k, on, dashed, fresh, flow }: {
   useEffect(() => { now.current = pts; });
   useEffect(() => {
     if (!fresh || reducedMotion()) return;
+    // It fills in from the faint line it was shown as, while it twangs.
+    band.current?.animate([{ strokeOpacity: 0.3 }, { strokeOpacity: 1 }], { duration: 320, easing: "ease-out" });
     let t = 0;
     const off = onFrame((dt) => {
       t += dt;
@@ -46,6 +48,7 @@ export function ElasticBand({ pts, color, k, on, dashed, fresh, flow }: {
   return (
     <>
       <path ref={halo} d={d} fill="none" stroke={color} strokeOpacity={on ? 0.18 : 0.08} strokeWidth={(on ? 10 : 7) * k} strokeLinecap="round" style={{ transition: "stroke-opacity 0.25s, stroke-width 0.25s" }} />
+      {/* (Just made: it fills in from the faint line it was shown as.) */}
       <path ref={band} d={d} fill="none" stroke={color} strokeWidth={(bandWidth(L) + (on ? 0.6 : 0)) * k} strokeLinecap="round" strokeDasharray={dashed ? `${7 * k} ${6 * k}` : undefined} style={{ transition: "stroke-width 0.2s" }} />
       {flow && <path d={d} fill="none" stroke={color} strokeWidth={2.6 * k} strokeLinecap="round" className="tree-flow" />}
     </>
@@ -59,6 +62,11 @@ export function ElasticBand({ pts, color, k, on, dashed, fresh, flow }: {
 export function PulledBand({ pts, color, k }: { pts: P[]; color: string; k: number }) {
   const L = polyLength(pts);
   return <path d={bandPath(pts)} fill="none" stroke={color} strokeOpacity={Math.max(0.5, Math.min(0.95, 1.2 - L / 600))} strokeWidth={bandWidth(L) * k} strokeLinecap="round" />;
+}
+
+/** The line a band will become, drawn in faint from the answer to the card it's over (line-join-ideas.html, 4). */
+export function PreviewBand({ pts, color, k }: { pts: P[]; color: string; k: number }) {
+  return <path d={bandPath(pts)} pathLength={1} className="band-preview" fill="none" stroke={color} strokeOpacity={0.3} strokeWidth={bandWidth(polyLength(pts)) * k} strokeLinecap="round" strokeDasharray="1 1" />;
 }
 
 const BLADE = "M -1.4 0 C -1.5 -4 -0.8 -10 0.2 -14 C 0.6 -11.5 1.5 -4.5 1.4 0 Z";

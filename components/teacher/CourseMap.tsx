@@ -26,7 +26,7 @@ import { elbow } from "../mapPath";
 import { toast } from "@/lib/toast";
 import { clamp, onFrame, reducedMotion, Spring } from "@/lib/spring";
 import { JELLY } from "@/lib/jelly";
-import { CutBand, ElasticBand, MiniScissors, PulledBand, type Snap } from "./ElasticWire";
+import { CutBand, ElasticBand, MiniScissors, PreviewBand, PulledBand, type Snap } from "./ElasticWire";
 import { nearestF } from "@/lib/elastic";
 import { ask } from "../Confirm";
 import { loadLibrary, useLibrary } from "./NewCardFan";
@@ -2319,7 +2319,15 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               {/* A band pulled out of an answer stretches after the pointer (into a lesson or week, today's routed line). */}
               {drag && (drag.port.q === DONE || (snap && units.has(drag.over!))
                 ? <path d={curve(portPos(drag.port), snap ?? drag, !!snap && units.has(drag.over!))} fill="none" stroke={colorOf(drag.port)} strokeWidth={2.2} strokeDasharray={snap ? undefined : "6 6"} markerEnd="url(#map-arrow)" className={snap ? "" : "tree-dash"} />
-                : <PulledBand pts={roundCard(drag.port.from, { x: portPos(drag.port).x + (level === "far" ? 0 : 9), y: portPos(drag.port).y }, snap ?? drag)} color={colorOf(drag.port)} k={level === "far" ? 2 : 1} />)}
+                : (() => {
+                  // The band stays at the pointer; over a card it can deal, the line it will become is drawn in, faint, from
+                  // the answer to that card's diamond (let go, and it fills in solid).
+                  const from = { x: portPos(drag.port).x + (level === "far" ? 0 : 9), y: portPos(drag.port).y }, k = level === "far" ? 2 : 1;
+                  return <>
+                    {snap && <PreviewBand key={drag.over} pts={roundCard(drag.port.from, from, snap)} color={colorOf(drag.port)} k={k} />}
+                    <PulledBand pts={roundCard(drag.port.from, from, drag)} color={colorOf(drag.port)} k={k} />
+                  </>;
+                })())}
               {menu && "port" in menu && menu.mode === "new" && (menu.port.q === DONE
                 ? <path d={curve(portPos(menu.port), menu)} fill="none" stroke={INK} strokeWidth={2.2} strokeDasharray="6 6" markerEnd="url(#map-arrow)" className="tree-dash" />
                 : <PulledBand pts={roundCard(menu.port.from, { x: portPos(menu.port).x + (level === "far" ? 0 : 9), y: portPos(menu.port).y }, menu)} color={colorOf(menu.port)} k={level === "far" ? 2 : 1} />)}

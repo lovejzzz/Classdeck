@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.54",
+    date: "2026-12-08",
+    changes: [
+      "Pulling a line from an answer onto a card no longer jumps to the card: your line stays at the pointer, and the line it will become is drawn in, faint, from the answer to the card's diamond (round the answer's card if it has to). Let go, and it fills in solid as it catches.",
+    ],
+  },
+  {
     version: "0.6.53",
     date: "2026-12-08",
     changes: [
