@@ -1,3 +1,4 @@
+import { typed } from "./typeStyle";
 import { artPosition, heroOf } from "@/lib/cards";
 import { videoEmbed } from "@/lib/media";
 import { cardColor, suitOfCard } from "@/lib/ui";
@@ -72,7 +73,8 @@ export function CardFace({
   /** A card group: its cards' colours (it wears them, as on the map) and how many there are. */
   group?: { tints: string[]; count: number };
   /** The editor's preview: the word above the title and the title are typed straight onto the card (one click). */
-  edit?: { onLabel: (label: string) => void; onTitle: (title: string) => void; /** Its picture tile: pressed, the pictures open under the card. */ pick?: { open: boolean; onToggle: () => void } };
+  edit?: { onLabel: (label: string) => void; onTitle: (title: string) => void; /** Its picture tile: pressed, the pictures open under the card. */ pick?: { open: boolean; onToggle: () => void };
+    /** Typing in the title or the word above it: its type's tools open (under the card). */ onType?: (part: "title" | "kind") => void };
   /** (Kept for callers: the corners no longer carry the icon.) */
   mark?: boolean;
   /** Let the card's video or recording play right on the face (the editor's preview). */
@@ -93,23 +95,25 @@ export function CardFace({
   // A live finish covers the whole card: its words and icon sit on the material, in the finish's own type.
   const live = foil?.foil === "live" ? finishOf(foil.id) : undefined;
   if (live && foil) {
-    const base = big ? 17 : 13.5, kindStyle = kitType(live.face.kit, live.face.dark, live.tint, "kind", base), titleStyle = kitType(live.face.kit, live.face.dark, live.tint, "title", base);
+    const base = big ? 17 : 13.5, own = kitType(live.face.kit, live.face.dark, live.tint, "title", base);
+    // (The teacher's own type over the finish's, lib/cardtype.)
+    const kindStyle = typed(kitType(live.face.kit, live.face.dark, live.tint, "kind", base), m.look?.type?.kind), titleStyle = typed({ ...own, fontSize: Number(own.fontSize) * fitTitle(m.title) }, m.look?.type?.title);
     const kindCase = kindStyle.textTransform ? "" : "uppercase";
     const words = edit ? (
       <>
-        <input value={m.look?.label ?? word ?? kind.name} onFocus={caretToEnd} aria-label="The word above the title" maxLength={40} spellCheck={false}
+        <input value={m.look?.label ?? word ?? kind.name} onFocus={(e) => { caretToEnd(e); edit.onType?.("kind"); }} data-face="kind" aria-label="The word above the title" maxLength={40} spellCheck={false}
           onChange={(e) => { const v = e.target.value; edit.onLabel(!v.trim() || v.toLowerCase() === kind.name.toLowerCase() ? "" : v); }}
           className={`face-edit w-full rounded-md bg-transparent px-1 py-0.5 outline-none placeholder:opacity-100 ${kindCase} ${live.face.align === "left" ? "text-left" : "text-center"}`}
           style={{ ...kindStyle, "--ph": kindStyle.color } as React.CSSProperties} />
-        <textarea value={m.title} onFocus={caretToEnd} onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title, on the card" rows={3} spellCheck={false}
-          className={`face-edit w-full resize-none rounded-md bg-transparent px-1 py-0.5 leading-[1.1] outline-none ${live.face.align === "left" ? "text-left" : "text-center"}`} style={{ ...titleStyle, fontSize: Number(titleStyle.fontSize) * fitTitle(m.title) }} />
+        <textarea value={m.title} onFocus={(e) => { caretToEnd(e); edit.onType?.("title"); }} data-face="title" onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title, on the card" rows={3} spellCheck={false}
+          className={`face-edit w-full resize-none rounded-md bg-transparent px-1 py-0.5 leading-[1.1] outline-none ${live.face.align === "left" ? "text-left" : "text-center"}`} style={titleStyle} />
       </>
     ) : (
       <>
         <div className={`max-w-full truncate ${kindCase}`} style={kindStyle}>{word ?? faceLabel(m)}</div>
         {/* (A finish's title runs up to twice the usual size: a longer one is set smaller, and gets a line more, so
             “If your clothes catch fire” isn't cut to “IF YOUR CLOTHES”.) */}
-        <div className={`max-w-full pt-0.5 leading-[1.1] ${footer || pill ? "line-clamp-3" : "line-clamp-4"}`} style={{ ...titleStyle, fontSize: Number(titleStyle.fontSize) * fitTitle(m.title) }}>{m.title}</div>
+        <div className={`max-w-full pt-0.5 leading-[1.1] ${footer || pill ? "line-clamp-3" : "line-clamp-4"}`} style={titleStyle}>{m.title}</div>
       </>
     );
     const extras = (
@@ -126,6 +130,8 @@ export function CardFace({
     );
     return <FinishCard id={foil.id} m={m} words={words} extras={extras} iconSize={big ? 44 : 30} />;
   }
+  // The usual card's words, in the teacher's own type if they set one.
+  const plainKind = typed({ color: ink, fontSize: big ? 11 : 9.5 }, m.look?.type?.kind), plainTitle = typed({ fontSize: big ? 17 : 13.5 }, m.look?.type?.title);
   return (
     <div className="@container relative flex h-full w-full flex-col overflow-hidden rounded-[14px] bg-white text-center select-none shadow-[inset_0_0_0_1px_rgba(20,20,18,0.09)]">
       {/* the picture, on the card's colour (or its metal or foil) */}
@@ -138,17 +144,17 @@ export function CardFace({
       {edit ? (
         <>
           {/* It says what the card says (its kind until changed); emptied, or set back to its kind, it's its kind again. */}
-          <input value={m.look?.label ?? word ?? kind.name} onFocus={caretToEnd} aria-label="The word above the title" maxLength={40} spellCheck={false}
+          <input value={m.look?.label ?? word ?? kind.name} onFocus={(e) => { caretToEnd(e); edit.onType?.("kind"); }} data-face="kind" aria-label="The word above the title" maxLength={40} spellCheck={false}
             onChange={(e) => { const v = e.target.value; edit.onLabel(!v.trim() || v.toLowerCase() === kind.name.toLowerCase() ? "" : v); }}
             className={`face-edit relative mx-2.5 mt-1.5 w-[calc(100%-1.25rem)] rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold uppercase tracking-[0.07em] outline-none placeholder:opacity-100 ${big ? "text-[11px]" : "text-[9.5px]"}`}
-            style={{ color: ink, "--ph": ink } as React.CSSProperties} />
-          <textarea value={m.title} onFocus={caretToEnd} onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title, on the card" rows={2} spellCheck={false}
-            className={`face-edit relative mx-2.5 w-[calc(100%-1.25rem)] resize-none rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold leading-[1.25] text-ink outline-none ${big ? "text-[17px]" : "text-[13.5px]"}`} />
+            style={{ ...plainKind, "--ph": plainKind.color } as React.CSSProperties} />
+          <textarea value={m.title} onFocus={(e) => { caretToEnd(e); edit.onType?.("title"); }} data-face="title" onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title, on the card" rows={2} spellCheck={false}
+            className={`face-edit relative mx-2.5 w-[calc(100%-1.25rem)] resize-none rounded-md bg-transparent px-1.5 py-0.5 text-center font-semibold leading-[1.25] text-ink outline-none ${big ? "text-[17px]" : "text-[13.5px]"}`} style={plainTitle} />
         </>
       ) : (
         <>
-          <div className={`relative truncate px-4 font-semibold uppercase tracking-[0.07em] ${big ? "pt-3 text-[11px]" : "pt-2.5 text-[9.5px]"}`} style={{ color: ink }}>{word ?? faceLabel(m)}</div>
-          <div className={`relative px-4 pt-0.5 font-semibold leading-[1.25] ${big ? "text-[17px]" : "text-[13.5px]"} ${footer || pill ? "line-clamp-2" : "line-clamp-3"}`}>{m.title}</div>
+          <div className={`relative truncate px-4 font-semibold uppercase tracking-[0.07em] ${big ? "pt-3 text-[11px]" : "pt-2.5 text-[9.5px]"}`} style={plainKind}>{word ?? faceLabel(m)}</div>
+          <div className={`relative px-4 pt-0.5 font-semibold leading-[1.25] ${big ? "text-[17px]" : "text-[13.5px]"} ${footer || pill ? "line-clamp-2" : "line-clamp-3"}`} style={plainTitle}>{m.title}</div>
         </>
       )}
       <div className="flex-1" />

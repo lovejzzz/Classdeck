@@ -1,6 +1,8 @@
 "use client";
 // zoom-safe: drawn into <body> (not zoomed); the card's tilt and picture drag use the pointer as a fraction of the card. (See lib/zoom.ts.)
 
+import { CardTypeDrawer } from "./CardTypeDrawer";
+import { cleanTypes } from "@/lib/cardtype";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { held, pressedOlive } from "@/lib/hold";
 import { createPortal } from "react-dom";
@@ -85,6 +87,17 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
   // A card whose video or recording plays here holds still, so its controls are easy to hit.
   const still = playableArt(heroOf(m));
   const [menu, setMenu] = useState(false);
+  // Typing its title or the word above it: their type's drawer opens under the card, and stays until a press elsewhere
+  // (on anything but those words and the drawer), or Esc.
+  const [typing, setTyping] = useState<"title" | "kind" | null>(null);
+  useEffect(() => {
+    if (!typing) return;
+    const away = (e: PointerEvent) => { const t = e.target as HTMLElement; if (!t.closest?.(".face-edit, [data-type-drawer]")) setTyping(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setTyping(null); } };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc, true);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc, true); };
+  }, [typing]);
   // The pictures for its tile, open under the card (pressing the tile); a press elsewhere or Esc closes them.
   const [icons, setIcons] = useState(false);
   // (Both open, and the colour menu under the card rather than beside it: the pictures go under the menu.)
@@ -142,7 +155,7 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
       onPointerDown={movePicture}
       onPointerMove={(e) => {
         // (Not while its words are being typed: the card holds still.)
-        if (still || mini || icons || moving.current || ref.current?.contains(document.activeElement)) return;
+        if (still || mini || icons || typing || moving.current || ref.current?.contains(document.activeElement)) return;
         const r = e.currentTarget.getBoundingClientRect();
         const x = (e.clientX - r.left) / r.width - 0.5;
         const y = (e.clientY - r.top) / r.height - 0.5;
@@ -155,16 +168,27 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
         if (ref.current) ref.current.style.transform = "";
       }}
     >
-      <div ref={ref} className="relative h-full w-full rounded-[14px] shadow-[0_18px_36px_-16px_rgba(20,20,18,0.35)] transition-transform duration-300 ease-[var(--ease-spring)]">
+      <div ref={ref} className="relative z-[2] h-full w-full rounded-[14px] shadow-[0_18px_36px_-16px_rgba(20,20,18,0.35)] transition-transform duration-300 ease-[var(--ease-spring)]">
         <CardFace m={m} index={0} playable mark={!onMini} group={looks}
           edit={onLook && onTitle && !mini ? { onTitle, onLabel: (label) => onLook({ ...m.look, label: label || undefined }),
-            pick: { open: icons, onToggle: () => { if (ref.current) ref.current.style.transform = ""; setIcons((v) => !v); } } } : undefined} />
+            pick: { open: icons, onToggle: () => { if (ref.current) ref.current.style.transform = ""; setTyping(null); setIcons((v) => !v); } },
+            onType: (part) => { if (ref.current) ref.current.style.transform = ""; setIcons(false); setMenu(false); setTyping(part); } } : undefined} />
         {onMini && !mini && <MiniTrigger tint={tint} onMini={() => { setMenu(false); onMini(); }} />}
         {/* The ⋮ and the star are on the card, so they tilt with it. */}
         {onSave && !mini && <SaveStar saved={saved ?? (!!m.collected && library.some((c) => c.id === m.collected))} onSave={onSave} tint={tint} />}
         {onShare && !mini && <ShareCorner onShare={onShare} tint={tint} />}
         {onLook && !mini && !lookBelow && <LookTrigger tint={tint} open={menu} onToggle={() => setMenu((v) => !v)} />}
       </div>
+      {onLook && typing && !mini && !icons && !menu && (
+        <CardTypeDrawer part={typing} type={m.look?.type?.[typing]} host={() => ref.current}
+          onType={(next) => {
+            // (Kept as the server keeps it: set back to the card's own, nothing is left, so the card isn't changed.)
+            const type = cleanTypes({ ...m.look?.type, [typing]: next });
+            const { type: _was, ...rest } = m.look ?? {};
+            void _was;
+            onLook(type ? { ...rest, type } : Object.keys(rest).length ? rest : undefined);
+          }} />
+      )}
       {mini && <MiniCover tint={tint} onBig={() => { if (ref.current) ref.current.style.transform = ""; onMini?.(); }} />}
       {onLook && menu && !mini && <LookPanel m={m} onLook={onLook} onClose={() => setMenu(false)} />}
       {onLook && icons && !mini && (

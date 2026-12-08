@@ -2,6 +2,8 @@
 // courses, lessons and cards; give feedback and send reminders. Every write goes through the same course routes as
 // the website (the same checks: owner or editor), acting as the teacher whose link it is. Nothing here deletes, and
 // nothing reads students' private messages.
+import { CARD_INKS, TYPE_MAX, TYPE_MIN, cleanTypes } from "../cardtype";
+import { FONTS } from "../fonts";
 import { signupGroupingId } from "../shared";
 import { unstyled } from "@/lib/fonts";
 import { actAs, roleOf } from "../auth";
@@ -28,6 +30,12 @@ import type { Piece } from "../pieces";
 import type { Attachment, Course, Lesson, Module, Progress, Question } from "../types";
 import { POST as coursePOST } from "@/app/api/course/[courseId]/route";
 import { POST as coursesPOST } from "@/app/api/courses/route";
+
+/** The type of words on a card's face, as the tools take it (lib/cardtype). */
+const TYPE_SCHEMA = (what: string) => ({ type: "object", description: `Set ${what} in its own type, over the card's (a live finish has its own): what's given replaces what was set before for it (leave a part out: the card's own).`, properties: {
+  font: { type: "string", enum: FONTS.map((f) => f.id) }, size: { type: "number", description: `Out of 16 (16 is the card's own size), ${TYPE_MIN}–${TYPE_MAX}` },
+  colour: { type: "string", enum: CARD_INKS.map((c) => c.id), description: CARD_INKS.map((c) => `${c.id} ${c.name}`).join(", ") },
+  align: { type: "string", enum: ["left", "center", "right"] }, bold: { type: "boolean" }, italic: { type: "boolean" } } });
 
 export class ToolError extends Error {}
 /** Who's acting: the teacher, through an AI (by: its name, said when something it deleted is in the trash). */
@@ -180,7 +188,7 @@ const CARD_PROPS: Record<string, unknown> = {
   teacher_feedback: { type: "boolean", description: "page: false when no teacher gives feedback (only the AI or classmates, or no one): it never waits for a teacher, and handing it in finishes it. Default true. A card with open questions always has the teacher." },
   grade: { type: "object", properties: { by: { type: "string", enum: ["points", "percent"] }, out_of: { type: "integer", description: "points: what it's out of (1–1000)" } }, required: ["by"], description: "How the card is graded (left out: not graded, the default). points: out of out_of; percent: a percentage. On a page the teacher gives the grade with their feedback; a quiz marks itself (its share of right answers)." },
   due: { type: "string", description: "YYYY-MM-DD (optional)" },
-  look: { type: "object", properties: { colour: { type: "string", enum: CARD_COLORS.map((c) => c.id), description: `By id: ${CARD_COLORS.map((c) => `${c.id} (${c.name}${c.foil === "live" ? ", a live finish over the whole card, with its own type" : c.foil === "holo" ? ", holographic" : ""})`).join(", ")}. Gold, silver and platinum are no longer offered (cards that have one keep it).` }, label: { type: "string", description: "the word above its title, in place of its kind" }, icon: { type: "string", enum: CARD_ICONS.map(([id]) => id) } }, description: "How the card looks on the map, when the course gives its cards their own (get_course says): match theirs. null on update_card: back to the usual." },
+  look: { type: "object", properties: { colour: { type: "string", enum: CARD_COLORS.map((c) => c.id), description: `By id: ${CARD_COLORS.map((c) => `${c.id} (${c.name}${c.foil === "live" ? ", a live finish over the whole card, with its own type" : c.foil === "holo" ? ", holographic" : ""})`).join(", ")}. Gold, silver and platinum are no longer offered (cards that have one keep it).` }, label: { type: "string", description: "the word above its title, in place of its kind" }, icon: { type: "string", enum: CARD_ICONS.map(([id]) => id) }, title_type: TYPE_SCHEMA("its title"), label_type: TYPE_SCHEMA("the word above its title") }, description: "How the card looks on the map, when the course gives its cards their own (get_course says): match theirs. null on update_card: back to the usual." },
   show: { type: "object", description: "Something students try right on the card: a ready picture {\"type\": …}, a page of your own {\"piece\": {\"title\", \"html\"}}, or a 3D model {\"model\": {\"shape\", \"set\"} or {\"title\", \"kiln\"}}; as a Questhand assistant, also {\"sent\": \"last\" or its name}. Nothing students do in it is saved" },
 };
 export const CARD_SCHEMA = { type: "object", properties: CARD_PROPS, required: ["kind", "title"] };
@@ -485,7 +493,10 @@ function lookIn(v: unknown): Module["look"] | undefined {
   const color = CARD_COLORS.some((c) => c.id === g.colour) ? String(g.colour) : undefined;
   const label = typeof g.label === "string" && g.label.trim() ? g.label.replace(/\s+/g, " ").trim().slice(0, 40) : undefined;
   const icon = CARD_ICONS.some(([id]) => id === g.icon) ? String(g.icon) : undefined;
-  return color || label || icon ? { ...(color ? { color } : {}), ...(label ? { label } : {}), ...(icon ? { icon } : {}) } : undefined;
+  // Its title and the word above it in their own type (lib/cardtype): the tool's words for it, kept to the site's.
+  const typeOf = (x: unknown) => { if (!x || typeof x !== "object") return x; const o = x as Record<string, unknown>; return { ...o, color: o.colour ?? o.color }; };
+  const type = cleanTypes({ title: typeOf(g.title_type), kind: typeOf(g.label_type) });
+  return color || label || icon || type ? { ...(color ? { color } : {}), ...(label ? { label } : {}), ...(icon ? { icon } : {}), ...(type ? { type } : {}) } : undefined;
 }
 
 /** How a course looks, in a few lines: its cover, its cards' colours and pictures, how its text is set. For matching it. */
@@ -545,7 +556,7 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>, c?: Course) 
       ...(m.poll || q.poll ? {} : { answer: q.answerSet ?? q.answer, accept: q.accept, explain: q.explain }),
       ...(q.next?.some(Boolean) && w ? { deals: q.next.map((n, i) => (n ? `${q.options[i]} → ${[n].flat().map((id) => w.title.get(id) ?? id).join(", ")}` : null)).filter(Boolean) } : {}),
     })),
-    look: m.look && (m.look.color || m.look.image || m.look.label || m.look.icon) ? { colour: m.look.color, picture: m.look.image ? "its own picture" : undefined, label: m.look.label, icon: m.look.icon } : undefined,
+    look: m.look && (m.look.color || m.look.image || m.look.label || m.look.icon || m.look.type) ? { colour: m.look.color, picture: m.look.image ? "its own picture" : undefined, label: m.look.label, icon: m.look.icon, title_type: m.look.type?.title, label_type: m.look.type?.kind } : undefined,
     checklist: m.checklist?.length ? m.checklist : undefined,
     prompts: m.prompts?.length ? m.prompts : undefined,
     videos: m.playlist?.length ? m.playlist.map((v) => `${v.title}: ${v.url}${v.optional ? " (optional)" : ""}`) : undefined,
@@ -957,7 +968,7 @@ export const TOOLS: Tool[] = [
       // grade: an object sets it; null takes it away (not graded).
       if (ch.grade !== undefined) next.grade = ch.grade === null ? undefined : gradeOf(ch.grade, "changes");
       if (ch.due !== undefined) next.due = day(ch.due);
-      if (ch.look !== undefined) { const l = lookIn(ch.look); next.look = ch.look === null ? (m.look?.image ? { image: m.look.image, pos: m.look.pos } : undefined) : l ? { ...m.look, ...l } : m.look; }
+      if (ch.look !== undefined) { const l = lookIn(ch.look); next.look = ch.look === null ? (m.look?.image ? { image: m.look.image, pos: m.look.pos } : undefined) : l ? { ...m.look, ...l, ...(l.type ? { type: { ...m.look?.type, ...l.type } } : {}) } : m.look; }
       if (ch.due_time !== undefined) next.dueTime = typeof ch.due_time === "string" && /^\d{2}:\d{2}$/.test(ch.due_time) ? ch.due_time : undefined;
       // A new link (and its clip) replaces the card's link; files are added; the rest replace what the card had.
       const extra: Record<string, unknown> = {};

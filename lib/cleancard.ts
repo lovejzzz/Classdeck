@@ -1,5 +1,6 @@
 // Cleaning a card that comes from outside the server (a save from the page, an imported file): only known kinds of
 // attachment at safe addresses, a look from the list, a form with known parts, and the card's kind put right.
+import { cleanTypes } from "./cardtype";
 import { fold } from "./cardmodel";
 import { withKind } from "./kinds";
 import { uid } from "./profile";
@@ -60,7 +61,8 @@ export function cleanCard(raw: Module): Module {
     const pos = p && typeof p === "object" && num(p.x) !== undefined && num(p.y) !== undefined && !(num(p.x) === 50 && num(p.y) === 50) ? { x: num(p.x)!, y: num(p.y)! } : undefined;
     const label = typeof m.look.label === "string" && m.look.label.trim() ? m.look.label.replace(/\s+/g, " ").trim().slice(0, 40) : undefined;
     const icon = CARD_ICONS.some(([id]) => id === m.look!.icon) ? m.look.icon : undefined;
-    m.look = color || image || pos || label || icon ? { color, image, ...(pos ? { pos } : {}), ...(label ? { label } : {}), ...(icon ? { icon } : {}) } : undefined;
+    const type = cleanTypes(m.look.type);
+    m.look = color || image || pos || label || icon || type ? { color, image, ...(pos ? { pos } : {}), ...(label ? { label } : {}), ...(icon ? { icon } : {}), ...(type ? { type } : {}) } : undefined;
   }
   // Who gets it: every card has one (a card saved without it made every student's page fail to open).
   if (!m.audience || typeof m.audience !== "object" || !["all", "branch", "student"].includes(m.audience.kind)) m.audience = { kind: "all" };

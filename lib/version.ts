@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.46",
+    date: "2026-12-08",
+    changes: [
+      "Click a card's title, or the word above it, in its window: a box opens under the card, as wide as it and made like the colour menu. On top: the font (it names the card's own), the size, where the words sit, bold and italic; under them, the colour.",
+      "The box stays open while you use it, and closes when you click anywhere but the card's words or the box. The words keep your typing as you use it.",
+      "The type you set shows wherever the card does: in its window, on the map, in bundles, and on students' boards. Set back to the card's own, the card counts as unchanged (a dealt card no longer waits on Hold for an Update that changes nothing).",
+      "Your assistant can set the type of a card's title and the word above it too.",
+    ],
+  },
+  {
     version: "0.6.45",
     date: "2026-12-08",
     changes: [

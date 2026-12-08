@@ -1,4 +1,5 @@
 "use client";
+import { typed } from "../cards/typeStyle";
 import { cardColor, suitOfCard } from "@/lib/ui";
 import { faceMeta } from "@/lib/kinds";
 import { IconSheet } from "../cards/CardFrame";
@@ -12,7 +13,7 @@ import type { Module } from "@/lib/types";
  *  and its kind and title in the finish's own type. `base` is the title's size. */
 export function MiniFinish({ m, base, icon }: { m: Module; base: number; icon: number }) {
   const live = liveOf(m)!, f = live.spec.face;
-  const kind = kitType(f.kit, f.dark, live.spec.tint, "kind", base), title = kitType(f.kit, f.dark, live.spec.tint, "title", base);
+  const kind = typed(kitType(f.kit, f.dark, live.spec.tint, "kind", base), m.look?.type?.kind), title = typed(kitType(f.kit, f.dark, live.spec.tint, "title", base), m.look?.type?.title);
   return (
     <span className="relative block h-full w-full overflow-hidden" style={{ background: live.spec.base }}>
       {f.icon === "huge" && <span className="absolute -bottom-[10%] -right-[14%] opacity-90" style={{ color: "#fff" }}><FinishIcon m={m} spec={{ ...live.spec, face: { ...f, icon: "plain" } }} size={icon * 1.6} /></span>}
