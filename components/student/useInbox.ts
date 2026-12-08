@@ -116,6 +116,8 @@ export function useInbox(course: Course | undefined, studentId: string, progress
   ];
   for (const pg of pages) for (const n of pg.notes) {
     if (n.by === studentId) continue;
+    // (The teacher's reply that is their feedback is already there, as feedback from the teacher: not twice.)
+    if (pg.mine && n.by === "teacher" && progress?.[pg.id]?.review?.thread === n.id) continue;
     const toMine = !!n.replyTo && pg.notes.find((x) => x.id === n.replyTo)?.by === studentId;
     if (!toMine && !pg.mine) continue;
     reviews.push({ id: `m:${pg.id}#${n.id}`, at: n.at, group: pg.id, groupLabel: cardTitle(pg.id), source: cardTitle(pg.id), icon: "message",

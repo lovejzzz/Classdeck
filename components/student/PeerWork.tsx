@@ -62,7 +62,7 @@ export function FeedThread({ courseId, m, to, name, notes, me, canStart, onChang
   };
   if (!top.length && (!canStart || readOnly)) return null;
   return (
-    <div className={indent ? (top.length ? "ml-[34px] mt-2 border-l-2 border-line pl-3" : "ml-[34px] mt-1.5") : "mt-3 border-t border-line pt-3"} role="group" aria-label={indent ? `Replies to ${name}` : `Feedback on ${name}’s page`}>
+    <div className={indent ? (top.length ? "ml-[34px] mt-2 border-l-2 border-line pl-3" : "ml-[34px] mt-1.5") : "mt-3 border-t border-line pt-3"} role="group" aria-label={indent ? `Replies to ${name}` : name.toLowerCase() === "your" ? "Feedback on your page" : `Feedback on ${name}’s page`}>
       {top.map((c) => <Reply key={c.id} c={c} all={comments} depth={0} ctx={ctx} />)}
       {canStart && !readOnly && (writing
         ? <div ref={focusBox}><Composer compact parts={m.peerPrompts && !teacher ? peerPartsToWrite(m) : undefined} placeholder={`Feedback for ${name}…`} autoFocusLabel={`Feedback for ${name}`} onCancel={() => setWriting(false)}

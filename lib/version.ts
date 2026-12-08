@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.42",
+    date: "2026-12-08",
+    changes: [
+      "Students get your reply in a discussion once: as your feedback, not also as a reply on their page in their Inbox. And it shows as from “Teacher”, not “Teacher Teacher”.",
+      "Ticking “Ask for a revision” under a student's post ticks “Only … sees it” too, so the class doesn't read the request; untick it to post it anyway.",
+      "Deleting feedback you posted in the thread says it goes from the discussion too, with the answers under it.",
+    ],
+  },
+  {
     version: "0.6.41",
     date: "2026-12-08",
     changes: [

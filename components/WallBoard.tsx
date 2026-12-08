@@ -165,7 +165,7 @@ export function Reply({ c, all, depth, ctx }: { c: Comment; all: Comment[]; dept
         <div className="min-w-0 flex-1 pb-3">
           <div className="flex items-center gap-2 text-[12px] text-ink-3">
             <span className="font-medium text-ink-2">{who}</span>
-            {c.from === "teacher" && <span className="chip h-4 text-[10px]">Teacher</span>}
+            {c.from === "teacher" && who !== "Teacher" && <span className="chip h-4 text-[10px]">Teacher</span>}
             <Stamp at={c.at} />
             {c.stale && <span>· on an earlier version</span>}
             {c.helpful && <span className="chip h-5 gap-1 bg-ok/10 text-[10.5px] text-ok"><Icon name="check" size={10} />Helpful</span>}

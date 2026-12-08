@@ -1934,18 +1934,21 @@ async function change(request: Request, courseId: string, body: Record<string, a
         }
         review.thread = note.id;
       }
+      // The reply is on the page these students share (a group writing one page: all of them; otherwise just this one):
+      // their feedback is that reply. Others sent the same feedback (toGroup) have it as their own.
+      const page = new Set(sharers(rf.mod, body.studentId));
+      const onPage = (x: Progress) => page.has(ids[reviewed.indexOf(x)]);
       for (const x of reviewed) {
         const was = x.review;
         if (editing !== undefined && was && was.verdict === verdict) {
-          if (was.at === editing) x.review = { ...review, at: was.at, on: was.on, thread: x === p ? review.thread : undefined };
+          if (was.at === editing) x.review = { ...review, at: was.at, on: was.on, thread: onPage(x) ? review.thread : undefined };
           continue;
         }
         const on = typeof x.output === "string" && x.output ? x.output.slice(0, 20000) : undefined;
         // A new round (the work changed since the last feedback) keeps the last one; changing feedback on the same
         // version (a typo, a second thought) just replaces it.
         if (was && editing === undefined && (was.on ?? "") !== (on ?? "")) x.earlier = [was, ...(x.earlier ?? [])].slice(0, 10);
-        // (The reply in the thread is on this student's post: others sent the same feedback have it as their own.)
-        x.review = { ...review, on, thread: x === p ? review.thread : undefined };
+        x.review = { ...review, on, thread: onPage(x) ? review.thread : undefined };
         // The teacher's own feedback where the AI gave some first: something for the assistant to learn from.
         if (rf.mod.aiFeedback && x.ai?.state === "done" && x.ai.text && review.text.trim() && course.ownerId) {
           const owner = db().users[course.ownerId];

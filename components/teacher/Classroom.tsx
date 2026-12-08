@@ -328,7 +328,7 @@ export function Classroom({
               <EarlierFeedback earlier={selProgress?.earlier} teacher edit={{ courseId, studentId: sel.sid, moduleId: sel.mid }} />
               {selProgress?.ai && <AiNote ai={selProgress.ai} teacher work={selProgress.work} />}
               <ReviewBox key={`${sel.sid}-${sel.mid}-${selProgress?.review?.at ?? 0}-${awaitingFeedback(selProgress ?? undefined)}`}
-                fresh={awaitingFeedback(selProgress ?? undefined)} note={isNote(selProgress ?? undefined)} more={waitingOn(selModule) > (awaitingFeedback(selProgress ?? undefined) ? 1 : 0)} group={groupOnCard(selModule, sel.sid)} courseId={courseId} studentId={sel.sid} moduleId={sel.mid} name={selStudent.name} inline={inl} thread={inl && selModule.peers === "comment"} review={selProgress?.review} done={selProgress?.status === "done"}
+                fresh={awaitingFeedback(selProgress ?? undefined)} note={isNote(selProgress ?? undefined)} more={waitingOn(selModule) > (awaitingFeedback(selProgress ?? undefined) ? 1 : 0)} group={groupOnCard(selModule, sel.sid)} courseId={courseId} studentId={sel.sid} moduleId={sel.mid} name={selStudent.name} inline={inl} thread={inl && selModule.peers === "comment"} threadAnswers={(id) => answersUnder(selProgress?.peerNotes ?? [], id)} review={selProgress?.review} done={selProgress?.status === "done"}
                 skills={selModule.skills?.length ? (course.skills ?? []).filter((sk) => selModule.skills!.includes(sk.id)) : course.skills ?? []} rateOpen={!!selModule.skills?.length} levels={course.levels ?? []} grading={selModule.grade} onNext={() => (onNext ? onNext({ sid: sel.sid, mid: sel.mid }) : nextWaiting(sel.sid))} />
     </>
   ) : null;
@@ -911,7 +911,16 @@ const drafts = new Map<string, { text: string; rubric: Record<string, number>; f
  * The teacher's feedback on one piece of work. To write: a note, files, and Submit; tick "Ask for a revision" to send the
  * card back. Once sent it's shown as sent, to change (Edit) or delete; work handed in again starts a new, empty note.
  */
-export function ReviewBox({ courseId, studentId, moduleId, name, review, done, skills, levels, onNext, rateOpen = false, group, fresh = false, note = false, more = false, grading, inline = false, thread = false }: {
+/** How many answers sit under a note in a thread (answers to answers too). */
+const answersUnder = (notes: { id: string; replyTo?: string }[], id: string) => {
+  const gone = new Set([id]);
+  for (let more = true; more;) { more = false; for (const n of notes) if (n.replyTo && gone.has(n.replyTo) && !gone.has(n.id)) { gone.add(n.id); more = true; } }
+  return gone.size - 1;
+};
+
+export function ReviewBox({ courseId, studentId, moduleId, name, review, done, skills, levels, onNext, rateOpen = false, group, fresh = false, note = false, more = false, grading, inline = false, thread = false, threadAnswers }: {
+  /** Posted in the thread: how many answers sit under that reply (they go with it). */
+  threadAnswers?: (id: string) => number;
   /** Under the student's post in a discussion's thread, rather than in a panel of its own. */
   inline?: boolean;
   /** It can go in the thread as your reply, for the class to see (the default), or to them only. */
@@ -961,7 +970,10 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
   // Rating skills is optional: open when the card names its skills or levels were already given.
   const [rating, setRating] = useState(rateOpen || Object.keys(kept?.rubric ?? start.rubric).length > 0);
   const [toGroup, setToGroup] = useState(false);
+  // (Asking for a revision in a discussion is between the teacher and the student: ticking it ticks "Only … sees it" too,
+  // unless the teacher has set that one themself.)
   const [only, setOnly] = useState(false);
+  const [onlyTouched, setOnlyTouched] = useState(false);
   const posting = thread && done && !sent && !only;
   const whole = !!group && (group.shared || toGroup);
   const who = whole ? group!.name : name;
@@ -984,7 +996,11 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
     if (done && !whole) onNext?.();
   }
   async function remove() {
-    if (!(await confirm({ title: "Delete this feedback?", body: review?.verdict === "revise" ? "The card won’t be waiting for a revision any more." : "The student won’t see it any more.", confirm: "Delete", danger: true }))) return;
+    // (Posted in a discussion's thread, it goes from there too, with any answers under it.)
+    const inThread = !!review?.thread;
+    const answers = inThread ? threadAnswers?.(review!.thread!) ?? 0 : 0;
+    const also = inThread ? ` It goes from the discussion too${answers ? `, with the ${answers === 1 ? "answer" : `${answers} answers`} under it` : ""}.` : "";
+    if (!(await confirm({ title: "Delete this feedback?", body: (review?.verdict === "revise" ? "The card won’t be waiting for a revision any more." : "The student won’t see it any more.") + also, confirm: "Delete", danger: true }))) return;
     setBusy(true);
     const r = await op<{ ok: boolean; error?: string }>(courseId, { op: "review", studentId, moduleId, clear: true });
     setBusy(false);
@@ -1089,12 +1105,12 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
           <span className="flex-1" />
           {thread && done && !sent && (
             <label className="flex min-w-0 cursor-pointer items-center gap-2 text-[13px]">
-              <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} className="h-4 w-4 flex-none accent-ink" /><span className="max-w-[14rem] truncate">Only {who} sees it</span>
+              <input type="checkbox" checked={only} onChange={(e) => { setOnly(e.target.checked); setOnlyTouched(true); }} className="h-4 w-4 flex-none accent-ink" /><span className="max-w-[14rem] truncate">Only {who} sees it</span>
             </label>
           )}
           {canReturn && (
             <label className="flex min-w-0 cursor-pointer items-center gap-2 text-[13px]">
-              <input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} className="h-4 w-4 flex-none accent-ink" />Ask for a revision
+              <input type="checkbox" checked={back} onChange={(e) => { setBack(e.target.checked); if (thread && done && !sent && !onlyTouched) setOnly(e.target.checked); }} className="h-4 w-4 flex-none accent-ink" />Ask for a revision
             </label>
           )}
           {sent && <button onClick={cancel} disabled={busy} className="btn btn-quiet press h-9 px-3">Cancel</button>}
