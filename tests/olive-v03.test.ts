@@ -297,6 +297,21 @@ async function main() {
   const doc = await talk(user, a, "Mark them with a rubric.", undefined, false, "http://x", { where });
   check("“I made the rubric as a document” with none made is asked again", asked.length >= 2 && /none was made this turn/.test(asked[1] ?? "") && doc.did.some((x) => /Made Rubric/.test(x)), { n: asked.length, did: doc.did });
 
+  // (0.6.36) What's new since 0.6.29, for her: a lesson's pack cover, the finishes by name, and the guide's new cards.
+  r = await runTool(user, "http://x", "update_lesson", { course_id: c.id, lesson_id: "l1", pack: "night-peaks" });
+  const lp = d.courses[c.id].weeks[0].lessons[0].pack;
+  const outl = await runTool(user, "http://x", "get_course", { course_id: c.id });
+  check("update_lesson sets a lesson's pack cover, and the outline names it", lp === "night-peaks" && /pack cover: Night peaks/.test(outl), { lp, r });
+  let bad = ""; try { bad = await runTool(user, "http://x", "update_lesson", { course_id: c.id, lesson_id: "l1", pack: "gold-foil" }); } catch (e) { bad = String((e as Error).message); }
+  check("an unknown pack cover is refused", /pack is plain or one of the covers/.test(bad), bad);
+  await runTool(user, "http://x", "update_lesson", { course_id: c.id, lesson_id: "l1", pack: "plain" });
+  check("pack: plain takes the cover off", d.courses[c.id].weeks[0].lessons[0].pack === undefined, d.courses[c.id].weeks[0].lessons[0].pack);
+  const { guide } = await import("../lib/assistantmind");
+  const gp = await guide("how do students open a lesson pack cover");
+  const gf = await guide("rain on glass finish colour");
+  const gs = await guide("where are the keyboard shortcuts");
+  check("the guide knows lesson packs, the live finishes and where the shortcuts are", /sealed paper pack/.test(gp) && /Rain on glass/.test(gf) && /Settings, under Keyboard shortcuts/.test(gs), { gp: gp.slice(0, 120), gf: gf.slice(0, 120), gs: gs.slice(0, 120) });
+
   console.log(failures.length ? `\n${failures.length} failed:\n${failures.join("\n")}` : `\nall ${passed} passed`);
   process.exit(failures.length ? 1 : 0);
 }

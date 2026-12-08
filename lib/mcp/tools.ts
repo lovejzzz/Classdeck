@@ -15,6 +15,7 @@ import { same } from "../held";
 import { publish } from "../bus";
 import { uid, DEFAULT_WALL } from "../profile";
 import { CARD_COLORS } from "../ui";
+import { PACK_COVERS, isPackCover } from "../packcovers";
 import { CARD_ICONS } from "../cards";
 import { db, save, type User } from "../store";
 import { addDays, lessonDates, localDay, todayLessonId, weekStarts } from "../dates";
@@ -179,7 +180,7 @@ const CARD_PROPS: Record<string, unknown> = {
   teacher_feedback: { type: "boolean", description: "page: false when no teacher gives feedback (only the AI or classmates, or no one): it never waits for a teacher, and handing it in finishes it. Default true. A card with open questions always has the teacher." },
   grade: { type: "object", properties: { by: { type: "string", enum: ["points", "percent"] }, out_of: { type: "integer", description: "points: what it's out of (1–1000)" } }, required: ["by"], description: "How the card is graded (left out: not graded, the default). points: out of out_of; percent: a percentage. On a page the teacher gives the grade with their feedback; a quiz marks itself (its share of right answers)." },
   due: { type: "string", description: "YYYY-MM-DD (optional)" },
-  look: { type: "object", properties: { colour: { type: "string", enum: CARD_COLORS.map((c) => c.id) }, label: { type: "string", description: "the word above its title, in place of its kind" }, icon: { type: "string", enum: CARD_ICONS.map(([id]) => id) } }, description: "How the card looks on the map, when the course gives its cards their own (get_course says): match theirs. null on update_card: back to the usual." },
+  look: { type: "object", properties: { colour: { type: "string", enum: CARD_COLORS.map((c) => c.id), description: `By id: ${CARD_COLORS.map((c) => `${c.id} (${c.name}${c.foil === "live" ? ", a live finish over the whole card, with its own type" : c.foil === "holo" ? ", holographic" : ""})`).join(", ")}. Gold, silver and platinum are no longer offered (cards that have one keep it).` }, label: { type: "string", description: "the word above its title, in place of its kind" }, icon: { type: "string", enum: CARD_ICONS.map(([id]) => id) } }, description: "How the card looks on the map, when the course gives its cards their own (get_course says): match theirs. null on update_card: back to the usual." },
   show: { type: "object", description: "Something students try right on the card: a ready picture {\"type\": …}, a page of your own {\"piece\": {\"title\", \"html\"}}, or a 3D model {\"model\": {\"shape\", \"set\"} or {\"title\", \"kiln\"}}; as a Questhand assistant, also {\"sent\": \"last\" or its name}. Nothing students do in it is saved" },
 };
 export const CARD_SCHEMA = { type: "object", properties: CARD_PROPS, required: ["kind", "title"] };
@@ -658,7 +659,7 @@ export const TOOLS: Tool[] = [
         const lines = [`\n## ${names.get(wk.id)} (week id ${wk.id})${st ? ` · starts ${st.date}${st.own ? "" : " (following the week before)"} to ${addDays(st.date, 6)}` : ""}${only(wk)}${timed.length ? ` · cards' times add up to ${mins} min${untimed ? ` (${untimed} with no time set)` : ""}` : ""}`];
         for (const l of wk.lessons) {
           const ld = days.get(l.id);
-          lines.push(`### ${l.title} (lesson id ${l.id})${only(l)}${ld ? ` · ${ld.date}${ld.own ? "" : " (by the pattern)"}` : ""}${l.goal ? ` · goal: ${l.goal}` : ""}`);
+          lines.push(`### ${l.title} (lesson id ${l.id})${only(l)}${ld ? ` · ${ld.date}${ld.own ? "" : " (by the pattern)"}` : ""}${l.goal ? ` · goal: ${l.goal}` : ""}${l.pack ? ` · pack cover: ${PACK_COVERS.find((x: { id: string }) => x.id === l.pack)?.name ?? l.pack}` : ""}`);
           for (const m of l.modules) {
             const k = cardOut(m, w);
             const mark = `${w.inGroup.has(m.id) ? "  ↳ " : "- "}${w.dealtBy.has(m.id) ? "⤷ " : ""}`;
@@ -1083,8 +1084,8 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "update_lesson", title: "Change a lesson", annotations: { ...change, title: "Change a lesson" },
-    description: "Change a lesson's title, goal or date (YYYY-MM-DD), or put its cards in a new order (card_order: every card id in the order wanted). optional: true makes the whole lesson optional (every card in it; false makes them all required again).",
-    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, title: { type: "string" }, goal: { type: "string" }, date: { type: "string" }, optional: { type: "boolean" }, leads_to: LEADS_TO, number: { type: "integer", description: "The lesson's number; two lessons may share one (versions for different paths). Unset: it follows the lesson before" }, card_order: { type: "array", items: { type: "string" } } }, ["course_id", "lesson_id"]),
+    description: "Change a lesson's title, goal or date (YYYY-MM-DD), or put its cards in a new order (card_order: every card id in the order wanted). optional: true makes the whole lesson optional (every card in it; false makes them all required again). pack: the cover of the lesson's pack (students get each lesson they haven't opened as a sealed pack wearing it; the lesson's name, week and card count are set on it), or \"plain\" for the plain paper one.",
+    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, title: { type: "string" }, goal: { type: "string" }, date: { type: "string" }, optional: { type: "boolean" }, pack: { type: "string", enum: ["plain", ...PACK_COVERS.map((x: { id: string }) => x.id)], description: `The pack's cover, by id: ${PACK_COVERS.map((x: { id: string; name: string }) => `${x.id} (${x.name})`).join(", ")}. The plain-, opal- ones are pale foils with one raised shape; the rest are screen-printed posters.` }, leads_to: LEADS_TO, number: { type: "integer", description: "The lesson's number; two lessons may share one (versions for different paths). Unset: it follows the lesson before" }, card_order: { type: "array", items: { type: "string" } } }, ["course_id", "lesson_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const found = lessonsOf(c).find((x) => x.l.id === a.lesson_id);
@@ -1094,6 +1095,7 @@ export const TOOLS: Tool[] = [
       if (typeof a.goal === "string") next.goal = a.goal.trim().slice(0, 200) || undefined;
       if (a.date !== undefined) next.date = day(a.date);
       if (Number.isInteger(a.number)) next.n = a.number as number;
+      if (a.pack !== undefined) { if (a.pack === "plain" || a.pack === null) delete next.pack; else if (isPackCover(a.pack)) next.pack = String(a.pack); else throw new ToolError("pack is plain or one of the covers listed (an id like night-peaks)"); }
       if (Array.isArray(a.card_order)) {
         const ids = a.card_order.map(String);
         if (ids.length !== found.l.modules.length || !found.l.modules.every((m) => ids.includes(m.id))) throw new ToolError("card_order must list every card id in the lesson exactly once");

@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.36",
+    date: "2026-12-08",
+    changes: [
+      "Your assistant can give a lesson its pack cover (“give Fire safety the Night peaks pack”), or take it back to plain paper, and sees each lesson's cover in the course.",
+      "She knows the new card finishes by name (Rain on glass, Night sky…), and that gold, silver and platinum are no longer offered.",
+      "Asked how things work now, she knows about lesson packs, the live finishes, cutting a line on the map, where the keyboard shortcuts went, and her own version at the foot of her Notebook.",
+    ],
+  },
+  {
     version: "0.6.35",
     date: "2026-12-08",
     changes: [
