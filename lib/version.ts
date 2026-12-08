@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.39",
+    date: "2026-12-08",
+    changes: [
+      "Giving feedback in Students says each thing once. The student's name is no longer repeated in a row of its own above their work, and Their view sits at the top beside the card's title. With only one student on the card, the row of students goes too: the class list on the left already shows who is open.",
+      "The red count at the top is the others still waiting (“2 more waiting”), and pressing it goes to the next one. The student you have open already shows Needs feedback in the row of students.",
+      "On a discussion, the opening post is just “Your opening post”, without the card's title again, and Posts counts only the students who have the card (“1 of 1 posted”).",
+    ],
+  },
+  {
     version: "0.6.38",
     date: "2026-12-08",
     changes: [

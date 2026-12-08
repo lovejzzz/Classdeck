@@ -283,6 +283,7 @@ export function Classroom({
   // The lesson's cards with work to look at, for going from one to another in the window.
   const workCards = lesson.modules.filter((m) => reviewable(m) && peopleOn(m).some((st) => handedIn(m, st.id)));
   const waitingOn = (m: Module) => peopleOn(m).filter((st) => waitsOn(m, progress[st.id]?.[m.id])).length;
+  const othersWaiting = selModule && sel ? people.filter((st) => !isSel(st.id) && waitsOn(selModule, progress[st.id]?.[selModule.id])).length : 0;
   // The student picked is kept in view in the switcher.
   const strip = useRef<HTMLDivElement>(null);
   const windowRef = useRef<HTMLDivElement>(null);
@@ -331,12 +332,14 @@ export function Classroom({
                   <Icon name="chevron" size={12} className="pointer-events-none -ml-5 flex-none text-ink-3" />
                 </span>
               ) : <h3 className="min-w-0 flex-1 truncate pl-1 text-[15px] font-semibold">{selModule.title}{inline && <span className="ml-2 text-[12.5px] font-normal text-ink-3">{lesson.title}</span>}</h3>}
-              {reviewable(selModule) && (waitingOn(selModule) > 0
-                ? <button onClick={() => nextWaiting(sel.sid)} title="Go to the next one" className="press relative flex h-8 flex-none items-center gap-1.5 whitespace-nowrap rounded-full bg-[#e5484d]/10 px-3 text-[12.5px] font-medium text-[#b3262c] hover:bg-[#e5484d]/15"><span className="h-2 w-2 rounded-full bg-[#e5484d]" />{waitingOn(selModule)}<span className="max-sm:sr-only"> need{waitingOn(selModule) === 1 ? "s" : ""} feedback</span></button>
-                : people.some((st) => handedIn(selModule, st.id)) ? <span className="relative flex flex-none items-center gap-1 whitespace-nowrap text-[12.5px] text-ok"><Icon name="check" size={12} /><span className="max-sm:sr-only"> All caught up</span></span> : null)}
+              {/* Who else is waiting, and a press goes to them: the one open already says so in the strip below. */}
+              {reviewable(selModule) && (othersWaiting > 0
+                ? <button onClick={() => nextWaiting(sel.sid)} title="Go to the next one" className="press relative flex h-8 flex-none items-center gap-1.5 whitespace-nowrap rounded-full bg-[#e5484d]/10 px-3 text-[12.5px] font-medium text-[#b3262c] hover:bg-[#e5484d]/15"><span className="h-2 w-2 rounded-full bg-[#e5484d]" />{othersWaiting}<span className="max-sm:sr-only"> more waiting</span></button>
+                : waitingOn(selModule) === 0 && people.some((st) => handedIn(selModule, st.id)) ? <span className="relative flex flex-none items-center gap-1 whitespace-nowrap text-[12.5px] text-ok"><Icon name="check" size={12} /><span className="max-sm:sr-only"> All caught up</span></span> : null)}
+              <Link href={`/learn/${courseId}/${selStudent.id}?preview=1`} target="_blank" title={`What ${sharedGroup(selModule, sel.sid)?.name ?? selStudent.name} sees`} className="btn btn-quiet press h-8 flex-none px-2 text-[12.5px]"><span className="max-sm:sr-only">Their view</span> <Icon name="external" size={12} /></Link>
               {!inline && <button onClick={() => setSel(null)} aria-label="Close" className="btn btn-quiet press h-8 w-8 flex-none justify-center px-0"><Icon name="x" size={15} /></button>}
             </div>
-            <div className="flex flex-none items-center gap-1 border-b border-line px-2 pb-2.5 sm:px-3">
+            {inline && people.length < 2 ? <div className="flex-none border-b border-line" /> : <div className="flex flex-none items-center gap-1 border-b border-line px-2 pb-2.5 sm:px-3">
               <button onClick={() => stepStudent(-1)} disabled={people.length < 2} aria-label="Previous student (←)" title="Previous student (←)" className="btn btn-quiet press h-8 w-7 flex-none justify-center px-0 disabled:opacity-30"><Icon name="chevron" size={13} className="rotate-90" /></button>
               <div ref={strip} role="group" aria-label="Students" className="relative flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-0.5 py-1 [scrollbar-width:thin]">
                 {people.map((st) => {
@@ -363,7 +366,7 @@ export function Classroom({
                 })}
               </div>
               <button onClick={() => stepStudent(1)} disabled={people.length < 2} aria-label="Next student (→)" title="Next student (→)" className="btn btn-quiet press h-8 w-7 flex-none justify-center px-0 disabled:opacity-30"><Icon name="chevron" size={13} className="-rotate-90" /></button>
-            </div>
+            </div>}
             <div key={`${sel.sid}-${sel.mid}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${hasReview ? "lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:overflow-hidden lg:grid-rows-[minmax(0,1fr)]" : ""}`}>
             <div className="p-5 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain" data-work>
             {inline && !reviewable(selModule) && (
@@ -373,12 +376,7 @@ export function Classroom({
                 <ClassPicture m={selModule} who={peopleOn(selModule)} progress={progress} sel={sel.sid} onPick={(sid) => setSel({ sid, mid: selModule.id })} />
               </section>
             )}
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <Avatar name={selStudent.name} size={26} />
-              <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium">{sharedGroup(selModule, sel.sid)?.name ?? selStudent.name}</span>
-              <span className="flex items-center gap-1.5 text-[12.5px] text-ink-3">{reviewable(selModule) ? null : <><StatusIcon status={selProgress?.status ?? "todo"} size={12} />{STATUS_LABEL[selProgress?.status ?? "todo"]}</>}</span>
-              <Link href={`/learn/${courseId}/${selStudent.id}?preview=1`} target="_blank" className="btn btn-quiet press h-7 px-2 text-[12px]">Their view <Icon name="external" size={11} /></Link>
-            </div>
+            {/* Who this is and where they are: the strip above (or the class list beside it) already says. */}
             {selProgress?.ratings && Object.keys(selProgress.ratings).length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">{course.skills?.map((sk) => selProgress.ratings![sk.id] && <span key={sk.id} className="chip">{sk.name} · {selProgress.ratings![sk.id]}</span>)}</div>
             )}
@@ -425,7 +423,7 @@ export function Classroom({
             })()}
             {faceOf(selModule) === "discussion" ? (
               // A discussion: the whole thread, as on the card, at this student's post.
-              <div className="mt-4"><DiscussionThread m={selModule} courseId={courseId} students={course.students} progress={progress} focus={sel.sid} showOpening readOnly={readOnly} onChanged={() => {}} /></div>
+              <div className="mt-4 first:mt-0"><DiscussionThread m={selModule} courseId={courseId} students={course.students} progress={progress} focus={sel.sid} of={peopleOn(selModule).length} showOpening readOnly={readOnly} onChanged={() => {}} /></div>
             ) : selProgress?.output && (writesOwn(selModule) || sharedDoc(selModule)) ? (
               // Their own copy of a Text card: formatted, and open to comments on any passage.
               readOnly ? <div className="mt-3 rounded-lg bg-lane px-3.5 py-3"><RichText text={selProgress.output} className="text-[13.5px] leading-relaxed" /></div> : <DocReview doc={selProgress.output} notes={selProgress.notes ?? []} courseId={courseId} studentId={sel!.sid} moduleId={selModule.id} onChanged={() => {}} names={Object.fromEntries(course.students.map((x) => [x.id, x.name]))} />

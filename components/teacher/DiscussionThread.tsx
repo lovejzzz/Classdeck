@@ -11,7 +11,7 @@ import { FeedThread, PageView } from "../student/PeerWork";
  * A discussion card's thread, for the teacher: each student's post with its replies, where they can answer too (on the
  * card's Answers, and in Students, where its opening post, the card's own words, shows above it).
  */
-export function DiscussionThread({ m, courseId, students, progress, showOpening, onChanged, focus, readOnly }: {
+export function DiscussionThread({ m, courseId, students, progress, showOpening, onChanged, focus, readOnly, of }: {
   m: Module; courseId?: string; students: Student[]; progress?: ProgressMap;
   /** Show the opening post (what the card says, on Details) above the posts, as students see it. */
   showOpening?: boolean;
@@ -19,6 +19,8 @@ export function DiscussionThread({ m, courseId, students, progress, showOpening,
   /** Opened from one student's work (Students): their post is marked, and scrolled to. */
   focus?: string;
   readOnly?: boolean;
+  /** How many have the card (Students); everyone in the course otherwise. */
+  of?: number;
 }) {
   const focused = useRef<HTMLLIElement>(null);
   useEffect(() => { focused.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [focus]);
@@ -33,15 +35,14 @@ export function DiscussionThread({ m, courseId, students, progress, showOpening,
         <div className="rounded-xl bg-[#f4f2fb] px-3.5 pb-3 pt-3">
           <div className="mb-1 flex items-center gap-2">
             <span className="grid h-6 w-6 flex-none place-items-center rounded-full bg-ink text-white"><Icon name="graduation" size={12} /></span>
-            <span className="text-[13px] font-medium">{m.title || "Your opening post"}</span>
-            <span className="text-[12px] text-ink-3">· your opening post</span>
+            <span className="text-[13px] font-medium">Your opening post</span>
           </div>
           <RichText text={m.body} className="pl-[32px] text-[14px] leading-relaxed" />
         </div>
       )}
       <div className={`${showOpening ? "mt-5" : ""} flex items-baseline gap-2`}>
         <h4 className="text-[13.5px] font-medium">Posts</h4>
-        <span className="text-[12.5px] text-ink-3">{posts.length} of {students.length} {students.length === 1 ? "student has" : "students have"} posted{m.peersNow ? "" : " · each sees the others once theirs is in"}</span>
+        <span className="text-[12.5px] text-ink-3">{posts.length} of {of ?? students.length} posted</span>
       </div>
       {focus && !posts.some((x) => x.st.id === focus) && (
         <p className="mt-2 rounded-lg bg-lane px-3 py-2 text-[12.5px] text-ink-2">{students.find((x) => x.id === focus)?.name ?? "They"} {m.peersNow ? "hasn’t posted yet." : "hasn’t posted yet, so they don’t see the others’ posts either."}</p>
