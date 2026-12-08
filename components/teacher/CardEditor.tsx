@@ -2,6 +2,7 @@
 // zoom-safe: drawn into <body> (not zoomed); the card's tilt and picture drag use the pointer as a fraction of the card. (See lib/zoom.ts.)
 
 import { CardTypeDrawer } from "./CardTypeDrawer";
+import { Lingering } from "../Lingering";
 import { cleanTypes } from "@/lib/cardtype";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { held, pressedOlive } from "@/lib/hold";
@@ -183,7 +184,8 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
         {onShare && !mini && <ShareCorner onShare={onShare} tint={tint} />}
         {onLook && !mini && !lookBelow && <LookTrigger tint={tint} open={menu} onToggle={() => setMenu((v) => !v)} />}
       </div>
-      {onLook && typing && !mini && !icons && !menu && (
+      {/* (Both boxes, put away, clear like mist rather than vanish.) */}
+      <Lingering value={onLook && !mini && !icons && !menu && typing}>{(typing) => onLook && (
         <CardTypeDrawer part={typing} type={m.look?.type?.[typing]} host={() => ref.current}
           text={typing === "title" ? m.title : m.look?.label ?? (looks ? `${looks.count} ${looks.count === 1 ? "card" : "cards"}` : faceMeta(m).name)}
           sel={picked?.part === typing ? picked : null}
@@ -194,9 +196,9 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
             void _was;
             onLook(type ? { ...rest, type } : Object.keys(rest).length ? rest : undefined);
           }} />
-      )}
+      )}</Lingering>
       {mini && <MiniCover tint={tint} onBig={() => { if (ref.current) ref.current.style.transform = ""; onMini?.(); }} />}
-      {onLook && menu && !mini && <LookPanel m={m} onLook={onLook} onClose={() => setMenu(false)} />}
+      <Lingering value={onLook && menu && !mini}>{() => onLook && <LookPanel m={m} onLook={onLook} onClose={() => setMenu(false)} />}</Lingering>
       {onLook && icons && !mini && (
         // The card's own picture first (picked until another is), then the others.
         <div role="listbox" aria-label="Pictures" style={{ width: w, height: h, ...(belowMenu ? { top: `calc(100% + 14px + ${belowMenu}px)` } : {}) }} className="icon-pick absolute left-1/2 top-[calc(100%+14px)] z-30 flex -translate-x-1/2 rounded-[14px] bg-white p-2.5 shadow-[0_12px_30px_-12px_rgba(20,20,18,0.35),inset_0_0_0_1px_#e6e5e0]">

@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.48",
+    date: "2026-12-08",
+    changes: [
+      "A card's colour menu and the type box under it no longer vanish when they close: they clear like breath on a cold window, blurring and growing a little as they fade (less than half a second; a plain quick fade with reduced motion).",
+    ],
+  },
+  {
     version: "0.6.47",
     date: "2026-12-08",
     changes: [
