@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.43",
+    date: "2026-12-08",
+    changes: [
+      "On a graded discussion, a student whose feedback is your reply in the thread sees their grade under “Your teacher’s feedback”, with a line saying your words are your reply under their post (it said “A note from your teacher” over the grade alone).",
+      "Under a student's post in a discussion there's no “Send the same feedback to everyone in the group” any more: a reply there is to that one post.",
+    ],
+  },
+  {
     version: "0.6.42",
     date: "2026-12-08",
     changes: [

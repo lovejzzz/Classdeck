@@ -1057,8 +1057,9 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
           ))}
         </div>
       )}
-      {group && !sent && (
+      {group && !sent && !(inline && !group.shared) && (
         // Who the feedback reaches: a group's own worksheet always goes to the group; individual work, the teacher's choice.
+        // (Not under a post in a discussion: a reply there is to that one post.)
         group.shared ? (
           <p className="mb-2 rounded-lg bg-[#eef0fb] px-3 py-2 text-[12.5px] text-[#4b56a8]"><span className="font-medium">{group.name}</span> wrote this together: your feedback and comments go to all of them ({group.members.join(", ")}).</p>
         ) : (
