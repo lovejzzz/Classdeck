@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.33",
+    date: "2026-12-08",
+    changes: [
+      "Nine new card colours at the end of a card's colour list, each a material that covers the whole card and moves as you point at it: Berry, Risograph, Beetle shell, Torchlight, Black opal, Night sky, Diamond dust, Rain on glass (drops cling, gather and run down) and Ink in water.",
+      "Each one sets the card's words in its own type, and its corner buttons (minimize, ⋮, save, share) change to suit it. Opal, Night sky, Diamond dust, Rain and Ink carry no icon.",
+      "Gold, silver and platinum are no longer offered; cards that already have one keep it.",
+      "30 more fonts in the text editor's font list, from Abril Fatface and Bebas Neue to Space Mono and VT323.",
+    ],
+  },
+  {
     version: "0.6.32",
     date: "2026-12-08",
     changes: [

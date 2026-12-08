@@ -2,11 +2,19 @@
 // out of 16 (the text's own size), so it grows and shrinks with the card it's on.
 
 export const FONTS: { id: string; name: string }[] = [
-  { id: "arial", name: "Arial" }, { id: "calibri", name: "Calibri" }, { id: "cambria", name: "Cambria" }, { id: "caveat", name: "Caveat" },
-  { id: "comic", name: "Comic Sans" }, { id: "courier", name: "Courier New" }, { id: "garamond", name: "Garamond" }, { id: "georgia", name: "Georgia" },
-  { id: "impact", name: "Impact" }, { id: "inter", name: "Inter" }, { id: "lato", name: "Lato" }, { id: "merriweather", name: "Merriweather" },
-  { id: "montserrat", name: "Montserrat" }, { id: "opensans", name: "Open Sans" }, { id: "playfair", name: "Playfair Display" }, { id: "poppins", name: "Poppins" },
-  { id: "roboto", name: "Roboto" }, { id: "times", name: "Times New Roman" }, { id: "trebuchet", name: "Trebuchet" }, { id: "verdana", name: "Verdana" },
+  { id: "abril", name: "Abril Fatface" }, { id: "archivo", name: "Archivo Black" }, { id: "arial", name: "Arial" }, { id: "bebas", name: "Bebas Neue" },
+  { id: "bodoni", name: "Bodoni Moda" }, { id: "bungee", name: "Bungee" }, { id: "calibri", name: "Calibri" }, { id: "cambria", name: "Cambria" },
+  { id: "caveat", name: "Caveat" }, { id: "comic", name: "Comic Sans" }, { id: "cormorant", name: "Cormorant Garamond" }, { id: "courier", name: "Courier New" },
+  { id: "crimson", name: "Crimson Text" }, { id: "dancing", name: "Dancing Script" }, { id: "dmsans", name: "DM Sans" }, { id: "dmserif", name: "DM Serif Display" },
+  { id: "fraunces", name: "Fraunces" }, { id: "garamond", name: "Garamond" }, { id: "georgia", name: "Georgia" }, { id: "plexsans", name: "IBM Plex Sans" },
+  { id: "impact", name: "Impact" }, { id: "instrument", name: "Instrument Serif" }, { id: "inter", name: "Inter" }, { id: "jetbrains", name: "JetBrains Mono" },
+  { id: "lato", name: "Lato" }, { id: "baskerville", name: "Libre Baskerville" }, { id: "lora", name: "Lora" }, { id: "manrope", name: "Manrope" },
+  { id: "merriweather", name: "Merriweather" }, { id: "montserrat", name: "Montserrat" }, { id: "nunito", name: "Nunito" }, { id: "opensans", name: "Open Sans" },
+  { id: "oswald", name: "Oswald" }, { id: "outfit", name: "Outfit" }, { id: "pacifico", name: "Pacifico" }, { id: "patrick", name: "Patrick Hand" },
+  { id: "marker", name: "Permanent Marker" }, { id: "playfair", name: "Playfair Display" }, { id: "poppins", name: "Poppins" }, { id: "pressstart", name: "Press Start 2P" },
+  { id: "raleway", name: "Raleway" }, { id: "roboto", name: "Roboto" }, { id: "rubik", name: "Rubik" }, { id: "spacegrotesk", name: "Space Grotesk" },
+  { id: "spacemono", name: "Space Mono" }, { id: "times", name: "Times New Roman" }, { id: "trebuchet", name: "Trebuchet" }, { id: "verdana", name: "Verdana" },
+  { id: "vt323", name: "VT323" }, { id: "worksans", name: "Work Sans" },
 ];
 export const BASE_SIZE = 16, MIN_SIZE = 8, MAX_SIZE = 72;
 /** The colours words can be in (each a theme variable, --tc-…, so the dark theme has its own shade). */

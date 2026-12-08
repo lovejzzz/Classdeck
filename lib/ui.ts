@@ -1,4 +1,5 @@
 import type { Module, ModuleType, Status } from "./types";
+import { FINISHES } from "./finishes";
 import { familyOf, kindOf, PICKABLE, type CardKind } from "./kinds";
 import type { ToolResult } from "./connectors/types";
 
@@ -25,12 +26,13 @@ export const suitOfKind = (k: CardKind): (typeof SUITS)[number] => SUITS.find((s
 export const TYPE_ORDER: ModuleType[] = SUITS.flatMap((s) => s.types);
 
 /**
- * Colours a teacher can give a card (its ⋮ menu): six soft washes like the families' own, three metals (gold, silver,
- * platinum) and three holographic foils. `tint` is the edge, label and icon; `cover` the art's wash; `frame`, for the
- * metals and foils, the card's edge as a gradient.
+ * Colours a teacher can give a card (its ⋮ menu): nine soft washes like the families' own, three holographic foils,
+ * then nine live finishes. `tint` is the edge, label and icon; `cover` the art's wash; `frame`, for the foils and
+ * finishes, the card's edge as a gradient. (The metals, gold, silver and platinum, are retired: see RETIRED_COLORS.)
  */
+const LIVE_NAMES: Record<string, string> = { berry: "Berry", riso: "Risograph", beetle: "Beetle shell", torch: "Torchlight", opal: "Black opal", nightsky: "Night sky", diamond: "Diamond dust", rain: "Rain on glass", ink: "Ink in water" };
 const wash = (a: string, b: string, base: string) => `radial-gradient(55% 90% at 22% 25%, ${a} 0%, transparent 70%), radial-gradient(50% 80% at 80% 85%, ${b} 0%, transparent 70%), ${base}`;
-export type CardColor = { id: string; name: string; tint: string; cover: string; frame?: string; foil?: "metal" | "holo" };
+export type CardColor = { id: string; name: string; tint: string; cover: string; frame?: string; foil?: "metal" | "holo" | "live" };
 export const CARD_COLORS: CardColor[] = [
   { id: "blue", name: "Blue", tint: "#3d68a6", cover: COVER.content },
   { id: "rust", name: "Rust", tint: "#a0561f", cover: COVER.question },
@@ -41,15 +43,6 @@ export const CARD_COLORS: CardColor[] = [
   { id: "honey", name: "Honey", tint: "#94680f", cover: wash("#f4dc9e", "#f8eac6", "#f3ecdb") },
   { id: "brick", name: "Brick", tint: "#b04a37", cover: wash("#f2c2b6", "#f7dcd4", "#f3e6e1") },
   { id: "slate", name: "Slate", tint: "#4e5d6e", cover: wash("#cdd5de", "#e1e6ec", "#ebeef1") },
-  { id: "gold", name: "Gold", tint: "#8c6a10", foil: "metal",
-    cover: "linear-gradient(135deg, #fbecb4 0%, #dcb54c 28%, #fff6d2 48%, #c89a2c 70%, #f1d88c 100%)",
-    frame: "linear-gradient(135deg, #f6e3a0, #c7962a 35%, #fff3c4 55%, #b48422 80%, #ecd17c)" },
-  { id: "silver", name: "Silver", tint: "#626871", foil: "metal",
-    cover: "linear-gradient(135deg, #f3f4f6 0%, #c3c7cd 28%, #ffffff 48%, #a9aeb6 70%, #e6e8eb 100%)",
-    frame: "linear-gradient(135deg, #eceef1, #a7acb4 35%, #ffffff 55%, #9aa0a9 80%, #e2e4e8)" },
-  { id: "platinum", name: "Platinum", tint: "#4f6378", foil: "metal",
-    cover: "linear-gradient(135deg, #f4f7fa 0%, #d3dce6 22%, #fdfeff 42%, #c3cedb 62%, #eef2f7 80%, #d9e1ea 100%)",
-    frame: "linear-gradient(135deg, #e9eef4, #b9c6d4 30%, #ffffff 50%, #aebccb 75%, #e4eaf1)" },
   { id: "aurora", name: "Aurora", tint: "#5a54b0", foil: "holo",
     cover: "linear-gradient(120deg, #ffd3ec 0%, #d7e3ff 25%, #c9fbef 50%, #fff4c2 72%, #f1d2ff 100%)",
     frame: "linear-gradient(120deg, #ff9ad5, #8fb3ff 25%, #7ef2d4 50%, #ffe27a 75%, #d59bff)" },
@@ -59,8 +52,28 @@ export const CARD_COLORS: CardColor[] = [
   { id: "prism", name: "Prism", tint: "#2f6f87", foil: "holo",
     cover: "linear-gradient(110deg, #d4f6ff 0%, #e2ffd6 22%, #fff2c9 44%, #ffd6d6 66%, #e3d6ff 88%, #d4f6ff 100%)",
     frame: "linear-gradient(110deg, #5fd6ff, #9bf27a 22%, #ffd75a 44%, #ff8a8a 66%, #a98bff 88%, #5fd6ff)" },
+  // Live finishes (lib/finishes.ts, drawn by components/finish): each covers the whole card and moves with the pointer.
+  // `cover` is how they look where they can't move (the map's small cards, a mini card, no WebGL).
+  ...(["berry", "riso", "beetle", "torch", "opal", "nightsky", "diamond", "rain", "ink"] as const).map((id) => {
+    const f = FINISHES[id];
+    return { id, name: LIVE_NAMES[id], tint: f.tint, cover: f.base, frame: f.base, foil: "live" as const };
+  }),
 ];
-export const cardColor = (m: { look?: Module["look"] }): CardColor | undefined => (m.look?.color ? CARD_COLORS.find((x) => x.id === m.look!.color) : undefined);
+/** Colours no longer offered (gold, silver, platinum): cards that have one keep it. */
+export const RETIRED_COLORS: CardColor[] = [
+  { id: "gold", name: "Gold", tint: "#8c6a10", foil: "metal",
+    cover: "linear-gradient(135deg, #fbecb4 0%, #dcb54c 28%, #fff6d2 48%, #c89a2c 70%, #f1d88c 100%)",
+    frame: "linear-gradient(135deg, #f6e3a0, #c7962a 35%, #fff3c4 55%, #b48422 80%, #ecd17c)" },
+  { id: "silver", name: "Silver", tint: "#626871", foil: "metal",
+    cover: "linear-gradient(135deg, #f3f4f6 0%, #c3c7cd 28%, #ffffff 48%, #a9aeb6 70%, #e6e8eb 100%)",
+    frame: "linear-gradient(135deg, #eceef1, #a7acb4 35%, #ffffff 55%, #9aa0a9 80%, #e2e4e8)" },
+  { id: "platinum", name: "Platinum", tint: "#4f6378", foil: "metal",
+    cover: "linear-gradient(135deg, #f4f7fa 0%, #d3dce6 22%, #fdfeff 42%, #c3cedb 62%, #eef2f7 80%, #d9e1ea 100%)",
+    frame: "linear-gradient(135deg, #e9eef4, #b9c6d4 30%, #ffffff 50%, #aebccb 75%, #e4eaf1)" },
+];
+/** Every colour a card may have: the ones on offer and the retired ones. */
+export const ALL_CARD_COLORS = [...CARD_COLORS, ...RETIRED_COLORS];
+export const cardColor = (m: { look?: Module["look"] }): CardColor | undefined => (m.look?.color ? ALL_CARD_COLORS.find((x) => x.id === m.look!.color) : undefined);
 /** A card's family: from its kind (which every card has once loaded; older cards get theirs from their type). Its
  *  colour is the family's, or the one the teacher gave it. */
 export const suitOfCard = (m: Pick<Module, "type" | "kind" | "attachments" | "poll" | "questions"> & { look?: Module["look"] }): (typeof SUITS)[number] => {

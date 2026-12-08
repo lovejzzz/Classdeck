@@ -3,7 +3,7 @@
 import { fold } from "./cardmodel";
 import { withKind } from "./kinds";
 import { uid } from "./profile";
-import { CARD_COLORS } from "./ui";
+import { ALL_CARD_COLORS } from "./ui";
 import { CARD_ICONS } from "./cards";
 import { cleanPeerParts } from "./peerparts";
 import { safeUrl } from "./uploads";
@@ -54,7 +54,7 @@ export function cleanCard(raw: Module): Module {
   if (m.piece) m.model = undefined;
   // The card's own look: a colour from the list, and a picture at a safe address.
   if (m.look) {
-    const color = CARD_COLORS.some((c) => c.id === m.look!.color) ? m.look.color : undefined;
+    const color = ALL_CARD_COLORS.some((c) => c.id === m.look!.color) ? m.look.color : undefined;
     const image = typeof m.look.image === "string" && safeUrl(m.look.image) ? m.look.image.slice(0, 2000) : undefined;
     const p = m.look.pos, num = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? Math.round(Math.max(0, Math.min(100, v)) * 10) / 10 : undefined;
     const pos = p && typeof p === "object" && num(p.x) !== undefined && num(p.y) !== undefined && !(num(p.x) === 50 && num(p.y) === 50) ? { x: num(p.x)!, y: num(p.y)! } : undefined;

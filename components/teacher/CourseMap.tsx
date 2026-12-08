@@ -16,6 +16,8 @@ import type { Attachment, Lesson, Module, ProgressMap, Question, TrashEntry } fr
 import { videoEmbed } from "@/lib/media";
 import { MediaLift } from "../cards/MediaLift";
 import { PlayDot, Recording } from "../cards/PlayArt";
+import { LiveFinish } from "../finish/LiveFinish";
+import { FinishIcon, kitType, liveOf, seedOf } from "../finish/FinishFace";
 import { Icon } from "../Icon";
 import { elbow } from "../mapPath";
 import { toast } from "@/lib/toast";
@@ -2415,12 +2417,15 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     const own = cardColor(m), top = artH(m, level);
                     // A group's colours are its cards'.
                     const blend = m.type === "group" && nd.members?.length && !own ? `linear-gradient(90deg, ${[...nd.members, nd.members[nd.members.length - 1]].map((c) => suitOfCard(c).tint).join(", ")})` : undefined;
+                    const live = liveOf(m);
                     return (
                       <>
+                        {/* A live finish covers the whole card (it is the card's picture); it follows the pointer over the card. */}
+                        {live && <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-[5] overflow-hidden rounded-[18px]" style={{ background: live.spec.base, boxShadow: "inset 0 0 0 1px rgba(20,20,18,.12)" }}><LiveFinish id={live.id} host=".tree-node" seed={seedOf(m)} />{live.spec.face.icon === "huge" && <FinishIcon m={m} spec={live.spec} size={level === "far" ? 60 : 40} />}</span>}
                         {/* The coloured top, with the card's picture: dragging it moves the card, like its head. */}
                         <div onPointerDown={(e) => { const t = e.target as HTMLElement; const own = t.closest("button, a, input, audio, video, [role=slider]"); if (!own || (own.tagName === "BUTTON" && (own as HTMLElement).dataset.art !== undefined)) startMove(e, m.id); }} className={`relative flex-none select-none overflow-hidden rounded-t-[17px] ${own?.foil === "holo" ? `holo holo-${own.id}` : ""} ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
-                          style={{ height: top, background: own?.foil ? own.cover : blend ?? suit.tint, ...(inbound.length ? { clipPath: (() => { const n = level === "far" ? 19 : 12, x = W / 2 - 1; return `path(evenodd, "M0 0H${W}V${top}H0ZM${x - n} -1L${x - 2.5} ${n - 3.5}Q${x} ${n - 1} ${x + 2.5} ${n - 3.5}L${x + n} -1Z")`; })() } : {}) }}>
-                          <MapArt m={m} tint={suit.tint} h={level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged || justMoved.current) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />
+                          style={{ height: top, background: live ? "transparent" : own?.foil ? own.cover : blend ?? suit.tint, ...(inbound.length ? { clipPath: (() => { const n = level === "far" ? 19 : 12, x = W / 2 - 1; return `path(evenodd, "M0 0H${W}V${top}H0ZM${x - n} -1L${x - 2.5} ${n - 3.5}Q${x} ${n - 1} ${x + 2.5} ${n - 3.5}L${x + n} -1Z")`; })() } : {}) }}>
+                          {live ? (live.spec.face.icon === "plain" && <span className="absolute inset-0 flex items-center justify-center"><FinishIcon m={m} spec={live.spec} size={level === "far" ? 56 : top > 100 ? 44 : 22} /></span>) : <MapArt m={m} tint={suit.tint} h={level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged || justMoved.current) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />}
                         </div>
                       </>
                     );
@@ -2430,7 +2435,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       <span className="line-clamp-2 px-5 pt-3 text-center text-[26px] font-semibold leading-[1.15] text-ink">{m.title || "Untitled card"}</span>
                     ) : (
                       <>
-                        <span className={`flex items-center justify-center gap-1 pt-[10px] text-[10px] font-semibold uppercase tracking-[0.05em] px-4`} style={{ color: suit.tint }}>
+                        <span className={`flex items-center justify-center gap-1 pt-[10px] text-[10px] font-semibold uppercase tracking-[0.05em] px-4`} style={liveOf(m) ? { ...kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "kind", 13), fontSize: 10 } : { color: suit.tint }}>
                           <span className="flex-none whitespace-nowrap">{m.type === "group" ? (() => { const gs = (nd.members ?? []).filter((c) => c.type === "group").length, n = leavesOf(m, lessonCards).length; const cards = `${n} card${n === 1 ? "" : "s"}`; return gs ? `${gs} group${gs === 1 ? "" : "s"} · ${cards}` : cards; })() : faceLabel(m)}</span>
                           <span className="truncate font-medium normal-case tracking-normal text-ink-3">
                             · {unfinished(m) ? <span className="text-[#a0561f]">{blankContent(m) ? "hidden until it has something in it" : "hidden until it has a question"}</span> : fromElsewhere ? `dealt in ${fromLesson?.title}` : inbound.length ? (inbound.some((w) => w.q !== SCORE) ? "dealt by an answer" : "dealt by a score") : m.audience.kind === "student" ? someOf(m) : gateOf(nd.lessonId) ?? "everyone"}{m.optional ? " · optional" : ""}
@@ -2438,7 +2443,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                         </span>
                         {typing?.id === m.id && typing.field === "title"
                           ? <span className="block px-5 pt-0.5">{typeBox("h-7 text-center text-[14px] font-semibold")}</span>
-                          : <span data-rename onDoubleClick={startTyping(m.id, "title", m.title)} className="block truncate px-7 pt-0.5 text-center text-[14px] font-semibold leading-snug text-ink">{m.title || "Untitled card"}</span>}
+                          : <span data-rename onDoubleClick={startTyping(m.id, "title", m.title)} className={`block px-7 pt-0.5 text-center text-[14px] font-semibold leading-snug text-ink ${liveOf(m) ? "line-clamp-2" : "truncate"}`} style={liveOf(m) ? kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "title", 11) : undefined}>{m.title || "Untitled card"}</span>}
                       </>
                     )}
                   </Head>

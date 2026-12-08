@@ -6,6 +6,7 @@ import { Icon, StatusIcon } from "../Icon";
 import { IconSheet } from "./CardFrame";
 import { PlayArt, playableArt } from "./PlayArt";
 import { faceLabel, faceMeta } from "@/lib/kinds";
+import { FinishCard, finishOf, kitType } from "../finish/FinishFace";
 
 /** The artwork window: the card's picture or video, or else a small paper card printed with its kind's icon. */
 export function Art({ m, playable, big, pick, sheet }: { m: Module; playable?: boolean; big?: boolean; /** The editor: its tile is pressed to change its picture. */ pick?: { open: boolean; onToggle: () => void }; /** The paper card's height, drawn small (a bundle's list of its cards). */ sheet?: number }) {
@@ -86,6 +87,40 @@ export function CardFace({
   const blend = group && !foil && group.tints.length ? `linear-gradient(90deg, ${[...group.tints, group.tints[group.tints.length - 1]].join(", ")})` : undefined;
   const ink = blend ? group!.tints[0] : meta.tint;
   const word = group && !m.look?.label ? `${group.count} ${group.count === 1 ? "card" : "cards"}` : undefined;
+  // A live finish covers the whole card: its words and icon sit on the material, in the finish's own type.
+  const live = foil?.foil === "live" ? finishOf(foil.id) : undefined;
+  if (live && foil) {
+    const base = big ? 17 : 13.5, kindStyle = kitType(live.face.kit, live.face.dark, live.tint, "kind", base), titleStyle = kitType(live.face.kit, live.face.dark, live.tint, "title", base);
+    const kindCase = kindStyle.textTransform ? "" : "uppercase";
+    const words = edit ? (
+      <>
+        <input value={m.look?.label ?? word ?? kind.name} onFocus={caretToEnd} aria-label="The word above the title" maxLength={40} spellCheck={false}
+          onChange={(e) => { const v = e.target.value; edit.onLabel(!v.trim() || v.toLowerCase() === kind.name.toLowerCase() ? "" : v); }}
+          className={`face-edit w-full rounded-md bg-transparent px-1 py-0.5 outline-none placeholder:opacity-100 ${kindCase} ${live.face.align === "left" ? "text-left" : "text-center"}`}
+          style={{ ...kindStyle, "--ph": kindStyle.color } as React.CSSProperties} />
+        <textarea value={m.title} onFocus={caretToEnd} onChange={(e) => edit.onTitle(e.target.value.replace(/\n/g, " "))} placeholder="Title" aria-label="Title, on the card" rows={2} spellCheck={false}
+          className={`face-edit w-full resize-none rounded-md bg-transparent px-1 py-0.5 leading-[1.1] outline-none ${live.face.align === "left" ? "text-left" : "text-center"}`} style={titleStyle} />
+      </>
+    ) : (
+      <>
+        <div className={`max-w-full truncate ${kindCase}`} style={kindStyle}>{word ?? faceLabel(m)}</div>
+        <div className={`max-w-full pt-0.5 leading-[1.1] ${footer || pill ? "line-clamp-2" : "line-clamp-3"}`} style={titleStyle}>{m.title}</div>
+      </>
+    );
+    const extras = (
+      <>
+        {tag && <span className="pill absolute left-1/2 top-[7%] z-[3] h-[18px] max-w-[80%] -translate-x-1/2 truncate px-1.5 text-[10px]">{tag}</span>}
+        {status === "done" && <span className="absolute z-[3] rounded-full bg-white p-[2px]" style={{ right: big ? 5 : 4, top: big ? 5 : 4 }}><StatusIcon status="done" size={big ? 18 : 15} /></span>}
+        {(footer || pill) && (
+          <div className="absolute inset-x-0 bottom-[3%] z-[3] flex flex-col items-center gap-1">
+            {footer && <div className="flex items-center justify-center gap-1.5 px-7" style={{ color: live.face.dark ? "rgba(243,239,230,.75)" : undefined }}>{footer}</div>}
+            {pill && <span title={pill.label} className={`whitespace-nowrap rounded-full bg-white/90 px-1.5 py-[1px] text-[10px] font-medium leading-[16px] ${pill.tone === "late" ? "text-bad" : pill.tone === "plain" ? "text-ink-2" : "text-warn"}`}>{pill.label.replace(/^(?:Due|Meeting) /, "").replace(/ days? late/, "d late")}</span>}
+          </div>
+        )}
+      </>
+    );
+    return <FinishCard id={foil.id} m={m} words={words} extras={extras} iconSize={big ? 44 : 30} />;
+  }
   return (
     <div className="@container relative flex h-full w-full flex-col overflow-hidden rounded-[14px] bg-white text-center select-none shadow-[inset_0_0_0_1px_rgba(20,20,18,0.09)]">
       {/* the picture, on the card's colour (or its metal or foil) */}
