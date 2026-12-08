@@ -21,6 +21,17 @@ const keys = new Map();
 { const t = await api(`/api/course/${courseId}`); for (const m of (t.course ?? t).weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules))) keys.set(m.id, m.questions?.[0]); }
 const view = async () => { const s = await api(`/api/course/${courseId}?as=${studentId}`); return { c: s.course ?? s, p: s.progress?.[studentId] ?? {} }; };
 
+// A lesson the student hasn't opened is a sealed pack (components/student/LessonPack.tsx): press each, Escape skips
+// the opening, and the lesson's cards are on the table.
+async function openPacks(page) {
+  for (let i = 0; i < 40; i++) {
+    const pack = page.locator("[data-lesson-pack]").first();
+    if (!(await pack.count())) return;
+    await pack.click();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+  }
+}
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
 await ctx.addCookies([{ name: "cd_s", value: cookie, domain: new URL(BASE).hostname, path: "/" }]);
@@ -35,6 +46,7 @@ const shot = async (name) => { if (shots) { fs.mkdirSync(shots, { recursive: tru
 
 await page.goto(`${BASE}/learn/${courseId}/${studentId}?preview=1#all`, { waitUntil: "load" });
 await wait(2500);
+await openPacks(page);
 
 const dialog = () => page.locator(".pointer-events-auto.relative.my-auto").last();
 async function handle(m, tries = 0) {

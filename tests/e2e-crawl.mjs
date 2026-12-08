@@ -202,6 +202,17 @@ console.log(`  teacher students: pressed ${await pressAll(tp, "body", "teacher s
 
 }
 
+// A lesson the student hasn't opened is a sealed pack (components/student/LessonPack.tsx): press each, Escape skips
+// the opening, and the lesson's cards are on the table.
+async function openPacks(page) {
+  for (let i = 0; i < 40; i++) {
+    const pack = page.locator("[data-lesson-pack]").first();
+    if (!(await pack.count())) return;
+    await pack.click();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+  }
+}
 // ---- Student
 const sctx = await contextFor(S);
 let sp = await sctx.newPage();
@@ -209,6 +220,7 @@ watch(sp, "student");
 const alive = async () => { if (sp.isClosed()) { sp = await sctx.newPage(); watch(sp, "student"); } };
 const board = `${B}/learn/${cid}/${ana}`;
 for (const path of [board, `${board}/board`]) { await sp.goto(path); await settle(1500); await harvest(sp, `student ${path.replace(B, "")} (load)`); }
+await sp.goto(board); await settle(1200); await openPacks(sp);
 console.log(`  student board: pressed ${await pressAll(sp, "body", "student board", 50)} buttons`);
 console.log(`  student My work: ${await (async () => { await sp.goto(`${board}/board`); await settle(1000); return pressAll(sp, "body", "student My work", 30); })()} buttons`);
 // Every card the student has: open it, press its buttons, close it.

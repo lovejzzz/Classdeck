@@ -19,6 +19,17 @@ const L1 = (await T.get(`/api/course/${cid}`)).course.weeks[0].lessons[0];
 const card = (id, title, extra = {}) => ({ id, type: "read", suit: "learn", title, body: "Words on " + title, audience: { kind: "all" }, tools: [], attachments: [], ...extra });
 await T.post(`/api/course/${cid}`, { op: "saveLesson", lesson: { ...L1, modules: [{ ...card("g1", "Bundle 1"), type: "group", kind: "group", members: ["a1", "a2"] }, card("a1", "Welcome"), card("a2", "Welcome again"), card("c3", "Third"), card("c4", "Fourth"), card("c5", "Fifth")] } });
 
+// A lesson the student hasn't opened is a sealed pack (components/student/LessonPack.tsx): press each, Escape skips
+// the opening, and the lesson's cards are on the table.
+async function openPacks(page) {
+  for (let i = 0; i < 40; i++) {
+    const pack = page.locator("[data-lesson-pack]").first();
+    if (!(await pack.count())) return;
+    await pack.click();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+  }
+}
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const errors = [];
 for (const text of ["2", "3"]) {
@@ -61,6 +72,8 @@ for (const text of ["2", "3"]) {
 
   // As a student (Student View's demo student): a card opens from where it is, not off by the zoom.
   await page.goto(`${B}/learn/${cid}/s-demo?preview=1`);
+  await page.locator("[data-lesson-pack]").or(page.getByText("Third", { exact: true })).first().waitFor({ timeout: 20000 });
+  await openPacks(page);
   await page.waitForSelector("text=Third", { timeout: 20000 });
   await page.evaluate((t) => document.documentElement.setAttribute("data-text", t), text);
   await new Promise((r) => setTimeout(r, 1500));
