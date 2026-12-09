@@ -6,6 +6,7 @@ import { BackCloses } from "@/components/BackCloses";
 import { AccountMenu } from "@/components/AccountMenu";
 import { ConnectionBanner } from "@/components/ConnectionBanner";
 import Link from "next/link";
+import { STUDENT_SECTIONS, StudentTop, studentSection } from "@/components/student/StudentTop";
 import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CardBack, CardFace } from "@/components/cards/CardFace";
@@ -78,15 +79,6 @@ interface LiftState {
 
 const FIXED_PROFILE: Profile = { preset: "custom", density: "comfortable", horizon: "term", entry: "code" };
 
-/** The bell's sections for a student, each of which can be turned off. */
-const STUDENT_SECTIONS = [
-  { id: "feedback", label: "Feedback", hint: "Your teacher looked at your work" },
-  { id: "discussion", label: "Discussions", hint: "Replies to you, and @mentions of you" },
-  { id: "cards", label: "New cards", hint: "Cards added or dealt to you, and today’s lesson" },
-];
-/** A student's note's section, from its id ("n:" teacher, "r:" feedback, "m:card#reply" discussion, else new cards). */
-const studentSection = (id: string) => (id.startsWith("n:") ? "teacher" : id.startsWith("r:") ? "feedback" : id.startsWith("m:") && id.includes("#") ? "discussion" : "cards");
-
 export default function LearnPage() {
   const { courseId, studentId } = useParams<{ courseId: string; studentId: string }>();
   // Student View (a teacher testing as this student): set before the course is read, so every request is a test.
@@ -112,10 +104,13 @@ export default function LearnPage() {
   const heroRef = useRef<HTMLDivElement>(null);
   const [openWeeks, setOpenWeeks] = useState<Set<string>>(new Set());
   // Today (the next card and today's lesson) or All cards (every week); #all in the address keeps All cards on a reload.
-  const [home, setHome] = useState<"today" | "all">(() => (typeof window !== "undefined" && window.location.hash === "#all" ? "all" : "today"));
+  // (Coming from My board, ?view=all asks for All cards: a #hash on a link between pages can arrive after the page has started.)
+  const [home, setHome] = useState<"today" | "all">(() => (params.get("view") === "all" || (typeof window !== "undefined" && window.location.hash === "#all") ? "all" : "today"));
   useEffect(() => {
     const want = home === "all" ? "#all" : "";
-    if (window.location.hash !== want) history.replaceState(history.state, "", window.location.pathname + window.location.search + want);
+    const q = new URLSearchParams(window.location.search); q.delete("view");
+    const search = q.toString() ? `?${q}` : "";
+    if (window.location.hash !== want || window.location.search !== search) history.replaceState(history.state, "", window.location.pathname + search + want);
   }, [home]);
   const [burst, setBurst] = useState<{ x: number; y: number; colors: string[]; key: number } | null>(null);
   /** The lesson whose last card just landed: its count turns over into a tick (its cards hop as it does). */
@@ -464,6 +459,9 @@ export default function LearnPage() {
     return l && m ? { lesson: l, m } : liveNext;
   })();
 
+  /** A card waiting on the student outside today's lesson: started, dealt by their own answers, to revise, or overdue. */
+  const openForYou = (m: Module) => !held.has(m.id) && statusOf(m.id) !== "done" && !waitingOnClass(m)
+    && (statusOf(m.id) === "doing" || !!m.dealtFor || revising(m.id) || dueOf(m, now)?.tone === "late");
   const nothingYet = lessons.every((l) => l.modules.length === 0);
   // Why this is the card to play now.
   const nextReason = !upNext ? "" : revising(upNext.m.id) ? "Your teacher asked for a revision" : dueOf(upNext.m, now)?.tone === "late" ? "Overdue" : statusOf(upNext.m.id) === "doing" ? "Pick up where you left off" : upNext.lesson.id === current.id ? "Up next" : lessons.indexOf(upNext.lesson) < lessons.indexOf(current) ? "Catch up" : currentWeek.lessons.includes(upNext.lesson) ? "Next lesson" : "Get ahead";
@@ -775,20 +773,7 @@ export default function LearnPage() {
         <>
           {/* —— The top: the course, the three places (Today, All cards, My board), and the bell —— */}
           <section className="mx-auto max-w-6xl px-4 pt-5">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
-              <div className="min-w-0 flex-1 truncate text-[14px] font-medium">{course.title}</div>
-              <nav aria-label="Your course" className="order-last flex w-full justify-center sm:order-none sm:w-auto">
-                <div className="flex gap-1 rounded-xl bg-black/[0.045] p-[3px]">
-                  {(["today", "all"] as const).map((k) => (
-                    <button key={k} onClick={() => goHome(k)} aria-current={home === k ? "page" : undefined}
-                      className={`press h-8 rounded-[9px] px-3.5 text-[13px] ${home === k ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>
-                      {k === "today" ? "Today" : "All cards"}
-                    </button>
-                  ))}
-                  <Link href={`/learn/${courseId}/${studentId}/board${isPreview ? "?preview=1" : ""}`} className="press flex h-8 items-center rounded-[9px] px-3.5 text-[13px] text-ink-2 hover:text-ink">My board</Link>
-                </div>
-              </nav>
-              <div className="flex flex-1 items-center justify-end gap-2">
+            <StudentTop courseId={courseId} studentId={studentId} title={course.title} preview={isPreview} place={home} onPlace={goHome}>
                 <Shortcuts
                   list={[
                     { keys: "n", label: "Open the next card", run: () => upNext && heroRef.current && open(upNext.lesson.id, upNext.m.id, heroRef.current), enabled: !!upNext && !lift && home === "today" },
@@ -816,8 +801,7 @@ export default function LearnPage() {
                   }}
                 />
                 {!isPreview && <AccountMenu inboxElsewhere />}
-              </div>
-            </div>
+            </StudentTop>
           </section>
 
           {home === "today" && (
@@ -929,9 +913,11 @@ export default function LearnPage() {
                 )}
                 <div className="mt-10 border-t border-line" />
               </section>
-              {/* Today's lesson, its cards in a row. */}
-              <div className="pb-16 pt-2">
+              {/* Today's lesson, its cards in a row; under it, any other lesson with a card open for you now: one you've
+                  started, one your answers dealt you, one to revise or overdue, or where the card to play next is. */}
+              <div className="space-y-1 pb-16 pt-2 sm:space-y-2">
                 {lessonRow(current)}
+                {lessons.filter((l) => l.id !== current.id && (upNext?.lesson.id === l.id || l.modules.some((m) => openForYou(m)))).map(lessonRow)}
               </div>
             </>
           )}

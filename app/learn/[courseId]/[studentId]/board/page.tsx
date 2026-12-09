@@ -12,8 +12,12 @@ import { MediaView } from "@/components/cards/Media";
 import { SignInNeeded } from "@/components/SignInNeeded";
 import { FeedbackInbox } from "@/components/student/Progress";
 import { Avatar, Icon, StatusIcon } from "@/components/Icon";
-import { setPreview, useCourse, useQuery } from "@/lib/client";
+import { setPreview, useCourse } from "@/lib/client";
 import { PreviewBar } from "@/components/student/PreviewBar";
+import { STUDENT_SECTIONS, StudentTop, studentSection } from "@/components/student/StudentTop";
+import { InboxCenter } from "@/components/InboxCenter";
+import { AccountMenu } from "@/components/AccountMenu";
+import { useInbox } from "@/components/student/useInbox";
 import { CourseRoute } from "@/components/student/CourseRoute";
 import { ago } from "@/lib/time";
 import { suitOfCard } from "@/lib/ui";
@@ -31,6 +35,7 @@ export default function BoardPage() {
   const testing = useSearchParams().has("preview");
   if (typeof window !== "undefined") setPreview(testing ? studentId : null);
   const { state, error, needAuth, refresh } = useCourse(courseId, studentId, 8000);
+  const inbox = useInbox(state?.course, studentId, state?.progress[studentId], state?.nudges, state?.posts, state?.peerWork);
   const router = useRouter();
   const [tab, setTab] = useState<"work" | "feedback" | "starred" | "next">(() => {
     const h = typeof window === "undefined" ? "" : window.location.hash.slice(1);
@@ -40,13 +45,12 @@ export default function BoardPage() {
   // A lesson picked on the route: My work shows only that lesson's.
   const [picked, setPicked] = useState<string | null>(null);
   const [showRead, setShowRead] = useState(false);
-  const query = useQuery();
   if (needAuth && !state) return <SignInNeeded who="student" courseId={courseId} next={`/learn/${courseId}/${studentId}/board`} />;
   if (error && !state) return <p className="p-10 text-center text-ink-2">{error}</p>;
   // While it loads: the page's own shape (bar, name, progress, tabs), so nothing moves when it arrives.
   if (!state) return (
     <div className="flex-1" aria-busy="true">
-      <div className="h-12 border-b border-line" />
+      <div className="h-[61px]" />
       <div className="mx-auto max-w-4xl px-4 py-8">
         <div className="flex items-center gap-4"><div className="skeleton h-12 w-12 rounded-full" /><div className="space-y-2"><div className="skeleton h-3 w-32" /><div className="skeleton h-7 w-56" /></div></div>
         <div className="skeleton mt-6 h-36" />
@@ -91,13 +95,23 @@ export default function BoardPage() {
   return (
     <div className="flex-1">
       {testing && <div className="no-print"><PreviewBar board courseId={courseId} studentId={studentId} students={course.students} onReset={refresh} /></div>}
-      <div className="no-print sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur">
-        <div className="mx-auto flex h-12 max-w-4xl items-center gap-3 px-4 text-[13px]">
-          <Link href={`/learn/${courseId}/${studentId}${query?.get("preview") ? "?preview=1" : ""}`} className="inline-flex items-center gap-1.5 text-ink-2 hover:text-ink"><Icon name="back" size={13} /> Cards</Link>
-          <span className="flex-1" />
-          <button onClick={() => window.print()} className="btn btn-ghost press h-8"><Icon name="download" size={13} /> Print or save as PDF</button>
-        </div>
-      </div>
+      {/* The same top as Today and All cards, with My board picked. */}
+      <section className="no-print mx-auto max-w-6xl px-4 pt-5">
+        <StudentTop courseId={courseId} studentId={studentId} title={course.title} preview={testing} place="board">
+          <InboxCenter
+            courseId={courseId}
+            courseTitle={course.title}
+            notes={inbox.notes.map((n) => ({ ...n, cat: studentSection(n.id) })).filter((n) => n.cat !== "teacher")}
+            sections={STUDENT_SECTIONS}
+            muteKey="notify-off:student:v2"
+            noMessages={testing}
+            emptyText="You’re all caught up"
+            onClear={inbox.clear}
+            onPick={(n) => { if (n.id.startsWith("m:")) router.push(cardLink(n.id.slice(2).split("#")[0])); }}
+          />
+          {!testing && <AccountMenu inboxElsewhere />}
+        </StudentTop>
+      </section>
 
       <main className="mx-auto max-w-4xl px-4 py-8">
         <header className="rise flex items-center gap-4">
@@ -106,6 +120,8 @@ export default function BoardPage() {
             <div className="eyebrow">{course.title}{course.subtitle ? ` · ${course.subtitle}` : ""}</div>
             <h1 className="text-[26px] font-semibold tracking-tight">{student.name}’s board</h1>
           </div>
+          <span className="flex-1" />
+          <button onClick={() => window.print()} className="no-print btn btn-ghost press h-8 text-[13px]"><Icon name="download" size={13} /> <span className="max-sm:hidden">Print or save as PDF</span></button>
         </header>
 
         {/* Their overall grade: the teacher's, or worked out from their graded cards. */}

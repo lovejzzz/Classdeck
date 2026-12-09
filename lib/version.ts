@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.66",
+    date: "2026-12-09",
+    changes: [
+      "A student's Today shows, under today's lesson, any other lesson with a card waiting for them: one they've started, one their answers dealt them, one to revise or overdue, or where their next card is (a course whose later lessons had no dates kept those cards off Today)",
+      "Students' pages start with Questhand (back to all their courses) and the course's name",
+      "My board has the same top as Today and All cards (the three places, the Inbox, the account), with My board picked; Print or save as PDF sits beside the name",
+    ],
+  },
+  {
     version: "0.6.65",
     date: "2026-12-09",
     changes: [
