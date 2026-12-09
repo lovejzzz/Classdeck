@@ -1273,7 +1273,8 @@ function dealtFrom(args: Record<string, unknown>): { from?: string; count?: numb
 /** Olive v0.1: tools whose changes are to cards (and so can wait on Hold for the teacher's Accept). */
 /** (v0.25) An answer that's only a line of what it's about to do, not done: "Let me look properly.", "I'll mark them now." */
 export function intentOnly(t: string): boolean {
-  const s = t.trim();
+  // (Curly apostrophes as straight ones: "I’ll download it…" is a line of intent too.)
+  const s = t.trim().replace(/[’‘]/g, "'");
   if (!s || s.length > 300 || s.includes("?") || /\blet me know\b/i.test(s)) return false;
   const last = s.split(/(?<=[.!…])\s+/).filter(Boolean).at(-1) ?? s;
   return /^(?:ok(?:ay)?[,.]?\s+|right[,.]?\s+|now[,]?\s+|first[,]?\s+|one moment[,.]?\s+)?(?:let me|let's|i'll|i will|i'm going to|i am going to)\b[^.!…]*[.!…]*$/i.test(last);

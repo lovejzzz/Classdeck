@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.63",
+    date: "2026-12-09",
+    changes: [
+      "Olive: an answer that only says what she's about to do is caught with curly apostrophes too (\"I’ll download it…\" was taken as her answer); asked for the course in Canvas or Moodle, she gives the file's link (course_file)",
+    ],
+  },
+  {
     version: "0.6.62",
     date: "2026-12-09",
     changes: [

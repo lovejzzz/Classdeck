@@ -155,7 +155,7 @@ async function main() {
   check("the outline shows a card's versions and which is picked", /Hardest knot \(card id [\w-]+\) · 2 versions \(1 picked, on the map/.test(outlineV), outlineV.slice(outlineV.indexOf("Hardest"), outlineV.indexOf("Hardest") + 160));
 
   // —— A line of intent isn't an answer ——
-  check("intent lines are caught", ["Let me make that call properly.", "Let me look properly.", "I'll mark those now.", "Okay, I'm going to check the quiz first."].every(intentOnly));
+  check("intent lines are caught", ["Let me make that call properly.", "Let me look properly.", "I'll mark those now.", "Okay, I'm going to check the quiz first.", "I’ll download Olive practice from Export without changing the course."].every(intentOnly));
   check("real answers aren't", !["Done: the quiz is due Friday.", "Let me know if you want it longer.", "Shall I add it?", "The card has three questions. I'll keep it as it is unless you say so"].some((x) => x.length > 0 && intentOnly(x) && !/unless/.test(x)) && !intentOnly("Two lessons: What is a volcano and Kinds of eruptions."), ["Done: the quiz is due Friday.", "Let me know if you want it longer.", "Shall I add it?"].filter(intentOnly));
   fresh();
   script = [{ reply: "Let me look properly." }, { reply: "", tools: [{ name: "get_card", args: { course_id: c.id, card_id: "m-q" } }] }, { reply: "It's a content card." }];

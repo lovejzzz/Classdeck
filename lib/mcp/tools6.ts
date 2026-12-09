@@ -157,7 +157,7 @@ export const GAP_TOOLS: Tool[] = [
   },
   {
     name: "course_file", title: "The course as a file", annotations: { ...ro, title: "The course as a file" },
-    description: "Links to download a course as a file: a Questhand course file (to keep, or to start another course from: New course → From a course file) or an IMS Common Cartridge for Canvas, Moodle, Blackboard, Brightspace or Schoology. Nothing about students goes in either. Give the teacher the link.",
+    description: "The course as a file, to take to Canvas, Moodle, Blackboard, Brightspace or Schoology (an IMS Common Cartridge) or to keep as a Questhand course file (to start another course from: New course → From a course file): download links. Nothing about students goes in either. Give the teacher the link.",
     inputSchema: obj({ ...COURSE_ID }, ["course_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id);
