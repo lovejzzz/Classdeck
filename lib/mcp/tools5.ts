@@ -151,7 +151,7 @@ export const ADMIN_TOOLS: Tool[] = [
       const qs = m.questions ?? [], said = String(a.question_id ?? "").trim(), n = /^q?(\d+)$/i.exec(said)?.[1];
       const q = qs.find((x) => x.id === said) ?? (n ? qs[Number(n) - 1] : undefined);
       if (!q) throw new ToolError(`No such question on this card. Its questions: ${qs.map((x, i) => `Q${i + 1} id ${x.id}${isOpen(x) ? " (open)" : ""}`).join(", ") || "none"}.`);
-      if (!isOpen(q)) throw new ToolError(`Q${qs.indexOf(q) + 1} isn't an open question: it marks itself by its answer key, and no one marks it by hand. Nothing was changed. (A card's own grade, for a graded card, goes with give_feedback; to count every answer right, the answer key itself would have to change.)`);
+      if (!isOpen(q)) throw new ToolError(`Q${qs.indexOf(q) + 1} isn't an open question: it marks itself by its answer key, and no one marks it by hand. Nothing was changed. (To give a student full marks on this card, give them the card's grade with give_feedback (grade); a card that isn't graded gets a grade first with update_card. Never change the answer key for one student: it changes everyone's marks.)`);
       await op(ctx, c.id, { op: "checkAnswer", moduleId: m.id, qid: q.id, studentId: str(a.student_id, "student_id", 60), right: typeof a.right === "boolean" ? a.right : null });
       return `${studentName(c, String(a.student_id))}'s answer to “${q.text.slice(0, 80)}” is ${a.right === true ? "marked right" : a.right === false ? "marked wrong" : "not marked any more"}.`;
     },
@@ -521,7 +521,7 @@ export const ADMIN_TOOLS: Tool[] = [
   }),
   {
     name: "set_dates", title: "Set days", annotations: { ...change, title: "Set days" },
-    description: "The Schedule's days: when a week starts, a lesson's day, a card's due date (YYYY-MM-DD; null takes one away). Students see them. Later weeks without a day of their own follow on a week at a time. A week moved to a new start takes its lessons' days and its cards' due dates along. “Week 2 is due Friday” (a week's or lesson's due date) is its cards' due date: due_in.",
+    description: "The Schedule's days: when a week starts, a lesson's day, a card's due date (YYYY-MM-DD; null takes one away). Students see them. Later weeks without a day of their own follow on a week at a time. A week moved to a new start takes its lessons' days and its cards' due dates along. “Week 2 is due Friday” (a week's or lesson's due date) is its cards' due date: due_in, which dates every required card in it, readings and polls too. “Assignments”, “homework”, what's handed in: only those cards, in cards (pages, and quizzes when they count), never readings, polls or discussions. Moving due dates (“push them back two days”) is cards alone: a week's or lesson's own day moves only when they ask to move the week or the schedule.",
     inputSchema: obj({ ...COURSE_ID, weeks: { type: "object", additionalProperties: { type: ["string", "null"] }, description: "week id → day" }, lessons: { type: "object", additionalProperties: { type: ["string", "null"] } }, cards: { type: "object", additionalProperties: { type: ["string", "null"] }, description: "card id → due date" }, due_in: { type: "object", additionalProperties: { type: ["string", "null"] }, description: "week or lesson id → the due date of every required card in it" } }, ["course_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);

@@ -143,6 +143,17 @@ async function main() {
   r = await talk(user, a, "make Rules take 7 minutes", undefined, false, "http://x");
   check("…but the same words, passing the check the second time, are said", r.reply === "Done: Rules now takes 7 minutes.", { r, n: asks.length });
 
+  // —— Nothing readable, again and again: another connected model goes on (b02, c09) ——
+  fresh();
+  script = ['<invoke name="x"></invoke>', '<invoke name="get_card">\n</invoke>', "<invoke name=\"x\"></invoke>", { reply: "Two lessons." }];
+  r = await talk(user, a, "how many lessons?", undefined, false, "http://x");
+  check("after two unreadable answers she goes on with another model and answers", r.reply === "Two lessons." && asks.at(-1)?.model === "gpt-other" && a.chat.at(-1)!.via?.model === "gpt-other", { r, models: asks.map((x) => x.model) });
+
+  // —— The outline says which cards have versions, and which is picked (l03) ——
+  await runTool(user, "http://x", "add_cards", { course_id: c.id, lesson_id: "l1", cards: [{ kind: "poll", title: "Hardest knot", questions: [{ text: "Which?", options: ["a", "b"], answer: null }], versions: [{ kind: "poll", title: "Toughest knot", questions: [{ text: "?", options: ["a", "b"], answer: null }] }] }] });
+  const outlineV = await runTool(user, "http://x", "get_course", { course_id: c.id });
+  check("the outline shows a card's versions and which is picked", /Hardest knot \(card id [\w-]+\) · 2 versions \(1 picked, on the map/.test(outlineV), outlineV.slice(outlineV.indexOf("Hardest"), outlineV.indexOf("Hardest") + 160));
+
   // —— A line of intent isn't an answer ——
   check("intent lines are caught", ["Let me make that call properly.", "Let me look properly.", "I'll mark those now.", "Okay, I'm going to check the quiz first."].every(intentOnly));
   check("real answers aren't", !["Done: the quiz is due Friday.", "Let me know if you want it longer.", "Shall I add it?", "The card has three questions. I'll keep it as it is unless you say so"].some((x) => x.length > 0 && intentOnly(x) && !/unless/.test(x)) && !intentOnly("Two lessons: What is a volcano and Kinds of eruptions."), ["Done: the quiz is due Friday.", "Let me know if you want it longer.", "Shall I add it?"].filter(intentOnly));

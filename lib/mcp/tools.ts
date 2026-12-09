@@ -678,7 +678,7 @@ export const TOOLS: Tool[] = [
           for (const m of l.modules) {
             const k = cardOut(m, w);
             const mark = `${w.inGroup.has(m.id) ? "  ↳ " : "- "}${w.dealtBy.has(m.id) ? "⤷ " : ""}`;
-            lines.push(`${mark}[${k.kind}] ${m.title} (card id ${m.id})${m.optional ? " · optional" : ""}${m.type === "group" ? "" : m.minutes ? ` · ${m.minutes} min` : " · no time set"}${m.due ? ` · due ${m.due}` : ""}${m.aiFeedback ? " · AI feedback" : ""}${k.for ? ` · ${k.for}` : ""}${k.dealt_by ? ` · dealt by ${k.dealt_by.join(" / ")}` : ""}${snippets && m.body ? ` — ${clip(m.body.replace(/\s+/g, " "), 90)}` : ""}`);
+            lines.push(`${mark}[${k.kind}] ${m.title} (card id ${m.id})${versionsOf(m).length ? ` · ${versionsOf(m).length} versions (${m.versions?.picked ?? 1} picked, on the map; get_card has each)` : ""}${m.optional ? " · optional" : ""}${m.type === "group" ? "" : m.minutes ? ` · ${m.minutes} min` : " · no time set"}${m.due ? ` · due ${m.due}` : ""}${m.aiFeedback ? " · AI feedback" : ""}${k.for ? ` · ${k.for}` : ""}${k.dealt_by ? ` · dealt by ${k.dealt_by.join(" / ")}` : ""}${snippets && m.body ? ` — ${clip(m.body.replace(/\s+/g, " "), 90)}` : ""}`);
           }
         }
         return { id: wk.id, text: lines.join("\n") };

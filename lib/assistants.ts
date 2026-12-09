@@ -584,6 +584,18 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   // what it says: another model isn't the way round that.)
   let use: { provider: typeof setup.provider; key: string; model: string; name?: string; thinking?: typeof setup.thinking } = { ...setup };
   const tried = new Set([`${setup.provider}:${setup.model}`]);
+  /** Another connected model, for the rest of this turn: false when there's none left. */
+  const goOnWith = async (why: string): Promise<boolean> => {
+    const { fallbackFor } = await import("./pool");
+    const next = await fallbackFor(user, tried, use.provider);
+    if (!next) return false;
+    console.warn(`[assistant] ${use.model} didn't answer (${why}); going on with ${next.model}`);
+    tried.add(`${next.provider}:${next.model}`);
+    via = { model: next.name || next.model, why: why.slice(0, 200) };
+    use = { provider: next.provider, key: next.key, model: next.model, name: next.name };
+    begin({ text: `Going on with ${via.model}`, past: `Went on with ${via.model}: yours didn’t answer`, kind: "read", note: why.slice(0, 220), done: false });
+    return true;
+  };
   const askAi = async (sys: string, txt: string | Said2): Promise<string> => {
     for (;;) {
       const t0 = Date.now();
@@ -591,14 +603,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         return await unlessStopped(ask(use.provider, use.key, use.model, sys, txt, undefined, use.thinking, [], true, meter).finally(() => { times.push(`${((t0 - now) / 1000).toFixed(1)}+${((Date.now() - t0) / 1000).toFixed(1)}`); if (live) live.tokens = meter.in + meter.out; }));
       } catch (e) {
         if (!(e instanceof AiError) || /declined/i.test(e.message)) throw e;
-        const { fallbackFor } = await import("./pool");
-        const next = await fallbackFor(user, tried, use.provider);
-        if (!next) throw e;
-        console.warn(`[assistant] ${use.model} didn't answer (${e.message}); going on with ${next.model}`);
-        tried.add(`${next.provider}:${next.model}`);
-        via = { model: next.name || next.model, why: e.message.slice(0, 200) };
-        use = { provider: next.provider, key: next.key, model: next.model, name: next.name };
-        begin({ text: `Going on with ${via.model}`, past: `Went on with ${via.model}: yours didn’t answer`, kind: "read", note: e.message.slice(0, 220), done: false });
+        if (!(await goOnWith(e.message))) throw e;
       }
     }
   };
@@ -694,7 +699,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     helped.add(name);
     return `\n(How ${name} works, in full:\n${help})`;
   };
-  let lastIntent = "", checkedIntent = 0, notedAgain = 0, broken = 0, checkedPlain = false, checkedData = false, checkedButton = false, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false, checkedGoingOn = false, checkedFile = false;
+  let switchedForBroken = false, lastIntent = "", checkedIntent = 0, notedAgain = 0, broken = 0, checkedPlain = false, checkedData = false, checkedButton = false, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false, checkedGoingOn = false, checkedFile = false;
   // Up to twelve steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
   // an OK waits under its answer, and it goes on with the rest.
   const max = opt.steps ?? 12;
@@ -727,6 +732,14 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
           : empty
           ? `(Your last answer was empty: nothing was said and no tool was called, so nothing was done. Answer again with the JSON: call the tools you need in "tools", or answer in "reply".)`
           : `(Your last answer couldn't be read: it was cut off or wasn't valid JSON, so nothing was done. Answer again with valid JSON only, and keep each tool call small: for a new course, create_course with every week and lesson but at most two short cards per lesson, then fill lessons in with add_cards.)` });
+        continue;
+      }
+      // (v0.25, after Hermes Agent's empty-answer ladder) Asked twice and still nothing readable: another model the
+      // teacher has connected goes on with the turn (once), rather than the turn ending with nothing done.
+      if (!switchedForBroken && step < max - 1 && await goOnWith(empty ? "it kept answering with nothing" : "it kept answering with something that couldn't be read")) {
+        switchedForBroken = true;
+        broken = 0;
+        works.push({ text: `(Nothing readable came back twice, so another model goes on from here: answer with the JSON only, your calls in "tools", or your answer in "reply".)` });
         continue;
       }
       break;

@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.61",
+    date: "2026-12-09",
+    changes: [
+      "Olive: when her model keeps answering with nothing she can read, she goes on with another model you've connected after asking twice, instead of stopping with nothing done",
+      "Olive: the course outline she reads shows which cards have versions and which one is picked, so she no longer guesses",
+      "Olive: asked for full marks on a quiz, she's pointed to the card's grade (give_feedback), not to changing the answer key for everyone",
+      "Olive: \"every assignment due Friday\" dates only what's handed in, not readings, polls or discussions; \"push them back two days\" moves due dates only, not the weeks and lessons",
+    ],
+  },
+  {
     version: "0.6.60",
     date: "2026-12-09",
     changes: [
