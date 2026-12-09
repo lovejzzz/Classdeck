@@ -375,7 +375,7 @@ function lifted<T extends Said>(o: T): T {
 /** Tool calls written as markup (<invoke name="get_card"><parameter name="card_id">m-1</parameter></invoke>), and the
  *  answer without it: cut where the model went on to make up a tool's result. Empty or nameless ones are dropped. */
 function invokesIn(raw: string): { calls: { name: string; args: Record<string, unknown> }[]; rest: string; markup: boolean } {
-  if (!/<\/?(?:antml:)?(?:invoke|parameter|function_calls)\b/.test(raw)) return { calls: [], rest: raw, markup: false };
+  if (!/<\/?(?:antml:)?(?:invoke\w*|parameter|function_calls)\b/.test(raw)) return { calls: [], rest: raw, markup: false };
   const made = raw.search(/\n\s*(?:Tool result|Result|Output)s?\s*:/i);
   const upTo = made >= 0 ? raw.slice(0, made) : raw;
   const calls: { name: string; args: Record<string, unknown> }[] = [];
@@ -393,7 +393,7 @@ function invokesIn(raw: string): { calls: { name: string; args: Record<string, u
     }
     if (Object.keys(args).length) calls.push({ name: m[1], args });
   }
-  const rest = upTo.replace(/<(?:antml:)?(?:function_calls|invoke)\b[\s\S]*?<\/(?:antml:)?(?:function_calls|invoke)>/g, "").replace(/<\/?(?:antml:)?(?:function_calls|invoke|parameter)\b[^>]*>/g, "").replace(/\n{3,}/g, "\n\n");
+  const rest = upTo.replace(/<(?:antml:)?(function_calls|invoke\w*)\b[\s\S]*?<\/(?:antml:)?\1>/g, "").replace(/<\/?(?:antml:)?(?:function_calls|invoke\w*|parameter)\b[^>]*>/g, "").replace(/\n{3,}/g, "\n\n");
   return { calls, rest, markup: true };
 }
 
@@ -1193,7 +1193,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   }
   // (v0.25: said to her as she was writing her answer, too late to go in it: she says so, rather than seem to ignore it.)
   const unheard = live?.heard?.splice(0) ?? [];
-  const lastWord0 = typeof out.reply === "string" && out.reply.trim() && !rejected.has(out.reply.trim()) ? out.reply.trim() : said_ && !rejected.has(said_) ? said_ : undefined;
+  // (v0.25) Never tool-call markup as words to the teacher, whatever got past the reading of an answer.
+  const noMarkup = (t: string | undefined) => (t ? t.replace(/<\/?(?:antml:)?(?:function_calls|invoke\w*|parameter)\b[^>]*>/g, "").replace(/<\/?\w*placeholder\w*>/gi, "").replace(/\n{3,}/g, "\n\n").trim() || undefined : undefined);
+  const lastWord0 = noMarkup(typeof out.reply === "string" && out.reply.trim() && !rejected.has(out.reply.trim()) ? out.reply.trim() : said_ && !rejected.has(said_) ? said_ : undefined);
   const lastWord = unheard.length && lastWord0 ? `${lastWord0}\n\n(I saw “${unheard.join(" ").slice(0, 120)}” just as I finished, so it isn't in this answer yet. Send it again and I'll do it.)` : lastWord0;
   // (N4) Offered once: a card she named to them now isn't brought up again (one she let pass may come up another time).
   for (const x of dataCards) if ((lastWord ?? "").toLowerCase().includes(x.title.toLowerCase().slice(0, 40))) a.offered = [...(a.offered ?? []), x.id].slice(-200);

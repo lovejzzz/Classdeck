@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.64",
+    date: "2026-12-09",
+    changes: [
+      "Olive: asked for full marks on a quiz, she gives the card's grade (give_feedback) without first having to fail at changing the answers",
+      "Olive: tool-call markup a model writes under another name (<invoke_placeholder>) is never shown to you as her answer: she's asked again, and anything like it is taken out of what she says",
+    ],
+  },
+  {
     version: "0.6.63",
     date: "2026-12-09",
     changes: [

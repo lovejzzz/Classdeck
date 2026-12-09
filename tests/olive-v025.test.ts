@@ -114,6 +114,8 @@ async function main() {
   check("a part of her answer sent as a tool (look) is put in her answer; real tools stay", JSON.stringify(p.look) === '{"theme":"dark"}' && tl(p).length === 1 && tl(p)[0].name === "get_card", p);
   p = parse('{"reply": "Here.", "tools": [{"name": "show", "args": {"show": {"spot": "tab:schedule"}}}, {"name": "press", "args": {"label": "Update"}}]}');
   check("…show (wrapped or not) and press too", JSON.stringify(p.show) === '{"spot":"tab:schedule"}' && p.press === "Update" && tl(p).length === 0, p);
+  p = parse('<invoke_placeholder></invoke_placeholder>\n\n\n<invoke_placeholder></invoke_placeholder>');
+  check("placeholder markup (invoke_placeholder) is never an answer", !!p.broken && !p.reply, p);
   p = parse("Here's what I found: three cards.");
   check("a plain answer with no markup is as before", p.plain === true && p.reply === "Here's what I found: three cards.", p);
   fresh();
