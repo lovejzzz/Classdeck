@@ -59,6 +59,26 @@ export async function useFor(user: User, role: Role): Promise<Use | null> {
   return key ? { provider: pick.provider, key, model: pick.id, name: pick.name, price: pick.price } : mainUse;
 }
 
+/**
+ * Olive v0.25 (after Hermes Agent's fallback chain): another model to go on with when the one in use didn't answer
+ * (busy, down, out of time, out of credit). One the teacher has connected and allows, not one already tried this turn:
+ * another service first (the same one is likely down too), the stronger models before the cheap ones. No setting:
+ * it's taken from what they've connected. null when there's none left.
+ */
+export async function fallbackFor(user: User, tried: ReadonlySet<string>, failed?: AiProvider): Promise<Use | null> {
+  const main = aiOf(user);
+  if (!main) return null;
+  // (Listing models asks each service; one that's down mustn't hold the answer up for long.)
+  const all = await Promise.race([offers(user).catch(() => [] as Offer[]), new Promise<Offer[]>((ok) => setTimeout(() => ok([]), 15_000))]);
+  const left = all.filter((o) => o.allowed && !tried.has(`${o.provider}:${o.id}`));
+  const rank = (o: Offer) => (o.provider === failed ? 2 : 0) + (cheap(o) ? 1 : 0);
+  for (const { o } of left.map((o, i) => ({ o, i })).sort((a, b) => rank(a.o) - rank(b.o) || a.i - b.i)) {
+    const key = o.provider === main.provider ? main.key : openKey(((user.ai?.saved ?? {}) as Saved)[o.provider]?.key ?? "");
+    if (key) return { provider: o.provider, key, model: o.id, name: o.name, price: o.price };
+  }
+  return null;
+}
+
 /** What a job has cost so far. */
 export type Spend = { tokens: number; usd: number; asks: number; byModel: Record<string, number>; /** Read and written, by model. */ io?: Record<string, { in: number; out: number }> };
 export const spend = (): Spend => ({ tokens: 0, usd: 0, asks: 0, byModel: {} });

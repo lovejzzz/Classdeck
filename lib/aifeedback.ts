@@ -281,12 +281,21 @@ function mended(json: string): string {
 
 /** Models that turned down an answer as JSON only, or being told not to call functions (asked plainly from then on). */
 const noJson = new Set<string>(), noCalls = new Set<string>(), noEffort = new Set<string>();
-export async function ask(provider: AiProvider, key: string, model: string, system: string, text: string, video?: Video, thinking?: Thinking, media: Media[] = [], /** The answer is JSON (an assistant's turn): Google is told so, which keeps it from trying a tool call of its own and saying nothing. */ json = false, /** Counts what this ask cost, for whoever shows it. */ meter?: Meter): Promise<string> {
+/** What an assistant says to the model on a step: a part that stays the same through its turn (kept by the provider, read
+ *  again for a fraction), then what's new. Olive v0.25. */
+export type Said2 = { fixed: string; rest: string };
+export async function ask(provider: AiProvider, key: string, model: string, system: string, words: string | Said2, video?: Video, thinking?: Thinking, media: Media[] = [], /** The answer is JSON (an assistant's turn): Google is told so, which keeps it from trying a tool call of its own and saying nothing. */ json = false, /** Counts what this ask cost, for whoever shows it. */ meter?: Meter): Promise<string> {
+  const text = typeof words === "string" ? words : words.fixed + words.rest;
   if (isLocalCli(provider, key)) return cliAsk(model, system, text, media, meter);
   if (provider === "anthropic") {
     const client = new Anthropic({ apiKey: key, timeout: 180_000, maxRetries: 2 });
     try {
-      const content = media.length ? [...anthropicMedia(media), { type: "text" as const, text }] : text;
+      // (Olive v0.25: the part of a step that's the same all turn — the course, the conversation — is kept too, so the
+      // steps after the first read it for a tenth. Short ones aren't worth a mark: the provider keeps nothing under ~1K tokens.)
+      const parts = typeof words !== "string" && words.fixed.length > 4000 && !media.length
+        ? [{ type: "text" as const, text: words.fixed, cache_control: { type: "ephemeral" as const } }, ...(words.rest ? [{ type: "text" as const, text: words.rest }] : [])]
+        : null;
+      const content = parts ?? (media.length ? [...anthropicMedia(media), { type: "text" as const, text }] : text);
       // (An assistant's standing prompt is long and the same on every step of a turn: kept, it's read again for a tenth.)
       const res = await client.messages.create({ model, max_tokens: 8000, system: json && system.length > 12_000 ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }] : system, messages: [{ role: "user", content }] });
       count(meter, (res.usage?.input_tokens ?? 0) + (res.usage?.cache_read_input_tokens ?? 0) + (res.usage?.cache_creation_input_tokens ?? 0), res.usage?.output_tokens, res.usage?.cache_read_input_tokens);

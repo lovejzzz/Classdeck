@@ -3,6 +3,7 @@
 // teacher. What it may do is the teacher's to set, in two areas: building (on courses no real student is in yet), and
 // what reaches students (or costs money). Each is "all" (it just does it, big things too), "do" (Auto: it just does
 // small things, but big things ask first), "ask" (everything asks first, and the teacher presses Do it), or "never". Reading is always allowed; some tools (testing, acting as a demo student) aren't offered at all.
+import { CORE_TOOLS, TOOL_HELP_LINE, briefLine, keepHelp, markShortened } from "./toolhelp";
 import { CARD_SCHEMA, INSTRUCTIONS, TOOLS as BASE, ToolError, withShows, cardsIn, courseFor, lessonsOf, rowsOf, type Ctx, type Tool } from "./mcp/tools";
 import { unitsIn } from "./branching";
 import type { Module } from "./types";
@@ -69,26 +70,38 @@ export function areaOf(t: Tool, args: Record<string, unknown>): "read" | Area {
 type Shape = { type?: string | string[]; description?: string; enum?: readonly string[]; items?: Shape; properties?: Record<string, Shape>; required?: readonly string[]; anyOf?: Shape[] };
 const CARD = CARD_SCHEMA as Shape;
 const CARD_PARTS = new Set<Shape>(Object.values(CARD.properties ?? {}));
-const typeOf = (s: Shape, top = false): string => {
+// (Olive v0.25: in her standing prompt, a choice of many ids — covers, colours, finishes — is said as how many there are,
+// and tool_help gives the list: `where` names what to ask it for. In full, for tool_help, everything is said.)
+const typeOf = (s: Shape, top = false, where?: string): string => {
   if (s === CARD && !top) return "Card";
-  if (s.anyOf) return s.anyOf.map((x) => (CARD_PARTS.has(x) ? "as in Card" : typeOf(x))).join(" | ");
-  if (s.enum) return s.enum.join(" | ");
+  if (s.anyOf) return s.anyOf.map((x) => (CARD_PARTS.has(x) ? "as in Card" : typeOf(x, false, where))).join(" | ");
+  if (s.enum) return where && s.enum.length > 10 ? `one of ${s.enum.length} ids (${s.enum.slice(0, 3).join(", ")}…; tool_help "${where}" lists them)` : s.enum.join(" | ");
   if (Array.isArray(s.type)) return s.type.join(" | ");
-  if (s.type === "array") return `[${s.items ? typeOf(s.items) : "…"}]`;
-  if (s.type === "object") return s.properties ? `{${fieldsOf(s)}}` : "{…}";
+  if (s.type === "array") return `[${s.items ? typeOf(s.items, false, where) : "…"}]`;
+  if (s.type === "object") return s.properties ? `{${fieldsOf(s, where)}}` : "{…}";
   return s.type === "integer" ? "int" : s.type === "boolean" ? "bool" : s.type ?? "any";
 };
-const fieldsOf = (s: Shape): string => {
+const fieldsOf = (s: Shape, where?: string): string => {
   const all = Object.entries(s.properties ?? {});
   // (Every field of a card, and a few more: a card's changes. Only the few more are said.)
   const cardToo = s !== CARD && all.filter(([, v]) => CARD_PARTS.has(v)).length > 10;
-  const said = (cardToo ? all.filter(([, v]) => !CARD_PARTS.has(v)) : all).map(([k, v]) => `${k}${s.required?.includes(k) ? "*" : ""}: ${typeOf(v)}${v.description ? ` (${v.description})` : ""}`);
+  const long = (v: Shape) => !!where && ((v.enum?.length ?? 0) > 10 || (v.items?.enum?.length ?? 0) > 10);
+  const said = (cardToo ? all.filter(([, v]) => !CARD_PARTS.has(v)) : all).map(([k, v]) => `${k}${s.required?.includes(k) ? "*" : ""}: ${typeOf(v, false, where)}${v.description && !long(v) ? ` (${v.description})` : ""}`);
   return [...(cardToo ? ["any of Card's fields, only the ones that change"] : []), ...said].join(", ");
 };
 
 /** The tools, as the assistant is told about them: each with what it's for and what it takes. */
 export function toolsPrompt(may: May): string {
-  const list = TOOLS.map((t) => { const takes = fieldsOf(t.inputSchema as Shape); return `- ${t.name}: ${t.description}${takes ? `\n  takes: ${takes}` : ""}`; }).join("\n");
+  keepHelp("card", `- card: a card's fields, in full (every id each choice takes): {${fieldsOf(CARD)}}`);
+  // (Olive v0.25: the ones she uses all the time in full; the rest a line each, in full from tool_help.)
+  const list = TOOLS.map((t) => {
+    const shape = t.inputSchema as Shape, takes = fieldsOf(shape);
+    const full = `- ${t.name}: ${t.description}${takes ? `\n  takes: ${takes}` : ""}`;
+    keepHelp(t.name, full);
+    const short = fieldsOf(shape, t.name);
+    if (short !== takes) markShortened(t.name);
+    return CORE_TOOLS.has(t.name) ? `- ${t.name}: ${t.description}${short ? `\n  takes: ${short}` : ""}` : briefLine(t.name, t.description ?? "", Object.keys(shape.properties ?? {}).map((k) => `${k}${shape.required?.includes(k) ? "*" : ""}`));
+  }).join("\n");
   const say = (l: Level) => (l === "all" ? "you may just do it, big things too" : l === "do" ? "you may just do it, but big things ask first" : l === "ask" ? "ask first: the teacher presses Do it" : "you may not");
   return `${INSTRUCTIONS}
 
@@ -98,10 +111,12 @@ When something needs the teacher's OK, call it anyway (without confirmed): it wa
 Whenever you use tools, also put in "doing" a few plain words on what you're about to do and why, for your teacher to read while you work ("Reading the waiting work first").
 
 What each takes is written as name: type (what it's for); * marks what must be given, [x] is a list of x, a | b is one of them.
-Card: {${fieldsOf(CARD)}}
+Card: {${fieldsOf(CARD, "card")}}
 
 Tools:
-${list}`;
+${list}
+
+${TOOL_HELP_LINE}`;
 }
 
 /**

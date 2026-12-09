@@ -2,7 +2,7 @@
 // told it, kept with the teacher (not a course) and used on any card. It's talked to like a person, and it can act on
 // what it's told: remember or forget something, change its name, or draw itself a new face.
 import crypto from "crypto";
-import { aiOf, ask, AiError, type Meter } from "./aifeedback";
+import { aiOf, ask, AiError, type Meter, type Said2 } from "./aifeedback";
 import { cleanGo, SPOT_IDS, spotOf } from "./spots";
 import { db, save, type User } from "./store";
 import { hasLab } from "./labs";
@@ -11,7 +11,7 @@ import { withHeld } from "./held";
 
 export type AssistantFace = { emoji?: string; svg?: string; color: string };
 export type Memory = { id: string; text: string; at: number; /** Told on this card (its title), or about everything. */ card?: string };
-export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** Olive v0.2: a research brief shown under it (its id in the assistant's briefs). */ brief?: string; /** Olive v0.2 (S6): being looked up in the background just now. */ checking?: boolean; /** It asks to do something (a Proposal's id): Do it / Not now. */ proposal?: string; /** Said on a card (its title): it was about that card. */ card?: string; /** Replies the teacher can press (the AI offers them). */ choices?: string[]; /** A file it made, said here. */ file?: string;
+export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** Olive v0.25: answered on another model the teacher has connected, because theirs didn't answer (and why). */ via?: { model: string; why: string }; /** Olive v0.25: said while she was working on the answer before it (taken into that answer). */ steer?: boolean; /** Olive v0.2: a research brief shown under it (its id in the assistant's briefs). */ brief?: string; /** Olive v0.2 (S6): being looked up in the background just now. */ checking?: boolean; /** It asks to do something (a Proposal's id): Do it / Not now. */ proposal?: string; /** Said on a card (its title): it was about that card. */ card?: string; /** Replies the teacher can press (the AI offers them). */ choices?: string[]; /** A file it made, said here. */ file?: string;
   /** Something it noticed and asks to keep doing (from the teacher's own feedback): Always / Just on this card / No. */ suggest?: Suggestion;
   /** Said by a scheduled task (its title), or work it did in the background, not in answer to the teacher just now. */ job?: string;
   /** A place on the site it shows the teacher (lib/spots): highlighted, maybe looked at closer, or pressed for them; first taking them to another page when it's there. */ show?: { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean; go?: import("./spots").Go };
@@ -49,7 +49,7 @@ import { VIZ_PROMPT, VIZ_TEACHER, classChart, vizLine, vizOf, vizPiece } from ".
 import { MODEL_HOW, buildModel, sentModel, wantsModel, type Model } from "./kiln";
 export type PlanStep = { text: string; state: "done" | "doing" | "todo" };
 export type Live = { /** Its plan for the job, when it's more than a step or two (it ticks them off as it goes). */ plan?: PlanStep[]; /** What it's cost so far: tokens read and written. */ tokens?: number;
-  /** When it last moved on. */ at: number; started: number; steps: Step[]; stop?: boolean; /** How long it's been at it, by the server's clock (told to the page, whose own clock may differ). */ ms?: number };
+  /** When it last moved on. */ at: number; started: number; steps: Step[]; stop?: boolean; /** Olive v0.25: what the teacher said while it worked, not yet taken in (it is, at its next step). */ heard?: string[]; /** How long it's been at it, by the server's clock (told to the page, whose own clock may differ). */ ms?: number };
 /** After this long without moving on, a turn is taken as lost (the server restarted, say). */
 export const LIVE_STALE = 6 * 60_000;
 export const isLive = (l?: Live) => !!l && Date.now() - l.at < LIVE_STALE;
@@ -60,7 +60,7 @@ export type KnowHow = { id: string; title: string; when: string; text: string; a
 /** When a scheduled task runs: once (at a date and time, or so many minutes from now), every day, weekday or week (at a time), or every so many hours. */
 export type JobRule = { every: "once" | "day" | "weekday" | "week" | "hours"; time?: string; day?: string; date?: string; in?: number; hours?: number };
 /** A task it does on its own, on a schedule (or once, in the background), reporting back in the conversation. */
-export type Job = { id: string; title: string; prompt: string; rule: JobRule; next: number; last?: number; paused?: boolean; running?: boolean; at: number; /** What it's doing on it right now. */ live?: Live };
+export type Job = { id: string; title: string; prompt: string; rule: JobRule; next: number; last?: number; /** Olive v0.25: its last run had nothing for the teacher, so it said nothing. */ quiet?: boolean; paused?: boolean; running?: boolean; at: number; /** What it's doing on it right now. */ live?: Live };
 /** The teacher's own feedback on work it gave feedback on too: what it said, and what the teacher said. */
 export type Correction = { id: string; courseId: string; card: string; ai: string; teacher: string; at: number };
 /** Something an assistant reads: a file the teacher gave it (its words, taken out), or one it wrote itself. */
@@ -174,10 +174,15 @@ export function knowledgeOf(a: Assistant, cardId?: string, all = false, onlyCard
 
 /** The persona, for whatever it's asked to do: who it is, how it talks, and what it's been told to remember. */
 export function personaOf(a: Assistant, card?: { title: string; note?: string }, forStudent = false): string {
+  return [whoOf(a), learnedOf(a, card, forStudent)].filter(Boolean).join("\n\n");
+}
+/** Who it is and how it talks: the same from turn to turn (first in its standing prompt, kept by the provider). */
+const whoOf = (a: Assistant) => [`You are ${a.name}, ${a.role.toLowerCase().replace(/^the /, "the ")}, a teaching assistant working for one teacher.`, `How you talk and give feedback: ${a.style}`].join("\n\n");
+/** What it's been told and has learned: changes now and then (Olive v0.25: last in its standing prompt, so a change to
+ *  it doesn't make the provider read everything before it again at full price). */
+function learnedOf(a: Assistant, card?: { title: string; note?: string }, forStudent = false): string {
   const mems = a.memory.filter((x) => !x.card || x.card === card?.title);
   return [
-    `You are ${a.name}, ${a.role.toLowerCase().replace(/^the /, "the ")}, a teaching assistant working for one teacher.`,
-    `How you talk and give feedback: ${a.style}`,
     mems.length ? `What your teacher has asked you to remember (always follow these):\n${mems.map((x) => `- ${x.text}`).join("\n")}` : "",
     !forStudent && a.about?.length ? `What you know about your teacher (from talking with them):\n${a.about.map((x) => `- ${x.text}`).join("\n")}` : "",
     card?.note?.trim() ? `For this card (“${card.title}”) only, your teacher says: ${card.note.trim()}` : "",
@@ -308,7 +313,25 @@ function apply(a: Assistant, out: Said, did: string[], now: number, heardStudent
  * tool's arguments "arguments" or "input"; all of that is read. An answer that was meant as JSON but can't be read (cut
  * off, usually: too much in one go) comes back as broken, so it's asked again rather than dropped without a word.
  */
-export const parse = (raw: string): Said & { broken?: boolean; plain?: boolean } => {
+export const parse = (raw0: string): Said & { broken?: boolean; plain?: boolean; markup?: boolean } => {
+  // (v0.25) Some models (the Claude CLI, now and then) write their tool calls as <invoke name="…"><parameter …> markup
+  // in place of the JSON, sometimes followed by tool results they made up. The markup is read as the calls it stands
+  // for (only those before a made-up result: what comes after was never run), and never shown to the teacher.
+  const { calls: marked, rest, markup } = invokesIn(raw0);
+  const raw = rest;
+  // (Calls written as markup beside a JSON that says nothing — {"reply": "", "tools": []} — are what it meant.)
+  const emptyJson = /^\s*\{\s*"reply"\s*:\s*""\s*,\s*"tools"\s*:\s*\[\s*\]\s*\}\s*$/;
+  const jsonIn = raw.match(/\{[\s\S]*\}/)?.[0];
+  if (marked.length && (!/\{\s*"(?:reply|tools)"\s*:/.test(raw) || (jsonIn && emptyJson.test(jsonIn)))) return lifted({ reply: "", tools: marked });
+  if (!raw.trim() && raw0.trim()) return { broken: true, markup };
+  // (Markup with nothing in it, and only a line of intent left, "Let me make that call properly": not an answer.)
+  if (markup && !marked.length) {
+    const j = raw.match(/\{[\s\S]*\}/)?.[0];
+    let said: Said | undefined;
+    try { said = j ? JSON.parse(j) as Said : undefined; } catch { /* below */ }
+    const real = said && ((typeof said.reply === "string" && said.reply.trim()) || (Array.isArray(said.tools) && said.tools.length));
+    if (!real) return { broken: true, markup };
+  }
   const text = raw.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
   const json = text.match(/\{[\s\S]*\}/)?.[0] ?? (text.trim().startsWith("{") ? text.trim() : undefined);
   if (!json) return { reply: raw.trim(), plain: true };
@@ -320,7 +343,7 @@ export const parse = (raw: string): Said & { broken?: boolean; plain?: boolean }
       // (v0.3.4) The answer written as words, then a JSON block for its buttons only ({"choices": […]}, no reply): the
       // words are the answer. Read as JSON alone, it was empty, and an earlier step's "Let me read…" went out instead.
       const words = typeof o.reply === "string" && o.reply.trim() ? "" : raw.replace(json, "").replace(/```(?:json)?/gi, "").trim();
-      return { ...o, ...(words ? { reply: words } : {}), tools: toolCalls(o.tools) };
+      return lifted({ ...o, ...(words ? { reply: words } : {}), tools: toolCalls(o.tools) });
     } catch { /* next */ }
   }
   // Not JSON after all (a plain answer with a brace in it) or JSON cut off.
@@ -328,6 +351,47 @@ export const parse = (raw: string): Said & { broken?: boolean; plain?: boolean }
   // (Its JSON in the middle of words, unreadable: broken too, never shown to the teacher as an answer.)
   return /^\s*(```(json)?\s*)?\{\s*"/i.test(raw) || /\{\s*"(?:reply|tools)"\s*:/.test(raw) || !plain ? { broken: true } : { reply: plain, plain: true };
 };
+
+/** (v0.25) Parts of its answer sent as if they were tools ({"name": "look", "args": {"theme": "dark"}}): there's no
+ *  such tool, so nothing happened while it said it had (dark mode "on", never switched). Put where they belong. */
+const ANSWER_PARTS = new Set(["look", "show", "viz", "piece", "model", "file", "write", "portal", "press", "choices", "plan", "update"]);
+function lifted<T extends Said>(o: T): T {
+  if (!Array.isArray(o.tools)) return o;
+  const rec = o as Record<string, unknown>;
+  o.tools = (o.tools as { name: string; args: Record<string, unknown> }[]).filter((c) => {
+    if (!ANSWER_PARTS.has(c.name) || rec[c.name] != null) return true;
+    const vals = Object.values(c.args ?? {});
+    rec[c.name] = c.name === "press" ? vals.find((v) => typeof v === "string") : c.name === "choices" ? (Array.isArray(c.args.choices) ? c.args.choices : vals.find(Array.isArray)) : c.name === "update" ? true
+      : c.args[c.name] && typeof c.args[c.name] === "object" ? c.args[c.name] : c.args;
+    return false;
+  });
+  return o;
+}
+
+/** Tool calls written as markup (<invoke name="get_card"><parameter name="card_id">m-1</parameter></invoke>), and the
+ *  answer without it: cut where the model went on to make up a tool's result. Empty or nameless ones are dropped. */
+function invokesIn(raw: string): { calls: { name: string; args: Record<string, unknown> }[]; rest: string; markup: boolean } {
+  if (!/<\/?(?:antml:)?(?:invoke|parameter|function_calls)\b/.test(raw)) return { calls: [], rest: raw, markup: false };
+  const made = raw.search(/\n\s*(?:Tool result|Result|Output)s?\s*:/i);
+  const upTo = made >= 0 ? raw.slice(0, made) : raw;
+  const calls: { name: string; args: Record<string, unknown> }[] = [];
+  let end = 0;
+  for (const m of upTo.matchAll(/<(?:antml:)?invoke\s+name="([\w-]+)"\s*>([\s\S]*?)<\/(?:antml:)?invoke>/g)) {
+    // (Words between one call and the next, once a call is read, are the model telling itself what came back — made
+    // up: the calls after them were written against a result that never was.)
+    const gap = upTo.slice(end, m.index).replace(/<\/?(?:antml:)?function_calls>/g, "").trim();
+    end = (m.index ?? 0) + m[0].length;
+    if (calls.length && gap) break;
+    const args: Record<string, unknown> = {};
+    for (const p of m[2].matchAll(/<(?:antml:)?parameter\s+name="([\w-]+)"\s*>([\s\S]*?)<\/(?:antml:)?parameter>/g)) {
+      const v = p[2].trim();
+      try { args[p[1]] = /^[[{"]|^-?\d|^(?:true|false|null)$/.test(v) ? JSON.parse(v) : v; } catch { args[p[1]] = v; }
+    }
+    if (Object.keys(args).length) calls.push({ name: m[1], args });
+  }
+  const rest = upTo.replace(/<(?:antml:)?(?:function_calls|invoke)\b[\s\S]*?<\/(?:antml:)?(?:function_calls|invoke)>/g, "").replace(/<\/?(?:antml:)?(?:function_calls|invoke|parameter)\b[^>]*>/g, "").replace(/\n{3,}/g, "\n\n");
+  return { calls, rest, markup: true };
+}
 
 /** (v0.3.1) JSON with a closing bracket left out ("}]" where "}}]" was meant), its closers put back where they belong. */
 function balanced(t: string): string {
@@ -439,6 +503,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     const stop = new Promise<never>((_, no) => { timer = setInterval(() => { if (live.stop) no(new Stopped()); }, 300); });
     return Promise.race([p, stop]).finally(() => clearInterval(timer));
   };
+  /** Olive v0.25: the model it went on with when the teacher's didn't answer. */
+  let via: { model: string; why: string } | undefined;
   let out: Said = {}, made: string | undefined, said_: string | undefined, show_: unknown, write_: unknown, look_: unknown, portal_: unknown, press_: string | undefined, answered = false, stopped = false, failed: string | undefined;
   /** What the turn costs, added up as it goes; and its plan, as it last gave it. */
   const meter: Meter = { in: 0, out: 0 };
@@ -475,7 +541,12 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const asks = [...lately.filter((x) => x.state === "waiting").slice(-10), ...lately.filter((x) => x.state !== "waiting").slice(-4)].map((x) => `- ${x.title}: ${x.state === "waiting" ? `still waiting for their OK${x.name === "add_cards" && x.cards?.length ? ` (a card you drew, not in the course yet: course_id ${String(x.args.course_id)}, lesson_id ${String(x.args.lesson_id)}${x.args.after_card_id ? `, after_card_id ${String(x.args.after_card_id)}` : ""}; its cards: ${x.cards.map((m) => `“${m.title}”`).join(", ")})` : ""}` : x.replaced ? "replaced by the card you drew again after it" : x.state === "done" ? "they said yes, and it's done" : "they said no (or it didn't work)"}`).join("\n");
   const mind = hello ? null : await import("./assistantmind");
   if (!opt.job) a.origin = origin;
-  const system = [personaOf(a), `What you remember now (id: text):\n${a.memory.map((x) => `${x.id}: ${x.text}${x.card ? ` (on “${x.card}”)` : ""}`).join("\n") || "(nothing yet)"}`, knowIndex(a), knowledgeOf(a, undefined, true), ACTS, tools && may ? tools.toolsPrompt(may) : "", mind ? mind.OWN_TOOLS : "", mind && v01 ? mind.V01_TOOLS : "", mind && v02 ? mind.V02_TOOLS : "", tools && v01 ? V01_WAY : "", mind ? mind.madeIndex(a) : "", hello ? "" : WAY].filter(Boolean).join("\n\n");
+  // (Olive v0.25: what stays the same from turn to turn first, what changes now and then last — what it remembers, its
+  // know-how, its files, the tools it made — so the provider keeps the long part before them. Tools it seldom uses are a
+  // line each; tool_help gives them in full.)
+  const { shortBlock } = await import("./toolhelp");
+  const system = [whoOf(a), ACTS, tools && may ? tools.toolsPrompt(may) : "", mind ? shortBlock(mind.OWN_TOOLS) : "", mind && v01 ? shortBlock(mind.V01_TOOLS) : "", mind && v02 ? shortBlock(mind.V02_TOOLS) : "", tools && v01 ? V01_WAY : "", hello ? "" : WAY,
+    learnedOf(a), `What you remember now (id: text):\n${a.memory.map((x) => `${x.id}: ${x.text}${x.card ? ` (on “${x.card}”)` : ""}`).join("\n") || "(nothing yet)"}`, knowIndex(a), knowledgeOf(a, undefined, true), mind ? mind.madeIndex(a) : ""].filter(Boolean).join("\n\n");
   // (How to send a 3D model: told only on a turn that may want one, where it costs nothing on all the others.)
   const modelTold = !hello && (wantsModel(said) || !!lastModel);
   // (How to write a page of its own: only on a turn after it sent one, when it's likely to be changed; else piece_guide.)
@@ -498,10 +569,33 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const keptLine = a.kept?.length ? `Pieces you kept (use one again with "from": its name): ${a.kept.map((k) => `${k.name} (${k.piece.viz ? k.piece.viz.type : "page"})`).join(", ")}` : "";
   const opening = [theirs ? `Your teacher's courses right now (you can see these; never ask about them):\n${theirs}` : "", v01 && a.gist?.text && before.length > 16 ? `Earlier in your conversation (summed up): ${a.gist.text}` : "", recent ? `Your conversation so far:\n${recent}` : "", asks ? `What you asked your teacher's OK for lately:\n${asks}` : "", modelTold ? MODEL_HOW : "", pageTold ? `How a page of your own (a piece) is written: ${PIECE_HOW}\n${PIECE_SAY}` : "", keptLine, cardLine(card), outlineLine, whereLine(opt.where), v01 ? pressLine(opt.where) : "", dataLine, hello
     ? `This is the first time you meet your teacher${card ? `, on the card “${card.title}”` : ""}. Say hello in one or two short sentences, easy and natural, like a new colleague: who you are, and that you're here when they want you. No list of what you can do, no sales pitch, and no questions: just hello. No choices.`
-    : opt.job ? `This is “${opt.job}”, a task your teacher asked you to do on your own. It's running now and your teacher isn't here, so don't ask them anything. Do it with your tools, then write your teacher a short report (that's your reply): what you found or did, plainly. Anything that needs their OK: call it anyway, it will wait for them.${a.tz ? ` (It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)` : ""} What to do:\n${said}`
+    : opt.job ? `This is “${opt.job}”, a task your teacher asked you to do on your own. It's running now and your teacher isn't here, so don't ask them anything. Do it with your tools, then write your teacher a short report (that's your reply): what you found or did, plainly. Anything that needs their OK: call it anyway, it will wait for them. If, once you've looked, there's nothing they need to know (nothing new, nothing wrong, nothing you did or need their OK for), your whole reply is [nothing new]: then they aren't told this time.${a.tz ? ` (It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)` : ""} What to do:\n${said}`
     : cont ? `What your teacher asked (you're still on it): ${said}\n\n(You just pressed “${cont.pressed}” on their page for them, and the page has settled: their screen now is above. If that finished what they asked, tell them in a line or two what you did, as done. If there's more, go on now: press the next thing (one per reply), or use your tools. If a question came up that only they can answer, ask them in a few words, with the choices as buttons. Don't press the same thing again unless the screen shows it didn't take.)`
     : `${a.tz ? `(It's ${new Intl.DateTimeFormat("en-GB", { timeZone: a.tz, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now)} for your teacher.)\n\n` : ""}Teacher${opt.voice ? " (out loud, on a call, heard by speech recognition: a word can come out as one that sounds like it, such as delete as “delay” or “deal”. When what's heard doesn't fit what's on their screen, or they correct you, take the word it sounds like that does fit; ask in a few words only if you still can't tell. When something you call waits for their OK, say in a few words what it will do and ask “Shall I?” (“That deletes the poll Which step is hardest. Shall I?”, never “queued” or “not done yet”): nothing more about how OKs work (their yes on the call, or the Do it on their screen, does it))" : ""}: ${said}`].filter(Boolean).join("\n\n");
-  const askAi = (sys: string, txt: string) => { const t0 = Date.now(); return unlessStopped(ask(setup.provider, setup.key, setup.model, sys, txt, undefined, setup.thinking, [], true, meter).finally(() => { times.push(`${((t0 - now) / 1000).toFixed(1)}+${((Date.now() - t0) / 1000).toFixed(1)}`); if (live) live.tokens = meter.in + meter.out; })); };
+  // Olive v0.25 (after Hermes Agent's fallback chain): the model in use for this turn. One that doesn't answer (busy,
+  // down, out of time or credit) is let go for this turn and another the teacher has connected goes on from where it
+  // was, so the turn still ends in an answer; the next turn starts on theirs again. (Not for an answer turned down for
+  // what it says: another model isn't the way round that.)
+  let use: { provider: typeof setup.provider; key: string; model: string; name?: string; thinking?: typeof setup.thinking } = { ...setup };
+  const tried = new Set([`${setup.provider}:${setup.model}`]);
+  const askAi = async (sys: string, txt: string | Said2): Promise<string> => {
+    for (;;) {
+      const t0 = Date.now();
+      try {
+        return await unlessStopped(ask(use.provider, use.key, use.model, sys, txt, undefined, use.thinking, [], true, meter).finally(() => { times.push(`${((t0 - now) / 1000).toFixed(1)}+${((Date.now() - t0) / 1000).toFixed(1)}`); if (live) live.tokens = meter.in + meter.out; }));
+      } catch (e) {
+        if (!(e instanceof AiError) || /declined/i.test(e.message)) throw e;
+        const { fallbackFor } = await import("./pool");
+        const next = await fallbackFor(user, tried, use.provider);
+        if (!next) throw e;
+        console.warn(`[assistant] ${use.model} didn't answer (${e.message}); going on with ${next.model}`);
+        tried.add(`${next.provider}:${next.model}`);
+        via = { model: next.name || next.model, why: e.message.slice(0, 200) };
+        use = { provider: next.provider, key: next.key, model: next.model, name: next.name };
+        begin({ text: `Going on with ${via.model}`, past: `Went on with ${via.model}: yours didn’t answer`, kind: "read", note: e.message.slice(0, 220), done: false });
+      }
+    }
+  };
   // What its tools gave back this turn. When that gets long, the oldest are cut short (and may be looked up again).
   const works: { key?: string; text: string }[] = [];
   const ran = new Set<string>();
@@ -585,17 +679,33 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     }
     return checkedPiece(gp);
   };
-  let broken = 0, checkedPlain = false, checkedData = false, checkedButton = false, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false, checkedGoingOn = false, checkedFile = false;
+  // (Olive v0.25: tools she's read up on this turn; one told in a line whose call didn't work comes back with its help.)
+  const th = await import("./toolhelp");
+  const helped = new Set<string>();
+  const helpFor = (name: string, result: string) => {
+    const help = /^That didn't work|^There's no tool|^Not allowed/.test(result) && !helped.has(name) ? th.helpIfShort(name, result) : undefined;
+    if (!help) return "";
+    helped.add(name);
+    return `\n(How ${name} works, in full:\n${help})`;
+  };
+  let lastIntent = "", checkedIntent = 0, notedAgain = 0, broken = 0, checkedPlain = false, checkedData = false, checkedButton = false, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false, checkedGoingOn = false, checkedFile = false;
   // Up to twelve steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
   // an OK waits under its answer, and it goes on with the rest.
   const max = opt.steps ?? 12;
   for (let step = 0; step < max; step++) {
     halt();
+    // Olive v0.25 (after Hermes Agent's /steer): what the teacher said while she worked goes in at her next step, so a
+    // change of mind turns her round now, not after she's done the wrong thing to the end.
+    const heardNow = live?.heard?.splice(0) ?? [];
+    if (heardNow.length && live) {
+      for (const h of heardNow) { const g = h.replace(/\s+/g, " "); live.steps.push({ text: "Got it", heard: true, past: `Heard you: “${g.length > 44 ? `${g.slice(0, 42).trimEnd()}…` : g}”`, done: true }); }
+      works.push({ text: `(Your teacher said this while you were working: ${heardNow.map((h) => `“${h}”`).join(" ")} It comes after what they asked first, so where the two differ, this wins. Take it in from here: if it changes what they want, change course now (put back or redo what's needed), and answer the whole of it, saying plainly what you'd done before it came and what you changed because of it.)` });
+    }
     // (Said as what she's at, so her list reads as work going on: after reading, she looks it over; after a change, she checks it.)
     const lastDone = trail.at(-1)?.kind;
     const thinking = think(!step ? "Working out how to do it" : lastDone === "read" ? "Looking over what I found" : lastDone === "did" ? "Checking what I changed" : "Thinking about what’s next");
     const work = workText();
-    const raw = await askAi(system, work ? `${opening}\n\nWhat you've done so far this turn:\n${work}\n\nGo on. If you have what you need, answer your teacher now, with "tools" empty. Use more tools only for something you still don't know or haven't done; never look up the same thing again. If something above didn't work, try it another way before you answer.${step >= max - 2 ? " You're nearly out of steps: answer now, and say what's left to do." : ""}` : opening);
+    const raw = await askAi(system, work ? { fixed: opening, rest: `\n\nWhat you've done so far this turn:\n${work}\n\nGo on. If you have what you need, answer your teacher now, with "tools" empty. Use more tools only for something you still don't know or haven't done; never look up the same thing again. If something above didn't work, try it another way before you answer.${step >= max - 2 ? " You're nearly out of steps: answer now, and say what's left to do." : ""}` } : { fixed: opening, rest: "" });
     const got = parse(raw);
     // An answer that couldn't be read (cut off, usually, from putting a whole course in one call), or no answer at all
     // (some models now and then say nothing): asked again, rather than giving up on the turn.
@@ -606,7 +716,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     if (got.broken || empty) {
       console.warn(`[assistant] step ${step + 1}: ${empty ? "an empty" : "an unreadable"} answer from ${setup.model}: ${raw.slice(0, 300).replace(/\s+/g, " ")}`);
       if (broken++ < 2) {
-        works.push({ text: empty
+        works.push({ text: got.markup
+          ? `(Your last answer wrote tool calls as <invoke> markup with nothing in them, so nothing was done. Don't write markup: answer with the JSON only, your calls in "tools" as {"name": "…", "args": {…}}, or your answer in "reply".)`
+          : empty
           ? `(Your last answer was empty: nothing was said and no tool was called, so nothing was done. Answer again with the JSON: call the tools you need in "tools", or answer in "reply".)`
           : `(Your last answer couldn't be read: it was cut off or wasn't valid JSON, so nothing was done. Answer again with valid JSON only, and keep each tool call small: for a new course, create_course with every week and lesson but at most two short cards per lesson, then fill lessons in with add_cards.)` });
         continue;
@@ -665,9 +777,32 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     if (out.portal && typeof out.portal === "object") portal_ = out.portal;
     if (typeof out.press === "string" && out.press.trim()) press_ = out.press.trim();
     // A call it already made this turn isn't made again (it has the answer above): only new ones run.
-    const calls = tools && Array.isArray(out.tools) ? (out.tools as { name?: unknown; args?: unknown }[]).filter((c) => typeof c?.name === "string" && !ran.has(JSON.stringify([c.name, c.args ?? {}]))).slice(0, 6) : [];
+    const wanted = tools && Array.isArray(out.tools) ? (out.tools as { name?: unknown; args?: unknown }[]).filter((c) => typeof c?.name === "string") : [];
+    const again = wanted.filter((c) => ran.has(JSON.stringify([c.name, c.args ?? {}])));
+    // (The same call twice in one step is one call.)
+    const fresh = wanted.filter((c, i) => !ran.has(JSON.stringify([c.name, c.args ?? {}])) && wanted.findIndex((d) => JSON.stringify([d.name, d.args ?? {}]) === JSON.stringify([c.name, c.args ?? {}])) === i);
+    const calls = fresh.slice(0, 6);
+    // Olive v0.25 (after Hermes Agent's tool guardrails): a call she already made isn't run again, and now she's told
+    // so, rather than the turn ending as if she'd answered; and calls past six in one step are said to be not run yet.
+    if (again.length && !calls.length && !(typeof out.reply === "string" && out.reply.trim()) && notedAgain < 2 && step < max - 1) {
+      notedAgain++;
+      works.push({ text: `(Not run again: ${again.map((c) => String(c.name)).join(", ")}, with the same arguments as before this turn — its result is above already. Use it, or try other arguments or another tool, or answer your teacher now.)` });
+      continue;
+    }
+    if (fresh.length > calls.length) works.push({ text: `(Only six calls run in one step. Not run yet: ${fresh.slice(6).map((c) => `${String(c.name)}(${JSON.stringify(c.args ?? {}).slice(0, 120)})`).join("; ")}. Call them again if they're still needed.)` });
     if (!calls.length || !tools || !may) {
       answered = typeof out.reply === "string" && !!out.reply.trim();
+      // (v0.25, after Hermes Agent's trailing_continue_intent) A short answer that only says what she's about to do
+      // ("Let me look properly.", "I'll mark those now.") with nothing called: she hasn't answered yet. Twice at most,
+      // she's asked to do it or to answer; a false alarm costs one more step, never the answer.
+      if (answered && intentOnly(String(out.reply)) && String(out.reply).trim() !== lastIntent && checkedIntent < 2 && step < max - 1) {
+        checkedIntent++;
+        lastIntent = String(out.reply).trim();
+        console.warn(`[assistant] step ${step + 1}: only an intent, nothing done: ${String(out.reply).slice(0, 120).replace(/\s+/g, " ")}`);
+        works.push({ text: `(Your last answer only said what you're about to do (“${String(out.reply).slice(0, 160)}”) and called no tool, so nothing was done and your teacher has no answer yet. Do it now, with your tools in "tools" (JSON, never markup); or if that was your whole answer, send it again as it is.)` });
+        answered = false;
+        continue;
+      }
       // Olive v0.1 (B1): she says she did something, and nothing was done this turn (no change, nothing waiting for an
       // OK, nothing pressed or shown on the page): she's told so once, and either does it now or says plainly it isn't.
       const acted = did.length || asked.length || out.press || press_ || out.update === true || out.show || show_ || out.write || write_ || out.look || look_ || out.portal || portal_ || piece || model || made || cont;
@@ -758,6 +893,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         answered = false;
         continue;
       }
+      // (v0.25: something said while she was answering: taken in before she answers, while there are steps left.)
+      if (live?.heard?.length && step < max - 1) { answered = false; continue; }
       break;
     }
     // What it's about to do, in its own words, where "Thinking" was.
@@ -789,6 +926,13 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       if (name === "design_guide" && v02) {
         begin({ text: "Reading the design guide", past: "Read the design guide", kind: "read", done: false });
         works.push({ key, text: `${head}${DESIGN_HOW}` });
+        continue;
+      }
+      // (Olive v0.25: a tool told in a line, in full.)
+      if (name === "tool_help") {
+        const want = Array.isArray(args.names) ? args.names : [args.names ?? args.name];
+        for (const n of want) if (typeof n === "string") helped.add(n.trim());
+        works.push({ key, text: `${head}${th.toolHelp(want)}` });
         continue;
       }
       if (name === "piece_guide") {
@@ -870,14 +1014,14 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         else if (/^Not (started|done|sent)\b/.test(result)) { s.kind = "read"; s.past = name === "research" ? "Worked out what a deep search would cost" : result.split(":")[0]; }
         // (What it did may only be known once it's run: code of its own that changed something.)
         else if (own.did) { s.kind = "did"; did.push(own.did); s.past = own.did; memo.push(`${name}: ${result.slice(0, 240)}`); }
-        works.push({ key, text: `${head}${seen(result)}` });
+        works.push({ key, text: `${head}${seen(result)}${helpFor(name, result)}` });
         // (A job started on her laptop: her answer points to it, to open there.)
         { const jm = /\(job (lj-[\w-]+)\)/.exec(result); if (jm && /^Started/.test(result)) jobMade = jm[1]; }
         if (name === "look_up" && !/^That didn't work/.test(result)) { researched = true; briefMade = /\[brief (rb-[0-9a-f]+)\]/.exec(result)?.[1] ?? briefMade; }
         continue;
       }
       const t = tools.toolNamed(name);
-      if (!t) { works.push({ text: `\n${name}: there's no such tool.` }); continue; }
+      if (!t) { works.push({ text: `\n${th.toolHelp([name]).replace(/^- /, "")}` }); continue; }
       // (Olive v0.1: a change to cards in a course with real students waits on Hold for the teacher's Accept, so it
       // reaches no one yet: it's building, with one OK to give (Accept), not two.)
       const held_ = v01 && HOLDABLE.has(name) && typeof args.course_id === "string" && tools.areaOf(t, args) === "students";
@@ -932,7 +1076,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       const back = v01 && area !== "read" && ok ? await readBack(args) : "";
       // (Reading a card that has a version waiting on Hold: what she reads is what students have; she's told the other too.)
       const waits = v01 && area === "read" && ok && typeof args.course_id === "string" && typeof args.card_id === "string" && (db().held[args.course_id] ?? []).some((h) => h.cards[args.card_id as string]?.now) ? await readBack(args) : "";
-      works.push({ key, text: `${head}${seen(result)}${waits ? `\n(That is the card as students have it now. A changed version waits on Hold for your teacher's Accept, and it is: ${waits})` : ""}${back ? `\n(Read back, as it is now: ${back})` : ""}${held ? `\n(This course has real students, so your change to ${held === 1 ? "this card" : `${held} cards`} waits on Hold, marked as yours, for your teacher's Accept: students still have ${held === 1 ? "it" : "them"} as before. Say so in your answer; don't say students have it.)` : ""}` });
+      works.push({ key, text: `${head}${seen(result)}${helpFor(name, result)}${waits ? `\n(That is the card as students have it now. A changed version waits on Hold for your teacher's Accept, and it is: ${waits})` : ""}${back ? `\n(Read back, as it is now: ${back})` : ""}${held ? `\n(This course has real students, so your change to ${held === 1 ? "this card" : `${held} cards`} waits on Hold, marked as yours, for your teacher's Accept: students still have ${held === 1 ? "it" : "them"} as before. Say so in your answer; don't say students have it.)` : ""}` });
       // (No picture of their screen came: nothing went wrong for them to see. She reads it with her other tools.)
       if (name === "look_at_page" && /No picture of their screen/.test(result)) { trail.splice(trail.indexOf(s), 1); if (live) live.steps.splice(live.steps.indexOf(s), 1); continue; }
       if (/^That didn't work|^There's no tool/.test(result)) { s.kind = "fail"; s.past = `Couldn’t ${tools.describeCall(t, args, "do").replace(/^./, (x) => x.toLowerCase())}`; s.note = result.replace(/^That didn't work:?\s*/, "").slice(0, 220); continue; }
@@ -951,7 +1095,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     if (!answered) {
       halt();
       think("Writing to you");
-      const last = parse(await askAi(system, `${opening}\n\nWhat you've done so far this turn:\n${workText() || "(nothing)"}\n\nNow answer your teacher, using what you found and did. No more tools: put your answer in "reply" (and a place in "show" if it helps).${asked.length ? " Say in a few words what's waiting for their OK (they can read the full text under your answer)." : ""} If something they asked for isn't done yet, say so plainly.`));
+      const lateHeard = live?.heard?.splice(0) ?? [];
+      if (lateHeard.length) works.push({ text: `(Your teacher said this while you were working: ${lateHeard.map((h) => `“${h}”`).join(" ")} You have no steps left to act on it: say in your answer that you heard it, and what of it is still to do.)` });
+      const last = parse(await askAi(system, { fixed: opening, rest: `\n\nWhat you've done so far this turn:\n${workText() || "(nothing)"}\n\nNow answer your teacher, using what you found and did. No more tools: put your answer in "reply" (and a place in "show" if it helps).${asked.length ? " Say in a few words what's waiting for their OK (they can read the full text under your answer)." : ""} If something they asked for isn't done yet, say so plainly.` }));
       if (!last.broken && typeof last.reply === "string" && last.reply.trim()) {
         out = { ...last, tools: [] }; answered = true; planned(out.plan); made = apply(a, out, did, now, heardStudents) ?? made;
         // (v0.2: no source named that wasn't read this turn, here too.)
@@ -994,12 +1140,17 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const endPlan = stale ? plan?.map((x) => ({ ...x, state: "done" as const })) : plan;
   const kept = { ...(briefMade ? { brief: briefMade } : {}), ...(jobMade ? { laptop: jobMade } : {}), ...(steps.length ? { steps } : {}), took: Date.now() - now, ...(meter.in + meter.out ? { tokens: meter.in + meter.out } : {}), ...(endPlan ? { plan: endPlan } : {}), ...(asked.length ? { proposals: asked.map((x) => x.id) } : {}), ...(memo.length ? { work: memo.join("\n").slice(0, 1800) } : {}), ...(reviews.length ? { rounds: reviews } : {}) };
   if (failed) {
+    // (Olive v0.25: what it had done by then is said, not only that it stopped: the course may have changed already.)
+    if (did.length || asked.length) failed = `${failed} What I'd done before that: ${[...did, ...asked.map((x) => `asked your OK to ${x.title.replace(/^./, (c) => c.toLowerCase())}`)].slice(-6).join("; ")}.`;
     a.chat.push({ from: "ai", text: failed, at: Date.now(), ...on, failed: true, ...kept });
     a.chat = a.chat.slice(-CHAT_KEPT);
     save();
     return { reply: failed, did };
   }
-  const lastWord = typeof out.reply === "string" && out.reply.trim() ? out.reply.trim() : said_;
+  // (v0.25: said to her as she was writing her answer, too late to go in it: she says so, rather than seem to ignore it.)
+  const unheard = live?.heard?.splice(0) ?? [];
+  const lastWord0 = typeof out.reply === "string" && out.reply.trim() ? out.reply.trim() : said_;
+  const lastWord = unheard.length && lastWord0 ? `${lastWord0}\n\n(I saw “${unheard.join(" ").slice(0, 120)}” just as I finished, so it isn't in this answer yet. Send it again and I'll do it.)` : lastWord0;
   // (N4) Offered once: a card she named to them now isn't brought up again (one she let pass may come up another time).
   for (const x of dataCards) if ((lastWord ?? "").toLowerCase().includes(x.title.toLowerCase().slice(0, 40))) a.offered = [...(a.offered ?? []), x.id].slice(-200);
   const reply = (stopped ? (did.length || asked.length ? "I stopped there. What I’d done by then is below." : "Stopped.")
@@ -1025,7 +1176,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   const pgx = pg ?? (sh && !show && cleanGo(sh.go) ? { go: sh.go, say: typeof sh.say === "string" && sh.say.trim().length <= 44 ? sh.say : "Go there" } as Record<string, unknown> : undefined);
   const portal = pgx && cleanGo(pgx.go) ? { go: cleanGo(pgx.go)!, say: (typeof pgx.say === "string" && pgx.say.trim() ? pgx.say.trim() : "Go there").slice(0, 60) } : undefined;
   const choices = !asked.length && !stopped && Array.isArray(out.choices) ? out.choices.filter((c): c is string => typeof c === "string" && !!c.trim()).map((c) => c.trim().slice(0, 60)).slice(0, 3) : [];
-  a.chat.push({ from: "ai", text: reply, at: Date.now(), ...on, ...(choices.length && !opt.job ? { choices } : {}), ...(made ? { file: made } : {}), ...(opt.job ? { job: opt.job } : {}), ...(show ? { show } : {}), ...(write ? { write } : {}), ...(look ? { look } : {}), ...(update ? { update } : {}), ...(press ? { press } : {}), ...(portal ? { portal } : {}), ...(stopped ? { stopped: true } : {}), ...(piece && !stopped ? { piece } : {}), ...(model && !stopped ? { model } : {}), ...kept });
+  // Olive v0.25 (after Hermes Agent's [SILENT] for scheduled runs): a task on its own with nothing to tell isn't told.
+  if (opt.job && QUIET.test(reply) && !did.length && !asked.length && !made && !piece && !model) { save(); return { reply: "[nothing new]", did }; }
+  a.chat.push({ from: "ai", text: reply, at: Date.now(), ...on, ...(choices.length && !opt.job ? { choices } : {}), ...(made ? { file: made } : {}), ...(opt.job ? { job: opt.job } : {}), ...(show ? { show } : {}), ...(write ? { write } : {}), ...(look ? { look } : {}), ...(update ? { update } : {}), ...(press ? { press } : {}), ...(portal ? { portal } : {}), ...(stopped ? { stopped: true } : {}), ...(via ? { via } : {}), ...(piece && !stopped ? { piece } : {}), ...(model && !stopped ? { model } : {}), ...kept });
   // (Pieces are big: only the latest few are kept whole.)
   a.chat.filter((l) => l.piece).slice(0, -12).forEach((l) => { delete l.piece; });
   a.chat.filter((l) => l.model).slice(0, -30).forEach((l) => { delete l.model; });
@@ -1074,6 +1227,15 @@ function dealtFrom(args: Record<string, unknown>): { from?: string; count?: numb
   return d && typeof d.card_id === "string" && /^[\w-]{1,80}$/.test(d.card_id) && n ? { from: d.card_id, count: Math.min(n, 8) } : {};
 }
 /** Olive v0.1: tools whose changes are to cards (and so can wait on Hold for the teacher's Accept). */
+/** (v0.25) An answer that's only a line of what it's about to do, not done: "Let me look properly.", "I'll mark them now." */
+export function intentOnly(t: string): boolean {
+  const s = t.trim();
+  if (!s || s.length > 300 || s.includes("?") || /\blet me know\b/i.test(s)) return false;
+  const last = s.split(/(?<=[.!…])\s+/).filter(Boolean).at(-1) ?? s;
+  return /^(?:ok(?:ay)?[,.]?\s+|right[,.]?\s+|now[,]?\s+|first[,]?\s+|one moment[,.]?\s+)?(?:let me|let's|i'll|i will|i'm going to|i am going to)\b[^.!…]*[.!…]*$/i.test(last);
+}
+/** A scheduled task's whole answer when there's nothing for the teacher. */
+const QUIET = /^\W*nothing new\W*$/i;
 const HOLDABLE = new Set(["update_card", "card_versions", "add_cards", "move_card", "set_card_picture", "bundle_cards", "unbundle", "copy_card"]);
 /** Olive v0.1 (B1): words that say something was done ("I renamed…", "Done:"), checked against what was really done. */
 const CLAIMS = /(^|[.!]\s+)(done\b|all set\b)|\bi(?:['’]ve| have)?\s+(?:now\s+)?(?:changed|renamed|added|made|moved|deleted|removed|set|updated|pressed|saved|put|gave|sent|turned|opened|closed|fixed|copied|created|wrote|reordered|swapped|hid|dealt)\b/i;

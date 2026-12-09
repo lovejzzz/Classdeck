@@ -188,6 +188,7 @@ const CARD_PROPS: Record<string, unknown> = {
   teacher_feedback: { type: "boolean", description: "page: false when no teacher gives feedback (only the AI or classmates, or no one): it never waits for a teacher, and handing it in finishes it. Default true. A card with open questions always has the teacher." },
   grade: { type: "object", properties: { by: { type: "string", enum: ["points", "percent"] }, out_of: { type: "integer", description: "points: what it's out of (1–1000)" } }, required: ["by"], description: "How the card is graded (left out: not graded, the default). points: out of out_of; percent: a percentage. On a page the teacher gives the grade with their feedback; a quiz marks itself (its share of right answers)." },
   due: { type: "string", description: "YYYY-MM-DD (optional)" },
+  due_time: { type: "string", description: "HH:MM on the due day, for a meeting or a live session (with due)" },
   look: { type: "object", properties: { colour: { type: "string", enum: CARD_COLORS.map((c) => c.id), description: `By id: ${CARD_COLORS.map((c) => `${c.id} (${c.name}${c.foil === "live" ? ", a live finish over the whole card, with its own type" : c.foil === "holo" ? ", holographic" : ""})`).join(", ")}. Gold, silver and platinum are no longer offered (cards that have one keep it).` }, label: { type: "string", description: "the word above its title, in place of its kind" }, icon: { type: "string", enum: CARD_ICONS.map(([id]) => id) }, title_type: TYPE_SCHEMA("its title"), label_type: TYPE_SCHEMA("the word above its title") }, description: "How the card looks on the map, when the course gives its cards their own (get_course says): match theirs. null on update_card: back to the usual." },
   show: { type: "object", description: "Something students try right on the card: a ready picture {\"type\": …}, a page of your own {\"piece\": {\"title\", \"html\"}}, or a 3D model {\"model\": {\"shape\", \"set\"} or {\"title\", \"kiln\"}}; as a Questhand assistant, also {\"sent\": \"last\" or its name}. Nothing students do in it is saved" },
 };
@@ -195,6 +196,7 @@ export const CARD_SCHEMA = { type: "object", properties: CARD_PROPS, required: [
 
 type QIn = { text?: string; type?: string; options?: string[]; answer?: number | number[]; accept?: string[]; explain?: string; multi?: boolean; deals?: (string | string[] | null)[] };
 type CardIn = {
+  due_time?: string;
   ref?: string; kind?: string; title?: string; body?: string; minutes?: number; criteria?: string; link?: string; clip?: { start?: number; end?: number };
   videos?: { title?: string; url?: string; optional?: boolean }[]; attach?: { url?: string; name?: string }[]; checklist?: string[]; prompts?: string[];
   questions?: QIn[]; signup?: { max_per_option?: number; names?: boolean }; form?: { title?: string; questions?: { text?: string; options?: string[] }[]; finish?: boolean };
@@ -336,6 +338,8 @@ function toModules(x: CardIn, where: string, had: Question[] = []): Module[] {
     ...(typeof x.criteria === "string" && x.criteria.trim() ? { criteria: x.criteria.trim().slice(0, 500) } : {}),
     ...(x.optional ? { optional: true } : {}),
     ...(day(x.due) ? { due: day(x.due) } : {}),
+    // (Olive v0.25: a meeting's time, set as the card is made, not only by changing it after.)
+    ...(day(x.due) && typeof x.due_time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.due_time) ? { dueTime: x.due_time } : {}),
     ...(lookIn(x.look) ? { look: lookIn(x.look) } : {}),
     ...(x.grade ? { grade: gradeOf(x.grade, where) } : {}),
     ...(x.teacher_feedback === false ? { teacherFeedback: false } : {}),

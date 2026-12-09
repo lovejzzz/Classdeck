@@ -143,7 +143,16 @@ export async function POST(request: Request) {
       if (!text && !cont) return Response.json({ ok: false, error: "Say something first" }, { status: 400 });
       if (typeof body.tz === "string" && body.tz.length < 60) a.tz = body.tz;
       if (!aiOf(t)) return Response.json({ ok: false, error: "Connect your AI in Settings first: your assistants use it." }, { status: 400 });
-      if (isLive(a.live)) return Response.json({ ok: false, error: `${a.name} is still working. Send it when she’s done, or press Stop.` }, { status: 409 });
+      if (isLive(a.live)) {
+        // Olive v0.25: said while she works, it goes into what she's doing at her next step (and into the conversation now).
+        // (On a call, the call does its own: the newer words stop the turn and go on with both, VoiceTalk.)
+        if (!text || cont || a.live!.stop || body.voice === true) return Response.json({ ok: false, error: `${a.name} is still working. Send it when she’s done, or press Stop.` }, { status: 409 });
+        const c = cardOf(body.card);
+        a.live!.heard = [...(a.live!.heard ?? []), text.slice(0, 2000)].slice(-5);
+        a.chat.push({ from: "me", text: text.slice(0, 2000), at: Date.now(), steer: true, ...(c ? { card: c.title } : {})});
+        save();
+        return Response.json({ ok: true, steered: true, assistant: a });
+      }
       const w = body.where && typeof body.where === "object" ? body.where : {};
       const where = { path: typeof w.path === "string" ? w.path.slice(0, 200) : undefined, editor: w.editor === true, tab: typeof w.tab === "string" ? w.tab.slice(0, 20) : undefined,
         page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined, slot: slotOf(w.slot), field: fieldOf(w.field), open: openOf(w.open), look: cleanLook(w.look), buttons: buttonsOf(w.buttons), screen: typeof w.screen === "string" && w.screen.trim() ? w.screen.slice(0, 2400) : undefined,

@@ -392,7 +392,16 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
   useEffect(() => { setWorking(a.id, busy); }, [busy, a.id]);
   async function say(words: string): Promise<boolean> {
     if (!words.trim()) return false;
-    if (busy) { toast(`${a.name} is still working. Send it when she’s done, or press Stop.`, { icon: "clock" }); return false; }
+    if (sending) { toast(`${a.name} is still working. Send it when she’s done, or press Stop.`, { icon: "clock" }); return false; }
+    // Olive v0.25: said while she works, it goes into what she's doing (at her next step), not after it.
+    if (working) {
+      setText("");
+      setListening(a.id, false);
+      const r = await post({ op: "talk", id: a.id, text: words, card });
+      if (!r.ok) { setText(words); toast(r.error ?? `${a.name} couldn’t take that in just now.`, { icon: "x", tone: "bad" }); return false; }
+      if (r.assistant) replace(r.assistant as Assistant);
+      return true;
+    }
     setListening(a.id, false);
     setSending(true); setText("");
     // What was said shows at once; the answer comes when it's ready.
@@ -502,6 +511,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
                 onFix={connected && !busy ? (err) => void say(`Your 3D model “${l.model!.title ?? "the last one"}” didn’t build here: ${err}. Put it right and send it again.`) : undefined} />}
             {/* What it did to get there: what it made or changed (each to open), and the rest folded away. */}
             {!!l.steps?.length && <Trail steps={l.steps} took={l.took} tokens={l.tokens} plan={l.plan} />}
+            {l.via && <p className="mt-1 text-[11.5px] text-ink-3" title={l.via.why}>Answered with {l.via.model}: your model didn’t answer just then.</p>}
             {/* A place it showed: shown again on a press, and the picture it kept. */}
             {l.portal && <button type="button" onClick={() => router.push(goUrl(l.portal!.go))} className="press mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-[#4b56a8] hover:bg-[#eef0fb]"><Icon name="arrow" size={12} /> {l.portal.say}</button>}
             {l.show && <button type="button" onClick={() => show(a, l)} className="press mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-[#4b56a8] hover:bg-[#eef0fb]"><Icon name="eye" size={12} /> Show me{l.shot ? " again" : ""}</button>}
@@ -560,10 +570,11 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
           className="press grid h-8 w-8 flex-none place-items-center rounded-full text-ink-3 hover:bg-lane hover:text-ink disabled:opacity-50">{reading ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-line-strong border-t-ink" /> : <Icon name="plus" size={16} />}</button>
         <textarea ref={box} rows={1} value={text} onChange={(e) => { setText(e.target.value); setListening(a.id, !!e.target.value.trim()); }} onBlur={() => setListening(a.id, false)} disabled={!connected}
           onKeyDown={(e) => { const pick = !text && /^[1-3]$/.test(e.key) ? shown.at(-1)?.choices?.[Number(e.key) - 1] : undefined; if (pick && shown.at(-1)?.from === "ai" && !busy) { e.preventDefault(); void say(pick); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void say(text); } }}
-          placeholder={connected ? `Reply to ${a.name}…` : "Connect your AI in Settings to talk"} aria-label={`Tell ${a.name} something`}
+          placeholder={connected ? (working ? `Tell ${a.name} more while she works…` : `Reply to ${a.name}…`) : "Connect your AI in Settings to talk"} aria-label={`Tell ${a.name} something`}
           className="max-h-40 min-h-8 flex-1 resize-none bg-transparent px-1 py-1.5 text-[13.5px] leading-snug outline-none placeholder:text-ink-3" />
-        {/* While it works, the send button is Stop. */}
-        {working ? (
+        {/* While it works, the send button is Stop — until something's typed: then it's Send, and what's sent goes into
+            what she's doing (Olive v0.25). */}
+        {working && !text.trim() ? (
           <button type="button" onClick={() => stop()} aria-label={`Stop ${a.name}`} title="Stop" className="press grid h-8 w-8 flex-none place-items-center rounded-full bg-ink text-white">
             <span className="h-2.5 w-2.5 rounded-[2px] bg-white" aria-hidden="true" />
           </button>
@@ -574,7 +585,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M4 10v4" /><path d="M8.5 6v12" /><path d="M13 9v6" /><path d="M17.5 4v16" /><path d="M22 10v4" /></svg>
           </button>
         ) : (
-          <button type="submit" disabled={busy || !text.trim() || !connected} aria-label="Send" title="Send"
+          <button type="submit" disabled={sending || !text.trim() || !connected} aria-label={working ? `Tell ${a.name} while she works` : "Send"} title={working ? "Send: she takes it in as she works" : "Send"}
             className="press grid h-8 w-8 flex-none place-items-center rounded-full bg-ink text-white transition-colors disabled:bg-line-strong">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
           </button>
@@ -666,7 +677,7 @@ export function AssistantKnows({ a, onFile }: { a: Assistant; onFile: (f: Assist
               <li key={j.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-line bg-white px-2.5 py-1.5">
                 <Icon name="clock" size={13} className="text-ink-3" />
                 <span className="min-w-0 flex-1"><span className="block font-medium">{j.title}</span>
-                  <span className="block text-[11.5px] text-ink-3">{ruleText(j.rule)}{j.running ? " · working on it now" : j.paused ? " · paused" : ` · next ${new Date(j.next).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`}</span></span>
+                  <span className="block text-[11.5px] text-ink-3">{ruleText(j.rule)}{!j.running && j.quiet ? " · last time: nothing new" : ""}{j.running ? " · working on it now" : j.paused ? " · paused" : ` · next ${new Date(j.next).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`}</span></span>
                 <button type="button" onClick={() => void drop({ op: "job", job: j.id, do: "run" })} disabled={j.running} className="press rounded-md px-1.5 py-0.5 text-[11.5px] text-ink-2 hover:bg-lane hover:text-ink disabled:opacity-40">Run now</button>
                 <button type="button" onClick={() => void drop({ op: "job", job: j.id, do: j.paused ? "resume" : "pause" })} className="press rounded-md px-1.5 py-0.5 text-[11.5px] text-ink-2 hover:bg-lane hover:text-ink">{j.paused ? "Resume" : "Pause"}</button>
                 <button type="button" onClick={() => void drop({ op: "job", job: j.id, do: "remove" })} aria-label={`Stop “${j.title}”`} title="Stop" className="press grid h-5 w-5 place-items-center rounded text-ink-3 hover:text-ink"><Icon name="x" size={11} /></button>

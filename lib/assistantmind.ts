@@ -388,7 +388,7 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
       };
     }
     case "list_schedule":
-      return { doing: "Looking at my schedule", past: "Looked at my schedule", run: async () => (a.jobs?.length ? a.jobs.map((j) => `- ${j.id} · ${j.title} · ${describeRule(j.rule)}${j.paused ? " · paused" : ` · next ${when(j.next, a.tz)}`}`).join("\n") : "Nothing scheduled.") };
+      return { doing: "Looking at my schedule", past: "Looked at my schedule", run: async () => (a.jobs?.length ? a.jobs.map((j) => `- ${j.id} · ${j.title} · ${describeRule(j.rule)}${j.paused ? " · paused" : ` · next ${when(j.next, a.tz)}`}${j.quiet ? " · last run: nothing new (nothing said)" : ""}`).join("\n") : "Nothing scheduled.") };
     case "unschedule": {
       const j = a.jobs?.find((x) => x.id === args.id);
       return { doing: "Changing my schedule", past: "Changed my schedule", did: j ? `Stopped: ${j.title}` : undefined, run: async () => {
@@ -525,7 +525,8 @@ export async function runJob(user: User, a: Assistant, job: Job): Promise<void> 
   // What it's doing shows in the conversation while it works (and can be stopped there).
   const live = job.live = { at: clock(), started: clock(), steps: [] };
   try {
-    await talk(user, a, job.prompt, undefined, false, a.origin ?? "http://localhost:3000", { job: job.title, steps: 24, live });
+    const r = await talk(user, a, job.prompt, undefined, false, a.origin ?? "http://localhost:3000", { job: job.title, steps: 24, live });
+    job.quiet = r.reply === "[nothing new]" || undefined;
   } catch (e) {
     a.chat.push({ from: "ai", text: `I couldn't do “${job.title}” just now (${e instanceof Error ? e.message.slice(0, 160) : "something went wrong"}). I'll try again next time.`, at: clock(), job: job.title });
     a.unread = (a.unread ?? 0) + 1;

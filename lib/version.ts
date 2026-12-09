@@ -3,6 +3,19 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.56",
+    date: "2026-12-09",
+    changes: [
+      "Olive v0.25 (after Hermes Agent 1.0): when your AI doesn't answer (busy, down, out of time or credit), Olive carries on with another model you've connected, in the same turn, and says under her answer which one answered. If none does, she says what she'd already done",
+      "Olive: you can add to what she's doing while she works. Type and send, and she takes it in at her next step, saying what she'd done before and what she changed because of it. The button is Send while something's typed, Stop otherwise",
+      "Olive: the tools she seldom uses are told to her in a line each and read in full when she needs one (tool_help; a call that doesn't work brings its help). Long lists of ids (covers, colours, fonts) are counted, not spelled out. What changes in her standing words (what she remembers, her know-how) now comes last, and the part of each step that stays the same is kept by the provider. Each step re-reads about 30% less",
+      "Olive: a call she'd already made, or calls past six in one step, are said to her as not run, instead of quietly dropped; the same call twice in one step runs once",
+      "Olive: a scheduled task with nothing new to tell stays quiet (no message, nothing unread); its row says \"last time: nothing new\"",
+      "Olive: tool calls a model writes as <invoke> markup are read as the calls they stand for (never shown to you, never the made-up results after them); an answer that's only \"Let me look properly\" is no longer taken as her answer; and a change of look sent the wrong way (dark mode) now happens instead of only being said",
+      "Olive: a card can carry a meeting's time as it's made (add_cards due_time), so \"a Zoom card on the 13th at 7pm\" sets 19:00, not only words in its text",
+    ],
+  },
+  {
     version: "0.6.55",
     date: "2026-12-08",
     changes: [
