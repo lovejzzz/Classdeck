@@ -209,7 +209,7 @@ async function main() {
   const unread0 = a.unread ?? 0;
   script = [{ reply: "[nothing new]" }];
   await runJob(user, a, job);
-  check("its job prompt says when to say [nothing new]", /\[nothing new\]/.test(asks[0]?.text ?? ""), asks[0]?.text.slice(0, 600));
+  check("its job prompt says when to say [nothing new], only for a task that watches for something", /\[nothing new\]/.test(asks[0]?.text ?? "") && /always gets its report/.test(asks[0]?.text ?? ""), asks[0]?.text.slice(0, 900));
   check("nothing new: nothing in the conversation, nothing unread, and the task notes it", a.chat.length === 0 && (a.unread ?? 0) === unread0 && job.quiet === true, { chat: a.chat, unread: a.unread, quiet: job.quiet });
   script = [{ reply: "Ben hasn't handed in Rules." }];
   await runJob(user, a, job);

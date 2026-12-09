@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.60",
+    date: "2026-12-09",
+    changes: [
+      "Olive: a scheduled task stays quiet only when it watches for something and there's none of it; one that asks her to tell, report, sum up or remind always reports",
+    ],
+  },
+  {
     version: "0.6.59",
     date: "2026-12-09",
     changes: [
