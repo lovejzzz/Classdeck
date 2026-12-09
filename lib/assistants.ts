@@ -343,7 +343,9 @@ export const parse = (raw0: string): Said & { broken?: boolean; plain?: boolean;
       // (v0.3.4) The answer written as words, then a JSON block for its buttons only ({"choices": […]}, no reply): the
       // words are the answer. Read as JSON alone, it was empty, and an earlier step's "Let me read…" went out instead.
       const words = typeof o.reply === "string" && o.reply.trim() ? "" : raw.replace(json, "").replace(/```(?:json)?/gi, "").trim();
-      return lifted({ ...o, ...(words ? { reply: words } : {}), tools: toolCalls(o.tools) });
+      // (Calls written as markup beside a JSON with none: they're its calls, whatever the JSON says was done.)
+      const own = toolCalls(o.tools);
+      return lifted({ ...o, ...(words ? { reply: words } : {}), tools: own.length ? own : marked });
     } catch { /* next */ }
   }
   // Not JSON after all (a plain answer with a brace in it) or JSON cut off.
@@ -506,6 +508,10 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   /** Olive v0.25: the model it went on with when the teacher's didn't answer. */
   let via: { model: string; why: string } | undefined;
   let out: Said = {}, made: string | undefined, said_: string | undefined, show_: unknown, write_: unknown, look_: unknown, portal_: unknown, press_: string | undefined, answered = false, stopped = false, failed: string | undefined;
+  // (v0.25) A reply a check sent back (a claim nothing backs, a line of intent…) is never the one said in the end, even
+  // when the turn runs out before a better one comes.
+  const rejected = new Set<string>();
+  const notSaid = (r: unknown) => { if (typeof r === "string" && r.trim()) rejected.add(r.trim()); if (said_ && rejected.has(said_)) said_ = undefined; };
   /** What the turn costs, added up as it goes; and its plan, as it last gave it. */
   const meter: Meter = { in: 0, out: 0 };
   let plan: PlanStep[] | undefined;
@@ -800,6 +806,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         lastIntent = String(out.reply).trim();
         console.warn(`[assistant] step ${step + 1}: only an intent, nothing done: ${String(out.reply).slice(0, 120).replace(/\s+/g, " ")}`);
         works.push({ text: `(Your last answer only said what you're about to do (“${String(out.reply).slice(0, 160)}”) and called no tool, so nothing was done and your teacher has no answer yet. Do it now, with your tools in "tools" (JSON, never markup); or if that was your whole answer, send it again as it is.)` });
+        notSaid(out.reply);
         answered = false;
         continue;
       }
@@ -810,6 +817,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         checkedClaim = true;
         thinking.text = "Checking it’s really done";
         works.push({ text: `(Check before you answer: your answer says you did something (“${String(out.reply).slice(0, 160)}”), but nothing was changed this turn: no tool changed anything, nothing is waiting for their OK, and nothing was pressed or shown on their page. If it still needs doing, do it now with your tools; if it's already how they want it, say that; if you can't, say so plainly and do the nearest thing you can. Don't say it's done unless the results above show it.)` });
+        notSaid(out.reply);
         answered = false;
         continue;
       }
@@ -819,6 +827,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         checkedAlready = true;
         thinking.text = "Looking again";
         works.push({ text: `(Check before you answer: your answer says something is already there or already done (“${String(out.reply).slice(0, 160)}”), but you haven't looked this turn. Your teacher may have changed it since (deleted or undone it). Look now with your tools, then answer from what you find, and do what they asked if it isn't there.)` });
+        notSaid(out.reply);
         answered = false;
         continue;
       }
@@ -830,6 +839,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         checkedData = true;
         thinking.text = "Reading their work";
         works.push({ text: `(Check before you answer: your answer says what students did or answered (“${String(out.reply).slice(0, 160)}”), but you've read nothing this turn, and the outline above has no answers, scores or work in it. Read it now (card_stats for who's done what and who got each question wrong; get_work or get_student for their actual answers), then answer only from what you read.)` });
+        notSaid(out.reply);
         answered = false;
         continue;
       }
@@ -839,6 +849,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         checkedButton = true;
         thinking.text = "Checking it’s waiting for you";
         works.push({ text: `(Check before you answer: your answer tells them to press Do it (“${String(out.reply).slice(0, 160)}”), but nothing is waiting for their OK this turn: no tool you called asked for it, so there's no button under your answer. Call the tool now (it puts the Do it button there), or answer without the button.)` });
+        notSaid(out.reply);
         answered = false;
         continue;
       }
@@ -848,6 +859,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         checkedFile = true;
         thinking.text = "Checking the document";
         works.push({ text: `(Check before you answer: your answer says you made a document or file (“${String(out.reply).slice(0, 200)}”), but none was made this turn. Make it now, in "file" with your answer, or answer without saying it was made.)` });
+        notSaid(out.reply);
         answered = false;
         continue;
       }
@@ -858,6 +870,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         checkedGoingOn = true;
         thinking.text = "Finishing it now";
         works.push({ text: `(Check before you answer: your answer says work goes on after it (“${String(out.reply).slice(0, 200)}”), but nothing does: this turn ends with your answer, and nothing runs in the background (no laptop job was started). Do the rest now with your tools (for a new course, add_cards to each lesson, a lesson or two per call), then answer when it's done. If it truly can't all be done now, say plainly what is done and what isn't, and offer to go on.)` });
+        notSaid(out.reply);
         answered = false;
         continue;
       }
@@ -873,6 +886,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
           checkedCites = true;
           thinking.text = "Checking my sources";
           works.push({ text: `(Check before you answer: your answer names sources you haven't read this turn: ${loose.map((c) => `“${c.raw}”`).join(", ")}. Sources from memory are often wrong (made-up authors, years, journals). Say it without naming them: what's generally known, in plain words, and that you haven't checked a source for it${v02 ? "; offer to look it up properly if it matters" : ""}. Don't name any author, year, journal or DOI you didn't read in a tool result above.)` });
+          notSaid(out.reply);
           answered = false;
           continue;
         }
@@ -890,11 +904,14 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         checkedClaim = true;
         thinking.text = "Checking it’s really done";
         works.push({ text: `(Check before you answer: they asked “${said.slice(0, 300)}”. Your answer says “${String(out.reply).slice(0, 200)}”. Look at the read-backs above: is each thing they asked now so, on the right card, in the right place, with the right date or text? If something isn't, fix it now with your tools; if you can't, answer without saying it's done and say plainly what's different. If it's all so, give the same answer again.)` });
+        notSaid(out.reply);
         answered = false;
         continue;
       }
       // (v0.25: something said while she was answering: taken in before she answers, while there are steps left.)
       if (live?.heard?.length && step < max - 1) { answered = false; continue; }
+      // (It passed every check this time: what it says now is said, even if it was sent back once before.)
+      if (typeof out.reply === "string") rejected.delete(out.reply.trim());
       break;
     }
     // What it's about to do, in its own words, where "Thinking" was.
@@ -1149,7 +1166,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
   }
   // (v0.25: said to her as she was writing her answer, too late to go in it: she says so, rather than seem to ignore it.)
   const unheard = live?.heard?.splice(0) ?? [];
-  const lastWord0 = typeof out.reply === "string" && out.reply.trim() ? out.reply.trim() : said_;
+  const lastWord0 = typeof out.reply === "string" && out.reply.trim() && !rejected.has(out.reply.trim()) ? out.reply.trim() : said_ && !rejected.has(said_) ? said_ : undefined;
   const lastWord = unheard.length && lastWord0 ? `${lastWord0}\n\n(I saw “${unheard.join(" ").slice(0, 120)}” just as I finished, so it isn't in this answer yet. Send it again and I'll do it.)` : lastWord0;
   // (N4) Offered once: a card she named to them now isn't brought up again (one she let pass may come up another time).
   for (const x of dataCards) if ((lastWord ?? "").toLowerCase().includes(x.title.toLowerCase().slice(0, 40))) a.offered = [...(a.offered ?? []), x.id].slice(-200);

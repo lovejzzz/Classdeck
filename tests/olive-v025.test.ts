@@ -131,6 +131,18 @@ async function main() {
   const qa = d.courses[c.id].weeks[0].lessons[0].modules.find((m) => m.title === "Live Q&A");
   check("add_cards takes a meeting's time (due_time)", qa?.due === "2027-01-13" && qa?.dueTime === "19:00", { made, qa: qa && { due: qa.due, dueTime: qa.dueTime } });
 
+  // —— g03: a claim in JSON, the real call in markup; and a claim sent back is never said in the end ——
+  p = parse('{"reply":"I\'ve added the poll.","tools":[]}\n\nWait, let me redo it.\n\n<invoke name="add_cards">\n<parameter name="course_id">c-1</parameter>\n<parameter name="lesson_id">l4</parameter>\n</invoke>');
+  check("markup calls beside a JSON that has none are its calls", tl(p).length === 1 && tl(p)[0].name === "add_cards", p);
+  fresh();
+  script = [{ reply: "I've added a poll called Tent or tarp to Shelter." }, "<invoke name=\"x\"></invoke>", "<invoke name=\"x\"></invoke>", "<invoke name=\"x\"></invoke>", "<invoke name=\"x\"></invoke>", "<invoke name=\"x\"></invoke>"];
+  r = await talk(user, a, "Add a quick poll to Fire: tent or tarp?", undefined, false, "http://x");
+  check("a claim the check sent back isn't what she says when the turn runs out", !/I've added a poll/.test(r.reply), r.reply);
+  fresh();
+  script = [{ reply: "", tools: [{ name: "update_card", args: { course_id: c.id, card_id: "m-p", changes: { minutes: 7 } } }] }, { reply: "Done: Rules now takes 7 minutes." }, { reply: "Done: Rules now takes 7 minutes." }];
+  r = await talk(user, a, "make Rules take 7 minutes", undefined, false, "http://x");
+  check("…but the same words, passing the check the second time, are said", r.reply === "Done: Rules now takes 7 minutes.", { r, n: asks.length });
+
   // —— A line of intent isn't an answer ——
   check("intent lines are caught", ["Let me make that call properly.", "Let me look properly.", "I'll mark those now.", "Okay, I'm going to check the quiz first."].every(intentOnly));
   check("real answers aren't", !["Done: the quiz is due Friday.", "Let me know if you want it longer.", "Shall I add it?", "The card has three questions. I'll keep it as it is unless you say so"].some((x) => x.length > 0 && intentOnly(x) && !/unless/.test(x)) && !intentOnly("Two lessons: What is a volcano and Kinds of eruptions."), ["Done: the quiz is due Friday.", "Let me know if you want it longer.", "Shall I add it?"].filter(intentOnly));

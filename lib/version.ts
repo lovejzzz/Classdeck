@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.59",
+    date: "2026-12-09",
+    changes: [
+      "Olive: a call a model writes as markup beside an answer that claims it's done is now made, not dropped; and an answer her checks sent back (a claim nothing backs) is never the one you get when her turn runs out",
+    ],
+  },
+  {
     version: "0.6.58",
     date: "2026-12-09",
     changes: [
