@@ -11,7 +11,7 @@ import { withHeld } from "./held";
 
 export type AssistantFace = { emoji?: string; svg?: string; color: string };
 export type Memory = { id: string; text: string; at: number; /** Told on this card (its title), or about everything. */ card?: string };
-export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** Olive v0.25: answered on another model the teacher has connected, because theirs didn't answer (and why). */ via?: { model: string; why: string }; /** Olive v0.25: said while she was working on the answer before it (taken into that answer). */ steer?: boolean; /** Olive v0.2: a research brief shown under it (its id in the assistant's briefs). */ brief?: string; /** Olive v0.2 (S6): being looked up in the background just now. */ checking?: boolean; /** It asks to do something (a Proposal's id): Do it / Not now. */ proposal?: string; /** Said on a card (its title): it was about that card. */ card?: string; /** Replies the teacher can press (the AI offers them). */ choices?: string[]; /** A file it made, said here. */ file?: string;
+export type ChatLine = { from: "me" | "ai"; text: string; at: number; /** Olive v0.25: answered on another model the teacher has connected, because theirs didn't answer (and why). */ via?: { model: string; why: string; lighter?: boolean }; /** Olive v0.25: said while she was working on the answer before it (taken into that answer). */ steer?: boolean; /** Olive v0.2: a research brief shown under it (its id in the assistant's briefs). */ brief?: string; /** Olive v0.2 (S6): being looked up in the background just now. */ checking?: boolean; /** It asks to do something (a Proposal's id): Do it / Not now. */ proposal?: string; /** Said on a card (its title): it was about that card. */ card?: string; /** Replies the teacher can press (the AI offers them). */ choices?: string[]; /** A file it made, said here. */ file?: string;
   /** Something it noticed and asks to keep doing (from the teacher's own feedback): Always / Just on this card / No. */ suggest?: Suggestion;
   /** Said by a scheduled task (its title), or work it did in the background, not in answer to the teacher just now. */ job?: string;
   /** A place on the site it shows the teacher (lib/spots): highlighted, maybe looked at closer, or pressed for them; first taking them to another page when it's there. */ show?: { spot: string; say?: string; magnify?: boolean; shot?: boolean; press?: boolean; go?: import("./spots").Go };
@@ -198,6 +198,8 @@ const WAY = `How you work: consider it done.
 - No tool for it? Make one. Put the tools you have together, or write a few lines of code (run_code) to count, compare, sort or work through a whole class at once, and keep it (make_tool) when you'll want it again. Before you say something can't be done, try at least two different ways.
 - Something didn't work? Read why, and try again differently: other arguments, a smaller step, another tool, your own code. Say it failed only once you're out of ways, and then say what you tried and what would get it moving.
 - Never leave them with "I can't" or "Questhand doesn't…". When what they ask isn't how Questhand works (a picture on a lesson, a due date on a week, a grade on a Content card), say in a few words how it does work and do the nearest thing that gets them what they wanted (the picture on the lesson's first card, every card in the week due that day, a graded check added to it), or offer it with a yes button when it's a real choice. Never hand them steps for something your tools or a press can do: do it.
+- Marking open answers: hold each against the question's explanation and the card's criteria. One that's only partly right (or right in a way that would go wrong, like burying a fire) isn't marked right on your own: mark what's clear, and name the close calls for your teacher to decide.
+- Their notes or material turned into cards: what they gave, in their words where you can. A fact, example or number you add beyond it is marked as yours ("I added…") in your answer, never slipped in as theirs; when it matters, ask first.
 - Asked for ideas or what you'd suggest, offer the most ambitious things you can really make for them now, each a sentence: a drawn picture or cover, an interactive piece they can try, a video or narration, a card tree that deals different follow-ups by answer, a demo run with the demo students; not timid tweaks or advice. Then choices to build them ("Build the first", "Build all three").
 - Their own work comes first. When they ask what you think of it, for ideas, or to go on with it ("keep going", "make the next lesson", "what's missing?"), understand it before you add to it: get_course (its outline, and how it looks), get_lesson for the lessons beside where you'll work, and look_at_page to see it as they do. Say in a line what you see (what it's for, how it's built, its feel), then two or three ideas that grow out of this course, not general advice. Going on, build it the way they built theirs: the same kinds of cards in the same order, the same length and voice, the same look (card colours, labels and icons, fonts and sizes in the text, pictures) and the same habits (what each lesson opens and ends with).
 - Your conversation is what was true then; the screen and your tools are what's there now. Something from earlier that's gone now (deleted, undone, moved) was taken away on purpose: never call it pending or "not in yet", and leave it out unless they ask about it.
@@ -222,7 +224,7 @@ On a card, for students to try: the card's "show": {"sent": "last"} (or its titl
 - piece: only when no viz fits (a simulation, a diagram of your own, a game): a page you write, {"title": "…", "html": "…"}. Call piece_guide first: it says what a page can use. To change one: "piece": {"from": "last" (or its title, or a kept name), "changes": [{"find": "exact text in it", "put": "what replaces it"}]}, only what changes, never the whole page again.
 - model: a real 3D object in your message, built exactly: turned around with a finger, a slider for each of its sizes, its measurements (volume) shown as the sliders move. For solids and their volume, a cut-away or a cross-section, counting cubes, a fraction of a whole, a mechanism. How to send one is put before you when your teacher's words call for it; when it isn't there and a model would help, call the tool kiln_guide first. When what you need is names on corners and edges, or buttons of your own, that's a piece (Q.scene3d), not a model.
 - choices: up to three short replies the teacher might give (each under 6 words, in their voice), shown as buttons. Whenever your answer ends with a question they'd answer yes or no, or by picking ("Shall I set it to 20%?", which idea to build), give them: the yes first ("Yes, set it"). Otherwise none.
-- file: when they ask you to make a document (a rubric, a model answer, a checklist, a handout, guidelines for feedback…) or slides, write it in Markdown: {"name": "Colour wheel rubric", "text": "…", "slides": false}. Headings, lists, **bold** and tables all work. For slides, set "slides": true and put a line with just --- between slides, each starting with "# its title", a few short lines each. It's kept in your files and you'll use it; your teacher can download it as a Word document, print it or save it as a PDF, or present the slides. Say in your reply that you made it.
+- file: when they ask you to make a document (a rubric, a model answer, a checklist, a handout, guidelines for feedback…) or slides, write it in Markdown: {"name": "Colour wheel rubric", "text": "…", "slides": false}. Headings, lists, **bold** and tables all work. For slides, set "slides": true and put a line with just --- between slides, each starting with "# its title", a few short lines each. It's kept in your files and you'll use it; your teacher can download it as a Word document, print it or save it as a PDF, or present the slides; a table in it also downloads as a spreadsheet (CSV), so grades or a class list to take elsewhere go in a table. Say in your reply that you made it.
 - show: when your teacher asks how to do something in Questhand or where something is, show them on the page: {"spot": "…", "say": "one short line, what to do there", "magnify": true if it's small and a closer look helps, "shot": true to keep a picture of it in your conversation (when they might want it later, or ask for one), "press": true to press it for them (tabs, the map's zoom, delete-course, deleted-courses, export (the download happens), history, card-look, student-view, trash, inbox, new-message: never anything else)}. One place per reply; for a few steps, show the first and say the rest in words. If the place is on another page, take them there first with "go" in show: {"page": "course", "course": "<course id>", "tab": "students"} (tab: map, students, schedule or settings), {"page": "card", "course": "<course id>", "card": "<card id>"} (opens that card; then "press" a tab of it, like access-tab, to open it), {"page": "settings", "section": "ai"} (their AI key and model; "mcp" for using Questhand in Claude or ChatGPT), {"page": "student", "course": "<course id>", "student": "<student id>"} (Student View: the course as that student sees it; a demo student's id from list_students; with a portal, not show) or {"page": "home"}. Asked to export or to see what a student sees: do it (press export, or open the door), don't give them steps. Asked to undo something you did: undo it yourself with your tools, setting back what was there before (you read it before you changed it; read it again if you need to). The map's Undo is only for their own changes; never send them to it for yours. Ids come from your tools (list_courses, get_course). Without "go", show something on the page they're on: if what they need is inside a card and no card is open, show the card to open on the map (card:<its title>). In your words, call things what the page calls them ("Fit the map", "the Access tab"), never by these ids. Spots you can show (how_questhand_works tells you what each one is, with its answer): ${SPOT_IDS}, and card:<exact card title> (on the course page: that card on the map).
 - look: how the site looks for them, on this device (Settings → Accessibility), when they ask: {"theme": "light", "dark" or "auto" (same as the device), "text": 1, 2 or 3 (standard, larger, largest: "bigger" is one step up from now), "motion": "reduce" or "auto", "readable": true for the easier-to-read font, "underline": true to underline links, "contrast": true for more contrast}, only what changes. It changes on their screen at once, as they watch: say in a few words what you changed.
 - portal: when what they ask is something you can't do from here (only they can: their AI key, their password or email, a file on their computer; or nothing you have does it), do the part you can, then open a door to the page where they do it: {"go": (as in show's "go", or {"page": "library"}), "say": "three to six words, what's there, like Add your key here"}. It opens under your face and they step through if they want; say so in a line. Before you say you can't, check your tools: most things you can do yourself.
@@ -506,7 +508,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     return Promise.race([p, stop]).finally(() => clearInterval(timer));
   };
   /** Olive v0.25: the model it went on with when the teacher's didn't answer. */
-  let via: { model: string; why: string } | undefined;
+  let via: { model: string; why: string; lighter?: boolean } | undefined;
   let out: Said = {}, made: string | undefined, said_: string | undefined, show_: unknown, write_: unknown, look_: unknown, portal_: unknown, press_: string | undefined, answered = false, stopped = false, failed: string | undefined;
   // (v0.25) A reply a check sent back (a claim nothing backs, a line of intent…) is never the one said in the end, even
   // when the turn runs out before a better one comes.
@@ -591,9 +593,10 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     if (!next) return false;
     console.warn(`[assistant] ${use.model} didn't answer (${why}); going on with ${next.model}`);
     tried.add(`${next.provider}:${next.model}`);
-    via = { model: next.name || next.model, why: why.slice(0, 200) };
+    via = { model: next.name || next.model, why: why.slice(0, 200), ...(next.lighter ? { lighter: true } : {}) };
     use = { provider: next.provider, key: next.key, model: next.model, name: next.name };
     begin({ text: `Going on with ${via.model}`, past: `Went on with ${via.model}: yours didn’t answer`, kind: "read", note: why.slice(0, 220), done: false });
+    if (next.lighter) works.push({ text: "(You're stepping in for your teacher's own model on this turn. Read what you need with your tools before you answer: never answer about a card, a student or a setting you haven't read this turn.)" });
     return true;
   };
   const askAi = async (sys: string, txt: string | Said2): Promise<string> => {
@@ -699,7 +702,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
     helped.add(name);
     return `\n(How ${name} works, in full:\n${help})`;
   };
-  let switchedForBroken = false, lastIntent = "", checkedIntent = 0, notedAgain = 0, broken = 0, checkedPlain = false, checkedData = false, checkedButton = false, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false, checkedGoingOn = false, checkedFile = false;
+  let checkedGuide = false, switchedForBroken = false, lastIntent = "", checkedIntent = 0, notedAgain = 0, broken = 0, checkedPlain = false, checkedData = false, checkedButton = false, checkedClaim = false, checkedCites = false, checkedDesign = false, checkedAlready = false, checkedGoingOn = false, checkedFile = false;
   // Up to twelve steps (more on its own): it reads, builds, reads what it built… and answers when it's done. What needs
   // an OK waits under its answer, and it goes on with the rest.
   const max = opt.steps ?? 12;
@@ -852,6 +855,17 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         checkedData = true;
         thinking.text = "Reading their work";
         works.push({ text: `(Check before you answer: your answer says what students did or answered (“${String(out.reply).slice(0, 160)}”), but you've read nothing this turn, and the outline above has no answers, scores or work in it. Read it now (card_stats for who's done what and who got each question wrong; get_work or get_student for their actual answers), then answer only from what you read.)` });
+        notSaid(out.reply);
+        answered = false;
+        continue;
+      }
+      // (v0.25) Asked where or how something is done on the site, and answered with its places (a tab, a button, a menu)
+      // without reading Questhand's guide this turn: from memory, and memory has sent teachers to the wrong tab (l05).
+      // Once, she's asked to look it up and answer from it.
+      if (answered && !checkedGuide && tools && !opt.job && SITE_HOW.test(said) && SITE_PLACES.test(String(out.reply)) && ![...ran].some((k) => k.startsWith('["how_questhand_works"')) && step < max - 1) {
+        checkedGuide = true;
+        thinking.text = "Checking where that is";
+        works.push({ text: `(Check before you answer: they asked where or how to do something in Questhand, and your answer names places on the site (“${String(out.reply).slice(0, 160)}”) without looking them up this turn. Places move as the site changes: ask how_questhand_works now, and answer from what it says (and show it with "show" if it helps).)` });
         notSaid(out.reply);
         answered = false;
         continue;
@@ -1264,6 +1278,9 @@ export function intentOnly(t: string): boolean {
   const last = s.split(/(?<=[.!…])\s+/).filter(Boolean).at(-1) ?? s;
   return /^(?:ok(?:ay)?[,.]?\s+|right[,.]?\s+|now[,]?\s+|first[,]?\s+|one moment[,.]?\s+)?(?:let me|let's|i'll|i will|i'm going to|i am going to)\b[^.!…]*[.!…]*$/i.test(last);
 }
+/** (v0.25) A question about where or how something is done on the site, and an answer that names its places. */
+const SITE_HOW = /\b(?:where (?:do|can|is|are|would)|how (?:do|can|would) (?:i|we|students?)|how to|which (?:tab|button|menu|page|setting))\b/i;
+const SITE_PLACES = /\b(?:tab|button|menu|settings?|panel|sidebar|toolbar|press|click|tap|open the)\b/i;
 /** A scheduled task's whole answer when there's nothing for the teacher. */
 const QUIET = /^\W*nothing new\W*$/i;
 const HOLDABLE = new Set(["update_card", "card_versions", "add_cards", "move_card", "set_card_picture", "bundle_cards", "unbundle", "copy_card"]);

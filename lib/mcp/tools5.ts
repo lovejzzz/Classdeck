@@ -46,7 +46,7 @@ function confirmer(t: { name: string; title: string; description: string; annota
 }
 
 /** A website route, as this teacher. */
-async function call(ctx: Ctx, handler: (r: Request) => Promise<Response>, path: string, method: string, body?: unknown): Promise<Record<string, unknown>> {
+export async function call(ctx: Ctx, handler: (r: Request) => Promise<Response>, path: string, method: string, body?: unknown): Promise<Record<string, unknown>> {
   const req = actAs(new Request(`${ctx.origin}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), ctx.user.id);
   const res = await handler(req);
   const j = (await res.json().catch(() => ({}))) as Record<string, unknown>;

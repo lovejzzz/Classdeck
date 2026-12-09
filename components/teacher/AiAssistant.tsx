@@ -1,5 +1,6 @@
 "use client";
 
+import { csvOf } from "@/lib/csv";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Module } from "@/lib/types";
 import type { Assistant, AssistantFile, ChatLine, JobRule, Live, PlanStep, Proposal, Step } from "@/lib/assistants";
@@ -520,7 +521,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
                 onFix={connected && !busy ? (err) => void say(`Your 3D model “${l.model!.title ?? "the last one"}” didn’t build here: ${err}. Put it right and send it again.`) : undefined} />}
             {/* What it did to get there: what it made or changed (each to open), and the rest folded away. */}
             {!!l.steps?.length && <Trail steps={l.steps} took={l.took} tokens={l.tokens} plan={l.plan} />}
-            {l.via && <p className="mt-1 text-[11.5px] text-ink-3" title={l.via.why}>Answered with {l.via.model}: your model didn’t answer just then.</p>}
+            {l.via && <p className="mt-1 text-[11.5px] text-ink-3" title={l.via.why}>Answered with {l.via.model}{l.via.lighter ? ", a lighter model than yours, so check it" : ""}: your model didn’t answer just then.</p>}
             {/* A place it showed: shown again on a press, and the picture it kept. */}
             {l.portal && <button type="button" onClick={() => router.push(goUrl(l.portal!.go))} className="press mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-[#4b56a8] hover:bg-[#eef0fb]"><Icon name="arrow" size={12} /> {l.portal.say}</button>}
             {l.show && <button type="button" onClick={() => show(a, l)} className="press mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-[#4b56a8] hover:bg-[#eef0fb]"><Icon name="eye" size={12} /> Show me{l.shot ? " again" : ""}</button>}
@@ -787,6 +788,7 @@ export function FileView({ f, by, onClose }: { f: AssistantFile; by?: string; on
           <button type="button" onClick={() => void word()} className="btn btn-ghost press h-8 px-3 text-[12.5px]" title="Download as a Word document"><Icon name="download" size={12} /> Word</button>
           <button type="button" onClick={print} className="btn btn-ghost press h-8 px-3 text-[12.5px]" title="Print, or save as a PDF">PDF</button>
           <button type="button" onClick={() => saveAs(f.text, "text/markdown", `${baseName(f)}.md`)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]" title="Download the Markdown">.md</button>
+          {csvOf(f.text) && <button type="button" onClick={() => saveAs(csvOf(f.text)!, "text/csv", `${baseName(f)}.csv`)} className="btn btn-ghost press h-8 px-2.5 text-[12.5px]" title="Download its table as a spreadsheet (CSV)">CSV</button>}
           <button type="button" onClick={onClose} aria-label="Close" className="press grid h-8 w-8 place-items-center rounded-lg text-ink-3 hover:bg-lane"><Icon name="x" size={14} /></button>
         </div>
         <div ref={printable} className="overflow-y-auto px-5 py-4">

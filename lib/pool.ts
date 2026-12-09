@@ -8,7 +8,7 @@ import { rankModels, type AiProvider } from "./aimeta";
 import type { User } from "./store";
 
 export type Role = "judge" | "bulk";
-export type Use = { provider: AiProvider; key: string; model: string; name: string; price?: { in: number; out: number } };
+export type Use = { provider: AiProvider; key: string; model: string; name: string; price?: { in: number; out: number }; /** A lighter model than theirs (v0.25: said with the answer). */ lighter?: boolean };
 /** The models she may give her assistants, for the Settings app: each with what it's for and whether it's allowed. */
 export type Offer = { provider: AiProvider; id: string; name: string; role?: string; price?: { in: number; out: number }; allowed: boolean; main?: boolean };
 
@@ -71,10 +71,12 @@ export async function fallbackFor(user: User, tried: ReadonlySet<string>, failed
   // (Listing models asks each service; one that's down mustn't hold the answer up for long.)
   const all = await Promise.race([offers(user).catch(() => [] as Offer[]), new Promise<Offer[]>((ok) => setTimeout(() => ok([]), 15_000))]);
   const left = all.filter((o) => o.allowed && !tried.has(`${o.provider}:${o.id}`));
-  const rank = (o: Offer) => (o.provider === failed ? 2 : 0) + (cheap(o) ? 1 : 0);
+  // (v0.25: a model as strong as theirs first — another service's, then the same service's — and a lighter one only
+  // when there's none: a lighter one answered a question about a card without reading it.)
+  const rank = (o: Offer) => (cheap(o) ? 2 : 0) + (o.provider === failed ? 1 : 0);
   for (const { o } of left.map((o, i) => ({ o, i })).sort((a, b) => rank(a.o) - rank(b.o) || a.i - b.i)) {
     const key = o.provider === main.provider ? main.key : openKey(((user.ai?.saved ?? {}) as Saved)[o.provider]?.key ?? "");
-    if (key) return { provider: o.provider, key, model: o.id, name: o.name, price: o.price };
+    if (key) return { provider: o.provider, key, model: o.id, name: o.name, price: o.price, ...(cheap(o) ? { lighter: true } : {}) };
   }
   return null;
 }

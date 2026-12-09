@@ -9,7 +9,7 @@ export const CORE_TOOLS = new Set([
   // Questhand's
   "list_courses", "get_course", "get_lesson", "get_card", "get_work", "review_queue", "card_stats", "list_students",
   "add_cards", "update_card", "add_lesson", "update_lesson", "update_week", "update_course", "create_course",
-  "move_card", "delete_cards", "set_dates", "look_at_page", "give_feedback",
+  "move_card", "delete_cards", "set_dates", "look_at_page", "give_feedback", "wire_cards", "post_to_discussion",
   // her own
   "how_questhand_works", "read_know_how", "search_conversation", "run_code", "show_card", "work_in_background",
   "piece_guide", "text_guide", "my_changes", "undo_my_changes", "plan_job", "look_up", "check_citations",

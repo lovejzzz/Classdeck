@@ -10,6 +10,7 @@ import type { Module } from "./types";
 import { MORE_TOOLS } from "./mcp/tools2";
 import { POWER_TOOLS } from "./mcp/tools4";
 import { ADMIN_TOOLS } from "./mcp/tools5";
+import { GAP_TOOLS } from "./mcp/tools6";
 import { db, type User } from "./store";
 
 export type Area = "build" | "students";
@@ -21,7 +22,7 @@ export const mayOf = (may?: Partial<May>): May => ({ ...DEFAULT_MAY, ...may });
 
 /** Not for an assistant: checking the site. (Acting as a demo student is hers: "run the demo students through it".) */
 const LEFT_OUT = new Set(["student_view", "test_tool", "list_tools", "ai_status"]);
-const TOOLS: Tool[] = [...BASE, ...MORE_TOOLS, ...POWER_TOOLS, ...ADMIN_TOOLS].filter((t) => !LEFT_OUT.has(t.name));
+const TOOLS: Tool[] = [...BASE, ...MORE_TOOLS, ...POWER_TOOLS, ...ADMIN_TOOLS, ...GAP_TOOLS].filter((t) => !LEFT_OUT.has(t.name));
 export const toolNamed = (name: string) => TOOLS.find((t) => t.name === name);
 
 /** A course with real students (not demo ones): changing it reaches them. */
@@ -30,7 +31,7 @@ const hasStudents = (courseId: unknown) => {
   return !!c?.students.some((s) => !s.demo);
 };
 
-const TO_STUDENTS = new Set(["give_feedback", "send_reminder", "message_students", "mark_answer", "deal_cards"]);
+const TO_STUDENTS = new Set(["give_feedback", "send_reminder", "message_students", "mark_answer", "deal_cards", "post_to_discussion", "edit_feedback", "note_on_recording"]);
 
 /** A big thing (deleting, dealing, discarding, who's in or who it's shared with): it waits for the teacher's Do it
  *  unless they've said Do all. */
@@ -193,6 +194,7 @@ function namesIn(courseId: unknown, ids: unknown): string {
 /** How a call is said: while it's happening ("Reading…"), as something to do ("Read…"), or once it's done ("Read…"). */
 export type Form = "ing" | "do" | "past";
 const VERBS: Record<string, [string, string, string]> = {
+  post: ["Posting", "Post", "Posted"], draw: ["Drawing", "Draw", "Drew"], get: ["Getting", "Get", "Got"], send: ["Sending", "Send", "Sent"],
   look: ["Looking at", "Look at", "Looked at"], bundle: ["Bundling", "Bundle", "Bundled"], reset: ["Resetting", "Reset", "Reset"], comment: ["Commenting", "Comment", "Commented"], unbundle: ["Unbundling", "Unbundle", "Unbundled"], walk: ["Walking", "Walk", "Walked"], read: ["Reading", "Read", "Read"], make: ["Making", "Make", "Made"], add: ["Adding", "Add", "Added"],
   change: ["Changing", "Change", "Changed"], rename: ["Renaming", "Rename", "Renamed"], move: ["Moving", "Move", "Moved"], copy: ["Copying", "Copy", "Copied"],
   give: ["Giving", "Give", "Gave"], remind: ["Reminding", "Remind", "Reminded"], find: ["Looking for", "Look for", "Looked for"], record: ["Recording", "Record", "Recorded"],
@@ -290,6 +292,14 @@ export function describeCall(t: Tool, args: Record<string, unknown>, form: Form 
     case "use_from_library": return `${v("add")} a saved card${lesson ? ` to ${lesson}` : ""}`;
     case "save_template": return `${v("save")} ${course || "the course"} as a template`;
     case "course_from_template": return `${v("start")} a course from a template`;
+    case "post_to_discussion": return `${v("post")} ${args.reply_to_post ? "a reply" : args.edit_post_id ? "a change to your post" : args.remove_post_id || args.remove_reply_id ? "a take-back" : "a post"} on ${card || "the discussion"}`;
+    case "wire_cards": return `${v("draw")} a line from ${card || "the card"}`;
+    case "edit_feedback": return `${v("change")} your feedback${card ? ` on ${card}` : ""}`;
+    case "set_todays_lesson": return `${v("make")} ${lesson || "a lesson"} today's lesson`;
+    case "note_on_recording": return `${v("add")} a note on a recording`;
+    case "course_file": return `${v("get")} ${course || "the course"} as a file`;
+    case "send_to_person": return `${v("send")} something to ${typeof args.to === "string" ? args.to : "someone"}`;
+    case "edit_library_card": return `${v("change")} a card in your Library`;
     default: return `${t.title}${inCourse}`;
   }
 }

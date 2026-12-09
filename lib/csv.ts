@@ -26,3 +26,20 @@ export function parseCsv(text: string): Record<string, string>[] {
   if (!head) return [];
   return body.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] ?? "").trim()])));
 }
+
+/** (Olive v0.25) The tables in a file, as a spreadsheet (CSV): one after another, a blank row between. null: none. */
+export function csvOf(md: string): string | null {
+  const tables: string[][][] = [];
+  let cur: string[][] | null = null;
+  for (const line of md.split("\n")) {
+    const t = line.trim();
+    if (/^\|.*\|$/.test(t)) {
+      if (/^\|[\s:|-]+\|$/.test(t)) continue;
+      (cur ??= []).push(t.slice(1, -1).split("|").map((c) => c.trim().replace(/\*\*|__/g, "")));
+    } else if (cur) { tables.push(cur); cur = null; }
+  }
+  if (cur) tables.push(cur);
+  if (!tables.length) return null;
+  const cell = (c: string) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c);
+  return tables.map((rows) => rows.map((r) => r.map(cell).join(",")).join("\r\n")).join("\r\n\r\n") + "\r\n";
+}

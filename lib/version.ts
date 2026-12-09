@@ -3,6 +3,22 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.62",
+    date: "2026-12-09",
+    changes: [
+      "Olive: posts, replies, changes and takes back posts in a discussion as you (post_to_discussion); on a discussion page, her feedback is your reply in the student's thread (or for them only)",
+      "Olive: draws or cuts one line of a card tree at a time (an answer or a bundle's score band to a card, a later lesson or week) without rewriting the card's questions (wire_cards)",
+      "Olive: sets AI feedback's note, parts and which assistant gives it, which co-teachers review a card, and how much a card counts in the course grade",
+      "Olive: changes feedback already sent, or takes back an earlier round (edit_feedback); rates the course's skills and sends links with feedback",
+      "Olive: says who can open a card right now (the course's start doesn't hold cards back); looks Questhand's guide up before saying where something is on the site",
+      "Olive: putting a video on a card, she's told what the video really is (its title and channel), and says so when it doesn't fit",
+      "Olive: makes a lesson today's, adds a note at a moment of a student's recording, gives the course as a file (Questhand or Common Cartridge), sends a colleague a message, a sealed card or a template, and changes a saved card in the Library",
+      "Olive: a table in a file she makes downloads as a spreadsheet (CSV); notes turned into cards stay the teacher's own words, with anything she adds said as hers; close calls in open answers are left to you",
+      "Olive: when her model doesn't answer, she goes on with one as strong first; a lighter one is said under the answer, and reads before answering",
+      "Discussions: a teacher can change or delete their own post again (it was refused as \"No such student\")",
+    ],
+  },
+  {
     version: "0.6.61",
     date: "2026-12-09",
     changes: [

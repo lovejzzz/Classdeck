@@ -570,8 +570,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
   const fail = (error: string, status = 400) => Response.json({ ok: false, error }, { status });
   // Ids in the request must be real: a card in this course, a student in this class.
   const isStudent = (sid: unknown) => typeof sid === "string" && course.students.some((st) => st.id === sid);
-  // (A teacher posts in a discussion as "teacher".)
-  const teacherPost = body.op === "addPost" && body.studentId === "teacher";
+  // (A teacher posts in a discussion as "teacher", and changes or deletes those posts as "teacher": v0.6.62, editing one's
+  // own post was refused as "No such student", in the discussion's own Edit too.)
+  const teacherPost = (body.op === "addPost" || (body.op === "editPost" && canTeach(session, course))) && body.studentId === "teacher";
   if (body.studentId !== undefined && body.studentId !== null && !teacherPost && !isStudent(body.studentId)) return fail("No such student");
   if (body.moduleId !== undefined && body.moduleId !== null && body.moduleId !== "" && !(typeof body.moduleId === "string" && findModule(course, body.moduleId))) return fail("This card was changed or removed by your teacher. Close it and look at your board again.");
   // A student only acts on cards that are on their own board.
