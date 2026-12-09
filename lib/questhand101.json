@@ -95,7 +95,7 @@
       {
        "id": "m-jtj0mn6",
        "title": "What your students see",
-       "body": "Students open a course to **Today**: the one card to play now, big, with today’s lesson under it. Small tags beside it point out what else needs them: a card to revise, one that’s overdue, one due soon.\n\n## Three places, that’s all\n\n- **Today**: what to do now.\n- **All cards**: every week, with the cards they’ve done face up.\n- **My board**: their own work, feedback and grades, in one place.\n\n## On a card\n\nEach card has its buttons at the bottom right: **Later** to set it aside, and **Done**, **Hand in** or **Submit** to finish it. Finish the last card of a lesson and the row does a little hop. Yes, it’s silly. Students love it.\n\nOn the Map, you see every card’s face exactly as students do. Want the full experience? **Student View** at the top of the course; more on that in Week 3.",
+       "body": "Students open a course to **Today**: the one card to play now, big, with today’s lesson under it. Small tags beside it point out what else needs them: a card to revise, one that’s overdue, one due soon.\n\n## Three places, that’s all\n\n- **Today**: what to do now.\n- **All cards**: every week, with the cards they’ve done face up.\n- **My board**: their own work, feedback and grades, in one place.\n\n## Lessons come sealed\n\nA lesson they haven’t opened yet waits on their table as a sealed card pack: its name, its date, how many cards are inside, and a strip of their colours. They tear it along the top and the cards rise out into the row. A pack opens once, so it’s a small moment. (We have watched grown teachers try to tear one twice.)\n\n## On a card\n\nEach card has its buttons at the bottom right: **Later** to set it aside, and **Done**, **Hand in** or **Submit** to finish it. Finish the last card of a lesson and the row does a little hop. Yes, it’s silly. Students love it.\n\nOn the Map, you see every card’s face exactly as students do. Want the full experience? **Student View** at the top of the course; more on that in Week 3.",
        "audience": {
         "kind": "all"
        },
@@ -138,7 +138,8 @@
        ],
        "attachments": []
       }
-     ]
+     ],
+     "pack": "open-door"
     },
     {
      "title": "Make a card",
@@ -187,7 +188,7 @@
       {
        "id": "m-tabs",
        "title": "What’s in a card’s window",
-       "body": "Open a card and its window has tabs along the top. A **Content** card has two: **Details** and **Access**. A **Question** card has four:\n\n| Tab | What’s in it |\n| --- | --- |\n| **Details** | the title, the words, pictures, videos and files |\n| **Answers** | how students answer: the questions, or the page they start from |\n| **Grade** | **No grade**, **Points** or **Percentage**, and the work handed in, waiting for you |\n| **Access** | who gets it, when it’s due, who gives feedback, and what it deals next |\n\n## The words\n\nThe words have a small toolbar: a **font** and a size (**−** and **+**), bold, lists and **tables**. In a table, press a column’s letter or a row’s number to choose it; **+** adds one, and you can drag a line to resize. Under the words, **Link**, **Upload**, **Draw** and **Record** add media.\n\n## The little card on the right\n\nThat’s the card as students will see it. Click its title or the small word above it to change them right there. Point at it for its corner buttons: one changes its **picture and colour**, and the **star** keeps a copy in **Saved cards**, ready for any course you teach.",
+       "body": "Open a card and its window has tabs along the top. A **Content** card has two: **Details** and **Access**. A **Question** card has four:\n\n| Tab | What’s in it |\n| --- | --- |\n| **Details** | the title, the words, pictures, videos and files |\n| **Answers** | how students answer: the questions, or the page they start from |\n| **Grade** | **No grade**, **Points** or **Percentage**, and the work handed in, waiting for you |\n| **Access** | who gets it, when it’s due, who gives feedback, and what it deals next |\n\n## The words\n\nThe words have a toolbar: a **colour**, a **font** and a size (**−** and **+**), alignment, bold, lists, code and **tables**. In a table, press a column’s letter or a row’s number to choose it; **+** adds one, and you can drag a line to resize. Under the words, **Link**, **Upload**, **Draw** and **Record** add media.\n\n## The little card on the right\n\nThat’s the card as students will see it, and you can dress it right there.\n\n- **Its words**: click its title, or the small word above it, and type. A box opens under the card: the **font**, the **size**, where the words sit, **bold** and **italic**, and under them the **colour**. Pick out a few letters first and only those change; pick none and it’s all of them. Click anywhere else and the box goes.\n- **Its look**: point at the card for its corner buttons. **Picture and colour** opens nine colours, then the foils and the live finishes (Night sky, Rain on glass, Ink in water and friends), which move as you point at them. A quiz on tax law in Diamond dust is allowed. It is also a choice you will have to live with.\n- **The star** keeps a copy in **Saved cards**, ready for any course you teach.",
        "audience": {
         "kind": "all"
        },
@@ -328,7 +329,7 @@
       {
        "id": "m-2fen2fw",
        "title": "Ahead of the class: bundles",
-       "body": "Full marks. Show-off. Here’s your reward: the quiz you just took was a **bundle**, several cards students turn through like slides, with one score and one **Done** at the end.\n\n## Make one\n\n- Drag a box around cards on the Map (start on an empty spot) and press **Make a bundle**, or\n- hold a card until the cards wiggle, press its blue button, and drag other cards into the empty place beside it.\n\nAny cards can go in a bundle: a video and its questions, two quizzes, three readings, a page to hand in. (With a page in it, the last button says **Submit**.)\n\n## Change one\n\nOpen it and its cards run down the left, like slides. Press one to change it right there; **Add a card** at the bottom puts in the next. Who gets it and when it’s due sit on **Bundle access**, once for all of them, so no card wanders off on its own.\n\n## What it’s for\n\nUnder the bundle, its score ranges (like 0–66% and 100%) each have a dot, and each dot can deal a card, just like an answer. That’s how this card reached you: full marks dealt it. A lower score deals a short recap instead.\n\nTo take a card back out, hold it and press the arrow at its top right.",
+       "body": "Full marks. Show-off. Here’s your reward: the quiz you just took was a **bundle**, several cards students turn through like slides, with one score and one **Done** at the end.\n\n## Make one\n\n- Drag a box around cards on the Map (start on an empty spot) and press **Make a bundle**, or\n- hold a card until the cards wiggle, press its blue button, and drag other cards into the empty place beside it.\n\nAny cards can go in a bundle: a video and its questions, two quizzes, three readings, a page to hand in. (With a page in it, the last button says **Submit**.)\n\n## Change one\n\nOpen it and its cards run down the left, like slides. Press one to change it right there; **Add a card** at the bottom puts in the next. Who gets it and when it’s due sit on **Bundle access**, once for all of them, so no card wanders off on its own.\n\n## What it’s for\n\nUnder the bundle, its score ranges (like 0–66% and 100%) each have a dot, and each dot can deal a card, just like an answer. That’s how this card reached you: full marks dealt it. A lower score deals a short recap instead.\n\nTo take one card back out, hold it and press the arrow at its top right. To undo the whole bundle but keep its cards, open it and press **Unbundle**.",
        "audience": {
         "kind": "all"
        },
@@ -359,7 +360,8 @@
        "aiFeedback": true,
        "attachments": []
       }
-     ]
+     ],
+     "pack": "lightbulb"
     },
     {
      "title": "Choices: students pick",
@@ -536,7 +538,8 @@
        ],
        "attachments": []
       }
-     ]
+     ],
+     "pack": "target"
     },
     {
      "title": "Pages: students make",
@@ -815,7 +818,8 @@
        "kind": "answer",
        "attachments": []
       }
-     ]
+     ],
+     "pack": "open-book"
     }
    ]
   },
@@ -846,7 +850,7 @@
       {
        "id": "m-90jjayn",
        "title": "Draw a branch",
-       "body": "Every answer on a Question card has a small dot at its right on the Map.\n\n## Deal a card from an answer\n\n1. **Press the dot.** A menu opens.\n2. Under **Add a new card**, pick **Content**, **Question**, or one of your **Saved cards**. The new card is named after the answer (If “Not sure”) until you rename it.\n3. Or, under **Choose one already made**, pick a card from the row below, or search for it.\n\nYou can also drag the dot’s line straight onto a card. The Map then says it in words, like “Answer B deals Worked example”.\n\nOne answer can deal more than one card: press its dot again and choose another.",
+       "body": "Every answer on a Question card has a small dot at its right on the Map.\n\n## Deal a card from an answer\n\n1. **Press the dot.** A menu opens.\n2. Under **Add a new card**, pick **Content**, **Question**, or one of your **Saved cards**. The new card is named after the answer (If “Not sure”) until you rename it.\n3. Or, under **Choose one already made**, pick a card from the row below, or search for it.\n\nYou can also drag the dot’s line straight onto a card. The Map then says it in words, like “Answer B deals Worked example”.\n\nOne answer can deal more than one card: press its dot again and choose another.\n\n## The lines are elastic\n\nEvery line is a rubber band. Pull one from a dot and the line it will become is drawn faintly ahead of you, with the card’s diamond popping up where it will join. Let go and it snaps tight, hooking round a card’s corner rather than cutting through it.\n\nChanged your mind? Point at a line and small scissors sit under your pointer: click, and the halves spring back. If it was the only line to a card, you’re asked first, because without it every student gets that card. **⌘Z** ties it again.",
        "audience": {
         "kind": "all"
        },
@@ -1037,7 +1041,8 @@
         "icon": "edu-grad"
        }
       }
-     ]
+     ],
+     "pack": "big-tree"
     },
     {
      "title": "Your course on the Map",
@@ -1046,7 +1051,7 @@
       {
        "id": "m-e6i7b47",
        "title": "Getting around the Map",
-       "body": "- **Move around**: scroll (or swipe on a trackpad).\n- **Zoom**: the bar at the bottom right, or pinch.\n- **Jump**: point at the Map’s left edge for a list of weeks and lessons.\n- **Find a card**: press **/** (or the magnifier in the zoom bar) and type any word on it.\n\nOpen a card and the Map slides so that card stands beside its window. Close it, and the Map is back where you left it. Lines are drawn over cards, so a branch is never hiding behind one.",
+       "body": "- **Move around**: scroll (or swipe on a trackpad).\n- **Zoom**: the bar at the bottom right, or pinch.\n- **Jump**: point at the Map’s left edge for a list of weeks and lessons.\n- **Find a card**: press **/** (or the magnifier in the zoom bar) and type any word on it.\n- **Keyboard**: **N** makes a card in today’s lesson, the arrows walk from card to card and **Enter** opens one. Press **?** for the whole list (it’s in **Settings** too).\n\nOpen a card and the Map slides so that card stands beside its window. Close it, and the Map is back where you left it. Lines are drawn over cards, so a branch is never hiding behind one.",
        "audience": {
         "kind": "all"
        },
@@ -1080,7 +1085,7 @@
       {
        "id": "m-tigz0eu",
        "title": "Weeks, lessons and dates",
-       "body": "Each lesson is a row on the Map, and lessons sit in weeks.\n\n- **+ Card** adds a card to a lesson.\n- Under each week, a signpost adds **+ Lesson**; under the last week it also adds **+ Week**.\n- Click a lesson’s name to rename it.\n\n## Dates\n\nDates belong to weeks, and you set them in the **Schedule** tab (next lesson). The Map only shows them: a week’s days beside its name. Press them to open the Schedule right there.\n\nToday’s lesson follows the dates: once a week’s day comes, its lesson moves to the top of every student’s Today. Without dates, it stays on the first lesson.",
+       "body": "Each lesson is a row on the Map, and lessons sit in weeks.\n\n- **+ Card** adds a card to a lesson.\n- Under each week, a signpost adds **+ Lesson**; under the last week it also adds **+ Week**.\n- Click a lesson’s name to rename it.\n\n## A pack for each lesson\n\nPoint at a lesson’s name and its pack peeks up from behind it. That’s the sealed pack students tear open. Press it to choose a cover: 50 of them, screen-printed posters and opal foils, or plain paper. Each prints the lesson’s own name, week and number of cards, so you never type anything twice. **Preview** tears it open the way a student will. Every lesson in this course has one: peek behind “Card trees”.\n\n## Dates\n\nDates belong to weeks, and you set them in the **Schedule** tab (next lesson). The Map only shows them: a week’s days beside its name. Press them to open the Schedule right there.\n\nToday’s lesson follows the dates: once a week’s day comes, its lesson moves to the top of every student’s Today. Without dates, it stays on the first lesson.",
        "audience": {
         "kind": "all"
        },
@@ -1159,7 +1164,8 @@
        ],
        "attachments": []
       }
-     ]
+     ],
+     "pack": "constellation"
     },
     {
      "title": "Plan the term",
@@ -1274,7 +1280,8 @@
        ],
        "attachments": []
       }
-     ]
+     ],
+     "pack": "hourglass"
     }
    ]
   },
@@ -1328,7 +1335,7 @@
       {
        "id": "m-hj7wdr0",
        "title": "Try it as a student",
-       "body": "**Student View**, at the top of every course, shows exactly what a student sees. Press it and choose who to be:\n\n- a **demo student**: what you do as them is kept, until you press **Start over**;\n- anyone under **Your class**: you see their cards, dealt by their own answers. It’s only a test, and **Start over** puts things back where that student really is.\n\nNo one is graded or notified, so go ahead and answer “c” to everything. See what Kai sees.",
+       "body": "**Student View**, at the top of every course, shows exactly what a student sees. Press it and choose who to be:\n\n- a **demo student**: what you do as them is kept, until you press **Start over**;\n- anyone under **Your class**: you see their cards, dealt by their own answers. It’s only a test, and **Start over** puts things back where that student really is.\n\n**Start over** also folds a demo student’s lessons back into sealed packs, so you get to tear them open again. Strictly for testing, of course.\n\nNo one is graded or notified, so go ahead and answer “c” to everything. See what Kai sees.",
        "audience": {
         "kind": "all"
        },
@@ -1373,7 +1380,8 @@
        ],
        "attachments": []
       }
-     ]
+     ],
+     "pack": "lit-window"
     },
     {
      "title": "Run your class",
@@ -1399,7 +1407,7 @@
       {
        "id": "m-bfxddzc",
        "title": "Give feedback",
-       "body": "Work students hand in waits for you in three places: under their name in **Students**, in the card’s **Grade** tab, and in your **Inbox**.\n\n## Write it\n\nWhat they did well, and one thing to try next. Or press **Record** and say it, with your voice, your camera or your screen. On a graded card, type the grade in the box above.\n\n## Send it\n\nPress **Submit** and the next piece opens. Want another try? Tick **Ask for a revision** first. When the work comes back, you see what you said about the version before, so you don’t have to remember.\n\nOpen answers on Choices cards are here too: press ✓ (**Right**) or ✗ (**Not right**).",
+       "body": "Work students hand in waits for you in three places: under their name in **Students**, in the card’s **Grade** tab, and in your **Inbox**.\n\n## Write it\n\nWhat they did well, and one thing to try next. Or press **Record** and say it, with your voice, your camera or your screen. On a graded card, type the grade in the box above.\n\n## Send it\n\nPress **Submit** and the next piece opens. Want another try? Tick **Ask for a revision** first. When the work comes back, you see what you said about the version before, so you don’t have to remember.\n\n## On a discussion\n\nThere your feedback goes right under the student’s post, as a reply the whole class can read, and it still counts as their feedback. To keep it between the two of you, tick **Only Maya sees it** (asking for a revision ticks it for you). Once someone has seen a post, its writer can’t quietly rewrite it. You can edit your own replies any time; they say *(edited)*, because everyone deserves to know.\n\n## Open answers\n\nOpen answers on Choices cards are here too: press ✓ (**Right**) or ✗ (**Not right**).",
        "audience": {
         "kind": "all"
        },
@@ -1506,7 +1514,7 @@
       {
        "id": "m-use-your-own-ai",
        "title": "Olive, your teaching assistant",
-       "body": "Open your **Inbox** and look under **Teaching assistants**: that’s Olive, a wise owl. She needs your AI connected (**Settings → AI**), and then she’s yours.\n\n## Ask her in plain words\n\n- *Make a three-week course on fractions.*\n- *Add a quiz to Lesson 2.*\n- *Who hasn’t handed in the lab report?*\n- *Draft feedback on Maya’s page.*\n- *Check my course before I deal it*: she looks for placeholders, missing answers and branches that go nowhere.\n- *Where do I set due dates?*: she takes you to the page and rings the spot.\n\nShe makes files too (a rubric, a handout, slides) to download as Word, save as PDF or present, and reads what you give her with the **+**, photographed worksheets included.\n\n## You’re in charge\n\nIn her **Notebook**, you decide what she may do: **Do all**, **Auto**, **Ask me** or **Never**. At first she builds on her own, but anything that reaches students asks you before it goes. Big things (deleting, dealing, changing who’s in) ask first on Auto, and what’s deleted waits in the trash for 30 days. A whole course she never deletes: she opens the box, you type its name.\n\nPrefer Claude or ChatGPT on your own? **Settings → Use in Claude or ChatGPT** connects them to your courses in two clicks.",
+       "body": "Open your **Inbox** and look under **Teaching assistants**: that’s Olive, a wise owl. She needs your AI connected (**Settings → AI**), and then she’s yours.\n\n## Ask her in plain words\n\n- *Make a three-week course on fractions.*\n- *Add a quiz to Lesson 2.*\n- *Who hasn’t handed in the lab report?*\n- *Draft feedback on Maya’s page.*\n- *Check my course before I deal it*: she looks for placeholders, missing answers and branches that go nowhere.\n- *Where do I set due dates?*: she takes you to the page and rings the spot.\n\nShe makes files too (a rubric, a handout, slides) to download as Word, save as PDF or present, and reads what you give her with the **+**, photographed worksheets included.\n\n## Talk to her, or cut in\n\n- With nothing typed, the button beside the box is **Talk out loud**: talk it through, the way you would with a colleague in the corridor.\n- Thought of something while she’s busy? Type it and send. She folds it into what she’s doing; no need to wait.\n- If your AI doesn’t answer, she carries on with another one you’ve connected, and says so under her answer.\n\n## You’re in charge\n\nIn her **Notebook**, you decide what she may do: **Do all**, **Auto**, **Ask me** or **Never**. At first she builds on her own, but anything that reaches students asks you before it goes. Big things (deleting, dealing, changing who’s in) ask first on Auto, and what’s deleted waits in the trash for 30 days. A whole course she never deletes: she opens the box, you type its name.\n\nPrefer Claude or ChatGPT on your own? **Settings → Use in Claude or ChatGPT** connects them to your courses in two clicks.",
        "audience": {
         "kind": "all"
        },
@@ -1520,7 +1528,8 @@
         "color": "violet"
        }
       }
-     ]
+     ],
+     "pack": "beacon"
     },
     {
      "title": "Two habits worth stealing",
@@ -1576,7 +1585,8 @@
         "icon": "edu-writing"
        }
       }
-     ]
+     ],
+     "pack": "opal-feather"
     },
     {
      "title": "Wrap-up",
@@ -1791,7 +1801,8 @@
        "aiFeedback": true,
        "attachments": []
       }
-     ]
+     ],
+     "pack": "launch"
     }
    ]
   }

@@ -53,7 +53,7 @@ export function makeCourse(ownerId: string, title: string, weeks: Week[], extra:
   return course;
 }
 
-type StarterLesson = { title: string; goal?: string; modules: Module[]; };
+type StarterLesson = { title: string; goal?: string; pack?: string; modules: Module[]; };
 type Starter = { title: string; subtitle?: string; weeks: { title: string; lessons: StarterLesson[] }[] };
 
 /**
@@ -68,7 +68,7 @@ export function giveStarterCourse(ownerId: string): Course {
   const weeks = s.weeks.map((w): Week => ({
     id: uid("w-"),
     title: w.title,
-    lessons: w.lessons.map((l) => cloneLesson({ id: "", title: l.title, ...(l.goal ? { goal: l.goal } : {}), modules: l.modules, branches: {} }, undefined, ids)),
+    lessons: w.lessons.map((l) => cloneLesson({ id: "", title: l.title, ...(l.goal ? { goal: l.goal } : {}), ...(l.pack ? { pack: l.pack } : {}), modules: l.modules, branches: {} }, undefined, ids)),
   }));
   const course = makeCourse(ownerId, s.title, weeks, { subtitle: s.subtitle });
   // A sign-up poll's groups exist from the start, so cards that use them (or go to one of them) find them.

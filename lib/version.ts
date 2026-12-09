@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.65",
+    date: "2026-12-09",
+    changes: [
+      "Questhand 101 catches up: lessons come as sealed packs (and every lesson in it has a pack cover), the type box and live finishes on a card, Unbundle, elastic lines you can cut, keyboard shortcuts, feedback on a discussion post (Only … sees it, posts that stay as posted), Start over packing lessons up again, and talking to Olive out loud or while she works",
+      "Questhand 101's clips filmed again: making a card, drawing a branch, a student tearing a lesson open and answering, giving feedback",
+      "A new teacher's Questhand 101 keeps its lessons' pack covers; the demo class was played again on the new course",
+      "Olive's guide: the nine holo foils are listed with the colours, and Unbundle with holding a card",
+    ],
+  },
+  {
     version: "0.6.64",
     date: "2026-12-09",
     changes: [

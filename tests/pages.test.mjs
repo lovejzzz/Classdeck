@@ -90,9 +90,10 @@ await note("Ana", "disc", "Ben", "", { work: [{ kind: "audio", url: "/api/upload
 const fb = (await see("Ben")).p.disc.peerNotes;
 await note("Ana", "disc", "Ben", "And words");
 ok("feedback in words finishes it", (await see("Ana")).p.disc.status === "done", fb);
-await act("Ana", { op: "setProgress", moduleId: "disc", output: "Ana says more" });
+// (0.6.44) Once someone else has seen a post, it stays as posted: the writer's change is refused.
+const changed = await act("Ana", { op: "setProgress", moduleId: "disc", output: "Ana says more" });
 a = await see("Ana");
-ok("after a change, feedback says it was on an earlier version", a.p.disc.peerNotes.find((n) => n.id === n1).stale === true);
+ok("a post others have seen stays as posted", changed.s === 400 && a.p.disc.output === "Ana says" && a.p.disc.peerNotes.find((n) => n.id === n1).stale !== true, changed);
 ok("the teacher takes part", (await api(T, C, { op: "peerNote", asTeacher: true, studentId: Ana.id, moduleId: "disc", to: Ana.id, text: "From me" })).ok && (await see("Ana")).p.disc.peerNotes.some((n) => n.by === "teacher" && n.name === "Your teacher"));
 ok("a student can't speak as the teacher", (await (async () => { await act("Chloe", { op: "peerNote", asTeacher: true, moduleId: "disc", to: Ana.id, text: "fake" }); return (await see("Ana")).p.disc.peerNotes.find((n) => n.text === "fake")?.by; })()) !== "teacher");
 ok("can't delete someone else's", (await act("Chloe", { op: "removePeerNote", moduleId: "disc", to: Ana.id, noteId: n1 })).s === 403 && (await act("Chloe", { op: "removePeerNote", asTeacher: true, moduleId: "disc", to: Ana.id, noteId: n1 })).s === 403);
@@ -167,14 +168,16 @@ ok("…and nothing given is lost when it's opened again", (await change("disc", 
   await hand("Ana", "free", "Hello"); await hand("Ben", "free", "Hi");
   let a = await see("Ana");
   ok("feedback allowed, not asked for: done once it's posted", a.p.free.status === "done" && a.p.free.peerLeft === undefined && a.peers("free").length === 1);
-  ok("…and they can give it", (await note("Ana", "free", "Ben", "Nice")).ok);
   ok("a post says when it was posted, and isn't edited", Math.abs(a.peers("free")[0].at - Date.now()) < 60000 && a.peers("free")[0].edited === undefined && a.p.free.editedAt === undefined);
   await act("Ben", { op: "setProgress", moduleId: "free", status: "done", output: "Hi" });
   ok("saved as it was: not edited", !(await see("Ana")).peers("free")[0].edited);
+  // Changed before anyone has given it feedback: allowed, and marked.
   await act("Ben", { op: "setProgress", moduleId: "free", output: "Hi there" });
   a = await see("Ana");
   ok("changed: edited, for classmates and the writer, and the date it was posted stays", a.peers("free")[0].edited > 0 && a.peers("free")[0].at <= a.peers("free")[0].edited && (await see("Ben")).p.free.editedAt > 0);
   ok("…and the teacher", (await full()).progress[Ben.id].free.editedAt > 0);
+  ok("…and they can give it", (await note("Ana", "free", "Ben", "Nice")).ok);
+  ok("once given feedback, it stays as posted", (await act("Ben", { op: "setProgress", moduleId: "free", output: "Hi there, again" })).s === 400 && (await see("Ana")).peers("free")[0].output === "Hi there");
   ok("feedback has its time", (await see("Ben")).p.free.peerNotes[0].at > 0);
   await act("Ana", { op: "addWork", moduleId: "free", attachment: { kind: "link", url: "https://example.com", name: "x" } });
   ok("a file added later is a change too", (await see("Ben")).peers("free")[0].edited > 0);

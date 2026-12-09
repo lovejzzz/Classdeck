@@ -189,9 +189,22 @@ await clip("student-view", `/teach/${practice}`, async ({ page, click, sleep }) 
   await click(page.getByRole("menuitem").first());
   await page.waitForURL(/\/learn\//);
   await sleep(2200);
+  // The lesson waits as a sealed pack (components/student/LessonPack.tsx): press it, then press again to tear it open.
+  const pack = page.locator("[data-lesson-pack]").first();
+  if (await pack.count()) {
+    await click(pack);
+    await sleep(1600);
+    // Picked up, it waits in the middle of the window: a press on it (below its top strip) tears it.
+    const v = page.viewportSize();
+    await click({ boundingBox: async () => ({ x: v.width / 2, y: v.height * 0.6, width: 1, height: 1 }) });
+    await sleep(3200);
+  }
   await click(page.locator('[aria-label^="Which is bigger?"]').first());
   await sleep(900);
   await click(page.getByRole("button", { name: "1/3" }).first());
+  await sleep(600);
+  const submit = page.getByRole("button", { name: "Submit", exact: true });
+  if (await submit.count()) { await click(submit.first()); await sleep(2600); }
   await sleep(1800);
   await page.keyboard.press("Escape");
   await sleep(1800);
