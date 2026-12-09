@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.58",
+    date: "2026-12-09",
+    changes: [
+      "Olive: something sent in the first moment after a request, before she's under way, now goes into what she's doing too (it waits for the request to land), instead of staying in the box",
+    ],
+  },
+  {
     version: "0.6.57",
     date: "2026-12-09",
     changes: [

@@ -390,16 +390,21 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
   }, [a.id, fresh, connected]);
 
   useEffect(() => { setWorking(a.id, busy); }, [busy, a.id]);
+  /** What was just sent, until it lands (v0.25: something said meanwhile waits for it). */
+  const landing = useRef<Promise<unknown> | null>(null);
   async function say(words: string): Promise<boolean> {
     if (!words.trim()) return false;
-    if (sending) { toast(`${a.name} is still working. Send it when she’s done, or press Stop.`, { icon: "clock" }); return false; }
-    // Olive v0.25: said while she works, it goes into what she's doing (at her next step), not after it.
-    if (working) {
+    // Olive v0.25: said while she works, it goes into what she's doing (at her next step), not after it. (Just sent and
+    // not yet under way: once what was sent has landed, so the two can't start apart.)
+    if (sending || working) {
       setText("");
       setListening(a.id, false);
       // (Shown at once, as anything said is; the conversation from the server takes its place.)
       replace({ ...a, chat: [...a.chat, { from: "me", text: words.trim(), at: clock(), steer: true, ...(card ? { card: card.title } : {}) }] });
-      const r = await post({ op: "talk", id: a.id, text: words, card });
+      if (sending) await landing.current;
+      const r = await post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where: whereNow(readA11y()) });
+      // (She'd already finished: it's a new request, watched like any other.)
+      if (r.ok && r.started) { asked.current = { words, lines: (r.assistant as Assistant).chat.length }; replace(r.assistant as Assistant); return true; }
       if (!r.ok) { replace(a); setText(words); toast(r.error ?? `${a.name} couldn’t take that in just now.`, { icon: "x", tone: "bad" }); return false; }
       if (r.assistant) replace(r.assistant as Assistant);
       return true;
@@ -414,7 +419,9 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     const where = whereNow(readA11y());
     // She's at the open card at once.
     oliveStarts(startOn() ?? namedOn(words));
-    const r = await post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where });
+    const sent = post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where });
+    landing.current = sent;
+    const r = await sent;
     // (What they're looking at, for her to see if she needs to.)
     if (r.ok) void sendPage();
     setSending(false);
