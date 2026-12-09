@@ -397,8 +397,10 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     if (working) {
       setText("");
       setListening(a.id, false);
+      // (Shown at once, as anything said is; the conversation from the server takes its place.)
+      replace({ ...a, chat: [...a.chat, { from: "me", text: words.trim(), at: clock(), steer: true, ...(card ? { card: card.title } : {}) }] });
       const r = await post({ op: "talk", id: a.id, text: words, card });
-      if (!r.ok) { setText(words); toast(r.error ?? `${a.name} couldn’t take that in just now.`, { icon: "x", tone: "bad" }); return false; }
+      if (!r.ok) { replace(a); setText(words); toast(r.error ?? `${a.name} couldn’t take that in just now.`, { icon: "x", tone: "bad" }); return false; }
       if (r.assistant) replace(r.assistant as Assistant);
       return true;
     }
