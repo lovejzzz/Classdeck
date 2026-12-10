@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { op } from "@/lib/client";
+import { toast } from "@/lib/toast";
 import { useEffect, useRef, useState } from "react";
 import { Avatar, Icon } from "../Icon";
 import { DEMO_STUDENT_ID, TEST_STUDENT_ID } from "../student/PreviewBar";
@@ -22,6 +25,15 @@ export function StudentViewButton({ courseId, students }: { courseId: string; st
     return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc); };
   }, [open]);
   const href = (id: string) => `/learn/${courseId}/${id}?preview=1`;
+  const router = useRouter();
+  const [adding, setAdding] = useState(false);
+  async function addDemo() {
+    setAdding(true);
+    const r = await op<{ ok?: boolean; error?: string; studentId?: string }>(courseId, { op: "addDemoStudent", name: "Demo student" });
+    setAdding(false);
+    if (r.ok === false || !r.studentId) return void toast(r.error ?? "Couldn’t add a demo student", { icon: "x", tone: "plain" });
+    router.push(href(r.studentId));
+  }
   return (
     <div ref={box} className="relative">
       <button data-olive="Student View: opens the course as a demo student sees it (to try it; nothing reaches real students)" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu" title="Try the course as one of your students"
@@ -30,7 +42,15 @@ export function StudentViewButton({ courseId, students }: { courseId: string; st
       </button>
       {open && (
         <div data-mist role="menu" className="pop absolute right-0 top-9 z-40 w-56 rounded-2xl border border-line bg-white p-2 shadow-[0_20px_50px_-18px_rgba(20,20,18,0.3)]">
-          {(demos.length ? demos : [{ id: DEMO_STUDENT_ID, name: "Demo student" }]).map((s) => (
+          {/* No demo student yet: picking one adds "Demo student" to the class list (so Access, groups and Students see
+              it, like any demo student), then opens the course as them. */}
+          {!demos.length && (
+            <button role="menuitem" disabled={adding} onClick={() => void addDemo()} className="press flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left text-[13px] font-medium hover:bg-lane">
+              <Avatar name="Demo student" size={24} />
+              <span className="min-w-0 flex-1 truncate">{adding ? "Adding…" : "Demo student"}</span>
+            </button>
+          )}
+          {demos.map((s) => (
             <Link role="menuitem" key={s.id} href={href(s.id)} className="press flex items-center gap-2.5 rounded-xl px-2 py-2 text-[13px] font-medium hover:bg-lane">
               <Avatar name={s.name} size={24} />
               <span className="min-w-0 flex-1 truncate">{s.name}</span>
