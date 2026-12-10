@@ -69,7 +69,7 @@ export async function POST(request: Request) {
   // The model list doubles as the key check: a key the service refuses isn't saved.
   let models;
   try {
-    models = await listModels(p, key);
+    models = await listModels(p, key, body.fresh === true);
   } catch (e) {
     return Response.json({ ok: false, error: e instanceof AiError ? e.message : "Couldn’t check that key" }, { status: 400 });
   }

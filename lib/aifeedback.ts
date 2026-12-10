@@ -140,9 +140,9 @@ function cliAsk(model: string, system: string, text: string, media: Media[] = []
 
 // ——— The models each service offers this key, newest first. ———
 
-export async function listModels(provider: AiProvider, key: string): Promise<AiModel[]> {
-  if (isLocalCli(provider, key)) return enrich(provider, CLI_MODELS);
-  return enrich(provider, await serviceModels(provider, key));
+export async function listModels(provider: AiProvider, key: string, fresh = false): Promise<AiModel[]> {
+  if (isLocalCli(provider, key)) return enrich(provider, CLI_MODELS, fresh);
+  return enrich(provider, await serviceModels(provider, key), fresh);
 }
 
 /** The models the service itself lists for this key. */

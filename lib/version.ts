@@ -3,6 +3,21 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.75",
+    date: "2026-12-10",
+    changes: [
+      "Zoomed out on the map, a bundle keeps its own sleeve (the short coloured top with its small icon) as well as its fanned cards, the same as close up",
+    ],
+  },
+  {
+    version: "0.6.74",
+    date: "2026-12-10",
+    changes: [
+      "Zoomed out on the map, a bundle keeps its cards fanned out above its sleeve, so it still looks like a bundle",
+      "Settings → AI suggests the newest model of each kind (Recommended, Most thorough, Lowest cost), never an older one of the same family, and opening the model menu asks for the latest list each time",
+    ],
+  },
+  {
     version: "0.6.73",
     date: "2026-12-10",
     changes: [
