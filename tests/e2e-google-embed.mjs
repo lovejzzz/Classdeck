@@ -101,13 +101,15 @@ ok("pasted a view-only sheet: access view kept", a[0]?.access === "view", a);
 // A private sheet: one line says students may not open it; a shared one says nothing.
 await openCard("Private");
 if (process.env.E2E_SHOTS) await t.screenshot({ path: `${process.env.E2E_SHOTS}/editor-private.png` });
-ok("editor: a private sheet warns students may not open it", await t.locator("[data-editor-window]").getByText(/Students may not be able to open it/).count() > 0);
-await t.locator("[data-editor-window]").getByRole("button", { name: "Check again" }).click(); await settle(t, 5000);
-ok("editor: Check again still warns", await t.locator("[data-editor-window]").getByText(/Students may not be able to open it/).count() > 0);
-// Check again keeps what it found on the link: a change, so Update.
+ok("editor: a private sheet says only people with access can open it", await t.locator("[data-editor-window]").getByText(/Only people with access can open it/).count() > 0);
+ok("editor: Share it opens the file in Google", (await t.locator("[data-editor-window]").getByRole("link", { name: "Share it" }).first().getAttribute("href"))?.includes("docs.google.com"));
+ok("editor: no Check again", (await t.locator("[data-editor-window]").getByRole("button", { name: "Check again" }).count()) === 0);
+await t.evaluate(() => window.dispatchEvent(new Event("focus"))); await settle(t, 5000);
+ok("editor: back on the page it's read again and still says so", await t.locator("[data-editor-window]").getByText(/Only people with access can open it/).count() > 0);
+// Read again on return keeps what it found on the link: a change, so Update.
 await update();
 if (await t.locator("[data-editor-window]").count()) { await t.keyboard.press("Escape"); await settle(t, 1200); }
-ok("Check again on a private sheet keeps signin", (await att("m-private"))[0]?.access === "signin", await att("m-private"));
+ok("read again on return: a private sheet keeps signin", (await att("m-private"))[0]?.access === "signin", await att("m-private"));
 // The editor's row: the kind, and "Each student fills in their own copy" only for a sheet or document.
 await openCard("Our class in numbers");
 const row = t.locator("[data-editor-window]");
@@ -206,7 +208,7 @@ await s.locator('[data-copy-box="done"]').waitFor({ timeout: 15000 }).catch(() =
 if (process.env.E2E_SHOTS) await s.screenshot({ path: `${process.env.E2E_SHOTS}/copy-added.png` });
 ok("pasting her copy: it's in her work", ((await api(A, `${C}?as=${ana}`)).progress?.[ana]?.["m-copy"]?.work ?? []).some((w) => w.url === PRIVATE));
 ok("…the steps becomes one line: in your work below", (await s.locator('[data-copy-box="done"]').getByText(/Your copy, added to your work/).count()) > 0);
-ok("…and says her teacher can't open it yet (it's private)", (await s.locator('[data-copy-box="done"]').getByText(/Your teacher can’t open it yet/).count()) > 0);
+ok("…and says her teacher can't open it yet (it's private)", (await s.locator('[data-copy-box="done"]').getByText(/So your teacher can, in Google/).count()) > 0);
 ok("…her copy shows in her work as Your own copy", (await s.getByText("Your own copy").count()) > 0);
 ok("…in the box, filled in right there (one frame, not repeated in her files)", (await s.locator('[data-copy-box="done"] [data-google="sheet"]').count()) === 1 && (await s.locator('[data-google="sheet"]').count()) === 1);
 await s.locator('[data-copy-box="done"]').getByRole("button", { name: "Take your copy out of your work" }).click(); await settle(s, 3000);
@@ -223,7 +225,7 @@ await s.goto(`${B}/learn/${made.id}/${ana}?card=m-copy`); await settle(s, 7000);
 await s.getByText("Your own copy").first().waitFor({ timeout: 10000 }).catch(() => {});
 if (process.env.E2E_SHOTS) await s.screenshot({ path: `${process.env.E2E_SHOTS}/student-handed-in.png` });
 ok("her work: Your own copy", (await s.getByText("Your own copy").count()) > 0);
-ok("her work: tells her how her teacher can open it", (await s.getByText(/Your teacher can’t open it yet|So your teacher can open it/).count()) > 0);
+ok("her work: tells her how her teacher can open it", (await s.getByText(/So your teacher can, in Google|So your teacher can open it/).count()) > 0);
 await shut(s);
 await s.goto(`${B}/learn/${made.id}/${ana}/board`); await settle(s, 5000);
 ok("her board: Your own copy", (await s.getByText("Your own copy").count()) > 0);

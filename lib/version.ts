@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.73",
+    date: "2026-12-10",
+    changes: [
+      "A Google file that isn't shared as Anyone with the link says so plainly: Only people with access can open it, with Share it to open it in Google. Back on the page, it's checked again by itself, and the line goes once it's shared (no more Check again). A file shared with anyone with the link shows no line at all",
+    ],
+  },
+  {
     version: "0.6.72",
     date: "2026-12-10",
     changes: [

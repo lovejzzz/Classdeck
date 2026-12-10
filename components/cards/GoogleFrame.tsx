@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { GOOGLE_NAME, GOOGLE_TINT, googleEmbed, googleFileId, ownCopyIn, type GoogleKind } from "@/lib/media";
 import type { Attachment } from "@/lib/types";
 import { Icon } from "../Icon";
+import { useOnReturn } from "../teacher/GoogleCheck";
 
 /**
  * Whose a Google file is, where it's shown: on a card, a sheet is the one the whole class writes in ("shared"); in what
@@ -65,6 +66,8 @@ function CopyBox({ a, g, name }: { a: Attachment; g: G; name: string }) {
       .then((j) => live && setShut(j?.ok ? j.access === "signin" : null));
     return () => { live = false; };
   }, [copy?.url, again]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Back from sharing it in Google: read again by itself.
+  useOnReturn(shut === true, () => setAgain((x) => !x));
   async function add() {
     const url = link.trim();
     const it = googleEmbed(url);
@@ -90,8 +93,8 @@ function CopyBox({ a, g, name }: { a: Attachment; g: G; name: string }) {
         </div>
         {shut && (
           <p className="mb-2 flex items-center gap-1.5 text-[12.5px] text-warn">
-            <span className="min-w-0 flex-1">Your teacher can’t open it yet. In Google: Share → General access → Anyone with the link.</span>
-            <button type="button" onClick={() => { setShut(null); setAgain((x) => !x); }} className="flex-none text-ink-2 underline-offset-2 hover:text-ink hover:underline">Check again</button>
+            <span className="min-w-0 flex-1">Only people with access can open it. So your teacher can, in Google: Share → General access → Anyone with the link.</span>
+            <a href={copy.url} target="_blank" rel="noreferrer" className="flex-none text-ink-2 underline-offset-2 hover:text-ink hover:underline">Share it</a>
           </p>
         )}
         <GoogleWhoseContext.Provider value="mine"><Frame a={copy} g={cg} name={GOOGLE_NAME[cg.kind]} quiet /></GoogleWhoseContext.Provider>
@@ -193,7 +196,7 @@ function Frame({ a, g, name, quiet = false }: { a: Attachment; g: G; name: strin
         </div>
       </div>
       {testing && a.access === "signin" && (
-        <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-warn"><Icon name="info" size={12} className="mt-[3px] flex-none" />You see this because you’re signed in to Google with access. Your students may see Google’s sign-in instead: share it as Anyone with the link.</p>
+        <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-warn"><Icon name="info" size={12} className="mt-[3px] flex-none" />You see this because you’re signed in to Google with access. Only people with access can open it: share it as Anyone with the link.</p>
       )}
       {note && !quiet && <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-ink-3"><Icon name="info" size={12} className="mt-[3px] flex-none" />{note}</p>}
       {full && <GoogleOverlay a={a} g={g} src={g.full ?? g.src} tag={tag} whose={whose} onClose={() => setFull(false)} />}

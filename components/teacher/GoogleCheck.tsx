@@ -1,13 +1,27 @@
 "use client";
-// Under a Google file on a card, in its editor. Two quiet things: one line when students may not be able to open it (only
-// people signed in with access can: the teacher, signed in, sees it fine, students may get Google's sign-in page), and for
-// a sheet or a document, whether each student fills in their own copy. Check again re-reads it after the teacher changes
-// its sharing in Google, and keeps what it found on the link (shown to students as Shared, or not, for a view-only sheet).
+// Under a Google file on a card, in its editor. Two quiet things: one line when the file isn't shared as Anyone with the link
+// (only people with access can open it: the teacher, signed in, sees it fine; we can't tell whether their students have
+// access), with Share it to open it in Google; and for a sheet or a document, whether each student fills in their own copy.
+// Back on this page (from Google, say), it's read again by itself, and what it finds is kept on the link (shown to students
+// as Shared, or not, for a view-only sheet). Shared as Anyone with the link: no line at all.
 import { useEffect, useState } from "react";
 import { googleEmbed } from "@/lib/media";
 import type { Attachment } from "@/lib/types";
 
 type Access = NonNullable<Attachment["access"]> | "open" | "unknown";
+
+/** Calls `run` when the person comes back to this page (from another tab, or another app), while `on`. */
+export function useOnReturn(on: boolean, run: () => void) {
+  useEffect(() => {
+    if (!on) return;
+    let last = 0;
+    const back = () => { if (document.visibilityState === "visible" && Date.now() - last > 2000) { last = Date.now(); run(); } };
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => { window.removeEventListener("focus", back); document.removeEventListener("visibilitychange", back); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on]);
+}
 
 export function GoogleCheck({ x, onEach, onAccess }: { x: Attachment; onEach: (on: boolean) => void; onAccess: (a: Attachment["access"]) => void }) {
   const g = googleEmbed(x.url);
@@ -27,6 +41,8 @@ export function GoogleCheck({ x, onEach, onAccess }: { x: Attachment; onEach: (o
     // (onAccess and x.access are read when the answer comes; checking again is what starts it.)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [x.url, again]);
+  // While it's shut: coming back to this page (from Google's sharing settings) reads it again.
+  useOnReturn(access === "signin", () => setAgain((n) => n + 1));
   if (!g) return null;
   const copy = !!g.copy && (g.kind === "doc" || (g.kind === "sheet" && g.editable));
   // Their own copies are theirs to share: the template only needs to open for "Make my copy".
@@ -37,8 +53,8 @@ export function GoogleCheck({ x, onEach, onAccess }: { x: Attachment; onEach: (o
       {shut && (
         <p className="flex items-center gap-1.5 text-warn">
           <span className="h-1.5 w-1.5 flex-none rounded-full bg-warn" />
-          <span className="min-w-0 flex-1 truncate" title="Only people signed in with access can open it. In Google: Share → General access → Anyone with the link">Students may not be able to open it</span>
-          <button type="button" onClick={() => { setAccess(null); setAgain((n) => n + 1); }} className="flex-none text-ink-2 underline-offset-2 hover:text-ink hover:underline">Check again</button>
+          <span className="min-w-0 flex-1 truncate">Only people with access can open it</span>
+          <a href={x.url} target="_blank" rel="noreferrer" title="Opens it in Google: Share → General access → Anyone with the link" className="flex-none text-ink-2 underline-offset-2 hover:text-ink hover:underline">Share it</a>
         </p>
       )}
       {copy && (
