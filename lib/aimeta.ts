@@ -84,6 +84,11 @@ export function noteOf(provider: AiProvider, m: AiModel): string | undefined {
 }
 
 const DAY = 864e5;
+/** Models made for one field or one job, not feedback on students' work. */
+const SPECIAL = /healthcare|medical|search|codex|code|realtime|audio|vision|chat-latest|deep-research|instruct|oss/i;
+/** A model's family: its id without its version or date ("gpt-6.2-astra" and "gpt-6-astra" are both "gpt-astra"). */
+const familyOf = (id: string) => id.toLowerCase().replace(/-\d{8}$|-\d{4}-\d{2}-\d{2}$/, "").replace(/(^|-)\d+(?:[.-]\d+)*(?=-|$)/g, "").replace(/^-+/, "");
+const versionOf = (id: string) => id.match(/(\d+(?:[.-]\d+)*)/)?.[1]?.replace(/-/g, ".") ?? "0";
 /** About what one piece of feedback costs: a 3-minute video watched (≈18k tokens in) or a piece of writing read. */
 function costOf(m: AiModel, video: boolean): string | undefined {
   if (!m.price || (!m.price.in && !m.price.out)) return undefined;
@@ -120,7 +125,11 @@ export function rankModels(provider: AiProvider, models: AiModel[]): { top: Rank
   const live = models.filter((m) => m.price && m.created && !preview(m.id) && !/tts|image|transcribe|robotics|computer|embedding|audio|live|customtools/.test(m.id));
   if (live.length) {
     const newestAt = Math.max(...live.map((m) => m.created!));
-    const recent = live.filter((m) => newestAt - m.created! <= 150 * DAY).sort((a, b) => b.created! - a.created!);
+    // Only the newest of each family (gpt-6.2-astra, not gpt-6-astra too), and none made for one field or a dated copy.
+    const latest = [...new Map(live.filter((m) => !SPECIAL.test(m.id) && !/-\d{4}-?\d{2}-?\d{2}$/.test(m.id))
+      .sort((a, b) => b.created! - a.created! || ver(versionOf(b.id)) - ver(versionOf(a.id)))
+      .map((m) => [familyOf(m.id), m] as const).reverse()).values()];
+    const recent = latest.filter((m) => newestAt - m.created! <= 150 * DAY).sort((a, b) => b.created! - a.created!);
     // The maker's own words, strongest first: its "workhorse" before a model merely "mid-priced".
     const said = (words: string[]) => words.flatMap((w) => recent.filter((m) => new RegExp(`\\b${w}\\b`, "i").test(m.description ?? "")));
     const byPrice = [...recent].sort((a, b) => a.price!.in - b.price!.in);

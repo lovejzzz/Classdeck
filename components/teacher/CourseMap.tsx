@@ -233,8 +233,8 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
     const byId = new Map(lesson.modules.map((m) => [m.id, m]));
     const membersOf = (id: string) => (byId.get(id)?.members ?? []).map((x) => byId.get(x)).filter((x): x is Module => !!x);
     const size = (id: string) => (isGhost(id) ? { h: CARD_H, ports: new Map<string, number>() } as ReturnType<typeof rowsOf> : rowsOf(byId.get(id)!, level, readOnly, membersOf(id), lesson.modules, opened.has(id)));
-    // A card group (not zoomed far out) has its cards fanned out above it: its sleeve sits that much lower.
-    const fanned = (id: string) => level !== "far" && !isGhost(id) && byId.get(id)?.type === "group";
+    // A card group has its cards fanned out above it (zoomed far out too): its sleeve sits that much lower.
+    const fanned = (id: string) => !isGhost(id) && byId.get(id)?.type === "group";
     // A card with other versions: room under it for their edges and the line saying how many.
     const versionsRoom = (id: string) => { const n = isGhost(id) ? 0 : byId.get(id)?.versions?.others.length ?? 0; return n ? 6 * Math.min(n, 3) + (level === "far" ? 0 : 34) : 0; };
     // How wide each card's family is (the card, or what it deals side by side below it), and each card's depth.
@@ -2420,7 +2420,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
             })()}
 
             {/* Card groups' fans, drawn before the cards so each group's sleeve covers the bottom of its cards. */}
-            {level !== "far" && [...nodes.values()].filter((nd) => nd.m.type === "group").map((nd) => {
+            {[...nodes.values()].filter((nd) => nd.m.type === "group").map((nd) => {
               const p = at(nd.m.id);
               // A card held over this sleeve: it shows in the fan, at the end, as it would be once let go.
               const adding = moving?.into === nd.m.id ? all.find((x) => x.m.id === moving.id)?.m : undefined;

@@ -53,6 +53,14 @@ export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which servi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provider, !!saved]);
 
+  // Opening the model menu asks again for the newest models (and what's known about them), at most every 20 seconds.
+  const lastFresh = useRef(0);
+  function refresh() {
+    if (!saved || Date.now() - lastFresh.current < 20_000) return;
+    lastFresh.current = Date.now();
+    const p = provider;
+    void post({ provider: p, fresh: true }).then((r) => { if (r.models) setModels((m) => ({ ...m, [p]: r.models })); if (r.ai) setSetup(r.ai); });
+  }
   async function send(body: object) {
     setBusy(true);
     const r = await post({ provider, ...body });
@@ -166,7 +174,7 @@ export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which servi
         </div>
         <label className="block">
           <span className="mb-1 block text-[12px] text-ink-3">Model</span>
-          <select value={model} onChange={(e) => void send({ model: e.target.value })} disabled={!saved || !list.length || busy} className="field h-9 w-full py-0 text-[13px]">
+          <select value={model} onChange={(e) => void send({ model: e.target.value })} onPointerDown={refresh} onFocus={refresh} disabled={!saved || !list.length || busy} className="field h-9 w-full py-0 text-[13px]">
             {(!saved || !list.length) && <option value={model}>{!saved ? "After you paste a key" : model || "Loading the models…"}</option>}
             {ranked.top.length > 0 && <optgroup label="Suggested">{ranked.top.map((m) => <option key={m.id} value={m.id}>{m.name}{m.role ? ` · ${m.role}` : ""}</option>)}</optgroup>}
             {ranked.more.length > 0 && <optgroup label={`Other models (${ranked.more.length})`}>{ranked.more.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</optgroup>}

@@ -47,9 +47,14 @@ async function fetchCatalog(): Promise<Map<string, Entry> | null> {
     return g.__aicatalog?.byId ?? null;
   } finally { fetching = null; }
 }
-async function catalog(): Promise<Map<string, Entry> | null> {
+async function catalog(fresh = false): Promise<Map<string, Entry> | null> {
   g.__aicatalog ??= fromDisk() ?? undefined;
   const have = g.__aicatalog;
+  // Asked for the newest (the model menu just opened): one more than 10 minutes old is fetched again, and waited for a little.
+  if (fresh && have && Date.now() - have.at > 10 * 60_000) {
+    fetching ??= fetchCatalog();
+    return (await Promise.race([fetching, new Promise<null>((r) => setTimeout(() => r(null), 6000))])) ?? have.byId;
+  }
   if (have && Date.now() - have.at < 6 * 3600_000) return have.byId;
   // Old or none: a fresh one on its way; the old copy meanwhile.
   fetching ??= fetchCatalog();
@@ -59,8 +64,8 @@ async function catalog(): Promise<Map<string, Entry> | null> {
 }
 
 /** The models a key can use, with what the catalog knows; models that make images or video (not feedback) left out. */
-export async function enrich(provider: AiProvider, models: AiModel[]): Promise<AiModel[]> {
-  const byId = await catalog();
+export async function enrich(provider: AiProvider, models: AiModel[], fresh = false): Promise<AiModel[]> {
+  const byId = await catalog(fresh);
   if (!byId) return models;
   return models.flatMap((m) => {
     const e = byId.get(sameId(provider, m.id));
