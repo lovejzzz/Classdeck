@@ -46,7 +46,8 @@ async function privately(kind: string, id: string, token: string): Promise<Conve
       return { ...c, images: t?.contentUrl ? [{ fetch: String(t.contentUrl) } as Img] : [] };
     }));
     const [first, ...rest] = cards;
-    return { title: first?.title ?? "", body: first?.body ?? "", images: first?.images ?? [], cards: rest, notes: first?.notes, videos: first?.videos.length ? first.videos : undefined, lost: [...sl.lost, ...(sl.cards.length > 40 ? ["Slides past the 40th"] : [])] };
+    const noPicture = cards.some((c) => !c.images.length);
+    return { title: first?.title ?? "", body: first?.body ?? "", images: first?.images ?? [], cards: rest, notes: first?.notes, videos: first?.videos.length ? first.videos : undefined, lost: [...sl.lost, ...(noPicture ? ["Some slides' pictures"] : []), ...(sl.cards.length > 40 ? ["Slides past the 40th"] : [])] };
   }
   throw new Error("kind");
 }
@@ -108,7 +109,8 @@ export async function POST(request: Request) {
     for (const [i, im] of imgs.slice(0, 30).entries()) {
       let data: Buffer, type: string;
       if ("fetch" in im) {
-        if (!/^https:\/\/(docs\.google\.com|lh\d\.googleusercontent\.com)\//.test(im.fetch)) continue;
+        // (Google's own picture hosts only: docs.google.com, and lh3. / lh7-us. … googleusercontent.com.)
+        if (!/^https:\/\/(docs\.google\.com|lh\d+(-[a-z]+)?\.googleusercontent\.com)\//.test(im.fetch)) { skipped.add("Some pictures couldn't be fetched"); continue; }
         try { const r = await get(im.fetch, 15_000_000); data = r.bytes; type = (r.type ?? "image/png").split(";")[0]; } catch { skipped.add("Some pictures couldn't be fetched"); continue; }
       } else ({ data, type } = im);
       const ext = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" }[type];

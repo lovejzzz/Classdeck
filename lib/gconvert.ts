@@ -237,7 +237,7 @@ export function formToParts(html: string): Converted {
       case "time": cur().questions.push(q({ kind: "open", input: "time", collect: true })); break;
       case "file": cur().questions.push(q({ kind: "open", input: "file", collect: true })); break;
       case "text": if (text && !note) cur().body.push(`**${esc(text)}**`); break;
-      case "image": { const src = JSON.stringify(it).match(/https:\/\/lh\d\.googleusercontent\.com\/[^"\\]+/)?.[0]; if (src) cur().images.push({ fetch: src }); if (text) cur().body.push(esc(text)); break; }
+      case "image": { const src = JSON.stringify(it).match(/https:\/\/lh\d+(-[a-z]+)?\.googleusercontent\.com\/[^"\\]+/)?.[0]; if (src) cur().images.push({ fetch: src }); if (text) cur().body.push(esc(text)); break; }
       case "video": { const yt = JSON.stringify(it).match(/"([\w-]{11})"/)?.[1]; if (yt) cur().videos.push(`https://www.youtube.com/watch?v=${yt}`); if (text) cur().body.push(esc(text)); break; }
       case "section": secs.push({ title: text || `Part ${secs.length + 1}`, body: note ? [esc(note)] : [], questions: [], videos: [], images: [] }); break;
       default: lost.add("Some questions of a kind Questhand doesn't have");

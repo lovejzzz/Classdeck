@@ -114,6 +114,8 @@ export const isPoll = (m: KindFields) => kindOf(m) === "choice" && !!(m.poll || 
  * or a table in its text. A Page follows who writes it and who gives feedback. A Choice card follows what its question asks for: one answer, several, an order, a typed
  * answer; several questions are a quiz, and a poll that makes groups is a sign-up.
  */
+/** Text that's the point of the card: headings, or a good few lines of it. */
+const mostlyWords = (body?: string) => !!body && (/^#{1,3} \S/m.test(body) || body.replace(/\s+/g, " ").trim().length >= 400);
 export function faceOf(m: KindFields): Face {
   const k = kindOf(m);
   if (k === "choice") {
@@ -127,7 +129,8 @@ export function faceOf(m: KindFields): Face {
   if (k !== "content") return k;
   const a = firstMedia(m);
   if (!a) return m.body && hasTable(m.body) ? "table" : "text";
-  if (a.kind === "image") return "image";
+  // Mostly words (a heading, or a page of them) with a picture: it's a text, with its picture on top.
+  if (a.kind === "image") return mostlyWords(m.body) ? (hasTable(m.body!) && !/^#{1,3} /m.test(m.body!) ? "table" : "text") : "image";
   if (isRecording(a)) return "recording";
   if (a.kind === "video" || (a.kind === "link" && VIDEO_LINK.test(a.url))) return "video";
   if (a.kind === "file") return "file";

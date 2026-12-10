@@ -34,7 +34,7 @@ function MakeSwitch({ on, busy, disabled, title, onFlip }: { on: boolean; busy?:
           {busy && <span className="h-2 w-2 animate-spin rounded-full border border-ink-3 border-t-transparent" />}
         </span>
       </span>
-      Make it a card
+      {on ? "Made into a card" : "Make it a card"}
     </button>
   );
 }

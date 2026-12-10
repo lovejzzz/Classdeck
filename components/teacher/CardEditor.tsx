@@ -397,7 +397,9 @@ export function CardEditor({
       try {
         const g = googleEmbed(x.url);
         const got = await pickFile(/\/forms\/d\/e\//.test(x.url) ? undefined : googleFileId(x.url), g?.kind ?? "doc");
-        if (!got) { setMaking(null); return; }
+        if (!got) { setMaking(null); toast("Not opened. If Google’s window had no file in it, the file is in another Google account: sign in to Google with that one.", { icon: "info", tone: "plain" }); return; }
+        const want = /\/forms\/d\/e\//.test(x.url) ? null : googleFileId(x.url);
+        if (want && got.id !== want) { setMaking(null); toast("That’s a different file from the one on the card. Pick the one on the card.", { icon: "x", tone: "plain" }); return; }
         r = await send({ token: got.token, picked: got.id });
       } catch (e) {
         setMaking(null);
@@ -408,6 +410,9 @@ export function CardEditor({
     setMaking(null);
     if (!r?.ok) return void toast(r?.error ?? "Couldn’t make it a card. Try again.", { icon: "x", tone: "plain" });
     await turnOver(() => { const a = applyConverted(m, x, r as Reply); commit(a.card, a.add, [], a.name); });
+    // Where it went: questions, or the page students start from, are on Answers.
+    const here = m.madeFrom?.some((y) => y.att === x.id) ? null : (r as Reply);
+    if ((here?.questions?.length || here?.start) && kindOf(m) !== "group") setTimeout(() => setTab("answers"), 450);
   }
   // In a card group: its saved cards, for "Add a card" at the end of the group's cards (GroupRail).
   const saved = useLibrary(m.type === "group" || parentOf(lesson.modules).has(m.id));
@@ -855,7 +860,7 @@ export function CardEditor({
                       <Clearable><input key={`${x.id}:${x.name ?? ""}`} defaultValue={x.name ?? ""} placeholder={x.kind === "link" ? hostOf(x.url) : "Label"} aria-label="Label"
                         onBlur={(e) => e.target.value !== (x.name ?? "") && set({ attachments: attachments.map((y) => (y.id === x.id ? { ...y, name: e.target.value || undefined } : y)) })}
                         className="block w-full truncate rounded border border-transparent bg-transparent px-1 text-[13px] hover:border-line focus:border-line-strong focus:bg-white focus:outline-none" /></Clearable>
-                      <span className="mono block truncate px-1 text-[11px]">{x.kind === "link" && googleEmbed(x.url) ? GOOGLE_NAME[googleEmbed(x.url)!.kind] : x.kind}{x.size ? ` · ${formatSize(x.size)}` : ""}{m.madeFrom?.some((y) => y.att === x.id) ? " · made into this card" : i === 0 ? " · cover" : ""}</span>
+                      <span className="mono block truncate px-1 text-[11px]">{x.kind === "link" && googleEmbed(x.url) ? GOOGLE_NAME[googleEmbed(x.url)!.kind] : x.kind}{x.size ? ` · ${formatSize(x.size)}` : ""}{m.madeFrom?.some((y) => y.att === x.id) ? "" : i === 0 ? " · cover" : ""}</span>
                     </span>
                     {x.kind === "image" && (
                       <button onClick={() => setEditing(x)} className="btn btn-quiet press h-7 px-2 text-[11.5px]" title="Crop it, add text, or draw on it"><Icon name="practice" size={11} /> Edit</button>
