@@ -27,7 +27,7 @@ import { asDealt, kindOf, newCard, pageInstead, type CardKind } from "@/lib/kind
 const pageWords = (n: number) => `${n === 1 ? "No choices were set, so it went out as a Page" : `${n} cards had no choices set, so they went out as Pages`}: students hand in what they make`;
 import { lessonNumbers, marked, numberIn, nextNumber } from "@/lib/numbers";
 import { copiedUnits } from "@/lib/copied";
-import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, keptWire, leavesOf, wiresOf } from "@/lib/branching";
+import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, keptWire, leavesOf, wiresOf, mapSlot, cleanGroups } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
 
 /** The time, for grouping quick edits into one undo step (only ever called from event handlers). */
@@ -766,6 +766,36 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     setEditing({ lessonId: l.id, moduleId: copy.id });
     toast("Duplicated. You’re now editing the copy.", { icon: "layers" });
   }
+  /**
+   * Cards a Google file brought (Make it a card: Slides, a Form's sections) put right after the card being edited, in
+   * one bundle with it (in its bundle, if it's in one); or taken away again (`remove`). Part of this window's changes.
+   */
+  function around(cardId: string, add: Module[], remove: string[] = [], name = "Bundle", card?: Module) {
+    const l = allLessons().find((x) => x.modules.some((m) => m.id === cardId));
+    if (!l) return;
+    // (The card itself as it is now, changed in the same step.)
+    let mods = l.modules.map((m) => (card && m.id === cardId ? card : m)).filter((m) => !remove.includes(m.id)).map((m) => (m.type === "group" && m.members?.some((x) => remove.includes(x)) ? { ...m, members: m.members.filter((x) => !remove.includes(x)) } : m));
+    if (add.length) {
+      const at = mods.findIndex((m) => m.id === cardId);
+      mods = [...mods.slice(0, at + 1), ...add, ...mods.slice(at + 1)];
+      const ids = add.map((m) => m.id);
+      const parent = mods.find((g) => g.type === "group" && g.members?.includes(cardId));
+      if (parent) mods = mods.map((g) => (g === parent ? { ...g, members: g.members!.flatMap((x) => (x === cardId ? [x, ...ids] : [x])) } : g));
+      else {
+        const g: Module = { ...newCard("content", name), type: "group", kind: "group", suit: "question", members: [cardId, ...ids], title: name };
+        // An answer that dealt the card now deals the bundle, with the card in it.
+        const to = (x: string) => (x === cardId ? g.id : x);
+        mods = mods.map((m) => ({ ...m, ...(m.questions?.some((q) => q.next) ? { questions: m.questions.map((q) => (q.next ? { ...q, next: q.next.map((slot) => mapSlot(slot, to)) } : q)) } : {}) }));
+        const i = mods.findIndex((m) => m.id === cardId);
+        mods = [...mods.slice(0, i), g, ...mods.slice(i)];
+      }
+    }
+    const next = structuredClone({ ...l, modules: mods });
+    cleanGroups([{ lessons: [next] }]);
+    change(next);
+  }
+  const aroundRef = useRef(around);
+  useEffect(() => { aroundRef.current = around; });
   const dup = useRef(duplicateCard);
   useEffect(() => { dup.current = duplicateCard; });
   const del = useRef(deleteCard);
@@ -1217,6 +1247,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
           })()}
           allCards={courseCards}
           onDuplicate={() => void leaveFor(() => dup.current(curModule.id))}
+          onAround={(add, remove, name, card) => aroundRef.current(curModule.id, add, remove, name, card)}
           onDelete={async () => {
             const removed = curModule;
             if (removed.type === "group" && !(await ask({ title: `Delete “${removed.title}” and its ${leavesOf(removed, allLessons().flatMap((l) => l.modules)).length} cards?`, body: "To keep the cards, use Unbundle instead. You can undo this.", confirm: "Delete all", danger: true }))) return;

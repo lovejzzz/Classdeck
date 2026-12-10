@@ -143,6 +143,8 @@ export interface MadeFrom {
   files?: string[];
   /** The page students start from, when it set one. */
   start?: string;
+  /** Speaker notes it added. */
+  notes?: string;
   /** The card's kind before (a Content card made a Choices card or a Page). */
   kindWas?: string;
   /** Cards it made next to this one (Slides, a Form's sections), by id. */

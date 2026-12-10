@@ -6,7 +6,7 @@
 // as Shared, or not, for a view-only sheet). Shared as Anyone with the link: no line at all.
 import { useEffect, useState } from "react";
 import { googleEmbed } from "@/lib/media";
-import type { Attachment } from "@/lib/types";
+import type { Attachment, MadeFrom } from "@/lib/types";
 
 type Access = NonNullable<Attachment["access"]> | "open" | "unknown";
 
@@ -23,7 +23,22 @@ export function useOnReturn(on: boolean, run: () => void) {
   }, [on]);
 }
 
-export function GoogleCheck({ x, onEach, onAccess }: { x: Attachment; onEach: (on: boolean) => void; onAccess: (a: Attachment["access"]) => void }) {
+/** The switch: off, the Google file shows as itself; on, it's made into the card (Make it a card). */
+function MakeSwitch({ on, busy, disabled, title, onFlip }: { on: boolean; busy?: boolean; disabled?: boolean; title?: string; onFlip: () => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} disabled={disabled || busy} onClick={onFlip} title={title} data-make-card
+      className="press group flex items-center gap-2 text-ink-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:text-ink-2">
+      <span className={`relative h-[18px] w-[30px] flex-none rounded-full transition-colors duration-200 ${on ? "bg-ink" : "bg-line-strong"}`}>
+        <span className={`absolute left-[2px] top-[2px] grid h-[14px] w-[14px] place-items-center rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform duration-[250ms] ease-[var(--ease-spring)] ${on ? "translate-x-[12px]" : ""}`}>
+          {busy && <span className="h-2 w-2 animate-spin rounded-full border border-ink-3 border-t-transparent" />}
+        </span>
+      </span>
+      Make it a card
+    </button>
+  );
+}
+
+export function GoogleCheck({ x, onEach, onAccess, made, busy, onMake }: { x: Attachment; onEach: (on: boolean) => void; onAccess: (a: Attachment["access"]) => void; made?: MadeFrom; busy?: boolean; onMake?: (on: boolean) => void }) {
   const g = googleEmbed(x.url);
   const [access, setAccess] = useState<Access | null>(null);
   const [again, setAgain] = useState(0);
@@ -47,17 +62,21 @@ export function GoogleCheck({ x, onEach, onAccess }: { x: Attachment; onEach: (o
   const copy = !!g.copy && (g.kind === "doc" || (g.kind === "sheet" && g.editable));
   // Their own copies are theirs to share: the template only needs to open for "Make my copy".
   const shut = access === "signin";
-  if (!shut && !copy) return null;
+  // (A file in Drive is only shown, never made into a card.)
+  const canMake = !!onMake && g.kind !== "drive";
+  if (!shut && !copy && !canMake) return null;
   return (
     <div className="mt-1.5 space-y-1 pl-[66px] text-[12.5px]">
-      {shut && (
+      {canMake && <MakeSwitch on={!!made} busy={busy} disabled={!made && shut} title={!made && shut ? "Share it as Anyone with the link first" : made ? "Turn it back into the Google file" : "Make it Questhand’s own: students don’t need Google"} onFlip={() => onMake!(!made)} />}
+      {made?.lost?.length ? <p className="text-ink-3" data-made-lost>Not brought across: {made.lost.join("; ")}.</p> : null}
+      {shut && !made && (
         <p className="flex items-center gap-1.5 text-warn">
           <span className="h-1.5 w-1.5 flex-none rounded-full bg-warn" />
           <span className="min-w-0 flex-1 truncate">Only people with access can open it</span>
           <a href={x.url} target="_blank" rel="noreferrer" title="Opens it in Google: Share → General access → Anyone with the link" className="flex-none text-ink-2 underline-offset-2 hover:text-ink hover:underline">Share it</a>
         </p>
       )}
-      {copy && (
+      {copy && !made && (
         <label className="flex cursor-pointer items-center gap-2 text-ink-2" title="Students get Make my copy, fill in their copy and hand in its link">
           <input type="checkbox" checked={!!x.each} onChange={(e) => onEach(e.target.checked)} className="accent-ink" />
           Each student fills in their own copy

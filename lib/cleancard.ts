@@ -88,6 +88,7 @@ export function cleanCard(raw: Module): Module {
     ...(Array.isArray(x.questions) ? { questions: x.questions.map(String).slice(0, 200) } : {}),
     ...(Array.isArray(x.files) ? { files: x.files.map(String).slice(0, 60) } : {}),
     ...(typeof x.start === "string" ? { start: x.start.slice(0, 12000) } : {}),
+    ...(typeof x.notes === "string" ? { notes: x.notes.slice(0, 4000) } : {}),
     ...(typeof x.kindWas === "string" ? { kindWas: x.kindWas.slice(0, 20) } : {}),
     ...(Array.isArray(x.cards) ? { cards: x.cards.map(String).slice(0, 60) } : {}),
     ...(Array.isArray(x.lost) ? { lost: x.lost.map((l) => String(l).slice(0, 120)).slice(0, 10) } : {}),

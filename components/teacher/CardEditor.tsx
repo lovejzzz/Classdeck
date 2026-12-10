@@ -12,6 +12,8 @@ import { Corners, LookPanel, LookTrigger, MiniCover, MiniTrigger, SaveStar, Shar
 import { audienceStudents, groupByRef, groupsOf, studentsOf, uid } from "@/lib/profile";
 import { fmtTime, GOOGLE_NAME, googleEmbed, meetingOf, parseTime, videoEmbed } from "@/lib/media";
 import { GoogleCheck } from "./GoogleCheck";
+import { applyConverted, undoConverted, type Reply } from "@/lib/gapply";
+import { flipSound } from "@/lib/sfx";
 import { GoogleIcon, GoogleOverlay } from "../cards/GoogleFrame";
 import { useAiSetup } from "./AiSettings";
 import { DueCalendar } from "./DueCalendar";
@@ -174,7 +176,7 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
         if (ref.current) ref.current.style.transform = "";
       }}
     >
-      <div ref={ref} className="relative z-[2] h-full w-full rounded-[14px] shadow-[0_18px_36px_-16px_rgba(20,20,18,0.35)] transition-transform duration-300 ease-[var(--ease-spring)]">
+      <div ref={ref} data-face-flip className="relative z-[2] h-full w-full rounded-[14px] shadow-[0_18px_36px_-16px_rgba(20,20,18,0.35)] transition-transform duration-300 ease-[var(--ease-spring)]">
         <CardFace m={m} index={0} playable mark={!onMini} group={looks}
           edit={onLook && onTitle && !mini ? { onTitle, onLabel: (label) => onLook({ ...m.look, label: label || undefined }),
             pick: { open: icons, onToggle: () => { if (ref.current) ref.current.style.transform = ""; setTyping(null); setIcons((v) => !v); } },
@@ -256,7 +258,7 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, students, open, onChange, onClose, onDeal, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave, dirty = false, onUpdate,
+  lesson, module: m, students, open, onChange, onClose, onDeal, onAround, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave, dirty = false, onUpdate,
 }: {
   /** A saved card, opened in the Library: no Hold or Deal (its changes are kept when it closes), and Share on the card. */
   library?: boolean;
@@ -318,6 +320,8 @@ export function CardEditor({
   onDeal: () => void;
   /** Deal was pressed but a right answer isn't marked: when, so Answers shows. */
   unkeyed?: number;
+  /** Cards a Google file brought (Make it a card), put next to this one in a bundle; or taken away again. */
+  onAround?: (add: Module[], remove: string[], name?: string, card?: Module) => void;
   /** Something of this card is held: students don't have it as it is here. */
   heldNow: boolean;
   /** Students don't have this card yet: it's held, then dealt. One they have is only ever updated. */
@@ -363,6 +367,33 @@ export function CardEditor({
   // Changes go through the course's own undo and history (in the bar above the map), like every other edit.
   const set = (patch: Partial<Module>) => put(patch.attachments ? videoTitled({ ...m, ...patch }) : { ...m, ...patch });
   const attachments = m.attachments ?? [];
+  /** The card (and the file's row) turned over: the change is made while it's edge-on. With the flip's sound. */
+  async function turnOver(apply: () => void) {
+    flipSound();
+    const els = [...document.querySelectorAll<HTMLElement>("[data-face-flip]")];
+    if (!els.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return apply();
+    await Promise.all(els.map((el) => el.animate([{ transform: "perspective(900px) rotateY(0deg)" }, { transform: "perspective(900px) rotateY(90deg)" }], { duration: 230, easing: "cubic-bezier(.5,0,.8,.4)", fill: "forwards" }).finished.catch(() => {})));
+    apply();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    els.forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+    await Promise.all([...document.querySelectorAll<HTMLElement>("[data-face-flip]")].map((el) => el.animate([{ transform: "perspective(900px) rotateY(-90deg)" }, { transform: "perspective(900px) rotateY(0deg)" }], { duration: 440, easing: "cubic-bezier(.3,1.35,.5,1)" }).finished.catch(() => {})));
+  }
+  // Make it a card: the Google file turned into this card's own parts (and cards beside it), with the card turning over.
+  const [making, setMaking] = useState<string | null>(null);
+  async function makeCard(x: Attachment, on: boolean) {
+    const commit = (card: Module, add: Module[], remove: string[], name?: string) => (add.length || remove.length ? onAround?.(add, remove, name, card) : put(card));
+    if (!on) {
+      const e = m.madeFrom?.find((y) => y.att === x.id);
+      if (started > 0 && (e?.questions?.length || e?.cards?.length) && !(await ask({ title: "Turn it back into the Google file?", body: `${started === 1 ? "1 student has" : `${started} students have`} worked on this card. What they handed in stays saved, but ${e?.questions?.length ? "its questions" : "the cards it made"} go.`, confirm: "Turn it back" }))) return;
+      await turnOver(() => { const u = undoConverted(m, x.id); commit(u.card, [], u.remove); if (u.kept) toast("What you changed in its text stays", { icon: "info", tone: "plain" }); });
+      return;
+    }
+    setMaking(x.id);
+    const r = await fetch("/api/google-convert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: x.url, name: x.name, each: x.each }) }).then((y) => y.json()).catch(() => null);
+    setMaking(null);
+    if (!r?.ok) return void toast(r?.error ?? "Couldn’t make it a card. Try again.", { icon: "x", tone: "plain" });
+    await turnOver(() => { const a = applyConverted(m, x, r as Reply); commit(a.card, a.add, [], a.name); });
+  }
   // In a card group: its saved cards, for "Add a card" at the end of the group's cards (GroupRail).
   const saved = useLibrary(m.type === "group" || parentOf(lesson.modules).has(m.id));
   // An attachment opened to check it: a video or picture grown big, or a recording playing under its row.
@@ -817,12 +848,13 @@ export function CardEditor({
                     {i > 0 && (
                       <button onClick={() => set({ attachments: [x, ...attachments.filter((y) => y.id !== x.id)] })} className="btn btn-quiet press h-7 px-2 text-[11.5px]" title="Use as the card's artwork">Make cover</button>
                     )}
-                    <button onClick={() => set({ attachments: attachments.filter((y) => y.id !== x.id) })} aria-label={`Remove ${x.name ?? x.kind}`} className="btn btn-quiet press h-7 w-7 justify-center px-0"><Icon name="x" size={13} /></button>
+                    <button onClick={() => set({ attachments: attachments.filter((y) => y.id !== x.id), ...(m.madeFrom?.some((y) => y.att === x.id) ? { madeFrom: m.madeFrom.filter((y) => y.att !== x.id).length ? m.madeFrom.filter((y) => y.att !== x.id) : undefined } : {}) })} aria-label={`Remove ${x.name ?? x.kind}`} className="btn btn-quiet press h-7 w-7 justify-center px-0"><Icon name="x" size={13} /></button>
                   </div>
                   {x.kind === "audio" && playing === x.id && <div className="mt-2"><AudioPlayer a={x} onMedia={playNow} /></div>}
                   {x.kind === "link" && googleEmbed(x.url) && (
                     <GoogleCheck x={x} onEach={(on) => set({ attachments: attachments.map((y) => (y.id === x.id ? { ...y, each: on || undefined } : y)) })}
-                      onAccess={(access) => set({ attachments: attachments.map((y) => (y.id === x.id ? { ...y, access } : y)) })} />
+                      onAccess={(access) => set({ attachments: attachments.map((y) => (y.id === x.id ? { ...y, access } : y)) })}
+                      made={m.madeFrom?.find((y) => y.att === x.id)} busy={making === x.id} onMake={library ? undefined : (on) => void makeCard(x, on)} />
                   )}
                   {timed && (
                     <div className="mt-2 flex flex-wrap items-center gap-2 pl-9 text-[12px] text-ink-2">
