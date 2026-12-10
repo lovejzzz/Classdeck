@@ -3,6 +3,19 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.77",
+    date: "2026-12-10",
+    changes: [
+      "Make it a card: a switch on a Google file in a card turns it into Questhand's own, so students don't need Google. The card turns over (with a flip sound); turn the switch off and it's the Google file again, with what you changed since kept",
+      "A Google Doc becomes the card's text (headings, bold, lists, links, tables, footnotes; its pictures among the card's files). A Form becomes questions, handed in all together: grids, scales, dates, times, file uploads and questions students may leave out come too, and a Form's other sections become cards beside it in a bundle. A Sheet becomes tables whose formulas work, with merged cells, colours and charts; with each student their own copy, it's the page they fill in. Slides become a bundle, a card for each slide, with its picture, words, video and speaker notes (only you see those)",
+      "A private file too: Google asks you once to let Questhand open the files you pick, then you pick that one file. Read that way, a quiz's right answers come with it, and its short answers mark themselves",
+      "Several Google files on one card each have their own switch. What a card can't hold (a Form on a Page) becomes a card of its own beside it. What didn't come across is said under the file",
+      "Tables in a card's text work out sheet formulas (=C3-B3, =AVERAGE(B3:B5), =IF(…)), show merged cells and cell colours, and footnotes show at the end of a text",
+      "With no students in a course yet, Questhand doesn't ask about students: changes to a dealt card go straight in, and drawing or cutting lines, joining lessons and deleting a question just happen (Undo is there)",
+      "Hand in sits at the bottom right. A card that's mostly words with a picture says Text, not Image",
+    ],
+  },
+  {
     version: "0.6.76",
     date: "2026-12-10",
     changes: [
