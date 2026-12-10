@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.76",
+    date: "2026-12-10",
+    changes: [
+      "Lines from a card's answers keep together: when one has to go round the card, they all do, instead of one cutting straight across",
+      "Each answer's line goes a step further out and turns a step lower than the one above it, like stairs, so they don't sit on top of each other and each is easy to cut",
+    ],
+  },
+  {
     version: "0.6.75",
     date: "2026-12-10",
     changes: [

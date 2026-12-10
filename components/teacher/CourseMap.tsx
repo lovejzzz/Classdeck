@@ -1879,21 +1879,33 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
    * (lib/elastic bandPath). Each answer has its own lane, a little further out, so lines side by side don't merge.
    */
   type P = { x: number; y: number };
-  const roundCard = (from: string, a: P, b: P, lane = 0): P[] => {
+  /** Does the straight way from a to b run through the card it leaves? Sampled along it. */
+  const crossesOwn = (from: string, a: P, b: P) => {
+    const nid = nodeOf(from), n = nodes.get(nid), p = at(nid);
+    return !!n && [0.1, 0.25, 0.4, 0.55, 0.7, 0.85].some((t) => { const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; return x > p.x + 4 && x < p.x + W - 4 && y > p.y + 4 && y < p.y + n.h - 4; });
+  };
+  const roundCard = (from: string, a: P, b: P, lane = 0, together = false): P[] => {
     const nid = nodeOf(from), n = nodes.get(nid), p = at(nid);
     if (!n) return [a, b];
-    // Does the straight way run through the card? Sample along it.
-    const crosses = [0.1, 0.25, 0.4, 0.55, 0.7, 0.85].some((t) => { const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; return x > p.x + 4 && x < p.x + W - 4 && y > p.y + 4 && y < p.y + n.h - 4; });
-    if (!crosses) return [a, b];
-    const gx = p.x + W + 16 + lane * 6, bottom = p.y + n.h;
+    // Straight, unless it would cross its card, or another line from the same card goes round it (then they all do,
+    // side by side, rather than one cutting across the others).
+    if (!together && !crossesOwn(from, a, b)) return [a, b];
+    // Each answer's line a step further out than the one above it, and turning a step lower: a slope, with room to cut
+    // each one on its own.
+    const STEP = 14;
+    const gx = p.x + W + 16 + lane * STEP, bottom = p.y + n.h;
     // Under the card (for a card below), or over it (for one above, or earlier in the same row); the last stretch comes
     // down into the card it deals.
-    const midY = b.y > a.y ? Math.max(bottom + 18 + lane * 6, Math.min(b.y - 24, bottom + 56 + lane * 6)) : Math.min(p.y - 18 - lane * 6, b.y - 24);
+    const midY = b.y > a.y ? Math.max(bottom + 18 + lane * STEP, Math.min(b.y - 24 - (2 - Math.min(lane, 2)) * 0, bottom + 30 + lane * STEP)) : Math.min(p.y - 18 - lane * STEP, b.y - 24);
     return [a, { x: gx, y: a.y }, { x: gx, y: midY }, { x: b.x, y: midY }, b];
   };
+  const straightEnds = (w: Wire) => { const p0 = portPos(w); return { a: { x: p0.x + (level === "far" ? 0 : 9), y: p0.y }, b: inPos(w.to) }; };
+  /** The cards some of whose lines (to other cards) have to go round them. */
+  // (Only lines drawn now: one to a card folded away has no ends.)
+  const goesRound = new Set(drawn.filter((w) => !units.has(w.to)).flatMap((w) => { try { const { a, b } = straightEnds(w); return crossesOwn(w.from, a, b) ? [nodeOf(w.from)] : []; } catch { return []; } }));
   const bandEnds = (w: Wire) => {
-    const p0 = portPos(w), a = { x: p0.x + (level === "far" ? 0 : 9), y: p0.y }, b = inPos(w.to);
-    return { a, b, pts: roundCard(w.from, a, b, laneOf.get(w) ?? 0) };
+    const { a, b } = straightEnds(w);
+    return { a, b, pts: roundCard(w.from, a, b, laneOf.get(w) ?? 0, goesRound.has(nodeOf(w.from))) };
   };
   /** Cut a band where the scissors are: they close (0.1 s), the line is deleted (asking first if that gives its card to
    *  everyone), and its halves spring home to their diamonds, which fade with them. */
