@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.69",
+    date: "2026-12-10",
+    changes: [
+      "Each student their own copy, step by step: Make my copy, then paste your copy's link right in the box (no hunting for Link under your work); a link that isn't one, or the template itself, is caught",
+      "Once added, your copy shows right under the box, ready to fill in (not again among your files), with Make another copy and a way to take it out; if your teacher can't open it yet, the box says how to share it, with Check again",
+    ],
+  },
+  {
     version: "0.6.68",
     date: "2026-12-09",
     changes: [

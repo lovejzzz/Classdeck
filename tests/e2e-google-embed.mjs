@@ -192,9 +192,30 @@ await open(s, "Hand in your table");
 const copyLink = s.getByRole("link", { name: /Make my copy/ });
 ok("own copy: Make my copy, to Google's /copy", (await copyLink.getAttribute("href"))?.endsWith("/copy"));
 ok("own copy: no shared sheet in the card", !(await s.locator('[data-google="sheet"]').count()));
+// The two steps: Make my copy, then paste the copy's link right here.
+const steps = s.locator('[data-copy-box="steps"]');
+ok("own copy: two steps, with a place to paste the copy's link", (await steps.count()) > 0 && (await steps.getByLabel("Your copy’s link").count()) > 0);
+const paste = async (url) => { await steps.getByLabel("Your copy’s link").fill(url); await steps.getByRole("button", { name: "Add" }).click(); await settle(s, 4000); };
+await paste(FORM_SHORT);
+ok("pasting a link that isn't a sheet: says so", (await steps.getByText(/isn’t a Google Sheets link/).count()) > 0);
+await paste(SHEET);
+ok("pasting the template itself: says it's the template", (await steps.getByText(/That’s the template/).count()) > 0);
+ok("…and adds nothing", !((await api(A, `${C}?as=${ana}`)).progress?.[ana]?.["m-copy"]?.work?.length));
+await paste(PRIVATE);
+await s.locator('[data-copy-box="done"]').waitFor({ timeout: 15000 }).catch(() => {});
+if (process.env.E2E_SHOTS) await s.screenshot({ path: `${process.env.E2E_SHOTS}/copy-added.png` });
+ok("pasting her copy: it's in her work", ((await api(A, `${C}?as=${ana}`)).progress?.[ana]?.["m-copy"]?.work ?? []).some((w) => w.url === PRIVATE));
+ok("…the steps becomes one line: in your work below", (await s.locator('[data-copy-box="done"]').getByText(/Your copy, added to your work/).count()) > 0);
+ok("…and says her teacher can't open it yet (it's private)", (await s.locator('[data-copy-box="done"]').getByText(/Your teacher can’t open it yet/).count()) > 0);
+ok("…her copy shows in her work as Your own copy", (await s.getByText("Your own copy").count()) > 0);
+ok("…in the box, filled in right there (one frame, not repeated in her files)", (await s.locator('[data-copy-box="done"] [data-google="sheet"]').count()) === 1 && (await s.locator('[data-google="sheet"]').count()) === 1);
+await s.locator('[data-copy-box="done"]').getByRole("button", { name: "Take your copy out of your work" }).click(); await settle(s, 3000);
+ok("taking it out: back to the two steps", (await s.locator('[data-copy-box="steps"]').count()) > 0 && !((await api(A, `${C}?as=${ana}`)).progress?.[ana]?.["m-copy"]?.work ?? []).length);
+await paste(PRIVATE);
 await shut(s);
-// Ana hands in "her copy" (the test sheet stands in for it), then sees it as hers.
-for (const id of ["m-copy", "m-share"]) {
+await api(A, C, { op: "setProgress", studentId: ana, moduleId: "m-copy", status: "done" });
+// On the discussion card, her copy goes in through the API (the test sheet stands in for it).
+for (const id of ["m-share"]) {
   await api(A, C, { op: "addWork", studentId: ana, moduleId: id, attachment: { kind: "link", url: SHEET, name: "Copy of Lab results template" } });
   await api(A, C, { op: "setProgress", studentId: ana, moduleId: id, status: "done" });
 }
@@ -202,7 +223,7 @@ await s.goto(`${B}/learn/${made.id}/${ana}?card=m-copy`); await settle(s, 7000);
 await s.getByText("Your own copy").first().waitFor({ timeout: 10000 }).catch(() => {});
 if (process.env.E2E_SHOTS) await s.screenshot({ path: `${process.env.E2E_SHOTS}/student-handed-in.png` });
 ok("her work: Your own copy", (await s.getByText("Your own copy").count()) > 0);
-ok("her work: tells her how her teacher can open it", (await s.getByText(/So your teacher can open it/).count()) > 0);
+ok("her work: tells her how her teacher can open it", (await s.getByText(/Your teacher can’t open it yet|So your teacher can open it/).count()) > 0);
 await shut(s);
 await s.goto(`${B}/learn/${made.id}/${ana}/board`); await settle(s, 5000);
 ok("her board: Your own copy", (await s.getByText("Your own copy").count()) > 0);

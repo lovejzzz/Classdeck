@@ -3,7 +3,7 @@
 // file to read, in Google's own page inside the card. What students type there stays in Google: the card says so.
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { GOOGLE_NAME, GOOGLE_TINT, type GoogleKind, type googleEmbed } from "@/lib/media";
+import { GOOGLE_NAME, GOOGLE_TINT, googleEmbed, googleFileId, ownCopyIn, type GoogleKind } from "@/lib/media";
 import type { Attachment } from "@/lib/types";
 import { Icon } from "../Icon";
 
@@ -13,6 +13,8 @@ import { Icon } from "../Icon";
  */
 export type GoogleWhose = "shared" | "mine" | "theirs";
 export const GoogleWhoseContext = createContext<GoogleWhose>("shared");
+/** On a card a student hands work in on: their work so far, and how to add to it (their own copy's link). */
+export const GoogleCopyContext = createContext<{ work: Attachment[]; add?: (a: Omit<Attachment, "id">) => Promise<boolean>; remove?: (id: string) => Promise<void> } | null>(null);
 
 /** Google's file icon for a kind: a coloured page with its mark in white. */
 export function GoogleIcon({ kind, size = 16 }: { kind: GoogleKind; size?: number }) {
@@ -32,26 +34,103 @@ export function GoogleIcon({ kind, size = 16 }: { kind: GoogleKind; size?: numbe
 
 export function GoogleFrame({ a, g }: { a: Attachment; g: NonNullable<ReturnType<typeof googleEmbed>> }) {
   const name = GOOGLE_NAME[g.kind];
-  // Each student their own copy: no shared file here, but Google's "make a copy" for them to fill in and hand in.
-  if (a.each && g.copy) {
-    return (
-      <div className="rounded-[14px] border border-dashed border-line-strong bg-white/60 p-4">
-        <div className="flex items-center gap-4">
-          <GoogleIcon kind={g.kind} size={40} />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[14px] font-medium">{a.name || name}</div>
-            <div className="text-[12.5px] text-ink-3">{name} · you get your own copy to fill in</div>
-            <a href={g.copy} target="_blank" rel="noreferrer" className="btn btn-dark press mt-3 h-9 px-4 text-[13px]">Make my copy <Icon name="external" size={12} /></a>
-          </div>
-        </div>
-        <p className="mt-3 text-[12.5px] text-ink-2">Fill in your copy in Google. To hand it in, press <b className="font-medium">Link</b> under your work and paste your copy’s link.</p>
-      </div>
-    );
-  }
+  // Each student their own copy: no shared file here, but Google's "make a copy", and a place to hand the copy in.
+  if (a.each && g.copy) return <CopyBox a={a} g={g} name={name} />;
   return <Frame a={a} g={g} name={name} />;
 }
 
 type G = NonNullable<ReturnType<typeof googleEmbed>>;
+
+const fileId = googleFileId;
+
+/**
+ * "Each student their own copy". Two steps until the student's copy is in their work: Make my copy (Google, a new tab),
+ * then paste its link here. Then one line: it's in your work (where it shows, ready to fill in), and whether their teacher
+ * can open it. On a card with no work to hand in, Make my copy alone.
+ */
+function CopyBox({ a, g, name }: { a: Attachment; g: G; name: string }) {
+  const hand = useContext(GoogleCopyContext);
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [again, setAgain] = useState(false);
+  // Their copy: a Google file of the same kind in their work that isn't the template itself (the newest one).
+  const copy = ownCopyIn(a, hand?.work ?? []);
+  const [shut, setShut] = useState<boolean | null>(null);
+  // Whether their teacher can open their copy (it's private in their Drive until they share it).
+  useEffect(() => {
+    if (!copy) return;
+    let live = true;
+    fetch(`/api/google-check?url=${encodeURIComponent(copy.url)}${again ? "&again=1" : ""}`).then((r) => r.json()).catch(() => null)
+      .then((j) => live && setShut(j?.ok ? j.access === "signin" : null));
+    return () => { live = false; };
+  }, [copy?.url, again]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function add() {
+    const url = link.trim();
+    const it = googleEmbed(url);
+    if (!it || it.kind !== g.kind) return setError(`That isn’t a ${name} link: paste the address of your copy (it starts with https://docs.google.com/).`);
+    if (fileId(url) === fileId(a.url)) return setError("That’s the template, not your copy: press Make my copy first, then paste the address of the copy it opens.");
+    setBusy(true); setError(null);
+    const c = await fetch(`/api/google-check?url=${encodeURIComponent(url)}`).then((r) => r.json()).catch(() => null);
+    const access = c?.ok && ["edit", "view", "signin"].includes(c.access) ? c.access as Attachment["access"] : undefined;
+    const ok = await hand!.add!({ kind: "link", url, name: c?.ok && c.title ? String(c.title).slice(0, 120) : `My copy of ${a.name || name}`, ...(access ? { access } : {}) });
+    setBusy(false);
+    if (ok) setLink(""); else setError("Couldn’t add it. Try again.");
+  }
+  const make = <a href={g.copy} target="_blank" rel="noreferrer" className="btn btn-dark press h-9 flex-none px-4 text-[13px]">Make my copy <Icon name="external" size={12} /></a>;
+  // Their copy is in their work: it shows right here (not again under their files), ready to fill in.
+  const cg = copy ? googleEmbed(copy.url) : null;
+  if (hand && copy && cg) {
+    return (
+      <div data-copy-box="done">
+        <div className="mb-2 flex items-center gap-3 text-[13px]">
+          <span className="min-w-0 flex-1"><Icon name="check" size={13} className="mr-1 inline text-ok" />Your copy, added to your work. Fill it in right here.</span>
+          {hand.add && <a href={g.copy} target="_blank" rel="noreferrer" className="flex-none text-[12.5px] text-ink-2 underline-offset-2 hover:text-ink hover:underline">Make another copy</a>}
+          {hand.remove && <button type="button" onClick={() => void hand.remove!(copy.id)} aria-label="Take your copy out of your work" title="Take it out of your work (it stays in your Google Drive)" className="btn btn-quiet press h-7 w-7 flex-none justify-center px-0"><Icon name="trash" size={13} /></button>}
+        </div>
+        {shut && (
+          <p className="mb-2 flex items-center gap-1.5 text-[12.5px] text-warn">
+            <span className="min-w-0 flex-1">Your teacher can’t open it yet. In Google: Share → General access → Anyone with the link.</span>
+            <button type="button" onClick={() => { setShut(null); setAgain((x) => !x); }} className="flex-none text-ink-2 underline-offset-2 hover:text-ink hover:underline">Check again</button>
+          </p>
+        )}
+        <GoogleWhoseContext.Provider value="mine"><Frame a={copy} g={cg} name={GOOGLE_NAME[cg.kind]} quiet /></GoogleWhoseContext.Provider>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-[14px] border border-dashed border-line-strong bg-white/60 p-4" data-copy-box="steps">
+      <div className="flex items-center gap-4">
+        <GoogleIcon kind={g.kind} size={40} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[14px] font-medium">{a.name || name}</div>
+          <div className="text-[12.5px] text-ink-3">{name} · you get your own copy to fill in</div>
+        </div>
+      </div>
+      {hand?.add ? (
+        <ol className="mt-3 space-y-3 text-[13px]">
+          <li className="flex flex-wrap items-center gap-3">
+            <span className="grid h-5 w-5 flex-none place-items-center rounded-full bg-lane text-[11px] font-semibold">1</span>
+            {make}
+            <span className="text-ink-3">It opens in Google, in your own Drive.</span>
+          </li>
+          <li className="flex items-start gap-3">
+            <span className="mt-2 grid h-5 w-5 flex-none place-items-center rounded-full bg-lane text-[11px] font-semibold">2</span>
+            <form className="min-w-0 flex-1" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+              <div className="flex gap-2">
+                <input value={link} onChange={(e) => { setLink(e.target.value); setError(null); }} placeholder="Paste the address of your copy" aria-label="Your copy’s link" className="field h-9 min-w-0 flex-1 text-[13px]" />
+                <button type="submit" disabled={busy || !link.trim()} className="btn btn-ghost press h-9 flex-none px-4 text-[13px]">{busy ? "Adding…" : "Add"}</button>
+              </div>
+              {error && <p className="mt-1.5 text-[12.5px] text-warn">{error}</p>}
+            </form>
+          </li>
+        </ol>
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-[12.5px] text-ink-3">{make}It opens in Google, in your own Drive.</div>
+      )}
+    </div>
+  );
+}
 
 /** What a Google file is to whoever is looking: its pill (whose it is) and the line under it. */
 function useWhose(a: Attachment, g: G) {
@@ -69,7 +148,7 @@ function useWhose(a: Attachment, g: G) {
 }
 
 /** The file in its frame: a bar (what it is, Full editor or Full screen, Open in Google) over Google's page. */
-function Frame({ a, g, name }: { a: Attachment; g: G; name: string }) {
+function Frame({ a, g, name, quiet = false }: { a: Attachment; g: G; name: string; /** No line under it (what it would say is said above it). */ quiet?: boolean }) {
   const { whose, tag, note } = useWhose(a, g);
   const [full, setFull] = useState(false);
   // A teacher trying it as a student (Student View) is signed in to Google with access: what only some people can open
@@ -116,7 +195,7 @@ function Frame({ a, g, name }: { a: Attachment; g: G; name: string }) {
       {testing && a.access === "signin" && (
         <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-warn"><Icon name="info" size={12} className="mt-[3px] flex-none" />You see this because you’re signed in to Google with access. Your students may see Google’s sign-in instead: share it as Anyone with the link.</p>
       )}
-      {note && <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-ink-3"><Icon name="info" size={12} className="mt-[3px] flex-none" />{note}</p>}
+      {note && !quiet && <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-ink-3"><Icon name="info" size={12} className="mt-[3px] flex-none" />{note}</p>}
       {full && <GoogleOverlay a={a} g={g} src={g.full ?? g.src} tag={tag} whose={whose} onClose={() => setFull(false)} />}
     </div>
   );

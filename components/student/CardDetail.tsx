@@ -21,6 +21,8 @@ import { DocNotes } from "./DocNotes";
 import { videoEmbed } from "@/lib/media";
 import type { AnswerValue, Attachment, Course, Lesson, Module, PeerWork as PeerWorkT, Post, Progress, Question, Student } from "@/lib/types";
 import { MediaView } from "../cards/Media";
+import { GoogleCopyContext } from "../cards/GoogleFrame";
+import { ownCopyIn } from "@/lib/media";
 import { Icon, StatusIcon } from "../Icon";
 import { ToolTray } from "../ToolTray";
 import { WallBoard } from "../WallBoard";
@@ -151,6 +153,24 @@ export function CardDetail(p: DetailProps) {
   // Handed in: done, or waiting only on comments to classmates (the card then isn't done for the student yet).
   const handed = p.progress?.status === "done" || !!p.progress?.handedIn;
   const posted = open && handed && !rewriting;
+  // Their own copy of a Google file the card hands out goes into their work, and shows by the card's file (GoogleFrame's
+  // CopyBox), not again among their files. Once posted, it's there to read.
+  const copyHandIn = showWork ? {
+    work: p.progress?.work ?? [],
+    ...(posted ? {} : {
+      add: async (a: Omit<Attachment, "id">) => {
+        const r = await op<{ ok: boolean }>(p.courseId, { op: "addWork", studentId: p.studentId, moduleId: m.id, attachment: a });
+        if (r.ok !== false) p.onChanged();
+        return r.ok !== false;
+      },
+      remove: async (workId: string) => {
+        await op(p.courseId, { op: "removeWork", studentId: p.studentId, moduleId: m.id, workId });
+        p.onChanged();
+      },
+    }),
+  } : null;
+  const copyIds = new Set(showWork ? (m.attachments ?? []).map((a) => ownCopyIn(a, p.progress?.work ?? [])?.id).filter((x): x is string => !!x) : []);
+  const filesShown = (p.progress?.work ?? []).filter((w) => !copyIds.has(w.id));
   // (Their own Page asks first, as its Submit button does; in a card group, the group's last button submits.)
   useShortcuts([{ keys: "mod+enter", label: keepsVersions(m) ? "Submit" : "Mark done", run: () => (keepsVersions(m) && !reviewing ? void submitRef.current() : save("done")), enabled: hasOutput && !m.choice && !handed && !p.group }]);
 
@@ -471,9 +491,12 @@ export function CardDetail(p: DetailProps) {
 
         {!m.choice && (m.attachments ?? []).some((a) => !shown(a)) && (
           <div className="mt-5 space-y-2">
-            {(m.attachments ?? []).filter((a) => !shown(a)).map((a) => (
-              <MediaView key={a.id} a={a} />
-            ))}
+            {/* (A Google file each student copies: on a card they hand work in on, their copy's link goes into it here.) */}
+            <GoogleCopyContext.Provider value={copyHandIn}>
+              {(m.attachments ?? []).filter((a) => !shown(a)).map((a) => (
+                <MediaView key={a.id} a={a} />
+              ))}
+            </GoogleCopyContext.Provider>
           </div>
         )}
 
@@ -550,7 +573,7 @@ export function CardDetail(p: DetailProps) {
                 ? <span className="flex items-center gap-1 text-[12px] text-ink-3" title="Others have seen your post, so it stays as it is."><Icon name="eye" size={12} /> Seen</span>
                 : <button onClick={() => setRewriting(true)} className="btn btn-quiet press h-8 px-2.5 text-[12.5px]"><Icon name="pencil" size={12} /> Edit</button>}</div>
             {/* Rich like classmates see it (lib/pages.ts): a post written in the editor keeps its bold and lists. */}
-            <PageView output={output} work={p.progress?.work} rich={writesOwn(m)} edited={p.progress?.editedAt} whose="mine" />
+            <PageView output={output} work={filesShown} rich={writesOwn(m)} edited={p.progress?.editedAt} whose="mine" />
             {m.peers === "comment" && <FeedThread courseId={p.courseId} m={m} to={p.studentId} name="your" notes={p.progress?.peerNotes ?? []} me={p.studentId} canStart={false} onChanged={p.onChanged} />}
             <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />
           </section>
@@ -604,10 +627,10 @@ export function CardDetail(p: DetailProps) {
         {showWork && !posted && (
           <div className="mt-5">
             <div className="eyebrow mb-2">
-              {(p.progress?.work?.length ?? 0) > 0 ? "Your files" : "Add a recording, file, or link"}
+              {filesShown.length > 0 ? "Your files" : "Add a recording, file, or link"}
               {m.submitTo === "personal" ? " · saved to your personal board" : ""}
             </div>
-            <WorkComposer courseId={p.courseId} studentId={p.studentId} moduleId={m.id} work={p.progress?.work ?? []} mine={earlierTakes} zone={zone} onChanged={p.onChanged} aiWatches={m.aiWatches} />
+            <WorkComposer courseId={p.courseId} studentId={p.studentId} moduleId={m.id} work={filesShown} mine={earlierTakes} zone={zone} onChanged={p.onChanged} aiWatches={m.aiWatches} />
           </div>
         )}
 

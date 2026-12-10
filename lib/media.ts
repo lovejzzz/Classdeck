@@ -177,3 +177,16 @@ export function googleEmbed(url: string): { kind: GoogleKind; src: string; open:
   } catch {}
   return null;
 }
+
+/** The id in a Google file's link (to tell a template from a copy of it). */
+export const googleFileId = (url: string) => /\/d\/(?:e\/)?([\w-]{20,})/.exec(url)?.[1];
+
+/**
+ * A student's own copy of a Google file a card hands out ("each student their own copy"): the newest Google file of the
+ * same kind in their work that isn't the template itself. (Which file it was copied from, Google doesn't say.)
+ */
+export function ownCopyIn<T extends { id: string; kind: string; url: string }>(template: { url: string; each?: boolean }, work: T[]): T | undefined {
+  const g = googleEmbed(template.url);
+  if (!template.each || !g?.copy) return undefined;
+  return [...work].reverse().find((w) => w.kind === "link" && googleEmbed(w.url)?.kind === g.kind && googleFileId(w.url) !== googleFileId(template.url));
+}
