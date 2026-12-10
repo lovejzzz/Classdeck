@@ -1,3 +1,4 @@
+import { shownFiles } from "@/lib/media";
 import { gradeMax, readGrade } from "@/lib/gradeview";
 import { isPackCover } from "@/lib/packcovers";
 import { gradeRows } from "@/lib/gradebook";
@@ -244,6 +245,8 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
           peersBy: undefined,
           personal: m.audience?.kind !== "all" && !m.choice && !m.picked && !m.reviewOnly,
           questions: asked(m).length ? asked(m).map(publicQuestion) : undefined,
+          // A Google file made into this card is the card now: its link isn't shown.
+          attachments: shownFiles(m),
         })),
       })),
     })),
@@ -262,7 +265,7 @@ const testStudentFor = (sid: string) => (sid === TEST_STUDENT.id ? TEST_STUDENT 
 
 /** A card's fields that are the teachers' own: never sent to a student or a guest link (the note for the AI can hold
  *  a rubric or the answer; reviewers are co-teachers' emails). */
-const TEACHERS_ONLY = { aiNote: undefined, reviewers: undefined, aiAssistant: undefined, collected: undefined, fromBundle: undefined, sources: undefined, versions: undefined } as const;
+const TEACHERS_ONLY = { aiNote: undefined, speakerNotes: undefined, madeFrom: undefined, reviewers: undefined, aiAssistant: undefined, collected: undefined, fromBundle: undefined, sources: undefined, versions: undefined } as const;
 
 /** A copy of lessons in the same course: a card in them that only an answer (or score) outside them deals has no wire in
  *  the copy, and would go to everyone. Those copies wait on Hold instead, for the teacher to connect and deal. */
@@ -345,7 +348,7 @@ function view(request: Request, courseId: string): Response {
       course: {
         ...course, students: [], groups: [], groupings: undefined, joinCode: "", access: undefined, waiting: undefined, people: undefined, ownerId: undefined, trash: undefined,
         // Cards made for one student stay private; shared and path cards are shown without who they're for.
-        weeks: marked(course.weeks).filter((w) => !w.off).map((w) => ({ ...w, lessons: w.lessons.filter((l) => !l.off).map((l) => ({ ...l, branches: {}, modules: l.modules.filter((m) => m.audience?.kind !== "student" && !unfinished(m)).map((m) => ({ ...m, ...TEACHERS_ONLY, bands: undefined, peersBy: undefined, audience: m.audience?.kind === "branch" ? m.audience : { kind: "all" as const }, questions: asked(m).length ? asked(m).map(publicQuestion) : undefined })) })) })),
+        weeks: marked(course.weeks).filter((w) => !w.off).map((w) => ({ ...w, lessons: w.lessons.filter((l) => !l.off).map((l) => ({ ...l, branches: {}, modules: l.modules.filter((m) => m.audience?.kind !== "student" && !unfinished(m)).map((m) => ({ ...m, ...TEACHERS_ONLY, attachments: shownFiles(m), bands: undefined, peersBy: undefined, audience: m.audience?.kind === "branch" ? m.audience : { kind: "all" as const }, questions: asked(m).length ? asked(m).map(publicQuestion) : undefined })) })) })),
       },
       progress: {}, posts: [], toolUse: {}, events: [], choices: {}, marks: [], uptake: {}, nudges: [],
     };

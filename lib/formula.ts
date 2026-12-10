@@ -237,3 +237,11 @@ export function shiftFormula(f: string, dr: number, dc: number): string {
     return `${cAbs}${c}${rAbs}${r}`;
   });
 }
+
+/** Whether Questhand can work a formula out: it reads, and every function in it is one it knows. */
+export function knownFormula(raw: string): boolean {
+  try {
+    const known = (n: Node): boolean => n.k === "fn" ? (n.name === "IFERROR" || n.name in FNS) && n.args.every(known) : n.k === "un" ? known(n.a) : n.k === "bin" ? known(n.a) && known(n.b) : true;
+    return known(parse(lex(raw.trim().replace(/^=/, ""))));
+  } catch { return false; }
+}

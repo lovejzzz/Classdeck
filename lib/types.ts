@@ -130,6 +130,27 @@ export interface Question {
   optional?: boolean;
 }
 
+/** What a Google file added to a card when it was made into one (lib/gconvert): its link, and the parts it put in. */
+export interface MadeFrom {
+  /** The attachment (the Google link) it came from: it stays on the card, out of sight, until turned back. */
+  att: string;
+  at: number;
+  /** The words it added to the card's text, as added (taken out again only if still there as they were). */
+  body?: string;
+  /** The questions it added, by id. */
+  questions?: string[];
+  /** The files (pictures, videos) it added, by attachment id. */
+  files?: string[];
+  /** The page students start from, when it set one. */
+  start?: string;
+  /** The card's kind before (a Content card made a Choices card or a Page). */
+  kindWas?: string;
+  /** Cards it made next to this one (Slides, a Form's sections), by id. */
+  cards?: string[];
+  /** What didn't come across, said once under the link. */
+  lost?: string[];
+}
+
 /** A comment pinned to a moment in a recording: “0:12 — you paused here”. */
 export interface Mark {
   id: string;
@@ -377,6 +398,10 @@ export interface Module {
   aiAssistant?: string;
   /** What the assistant is told for this card only. */
   aiNote?: string;
+  /** A slide's speaker notes, from Google Slides turned into cards: only teachers see them (and when presenting). */
+  speakerNotes?: string;
+  /** The Google file this card was made from (Make it a card), and what it added, so turning it back takes just that. */
+  madeFrom?: MadeFrom[];
   /** Optional: there for students who want it, but it doesn't count toward finishing (lesson progress, catching up,
    *  the certificate). */
   optional?: boolean;

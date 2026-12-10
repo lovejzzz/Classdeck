@@ -81,6 +81,18 @@ export function cleanCard(raw: Module): Module {
   m.aiFeedback = m.aiFeedback === true || undefined;
   m.aiAssistant = typeof m.aiAssistant === "string" && /^as-[0-9a-f]{10}$/.test(m.aiAssistant) ? m.aiAssistant : undefined;
   m.aiNote = typeof m.aiNote === "string" && m.aiNote.trim() ? m.aiNote.slice(0, 1000) : undefined;
+  m.speakerNotes = typeof m.speakerNotes === "string" && m.speakerNotes.trim() ? m.speakerNotes.slice(0, 4000) : undefined;
+  m.madeFrom = Array.isArray(m.madeFrom) ? m.madeFrom.filter((x) => x && typeof x.att === "string").slice(0, 10).map((x) => ({
+    att: String(x.att).slice(0, 60), at: Number(x.at) || 0,
+    ...(typeof x.body === "string" ? { body: x.body.slice(0, 60000) } : {}),
+    ...(Array.isArray(x.questions) ? { questions: x.questions.map(String).slice(0, 200) } : {}),
+    ...(Array.isArray(x.files) ? { files: x.files.map(String).slice(0, 60) } : {}),
+    ...(typeof x.start === "string" ? { start: x.start.slice(0, 12000) } : {}),
+    ...(typeof x.kindWas === "string" ? { kindWas: x.kindWas.slice(0, 20) } : {}),
+    ...(Array.isArray(x.cards) ? { cards: x.cards.map(String).slice(0, 60) } : {}),
+    ...(Array.isArray(x.lost) ? { lost: x.lost.map((l) => String(l).slice(0, 120)).slice(0, 10) } : {}),
+  })) : undefined;
+  if (!m.madeFrom?.length) m.madeFrom = undefined;
   m.reviewers = Array.isArray(m.reviewers) ? [...new Set(m.reviewers.map((x) => String(x).trim().toLowerCase()).filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)))].slice(0, 20) : undefined;
   if (!m.reviewers?.length) m.reviewers = undefined;
   m.teacherFeedback = m.teacherFeedback === false ? false : undefined;

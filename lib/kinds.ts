@@ -12,7 +12,7 @@
 import type { Attachment, Module, ModuleType, OldModuleType, Progress, Question } from "./types";
 import { hasOpen, isAsked, unchecked } from "./grading";
 import { hasTable } from "./markdown";
-import { meetingOf, googleEmbed, GOOGLE_NAME } from "./media";
+import { meetingOf, googleEmbed, GOOGLE_NAME, shownFiles } from "./media";
 
 export type Family = "content" | "question";
 /**
@@ -72,11 +72,12 @@ export const FACES: Record<Face, { name: string; icon: string }> = {
   group: { name: "Bundle", icon: "layers" },
 };
 
-const firstMedia = (m: Pick<Module, "attachments">) => (m.attachments ?? [])[0];
+// (A Google file made into the card isn't its media any more.)
+const firstMedia = (m: Pick<Module, "attachments"> & Partial<Pick<Module, "madeFrom">>) => shownFiles(m)[0];
 const isRecording = (a?: { kind: string; url: string; name?: string }) => !!a && a.kind === "audio";
 const VIDEO_LINK = /^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|vimeo\.com)/;
 
-type KindFields = Pick<Module, "kind" | "type" | "attachments" | "poll" | "questions"> & Partial<Pick<Module, "writers" | "signup" | "body" | "peers" | "peersNow" | "teacherFeedback">>;
+type KindFields = Pick<Module, "kind" | "type" | "attachments" | "poll" | "questions"> & Partial<Pick<Module, "writers" | "signup" | "body" | "peers" | "peersNow" | "teacherFeedback" | "madeFrom">>;
 export const isKind = (k: unknown): k is CardKind => KINDS.some((x) => x.id === k);
 
 /** A card's kind: the one stored, or (for a card made without one, such as a template) the one its type points to. */

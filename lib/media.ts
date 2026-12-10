@@ -190,3 +190,6 @@ export function ownCopyIn<T extends { id: string; kind: string; url: string }>(t
   if (!template.each || !g?.copy) return undefined;
   return [...work].reverse().find((w) => w.kind === "link" && googleEmbed(w.url)?.kind === g.kind && googleFileId(w.url) !== googleFileId(template.url));
 }
+
+/** A card's files as students see them: a Google file made into the card (Make it a card) isn't one of them any more. */
+export const shownFiles = <A extends { id: string }>(m: { attachments?: A[]; madeFrom?: { att: string }[] }): A[] => (m.attachments ?? []).filter((a) => !m.madeFrom?.some((x) => x.att === a.id));
