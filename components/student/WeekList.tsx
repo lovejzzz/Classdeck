@@ -24,12 +24,14 @@ function Count({ n, t, behind }: { n: number; t: number; behind?: boolean }) {
   return <span className={done ? "text-ok" : behind ? "text-[#b7791f]" : ""}>{n}/{t}</span>;
 }
 
-export function WeekList({ weeks, viewing, here, shelf, onPick, onShelf }: {
+export function WeekList({ weeks, viewing, here, picked, shelf, onPick, onShelf }: {
   weeks: WeekItem[];
   /** The week shown on Today now. */
   viewing: string;
   /** This week: marked with a line when another is being looked at. */
   here: string;
+  /** The lesson picked last (today's, until one is): the one lit up. */
+  picked?: string;
   /** The Shelf's card count, when there is one. */
   shelf?: number;
   onPick: (weekId: string, lessonId: string) => void;
@@ -79,7 +81,7 @@ export function WeekList({ weeks, viewing, here, shelf, onPick, onShelf }: {
                 {!all && behind && <span className="h-1.5 w-1.5 rounded-full bg-[#b7791f]" aria-label="cards left" />}
               </div>
               {w.lessons.map((l) => {
-                const on = w.id === viewing && !l.opens;
+                const on = w.id === viewing && !l.opens && (picked ? l.id === picked : !!l.today);
                 return (
                   <button key={l.id} disabled={!!l.opens} onClick={() => { onPick(w.id, l.id); setOpen(false); }} aria-current={on && l.today ? "page" : undefined}
                     className={`press flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] transition-colors disabled:cursor-default disabled:opacity-45 ${on ? "bg-[#eef0fb] text-ink" : "text-ink-2 hover:bg-lane hover:text-ink"} ${l.today && w.id !== viewing ? "shadow-[inset_2px_0_0_var(--color-ink,#1b1b1a)]" : ""}`}>

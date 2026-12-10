@@ -106,6 +106,7 @@ export default function LearnPage() {
   const [openWeeks, setOpenWeeks] = useState<Set<string>>(new Set());
   // The week Today shows, when it isn't this week (picked in the weeks down the left edge).
   const [viewWeek, setViewWeek] = useState<string | null>(null);
+  const [viewLesson, setViewLesson] = useState<string | null>(null);
   // Today (the next card and today's lesson) or All cards (every week); #all in the address keeps All cards on a reload.
   // (Coming from My board, ?view=all asks for All cards: a #hash on a link between pages can arrive after the page has started.)
   const [home, setHome] = useState<"today" | "all">(() => (params.get("view") === "all" || (typeof window !== "undefined" && window.location.hash === "#all") ? "all" : "today"));
@@ -152,7 +153,7 @@ export default function LearnPage() {
     const want = query?.get("lesson");
     const w = want ? state.course.weeks.find((x) => !x.shelf && x.lessons.some((l) => l.id === want)) : undefined;
     if (!w || w.lessons.some((l) => l.id === state.course.currentLessonId)) return;
-    requestAnimationFrame(() => setViewWeek(w.id));
+    requestAnimationFrame(() => { setViewWeek(w.id); setViewLesson(want); });
     requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`[data-row="${want}"]`)?.scrollIntoView({ block: "center" }))));
   }, [isPreview, state, query]);
   // Every course is laid out the same way now: the whole term, comfortable cards, any card open in any order.
@@ -499,6 +500,7 @@ export default function LearnPage() {
   function pickWeek(weekId: string, lessonId: string) {
     setHome("today");
     setViewWeek(weekId === currentWeek.id ? null : weekId);
+    setViewLesson(lessonId);
     requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`[data-row="${lessonId}"]`)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" })));
   }
   function goHome(k: "today" | "all") {
@@ -842,7 +844,7 @@ export default function LearnPage() {
             </StudentTop>
           </section>
 
-          <WeekList weeks={weekItems} viewing={home === "today" && viewWeek ? viewWeek : currentWeek.id} here={currentWeek.id} shelf={shelfLesson ? countable(shelfLesson).length || shelfLesson.modules.length : undefined}
+          <WeekList weeks={weekItems} viewing={home === "today" && viewWeek ? viewWeek : currentWeek.id} here={currentWeek.id} picked={(home === "today" ? viewLesson : null) ?? current.id} shelf={shelfLesson ? countable(shelfLesson).length || shelfLesson.modules.length : undefined}
             onPick={pickWeek} onShelf={() => { setHome("today"); requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("shelf")?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" }))); }} />
           {home === "today" && (
             <>
@@ -968,7 +970,7 @@ export default function LearnPage() {
                     {shown && (
                       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 pt-2">
                         <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">{shown.title.split(" · ")[0]}</span>
-                        <button onClick={() => { setViewWeek(null); window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); }} className="btn btn-ghost press h-7 px-2.5 text-[12px]"><Icon name="back" size={12} /> Back to this week</button>
+                        <button onClick={() => { setViewWeek(null); setViewLesson(null); window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); }} className="btn btn-ghost press h-7 px-2.5 text-[12px]"><Icon name="back" size={12} /> Back to this week</button>
                       </div>
                     )}
                     {rows.map(lessonRow)}

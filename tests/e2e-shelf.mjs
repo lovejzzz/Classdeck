@@ -104,6 +104,7 @@ ok("a finished lesson's count is green", await l2Count.count() === 1);
 const l1Count = nav.locator("button", { hasText: "Lesson 1" }).locator(".text-\\[\\#b7791f\\]");
 ok("an earlier lesson with cards left is amber", await l1Count.count() === 1);
 ok("no “to do” words in the list", !(await nav.innerText()).includes("to do"));
+ok("only today's lesson is lit", await nav.locator("button.bg-\\[\\#eef0fb\\]").count() === 1);
 await p.screenshot({ path: `${SHOTS}/shelf-student-weeks.png` });
 console.log("    (before the click: opacity", await nav.evaluate((n) => getComputedStyle(n).opacity), (await nav.locator("button", { hasText: "Lesson 1" }).boundingBox()), ")");
 await p.mouse.move(5, 450); await p.waitForTimeout(700);
