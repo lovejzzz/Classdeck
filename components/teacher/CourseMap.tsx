@@ -402,7 +402,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   /** Lesson id → its week's title. */
   weekOf: Record<string, string>;
   todayId?: string;
-  students: { id: string; name: string }[];
+  students: { id: string; name: string; demo?: boolean }[];
   /** Show students' paths: how many went down each answer, and the wires moving (the course's setting). */
   live?: boolean;
   progress: ProgressMap;
@@ -432,6 +432,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
 }) {
   const all = useMemo(() => lessons.flatMap((l, i) => l.modules.map((m) => ({ m, lessonId: l.id, at: i }))), [lessons]);
   const wires = useMemo(() => wiresOf(all.map((x) => x.m)), [all]);
+  /** No real students yet (demo ones don't count): nothing to warn about for them. */
+  const noStudents = !students.some((s) => !s.demo);
   // What answers deal card by card; the rest deal whole lessons and weeks, which are always on the map.
   const cardWires = useMemo(() => wires.filter((w) => !units.has(w.to)), [wires, units]);
   // Out of lessons and weeks: what finishing one opens.
@@ -1033,7 +1035,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       // A score range deals by score, not by an answer picked: say it that way.
       const byScore = port.q === SCORE;
       // (Nobody has a new or an empty one, or one kept back.)
-      const ok = (!!u && (u.off || !u.cards.length)) || await ask({
+      // (Nobody has a new or an empty one, or one kept back; and with no real students, nobody has anything yet.)
+      const ok = noStudents || (!!u && (u.off || !u.cards.length)) || await ask({
         title: byScore ? `Only students who score in this range get “${u?.title ?? (m?.title || "this card")}”` : `Only students who pick this get “${u?.title ?? (m?.title || "this card")}”`,
         body: `Right now everyone gets it. Once this ${byScore ? "score range" : "answer"} deals it, students ${byScore ? "with other scores" : "who pick another answer"} won’t see it.${started ? ` ${started} student${started === 1 ? " has" : "s have"} already started ${u ? "cards in it and will keep those" : "it and will keep it"}.` : ""} You can undo this.`,
         confirm: byScore ? "Deal it by this score" : "Deal it by this answer",
@@ -1071,7 +1074,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const link = async (from: string, to: string) => {
     const a = units.get(from), b = units.get(to);
     if (!a || !b || a.next?.includes(to)) return;
-    if (!into(to).length && !b.off && b.cards.length) {
+    if (!noStudents && !into(to).length && !b.off && b.cards.length) {
       const started = students.filter((st) => b.cards.some((id) => { const p = progress[st.id]?.[id]; return !!p && p.status !== "todo"; })).length;
       const ok = await ask({
         title: `Only students who finish “${a.title}” get “${b.title}”`,
@@ -1102,10 +1105,10 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const card = u ? undefined : all.find((x) => x.m.id === w.to)?.m, lone = card && wires.filter((x) => x.to === w.to).length === 1;
     if (w.q !== DONE && (u ? last && u.cards.length : lone)) {
       const name = u?.title ?? (card!.title || "this card");
-      if (!(await ask({ title: `Give “${name}” to everyone?`, body: `Nothing else deals it, so without “${whyOf(w)}” every student gets it. You can undo this.`, confirm: "Delete the line" }))) return false;
+      if (!noStudents && !(await ask({ title: `Give “${name}” to everyone?`, body: `Nothing else deals it, so without “${whyOf(w)}” every student gets it. You can undo this.`, confirm: "Delete the line" }))) return false;
     }
     if (w.q === DONE) {
-      if (last && u?.cards.length && !(await ask({ title: `Give “${u.title}” to everyone?`, body: `Nothing else opens it, so without “${whyOf(w)}” every student gets it. You can undo this.`, confirm: "Delete the line" }))) return false;
+      if (!noStudents && last && u?.cards.length && !(await ask({ title: `Give “${u.title}” to everyone?`, body: `Nothing else opens it, so without “${whyOf(w)}” every student gets it. You can undo this.`, confirm: "Delete the line" }))) return false;
       await onLink(w.from, w.to, false);
       return true;
     }

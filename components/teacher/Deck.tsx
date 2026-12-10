@@ -394,7 +394,9 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   }
   /** The window has changes to a card students have, not updated: they're updated or discarded, never left half done. */
   const undecided = () => { const u = windowUnit(); return !!u && !isNew() && openedWith.current !== JSON.stringify(u.cards); };
-  const updateOrDiscard = (title = curModule?.title) => choose({ title: `Update “${title || "this card"}”?`, options: [
+  // (With no real students yet, nobody has the card: what's changed simply goes in, with nothing to ask.)
+  const noStudents = !course.students.some((s) => !s.demo);
+  const updateOrDiscard = (title = curModule?.title): Promise<string | null> => noStudents ? Promise.resolve("update") : choose({ title: `Update “${title || "this card"}”?`, options: [
     { id: "discard", label: "Discard changes", danger: true },
     { id: "update", label: "Update", main: true },
   ] });
@@ -1073,7 +1075,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     queueMicrotask(async () => {
       closeEditor();
       // A group students have came apart: there's no card left to hold, so it's one or the other.
-      if (u) (await choose({ title: "Unbundle for students too?", options: [{ id: "discard", label: "Discard changes", danger: true }, { id: "update", label: "Update", main: true }] })) === "update" ? deal(u, "the cards") : discard(undefined, u);
+      if (u) (noStudents ? "update" : await choose({ title: "Unbundle for students too?", options: [{ id: "discard", label: "Discard changes", danger: true }, { id: "update", label: "Update", main: true }] })) === "update" ? deal(u, "the cards") : discard(undefined, u);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gone]);
@@ -1137,7 +1139,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
             }}
             onGive={async (id) => {
               const u = mapUnits.get(id);
-              if (!u || !(await ask({ title: `Give “${u.title}” to everyone?`, body: "Every student gets its cards.", confirm: "Give to everyone" }))) return;
+              if (!u || (!noStudents && !(await ask({ title: `Give “${u.title}” to everyone?`, body: "Every student gets its cards.", confirm: "Give to everyone" })))) return;
               await structural(`Gave “${u.title}” to everyone`, () => op(course.id, { op: "giveToEveryone", id }));
             }}
             todayId={course.currentLessonId}

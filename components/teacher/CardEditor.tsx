@@ -941,7 +941,7 @@ export function CardEditor({
                   <RichBodyEditor key={`${m.id}-start`} value={m.start ?? ""} onChange={(start) => set({ start: start.trim() || m.start !== undefined ? start : undefined })} placeholder="Leave it blank, or write how it starts: headings, prompts, a table to fill in…" label="The page students start from" />
                 </div>
               )}
-              {kind === "choice" && <QuestionsEditor m={m} cards={[...everyCard, ...unitCards]} onTree={onTree} onGo={onGo} onChange={set} />}
+              {kind === "choice" && <QuestionsEditor m={m} cards={[...everyCard, ...unitCards]} onTree={onTree} onGo={onGo} onChange={set} anyone={students.some((s) => !s.demo)} />}
               {/* A card with several right answers has a score: it can deal cards, and be tried again. */}
               {kind === "choice" && scored(m) && (inGroup ? (
                 <p className="mt-3 text-[12px] text-ink-3">Attempts are set on the bundle it’s in.</p>
@@ -1581,7 +1581,7 @@ function shortDay(day: string): string {
 }
 
 /** A Choices card's questions: each has one right answer, several, or is a vote (none). */
-function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module; onChange: (patch: Partial<Module>) => void; cards?: Module[]; onTree?: () => void; onGo?: (id: string) => void }) {
+function QuestionsEditor({ m, onChange, cards = [], onTree, onGo, anyone = true }: { m: Module; onChange: (patch: Partial<Module>) => void; cards?: Module[]; onTree?: () => void; onGo?: (id: string) => void; /** Real students in the course (else nothing to warn about for them). */ anyone?: boolean }) {
   const titleOf = (id: string) => cards.find((c) => c.id === id)?.title || "Untitled card";
   // A card that's only one vote is a poll (kept on the card); here each question says what it is.
   const questions: Question[] = (m.questions?.length ? m.questions : [{ id: `${m.id}-q`, text: "", options: ["", ""] }]).map((q) => (m.poll ? { ...q, poll: true } : q));
@@ -1595,11 +1595,11 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
     const left = questions.filter((x) => x.id !== q.id);
     // What it dealt (or the score, if there's no score any more) would have nothing dealing it.
     const loose = deals(q) || (m.bands?.some((b) => b.next) && left.filter((x) => !x.poll).length < 2);
-    if (loose && !(await ask({ title: "Delete this question?", body: "Cards it deals will go to everyone, unless something else deals them.", confirm: "Delete", danger: true }))) return;
+    if (loose && anyone && !(await ask({ title: "Delete this question?", body: "Cards it deals will go to everyone, unless something else deals them.", confirm: "Delete", danger: true }))) return;
     put(left);
   }
   async function makeOpen(q: Question) {
-    if (deals(q) && !(await ask({ title: "Make this an open answer?", body: "Everyone writes something different, so its answers can’t deal cards. Cards they deal will go to everyone, unless something else deals them.", confirm: "Make it open" }))) return;
+    if (deals(q) && anyone && !(await ask({ title: "Make this an open answer?", body: "Everyone writes something different, so its answers can’t deal cards. Cards they deal will go to everyone, unless something else deals them.", confirm: "Make it open" }))) return;
     had.current[q.id] = q;
     put(questions.map((x) => (x.id === q.id ? { id: q.id, kind: "open", text: q.text, options: [] } : x)));
   }
