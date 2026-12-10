@@ -104,7 +104,16 @@ export function cleanCard(raw: Module): Module {
   if (m.start !== undefined) m.start = typeof m.start === "string" ? m.start.slice(0, 12000) : undefined;
   m.showAt = m.showAt === "end" && m.type === "practice" && !m.poll ? "end" : undefined;
   // An open question has no options, right answer or paths.
-  m.questions = m.questions?.map((q) => (q.kind === "open" ? { id: q.id, kind: "open" as const, text: String(q.text ?? ""), options: [] } : q));
+  // (An open question may say what sort of answer it takes; any question may be optional; a scale and a grid's rows
+  // come from a Google Form. Only what's well formed stays.)
+  const line = (x: unknown, n: number) => (typeof x === "string" && x.trim() ? x.slice(0, n) : undefined);
+  m.questions = m.questions?.map((q) => {
+    const optional = q.optional === true || undefined;
+    if (q.kind === "open") return { id: q.id, kind: "open" as const, text: String(q.text ?? ""), options: [], input: ["date", "time", "number", "file"].includes(q.input as string) ? q.input : undefined, collect: q.collect === true || undefined, optional };
+    const { scale, grid, input: _i, collect: _c, ...rest } = q;
+    const sc = scale && typeof scale === "object" && (!q.kind || q.kind === "choice") ? { low: line(scale.low, 60), high: line(scale.high, 60) } : undefined;
+    return { ...rest, optional, ...(sc ? { scale: sc } : {}), ...(line(grid, 200) && (!q.kind || q.kind === "choice" || q.kind === "multi") ? { grid: line(grid, 200) } : {}) };
+  });
   m.optional = m.optional === true || undefined;
   if (m.suit !== undefined && !["learn", "do", "share"].includes(m.suit)) m.suit = undefined;
   // Its other versions (lib/versions.ts): each cleaned as a card, numbered apart from the one it holds.

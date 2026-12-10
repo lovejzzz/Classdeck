@@ -7,6 +7,7 @@ import { toast } from "@/lib/toast";
 import type { Module, Progress } from "@/lib/types";
 import { Icon } from "../Icon";
 import { MathText } from "../MathText";
+import { FileLink } from "../student/FileAnswer";
 
 /** A student's answers on a Choices card. An open one waits for the teacher: right, or not. */
 export function AnswersList({ courseId, studentId, m, p, readOnly, onChanged }: { courseId: string; studentId: string; m: Module; p?: Progress; readOnly?: boolean; onChanged: () => unknown }) {
@@ -24,7 +25,7 @@ export function AnswersList({ courseId, studentId, m, p, readOnly, onChanged }: 
     <ul className="mt-3 space-y-2 text-[13px]">
       {(m.questions ?? []).map((q, i) => {
         const a = p?.answers?.[q.id], saved = p?.results?.[q.id], ok = q.id in now ? now[q.id] ?? undefined : saved;
-        if (isOpen(q)) return (
+        if (isOpen(q) && !q.collect) return (
           <li key={q.id} data-open={q.id} className="rounded-xl border border-line bg-white p-3">
             <div className="flex items-start gap-2">
               <span className="mono w-5 pt-px">{String(i + 1).padStart(2, "0")}</span>
@@ -47,8 +48,8 @@ export function AnswersList({ courseId, studentId, m, p, readOnly, onChanged }: 
         return (
           <li key={q.id} className="flex items-center gap-2">
             <span className="mono w-5">{String(i + 1).padStart(2, "0")}</span>
-            <span className="flex-1"><MathText text={q.text.trim() || m.title} /></span>
-            {a === undefined ? <span className="text-ink-3">No answer</span> : isVote(m, q) || isFree(m, q) ? <span className="text-ink-2">{answerText(q, a)}</span> : (
+            <span className="flex-1"><MathText text={(q.grid ? `${q.grid}: ` : "") + (q.text.trim() || m.title)} /></span>
+            {a === undefined ? <span className="text-ink-3">{q.optional ? "Left out" : "No answer"}</span> : q.input === "file" ? <span className="text-ink-2"><FileLink value={String(a)} /></span> : isVote(m, q) || isFree(m, q) ? <span className="text-ink-2">{answerText(q, a)}</span> : (
               <span className={`flex items-center gap-1 ${saved ? "text-ok" : "text-bad"}`}><Icon name={saved ? "check" : "x"} size={13} strokeWidth={2.2} />{answerText(q, a)}</span>
             )}
           </li>

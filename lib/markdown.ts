@@ -3,19 +3,24 @@
 // it back into plain words for previews and search. Raw HTML is never rendered: it stays as text.
 
 import { readShape, SHAPE_LINE, type TableShape } from "./tableshape";
+import { evaluate, isFormula } from "./formula";
 import { ALIGN_LINE, readStyle, STYLE_TAG, unstyled, type Align, type Style } from "./fonts";
 
-export type Inline = { style?: Style; t: string; b?: boolean; i?: boolean; s?: boolean; code?: boolean; href?: string; mention?: string };
+export type Inline = { style?: Style; t: string; b?: boolean; i?: boolean; s?: boolean; code?: boolean; href?: string; mention?: string; /** A footnote mark: [^1]. */ note?: string };
 export type Block =
   | { k: "p"; lines: string[]; align?: Align }
   | { k: "h"; level: 1 | 2 | 3; text: string; align?: Align }
   | { k: "ul" | "ol"; items: { t: string; d: number }[]; start?: number }
   | { k: "quote"; lines: string[] }
   | { k: "hr" }
+  /** Footnotes ([^1]: …), shown together at the end (from a Google Doc). */
+  | { k: "notes"; items: { id: string; text: string }[] }
   | { k: "code"; lang: string; text: string }
   | { k: "table"; head: string[]; rows: string[][]; align: ("left" | "center" | "right" | null)[]; shape?: TableShape }
   | { k: "chart"; kind: "bar" | "line" | "pie"; table: Extract<Block, { k: "table" }> };
 
+/** A footnote's words, on a line of their own: [^1]: … (the editor may write it \[^1\]:). */
+const FOOTNOTE_DEF = /^\\?\[\^([\w-]{1,10})\\?\]:\s?(.*)$/;
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 const cells = (line: string) => {
   let s = line.trim();
@@ -47,6 +52,7 @@ export function blocks(src: string): Block[] {
   const tableAt = (k: number) => k + 1 < lines.length && lines[k].includes("|") && TABLE_RULE.test(lines[k + 1]);
   let shape: TableShape | undefined;
   let align: Align | undefined;
+  const notes: { id: string; text: string }[] = [];
   while (i < lines.length) {
     const line = lines[i];
     // How the table under it is laid out (lib/tableshape).
@@ -74,6 +80,9 @@ export function blocks(src: string): Block[] {
     }
     const h = line.match(/^(#{1,3})\s+(.*)$/);
     if (h) { out.push({ k: "h", level: h[1].length as 1 | 2 | 3, text: h[2].trim() }); i++; continue; }
+    // A footnote's words ([^1]: …): kept for the end.
+    const fn = line.match(FOOTNOTE_DEF);
+    if (fn) { notes.push({ id: fn[1], text: fn[2] }); i++; continue; }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { out.push({ k: "hr" }); i++; continue; }
     // A table: a row of cells, then the --- row under the header.
     if (line.includes("|") && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1])) {
@@ -132,6 +141,7 @@ export function blocks(src: string): Block[] {
     out.push(align ? { k: "p", lines: p, align } : { k: "p", lines: p });
     align = undefined;
   }
+  if (notes.length) out.push({ k: "notes", items: notes });
   return out;
 }
 
@@ -148,26 +158,35 @@ export const numberIn = (cell: string): number | null => {
 };
 const round = (n: number) => (Math.abs(n) >= 100 ? Math.round(n * 10) / 10 : Math.round(n * 100) / 100);
 
-/** The table with its formula cells worked out, and which cells those were. */
-export function computed(t: Extract<Block, { k: "table" }>): { rows: string[][]; formula: boolean[][] } {
-  const formula = t.rows.map((r) => r.map((c) => FORMULA.test(c.trim())));
+/**
+ * The table with its formula cells worked out, and which cells those were. Two sorts: a bare =SUM (=AVERAGE…) adds up
+ * the column above it (`total`: its row is a row of totals); a sheet's own formula (=C3-B3, =AVERAGE(B3:B5)…) reads the
+ * table as a sheet, its first row being row 1 (lib/formula.ts).
+ */
+export function computed(t: Extract<Block, { k: "table" }>): { head: string[]; rows: string[][]; formula: boolean[][]; total: boolean[][] } {
+  const total = t.rows.map((r) => r.map((c) => FORMULA.test(c.trim())));
+  // (The editor may have escaped a formula's * or _ as Markdown: =C3\\*2 is =C3*2.)
+  const bare = (c: string) => (isFormula(c) ? c.replace(/\\([*_\\[\]()#+\-.!|>~`])/g, "$1") : c);
+  const sheet = [t.head, ...t.rows].some((r) => r.some(isFormula));
+  const ev = sheet ? evaluate([t.head, ...t.rows].map((r) => r.map(bare))) : null;
+  const formula = t.rows.map((r, ri) => r.map((c, ci) => total[ri][ci] || isFormula(c)));
   const rows = t.rows.map((r, ri) => r.map((c, ci) => {
     const f = c.trim().match(FORMULA);
-    if (!f) return c;
-    const nums = t.rows.slice(0, ri).filter((_, i) => !formula[i][ci]).map((x) => numberIn(x[ci] ?? "")).filter((n): n is number => n !== null);
+    if (!f) return ev ? ev[ri + 1][ci] : c;
+    const nums = t.rows.slice(0, ri).filter((_, i) => !total[i][ci]).map((x, i) => numberIn((ev ? ev[i + 1][ci] : x[ci]) ?? "")).filter((n): n is number => n !== null);
     const op = f[1].toUpperCase();
     if (op === "COUNT") return String(nums.length);
     if (!nums.length) return "–";
     const v = op === "SUM" ? nums.reduce((a, b) => a + b, 0) : op === "MIN" ? Math.min(...nums) : op === "MAX" ? Math.max(...nums) : nums.reduce((a, b) => a + b, 0) / nums.length;
     return String(round(v));
   }));
-  return { rows, formula };
+  return { head: ev ? ev[0] : t.head, rows, formula, total };
 }
 
 /** What a chart of a table shows: the first column names the points; each column of numbers is a series. Rows of totals are left out. */
 export function chartData(t: Extract<Block, { k: "table" }>): { labels: string[]; series: { name: string; values: (number | null)[] }[] } {
-  const { formula } = computed(t);
-  const rows = t.rows.filter((r, i) => !formula[i].some(Boolean) && r.some((c) => c.trim()));
+  const { rows: all, total } = computed(t);
+  const rows = all.filter((r, i) => !total[i].some(Boolean) && r.some((c) => c.trim()));
   const labels = rows.map((r) => r[0]?.replace(/\*\*|__/g, "").trim() ?? "");
   const series = t.head.slice(1).map((name, i) => ({ name: name.replace(/\*\*|__/g, "").trim(), values: rows.map((r) => numberIn(r[i + 1] ?? "")) }))
     .filter((x) => x.values.some((v) => v !== null));
@@ -219,27 +238,29 @@ function plainInline(src: string): Inline[] {
 
 function runs(src: string): Inline[] {
   const out: Inline[] = [];
-  const re = /(`[^`]+`)|@\[([^\]\n]{1,60})\]\(@([\w-]{1,40})\)|\[([^\]]+)\]\(([^)\s]+)\)|(\*\*|__)(?=\S)([\s\S]+?)(?<=\S)\6|(~~)(?=\S)([\s\S]+?)(?<=\S)~~|(\*|_)(?=\S)([\s\S]+?)(?<=\S)\10(?![*_\w])/g;
+  const re = /(`[^`]+`)|\\?\[\^([\w-]{1,10})\\?\](?!:)|@\[([^\]\n]{1,60})\]\(@([\w-]{1,40})\)|\[([^\]]+)\]\(([^)\s]+)\)|(\*\*|__)(?=\S)([\s\S]+?)(?<=\S)\7|(~~)(?=\S)([\s\S]+?)(?<=\S)~~|(\*|_)(?=\S)([\s\S]+?)(?<=\S)\11(?![*_\w])/g;
   let at = 0;
   for (const m of src.matchAll(re)) {
     if (m.index! > at) out.push({ t: src.slice(at, m.index) });
     if (m[1]) out.push({ t: m[1].slice(1, -1), code: true });
+    // [^1]: a footnote's mark.
+    else if (m[2] !== undefined) out.push({ t: m[2], note: m[2] });
     // @[Name](@id): a classmate (or the teacher) mentioned by name.
-    else if (m[2] !== undefined) out.push({ t: `@${m[2]}`, mention: m[3] });
-    else if (m[4] !== undefined) out.push(...(SAFE_URL.test(m[5]) ? runs(m[4]).map((x) => ({ ...x, href: m[5] })) : [{ t: m[0] }]));
-    else if (m[6]) out.push(...runs(m[7]).map((x) => ({ ...x, b: true })));
-    else if (m[8]) out.push(...runs(m[9]).map((x) => ({ ...x, s: true })));
-    else if (m[10]) out.push(...runs(m[11]).map((x) => ({ ...x, i: true })));
+    else if (m[3] !== undefined) out.push({ t: `@${m[3]}`, mention: m[4] });
+    else if (m[5] !== undefined) out.push(...(SAFE_URL.test(m[6]) ? runs(m[5]).map((x) => ({ ...x, href: m[6] })) : [{ t: m[0] }]));
+    else if (m[7]) out.push(...runs(m[8]).map((x) => ({ ...x, b: true })));
+    else if (m[9]) out.push(...runs(m[10]).map((x) => ({ ...x, s: true })));
+    else if (m[11]) out.push(...runs(m[12]).map((x) => ({ ...x, i: true })));
     at = m.index! + m[0].length;
   }
   if (at < src.length) out.push({ t: src.slice(at) });
   // Backslash escapes (\_ \* \# …) show as the character itself; \$ is left for MathText.
-  for (const x of out) if (!x.code && !x.mention) x.t = x.t.replace(/\\([\\`*_{}\[\]()#+\-.!|>~<])/g, "$1");
+  for (const x of out) if (!x.code && !x.mention && !x.note) x.t = x.t.replace(/\\([\\`*_{}\[\]()#+\-.!|>~<])/g, "$1");
   // The card editor writes < > & as &lt; &gt; &amp;: they show as the characters, not as those words.
   for (const x of out) if (!x.code && !x.mention) x.t = x.t.replace(/&(lt|gt|amp|quot|#39|nbsp);/g, (_, e: string) => ENTITY[e]);
   // Bare web addresses become links too.
   return out.flatMap((x) => {
-    if (x.href || x.code || x.mention) return [x];
+    if (x.href || x.code || x.mention || x.note) return [x];
     const parts: Inline[] = [];
     let k = 0;
     for (const u of x.t.matchAll(/https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]/g)) {
@@ -273,6 +294,7 @@ export function plainText(src: string, { tables = true }: { tables?: boolean } =
       case "ul": case "ol": { let n = (b.start ?? 1) - 1; return b.items.map((x) => `${"  ".repeat(x.d)}${b.k === "ol" && !x.d ? `${++n}.` : "•"} ${flat(x.t)}`).join("\n"); }
       case "quote": return b.lines.map(flat).join("\n");
       case "hr": return "";
+      case "notes": return b.items.map((n) => `[${n.id}] ${n.text}`).join("\n");
       // (A web page made with code is something to use, not words: a preview leaves it out.)
       case "code": return /^\s*</.test(b.text) ? "" : b.text;
       case "table": if (!tables) return ""; return [b.head, ...computed(b).rows].map((r) => r.map(flat).join(" · ")).join("\n");

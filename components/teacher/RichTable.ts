@@ -20,11 +20,13 @@ const Row = TableRow.extend({
   },
 });
 const Tab = Table.extend({
+  // Merged cells and cell colours from a Google Sheet (written as they came: nothing here makes them).
+  addAttributes() { return { ...this.parent?.(), merges: { default: null, renderHTML: () => ({}) }, fills: { default: null, renderHTML: () => ({}) } }; },
   // (Not its own: the widths are the cells'.)
   renderHTML({ HTMLAttributes }) { return ["table", HTMLAttributes, ["tbody", 0]]; },
   renderMarkdown: (node, h) => {
     const rows = node.content ?? [], first = rows[0]?.content ?? [];
-    const shape = writeShape({ w: first.some((c) => c.attrs?.w) ? evenWidths(first.map((c) => c.attrs?.w)) ?? undefined : undefined, h: rows.map((r) => r.attrs?.h ?? null), c: first.map((c) => c.attrs?.name ?? ""), r: rows.map((r) => r.attrs?.name ?? "") });
+    const shape = writeShape({ w: first.some((c) => c.attrs?.w) ? evenWidths(first.map((c) => c.attrs?.w)) ?? undefined : undefined, h: rows.map((r) => r.attrs?.h ?? null), c: first.map((c) => c.attrs?.name ?? ""), r: rows.map((r) => r.attrs?.name ?? ""), m: node.attrs?.merges ?? undefined, f: node.attrs?.fills ?? undefined });
     const md = renderTableToMarkdown(node, h);
     return shape ? `\n${shape}\n${md.replace(/^\n+/, "")}` : md;
   },
@@ -55,6 +57,7 @@ const Shaped = Extension.create({
       r.attrs = { ...r.attrs, h: s.h?.[i] ?? null, name: s.r?.[i] || null };
       if (i === 0) r.content?.forEach((c, j) => { c.attrs = { ...c.attrs, w: w?.[j] ?? null, name: s.c?.[j] || null }; });
     });
+    if (t && (s.m || s.f)) t.attrs = { ...t.attrs, merges: s.m ?? null, fills: s.f ?? null };
     return t;
   },
   addKeyboardShortcuts() {

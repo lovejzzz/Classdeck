@@ -32,6 +32,7 @@ function Line({ text }: { text: string }) {
   return (
     <>
       {inline(text).map((x, i) => {
+        if (x.note) return <sup key={i} className="px-px text-[0.72em] text-ink-3"><a href={`#fn-${x.note}`} className="hover:text-ink">{x.note}</a></sup>;
         let el: React.ReactNode = x.mention ? <span className="mention" data-mention={x.mention}>{x.t}</span> : x.code ? <code className="rounded bg-lane px-1 py-px font-mono text-[0.9em]">{x.t}</code> : marks.length ? <Marked text={x.t} marks={marks} /> : <MathText text={x.t} />;
         if (x.b) el = <strong className={x.style?.color ? "font-semibold" : "font-semibold text-ink"}>{el}</strong>;
         if (x.i) el = <em>{el}</em>;
@@ -76,11 +77,25 @@ function BlockView({ b }: { b: Block }) {
     }
     case "quote": return <div className="rounded-xl border-l-4 border-[#4b56a8]/50 bg-[#eef0fb]/70 px-4 py-2.5"><Lines lines={b.lines} /></div>;
     case "hr": return <hr className="border-line" />;
+    case "notes": return (
+      <ol className="space-y-0.5 border-t border-line pt-2 text-[0.85em] text-ink-2">
+        {b.items.map((n) => <li key={n.id} id={`fn-${n.id}`} className="flex gap-1.5"><sup className="mt-[0.55em] text-[0.8em] text-ink-3">{n.id}</sup><span><Line text={n.text} /></span></li>)}
+      </ol>
+    );
     case "chart": return <TableChart table={b.table} kind={b.kind} />;
     case "table": {
-      // Cells that add up (=SUM, =AVERAGE…) show their result, in bold.
-      const { rows, formula } = computed(b);
+      // Cells that add up (=SUM, =AVERAGE…) show their result, in bold; a sheet's formulas (=C3-B3…) show theirs.
+      const { head, rows, formula, total } = computed(b);
       const names = !!b.shape?.r?.some(Boolean), tall = (r: number) => (b.shape?.h?.[r] ? { height: `${b.shape.h[r]! / 100}em` } : undefined);
+      // From a Google Sheet: merged cells (the head is row 0) and cell colours.
+      const span = new Map<string, { rs: number; cs: number }>(), hidden = new Set<string>();
+      for (const m of b.shape?.m ?? []) {
+        span.set(`${m.r},${m.c}`, { rs: m.rs, cs: m.cs });
+        for (let r = m.r; r < m.r + m.rs; r++) for (let c = m.c; c < m.c + m.cs; c++) if (r !== m.r || c !== m.c) hidden.add(`${r},${c}`);
+      }
+      const fill = new Map((b.shape?.f ?? []).map((x) => [`${x.r},${x.c}`, `#${x.color}`]));
+      const at = (r: number, c: number) => ({ rowSpan: span.get(`${r},${c}`)?.rs, colSpan: span.get(`${r},${c}`)?.cs, bg: fill.get(`${r},${c}`) });
+      const tip = (ri: number, i: number) => (total[ri][i] ? b.rows[ri][i].trim().toUpperCase().replace("=", "") + " of the column above" : formula[ri][i] ? b.rows[ri][i].trim().replace(/\\(.)/g, "$1") : undefined);
       return (
       <div className="overflow-x-auto rounded-xl border border-line">
         <table className={`w-full border-collapse text-[0.92em] ${b.shape?.w ? "table-fixed [overflow-wrap:break-word]" : ""}`} style={b.shape?.w ? { minWidth: Math.min(720, Math.round(5600 / Math.min(...b.shape.w))) + (names ? 96 : 0) } : undefined}>
@@ -88,13 +103,13 @@ function BlockView({ b }: { b: Block }) {
           <thead className="bg-lane/70">
             {/* Its columns' own names, when they've been given any. */}
             {b.shape?.c?.some(Boolean) && <tr>{names && <td className="border-b border-line/70" />}{b.head.map((_, i) => <td key={i} className="border-b border-line/70 px-3 py-1 text-[0.86em] text-ink-3">{b.shape?.c?.[i] ?? ""}</td>)}</tr>}
-            <tr style={tall(0)}>{names && <td className="border-b border-r border-line/70 px-2 py-1 text-[0.86em] font-normal text-ink-3">{b.shape?.r?.[0] ?? ""}</td>}{b.head.map((c, i) => <th key={i} className="border-b border-line px-3 py-2 text-left font-semibold text-ink" style={{ textAlign: b.align[i] ?? undefined }}><Line text={c} /></th>)}</tr>
+            <tr style={tall(0)}>{names && <td className="border-b border-r border-line/70 px-2 py-1 text-[0.86em] font-normal text-ink-3">{b.shape?.r?.[0] ?? ""}</td>}{head.map((c, i) => hidden.has(`0,${i}`) ? null : <th key={i} rowSpan={at(0, i).rowSpan} colSpan={at(0, i).colSpan} className="border-b border-line px-3 py-2 text-left font-semibold text-ink" style={{ textAlign: b.align[i] ?? (at(0, i).colSpan ? "center" : undefined), background: at(0, i).bg }}><Line text={c} /></th>)}</tr>
           </thead>
           <tbody>
             {rows.map((r, ri) => (
-              <tr key={ri} style={tall(ri + 1)} className={formula[ri].some(Boolean) ? "bg-lane/60" : "even:bg-lane/30"}>
+              <tr key={ri} style={tall(ri + 1)} className={total[ri].some(Boolean) ? "bg-lane/60" : "even:bg-lane/30"}>
                 {names && <td className="border-r border-t border-line/70 px-2 py-1 align-top text-[0.86em] text-ink-3">{b.shape?.r?.[ri + 1] ?? ""}</td>}
-                {r.map((c, i) => <td key={i} className={`border-t border-line/70 px-3 py-1.5 align-top ${formula[ri][i] ? "font-semibold text-ink" : ""}`} style={{ textAlign: b.align[i] ?? undefined }} title={formula[ri][i] ? b.rows[ri][i].trim().toUpperCase().replace("=", "") + " of the column above" : undefined}><Line text={c} /></td>)}
+                {r.map((c, i) => hidden.has(`${ri + 1},${i}`) ? null : <td key={i} rowSpan={at(ri + 1, i).rowSpan} colSpan={at(ri + 1, i).colSpan} className={`border-t border-line/70 px-3 py-1.5 align-top ${total[ri][i] ? "font-semibold text-ink" : ""}`} style={{ textAlign: b.align[i] ?? undefined, background: at(ri + 1, i).bg }} title={tip(ri, i)}><Line text={c} /></td>)}
               </tr>
             ))}
           </tbody>

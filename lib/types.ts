@@ -117,6 +117,17 @@ export interface Question {
   explain?: string;
   /** Card tree: next[i] is the id of the card (in the same lesson) dealt to a student who picks option i. Teacher only. */
   next?: (string | string[] | null)[];
+  // —— From a Google Form (made only by turning one into a card; nothing in the editor offers them) ——
+  /** A scale: its options are the numbers ("1"…"5"), with words at its two ends. */
+  scale?: { low?: string; high?: string };
+  /** A row of a grid: the questions next to each other with the same `grid` show as one table (this is its title), one row each. */
+  grid?: string;
+  /** An open question's answer: a date, a time, a number, or a file they add. */
+  input?: "date" | "time" | "number" | "file";
+  /** An open question that only collects an answer: nothing's right or wrong, so the teacher has nothing to check. */
+  collect?: boolean;
+  /** It may be left unanswered: the card is done without it (every other question must be answered). */
+  optional?: boolean;
 }
 
 /** A comment pinned to a moment in a recording: “0:12 — you paused here”. */

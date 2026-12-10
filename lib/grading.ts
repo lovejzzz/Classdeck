@@ -59,15 +59,19 @@ export const hasKey = (q: Pick<Question, "kind" | "options" | "answer" | "answer
   return q.kind === "multi" ? !!q.answerSet?.some(there) : there(q.answer);
 };
 /** A question to pick from with no right answer marked: it's answered, and can deal cards, but isn't graded. (Unlike a vote, the class's answers aren't shown.) */
-export const isFree = (m: Pick<Module, "poll">, q: Question): boolean => !isVote(m, q) && (!q.kind || q.kind === "choice" || q.kind === "multi") && (q.free ?? !hasKey(q));
+export const isFree = (m: Pick<Module, "poll">, q: Question): boolean => (q.kind === "open" && !!q.collect) || (!isVote(m, q) && (!q.kind || q.kind === "choice" || q.kind === "multi") && (q.free ?? !hasKey(q)));
 /** The questions that count towards a score: the ones with a right answer. */
 export const gradedOf = (m: Pick<Module, "questions" | "poll">): Question[] => asked(m).filter((q) => !isVote(m, q) && !isFree(m, q));
 
 /** A question answered in the student's own words: the teacher says whether it's right. */
 export const isOpen = (q: Pick<Question, "kind">) => q.kind === "open";
-export const hasOpen = (m: Pick<Module, "questions">) => asked(m).some(isOpen);
+/** One the teacher says is right or not (an open question that only collects an answer isn't). */
+export const isChecked = (q: Pick<Question, "kind" | "collect">) => q.kind === "open" && !q.collect;
+export const hasOpen = (m: Pick<Module, "questions">) => asked(m).some(isChecked);
 /** Open answers handed in that the teacher hasn't checked yet. */
-export const unchecked = (m: Pick<Module, "questions">, p?: Pick<Progress, "answers" | "results">): Question[] => asked(m).filter((q) => isOpen(q) && p?.answers?.[q.id] !== undefined && p.results?.[q.id] === undefined);
+export const unchecked = (m: Pick<Module, "questions">, p?: Pick<Progress, "answers" | "results">): Question[] => asked(m).filter((q) => isChecked(q) && p?.answers?.[q.id] !== undefined && p.results?.[q.id] === undefined);
+/** The questions that must be answered for the card to be done (all but the optional ones). */
+export const needed = (m: Pick<Module, "questions">): Question[] => asked(m).filter((q) => !q.optional);
 
 /** A short answer (an older card's) that doesn't say yet what's accepted would be wrong for everyone: it can't be dealt. */
 export const needsKey = (m: Pick<Module, "questions" | "poll">): boolean => gradedOf(m).some((q) => q.kind === "short" && !q.accept?.some((a) => a.trim()));
@@ -112,6 +116,8 @@ export function optionOrder(q: Question, studentId: string, shuffle: boolean): n
 /** A readable version of an answer, for the teacher. */
 export function answerText(q: Question, a: AnswerValue | undefined): string {
   if (a === undefined) return "";
+  if (q.input === "file") return String(a).match(/^\[([^\]]*)\]/)?.[1] || "a file";
+  if (q.input) return String(a);
   if (q.kind === "short" || isOpen(q)) return `“${a}”`;
   if (q.kind === "order") return (a as string[]).join(" → ");
   if (q.kind === "multi") return (a as number[]).map((i) => q.options[i]).join(", ") || "(none)";

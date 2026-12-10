@@ -40,7 +40,9 @@ import type { AnswerValue, Attachment, Course, ExternalUpdate, FormPart, CourseS
 
 /** A question as students receive it: no answer key, no accepted answers, no explanation. */
 // "order" questions go out alphabetised, so the correct order never reaches the browser.
-const publicQuestion = (q: Question): Question => ({ id: q.id, kind: q.kind, poll: q.poll, free: isFree({}, q) || (!q.kind || q.kind === "choice" || q.kind === "multi" ? false : undefined), text: q.text, options: q.kind === "short" || q.kind === "open" ? [] : q.kind === "order" ? mixedOrder(q.options, q.id) : q.options, mixed: q.kind === "order" || undefined });
+const publicQuestion = (q: Question): Question => ({ id: q.id, kind: q.kind, poll: q.poll, free: isFree({}, q) || (!q.kind || q.kind === "choice" || q.kind === "multi" ? false : undefined), text: q.text, options: q.kind === "short" || q.kind === "open" ? [] : q.kind === "order" ? mixedOrder(q.options, q.id) : q.options, mixed: q.kind === "order" || undefined,
+  // (From a Google Form: how it's shown and answered; nothing here gives an answer away.)
+  scale: q.scale, grid: q.grid, input: q.input, collect: q.collect, optional: q.optional });
 
 type Ctx = { params: Promise<{ courseId: string }> };
 
@@ -1621,7 +1623,10 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const signup = found.mod.poll && found.mod.signup ? found.mod.signup : null;
       if (vote && !signup && p.answers?.[q.id] !== undefined) return fail("Your vote is already in");
       if (free && p.answers?.[q.id] !== undefined) return fail("Your answer is already in");
-      if (free && !(Array.isArray(given) ? given.length : Number.isInteger(given) && (given as number) >= 0 && (given as number) < q.options.length)) return fail("Pick an answer first");
+      if (free && !isOpen(q) && !(Array.isArray(given) ? given.length : Number.isInteger(given) && (given as number) >= 0 && (given as number) < q.options.length)) return fail("Pick an answer first");
+      if (isOpen(q) && q.input === "number" && !Number.isFinite(Number(String(given).replace(/,/g, "")))) return fail("Write a number");
+      if (isOpen(q) && q.input === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(String(given))) return fail("Pick a date");
+      if (isOpen(q) && q.input === "time" && !/^\d{2}:\d{2}$/.test(String(given))) return fail("Pick a time");
       // One option picked: it has to be one of them (not nothing, which would count as a wrong answer).
       if (!isOpen(q) && (!q.kind || q.kind === "choice") && !(Number.isInteger(given) && (given as number) >= 0 && (given as number) < q.options.length)) return fail("Pick an answer first");
       if (signup) {
@@ -1676,8 +1681,10 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!isOpen(q) && !free) (p.results ??= {})[q.id] = right;
       if (p.status === "todo") p.status = "doing";
       p.updatedAt = Date.now();
-      const total = set.length;
-      const answered = set.filter((x) => p.answers![x.id] !== undefined).length;
+      // (Optional questions don't hold the card back.)
+      const need = set.filter((x) => !x.optional);
+      const total = need.length;
+      const answered = need.filter((x) => p.answers![x.id] !== undefined).length;
       if (!right && !loose && !isOpen(q)) {
         logEvent(courseId, {
           kind: "wrong", studentId: body.studentId, moduleId: body.moduleId,
@@ -1709,10 +1716,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const left = asked(card).filter((q) => has.answers?.[q.id] === undefined);
       const blank = (q: Question, v: unknown) => isOpen(q) || q.kind === "short" ? !String(v ?? "").trim() : q.kind === "multi" || q.kind === "order" ? !Array.isArray(v) || !v.length : !Number.isInteger(v) || (v as number) < 0 || (v as number) >= q.options.length;
       if (!left.length) return fail("That’s handed in");
-      const empty = left.filter((q) => blank(q, given[q.id]));
+      const empty = left.filter((q) => !q.optional && blank(q, given[q.id]));
       if (empty.length) return fail(`${empty.length === 1 ? "One question isn’t" : `${empty.length} questions aren’t`} answered yet`);
       for (const q of left) {
         const v = given[q.id];
+        if (q.optional && blank(q, v)) continue;
         const bad = one({ ...body, qid: q.id, text: v, choice: v, multi: v, order: v }, true);
         if (bad) return bad;
       }

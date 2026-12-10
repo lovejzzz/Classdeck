@@ -30,6 +30,7 @@ import { AiNote } from "../AiNote";
 import { CodeRun } from "../CodeBlock";
 import { codeKey, pythonIn } from "@/lib/code";
 import { CardForm } from "./CardForm";
+import { FileAnswer, FileLink } from "./FileAnswer";
 import { AllSetCheck } from "./AllSetCheck";
 import { OpenedCards } from "./OpenedCards";
 import { Checklist, HighlightableText, Playlist, Prompts, promptsToText, ReviewNote, UpdatesNote } from "./CardExtras";
@@ -858,7 +859,33 @@ function Questions(p: DetailProps) {
         const locked = (atEnd && sent) || (isFree(m, q) && sent) || handing || right === true || (tried && right !== undefined && !(q.id in pending));
         // Questions with a right answer are always mixed per student, so the answer isn’t always the first option. Polls keep the teacher’s order.
         const vote = isVote(m, q), free = isFree(m, q), tally = m.tallies?.[q.id];
-        const order = optionOrder(q, p.studentId, !vote && !free);
+        const order = q.scale ? q.options.map((_, i) => i) : optionOrder(q, p.studentId, !vote && !free);
+        // A row of a grid (from a Google Form): its row label, then a box for each column; the columns' names over the first row.
+        if (q.grid) {
+          const first = set[qi - 1]?.grid !== q.grid, multi = q.kind === "multi";
+          const cur = (atEnd && !sent ? valueOf(q) : answers[q.id]) as number | number[] | undefined;
+          const on = (oi: number) => (multi ? Array.isArray(cur) && cur.includes(oi) : cur === oi);
+          const pick = (oi: number) => {
+            if (locked || sent) return;
+            const next: AnswerValue = multi ? (on(oi) ? (cur as number[]).filter((x) => x !== oi) : [...((cur as number[] | undefined) ?? []), oi]) : oi;
+            if (atEnd) keep(q.id, next, 0); else void answer(q.id, next);
+          };
+          const cols = `minmax(7rem,1.4fr) repeat(${q.options.length}, minmax(3.2rem,1fr))`;
+          return (
+            <div key={q.id} className={first ? "" : "-mt-6"} data-grid-row>
+              {first && <p className={`mb-2 font-medium ${p.big ? "text-[18px]" : "text-[15px]"}`}><MathText text={q.grid} />{multi && <span className="ml-2 text-[12px] font-normal text-ink-3">Choose all that apply</span>}</p>}
+              {first && <div className="grid items-end gap-1 px-1 pb-1 text-center text-[12px] text-ink-3" style={{ gridTemplateColumns: cols }}><span />{q.options.map((o, oi) => <span key={oi}><MathText text={o} /></span>)}</div>}
+              <div className="grid items-center gap-1 rounded-[10px] border border-line bg-white px-1 py-1.5" style={{ gridTemplateColumns: cols }}>
+                <span className={`px-2 ${p.big ? "text-[16px]" : "text-[14px]"}`}><MathText text={q.text} />{q.optional ? <span className="ml-1.5 text-[11.5px] text-ink-3">Optional</span> : null}</span>
+                {q.options.map((o, oi) => (
+                  <button key={oi} onClick={() => pick(oi)} disabled={locked || sent} aria-pressed={on(oi)} aria-label={`${q.text}: ${o}`} className="press mx-auto flex h-8 w-8 items-center justify-center rounded-full hover:bg-lane disabled:hover:bg-transparent">
+                    <span className={`flex h-4 w-4 items-center justify-center border ${multi ? "rounded" : "rounded-full"} ${on(oi) ? "border-ink bg-ink text-white" : "border-line-strong"}`}>{on(oi) && (multi ? <Icon name="check" size={10} strokeWidth={3} /> : <span className="h-1.5 w-1.5 rounded-full bg-white" />)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        }
         return (
           <fieldset key={q.id}>
             <legend className={`font-medium ${p.big ? "text-[18px]" : "text-[15px]"}`}>
@@ -866,21 +893,25 @@ function Questions(p: DetailProps) {
               {set.length > 1 && <span className="mono mr-2">{String(qi + 1).padStart(2, "0")}</span>}
               <MathText text={q.text.trim() || (set.length > 1 ? m.title : "")} />
               {q.kind === "multi" && <span className="ml-2 text-[12px] font-normal text-ink-3">Choose all that apply</span>}
+              {q.optional && <span className="ml-2 text-[12px] font-normal text-ink-3">Optional</span>}
             </legend>
 
             {isOpen(q) ? (() => {
               const draft = String(sent ? answers[q.id] ?? "" : valueOf(q) ?? "");
               return sent ? (
                 <div className="mt-2.5">
-                  <p className={`whitespace-pre-wrap break-words rounded-[10px] border px-3.5 py-2.5 leading-relaxed ${p.big ? "text-[16px]" : "text-[14px]"} ${right === true ? "border-ok/50 bg-ok/[0.05]" : right === false ? "border-bad/45 bg-bad/[0.04]" : "border-line bg-[#fafaf9]"}`}>{draft}</p>
+                  <p className={`whitespace-pre-wrap break-words rounded-[10px] border px-3.5 py-2.5 leading-relaxed ${p.big ? "text-[16px]" : "text-[14px]"} ${right === true ? "border-ok/50 bg-ok/[0.05]" : right === false ? "border-bad/45 bg-bad/[0.04]" : "border-line bg-[#fafaf9]"}`}>{q.input === "file" ? <FileLink value={draft} /> : draft}</p>
                   <p className={`mt-1.5 flex items-center gap-1 text-[12.5px] ${right === true ? "text-ok" : right === false ? "text-bad" : "text-ink-3"}`}>
-                    {right === undefined ? "Handed in. Your teacher will check it." : <><Icon name={right ? "check" : "x"} size={14} strokeWidth={2.2} /> {right ? "Right" : "Not right"}</>}
+                    {right === undefined ? (q.collect ? "Handed in." : "Handed in. Your teacher will check it.") : <><Icon name={right ? "check" : "x"} size={14} strokeWidth={2.2} /> {right ? "Right" : "Not right"}</>}
                   </p>
                 </div>
               ) : (
                 <div className="mt-2.5">
-                  <textarea value={draft} onChange={(e) => keep(q.id, e.target.value)} maxLength={5000} rows={3} disabled={handing} placeholder="Write your answer" aria-label={`Answer to question ${qi + 1}`}
-                    className={`field w-full resize-y py-2.5 leading-relaxed [field-sizing:content] min-h-[5rem] ${p.big ? "text-[16px]" : "text-[14px]"}`} />
+                  {q.input === "file" ? <FileAnswer value={draft} disabled={handing} onChange={(v) => keep(q.id, v, 0)} />
+                  : q.input ? <input type={q.input} value={draft} onChange={(e) => keep(q.id, e.target.value, q.input === "number" ? 700 : 0)} disabled={handing} aria-label={`Answer to question ${qi + 1}`} inputMode={q.input === "number" ? "decimal" : undefined}
+                    className={`field ${q.input === "number" ? "w-40" : "w-auto"} ${p.big ? "h-12 text-[16px]" : "h-10 text-[14px]"}`} />
+                  : <textarea value={draft} onChange={(e) => keep(q.id, e.target.value)} maxLength={5000} rows={3} disabled={handing} placeholder="Write your answer" aria-label={`Answer to question ${qi + 1}`}
+                    className={`field w-full resize-y py-2.5 leading-relaxed [field-sizing:content] min-h-[5rem] ${p.big ? "text-[16px]" : "text-[14px]"}`} />}
                   {!atEnd && <button onClick={() => void answer(q.id, draft.trim())} disabled={!draft.trim() || q.id in pending} className="btn btn-ghost press mt-2 h-9">Hand in</button>}
                 </div>
               );
@@ -994,7 +1025,8 @@ function Questions(p: DetailProps) {
                 })}
               </div>
             ) : (
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+              <div className={q.scale ? "mt-2.5 flex flex-wrap items-center gap-2" : "mt-2.5 grid gap-2 sm:grid-cols-2"}>
+                {q.scale?.low && <span className="text-[12.5px] text-ink-3">{q.scale.low}</span>}
                 {order.map((oi) => {
                   const opt = q.options[oi];
                   // A poll: pick (pick it again to clear it), then submit. Once in, the vote can't change.
@@ -1008,17 +1040,18 @@ function Questions(p: DetailProps) {
                   return (
                     <button key={`${oi}-${isPicked && showResult && !vote ? (right ? "y" : "n") : ""}`}
                       onClick={() => (atEnd ? !sent && keep(q.id, oi, 0) : free ? setDrafts((d) => ({ ...d, [q.id]: oi })) : vote ? !voted && setDrafts((d) => { const n = { ...d }; if (n[q.id] === oi) delete n[q.id]; else n[q.id] = oi; return n; }) : answer(q.id, oi))}
-                      disabled={vote ? voted : locked} aria-pressed={isPicked} className={optBtn(isPicked, tone)}>
-                      <span className={`flex h-4 w-4 flex-none items-center justify-center rounded-full border ${isPicked ? "border-ink bg-ink" : "border-line-strong"}`}>
+                      disabled={vote ? voted : locked} aria-pressed={isPicked} className={`${optBtn(isPicked, tone)} ${q.scale ? "min-w-11 justify-center" : ""}`}>
+                      {!q.scale && <span className={`flex h-4 w-4 flex-none items-center justify-center rounded-full border ${isPicked ? "border-ink bg-ink" : "border-line-strong"}`}>
                         {isPicked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
-                      </span>
-                      <span className="min-w-0 flex-1"><MathText text={opt} /></span>
+                      </span>}
+                      <span className={q.scale ? "" : "min-w-0 flex-1"}><MathText text={opt} /></span>
                       {isPicked && showResult && !vote && <span className={`pop ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={15} strokeWidth={2.2} /></span>}
                       {isPicked && voted && <span className="text-[11.5px] font-medium text-[#4b56a8]">Your vote</span>}
                       {isKey && <span className="text-[11.5px] text-ok">Answer</span>}
                     </button>
                   );
                 })}
+                {q.scale?.high && <span className="text-[12.5px] text-ink-3">{q.scale.high}</span>}
               </div>
             )}
             {vote && !atEnd && !m.signupView && (!q.kind || q.kind === "choice") && progress?.answers?.[q.id] === undefined && (
@@ -1082,7 +1115,7 @@ function Questions(p: DetailProps) {
         );
       })}
       {atEnd && left.length > 0 && (() => {
-        const empty = left.filter((q) => !given(q));
+        const empty = left.filter((q) => !q.optional && !given(q));
         return (
           <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
             <button onClick={() => void handIn()} disabled={empty.length > 0 || handing} data-fill={fill || undefined} className={`btn btn-dark press handin ${handing ? "disabled:opacity-100" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>{fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> Handed in</> : "Hand in"}</button>

@@ -1602,9 +1602,20 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo }: { m: Module;
                 }); }} />
             </div>
             <div className="pl-7"><MathPreview text={[q.text, ...(short ? [] : q.options)].filter((x) => x.trim()).join("  ·  ")} /></div>
+            {/* What a Google Form brought: shown only on a question that has it. */}
+            {(q.grid || q.scale || q.optional) && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-7 text-[11.5px] text-ink-2">
+                {q.grid && <span className="chip h-6 bg-lane px-2" title="Shown to students as a row of a table, with the rows next to it">Row of “{q.grid}”</span>}
+                {q.scale && <span className="chip h-6 bg-lane px-2" title="Shown to students as a row of numbers">Scale{q.scale.low || q.scale.high ? ` · ${q.scale.low ?? ""} → ${q.scale.high ?? ""}` : ""}</span>}
+                {q.optional && <button onClick={() => set(q.id, { optional: undefined })} className="chip press h-6 gap-1 bg-lane px-2 hover:bg-line" title="Students may leave it out. Press to make it a must.">Optional <Icon name="x" size={10} /></button>}
+              </div>
+            )}
             {open ? (
               <div className="mt-2 pl-7">
-                <div className="rounded-lg border border-dashed border-line-strong px-3 py-2 text-[12.5px] text-ink-3">Students write their answer. You say whether it’s right.</div>
+                <div className="rounded-lg border border-dashed border-line-strong px-3 py-2 text-[12.5px] text-ink-3">
+                  {q.input === "date" ? "Students pick a date." : q.input === "time" ? "Students pick a time." : q.input === "number" ? "Students write a number." : q.input === "file" ? "Students add a file." : "Students write their answer."}
+                  {q.collect ? <> Nothing to check: it’s collected. <button onClick={() => set(q.id, { collect: undefined })} className="underline underline-offset-2 hover:text-ink">Check it instead</button></> : " You say whether it’s right."}
+                </div>
               </div>
             ) : short ? (
               <div className="mt-2 pl-7">
