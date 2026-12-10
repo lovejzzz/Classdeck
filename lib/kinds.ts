@@ -321,6 +321,14 @@ export const unasked = (m: KindFields) => kindOf(m) === "choice" && !(m.question
 /** A Content card just added and left as it was (no words, no media, its title still "New … card"). */
 export const blankContent = (m: KindFields & Pick<Module, "title" | "body">) =>
   kindOf(m) === "content" && !(m.body ?? "").trim() && !(m.attachments ?? []).length && (!m.title.trim() || /^New .* card$/.test(m.title.trim()));
+/**
+ * A Choices card whose question was never written (no words, no options) but that has something in it: the teacher's
+ * own title, words or a file. What students do with it is make something, so it's dealt as a Page.
+ */
+export const pageInstead = (m: KindFields & Pick<Module, "title" | "body">) =>
+  unasked(m) && !!((m.body ?? "").trim() || (m.attachments ?? []).length || (m.title.trim() && !/^New .* card$/.test(m.title.trim())));
+/** A card as it's dealt: a Choices card with nothing asked but something in it goes out as a Page. */
+export const asDealt = (m: Module): Module => (pageInstead(m) ? asKind(m, "answer") : m);
 /** A card students don't see yet: a question not written, or a Content card left blank. */
 export const unfinished = (m: KindFields & Pick<Module, "title" | "body">) => unasked(m) || blankContent(m);
 

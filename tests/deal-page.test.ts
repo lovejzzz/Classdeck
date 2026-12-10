@@ -1,0 +1,24 @@
+// A Choices card dealt with nothing asked but something in it goes out as a Page.
+import { asDealt, kindOf, newCard, pageInstead } from "../lib/kinds";
+import type { Module } from "../lib/types";
+export {};
+let pass = 0, fail = 0;
+const ok = (c: boolean, what: string) => { if (c) pass++; else { fail++; console.log("✗", what); } };
+const choice = (over: Partial<Module> = {}): Module => ({ ...newCard("choice"), ...over } as Module);
+const blank = choice();
+ok(kindOf(blank) === "choice", "a new question card is Choices");
+ok(!pageInstead(blank), "a blank new card stays (still hidden until it has a question)");
+const withFile = choice({ attachments: [{ id: "a", kind: "link", url: "https://docs.google.com/spreadsheets/d/x/edit", name: "Sheet" } as never] });
+ok(pageInstead(withFile), "a file and no question: a Page");
+ok(kindOf(asDealt(withFile)) === "answer", "dealt as a Page");
+ok((asDealt(withFile).attachments ?? []).length === 1, "its file stays");
+ok(pageInstead(choice({ body: "Write about your weekend" })), "words and no question: a Page");
+ok(pageInstead(choice({ title: "Reflect on the lab" })), "its own title and no question: a Page");
+const asked = choice({ body: "Read this", questions: [{ id: "q", text: "Which one?", options: ["", ""] }] });
+ok(!pageInstead(asked) && kindOf(asDealt(asked)) === "choice", "a written question stays Choices");
+const optionOnly = choice({ body: "Read this", questions: [{ id: "q", text: "", options: ["Yes", ""] }] });
+ok(!pageInstead(optionOnly), "an option written stays Choices");
+const content = { ...newCard("content"), body: "hi" } as Module;
+ok(asDealt(content) === content, "other kinds untouched");
+console.log(`${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);

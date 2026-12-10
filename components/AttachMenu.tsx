@@ -67,7 +67,8 @@ export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pd
           let url = link.trim();
           // A Google file: checked as students will open it (a forms.gle link becomes the form's own), named by its title.
           const google = /^https:\/\/(docs\.google\.com|drive\.google\.com|forms\.gle)\//i.test(url);
-          const preview = await fetch(`/api/${google ? "google-check" : "unfurl"}?url=${encodeURIComponent(url)}`).then((r) => r.json()).catch(() => null);
+          // (A Google file is read fresh: its name may have just changed.)
+          const preview = await fetch(`/api/${google ? "google-check" : "unfurl"}?url=${encodeURIComponent(url)}${google ? "&again=1" : ""}`).then((r) => r.json()).catch(() => null);
           if (google && preview?.ok && typeof preview.url === "string") url = preview.url;
           const access = google && preview?.ok && ["edit", "view", "signin"].includes(preview.access) ? preview.access as Attachment["access"] : undefined;
           await onAdd({ kind: "link", url, name: preview?.ok && preview.title ? String(preview.title).slice(0, 120) : undefined, ...(access ? { access } : {}) });

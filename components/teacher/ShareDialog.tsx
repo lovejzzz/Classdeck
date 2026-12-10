@@ -46,8 +46,9 @@ function ShareBox({ title, placeholder, onAdd, rows, general, link, extra, note,
   }
   return createPortal(
     <div data-mist className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/25 p-4 pt-[10vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="pop w-full max-w-lg rounded-2xl bg-white p-6 shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)]">
-        <h2 className="text-[20px] font-medium tracking-tight">{title}</h2>
+      <div role="dialog" aria-modal="true" aria-label={title} className="pop relative w-full max-w-lg rounded-2xl bg-white p-6 shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)]">
+        <button onClick={onClose} aria-label="Close" title="Close (Esc)" className="press absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-full text-ink-3 hover:bg-ink/[0.06] hover:text-ink"><Icon name="x" size={16} /></button>
+        <h2 className="pr-8 text-[20px] font-medium tracking-tight">{title}</h2>
         {onAdd && (
           <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); add(); }}>
             <label className="min-w-0 flex-1">

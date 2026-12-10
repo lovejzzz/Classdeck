@@ -10,6 +10,7 @@ import { addDays, daysBetween, shiftFrom, weekStarts } from "../dates";
 import { feedbackInput, aiOf, ask, uploadBytes, videoAi, type Media } from "../aifeedback";
 import { feedbackPrompt } from "../aiprompt";
 import { isOpen, needsKey, withoutBlanks } from "../grading";
+import { asDealt, pageInstead } from "../kinds";
 import { overlay, type Held } from "../held";
 import { shotSince } from "../pageshot";
 import { baseOf } from "../merge";
@@ -118,10 +119,11 @@ export const ADMIN_TOOLS: Tool[] = [
         // (Just this lesson's: a card that goes to another lesson would land here, at the end, as if its place were gone.)
         const here: Held = { ...dealing, cards: Object.fromEntries(Object.entries(dealing.cards).filter(([id, x]) => x.lesson === l.id || before.modules.some((m) => m.id === id))) };
         const only = overlay([before], [here])[0];
-        await op(ctx, c.id, { op: "saveLesson", lesson: { ...only, modules: only.modules.map((m) => (dealing.cards[m.id] ? settle(withoutBlanks(m)) : m)) }, base: baseOf(before) });
+        await op(ctx, c.id, { op: "saveLesson", lesson: { ...only, modules: only.modules.map((m) => (dealing.cards[m.id] ? asDealt(settle(withoutBlanks(m))) : m)) }, base: baseOf(before) });
       }
       await op(ctx, c.id, { op: "hold", put: [], drop: us.map((h) => h.id) });
-      return `Dealt ${plural(Object.values(dealing.cards).filter((x) => x.now).length, "card")}: students have ${Object.keys(dealing.cards).length > 1 ? "them" : "it"} now. ${link(ctx, c)}`;
+      const paged = Object.values(dealing.cards).filter((x) => x.now && pageInstead(x.now)).map((x) => `“${x.now!.title}”`);
+      return `Dealt ${plural(Object.values(dealing.cards).filter((x) => x.now).length, "card")}: students have ${Object.keys(dealing.cards).length > 1 ? "them" : "it"} now.${paged.length ? ` ${paged.join(", ")} had no choices set, so ${paged.length > 1 ? "they" : "it"} went out as a Page (students hand in what they make).` : ""} ${link(ctx, c)}`;
     },
   }),
   confirmer({

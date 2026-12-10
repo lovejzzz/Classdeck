@@ -21,7 +21,10 @@ import { useShortcuts } from "@/lib/shortcuts";
 import { useUrlState } from "@/lib/urlState";
 import { CardEditor, type EditorView } from "./CardEditor";
 import { CourseMap } from "./CourseMap";
-import { newCard, type CardKind } from "@/lib/kinds";
+import { asDealt, kindOf, newCard, pageInstead, type CardKind } from "@/lib/kinds";
+
+/** Said when cards with no question went out as Pages. */
+const pageWords = (n: number) => `${n === 1 ? "No choices were set, so it went out as a Page" : `${n} cards had no choices set, so they went out as Pages`}: students hand in what they make`;
 import { lessonNumbers, marked, numberIn, nextNumber } from "@/lib/numbers";
 import { copiedUnits } from "@/lib/copied";
 import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, keptWire, leavesOf, wiresOf } from "@/lib/branching";
@@ -293,7 +296,8 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       const live = liveNow(), full = overlay(live, unitsNow.current);
       const ids = new Set([...full, ...live].filter((l) => l.modules.some((m) => u.cards[m.id]) || Object.values(u.cards).some((c) => c.lesson === l.id)).map((l) => l.id));
       // Options left blank go now (while they're being written, they stay in the window).
-      const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.map((m) => (u.cards[m.id] ? settle(withoutBlanks(m)) : m)) }));
+      const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.map((m) => (u.cards[m.id] ? asDealt(settle(withoutBlanks(m))) : m)) }));
+      const paged = paging(list, u.cards);
       dealt.current.add(u.id);
       setAdding(null);
       win.current = null;
@@ -301,11 +305,12 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       // Undo takes a deal back in one step; steps made in this window are part of it.
       const others = overlay(live, unitsNow.current).filter((l) => ids.has(l.id));
       undoStack.current = undoStack.current.filter((x) => x.unit !== u.id).map((x) => ({ ...x, lessons: overlay(x.lessons, [u]), held: less(x.held, u) }));
-      undoStack.current.push({ lessons: others, at: 0, label: `${word} “${title}”`, when: Date.now(), held: heldCards() });
+      const step: Step = { lessons: others, at: 0, label: `${word} “${title}”`, when: Date.now(), held: heldCards() };
+      undoStack.current.push(step);
       redoStack.current = [];
       syncCounts();
       void changeMany(list, false).then(letGo);
-      toast(`${word} “${title}”`, { icon: "layers" });
+      toast(paged ? `${word} “${title}”. ${pageWords(paged)}` : `${word} “${title}”`, { icon: "layers", action: paged ? { label: "Undo", run: () => backOnHold(step, u) } : undefined });
     }
     if (!stay) closeEditor();
     return true;
@@ -322,7 +327,8 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     const n = cards(go), what = `${n} card${n === 1 ? "" : "s"}`, live = liveNow(), full = overlay(live, unitsNow.current);
     const dealing: Held = { id: uid("h-"), at: 0, cards: Object.assign({}, ...go.map((u) => u.cards)) };
     const ids = new Set([...full, ...live].filter((l) => l.modules.some((m) => dealing.cards[m.id])).map((l) => l.id));
-    const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.map((m) => (dealing.cards[m.id] ? settle(withoutBlanks(m)) : m)) }));
+    const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.map((m) => (dealing.cards[m.id] ? asDealt(settle(withoutBlanks(m))) : m)) }));
+    const paged = paging(list, dealing.cards);
     // Undo puts them back on Hold: the lessons as students had them, and what was held.
     if (record) redoStack.current = [];
     undoStack.current = undoStack.current.map((x) => ({ ...x, held: less(x.held, dealing), lessons: overlay(x.lessons, [dealing]) }));
@@ -331,7 +337,17 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     for (const u of go) dealt.current.add(u.id);
     setUnits(unitsNow.current.filter((h) => !go.includes(h)));
     void changeMany(list, false).then(letGo);
-    toast([`Dealt ${what}`, waits].filter(Boolean).join(". "), { icon: "layers", action: marking });
+    toast([`Dealt ${what}`, paged && pageWords(paged), waits].filter(Boolean).join(". "), { icon: "layers", action: marking ?? (paged ? { label: "Undo", run: undo } : undefined) });
+  }
+  /** The toast's Undo for a card that went out as a Page: back on Hold as it was (Choices), off students. */
+  function backOnHold(step: Step, u: Held) {
+    const i = undoStack.current.lastIndexOf(step);
+    if (i >= 0) undoStack.current.splice(i, 1);
+    void undeal({ ...step, back: [{ ...u, kept: true }] });
+  }
+  /** How many of the cards being dealt went out as a Page (a Choices card with nothing asked but something in it). */
+  function paging(list: Lesson[], cards: Held["cards"]) {
+    return list.reduce((n, l) => n + l.modules.filter((m) => cards[m.id]?.now && pageInstead(cards[m.id].now!) && kindOf(m) === "answer").length, 0);
   }
   /** Undo a deal of several: held again first (so nothing is ever in neither place), then taken from students. */
   async function undeal(step: Step) {

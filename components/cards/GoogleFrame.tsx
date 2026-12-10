@@ -68,10 +68,10 @@ function CopyBox({ a, g, name }: { a: Attachment; g: G; name: string }) {
   async function add() {
     const url = link.trim();
     const it = googleEmbed(url);
-    if (!it || it.kind !== g.kind) return setError(`That isn’t a ${name} link: paste the address of your copy (it starts with https://docs.google.com/).`);
-    if (fileId(url) === fileId(a.url)) return setError("That’s the template, not your copy: press Make my copy first, then paste the address of the copy it opens.");
+    if (!it || it.kind !== g.kind) return setError(`That isn’t a ${name} link: paste your copy’s share link (it starts with https://docs.google.com/).`);
+    if (fileId(url) === fileId(a.url)) return setError("That’s the template, not your copy: press Make my copy first, then paste the share link of the copy it opens.");
     setBusy(true); setError(null);
-    const c = await fetch(`/api/google-check?url=${encodeURIComponent(url)}`).then((r) => r.json()).catch(() => null);
+    const c = await fetch(`/api/google-check?url=${encodeURIComponent(url)}&again=1`).then((r) => r.json()).catch(() => null);
     const access = c?.ok && ["edit", "view", "signin"].includes(c.access) ? c.access as Attachment["access"] : undefined;
     const ok = await hand!.add!({ kind: "link", url, name: c?.ok && c.title ? String(c.title).slice(0, 120) : `My copy of ${a.name || name}`, ...(access ? { access } : {}) });
     setBusy(false);
@@ -118,7 +118,7 @@ function CopyBox({ a, g, name }: { a: Attachment; g: G; name: string }) {
             <span className="mt-2 grid h-5 w-5 flex-none place-items-center rounded-full bg-lane text-[11px] font-semibold">2</span>
             <form className="min-w-0 flex-1" onSubmit={(e) => { e.preventDefault(); void add(); }}>
               <div className="flex gap-2">
-                <input value={link} onChange={(e) => { setLink(e.target.value); setError(null); }} placeholder="Paste the address of your copy" aria-label="Your copy’s link" className="field h-9 min-w-0 flex-1 text-[13px]" />
+                <input value={link} onChange={(e) => { setLink(e.target.value); setError(null); }} placeholder="Paste your copy’s share link (make sure your teacher can open it)" aria-label="Your copy’s link" className="field h-9 min-w-0 flex-1 text-[13px]" />
                 <button type="submit" disabled={busy || !link.trim()} className="btn btn-ghost press h-9 flex-none px-4 text-[13px]">{busy ? "Adding…" : "Add"}</button>
               </div>
               {error && <p className="mt-1.5 text-[12.5px] text-warn">{error}</p>}

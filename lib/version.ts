@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.71",
+    date: "2026-12-10",
+    changes: [
+      "A Question card dealt with no choices written but something in it (a file, words, its own title) goes out as a Page, where students hand in what they make, instead of staying hidden. The message says so, with Undo to put it back on Hold as it was",
+      "A Google file pasted into a card takes its name as it is now (a file renamed a minute ago no longer keeps its old name)",
+      "Your own copy: the box asks for your copy's share link and reminds you to make sure your teacher can open it",
+      "Invite students has an × to close it",
+    ],
+  },
+  {
     version: "0.6.70",
     date: "2026-12-10",
     changes: [
