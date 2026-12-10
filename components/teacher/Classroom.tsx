@@ -28,6 +28,7 @@ import { download, toCsv } from "@/lib/download";
 import { toast } from "@/lib/toast";
 import { ask as confirm } from "../Confirm";
 import { MarkedMedia } from "../Marks";
+import { GoogleWhoseContext } from "../cards/GoogleFrame";
 import { MathText } from "../MathText";
 import { AttachMenu } from "../AttachMenu";
 import { AiNote } from "../AiNote";
@@ -393,7 +394,7 @@ export function Classroom({
             {selProgress?.ratings && Object.keys(selProgress.ratings).length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">{course.skills?.map((sk) => selProgress.ratings![sk.id] && <span key={sk.id} className="chip">{sk.name} · {selProgress.ratings![sk.id]}</span>)}</div>
             )}
-            {faceOf(selModule) !== "discussion" && selProgress?.work?.length ? <div className="mt-3 space-y-4">{selProgress.work.map((a) => <div key={a.id}><div className="mb-1 text-[12px] text-ink-3">{a.name}</div><MarkedMedia a={a} /></div>)}</div> : null}
+            {faceOf(selModule) !== "discussion" && selProgress?.work?.length ? <div className="mt-3 space-y-4">{selProgress.work.map((a) => <div key={a.id}><div className="mb-1 text-[12px] text-ink-3">{a.name}</div><GoogleWhoseContext.Provider value="theirs"><MarkedMedia a={a} /></GoogleWhoseContext.Provider></div>)}</div> : null}
             {!readOnly && selProgress?.status !== "done" && <RemindButton courseId={courseId} ids={[selStudent.id]} names={selStudent.name} moduleId={selModule.id} text={`Reminder: “${selModule.title}”${selModule.due ? " is due soon" : ""}. Open it when you can.`} />}
             {selModule.due && (
               <p className={`mt-2 text-[12.5px] ${isLate(selModule, selProgress ?? undefined, now) ? "text-bad" : "text-ink-3"}`}>

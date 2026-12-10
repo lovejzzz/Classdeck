@@ -7,6 +7,7 @@ import { PageView } from "../student/PeerWork";
 import type { Course, Module, ProgressMap } from "@/lib/types";
 import { Avatar, Icon } from "../Icon";
 import { MediaView } from "../cards/Media";
+import { GoogleWhoseContext } from "../cards/GoogleFrame";
 import { RichText } from "../RichText";
 import { WorkText } from "../CodeBlock";
 import { EarlierFeedback } from "../FeedbackHistory";
@@ -94,7 +95,7 @@ export function CardFeedback({ course, m, progress, readOnly }: { course: Course
             {p?.handedAt && <span className="ml-auto text-right text-[12px] text-ink-3">{openPage(m) ? "Posted" : versions.length ? (versions.length > 1 ? `Version ${versions.length}, submitted` : "Submitted") : "Handed in"} <Stamp at={sub.at ?? p.handedAt} /></span>}</div>
           {openAnswers(m) ? <AnswersList courseId={course.id} studentId={sel.id} m={m} p={p} readOnly={readOnly} onChanged={() => {}} /> : sub.output ? (writesOwn(m) || sharedDoc(m) ? <div className="mt-3 rounded-lg bg-lane px-3.5 py-3"><RichText text={sub.output} className="text-[13.5px] leading-relaxed" /></div>
             : <WorkText text={sub.output} className="mt-3 rounded-lg bg-lane px-3.5 py-3 text-[13.5px] leading-relaxed" />) : !sub.work?.length && <p className="mt-3 text-[13px] text-ink-3">Handed in with nothing written.</p>}
-          {!!sub.work?.length && <div className="mt-3 grid gap-2">{sub.work.map((a) => <MediaView key={a.id} a={a} />)}</div>}
+          {!!sub.work?.length && <div className="mt-3 grid gap-2"><GoogleWhoseContext.Provider value="theirs">{sub.work.map((a) => <MediaView key={a.id} a={a} />)}</GoogleWhoseContext.Provider></div>}
           <Edited at={p?.editedAt} />
           {versions.length > 1 && <EarlierVersions key={sel.id} list={versions.slice(0, -1)} rich={writesOwn(m)} />}
           {m.peers === "comment" && m.writers !== "class" && (

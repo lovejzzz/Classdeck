@@ -121,3 +121,59 @@ export function meetingOf(url: string): string | undefined {
   if (host === "whereby.com") return "Whereby";
   return undefined;
 }
+
+/** The Google files a card can show in place (Sheets, a Form, Docs, Slides, a file on Drive). */
+export type GoogleKind = "sheet" | "form" | "doc" | "slides" | "drive";
+export const GOOGLE_NAME: Record<GoogleKind, string> = { sheet: "Google Sheets", form: "Google Form", doc: "Google Docs", slides: "Google Slides", drive: "Google Drive" };
+/** Each kind's colour, as Google draws it. */
+export const GOOGLE_TINT: Record<GoogleKind, string> = { sheet: "#188038", form: "#673ab7", doc: "#1a73e8", slides: "#e2a300", drive: "#5f6368" };
+
+/**
+ * If a link is a Google file a card can embed, what to put in the frame: a sheet to type in (Google's own page, its
+ * menus hidden), a form to fill in, a document, slides or a Drive file to read. `copy` is Google's "make a copy" link
+ * (a sheet or a document each student fills in on their own). Folders and anything else: null (the link card as before).
+ */
+export function googleEmbed(url: string): { kind: GoogleKind; src: string; open: string; copy?: string; editable: boolean; /** Google's whole editor (menus, toolbar, formula bar), for full screen. */ full?: string } | null {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:") return null;
+    const host = u.hostname;
+    const path = u.pathname;
+    if (host === "docs.google.com") {
+      // A school's own Google ("/a/school.org/") comes before the file's kind.
+      const p = path.replace(/^\/a\/[^/]+/, "");
+      const sheet = p.match(/^\/spreadsheets\/d\/([\w-]{20,})/);
+      if (sheet && sheet[1] !== "e") {
+        const id = sheet[1];
+        // The tab it was on: #gid=… (or ?gid=…).
+        const gid = /gid=(\d+)/.exec(u.hash)?.[1] ?? u.searchParams.get("gid") ?? undefined;
+        const base = `https://docs.google.com/spreadsheets/d/${id}`;
+        return { kind: "sheet", src: `${base}/edit?rm=minimal${gid ? `#gid=${gid}` : ""}`, open: `${base}/edit${gid ? `#gid=${gid}` : ""}`, full: `${base}/edit${gid ? `#gid=${gid}` : ""}`, copy: `${base}/copy`, editable: true };
+      }
+      // A sheet published to the web: read only.
+      const pub = p.match(/^\/spreadsheets\/d\/e\/([\w-]{20,})/);
+      if (pub) return { kind: "sheet", src: `https://docs.google.com/spreadsheets/d/e/${pub[1]}/pubhtml?widget=true&headers=false`, open: url, editable: false };
+      const form = p.match(/^\/forms\/d\/(e\/)?([\w-]{20,})/);
+      if (form) {
+        const base = `https://docs.google.com/forms/d/${form[1] ?? ""}${form[2]}`;
+        return { kind: "form", src: `${base}/viewform?embedded=true`, open: `${base}/viewform`, editable: true };
+      }
+      const doc = p.match(/^\/document\/d\/([\w-]{20,})/);
+      if (doc && doc[1] !== "e") {
+        const base = `https://docs.google.com/document/d/${doc[1]}`;
+        return { kind: "doc", src: `${base}/preview`, open: `${base}/edit`, copy: `${base}/copy`, editable: false };
+      }
+      const slides = p.match(/^\/presentation\/d\/([\w-]{20,})/);
+      if (slides && slides[1] !== "e") {
+        const base = `https://docs.google.com/presentation/d/${slides[1]}`;
+        return { kind: "slides", src: `${base}/embed?start=false&loop=false`, open: `${base}/edit`, editable: false };
+      }
+      return null;
+    }
+    if (host === "drive.google.com") {
+      const file = path.match(/^\/file\/d\/([\w-]{20,})/) ?? (path === "/open" && u.searchParams.get("id") ? [null, u.searchParams.get("id")!] : null);
+      if (file?.[1]) return { kind: "drive", src: `https://drive.google.com/file/d/${file[1]}/preview`, open: `https://drive.google.com/file/d/${file[1]}/view`, editable: false };
+    }
+  } catch {}
+  return null;
+}

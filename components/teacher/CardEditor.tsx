@@ -10,7 +10,9 @@ import { createPortal } from "react-dom";
 import { CARD_ICONS, CARD_SIZE, formatSize, heroOf, hostOf } from "@/lib/cards";
 import { Corners, LookPanel, LookTrigger, MiniCover, MiniTrigger, SaveStar, ShareCorner } from "./CardLookMenu";
 import { audienceStudents, groupByRef, groupsOf, studentsOf, uid } from "@/lib/profile";
-import { fmtTime, meetingOf, parseTime, videoEmbed } from "@/lib/media";
+import { fmtTime, GOOGLE_NAME, googleEmbed, meetingOf, parseTime, videoEmbed } from "@/lib/media";
+import { GoogleCheck } from "./GoogleCheck";
+import { GoogleIcon } from "../cards/GoogleFrame";
 import { useAiSetup } from "./AiSettings";
 import { DueCalendar } from "./DueCalendar";
 import { useShortcuts } from "@/lib/shortcuts";
@@ -792,6 +794,7 @@ export function CardEditor({
                         : x.kind === "video" ? <video src={`${x.url}#t=1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
                         // eslint-disable-next-line @next/next/no-img-element
                         : still(x) ? <img src={still(x)} alt="" className="h-full w-full object-cover" />
+                        : x.kind === "link" && googleEmbed(x.url) ? <GoogleIcon kind={googleEmbed(x.url)!.kind} size={16} />
                         : <Icon name={x.kind === "audio" && playing === x.id ? "pause" : x.kind} size={14} />}
                       {(x.kind === "video" || x.kind === "audio" || (x.kind === "link" && !!videoEmbed(x.url))) && playing !== x.id && (
                         <span className="absolute inset-0 flex items-center justify-center bg-black/10 opacity-90 group-hover:bg-black/20">
@@ -803,7 +806,7 @@ export function CardEditor({
                       <Clearable><input key={`${x.id}:${x.name ?? ""}`} defaultValue={x.name ?? ""} placeholder={x.kind === "link" ? hostOf(x.url) : "Label"} aria-label="Label"
                         onBlur={(e) => e.target.value !== (x.name ?? "") && set({ attachments: attachments.map((y) => (y.id === x.id ? { ...y, name: e.target.value || undefined } : y)) })}
                         className="block w-full truncate rounded border border-transparent bg-transparent px-1 text-[13px] hover:border-line focus:border-line-strong focus:bg-white focus:outline-none" /></Clearable>
-                      <span className="mono block truncate px-1 text-[11px]">{x.kind}{x.size ? ` · ${formatSize(x.size)}` : ""}{i === 0 ? " · cover" : ""}</span>
+                      <span className="mono block truncate px-1 text-[11px]">{x.kind === "link" && googleEmbed(x.url) ? GOOGLE_NAME[googleEmbed(x.url)!.kind] : x.kind}{x.size ? ` · ${formatSize(x.size)}` : ""}{i === 0 ? " · cover" : ""}</span>
                     </span>
                     {x.kind === "image" && (
                       <button onClick={() => setEditing(x)} className="btn btn-quiet press h-7 px-2 text-[11.5px]" title="Crop it, add text, or draw on it"><Icon name="practice" size={11} /> Edit</button>
@@ -814,6 +817,10 @@ export function CardEditor({
                     <button onClick={() => set({ attachments: attachments.filter((y) => y.id !== x.id) })} aria-label={`Remove ${x.name ?? x.kind}`} className="btn btn-quiet press h-7 w-7 justify-center px-0"><Icon name="x" size={13} /></button>
                   </div>
                   {x.kind === "audio" && playing === x.id && <div className="mt-2"><AudioPlayer a={x} onMedia={playNow} /></div>}
+                  {x.kind === "link" && googleEmbed(x.url) && (
+                    <GoogleCheck x={x} onEach={(on) => set({ attachments: attachments.map((y) => (y.id === x.id ? { ...y, each: on || undefined } : y)) })}
+                      onAccess={(access) => set({ attachments: attachments.map((y) => (y.id === x.id ? { ...y, access } : y)) })} />
+                  )}
                   {timed && (
                     <div className="mt-2 flex flex-wrap items-center gap-2 pl-9 text-[12px] text-ink-2">
                       Watch from

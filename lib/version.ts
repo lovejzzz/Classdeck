@@ -3,6 +3,19 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.67",
+    date: "2026-12-09",
+    changes: [
+      "Google files show in the card itself: a Google Sheet students type in right there (its cells only), a Google Form they fill in and send, Docs, Slides and Drive files to read, each with Open in Google; the frame's corner drags it taller",
+      "A sheet's Full editor puts Google's whole editor (menus, toolbar, formula bar) on the full screen, with whose sheet it is and a big Done over Google's corner, back to the card (Esc too); where a page can't go full screen (an iPhone) it opens Google in a new tab",
+      "Each student fills in their own copy (a sheet or a document): students get Make my copy, fill in their copy and hand in its link; it shows in their work, ready to fill in",
+      "Whose file it is, by its title: Shared with your class on a card's sheet (not on a view-only one), Your own copy in a student's work, Their own copy to their teacher and classmates",
+      "Pasting a Google link names the card's link after the file, turns a forms.gle link into the form itself, and says in one line when students may not be able to open it (Check again after changing its sharing in Google)",
+      "On the Map, a card that is nothing but a Google file shows Google's icon for it",
+      "Olive adds Google files too (link, and each_copy for their own copies)",
+    ],
+  },
+  {
     version: "0.6.66",
     date: "2026-12-09",
     changes: [

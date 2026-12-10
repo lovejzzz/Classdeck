@@ -50,6 +50,11 @@ export interface Attachment {
   duration?: number;
   /** A video the student asked AI to look at closely (gestures): frames per second it samples (1 when unset). */
   fps?: number;
+  /** A Google sheet or document on a card: each student makes their own copy to fill in, rather than all typing in this one. */
+  each?: boolean;
+  /** A Google file, as it was when added (or checked again): anyone with the link can edit it, only view it, or only
+   *  people signed in with access can open it. Unset: not known. */
+  access?: "edit" | "view" | "signin";
 }
 
 /** How a wall card behaves: who posts, how people respond, and moderation. */

@@ -64,9 +64,13 @@ export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pd
           e.preventDefault();
           if (!/^https?:\/\//i.test(link.trim())) return toast("Links must start with http:// or https://", { icon: "x", tone: "bad" });
           // Use the page's own title as the label, so "youtube.com" becomes the video's name.
-          const url = link.trim();
-          const preview = await fetch(`/api/unfurl?url=${encodeURIComponent(url)}`).then((r) => r.json()).catch(() => null);
-          await onAdd({ kind: "link", url, name: preview?.ok && preview.title ? String(preview.title).slice(0, 120) : undefined });
+          let url = link.trim();
+          // A Google file: checked as students will open it (a forms.gle link becomes the form's own), named by its title.
+          const google = /^https:\/\/(docs\.google\.com|drive\.google\.com|forms\.gle)\//i.test(url);
+          const preview = await fetch(`/api/${google ? "google-check" : "unfurl"}?url=${encodeURIComponent(url)}`).then((r) => r.json()).catch(() => null);
+          if (google && preview?.ok && typeof preview.url === "string") url = preview.url;
+          const access = google && preview?.ok && ["edit", "view", "signin"].includes(preview.access) ? preview.access as Attachment["access"] : undefined;
+          await onAdd({ kind: "link", url, name: preview?.ok && preview.title ? String(preview.title).slice(0, 120) : undefined, ...(access ? { access } : {}) });
           setLink("");
           setMode(null);
         }}

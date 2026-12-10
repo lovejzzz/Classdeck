@@ -7,6 +7,7 @@ import type { Attachment, Comment, Module, PeerNote, PeerWork as PeerWorkT } fro
 import { Edited, Stamp } from "../Stamp";
 import { Avatar, Icon } from "../Icon";
 import { MediaView } from "../cards/Media";
+import { GoogleWhoseContext } from "../cards/GoogleFrame";
 import { RichText } from "../RichText";
 import { WorkText } from "../CodeBlock";
 import { Composer, focusBox, Reply, type Draft, type ThreadCtx } from "../WallBoard";
@@ -79,11 +80,11 @@ export function FeedThread({ courseId, m, to, name, notes, me, canStart, onChang
 }
 
 /** What a student made, as it's shown to others: their words, and anything they added. */
-export function PageView({ output, work, rich, edited }: { output?: string; work?: Attachment[]; rich?: boolean; /** Changed since it was posted: when. */ edited?: number }) {
+export function PageView({ output, work, rich, edited, whose = "theirs" }: { output?: string; work?: Attachment[]; rich?: boolean; /** Whose Google copies these are, to the one reading. */ whose?: "mine" | "theirs"; /** Changed since it was posted: when. */ edited?: number }) {
   return (
     <>
       {output?.trim() && (rich ? <RichText text={output} className="mt-2 text-[14px] leading-relaxed" /> : <WorkText text={output} className="mt-2 text-[14px] leading-relaxed" />)}
-      {!!work?.length && <div className="mt-2 grid gap-2">{work.map((a) => <MediaView key={a.id} a={a} />)}</div>}
+      {!!work?.length && <div className="mt-2 grid gap-2"><GoogleWhoseContext.Provider value={whose}>{work.map((a) => <MediaView key={a.id} a={a} />)}</GoogleWhoseContext.Provider></div>}
       {!output?.trim() && !work?.length && <p className="mt-2 text-[12.5px] text-ink-3">Nothing written.</p>}
       <Edited at={edited} />
     </>

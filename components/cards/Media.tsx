@@ -3,7 +3,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { fileExt, formatSize, hash, hostOf } from "@/lib/cards";
-import { fmtTime, knowLength, meetingOf, videoEmbed } from "@/lib/media";
+import { fmtTime, googleEmbed, knowLength, meetingOf, videoEmbed } from "@/lib/media";
+import { GoogleFrame } from "./GoogleFrame";
 import type { Attachment } from "@/lib/types";
 import { Icon } from "../Icon";
 import { useWaveform } from "./Waveform";
@@ -217,6 +218,8 @@ export function MediaView({ a }: { a: Attachment }) {
       </a>
     );
   }
+  const google = a.kind === "link" ? googleEmbed(a.url) : null;
+  if (google) return <GoogleFrame a={a} g={google} />;
   const embed = videoEmbed(a.url, a.start, a.end);
   if (embed) {
     return (

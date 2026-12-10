@@ -1,5 +1,6 @@
 // The co-teacher rules, checked without a server: npx tsx tests/roles.test.ts
 // Uses an in-memory database (nothing is read from or written to disk).
+export {};
 const g = globalThis as unknown as { __lmsdb: unknown };
 g.__lmsdb = {
   users: {

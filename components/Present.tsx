@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Attachment } from "@/lib/types";
 import { MediaView } from "./cards/Media";
+import { GoogleWhoseContext } from "./cards/GoogleFrame";
 import { Avatar, Icon } from "./Icon";
 
 export interface Slide {
@@ -110,7 +111,7 @@ export function Present({ title, subtitle, code, slides, onClose }: { title: str
                 </div>
                 {s.note && <p className="mt-4 text-[15px] text-ink-3">{s.note}</p>}
               </div>
-              {!!s.work?.length && <div className="relative z-20 space-y-3">{s.work.map((a) => <MediaView key={a.id} a={a} />)}</div>}
+              {!!s.work?.length && <div className="relative z-20 space-y-3"><GoogleWhoseContext.Provider value="theirs">{s.work.map((a) => <MediaView key={a.id} a={a} />)}</GoogleWhoseContext.Provider></div>}
             </div>
           )}
         </div>

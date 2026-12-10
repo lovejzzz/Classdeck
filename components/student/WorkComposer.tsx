@@ -5,6 +5,7 @@ import { op } from "@/lib/client";
 import { toast } from "@/lib/toast";
 import type { Attachment } from "@/lib/types";
 import { MarkedMedia } from "../Marks";
+import { GoogleWhoseContext } from "../cards/GoogleFrame";
 import { Icon } from "../Icon";
 import { AttachMenu } from "../AttachMenu";
 
@@ -55,7 +56,7 @@ export function WorkComposer({
                   <Icon name="trash" size={13} />
                 </button>
               </div>
-              <MarkedMedia a={w} />
+              <GoogleWhoseContext.Provider value="mine"><MarkedMedia a={w} /></GoogleWhoseContext.Provider>
             </div>
           ))}
         </div>

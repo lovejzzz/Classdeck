@@ -16,6 +16,7 @@ import { setPreview, useCourse } from "@/lib/client";
 import { PreviewBar } from "@/components/student/PreviewBar";
 import { STUDENT_SECTIONS, StudentTop, studentSection } from "@/components/student/StudentTop";
 import { InboxCenter } from "@/components/InboxCenter";
+import { GoogleWhoseContext } from "@/components/cards/GoogleFrame";
 import { AccountMenu } from "@/components/AccountMenu";
 import { useInbox } from "@/components/student/useInbox";
 import { CourseRoute } from "@/components/student/CourseRoute";
@@ -272,7 +273,7 @@ export default function BoardPage() {
                             {writesOwn(m) || sharedDoc(m) ? <RichText text={p.output} className="text-[13.5px] leading-relaxed text-[#353532]" /> : <WorkText text={p.output} className="text-[13.5px] leading-relaxed text-[#353532]" />}
                           </div>
                         )}
-                        {p?.work?.length ? <div className="mt-3 space-y-2">{p.work.map((a) => <div key={a.id}><div className="mb-1 text-[12px] text-ink-3">{a.name}</div><MediaView a={a} /></div>)}</div> : null}
+                        {p?.work?.length ? <div className="mt-3 space-y-2">{p.work.map((a) => <div key={a.id}><div className="mb-1 text-[12px] text-ink-3">{a.name}</div><GoogleWhoseContext.Provider value="mine"><MediaView a={a} /></GoogleWhoseContext.Provider></div>)}</div> : null}
                         {(p?.review?.text || p?.review?.attachments?.length) && (
                           // The teacher's feedback: their words, and anything they attached (a voice note, a drawing, a file).
                           <div className="mt-2 rounded-lg bg-[#287670]/[0.06] px-3 py-2 text-[13px] leading-relaxed">

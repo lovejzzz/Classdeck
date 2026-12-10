@@ -1,6 +1,8 @@
 import { cardIconOf } from "@/lib/kinds";
 import type { Module } from "@/lib/types";
 import { Icon } from "../Icon";
+import { googleEmbed } from "@/lib/media";
+import { GoogleIcon } from "./GoogleFrame";
 
 /** A card's icon: its kind (what's in it, or how it's answered), the same wherever the card is shown. */
 export function CardIcon({ m, size, strokeWidth = 2, className = "" }: { m: Module; size: number; strokeWidth?: number; className?: string }) {
@@ -47,10 +49,12 @@ export function CardFrame({ tint, gradient, mark, topMark = true, top, inset = 7
 /** A little paper card with the icon printed on it, on the card's coloured top. */
 export function IconSheet({ m, tint, h }: { m: Module; tint: string; h: number }) {
   const w = Math.round(h * 0.76);
+  // A card that is nothing but one Google file (no words, and no picture or icon the teacher chose): Google's icon for it.
+  const google = !m.look?.image && !m.look?.icon && !(m.body ?? "").trim() && m.attachments?.length === 1 && m.attachments[0].kind === "link" ? googleEmbed(m.attachments[0].url) : null;
   return (
     <span aria-hidden="true" className="flex flex-none items-center justify-center bg-[#fffefb]"
       style={{ width: w, height: h, borderRadius: Math.max(3, Math.round(h * 0.08)), color: tint, boxShadow: `0 ${Math.max(1, h * 0.03)}px ${Math.max(2, h * 0.09)}px rgba(20,15,5,0.3)` }}>
-      <CardIcon m={m} size={Math.round(h * 0.52)} strokeWidth={1.7} />
+      {google ? <GoogleIcon kind={google.kind} size={Math.round(h * 0.37)} /> : <CardIcon m={m} size={Math.round(h * 0.52)} strokeWidth={1.7} />}
     </span>
   );
 }

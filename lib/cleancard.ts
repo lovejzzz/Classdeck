@@ -22,6 +22,8 @@ export function cleanAttachment(a: Attachment): Attachment | null {
     transcript: a.transcript && (a.kind === "audio" || a.kind === "video") ? String(a.transcript).slice(0, 20000) : undefined,
     duration: Number(a.duration) > 0 && Number(a.duration) < 36000 ? Math.round(Number(a.duration)) : undefined,
     fps: a.kind === "video" && Number(a.fps) > 1 ? Math.min(10, Math.round(Number(a.fps))) : undefined,
+    each: a.kind === "link" && a.each === true ? true : undefined,
+    access: a.kind === "link" && (a.access === "edit" || a.access === "view" || a.access === "signin") ? a.access : undefined,
   };
 }
 

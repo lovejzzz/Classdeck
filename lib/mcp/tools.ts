@@ -5,6 +5,7 @@
 import { CARD_INKS, TYPE_MAX, TYPE_MIN, cleanTypes } from "../cardtype";
 import { FONTS } from "../fonts";
 import { signupGroupingId } from "../shared";
+import { googleEmbed } from "@/lib/media";
 import { unstyled } from "@/lib/fonts";
 import { actAs, roleOf } from "../auth";
 import { flowsOf, unitsIn } from "../branching";
@@ -163,7 +164,8 @@ const CARD_PROPS: Record<string, unknown> = {
   feedback_prompts: { type: "boolean", description: "page with feedback: classmates: feedback in three parts (what I noticed, the effect it had, one thing to try next)" },
   minutes: { type: "integer", description: "About how long it takes" },
   criteria: { type: "string", description: "What “done” means (optional; shown as the text's last line)" },
-  link: { type: "string", description: "A URL to attach: a video (YouTube…), a meeting link (Zoom…), or a web page" },
+  link: { type: "string", description: "A URL to attach: a video (YouTube…), a meeting link (Zoom…), a Google file (a Sheet students type in, a Form they fill in, Docs, Slides or a Drive file to read: shown in the card itself), or a web page" },
+  each_copy: { type: "boolean", description: "For a Google Sheets or Docs link: each student makes their own copy to fill in and hands in its link, instead of everyone typing in the one file" },
   clip: { type: "object", properties: { start: { type: "integer" }, end: { type: "integer" } }, description: "For a video link: the part to watch, in seconds" },
   videos: { type: "array", items: { type: "object", properties: { title: { type: "string" }, url: { type: "string" }, optional: { type: "boolean" } }, required: ["title", "url"] }, description: "Several videos on one card, in order (each becomes a named link on the card)" },
   attach: { type: "array", items: { type: "object", properties: { url: { type: "string" }, name: { type: "string" } }, required: ["url"] }, description: "Files to attach from the web (images, PDFs, audio, video; up to 25 MB each): Questhand keeps a copy" },
@@ -202,7 +204,7 @@ export const CARD_SCHEMA = { type: "object", properties: CARD_PROPS, required: [
 type QIn = { text?: string; type?: string; options?: string[]; answer?: number | number[]; accept?: string[]; explain?: string; multi?: boolean; deals?: (string | string[] | null)[] };
 type CardIn = {
   due_time?: string;
-  ref?: string; kind?: string; title?: string; body?: string; minutes?: number; criteria?: string; link?: string; clip?: { start?: number; end?: number };
+  ref?: string; kind?: string; title?: string; body?: string; minutes?: number; criteria?: string; link?: string; clip?: { start?: number; end?: number }; each_copy?: boolean;
   videos?: { title?: string; url?: string; optional?: boolean }[]; attach?: { url?: string; name?: string }[]; checklist?: string[]; prompts?: string[];
   questions?: QIn[]; signup?: { max_per_option?: number; names?: boolean }; form?: { title?: string; questions?: { text?: string; options?: string[] }[]; finish?: boolean };
   writers?: string; start?: string; feedback?: string; feedback_when?: string; feedback_prompts?: boolean; replies?: number; tools?: { tool?: string; action?: string }[]; cards?: CardIn[]; attempts?: number; scoring?: string; score_deals?: { min?: number; deals?: string | null }[];
@@ -420,7 +422,7 @@ function toModules(x: CardIn, where: string, had: Question[] = []): Module[] {
 export function applyExtras(m: Record<string, unknown>, x: CardIn, kind: string, where: string) {
   const link = url(x.link);
   const atts: Attachment[] = [];
-  if (link) atts.push({ id: uid("a-"), kind: "link", url: link, ...(x.clip && Number.isFinite(x.clip.start) ? { start: Math.max(0, Math.round(x.clip.start!)) } : {}), ...(x.clip && Number.isFinite(x.clip.end) ? { end: Math.max(1, Math.round(x.clip.end!)) } : {}) });
+  if (link) atts.push({ id: uid("a-"), kind: "link", url: link, ...(x.each_copy && googleEmbed(link)?.copy ? { each: true } : {}), ...(x.clip && Number.isFinite(x.clip.start) ? { start: Math.max(0, Math.round(x.clip.start!)) } : {}), ...(x.clip && Number.isFinite(x.clip.end) ? { end: Math.max(1, Math.round(x.clip.end!)) } : {}) });
   if (atts.length) m.attachments = atts;
   if (Array.isArray(x.videos) && x.videos.length) m.playlist = x.videos.slice(0, 30).map((v, i) => {
     const u = url(v?.url);
