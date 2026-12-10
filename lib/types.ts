@@ -284,6 +284,8 @@ export interface Submission {
 export type CardSource = { claim: string; outcome: "sourced" | "looks_wrong" | "unsourced"; title?: string; link?: string; quote?: string; instead?: string };
 
 export interface Module {
+  /** On the Shelf: the lesson it was put there from, where Take off the Shelf puts it back. Teacher only. */
+  shelfFrom?: string;
   /** A new card Olive made in more than one way (lib/versions.ts): `at` is the version the card holds now, `picked`
    *  the one on the map, `others` the rest, each a card's own parts with its number. Teacher only. */
   versions?: { at: number; picked: number; others: (Partial<Module> & { n: number })[] };
@@ -486,6 +488,8 @@ export interface Lesson {
   openPaths?: boolean;
   /** Its pack's cover (lib/packcovers.js), picked on the course map. Unset: the plain paper pack. */
   pack?: string;
+  /** The Shelf: cards students keep all term (a journal, a rubric). Only ever in the Shelf's week (lib/shelf.ts). */
+  shelf?: boolean;
   /** Sent to students only: the card groups in this lesson, with their cards (shown framed together) and paths out. */
   decks?: (DeckView & { parts?: DeckView[] })[];
   /** 分支分配：slot → 学生 → 版本。没有记录的学生拿该 slot 的第一个版本。 */
@@ -502,6 +506,9 @@ export interface Week {
   /** Sent to students, never kept: the days with no class before it. */
   breakBefore?: { from: string; to: string };
   lessons: Lesson[];
+  /** The Shelf's week: always the last, holding only the Shelf, and gone once the Shelf is empty (lib/shelf.ts). Not a
+   *  week of the timetable: no number, no days. */
+  shelf?: boolean;
   /** See Lesson.off. */
   off?: boolean;
   /** The later weeks that open for a student once they've finished this one. */

@@ -95,7 +95,7 @@ export default function BoardPage() {
 
   return (
     <div className="flex-1">
-      {testing && <div className="no-print"><PreviewBar board courseId={courseId} studentId={studentId} students={course.students} onReset={refresh} /></div>}
+      {testing && <div className="no-print"><PreviewBar board courseId={courseId} studentId={studentId} students={course.students} onReset={refresh} week={(course.weeks.find((w) => w.lessons.some((l) => l.id === course.currentLessonId))?.lessons ?? []).flatMap((l) => l.modules.map((m) => m.id))} /></div>}
       {/* The same top as Today and All cards, with My board picked. */}
       <section className="no-print mx-auto max-w-6xl px-4 pt-5">
         <StudentTop courseId={courseId} studentId={studentId} title={course.title} preview={testing} place="board">

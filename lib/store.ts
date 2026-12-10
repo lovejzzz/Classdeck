@@ -602,6 +602,21 @@ export function runPreview<T>(key: string, courseId: string, fn: () => T, testSt
   }
 }
 
+/** Start some cards over in a Student View test: back to the student's real work on them (a blank or demo student: none). */
+export function forgetInPreview(key: string, courseId: string, sid: string, cards: Set<string>, demo = false) {
+  const entry = g.__previews?.get(key);
+  const real = db();
+  if (entry) {
+    const prog = (entry.data.progress as ProgressMap | undefined)?.[sid];
+    const was = real.progress[courseId]?.[sid] ?? {};
+    if (prog) for (const id of cards) { if (was[id] && !demo) prog[id] = structuredClone(was[id]); else delete prog[id]; }
+    const posts = entry.data.posts as { studentId: string; moduleId: string }[] | undefined;
+    if (Array.isArray(posts)) entry.data.posts = posts.filter((x) => !(x.studentId === sid && cards.has(x.moduleId)) || (real.posts[courseId] ?? []).includes(x as never));
+  }
+  // The course's own demo student keeps their work between tests: those cards' goes.
+  if (demo && real.demo?.[courseId]) { for (const id of cards) delete real.demo[courseId][id]; save(); }
+}
+
 /** Start a Student View test over: the next request copies the class's real data again. */
 export function endPreview(key: string, courseId?: string, demo = false) {
   g.__previews?.delete(key);

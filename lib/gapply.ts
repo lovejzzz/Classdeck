@@ -4,7 +4,8 @@
 import { GOOGLE_NAME, googleEmbed } from "./media";
 import { asKind, kindOf, newCard } from "./kinds";
 import { isAsked } from "./grading";
-import type { Attachment, MadeFrom, Module, Question } from "./types";
+import { cleanGroups, mapSlot } from "./branching";
+import type { Attachment, Lesson, MadeFrom, Module, Question } from "./types";
 
 export type Reply = {
   kind: string; title: string; body: string; images: Pick<Attachment, "kind" | "url" | "name">[]; questions?: Question[]; start?: string;
@@ -99,4 +100,30 @@ export function undoConverted(m: Module, attId: string): { card: Module; remove:
     if (empty) { card = asKind(card, e.kindWas as Parameters<typeof asKind>[1]); if (e.questions) card.showAt = undefined; }
   }
   return { card, remove: e.cards ?? [], kept };
+}
+
+/**
+ * The lesson with a converted card put in (`card`), the cards it made next to it (in a bundle with it, or in the bundle
+ * it's in already: an answer that dealt the card then deals the bundle), and the cards it had made taken away (`remove`).
+ * Used by the editor (components/teacher/Deck.tsx) and Olive's make_it_a_card alike.
+ */
+export function placeAround(l: Lesson, cardId: string, add: Module[], remove: string[] = [], name = "Bundle", card?: Module): Lesson {
+  let mods = l.modules.map((m) => (card && m.id === cardId ? card : m)).filter((m) => !remove.includes(m.id)).map((m) => (m.type === "group" && m.members?.some((x) => remove.includes(x)) ? { ...m, members: m.members.filter((x) => !remove.includes(x)) } : m));
+  if (add.length) {
+    const at = mods.findIndex((m) => m.id === cardId);
+    mods = [...mods.slice(0, at + 1), ...add, ...mods.slice(at + 1)];
+    const ids = add.map((m) => m.id);
+    const parent = mods.find((g) => g.type === "group" && g.members?.includes(cardId));
+    if (parent) mods = mods.map((g) => (g === parent ? { ...g, members: g.members!.flatMap((x) => (x === cardId ? [x, ...ids] : [x])) } : g));
+    else {
+      const g: Module = { ...newCard("content", name), type: "group", kind: "group", suit: "question", members: [cardId, ...ids], title: name };
+      const to = (x: string) => (x === cardId ? g.id : x);
+      mods = mods.map((m) => ({ ...m, ...(m.questions?.some((q) => q.next) ? { questions: m.questions.map((q) => (q.next ? { ...q, next: q.next.map((slot) => mapSlot(slot, to)) } : q)) } : {}) }));
+      const i = mods.findIndex((m) => m.id === cardId);
+      mods = [...mods.slice(0, i), g, ...mods.slice(i)];
+    }
+  }
+  const next = structuredClone({ ...l, modules: mods });
+  cleanGroups([{ lessons: [next] }]);
+  return next;
 }

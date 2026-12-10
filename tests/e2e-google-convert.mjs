@@ -60,7 +60,10 @@ async function as(cookie) {
 const t = await as(T);
 const win = () => t.locator("[data-editor-window]");
 async function open(id) { await t.goto(`${B}/teach/${made.id}?card=${id}`); await t.waitForTimeout(4500); }
+// (After a Form is made into a card the editor shows its Answers: the links are on Details.)
+async function details() { const tab = win().getByRole("tab", { name: "Details", exact: true }).last(); if (await tab.count() && (await tab.getAttribute("aria-selected")) !== "true") { await tab.click(); await t.waitForTimeout(500); } }
 async function flip(attName) {
+  await details();
   const row = win().locator("[data-make-card]").nth(attName ?? 0);
   await row.scrollIntoViewIfNeeded();
   await row.click();
@@ -107,7 +110,9 @@ const watering = all.find((x) => x.title === "Watering");
 ok("form: its second section is a card beside it", !!watering && (watering.questions ?? []).some((q) => q.input === "date") && (watering.questions ?? []).some((q) => q.input === "time"), watering);
 const bundle = all.find((x) => x.type === "group" && x.members?.includes("m-form"));
 ok("form: the two are a bundle", !!bundle && bundle.members.includes(watering?.id), bundle?.members);
+await details();
 ok("form: what didn't come across is said", (await win().getByText(/Not brought across/).count()) > 0);
+await win().getByRole("tab", { name: "Answers", exact: true }).last().click(); await t.waitForTimeout(500);
 ok("form: the editor shows a grid row and a scale", (await win().getByText(/Row of “Rate each lab”/).count()) > 0 || (await win().getByRole("tab", { name: "Answers" }).count()) > 0);
 
 // —— A Sheet, each student their own copy: a Page ——

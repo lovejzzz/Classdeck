@@ -259,7 +259,7 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, students, open, onChange, onClose, onDeal, onAround, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave, dirty = false, onUpdate,
+  lesson, module: m, students, open, onChange, onClose, onDeal, onAround, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onShelf, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave, dirty = false, onUpdate,
 }: {
   /** A saved card, opened in the Library: no Hold or Deal (its changes are kept when it closes), and Share on the card. */
   library?: boolean;
@@ -298,6 +298,8 @@ export function CardEditor({
   /** Open another card in this editor (a card of the same bundle, say), on a tab of its own if `view` says so. */
   onOpen?: (id: string, view?: EditorView) => void;
   onDuplicate: () => void;
+  /** Onto the Shelf, or off it (back to its lesson). Unset: not offered (a card in a bundle, or on Hold). */
+  onShelf?: () => void;
   /** Keep a copy among the teacher's saved cards, to reuse in any course. */
   onSaveToLibrary?: () => unknown;
   onPrev?: () => void;
@@ -738,6 +740,7 @@ export function CardEditor({
                   <Icon name="star" size={13} className={starred ? "text-[#d39b1f]" : ""} /> {starred ? "Saved" : "Save"}{starred && <Icon name="check" size={12} className="ml-auto text-ink-3" />}
                 </button>
               )}
+              {onShelf && !library && <button role="menuitem" data-olive={lesson.shelf ? "Take off the Shelf: back into a lesson" : "Put on the Shelf: students keep it all term, under the last lesson"} onClick={() => { setMore(false); onShelf(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="shelf" size={13} /> {lesson.shelf ? "Take off the Shelf" : "Put on the Shelf"}</button>}
               {kind === "content" && <button role="menuitem" onClick={() => { setMore(false); toKind(other.start); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="swap" size={13} /> Make it a {other.name} card</button>}
               <button role="menuitem" onClick={() => { setMore(false); onDelete(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] text-bad hover:bg-bad/[0.06]"><Icon name="trash" size={13} /> Delete</button>
             </div>

@@ -3,7 +3,7 @@
 // paths. The later ones carry a circled number after it ("Week 3 ②"), worked out from their order, never stored.
 import type { Lesson, Week } from "./types";
 
-type Weeks = { id?: string; title: string; lessons: Lesson[] }[];
+type Weeks = { id?: string; title: string; shelf?: boolean; lessons: Lesson[] }[];
 
 const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
 /** What follows a number: nothing for the first with it, then ②, ③… */
@@ -39,6 +39,8 @@ export function lessonNumbers(weeks: Weeks): Map<string, { n: number; k: number;
   const versions = weekVersions(weeks);
   let top = 0;
   weeks.forEach((w, wi) => {
+    // The Shelf has no number (lib/shelf.ts).
+    if (w.shelf) { for (const l of w.lessons) out.set(l.id, { n: 0, k: 1, own: true }); return; }
     const key = numberIn(w.title)?.toLowerCase();
     // Another version of a week starts from the same lesson number as the first one.
     let next = versions[wi] > 1 && key && firstOf.has(key) ? firstOf.get(key)! : top + 1;

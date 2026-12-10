@@ -11,6 +11,7 @@ import { visibleModules } from "@/lib/profile";
 import { treeView } from "@/lib/branching";
 import { certificates } from "@/lib/certificate";
 import { op } from "@/lib/client";
+import { ask } from "../Confirm";
 import { toast } from "@/lib/toast";
 import { groupingsOf, joined } from "@/lib/shared";
 import type { ConnectorInfo } from "@/lib/connectors/types";
@@ -267,6 +268,16 @@ function StudentCourse({ state, row: r, courseId, onOpen, onMessage, now, readOn
         </div>
         <div className="flex w-full gap-2 sm:w-auto">
           <Link href={`/learn/${courseId}/${sid}?preview=1`} className="btn btn-ghost press h-8"><Icon name="eye" size={13} /> {r.st.demo ? "Try as them" : "Their view"}</Link>
+          {/* A demo student starts the whole course over here (Student View's Start over is for this week only). */}
+          {r.st.demo && !readOnly && (
+            <button onClick={async () => {
+              if (!(await ask({ title: `Start ${r.st.name} all over?`, body: "All their work in every week, their choices, and the feedback on it are cleared, as if they had just joined. This can’t be undone.", confirm: "Start all over", danger: true }))) return;
+              const res = await op(courseId, { op: "endPreview", as: sid });
+              if (!res.ok) return toast(String(res.error ?? "Couldn’t start over"), { icon: "x", tone: "bad" });
+              onChanged?.();
+              toast(`${r.st.name} starts the course all over`, { icon: "reset", tone: "plain" });
+            }} className="btn btn-ghost press h-8"><Icon name="reset" size={13} /> Start all over</button>
+          )}
           {onMessage && <button onClick={() => onMessage(sid)} className="btn btn-ghost press h-8"><Icon name="message" size={13} /> Message</button>}
         </div>
       </div>

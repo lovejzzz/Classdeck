@@ -1,4 +1,5 @@
 "use client";
+import { mapLesson } from "@/lib/mapview";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,7 +25,8 @@ export function StudentViewButton({ courseId, students }: { courseId: string; st
     window.addEventListener("keydown", esc);
     return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc); };
   }, [open]);
-  const href = (id: string) => `/learn/${courseId}/${id}?preview=1`;
+  // (On the week the map is on: Student View opens there.)
+  const href = (id: string) => { const l = mapLesson(courseId); return `/learn/${courseId}/${id}?preview=1${l ? `&lesson=${encodeURIComponent(l)}` : ""}`; };
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   async function addDemo() {

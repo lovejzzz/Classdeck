@@ -10,7 +10,7 @@ import { publicOrigin } from "@/lib/origin";
 import { canBeStudent, canTeach, DEMO, getSession, teacherOf, startSession, unauthorized, canSeeTeacher, roleOf, teacherAccessHint } from "@/lib/auth";
 import { cloneLesson, cloneWeek } from "@/lib/clone";
 import { findLesson, uid, visibleModules, wallOf } from "@/lib/profile";
-import { db, endPreview, inPreview, logEvent, reset, runPreview, save } from "@/lib/store";
+import { db, endPreview, forgetInPreview, inPreview, logEvent, reset, runPreview, save } from "@/lib/store";
 import { mentionsIn, plainText } from "@/lib/markdown";
 import { randomCode, safeUrl } from "@/lib/uploads";
 import { isCoverColor, isMotif } from "@/lib/coverlib";
@@ -32,6 +32,7 @@ import { setDueZone } from "@/lib/grading";
 import { holdCards, overlay, same, type Held, withHeld } from "@/lib/held";
 import { dealtBack, deleteCards, discardedBack, putInTrash, restoreEntry, rewireUnit, unitEntry } from "@/lib/trash";
 import { markCopied } from "@/lib/copied";
+import { newShelf, shelfOf, tidyShelf } from "@/lib/shelf";
 import { readCourseFile } from "@/lib/coursefile";
 import { begun, feedbackLeft, keepWriters, notesFor, othersPages, pageText, peerWorkFor, reviewOnly, seesPages, sharers as sharersOf } from "@/lib/pages";
 import { cleanAttachment, cleanCard } from "@/lib/cleancard";
@@ -57,7 +58,7 @@ const STUDENT_OPS = new Set([
 
 const AUTO_LESSON = /^Lesson \d+$/;
 /** A week called only by its number ("Week 3"). */
-const STRUCTURAL = new Set(["trashRestore", "addLesson", "addWeek", "duplicateLesson", "duplicateWeek", "insertWeek", "insertWeeks", "insertLesson", "deleteLesson", "deleteWeek", "moveLesson", "moveWeek", "renameWeek"]);
+const STRUCTURAL = new Set(["toShelf", "offShelf", "trashRestore", "addLesson", "addWeek", "duplicateLesson", "duplicateWeek", "insertWeek", "insertWeeks", "insertLesson", "deleteLesson", "deleteWeek", "moveLesson", "moveWeek", "renameWeek"]);
 
 /** Lessons still named "Lesson N" take their place in the course as their number; named lessons keep their names. */
 /** Who deleted something, when it wasn't the teacher by hand: an AI's name, said by the tool that asked. */
@@ -123,7 +124,8 @@ function forStudent(full: Course, studentId: string, chosen: Record<string, stri
   const out = boardOf(full, studentId, chosen);
   // A lesson with nothing in it for them yet isn't shown. When that's today's, the next one that has cards is (or the
   // one before). A course with nothing at all stays as it is, and says so.
-  const all = out.weeks.flatMap((w) => w.lessons), kept = (l: Lesson) => l.modules.length > 0;
+  // (The Shelf is never today's lesson: lib/shelf.ts.)
+  const all = out.weeks.filter((w) => !w.shelf).flatMap((w) => w.lessons), kept = (l: Lesson) => l.modules.length > 0;
   // Nothing for them yet: the course's outline, but not weeks and lessons kept back or not theirs yet (their names
   // would give away what's coming, or what's meant for others).
   if (!all.some(kept)) {
@@ -265,7 +267,7 @@ const testStudentFor = (sid: string) => (sid === TEST_STUDENT.id ? TEST_STUDENT 
 
 /** A card's fields that are the teachers' own: never sent to a student or a guest link (the note for the AI can hold
  *  a rubric or the answer; reviewers are co-teachers' emails). */
-const TEACHERS_ONLY = { aiNote: undefined, speakerNotes: undefined, madeFrom: undefined, reviewers: undefined, aiAssistant: undefined, collected: undefined, fromBundle: undefined, sources: undefined, versions: undefined } as const;
+const TEACHERS_ONLY = { aiNote: undefined, speakerNotes: undefined, shelfFrom: undefined, madeFrom: undefined, reviewers: undefined, aiAssistant: undefined, collected: undefined, fromBundle: undefined, sources: undefined, versions: undefined } as const;
 
 /** A copy of lessons in the same course: a card in them that only an answer (or score) outside them deals has no wire in
  *  the copy, and would go to everyone. Those copies wait on Hold instead, for the teacher to connect and deal. */
@@ -529,15 +531,26 @@ export async function POST(request: Request, { params }: Ctx) {
     const sid = typeof body.studentId === "string" ? body.studentId : typeof body.as === "string" ? body.as : "";
     if (!testStudentFor(sid) && !course.students.some((s) => s.id === sid)) return Response.json({ ok: false, error: "That student isn’t in this class" }, { status: 400 });
     if (body.op === "endPreview") {
+      // Only some cards (Start over: the lesson or week on screen), or everything (Start all over, in Students).
+      const only = Array.isArray(body.cards) ? new Set(body.cards.map(String).slice(0, 2000)) : null;
       // Starting over as a demo student clears their real work.
       if (isDemoStudent(sid)) {
         const d = db();
-        delete d.progress[courseId]?.[sid];
-        delete d.choices[courseId]?.[sid];
+        if (only) {
+          const mine = d.progress[courseId]?.[sid];
+          if (mine) for (const id of only) delete mine[id];
+          const ch = d.choices[courseId]?.[sid] as Record<string, unknown> | undefined;
+          if (ch) for (const k of Object.keys(ch)) if (only.has(k) || only.has(k.split(":")[0])) delete ch[k];
+          if (d.posts[courseId]) d.posts[courseId] = d.posts[courseId].filter((x) => !(x.studentId === sid && only.has(x.moduleId)));
+        } else {
+          delete d.progress[courseId]?.[sid];
+          delete d.choices[courseId]?.[sid];
+        }
         save(courseId);
         return Response.json({ ok: true });
       }
-      endPreview(previewKey(session, courseId, sid), courseId, sid === DEMO_STUDENT.id);
+      if (only) forgetInPreview(previewKey(session, courseId, sid), courseId, sid, only, sid === DEMO_STUDENT.id);
+      else endPreview(previewKey(session, courseId, sid), courseId, sid === DEMO_STUDENT.id);
       return Response.json({ ok: true });
     }
     if (!PREVIEW_OPS.has(body.op)) return Response.json({ ok: false, error: "That isn’t something a student does, so it can’t be tried in Student View" }, { status: 400 });
@@ -785,7 +798,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       break;
     }
     case "setCurrentLesson":
-      if (findLesson(course, body.lessonId)) course.currentLessonId = body.lessonId;
+      if (findLesson(course, body.lessonId) && !findLesson(course, body.lessonId)!.shelf) course.currentLessonId = body.lessonId;
       break;
     case "setEnabledConnectors":
       course.enabledConnectors = body.ids;
@@ -1143,6 +1156,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         // Options removed or reworded after students answered: their answers follow their options.
         if (now) moveAnswers(now.modules, list[k].modules, d.progress[courseId]);
       }
+      const homeWas = new Map(course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => [m.id, l.id] as const))));
       for (const next of list) {
         delete (next as { session?: unknown }).session;
         next.modules = quizzesToGroups(next.modules).map(cleanCard);
@@ -1160,6 +1174,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
           if (w.lessons[i].off) next.off = true; else delete next.off;
           if (w.lessons[i].copied) next.copied = w.lessons[i].copied; else delete next.copied;
           if (w.lessons[i].next) next.next = w.lessons[i].next; else delete next.next;
+          // The Shelf is the server's to say too; a card dragged onto it remembers the lesson it came from.
+          if (w.lessons[i].shelf) {
+            next.shelf = true;
+            for (const m of next.modules) if (!w.lessons[i].modules.some((x) => x.id === m.id)) m.shelfFrom ??= homeWas.get(m.id);
+          } else { delete next.shelf; for (const m of next.modules) delete m.shelfFrom; }
           delete next.opened;
           if (AUTO_LESSON.test(next.title ?? "") && AUTO_LESSON.test(w.lessons[i].title)) next.title = w.lessons[i].title;
           w.lessons[i] = next;
@@ -2240,7 +2259,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // —— teacher —— A lesson and its cards, gone (students' work on them stays saved). A week left empty goes too.
       const w = course.weeks.find((x) => x.lessons.some((l) => l.id === body.lessonId));
       if (!w) return fail("No such lesson");
-      if (course.weeks.reduce((n, x) => n + x.lessons.length, 0) <= 1) return fail("A course needs at least one lesson");
+      if (w.shelf) return fail("The Shelf goes by itself once its last card is gone");
+      if (course.weeks.filter((x) => !x.shelf).reduce((n, x) => n + x.lessons.length, 0) <= 1) return fail("A course needs at least one lesson");
       // Into the trash first (with what was on Hold in it), for 30 days. A week's last lesson takes its week along,
       // so restoring brings the week back too, where it was.
       const last = w.lessons.length === 1;
@@ -2258,7 +2278,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
     case "deleteWeek": {
       // —— teacher —— A week with all its lessons.
       if (!course.weeks.some((x) => x.id === body.weekId)) return fail("No such week");
-      if (course.weeks.length <= 1) return fail("A course needs at least one week");
+      if (course.weeks.find((x) => x.id === body.weekId)?.shelf) return fail("The Shelf goes by itself once its last card is gone");
+      if (course.weeks.filter((x) => !x.shelf).length <= 1) return fail("A course needs at least one week");
       const gone = new Set(course.weeks.find((x) => x.id === body.weekId)!.lessons.map((l) => l.id));
       const cardsWere = cardsOf(course.weeks).map((c) => c.m);
       const t = unitEntry(course, d.held[courseId], "week", String(body.weekId), () => uid("t-"), byOf(body.by))!;
@@ -2304,6 +2325,37 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const at = body.beforeWeekId ? course.weeks.findIndex((x) => x.id === body.beforeWeekId) : course.weeks.length;
       if (at < 0) { course.weeks.splice(i, 0, w); return fail("No such week to put it before"); }
       course.weeks.splice(at, 0, w);
+      break;
+    }
+    case "toShelf":
+    case "offShelf": {
+      // —— teacher —— A card onto the Shelf (made for it if there's none yet), or off it into a lesson: the one it came
+      // from, unless another is named. A bundle goes with its cards; a card in a bundle goes with its bundle.
+      const found = findModule(course, String(body.moduleId));
+      if (!found) return fail("No such card");
+      const onShelf = !!found.lesson.shelf;
+      if ((body.op === "toShelf") === onShelf) return fail(onShelf ? "It’s on the Shelf already" : "It isn’t on the Shelf");
+      const holder = found.lesson.modules.find((g) => g.type === "group" && (g.members ?? []).includes(found.mod.id));
+      if (holder) return fail(`It’s in “${holder.title || "a bundle"}”: ${body.op === "toShelf" ? "put" : "take"} the whole bundle ${body.op === "toShelf" ? "on" : "off"} the Shelf`);
+      const ids = new Set([found.mod.id, ...(found.mod.type === "group" ? [...(found.mod.members ?? []), ...leavesOf(found.mod, found.lesson.modules).map((c) => c.id)] : [])]);
+      const lessons = course.weeks.filter((w) => !w.shelf).flatMap((w) => w.lessons);
+      const target = body.op === "offShelf" ? lessons.find((l) => l.id === body.lessonId) ?? lessons.find((l) => l.id === found.mod.shelfFrom) ?? lessons.find((l) => l.id === course.currentLessonId) ?? lessons[lessons.length - 1] : undefined;
+      if (body.op === "offShelf" && !target) return fail("No lesson to put it in");
+      const move = (weeks: Week[]) => {
+        if (body.op === "toShelf" && !weeks.some((w) => w.shelf)) weeks.push(newShelf(uid));
+        const from = weeks.flatMap((w) => w.lessons).find((l) => l.id === found.lesson.id)!;
+        const to = body.op === "toShelf" ? shelfOf(weeks)! : weeks.flatMap((w) => w.lessons).find((l) => l.id === target!.id)!;
+        const block = from.modules.filter((m) => ids.has(m.id));
+        from.modules = from.modules.filter((m) => !ids.has(m.id));
+        for (const m of block) if (body.op === "toShelf") m.shelfFrom = from.id; else delete m.shelfFrom;
+        to.modules.push(...block);
+      };
+      const trial = structuredClone(course.weeks);
+      move(trial);
+      const lost = wiresLostBy(course.weeks, trial, d.held[courseId] ?? []);
+      if (lost) return fail(body.op === "toShelf" ? "Its paths would run backwards from the Shelf (it’s last). Take off the paths from this card to later cards first." : lost);
+      move(course.weeks);
+      extra = { lessonId: body.op === "toShelf" ? shelfOf(course.weeks)!.id : target!.id };
       break;
     }
     case "moveLesson": {
@@ -2416,6 +2468,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
     default:
       return fail("Unknown operation");
   }
+    // The Shelf: one at most, the last week, gone once it's empty (lib/shelf.ts). Nothing changes in a course without one.
+    if (!STUDENT_OPS.has(body.op)) tidyShelf(course);
     // Every group is "… Group": named that way whatever made it (the teacher, a sign-up poll, Make groups).
     nameGroups(course);
     // A bundle's access (who gets it, when it's due) is its cards': written onto them.

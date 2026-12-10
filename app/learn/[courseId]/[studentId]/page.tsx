@@ -39,6 +39,7 @@ import type { Lesson, Module, Profile, Progress, Status } from "@/lib/types";
 import { zoomOf } from "@/lib/zoom";
 import { PackClosing, PackOpening, SealedPack, type PackInfo, type Repack } from "@/components/student/LessonPack";
 import { reducedMotion } from "@/lib/spring";
+import { WeekChips, WeekList, type WeekItem } from "@/components/student/WeekList";
 
 const narrowQuery = "(max-width: 639px)";
 /** The time now (for how long ago a lesson was finished). */
@@ -103,6 +104,8 @@ export default function LearnPage() {
   const pileRef = useRef<HTMLButtonElement>(null);
   const heroRef = useRef<HTMLDivElement>(null);
   const [openWeeks, setOpenWeeks] = useState<Set<string>>(new Set());
+  // The week Today shows, when it isn't this week (picked in the weeks down the left edge).
+  const [viewWeek, setViewWeek] = useState<string | null>(null);
   // Today (the next card and today's lesson) or All cards (every week); #all in the address keeps All cards on a reload.
   // (Coming from My board, ?view=all asks for All cards: a #hash on a link between pages can arrive after the page has started.)
   const [home, setHome] = useState<"today" | "all">(() => (params.get("view") === "all" || (typeof window !== "undefined" && window.location.hash === "#all") ? "all" : "today"));
@@ -141,6 +144,17 @@ export default function LearnPage() {
     weeks: state.course.weeks.filter((w) => w.lessons.length),
   };
   const isPreview = query?.get("preview") === "1";
+  // Student View opened from the course map: on the week the map was on (when this student has it), once.
+  const mapWeekDone = useRef(false);
+  useEffect(() => {
+    if (!isPreview || mapWeekDone.current || !state) return;
+    mapWeekDone.current = true;
+    const want = query?.get("lesson");
+    const w = want ? state.course.weeks.find((x) => !x.shelf && x.lessons.some((l) => l.id === want)) : undefined;
+    if (!w || w.lessons.some((l) => l.id === state.course.currentLessonId)) return;
+    requestAnimationFrame(() => setViewWeek(w.id));
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`[data-row="${want}"]`)?.scrollIntoView({ block: "center" }))));
+  }, [isPreview, state, query]);
   // Every course is laid out the same way now: the whole term, comfortable cards, any card open in any order.
   const profile = course ? FIXED_PROFILE : undefined;
 
@@ -331,7 +345,9 @@ export default function LearnPage() {
   const student = course.students.find((s) => s.id === studentId);
   if (!student) return <Centered>There’s no student with that name in this class.</Centered>;
 
-  const lessons = course.weeks.flatMap((w) => w.lessons);
+  // The Shelf (cards kept all term, lib/shelf.ts) isn't a lesson of the timetable: never today's, never "next".
+  const shelfLesson = course.weeks.find((w) => w.shelf)?.lessons.find((l) => l.modules.length);
+  const lessons = course.weeks.filter((w) => !w.shelf).flatMap((w) => w.lessons);
   const current = lessons.find((l) => l.id === course.currentLessonId) ?? lessons[0];
   if (!current) return <Centered>Your teacher hasn’t set up a lesson yet.</Centered>;
 
@@ -421,7 +437,7 @@ export default function LearnPage() {
 
   // The next card to play: something already started, else the first open card today, else the next week's first.
   const currentWeek = course.weeks.find((w) => w.lessons.some((l) => l.id === current.id)) ?? course.weeks[0];
-  const weeksShown = profile.horizon === "week" ? [currentWeek] : state.course.weeks.filter((w) => w.lessons.length);
+  const weeksShown = profile.horizon === "week" ? [currentWeek] : state.course.weeks.filter((w) => !w.shelf && w.lessons.length);
   // A discussion you've posted on, with no classmate's post left to reply to yet: you're waiting on others, so it
   // isn't your next card (it would hold up everything after it). It comes back once someone posts.
   const waitingOnClass = (m: Module) => {
@@ -465,6 +481,26 @@ export default function LearnPage() {
   const nothingYet = lessons.every((l) => l.modules.length === 0);
   // Why this is the card to play now.
   const nextReason = !upNext ? "" : revising(upNext.m.id) ? "Your teacher asked for a revision" : dueOf(upNext.m, now)?.tone === "late" ? "Overdue" : statusOf(upNext.m.id) === "doing" ? "Pick up where you left off" : upNext.lesson.id === current.id ? "Up next" : lessons.indexOf(upNext.lesson) < lessons.indexOf(current) ? "Catch up" : currentWeek.lessons.includes(upNext.lesson) ? "Next lesson" : "Get ahead";
+  // The weeks down the left edge (components/student/WeekList.tsx): each lesson's done count; an earlier lesson with cards
+  // left is "behind"; a lesson in a later week whose day hasn't come says when it opens.
+  const weekItems: WeekItem[] = weeksShown.map((w) => {
+    const later = weeksShown.indexOf(w) > weeksShown.indexOf(currentWeek);
+    return {
+      id: w.id,
+      label: w.title.split(" · ")[0],
+      lessons: w.lessons.filter((l) => l.modules.length).map((l) => ({
+        id: l.id, title: l.title, n: doneCount(l), t: countable(l).length, today: l.id === current.id,
+        behind: lessons.indexOf(l) < lessons.indexOf(current),
+        // (In Student View every week is open to the teacher: no waiting for its day. Answers still deal what they deal.)
+        opens: !isPreview && later && l.date && l.date > localDay() && !l.modules.some((m) => server[m.id] || local[m.id]) ? shortDate(l.date) : undefined,
+      })),
+    };
+  }).filter((w) => w.lessons.length);
+  function pickWeek(weekId: string, lessonId: string) {
+    setHome("today");
+    setViewWeek(weekId === currentWeek.id ? null : weekId);
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`[data-row="${lessonId}"]`)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" })));
+  }
   function goHome(k: "today" | "all") {
     setHome(k);
     window.scrollTo({ top: 0 });
@@ -549,23 +585,25 @@ export default function LearnPage() {
 
   /** A lesson's cards on the table (not those still on their way in). */
   const cardsOf = (l: Lesson) => l.modules.filter((m) => !held.has(m.id));
-  const isSealed = (l: Lesson) => !opened.has(l.id) && opening?.lessonId !== l.id && cardsOf(l).length > 0 && !cardsOf(l).some((m) => server[m.id] || local[m.id]);
+  const isSealed = (l: Lesson) => !l.shelf && !opened.has(l.id) && opening?.lessonId !== l.id && cardsOf(l).length > 0 && !cardsOf(l).some((m) => server[m.id] || local[m.id]);
   const packInfo = (l: Lesson): PackInfo => {
     const wk = course.weeks.find((w) => w.lessons.includes(l));
     return { eyebrow: wk ? wk.title.split(" · ")[0] : "Lesson", title: l.title, date: l.date ? shortDate(l.date) : undefined, count: cardsOf(l).length, tints: cardsOf(l).map((m) => suitOfCard(m).tint), cover: l.pack };
   };
-  /** After Start over: every lesson is a sealed pack again (as for a student who hasn't opened any). */
+  /** After Start over this week: this week's lessons are sealed packs again; earlier weeks stay opened, as they would. */
   async function resealAll() {
-    try { localStorage.removeItem(packKey); } catch {}
-    setOpened(new Set());
-    setUnsealed(new Set());
+    const mine = new Set(currentWeek.lessons.map((l) => l.id));
+    const left = new Set([...opened].filter((id) => !mine.has(id)));
+    try { if (left.size) localStorage.setItem(packKey, JSON.stringify([...left])); else localStorage.removeItem(packKey); } catch {}
+    setOpened(left);
+    setUnsealed((u) => new Set([...u].filter((id) => !mine.has(id))));
     setFadeRow(null);
     setLocal({});
     await refresh();
   }
   function startOver() {
     const groups: Repack[] = [], ids = new Set<string>();
-    if (!reducedMotion()) for (const l of lessons) {
+    if (!reducedMotion()) for (const l of currentWeek.lessons) {
       if (isSealed(l)) continue;
       const ms = cardsOf(l), rects = ms.map((m) => els.current.get(m.id)?.getBoundingClientRect() ?? null);
       if (!ms.length || rects.some((r) => !r) || rects[0]!.bottom < 0 || rects[0]!.top > window.innerHeight) continue;
@@ -593,9 +631,9 @@ export default function LearnPage() {
     return (
       <HScroll key={l.id}>
       <div className="w-max pb-1 pt-2 sm:pb-4 sm:pt-3" style={{ paddingInline: "max(1rem, calc((100vw - 72rem) / 2 + 1rem))" }}>
-      <div className="scroll-ml-6">
+      <div className="scroll-ml-6" data-row={l.id}>
         <div className="flex flex-wrap items-center gap-2 text-[13px]" style={{ maxWidth: Math.max(rowWidth, 280) }}>
-          <span className="font-medium">{l.title}</span>
+          {l.shelf ? <span className="rounded-md border border-line-strong bg-white px-2 text-[12.5px] font-semibold leading-[22px]" title="Cards you keep all term">Shelf</span> : <span className="font-medium">{l.title}</span>}
           {/* Where the class is, unless its day hasn’t come yet (a course that starts next week): then it says when. */}
           {isToday && !ahead && <span className="chip h-5 bg-ok/10 text-[11px] text-ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</span>}
           {l.date && (!isToday || ahead) && <span className="text-[12px] text-ink-3">{shortDate(l.date)}</span>}
@@ -674,9 +712,9 @@ export default function LearnPage() {
 
   return (
     <MarksContext.Provider value={{ courseId, me: studentId, marks: state.marks ?? [], names: Object.fromEntries(course.students.map((s) => [s.id, s.name])), refresh: synced }}>
-    <main className="flex-1 overflow-x-hidden">
+    <main data-student-page className="flex-1 overflow-x-hidden">
       {!isPreview && <ConnectionBanner needAuth={needAuth} error={error} signInHref={`/learn/${courseId}`} />}
-      {isPreview && <PreviewBar courseId={courseId} studentId={studentId} students={course.students} onReset={startOver} />}
+      {isPreview && <PreviewBar courseId={courseId} studentId={studentId} students={course.students} onReset={startOver} week={currentWeek.lessons.flatMap((l) => l.modules.map((m) => m.id))} />}
       {resealing && <PackClosing groups={resealing.groups} size={size} onDone={async () => { await resealAll(); requestAnimationFrame(() => setResealing(null)); }} />}
 
       {handMode && (
@@ -772,7 +810,7 @@ export default function LearnPage() {
       ) : (
         <>
           {/* —— The top: the course, the three places (Today, All cards, My board), and the bell —— */}
-          <section className="mx-auto max-w-6xl px-4 pt-5">
+          <section data-week-edge className="mx-auto max-w-6xl px-4 pt-5">
             <StudentTop courseId={courseId} studentId={studentId} title={course.title} preview={isPreview} place={home} onPlace={goHome}>
                 <Shortcuts
                   list={[
@@ -804,6 +842,8 @@ export default function LearnPage() {
             </StudentTop>
           </section>
 
+          <WeekList weeks={weekItems} viewing={home === "today" && viewWeek ? viewWeek : currentWeek.id} here={currentWeek.id} shelf={shelfLesson ? countable(shelfLesson).length || shelfLesson.modules.length : undefined}
+            onPick={pickWeek} onShelf={() => { setHome("today"); requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("shelf")?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" }))); }} />
           {home === "today" && (
             <>
               {/* —— Today: the one card to play now, and what else needs you —— */}
@@ -915,10 +955,28 @@ export default function LearnPage() {
               </section>
               {/* Today's lesson, its cards in a row; under it, any other lesson with a card open for you now: one you've
                   started, one your answers dealt you, one to revise or overdue, or where the card to play next is. */}
-              <div className="space-y-1 pb-16 pt-2 sm:space-y-2">
-                {lessonRow(current)}
-                {lessons.filter((l) => l.id !== current.id && (upNext?.lesson.id === l.id || l.modules.some((m) => openForYou(m)))).map(lessonRow)}
-              </div>
+              {/* This week's lessons (or the week picked on the left), then any other lesson with a card open for you
+                  now, then the Shelf. */}
+              {(() => {
+                const shown = weeksShown.find((w) => w.id === viewWeek && w.id !== currentWeek.id);
+                const week = shown ?? currentWeek;
+                const rows = week.lessons.filter((l) => l.modules.length || l.id === current.id);
+                const others = shown ? [] : lessons.filter((l) => !rows.some((x) => x.id === l.id) && (upNext?.lesson.id === l.id || l.modules.some((m) => openForYou(m))));
+                return (
+                  <div className="space-y-1 pb-16 pt-2 sm:space-y-2">
+                    <div className="mx-auto max-w-6xl px-4"><WeekChips weeks={weekItems} viewing={week.id} onPick={pickWeek} /></div>
+                    {shown && (
+                      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 pt-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">{shown.title.split(" · ")[0]}</span>
+                        <button onClick={() => { setViewWeek(null); window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); }} className="btn btn-ghost press h-7 px-2.5 text-[12px]"><Icon name="back" size={12} /> Back to this week</button>
+                      </div>
+                    )}
+                    {rows.map(lessonRow)}
+                    {others.map(lessonRow)}
+                    {shelfLesson && <div id="shelf" className="scroll-mt-20 pt-2">{lessonRow(shelfLesson)}</div>}
+                  </div>
+                );
+              })()}
             </>
           )}
 
@@ -993,6 +1051,7 @@ export default function LearnPage() {
                 </section>
               );
             })}
+            {shelfLesson && <section id="shelf" aria-label="Shelf" className="scroll-mt-20">{lessonRow(shelfLesson)}</section>}
           </div>
           </>
           )}

@@ -196,7 +196,7 @@ export type Form = "ing" | "do" | "past";
 const VERBS: Record<string, [string, string, string]> = {
   post: ["Posting", "Post", "Posted"], draw: ["Drawing", "Draw", "Drew"], get: ["Getting", "Get", "Got"], send: ["Sending", "Send", "Sent"],
   look: ["Looking at", "Look at", "Looked at"], bundle: ["Bundling", "Bundle", "Bundled"], reset: ["Resetting", "Reset", "Reset"], comment: ["Commenting", "Comment", "Commented"], unbundle: ["Unbundling", "Unbundle", "Unbundled"], walk: ["Walking", "Walk", "Walked"], read: ["Reading", "Read", "Read"], make: ["Making", "Make", "Made"], add: ["Adding", "Add", "Added"],
-  change: ["Changing", "Change", "Changed"], rename: ["Renaming", "Rename", "Renamed"], move: ["Moving", "Move", "Moved"], copy: ["Copying", "Copy", "Copied"],
+  change: ["Changing", "Change", "Changed"], rename: ["Renaming", "Rename", "Renamed"], move: ["Moving", "Move", "Moved"], copy: ["Copying", "Copy", "Copied"], put: ["Putting", "Put", "Put"], take: ["Taking", "Take", "Took"],
   give: ["Giving", "Give", "Gave"], remind: ["Reminding", "Remind", "Reminded"], find: ["Looking for", "Look for", "Looked for"], record: ["Recording", "Record", "Recorded"],
   check: ["Checking", "Check", "Checked"], keep: ["Keeping back", "Keep back", "Kept back"], turn: ["Turning on", "Turn on", "Turned on"],
   delete: ["Deleting", "Delete", "Deleted"], restore: ["Restoring", "Restore", "Restored"], message: ["Messaging", "Message", "Messaged"], set: ["Setting", "Set", "Set"],
@@ -238,6 +238,8 @@ export function describeCall(t: Tool, args: Record<string, unknown>, form: Form 
     case "set_card_picture": return `${v("change")} the picture on ${card || "a card"}`;
     case "set_cover": return `${v("change")} the cover of ${course || "the course"}`;
     case "move_card": return `${v("move")} the card ${card || ""}`.trim();
+    case "make_it_a_card": return args.on === false ? `${v("change")} ${card || "the card"} back into its Google link` : `${v("make")} ${card || "the card"}’s Google file into the card`;
+    case "shelf_card": return args.on === false ? `${v("take")} ${card || "the card"} off the Shelf` : `${v("put")} ${card || "the card"} on the Shelf`;
     case "bundle_cards": { const ids = Array.isArray(args.card_ids) ? args.card_ids as unknown[] : []; const t = ids.map((x) => cardIn(cid, x)?.title).filter(Boolean); return `${v("bundle")} ${t.length && t.length <= 3 ? t.map((x) => q(x)).join(" and ") : `${ids.length} cards`}${args.bundle_id ? ` into ${q(cardIn(cid, args.bundle_id)?.title ?? "the bundle")}` : ""}`; }
     case "copy_card": return `${v("copy")} the card ${card || ""}`.trim();
     case "rename_student": return `${v("rename")} ${namesIn(cid, args.student_id)} to ${q(args.name)}`;

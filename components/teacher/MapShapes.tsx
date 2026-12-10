@@ -57,6 +57,20 @@ export function SignPost({ w, h, edge }: { w: number; h: number; edge: string })
   );
 }
 
+/** The Shelf's signpost: square, not pointed (it isn't a lesson of the timetable). With `point`, a line comes into it, or
+ *  one held over it could: its left end grows the point a lesson has there. */
+export function ShelfPost({ w, h, edge, point, fill = "#fff" }: { w: number; h: number; edge: string; point?: boolean; fill?: string }) {
+  const k = h / 2, c = 3, r = 7;
+  const left = point
+    ? `L${k + c} ${h}Q${k} ${h} ${k - c} ${h - c * 0.8}L${c * 0.5 + 1} ${k + c * 0.7}Q0 ${k} ${c * 0.5 + 1} ${k - c * 0.7}L${k - c} ${c * 0.8}Q${k} 0 ${k + c} 0`
+    : `L${r} ${h}Q0 ${h} 0 ${h - r}V${r}Q0 0 ${r} 0`;
+  return (
+    <svg width={w} height={h} aria-hidden="true" className="sign-post pointer-events-none absolute inset-0 overflow-visible">
+      <path d={`M${point ? k + c : r} 0H${w - r}Q${w} 0 ${w} ${r}V${h - r}Q${w} ${h} ${w - r} ${h}${left}Z`} fill={fill} stroke={edge} strokeWidth={1} style={{ transition: "d .25s ease" }} />
+    </svg>
+  );
+}
+
 /** A lesson's pile: cards face down, the top one lifting when pointed at. A press takes a new card from it. */
 export function CardPile() {
   return (

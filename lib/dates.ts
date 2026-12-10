@@ -29,6 +29,8 @@ export function weekStarts(course: Pick<Course, "weeks">): Map<string, LessonDat
   const out = new Map<string, LessonDate>(), versions = weekVersions(course.weeks), first = new Map<string, string>();
   let prev: string | undefined;
   for (const [i, w] of course.weeks.entries()) {
+    // The Shelf has no days (lib/shelf.ts).
+    if (w.shelf) continue;
     const key = numberIn(w.title)?.toLowerCase(), twin = versions[i] > 1 && key ? out.get(first.get(key)!) : undefined;
     const next = twin?.date ?? (prev && addDays(prev, 7));
     const days = w.lessons.flatMap((l) => (l.date ? [l.date] : [])).sort();

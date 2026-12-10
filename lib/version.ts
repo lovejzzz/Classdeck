@@ -3,6 +3,18 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.78",
+    date: "2026-12-10",
+    changes: [
+      "The Shelf: cards students keep all term, like a journal, a rubric or a word bank. Put a card on it from the card's ⋯ (Put on the Shelf); it sits under the course's last lesson with a square sign, and every student sees it under this week. Take the last card off and the Shelf goes. Lines can open it too: drag one over it and its sign grows a point to catch it",
+      "Students' weeks down the left edge: reach the window's edge and every week's lessons slide out, with how many cards are done (green when all are, amber for an earlier lesson with some left). Pick a lesson and Today shows its week, with Back to this week. On a phone the weeks are a row of buttons",
+      "Student View: every week is open to you, even ones whose day hasn't come (cards an answer deals still need that answer), and it opens on the week the map was on",
+      "Student View's Start over is now Start over this week: only this week's cards start again, so earlier weeks' work and choices stay. To start a demo student over completely: Start all over, beside them in Students. Both ask first",
+      "Student View's Demo student is a real demo student: it's on the class list and in Access",
+      "Olive keeps up: she puts cards on and off the Shelf, makes a Google file into the card (Make it a card) and back, and reads and keeps a Form's scales, grids, dates, files and optional questions",
+    ],
+  },
+  {
     version: "0.6.77",
     date: "2026-12-10",
     changes: [

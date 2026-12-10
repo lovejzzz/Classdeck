@@ -70,7 +70,8 @@ export function unitsIn(weeks: { id?: string; title?: string; off?: boolean; les
   const list = weeks as Week[], names = marked(list), numbers = lessonNumbers(list), v = weekVersions(list);
   let at = 0;
   list.forEach((w, wi) => {
-    out.set(w.id, { id: w.id, kind: "week", title: withMark(w.title, v[wi]), off: w.off, next: w.next, lessons: w.lessons.map((l) => l.id), cards: w.lessons.flatMap((l) => l.modules.map((m) => m.id)), at, week: w.id });
+    // (The Shelf's week isn't a week to open: its lesson, the Shelf, is. lib/shelf.ts)
+    if (!(w as Week).shelf) out.set(w.id, { id: w.id, kind: "week", title: withMark(w.title, v[wi]), off: w.off, next: w.next, lessons: w.lessons.map((l) => l.id), cards: w.lessons.flatMap((l) => l.modules.map((m) => m.id)), at, week: w.id });
     w.lessons.forEach((l, li) => { const t = names[wi].lessons[li].title; out.set(l.id, { id: l.id, kind: "lesson", title: t || `Lesson ${numbers.get(l.id)?.n}`, off: l.off, next: l.next, lessons: [l.id], cards: l.modules.map((m) => m.id), at, week: w.id }); at++; });
   });
   return out;

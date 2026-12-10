@@ -6,7 +6,7 @@ import { createPortal, flushSync } from "react-dom";
 import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups, scored, deals, DONE, leadsTo, type Unit } from "@/lib/branching";
 import { bandTone, cardColor, pathColor, suitOfCard, suitOfKind } from "@/lib/ui";
 import { FAMILIES, faceLabel, faceMeta, kindOf, newCard as makeCard, unfinished, blankContent, type CardKind } from "@/lib/kinds";
-import { CardPaper, AddSign, CardPile, Diamond, NOTCH, SignPoint, SignPost, signH } from "./MapShapes";
+import { CardPaper, AddSign, CardPile, Diamond, NOTCH, SignPoint, SignPost, ShelfPost, signH } from "./MapShapes";
 import { CardIcon, IconSheet } from "../cards/CardFrame";
 import { MathText, plainMath } from "../MathText";
 import { plainText } from "@/lib/markdown";
@@ -203,7 +203,9 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
   lessons.forEach((lesson, li) => {
     if (columns && li > 0 && weekOfLesson[lesson.id] !== weekOfLesson[lessons[li - 1].id]) { endColumn(); y0 = start; }
     // Each week's name, above its first lesson.
-    if (!li || weekOfLesson[lesson.id] !== weekOfLesson[lessons[li - 1].id]) { if (li && !columns) y0 += WEEK_GAP; heads.push({ id: weekOfLesson[lesson.id], x: x0, y: y0 }); y0 += WEEK_H; }
+    // (The Shelf has no week name above it: it's a lesson of its own, under the last week. lib/shelf.ts)
+    if (lesson.shelf) y0 += columns ? 0 : 18;
+    else if (!li || weekOfLesson[lesson.id] !== weekOfLesson[lessons[li - 1].id]) { if (li && !columns) y0 += WEEK_GAP; heads.push({ id: weekOfLesson[lesson.id], x: x0, y: y0 }); y0 += WEEK_H; }
     // Cards in a group are drawn inside their group's node; a wire from one of them leaves from the group.
     const groupOf = new Map<string, string>();
     for (const g of lesson.modules) if (g.type === "group") for (const id of g.members ?? []) groupOf.set(id, g.id);
@@ -275,7 +277,7 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
     if (columns) col.push(region);
     width = Math.max(width, w);
     y0 += h + REGION_GAP;
-    if (!readOnly && weekOfLesson[lesson.id] !== weekOfLesson[lessons[li + 1]?.id]) { foots.push({ id: weekOfLesson[lesson.id], x: x0, y: y0 - REGION_GAP + 18 }); y0 += 34; }
+    if (!readOnly && !lesson.shelf && weekOfLesson[lesson.id] !== weekOfLesson[lessons[li + 1]?.id]) { foots.push({ id: weekOfLesson[lesson.id], x: x0, y: y0 - REGION_GAP + 18 }); y0 += 34; }
     height = Math.max(height, y0);
   });
   // Every lesson's row is as wide as the widest, so they line up like shelves.
@@ -357,7 +359,7 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
 /** Presses that already started a card's move (the head's, then the card's around it, hear the same one). */
 const started = new WeakSet<Event>();
 
-export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undealt, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, onAddWeek, onMoveLesson, copied, onDelete, trash = [], onRestore, onForget, lessonBar, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {} }: {
+export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undealt, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, onAddWeek, onMoveLesson, copied, onDelete, trash = [], onRestore, onForget, lessonBar, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {}, onInView }: {
   /** Finishing a lesson or week opens another (or no longer does). */
   onLink: (from: string, to: string, on: boolean) => void | Promise<void>;
   /** Each week's name as written (without its circled number), for editing. */
@@ -422,6 +424,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   onEdit: (lessonId: string, moduleId: string) => void;
   onAddLesson?: (weekId: string) => void;
   onAddWeek?: (afterWeekId: string) => void;
+  /** The lesson in the middle of the view, as the map scrolls (Student View opens on its week). */
+  onInView?: (lessonId: string | null) => void;
   /** Put a lesson before another (null: at the end) in a week, its own or another. */
   onMoveLesson?: (id: string, weekId: string, before: string | null) => void;
   /** The "+ Lesson" button's words ("Lesson in Week 3"). */
@@ -851,6 +855,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           if (k < d) { d = k; best = r.lesson.id; }
         }
         setInView(best);
+        onInView?.(best);
       });
     };
     look();
@@ -2256,7 +2261,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     {copyChip(r.lesson.id)}
                     {finishedBy(r.lesson.id)}
                     {pathChip(r.lesson.id)}
-                    {lessonBar && level !== "far" ? lessonBar(r.lesson.id)
+                    {r.lesson.shelf ? null : lessonBar && level !== "far" ? lessonBar(r.lesson.id)
                       : today && <span className="chip h-5 flex-none bg-ok/10 text-[11px] text-ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />Today</span>}
                   </div>
                 </div>
@@ -2358,21 +2363,25 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               if (!g) return null;
               const ways = into(u.id), can = !!drag && canTarget(drag.port, u.id), over = can && drag?.over === u.id;
               const on = flows.some((f) => f.from === u.id), first = u.at === 0;
-              const c = ways[0] ? colorOf(ways[0]) : drag ? colorOf(drag.port) : "#cfcfca", enters = !readOnly || ways.length > 0;
+              // The Shelf: a square sign. It grows its left point only while a line comes in, or one held over it could;
+              // it never finishes, so it has no right point. Its name is always "Shelf". (lib/shelf.ts)
+              const shelf = u.kind === "lesson" && !!lessons.find((l) => l.id === u.id)?.shelf;
+              const c = ways[0] ? colorOf(ways[0]) : drag ? colorOf(drag.port) : "#cfcfca", enters = shelf ? ways.length > 0 || can : !readOnly || ways.length > 0;
               const open = () => { const p = unitPos(u.id)!; setMenu({ into: u.id, x: p.x, y: p.y }); };
               const say = on ? `Finishing ${u.title} opens ${(u.next ?? []).map((id) => units.get(id)?.title).join(" and ")}. Add or change` : `Choose what finishing ${u.title} opens`;
               const raw = u.kind === "week" ? weekTitles[u.id] : lessons.find((l) => l.id === u.id)?.title;
               return (
                 <div key={`sign-${u.id}`} data-sign={u.id} data-unit={u.id} className={`sign absolute z-[5] ${over ? "sign-over" : ""} ${sorting && u.kind === "lesson" ? "sign-loose" : ""} ${lifted?.id === u.id ? "!opacity-0" : ""}`}
-                  {...(u.kind === "lesson" && !readOnly ? { onPointerDownCapture: (e: React.PointerEvent) => startSort(e, u.id), onClickCapture: (e: React.MouseEvent) => { if (noClick.current || sorting) { e.stopPropagation(); e.preventDefault(); } }, onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+                  {...(u.kind === "lesson" && !readOnly && !shelf ? { onPointerDownCapture: (e: React.PointerEvent) => startSort(e, u.id), onClickCapture: (e: React.MouseEvent) => { if (noClick.current || sorting) { e.stopPropagation(); e.preventDefault(); } }, onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
                     onKeyDown: (e: React.KeyboardEvent) => { if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && !(e.target as HTMLElement).closest("input")) { e.preventDefault(); e.stopPropagation(); nudge(u.id, e.key === "ArrowUp" ? -1 : 1); } } } : {})} style={{ left: g.x, top: g.y, width: g.w, height: g.h }}
                   onPointerEnter={() => { if (ways.length || on) setHot(u.id); }} onPointerLeave={() => setHot((x) => (x === u.id ? null : x))}>
-                  {u.kind === "lesson" && !readOnly && level !== "far" && (() => {
+                  {u.kind === "lesson" && !shelf && !readOnly && level !== "far" && (() => {
                     // Its pack, behind the name: up when the name is pointed at (components/teacher/PackCover.tsx).
                     const real = lessons.find((l) => l.id === u.id);
                     return real ? <PackPeek info={packInfoOf(real, weekOf[u.id] ?? "")} h={g.h} onOpen={() => setPackFor(u.id)} /> : null;
                   })()}
-                  <SignPost w={g.w} h={g.h} edge={over ? c : hot === u.id ? "#c9c9c4" : "#dcdcd7"} />
+                  {shelf ? <ShelfPost w={g.w} h={g.h} point={enters} fill={can && !ways.length ? "#efeff6" : undefined} edge={over || (can && !ways.length) ? (over ? c : "#4b56a8") : hot === u.id ? "#c9c9c4" : "#dcdcd7"} />
+                    : <SignPost w={g.w} h={g.h} edge={over ? c : hot === u.id ? "#c9c9c4" : "#dcdcd7"} />}
                   {enters && (
                     <span data-in={u.id} data-unit={u.id} role={ways.length && !readOnly ? "button" : undefined} tabIndex={ways.length && !readOnly ? 0 : undefined} aria-label={ways.length ? `What opens ${u.title}` : undefined}
                       onPointerDown={(e) => e.stopPropagation()} onClick={() => { if (ways.length && !readOnly) open(); }}
@@ -2383,14 +2392,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     </span>
                   )}
                   <span className="absolute inset-y-0 flex min-w-0 items-center justify-center" style={{ left: g.h / 2 + 4, right: g.h / 2 + 4, fontSize: g.size }}>
-                    {readOnly || level === "far" || raw === undefined ? <span className="min-w-0 truncate font-semibold text-ink" title={u.title}>{u.title}</span>
+                    {readOnly || shelf || level === "far" || raw === undefined ? <span className="min-w-0 truncate font-semibold text-ink" title={u.title}>{u.title}</span>
                       : <LessonName title={u.title} edit={raw} label={u.kind === "week" ? "Week name" : undefined} onRename={(title) => {
                           if (u.kind === "week") return onRenameWeek(u.id, title);
                           const real = lessons.find((l) => l.id === u.id);
                           if (real) onChange({ ...real, title, ...(/^Lesson \d+$/.test(title) && /^Lesson \d+$/.test(real.title) ? { n: Number(title.slice(7)) } : {}) });
                         }} />}
                   </span>
-                  {(!readOnly || on) && (
+                  {(!readOnly || on) && !shelf && (
                     <button data-out={u.id} disabled={readOnly} aria-label={say} title={say} onPointerDown={(e) => startDrag(e, { from: u.id, q: DONE, option: 0 })}
                       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); setMenu({ port: { from: u.id, q: DONE, option: 0 }, ...outPos(u.id)!, mode: "port" }); } }}
                       className={`sign-node absolute inset-y-0 right-0 touch-none ${readOnly ? "cursor-default" : "cursor-crosshair"} ${on || (drag?.port.q === DONE && drag.port.from === u.id) ? "is-on" : ""}`} style={{ width: g.h / 2 }}>

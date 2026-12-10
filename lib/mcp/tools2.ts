@@ -35,6 +35,9 @@ import {
   type Ctx, type Tool,
 } from "./tools";
 import { GET as courseGET } from "@/app/api/course/[courseId]/route";
+import { POST as convertPOST } from "@/app/api/google-convert/route";
+import { applyConverted, placeAround, undoConverted, type Reply } from "../gapply";
+import { googleEmbed } from "../media";
 import { POST as invokePOST } from "@/app/api/connectors/invoke/route";
 
 const lessonOf = (c: Course, id: unknown) => {
@@ -252,6 +255,46 @@ export const MORE_TOOLS: Tool[] = [
         await op(ctx, c.id, { op: "saveLessons", lessons: [{ ...to, modules: place(to.modules) }, { ...from, modules: from.modules.filter((x) => !moving.has(x.id)) }], bases: { [to.id]: baseOf(to), [from.id]: baseOf(from) } });
       }
       return `Moved “${m.title}”${cards.length > 1 ? ` (with its ${cards.length - 1} cards)` : ""} to “${to.title}”. ${link(ctx, c, to.id)}`;
+    },
+  },
+  {
+    name: "make_it_a_card", title: "Make a Google file into the card itself", annotations: { ...change, title: "Make it a card" },
+    description: "A card with a Google Doc, Form, Sheet or Slides link on it, as the switch “Make it a card” on that link does: the file's words, pictures, tables (with their formulas), questions (a Form's, with right answers, scales, grids, dates and files) or slides become the card's own, so students stay in Questhand. A Form's questions go on the card's Answers; slides beyond the first, or a Form's sections, become cards next to it in a bundle. What can't be brought across is listed back. on: false turns it back into the link (the cards it made go). link: the attachment's id or its URL (left out: the card's only Google link). A file only some people can open needs the teacher: they turn the switch on themselves (Google asks them once), or share the file as Anyone with the link.",
+    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, link: { type: "string" }, on: { type: "boolean", description: "Default true" } }, ["course_id", "card_id"]),
+    async run(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const { l, m } = cardFor(c, a.card_id);
+      const links = (m.attachments ?? []).filter((x) => x.kind === "link" && googleEmbed(x.url));
+      const att = typeof a.link === "string" && a.link ? links.find((x) => x.id === a.link || x.url === a.link) : links.length === 1 ? links[0] : undefined;
+      if (!att) throw new ToolError(links.length ? `Which Google link? This card has ${links.length}: ${links.map((x) => `${x.name || x.url} (link ${x.id})`).join("; ")}` : "This card has no Google Doc, Form, Sheet or Slides link on it");
+      const made = m.madeFrom?.some((x) => x.att === att.id);
+      if (a.on === false) {
+        if (!made) throw new ToolError("That link isn't made into a card");
+        const u = undoConverted(m, att.id);
+        await saveLesson(ctx, c, placeAround(l, m.id, [], u.remove, undefined, u.card), l);
+        return `Turned “${m.title}” back into the Google link${u.remove.length ? ` (the ${u.remove.length} card${u.remove.length === 1 ? "" : "s"} it made are gone)` : ""}.${u.kept ? " What was changed in its text stays." : ""} ${link(ctx, c, l.id)}`;
+      }
+      if (made) throw new ToolError("That link is made into a card already");
+      const req = actAs(new Request(`${ctx.origin}/api/google-convert`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: att.url, name: att.name, each: att.each }) }), ctx.user.id);
+      const r = (await (await convertPOST(req)).json().catch(() => ({}))) as Reply & { ok?: boolean; error?: string };
+      if (!r.ok) throw new ToolError(/Only people with access|signin/i.test(r.error ?? "") ? "Only people with access can open this file, so it can't be read from here. The teacher can turn on Make it a card on the link themselves (Google asks them once to let Questhand open it), or share the file as Anyone with the link." : r.error ?? "Couldn't make it a card");
+      const x = applyConverted(m, att, r);
+      await saveLesson(ctx, c, placeAround(l, m.id, x.add, [], x.name, x.card), l);
+      const own = x.card.questions?.length ?? 0;
+      const parts = [r.questions?.length ? `${r.questions.length} question${r.questions.length === 1 ? "" : "s"} ${own ? "on its Answers" : "on a Choices card next to it (this card's kind doesn't take questions)"}` : "", r.start ? "a page students fill in" : "", x.add.length ? `${x.add.length} more card${x.add.length === 1 ? "" : "s"} next to it, in the bundle “${x.name}”` : ""].filter(Boolean);
+      return `Made “${att.name || "the Google file"}” into the card “${x.card.title}”${parts.length ? `: ${parts.join(", ")}` : ""}.${r.lost.length ? ` Not brought across: ${r.lost.join(", ")}.` : ""} ${link(ctx, c, l.id)}`;
+    },
+  },
+  {
+    name: "shelf_card", title: "Put a card on the Shelf, or take it off", annotations: { ...change, title: "Shelf" },
+    description: "The Shelf: cards students keep all term (a journal they add to every week, a rubric, a word bank), shown under the course's last lesson and on every student's Today. It exists only while it has cards: putting the first card on makes it. on: true puts the card on the Shelf (a bundle goes with its cards); on: false takes it off, back to the lesson it came from, or into to_lesson_id. The Shelf has no number or days and is never today's lesson. A card whose answers deal cards in later lessons can't go on it (the Shelf is last).",
+    inputSchema: obj({ ...COURSE_ID, card_id: { type: "string" }, on: { type: "boolean" }, to_lesson_id: { type: "string", description: "Taking it off: the lesson to put it in (optional)" } }, ["course_id", "card_id", "on"]),
+    async run(a, ctx) {
+      const c = courseFor(ctx, a.course_id, true);
+      const { m } = cardFor(c, a.card_id);
+      const r = await op(ctx, c.id, { op: a.on === false ? "offShelf" : "toShelf", moduleId: m.id, ...(a.on === false && typeof a.to_lesson_id === "string" ? { lessonId: a.to_lesson_id } : {}) });
+      const to = db().courses[c.id]!.weeks.flatMap((w) => w.lessons).find((l) => l.id === r.lessonId);
+      return a.on === false ? `Took “${m.title}” off the Shelf, into “${to?.title ?? "its lesson"}”. ${link(ctx, c, String(r.lessonId))}` : `Put “${m.title}” on the Shelf (lesson_id ${String(r.lessonId)}): every student keeps it all term. ${link(ctx, c, String(r.lessonId))}`;
     },
   },
   {

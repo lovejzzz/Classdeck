@@ -104,6 +104,7 @@ const P: Record<string, React.ReactNode> = {
   "list-numbers": <><path d="M10 6h10M10 12h10M10 18h10" /><path d="M4 4.5 5.5 4v4M4 8h3" /><path d="M4 11.2c.3-.8 2.8-.9 2.8.4 0 1-2.8 1.6-2.8 3.4h3" /></>,
   // Layers, struck through: a bundle undone (Unbundle).
   "layers-off": <><path d="m12.8 2.2a2 2 0 0 0-1.6 0L2.6 6.1a1 1 0 0 0 0 1.8l8.6 3.9a2 2 0 0 0 1.6 0l8.6-3.9a1 1 0 0 0 0-1.8z" /><path d="m2 12 9.2 4.2a2 2 0 0 0 1.6 0L22 12" /><path d="m2 17 9.2 4.2a2 2 0 0 0 1.6 0L22 17" /><path d="M3 3l18 18" /></>,
+  shelf: <><path d="M3 3h18v17.5H3z" /><path d="M3 11.8h18" /><path d="M6.5 11.8V6.5M9.5 11.8V5.5M12.5 11.8V7.3M6.5 20.5v-5.2M9.8 20.5v-6M15 20.5v-4.6" /></>,
   layers: <><path d="m12.8 2.2a2 2 0 0 0-1.6 0L2.6 6.1a1 1 0 0 0 0 1.8l8.6 3.9a2 2 0 0 0 1.6 0l8.6-3.9a1 1 0 0 0 0-1.8z" /><path d="m2 12 9.2 4.2a2 2 0 0 0 1.6 0L22 12" /><path d="m2 17 9.2 4.2a2 2 0 0 0 1.6 0L22 17" /></>,
 };
 

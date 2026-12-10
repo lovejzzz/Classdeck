@@ -149,6 +149,11 @@ const QUESTION_SCHEMA = {
     answer: { description: "Quiz: index of the right option (0-based), or a list of indexes for pick-all-that-apply. null: no right answer, not graded", anyOf: [{ type: "integer" }, { type: "array", items: { type: "integer" } }, { type: "null" }] },
     explain: { type: "string", description: "Quiz: why the answer is right (shown after answering)" },
     multi: { type: "boolean", description: "Same as type: multi" },
+    scale: { type: "object", properties: { low: { type: "string" }, high: { type: "string" } }, description: "A scale (\"How sure are you?\" 1–5): the options are its numbers in order (\"1\"…\"5\"), low and high the words at its two ends. Usually a vote (no right answer)" },
+    grid: { type: "string", description: "A row of a grid: questions next to each other with the same grid (its title) show as one table, one row each, sharing their options (\"Rate each:\" with rows \"Reading\", \"Writing\")" },
+    input: { type: "string", enum: ["date", "time", "number", "file"], description: "open: what students give: a date, a time, a number, or a file they add (left out: words)" },
+    collect: { type: "boolean", description: "open: it only collects an answer (their name, a date, a file): nothing's right or wrong, so the teacher has nothing to check" },
+    optional: { type: "boolean", description: "Students may leave it out (required ones then show a *). Left out: required" },
     deals: { type: "array", items: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }, { type: "null" }] }, description: "A card tree: one entry per option, the card that answer deals (a card's ref from this same call, or an existing card id), a list of them (that answer deals each), or null. It can also be the id of a later lesson or week: then only those students get all of it (give two weeks the same name, \"Week 2\", for two versions of that week). Dealt cards reach only students who pick that option. To deal again a card everyone already has (\"give them the reading again\"), make an exact copy first with copy_card, after_card_id this card (never retype it), and deal the copy." },
   },
   required: ["text"],
@@ -157,7 +162,7 @@ const CARD_PROPS: Record<string, unknown> = {
   ref: { type: "string", description: "A short name for this card within this call, so a question's deals (or a group's score_deals) can point at it" },
   kind: { type: "string", enum: CARD_KINDS, description: "content: something to read or watch. page: students make something (write, draw, record, add files); writers says who writes it and feedback who gives feedback, so one kind covers homework (the default), a discussion (feedback: classmates), a group's live document (writers: group) and a class page (writers: class). quiz: questions with right answers. poll: choices with no right answer. group: a bundle, the teacher's word for a card group (its cards, turned through by students as pages, with one Submit or Done at the end; a quiz bundle can deal cards by score; who gets it and when it's due are the bundle's, not its cards'). answer, worksheet and discussion are older names for a page: they still work." },
   title: { type: "string", description: "Short, like a card's name (under 60 characters)" },
-  body: { type: "string", description: "What the card says, in Markdown. For a page, the task." },
+  body: { type: "string", description: "What the card says, in Markdown. For a page, the task. A table's cells may hold sheet formulas, worked out for students (=SUM(B2:B4), =AVERAGE(…), =B2*C2, =IF(…), =ROUND(…); A1 names, the head row is row 1); a line right above a table like {table m=0.0.1.3 f=1.0.d9ecd4} merges cells (row.column.rows.columns, head = row 0) and colours one (row.column.hex). Footnotes: [^1] in the text, and [^1]: the note, on its own line at the end. Keep such lines as they are when changing a card's text." },
   start: { type: "string", description: "page: the words already on the page when students open it, in Markdown (headings, prompts, a table to fill in). Leave it out for a blank page." },
   feedback: { type: "string", enum: ["teachers", "classmates"], description: "page: who gives feedback. classmates means teachers and classmates, on each other’s pages: set it on the card where the work is handed in (where they see each other’s), never on a separate card for the comments" },
   feedback_when: { type: "string", enum: ["right_away", "after_hand_in"], description: "page with feedback: classmates: they see each other’s pages right away (a discussion; default) or once they’ve handed in their own" },
@@ -201,7 +206,7 @@ const CARD_PROPS: Record<string, unknown> = {
 };
 export const CARD_SCHEMA = { type: "object", properties: CARD_PROPS, required: ["kind", "title"] };
 
-type QIn = { text?: string; type?: string; options?: string[]; answer?: number | number[]; accept?: string[]; explain?: string; multi?: boolean; deals?: (string | string[] | null)[] };
+type QIn = { text?: string; type?: string; options?: string[]; answer?: number | number[]; accept?: string[]; explain?: string; multi?: boolean; deals?: (string | string[] | null)[]; scale?: { low?: string; high?: string }; grid?: string; input?: string; collect?: boolean; optional?: boolean };
 type CardIn = {
   due_time?: string;
   ref?: string; kind?: string; title?: string; body?: string; minutes?: number; criteria?: string; link?: string; clip?: { start?: number; end?: number }; each_copy?: boolean;
@@ -292,10 +297,15 @@ function questionsOf(x: CardIn, kind: string, where: string, had: Question[] = [
     const old = (gone === "short" || gone === "order") ? had.find((h) => h.kind === gone && (h.text === String(q.text) || had.filter((y) => y.kind === gone).length === 1)) : undefined;
     if (old) return { ...old, text: String(q.text).slice(0, 1000), ...(gone === "order" ? { options: options.length >= 2 ? options : old.options } : { ...(Array.isArray(q.accept) && q.accept.length ? { accept: q.accept.map(String).slice(0, 10) } : {}) }), ...(typeof q.explain === "string" ? { explain: q.explain.slice(0, 600) } : {}) };
     if (gone === "short" || gone === "order") throw new ToolError(`${here}: Questhand no longer has ${gone === "short" ? "short answers; use open (the teacher checks it), or give options to pick from" : "put-in-order questions; use choice or multi"}`);
+    // (A question students may leave out; a scale's ends; a grid's row: as a Google Form brings them, lib/gconvert.ts.)
+    if (q.optional === true) out.optional = true;
     if (gone === "open") {
       if (kind !== "quiz") throw new ToolError(`${here}: an open question goes on a quiz card`);
-      return { ...out, kind: "open" as const, options: [] };
+      const input = ["date", "time", "number", "file"].includes(String(q.input)) ? (q.input as Question["input"]) : undefined;
+      return { ...out, kind: "open" as const, options: [], ...(input ? { input } : {}), ...(q.collect === true ? { collect: true } : {}) };
     }
+    if (q.scale && typeof q.scale === "object") out.scale = { ...(typeof q.scale.low === "string" && q.scale.low.trim() ? { low: q.scale.low.trim().slice(0, 60) } : {}), ...(typeof q.scale.high === "string" && q.scale.high.trim() ? { high: q.scale.high.trim().slice(0, 60) } : {}) };
+    if (typeof q.grid === "string" && q.grid.trim()) out.grid = q.grid.trim().slice(0, 200);
     if (options.length < 2) throw new ToolError(`${here}: needs at least two options`);
     if (type === "multi") out.kind = "multi";
     if ((type as string) === "vote" && kind === "quiz") out.poll = true;
@@ -609,6 +619,7 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>, c?: Course) 
     attached: m.attachments?.filter((a) => a.kind !== "link").map((a) => `${a.kind}${a.name ? `: ${a.name}` : ""}`),
     questions: m.questions?.map((q) => ({
       id: q.id, text: q.text, options: q.options, ...(q.poll ? { type: "vote" } : q.kind && q.kind !== "choice" ? { type: q.kind } : {}),
+      ...(q.scale ? { scale: q.scale } : {}), ...(q.grid ? { grid: q.grid } : {}), ...(q.input ? { input: q.input } : {}), ...(q.collect ? { collect: true } : {}), ...(q.optional ? { optional: true } : {}),
       ...(m.poll || q.poll ? {} : { answer: q.answerSet ?? q.answer, accept: q.accept, explain: q.explain }),
       ...(q.next?.some(Boolean) && w ? { deals: q.next.map((n, i) => (n ? `${q.options[i]} → ${[n].flat().map((id) => w.title.get(id) ?? id).join(", ")}` : null)).filter(Boolean) } : {}),
     })),

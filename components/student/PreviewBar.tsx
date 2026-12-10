@@ -17,7 +17,7 @@ export const DEMO_STUDENT_ID = "s-demo";
  * The bar across the top of Student View: who the teacher is testing as, a way to switch to another student (each sees
  * their own cards), start the test over, and go back to teaching. Nothing done here is saved.
  */
-export function PreviewBar({ courseId, studentId, students, onReset, board = false }: {
+export function PreviewBar({ courseId, studentId, students, onReset, board = false, week }: {
   courseId: string;
   studentId: string;
   students: { id: string; name: string }[];
@@ -25,6 +25,9 @@ export function PreviewBar({ courseId, studentId, students, onReset, board = fal
   onReset: () => void;
   /** On the student's board page (keep the switch on the same page). */
   board?: boolean;
+  /** This week's cards: Start over this week clears only them, so what the student did and chose in earlier weeks stays,
+   *  as it would for them. (Everything starts over with Start all over, beside a demo student in Students.) */
+  week?: string[];
 }) {
   const router = useRouter();
   const demo = studentId === DEMO_STUDENT_ID;
@@ -52,16 +55,17 @@ export function PreviewBar({ courseId, studentId, students, onReset, board = fal
         <span className="flex-1" />
         <button
           onClick={async () => {
-            // A demo student on the class list: their work (and the feedback on it) is really cleared, so ask first.
-            if (isDemoStudent(studentId) && !(await ask({ title: "Start this demo student over?", body: "All their work, and the feedback on it, is cleared. This can’t be undone.", confirm: "Start over", danger: true }))) return;
-            const r = await op(courseId, { op: "endPreview", as: studentId });
+            // Asked first, always: a demo student's work is really cleared; a test is put back to where the student really is.
+            const real = isDemoStudent(studentId) || demo;
+            if (!(await ask({ title: "Start this week over?", body: real ? "Their work on this week’s cards, and the feedback on it, is cleared. Earlier weeks stay as they are. This can’t be undone." : "What you tried on this week’s cards goes, back to this student’s real work. Earlier weeks stay as they are.", confirm: "Start over this week", danger: real }))) return;
+            const r = await op(courseId, { op: "endPreview", as: studentId, cards: week ?? [] });
             if (!r.ok) return toast(String(r.error ?? "Couldn’t start over"), { icon: "x", tone: "bad" });
             onReset();
-            toast(demo || isDemoStudent(studentId) ? "Started over: this demo student has no work again" : "Started over: back to where this student really is", { icon: "reset", tone: "plain" });
+            toast(demo || isDemoStudent(studentId) ? "Started this week over: earlier weeks are as they were" : "Started this week over: back to where this student really is", { icon: "reset", tone: "plain" });
           }}
           className="btn btn-quiet press h-7 px-2 text-[12.5px]"
-          title={demo ? "Clear the demo student's work, so they start the course again" : "Undo everything you tried, back to this student's real progress"}
-        >Start over</button>
+          title={demo || isDemoStudent(studentId) ? "Clear their work on this week’s cards; earlier weeks stay. To start the whole course over: Students, beside the demo student" : "Undo what you tried this week, back to this student's real progress"}
+        >Start over this week</button>
         <Link href={`/teach/${courseId}`} className="btn btn-dark press h-7 px-2.5 text-[12.5px]"><Icon name="back" size={12} /> Back<span className="max-sm:hidden">&nbsp;to teaching</span></Link>
       </div>
     </div>

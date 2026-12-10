@@ -69,6 +69,8 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
   const rows = useMemo(() => {
     const shown = marked(seen.weeks), out: Row[] = [], starts = weekStarts(seen), dates = lessonDates(seen);
     seen.weeks.forEach((w, wi) => {
+      // (The Shelf has no days: lib/shelf.ts.)
+      if (w.shelf) return;
       const s = starts.get(w.id);
       out.push({ kind: "week", id: w.id, title: shown[wi].title, date: s?.date, end: s && weekEnd(s.date, starts.values()), own: !!s?.own, week: w.id, auto: wi && s ? `7 days after ${shown[wi - 1].title}` : undefined });
       w.lessons.forEach((l, li) => {

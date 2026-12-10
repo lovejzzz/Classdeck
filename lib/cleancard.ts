@@ -82,6 +82,7 @@ export function cleanCard(raw: Module): Module {
   m.aiAssistant = typeof m.aiAssistant === "string" && /^as-[0-9a-f]{10}$/.test(m.aiAssistant) ? m.aiAssistant : undefined;
   m.aiNote = typeof m.aiNote === "string" && m.aiNote.trim() ? m.aiNote.slice(0, 1000) : undefined;
   m.speakerNotes = typeof m.speakerNotes === "string" && m.speakerNotes.trim() ? m.speakerNotes.slice(0, 4000) : undefined;
+  m.shelfFrom = typeof m.shelfFrom === "string" && m.shelfFrom.length < 60 ? m.shelfFrom : undefined;
   m.madeFrom = Array.isArray(m.madeFrom) ? m.madeFrom.filter((x) => x && typeof x.att === "string").slice(0, 10).map((x) => ({
     att: String(x.att).slice(0, 60), at: Number(x.at) || 0,
     ...(typeof x.body === "string" ? { body: x.body.slice(0, 60000) } : {}),

@@ -1286,7 +1286,7 @@ const SITE_HOW = /\b(?:where (?:do|can|is|are|would)|how (?:do|can|would) (?:i|w
 const SITE_PLACES = /\b(?:tab|button|menu|settings?|panel|sidebar|toolbar|press|click|tap|open the)\b/i;
 /** A scheduled task's whole answer when there's nothing for the teacher. */
 const QUIET = /^\W*nothing new\W*$/i;
-const HOLDABLE = new Set(["update_card", "card_versions", "add_cards", "move_card", "set_card_picture", "bundle_cards", "unbundle", "copy_card"]);
+const HOLDABLE = new Set(["update_card", "card_versions", "add_cards", "move_card", "set_card_picture", "bundle_cards", "unbundle", "copy_card", "make_it_a_card"]);
 /** Olive v0.1 (B1): words that say something was done ("I renamed…", "Done:"), checked against what was really done. */
 const CLAIMS = /(^|[.!]\s+)(done\b|all set\b)|\bi(?:['’]ve| have)?\s+(?:now\s+)?(?:changed|renamed|added|made|moved|deleted|removed|set|updated|pressed|saved|put|gave|sent|turned|opened|closed|fixed|copied|created|wrote|reordered|swapped|hid|dealt)\b/i;
 /** (v0.3) Saying it did nothing isn't a claim: "I changed nothing", "Nothing was changed", "I haven't moved it". */
