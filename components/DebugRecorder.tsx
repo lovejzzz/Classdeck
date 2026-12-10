@@ -4,12 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { startLog, stopLog } from "@/lib/debuglog";
 import { VERSION } from "@/lib/version";
+import { canComposeLater, composeTakes, type Bubble } from "@/lib/compose";
+import { lengthOf, trimTake } from "@/lib/trim";
+import { Selfie } from "./Selfie";
+import { TakeStrip } from "./TakeStrip";
 
 /**
  * A hidden recorder, for showing what went wrong (with Olive above all): ⌃⌥⇧` (Control, Option, Shift and the key left
- * of 1) opens a small window in the bottom right. Record takes this tab with its sound and your voice (no camera), and
- * a log of everything the page does from that moment (lib/debuglog.ts). Stop asks whether to keep it: kept, the video
- * and the log download to the computer. Nothing goes to the server.
+ * of 1) opens a small window in the bottom right. Record takes this tab with its sound and your voice, and a log of
+ * everything the page does from that moment (lib/debuglog.ts). With Selfie on, the camera is recorded as a take of its
+ * own (as in the card Record tool). After Stop: play it, trim either end, move or resize the selfie, then Keep (the
+ * video, with the selfie put in where it was left, and the log download to the computer) or Discard (record again).
+ * Nothing goes to the server.
  */
 type Phase = "ready" | "asking" | "recording" | "keep";
 
@@ -29,6 +35,9 @@ function save(blob: Blob, name: string) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
 }
+/** The selfie's place to start with: bottom left (the recorder's own window sits bottom right). */
+const corner = (aspect: number, r = 0.16): Bubble => ({ x: (r + 0.04) / aspect, y: 1 - r - 0.04, r });
+const SELFIE_KEY = "qh-debug-selfie";
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
 
 export function DebugRecorder() {
@@ -36,8 +45,21 @@ export function DebugRecorder() {
   const [phase, setPhase] = useState<Phase>("ready");
   const [secs, setSecs] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const take = useRef<{ video: Blob; log: string; ext: string; at: Date } | null>(null);
-  const live = useRef<{ rec: MediaRecorder; streams: MediaStream[]; ac: AudioContext; began: number } | null>(null);
+  const take = useRef<{ video: Blob; cam: Blob | null; log: string; ext: string; at: Date } | null>(null);
+  const live = useRef<{ rec: MediaRecorder; cam: MediaRecorder | null; streams: MediaStream[]; ac: AudioContext; began: number } | null>(null);
+  // Selfie: the camera too, as its own take (only where it can be put in afterwards).
+  // (Read when first drawn: the window shows only once its shortcut is pressed, in the browser.)
+  const [selfie, setSelfie] = useState(() => typeof window !== "undefined" && canComposeLater() && localStorage.getItem(SELFIE_KEY) === "1");
+  // The take, as it's looked at: its files, real length, the part kept, where the selfie sits, and Keep's progress.
+  const [urls, setUrls] = useState<{ video: string; cam: string | null } | null>(null);
+  const [dur, setDur] = useState<number | null>(null);
+  const [range, setRange] = useState<[number, number]>([0, 0]);
+  const [aspect, setAspect] = useState(16 / 9);
+  const [bubble, setBubble] = useState<Bubble>(() => corner(16 / 9));
+  const [busy, setBusy] = useState<number | null>(null);
+  const player = useRef<HTMLVideoElement | null>(null);
+  const camPlayer = useRef<HTMLVideoElement | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const phaseRef = useRef(phase);
   useEffect(() => { phaseRef.current = phase; }, [phase]);
 
@@ -68,7 +90,16 @@ export function DebugRecorder() {
     void l?.ac.close().catch(() => {});
   }
   // Leaving the page while recording: let it all go.
-  useEffect(() => () => { if (live.current?.rec.state === "recording") live.current.rec.stop(); release(); stopLog(); }, []);
+  useEffect(() => () => { if (live.current?.rec.state === "recording") live.current.rec.stop(); if (live.current?.cam?.state === "recording") live.current.cam.stop(); release(); stopLog(); }, []);
+  // The selfie take follows the screen's: it plays, pauses and jumps with it.
+  useEffect(() => {
+    const v = player.current, c = camPlayer.current;
+    if (!v || !c) return;
+    const sync = () => { if (Math.abs(c.currentTime - v.currentTime) > 0.15) c.currentTime = v.currentTime; };
+    const play = () => { sync(); void c.play().catch(() => {}); }, pause = () => { c.pause(); sync(); };
+    v.addEventListener("play", play); v.addEventListener("pause", pause); v.addEventListener("seeked", sync); v.addEventListener("timeupdate", sync);
+    return () => { v.removeEventListener("play", play); v.removeEventListener("pause", pause); v.removeEventListener("seeked", sync); v.removeEventListener("timeupdate", sync); };
+  }, [urls]);
 
   async function record() {
     setError(null);
@@ -85,8 +116,9 @@ export function DebugRecorder() {
       setError("Sharing was cancelled. Press Record again and choose this tab.");
       return;
     }
-    // Your voice too (it's fine without, if the microphone is turned down).
+    // Your voice too (it's fine without, if the microphone is turned down), and with Selfie on, the camera.
     const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null);
+    const cam = selfie ? await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" } }).catch(() => null) : null;
     // The tab's sound and your voice, mixed into one track.
     const ac = new AudioContext();
     const mix = ac.createMediaStreamDestination();
@@ -94,43 +126,86 @@ export function DebugRecorder() {
     const stream = new MediaStream([...display.getVideoTracks(), ...mix.stream.getAudioTracks()]);
     const type = bestType();
     const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 2_500_000, audioBitsPerSecond: 96_000 });
-    const parts: Blob[] = [];
+    const parts: Blob[] = [], camParts: Blob[] = [];
+    // The camera's take carries the same sound: it sets the pace when the two are put together.
+    const camRec = cam ? new MediaRecorder(new MediaStream([...cam.getVideoTracks(), ...mix.stream.getAudioTracks()]), { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 600_000, audioBitsPerSecond: 96_000 }) : null;
+    if (camRec) camRec.ondataavailable = (e) => { if (e.data.size) camParts.push(e.data); };
+    const camDone = new Promise<void>((ok) => { if (camRec) camRec.onstop = () => ok(); else ok(); });
     rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
-    rec.onstop = () => {
+    rec.onstop = async () => {
+      if (camRec?.state === "recording") camRec.stop();
+      await camDone;
       const log = stopLog(VERSION);
-      const at = new Date(Date.now() - (performance.now() - (live.current?.began ?? performance.now())));
+      const took = (performance.now() - (live.current?.began ?? performance.now())) / 1000;
+      const at = new Date(Date.now() - took * 1000);
       const t = rec.mimeType || type || "video/webm";
-      take.current = { video: new Blob(parts, { type: t }), log, ext: t.includes("mp4") ? "mp4" : "webm", at };
+      const video = new Blob(parts, { type: t }), camBlob = camParts.length ? new Blob(camParts, { type: camRec?.mimeType || t }) : null;
+      take.current = { video, cam: camBlob, log, ext: t.includes("mp4") ? "mp4" : "webm", at };
       release();
+      setUrls({ video: URL.createObjectURL(video), cam: camBlob ? URL.createObjectURL(camBlob) : null });
+      setDur(null);
+      lengthOf(video).then((d) => (Number.isFinite(d) && d > 0 ? d : took)).catch(() => took).then((d) => { setDur(d); setRange([0, d]); });
       setOpen(true);
       setPhase("keep");
     };
     // The browser's own "Stop sharing" stops it too.
     display.getVideoTracks()[0]?.addEventListener("ended", () => { if (rec.state === "recording") rec.stop(); });
-    live.current = { rec, streams: [display, ...(mic ? [mic] : [])], ac, began: performance.now() };
+    live.current = { rec, cam: camRec, streams: [display, ...(mic ? [mic] : []), ...(cam ? [cam] : [])], ac, began: performance.now() };
     startLog();
     rec.start(1000);
+    camRec?.start(1000);
     setSecs(0);
     setPhase("recording");
     if (!mic) setError("Your microphone isn’t on: only the site’s sound is recorded.");
+    else if (selfie && !cam) setError("Your camera isn’t on: recording without the selfie.");
   }
 
-  function keep() {
+  const cut = dur != null && (range[0] > 0.05 || range[1] < dur - 0.05);
+  async function keep() {
     const t = take.current;
-    if (!t) return;
+    if (!t || busy != null) return;
+    player.current?.pause();
+    let video = t.video, ext = t.ext;
+    // The selfie goes in now, where it was left, with the trim; without one, only the trim.
+    if ((t.cam || cut) && dur != null) {
+      setBusy(0);
+      try {
+        video = t.cam ? await composeTakes(t.video, t.cam, bubble, range[0], range[1], setBusy) : await trimTake(t.video, range[0], range[1], setBusy);
+        ext = video.type.includes("mp4") ? "mp4" : "webm";
+      } catch {
+        setError(t.cam ? "Couldn’t put the selfie in here, so the video is kept without it." : "Couldn’t trim it here, so it’s kept whole.");
+      }
+      setBusy(null);
+    }
     const d = t.at, p = (n: number) => String(n).padStart(2, "0");
     const name = `questhand-debug-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-    save(t.video, `${name}.${t.ext}`);
+    save(video, `${name}.${ext}`);
+    // The log keeps its own times (from Record); trimmed, it says where the video starts.
+    const log = cut && video !== t.video ? `(The video was trimmed: it starts at ${mmss(range[0])} of this log and ends at ${mmss(range[1])}.)\n\n${t.log}` : t.log;
     // (A moment apart, so the browser takes them as two downloads.)
-    setTimeout(() => save(new Blob([t.log], { type: "text/plain" }), `${name}-log.txt`), 500);
-    done();
+    setTimeout(() => save(new Blob([log], { type: "text/plain" }), `${name}-log.txt`), 500);
+    reset();
+    setOpen(false);
   }
-  function done() { take.current = null; setPhase("ready"); setSecs(0); setError(null); setOpen(false); }
+  /** Back to Record (Discard keeps the window open, to record again). */
+  function reset() {
+    take.current = null;
+    if (urls) { URL.revokeObjectURL(urls.video); if (urls.cam) URL.revokeObjectURL(urls.cam); }
+    setUrls(null); setDur(null); setPhase("ready"); setSecs(0); setError(null);
+  }
+  /** The screen's shape, so the selfie sits on the picture where it will be in the video. */
+  function fitTo(v: HTMLVideoElement) {
+    if (!v.videoWidth || !v.videoHeight) return;
+    const a = v.videoWidth / v.videoHeight;
+    if (Math.abs(a - aspect) < 0.005) return;
+    setAspect(a);
+    setBubble((b) => corner(a, b.r));
+  }
 
   if (!open) return null;
   return createPortal(
     <div data-debug-recorder role="dialog" aria-label="Debug recording"
-      className="pop fixed bottom-4 right-4 z-[200] w-[17rem] rounded-2xl border border-line bg-white p-3.5 text-ink shadow-[0_18px_50px_-18px_rgba(20,20,18,0.45)]">
+      className={`pop fixed bottom-4 right-4 z-[200] ${phase === "keep" ? "w-[30rem] max-w-[calc(100vw-2rem)]" : "w-[17rem]"} rounded-2xl border border-line bg-white p-3.5 text-ink shadow-[0_18px_50px_-18px_rgba(20,20,18,0.45)]`}>
       <div className="mb-2 flex items-center gap-2">
         <span className={`h-2.5 w-2.5 rounded-full ${phase === "recording" ? "animate-pulse bg-bad" : "bg-ink-3"}`} />
         <span className="flex-1 text-[13px] font-semibold">Debug recording</span>
@@ -139,6 +214,12 @@ export function DebugRecorder() {
       {phase === "ready" && (
         <>
           <p className="mb-3 text-[12px] leading-snug text-ink-2">This tab with its sound and your voice, and a log of what the page does. Kept on your computer only.</p>
+          {canComposeLater() && (
+            <label className="mb-3 flex cursor-pointer items-center gap-2 text-[12.5px]">
+              <input type="checkbox" checked={selfie} onChange={(e) => { setSelfie(e.target.checked); localStorage.setItem(SELFIE_KEY, e.target.checked ? "1" : "0"); }} className="h-4 w-4 accent-ink" />
+              Selfie too (your camera, in a circle)
+            </label>
+          )}
           <button onClick={() => void record()} className="btn press h-9 w-full justify-center rounded-full bg-bad text-white hover:bg-bad/90"><span className="h-2.5 w-2.5 rounded-full bg-white" /> Record</button>
         </>
       )}
@@ -149,12 +230,23 @@ export function DebugRecorder() {
           <button onClick={() => live.current?.rec.stop()} className="btn btn-dark press h-9 rounded-full px-4"><span className="h-2.5 w-2.5 rounded-[3px] bg-bad" /> Stop</button>
         </div>
       )}
-      {phase === "keep" && (
+      {phase === "keep" && urls && (
         <>
-          <p className="mb-3 text-[12.5px] leading-snug">Keep this recording ({mmss(secs)})? The video and its log go to your Downloads.</p>
-          <div className="flex gap-2">
-            <button onClick={keep} className="btn btn-dark press h-9 flex-1 justify-center rounded-full">Keep</button>
-            <button onClick={done} className="btn btn-ghost press h-9 flex-1 justify-center rounded-full">Discard</button>
+          {/* The take, exactly the screen's shape, so where the selfie sits here is where it is in the video. */}
+          <div ref={stage} className="relative mb-2 overflow-hidden rounded-lg bg-ink" style={{ aspectRatio: aspect }}>
+            <video ref={player} src={urls.video} playsInline onLoadedMetadata={(e) => fitTo(e.currentTarget)}
+              onClick={(e) => (e.currentTarget.paused ? e.currentTarget.play().catch(() => {}) : e.currentTarget.pause())} className="h-full w-full cursor-pointer object-contain" />
+            {urls.cam && (
+              <Selfie bubble={bubble} aspect={aspect} stage={stage} onChange={setBubble}>
+                <video ref={camPlayer} src={urls.cam} muted playsInline className="h-full w-full -scale-x-100 object-cover" />
+              </Selfie>
+            )}
+          </div>
+          {take.current && dur != null && dur > 0.6 && <TakeStrip blob={take.current.video} media={player} video duration={dur} range={range} onRange={setRange} />}
+          <div className="mt-2.5 flex items-center gap-2">
+            <span className="mono mr-auto text-[12px] text-ink-3">{dur == null ? mmss(secs) : cut ? `${mmss(range[1] - range[0])} of ${mmss(dur)}` : mmss(dur)}</span>
+            <button onClick={reset} disabled={busy != null} className="btn btn-ghost press h-9 rounded-full px-4">Discard</button>
+            <button onClick={() => void keep()} disabled={busy != null} className="btn btn-dark press h-9 rounded-full px-4">{busy != null ? `Preparing ${Math.round(busy * 100)}%` : "Keep"}</button>
           </div>
         </>
       )}

@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.72",
+    date: "2026-12-10",
+    changes: [
+      "Debug recording: Discard goes back to Record, so you can try again straight away; Selfie too records your camera in a circle, and after stopping you can trim either end and move or resize the circle before Keep, as in the card Record tool",
+    ],
+  },
+  {
     version: "0.6.71",
     date: "2026-12-10",
     changes: [
