@@ -93,7 +93,8 @@ const wantsQuestion = (m: Module) => kindOf(m) === "choice" && !branchQs(m).leng
 /** Whether a card's node has anything under its head: answers, score ranges, its group's cards, or that invitation. */
 const hasBody = (m: Module) => branchQs(m).length > 0 || otherQs(m).length > 0 || isQuiz(m) || wantsQuestion(m);
 /** How tall a card's coloured top is: short above answers, unless it holds a picture, video or recording of its own. */
-const artH = (m: Module, level: Level) => (level === "far" || !(hasBody(m) || m.type === "group") ? TOP_ART : mediaStrip(m) ? MEDIA : TOP_ROWS);
+// (A bundle keeps its sleeve, with its short top, at every zoom.)
+const artH = (m: Module, level: Level) => ((level === "far" && m.type !== "group") || !(hasBody(m) || m.type === "group") ? TOP_ART : mediaStrip(m) ? MEDIA : TOP_ROWS);
 /** A card with answers and media of its own. */
 const mediaStrip = (m: Module) => m.type !== "group" && !!m.attachments?.length && hasBody(m);
 const letter = (i: number) => String.fromCharCode(65 + i);
@@ -101,7 +102,7 @@ const letter = (i: number) => String.fromCharCode(65 + i);
 /** The rows on a card at a zoom level: its head, (zoomed in) a preview, then each question's answers and the score bands. */
 function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = [], cards: Module[] = members, open = false): { h: number; ports: Map<string, number>; clip?: number; more?: boolean; pin?: boolean; trim?: number; notches?: number[] } {
   const ports = new Map<string, number>();
-  if (level === "far") return { h: Math.max(CARD_H, m.type === "group" ? TOP_ART + FAR_H + members.length * 26 + PAD : 0), ports };
+  if (level === "far") return { h: Math.max(CARD_H, m.type === "group" ? artH(m, level) + FAR_H + members.length * 26 + PAD : 0), ports };
   const head = artH(m, level) + HEAD;
   let y = head;
   const scoreRows = (g: Module, key: (i: number) => string) => {
@@ -2517,7 +2518,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 >
                   {(() => {
                     // A live finish fills the paper itself, inside its outline, with a darker edge (a light one shows as a white rim).
-                    const lv = liveOf(m), sleeve = m.type === "group" && level !== "far";
+                    const lv = liveOf(m), sleeve = m.type === "group";
                     // Under the card's coloured top, the paper is that colour too: where the two meet at the rounded corners,
                     // nothing white shows through (no light rim).
                     const own = cardColor(m), tops = m.type === "group" && nd.members?.length && !own ? `linear-gradient(90deg, ${[...nd.members, nd.members[nd.members.length - 1]].map((c) => suitOfCard(c).tint).join(", ")})` : own?.foil ? own.cover : suit.tint;
@@ -2556,7 +2557,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                         {/* The coloured top, with the card's picture: dragging it moves the card, like its head. */}
                         <div onPointerDown={(e) => { const t = e.target as HTMLElement; const own = t.closest("button, a, input, audio, video, [role=slider]"); if (!own || (own.tagName === "BUTTON" && (own as HTMLElement).dataset.art !== undefined)) startMove(e, m.id); }} className={`relative -mx-px -mt-px flex-none select-none overflow-hidden rounded-t-[18px] ${own?.foil === "holo" ? `holo holo-${own.id}` : ""} ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
                           style={{ height: top, background: live ? "transparent" : own?.foil ? own.cover : blend ?? suit.tint, ...(inbound.length || joining ? { clipPath: (() => { const n = level === "far" ? 19 : 12, x = W / 2; return `path(evenodd, "M0 0H${W}V${top}H0ZM${x - n} -1L${x - 2.5} ${n - 3.5}Q${x} ${n - 1} ${x + 2.5} ${n - 3.5}L${x + n} -1Z")`; })() } : {}) }}>
-                          {live ? (live.spec.face.icon === "plain" && <span className="absolute inset-0 flex items-center justify-center"><FinishIcon m={m} spec={live.spec} size={level === "far" ? 56 : top > 100 ? 44 : 22} /></span>) : <MapArt m={m} tint={suit.tint} h={level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged || justMoved.current) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />}
+                          {live ? (live.spec.face.icon === "plain" && <span className="absolute inset-0 flex items-center justify-center"><FinishIcon m={m} spec={live.spec} size={top <= 60 ? 22 : level === "far" ? 56 : top > 100 ? 44 : 22} /></span>) : <MapArt m={m} tint={suit.tint} h={top <= 60 ? 34 : level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged || justMoved.current) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />}
                         </div>
                       </>
                     );

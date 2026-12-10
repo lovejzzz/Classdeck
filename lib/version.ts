@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.75",
+    date: "2026-12-10",
+    changes: [
+      "Zoomed out on the map, a bundle keeps its own sleeve (the short coloured top with its small icon) as well as its fanned cards, the same as close up",
+    ],
+  },
+  {
     version: "0.6.74",
     date: "2026-12-10",
     changes: [
