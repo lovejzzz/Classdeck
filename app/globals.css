@@ -574,3 +574,9 @@ button:disabled { cursor: not-allowed; }
 .page-in-next { animation: page-in-next 0.34s var(--ease-out); }
 .page-in-prev { animation: page-in-prev 0.34s var(--ease-out); }
 @media (prefers-reduced-motion: reduce) { .page-in-next, .page-in-prev { animation: none; } }
+
+/* A sheet's formula in a card's table (RichTable): its result shows; the formula itself only while its cell is being
+   written in. */
+.qh-formula { position: relative; }
+.qh-formula > * { visibility: hidden; }
+.qh-formula::after { content: attr(data-value); position: absolute; inset: 0; padding: inherit; visibility: visible; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

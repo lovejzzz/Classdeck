@@ -873,12 +873,12 @@ function Questions(p: DetailProps) {
           const cols = `minmax(7rem,1.4fr) repeat(${q.options.length}, minmax(3.2rem,1fr))`;
           return (
             <div key={q.id} className={first ? "" : "-mt-6"} data-grid-row>
-              {first && <p className={`mb-2 font-medium ${p.big ? "text-[18px]" : "text-[15px]"}`}><MathText text={q.grid} />{multi && <span className="ml-2 text-[12px] font-normal text-ink-3">Choose all that apply</span>}</p>}
+              {first && <p className={`mb-2 font-medium ${p.big ? "text-[18px]" : "text-[15px]"}`}><MathText text={q.grid} />{set.some((x) => x.grid === q.grid && !x.optional) && <span className="ml-1 text-bad" title="Must be answered" aria-label="must be answered">*</span>}{multi && <span className="ml-2 text-[12px] font-normal text-ink-3">Choose all that apply</span>}</p>}
               {first && <div className="grid items-end gap-1 px-1 pb-1 text-center text-[12px] text-ink-3" style={{ gridTemplateColumns: cols }}><span />{q.options.map((o, oi) => <span key={oi}><MathText text={o} /></span>)}</div>}
               <div className="grid items-center gap-1 rounded-[10px] border border-line bg-white px-1 py-1.5" style={{ gridTemplateColumns: cols }}>
-                <span className={`px-2 ${p.big ? "text-[16px]" : "text-[14px]"}`}><MathText text={q.text} />{q.optional ? <span className="ml-1.5 text-[11.5px] text-ink-3">Optional</span> : null}</span>
+                <span className={`px-2 ${p.big ? "text-[16px]" : "text-[14px]"}`}><MathText text={q.text} /></span>
                 {q.options.map((o, oi) => (
-                  <button key={oi} onClick={() => pick(oi)} disabled={locked || sent} aria-pressed={on(oi)} aria-label={`${q.text}: ${o}`} className="press mx-auto flex h-8 w-8 items-center justify-center rounded-full hover:bg-lane disabled:hover:bg-transparent">
+                  <button key={oi} onClick={() => pick(oi)} disabled={locked || sent} aria-pressed={on(oi)} aria-label={`${q.grid}, ${q.text}: ${o}`} className="press mx-auto flex h-8 w-8 items-center justify-center rounded-full hover:bg-lane disabled:hover:bg-transparent">
                     <span className={`flex h-4 w-4 items-center justify-center border ${multi ? "rounded" : "rounded-full"} ${on(oi) ? "border-ink bg-ink text-white" : "border-line-strong"}`}>{on(oi) && (multi ? <Icon name="check" size={10} strokeWidth={3} /> : <span className="h-1.5 w-1.5 rounded-full bg-white" />)}</span>
                   </button>
                 ))}
@@ -893,7 +893,8 @@ function Questions(p: DetailProps) {
               {set.length > 1 && <span className="mono mr-2">{String(qi + 1).padStart(2, "0")}</span>}
               <MathText text={q.text.trim() || (set.length > 1 ? m.title : "")} />
               {q.kind === "multi" && <span className="ml-2 text-[12px] font-normal text-ink-3">Choose all that apply</span>}
-              {q.optional && <span className="ml-2 text-[12px] font-normal text-ink-3">Optional</span>}
+              {/* (When some may be left out, as on a Google Form: the ones that must be answered get a *.) */}
+              {!q.optional && set.some((x) => x.optional) && <span className="ml-1 text-bad" title="Must be answered" aria-label="must be answered">*</span>}
             </legend>
 
             {isOpen(q) ? (() => {

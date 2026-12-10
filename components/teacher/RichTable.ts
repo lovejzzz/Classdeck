@@ -3,6 +3,7 @@ import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { Table, TableCell, TableHeader, TableRow, renderTableToMarkdown } from "@tiptap/extension-table";
 import { evenWidths, readShape, SHAPE_LINE, writeShape } from "@/lib/tableshape";
+import { evaluate, isFormula } from "@/lib/formula";
 
 // The first row's cells say how wide their columns are and what they're called; a row says how tall it is and its name.
 const cellAttrs = {
@@ -102,8 +103,24 @@ const Shaped = Extension.create({
         // Room left of a table for its rows' names.
         decorations(state) {
           const all: Decoration[] = [];
+          const { from, to } = state.selection;
           state.doc.descendants((n, pos) => {
             if (n.type.name !== "table") return true;
+            // A sheet's formulas (=C3-B3…) show what they work out to, except in the cell being written in.
+            const cells: { pos: number; size: number; r: number; c: number }[] = [];
+            const grid: string[][] = [];
+            n.forEach((row, rOff, r) => {
+              grid[r] = [];
+              row.forEach((cell, cOff, c) => { grid[r][c] = cell.textContent; cells.push({ pos: pos + 1 + rOff + 1 + cOff, size: cell.nodeSize, r, c }); });
+            });
+            if (grid.some((row) => row.some(isFormula))) {
+              const shown = evaluate(grid);
+              for (const x of cells) {
+                if (!isFormula(grid[x.r][x.c])) continue;
+                if (from <= x.pos + x.size && to >= x.pos) continue;
+                all.push(Decoration.node(x.pos, x.pos + x.size, { class: "qh-formula", "data-value": shown[x.r][x.c] || " ", title: grid[x.r][x.c] }));
+              }
+            }
             let long = 0;
             n.forEach((r) => { long = Math.max(long, (r.attrs.name ?? "").length); });
             if (long) all.push(Decoration.node(pos, pos + n.nodeSize, { style: `--rows:${Math.min(96, Math.max(24, 16 + long * 6.4))}px` }));

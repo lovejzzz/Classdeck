@@ -840,7 +840,7 @@ export function CardEditor({
                       <Clearable><input key={`${x.id}:${x.name ?? ""}`} defaultValue={x.name ?? ""} placeholder={x.kind === "link" ? hostOf(x.url) : "Label"} aria-label="Label"
                         onBlur={(e) => e.target.value !== (x.name ?? "") && set({ attachments: attachments.map((y) => (y.id === x.id ? { ...y, name: e.target.value || undefined } : y)) })}
                         className="block w-full truncate rounded border border-transparent bg-transparent px-1 text-[13px] hover:border-line focus:border-line-strong focus:bg-white focus:outline-none" /></Clearable>
-                      <span className="mono block truncate px-1 text-[11px]">{x.kind === "link" && googleEmbed(x.url) ? GOOGLE_NAME[googleEmbed(x.url)!.kind] : x.kind}{x.size ? ` · ${formatSize(x.size)}` : ""}{i === 0 ? " · cover" : ""}</span>
+                      <span className="mono block truncate px-1 text-[11px]">{x.kind === "link" && googleEmbed(x.url) ? GOOGLE_NAME[googleEmbed(x.url)!.kind] : x.kind}{x.size ? ` · ${formatSize(x.size)}` : ""}{m.madeFrom?.some((y) => y.att === x.id) ? " · made into this card" : i === 0 ? " · cover" : ""}</span>
                     </span>
                     {x.kind === "image" && (
                       <button onClick={() => setEditing(x)} className="btn btn-quiet press h-7 px-2 text-[11.5px]" title="Crop it, add text, or draw on it"><Icon name="practice" size={11} /> Edit</button>

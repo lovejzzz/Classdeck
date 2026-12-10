@@ -12,7 +12,7 @@ const cache = new Map<string, { at: number; data: object }>();
 
 export async function GET(request: Request) {
   if (!getSession(request)) return Response.json({ ok: false, error: "Sign in first" }, { status: 401 });
-  if (throttled(`gcheck:${clientIp(request)}`, 60, 10 * 60_000)) return Response.json({ ok: false, error: "Too many checks. Try again in a few minutes." }, { status: 429 });
+  if (throttled(`gcheck:${clientIp(request)}`, process.env.NODE_ENV === "production" ? 60 : 600, 10 * 60_000)) return Response.json({ ok: false, error: "Too many checks. Try again in a few minutes." }, { status: 429 });
   let url = new URL(request.url).searchParams.get("url") ?? "";
   const fresh = new URL(request.url).searchParams.has("again");
   let host = "";

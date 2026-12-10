@@ -18,7 +18,7 @@ export type ConvertReply = Omit<Converted, "images" | "cards"> & { ok: true; kin
 export async function POST(request: Request) {
   const s = getSession(request);
   if (!s || s.kind !== "teacher") return Response.json({ ok: false, error: "Sign in as a teacher first" }, { status: 401 });
-  if (throttled(`gconvert:${clientIp(request)}`, 30, 10 * 60_000)) return Response.json({ ok: false, error: "Too many at once. Try again in a few minutes." }, { status: 429 });
+  if (throttled(`gconvert:${clientIp(request)}`, process.env.NODE_ENV === "production" ? 30 : 400, 10 * 60_000)) return Response.json({ ok: false, error: "Too many at once. Try again in a few minutes." }, { status: 429 });
   const b = await request.json().catch(() => ({}));
   let url = String(b.url ?? "");
   try {
@@ -43,7 +43,8 @@ export async function POST(request: Request) {
     } else if (g.kind === "sheet") {
       const sh = sheetToParts((await get(`${base}/export?format=xlsx`)).bytes);
       // Each student's own copy to fill in: the tables are the page they start from.
-      out = b.each ? { ...sh, body: "", start: sh.body } : sh;
+      // (A chart line is for reading: on a page students write in it would only be words.)
+      out = b.each ? { ...sh, body: "", start: sh.body.replace(/\n*\[chart: \w+\]/g, "") } : sh;
     } else if (g.kind === "slides") {
       const [embed, pptx] = await Promise.all([get(`${base}/embed`, 5_000_000, "text/html"), get(`${base}/export/pptx`)]);
       const sl = slidesToCards(embed.bytes.toString("utf8"), pptx.bytes);
