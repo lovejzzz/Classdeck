@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
+import { toPage } from "@/lib/zoom";
 
 export type WeekItem = {
   id: string;
@@ -47,7 +48,9 @@ export function WeekList({ weeks, viewing, here, shelf, onPick, onShelf }: {
     const page = document.querySelector<HTMLElement>("[data-student-page]");
     if (!page) return;
     page.style.transition = `translate ${MOVE}`;
-    page.style.translate = open ? `${Math.max(0, PANEL + 14 - (page.querySelector<HTMLElement>("[data-week-edge]")?.getBoundingClientRect().left ?? 0))}px 0` : "0 0";
+    // (The panel is in <body>, so its width is in screen pixels; the page may be zoomed for bigger text: lib/zoom.ts.)
+    const by = Math.max(0, PANEL + 14 - (page.querySelector<HTMLElement>("[data-week-edge]")?.getBoundingClientRect().left ?? 0));
+    page.style.translate = open ? `${toPage(by, page)}px 0` : "0 0";
     if (open) document.documentElement.style.overflowX = "clip";
     const t = open ? 0 : window.setTimeout(() => { page.style.translate = ""; page.style.transition = ""; document.documentElement.style.overflowX = ""; }, 460);
     return () => window.clearTimeout(t);
