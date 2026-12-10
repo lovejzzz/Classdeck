@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.70",
+    date: "2026-12-10",
+    changes: [
+      "The site stays quick: the connection between Cloudflare and our server now goes through Cloudflare's US data centres only (some of it went through Moscow, where requests hung or failed), and a watchdog checks the site every 3 minutes and renews that connection, without a gap, if it's ever slow again",
+    ],
+  },
+  {
     version: "0.6.69",
     date: "2026-12-10",
     changes: [
