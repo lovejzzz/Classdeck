@@ -12,7 +12,7 @@ import { Corners, LookPanel, LookTrigger, MiniCover, MiniTrigger, SaveStar, Shar
 import { audienceStudents, groupByRef, groupsOf, studentsOf, uid } from "@/lib/profile";
 import { fmtTime, GOOGLE_NAME, googleEmbed, meetingOf, parseTime, videoEmbed } from "@/lib/media";
 import { GoogleCheck } from "./GoogleCheck";
-import { GoogleIcon } from "../cards/GoogleFrame";
+import { GoogleIcon, GoogleOverlay } from "../cards/GoogleFrame";
 import { useAiSetup } from "./AiSettings";
 import { DueCalendar } from "./DueCalendar";
 import { useShortcuts } from "@/lib/shortcuts";
@@ -381,8 +381,11 @@ export function CardEditor({
   const openAttachment = (x: Attachment, el: HTMLElement) => {
     if (x.kind === "audio") return setPlaying((p) => (p === x.id ? null : x.id));
     if (x.kind === "image" || x.kind === "video" || (x.kind === "link" && videoEmbed(x.url))) return setViewing({ a: x, from: el.getBoundingClientRect(), open: true });
+    // A Google file: as students get it in the card.
+    if (x.kind === "link" && googleEmbed(x.url)) return setGooglePeek(x);
     window.open(x.url, "_blank", "noopener");
   };
+  const [googlePeek, setGooglePeek] = useState<Attachment | null>(null);
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   useDropGuard();
@@ -786,7 +789,7 @@ export function CardEditor({
                   <div className="flex items-center gap-2.5">
                     <button type="button" onClick={(e) => openAttachment(x, e.currentTarget)}
                       aria-label={x.kind === "audio" ? `${playing === x.id ? "Hide" : "Play"} ${x.name || "the recording"}` : x.kind === "image" ? `Open ${x.name || "the picture"} big` : x.kind === "video" || videoEmbed(x.url) ? `Play ${x.name || "the video"}` : `Open ${x.name || x.url}`}
-                      title={x.kind === "audio" ? "Listen" : x.kind === "image" ? "Open big" : x.kind === "video" || videoEmbed(x.url) ? "Play" : "Open"}
+                      title={x.kind === "audio" ? "Listen" : x.kind === "image" ? "Open big" : x.kind === "video" || videoEmbed(x.url) ? "Play" : x.kind === "link" && googleEmbed(x.url) ? "See it as students do" : "Open"}
                       className="press group relative flex h-11 w-14 flex-none items-center justify-center overflow-hidden rounded-md bg-lane text-ink-2 ring-[#4b56a8]/40 hover:ring-2">
                       {x.kind === "image"
                         // eslint-disable-next-line @next/next/no-img-element
@@ -838,6 +841,9 @@ export function CardEditor({
           <div className="mt-2">
             <AttachMenu compact teacher zone={zone} onAdd={addAttachment} />
           </div>
+          {googlePeek && googleEmbed(googlePeek.url) && (
+            <GoogleOverlay a={googlePeek} g={googleEmbed(googlePeek.url)!} src={googleEmbed(googlePeek.url)!.src} done="Close" onClose={() => setGooglePeek(null)} />
+          )}
             </div>
             {faceOf(m) === "discussion" && posts.length > 0 && (
               // Who has posted, and the newest post's first words: the thread itself is on Answers.

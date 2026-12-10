@@ -12,7 +12,7 @@
 import type { Attachment, Module, ModuleType, OldModuleType, Progress, Question } from "./types";
 import { hasOpen, isAsked, unchecked } from "./grading";
 import { hasTable } from "./markdown";
-import { meetingOf } from "./media";
+import { meetingOf, googleEmbed, GOOGLE_NAME } from "./media";
 
 export type Family = "content" | "question";
 /**
@@ -144,6 +144,11 @@ export const faceMeta = (m: KindFields): { name: string; icon: string } => {
     return { ...f, name: ext ?? f.name };
   }
   if (face === "doc") return { ...f, name: m.writers === "group" ? "Group page" : "Class page" };
+  // A Google file says which (Google Sheets, Google Form…), not just "Link".
+  if (face === "link") {
+    const g = googleEmbed(firstMedia(m)!.url);
+    if (g) return { ...f, name: GOOGLE_NAME[g.kind] };
+  }
   return f;
 };
 

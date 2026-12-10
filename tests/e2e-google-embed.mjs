@@ -75,6 +75,7 @@ await t.goto(`${B}/teach/${made.id}`); await settle(t, 5000);
 const icon = async (title) => t.locator("[data-node]").filter({ hasText: title }).first().evaluate((el) => !!el.querySelector('svg path[fill="#188038"]'));
 ok("map: a card that is only a sheet shows Google Sheets' icon", await icon("Our class in numbers"));
 ok("map: a card with words keeps its own icon", !(await icon("With words")));
+ok("map: the card says Google Sheets, not Link", (await t.locator("[data-node]").filter({ hasText: "Our class in numbers" }).first().innerText()).toLowerCase().includes("google sheets"));
 // Paste a forms.gle link into a blank card: it becomes the form, named after it.
 const openCard = async (title) => { const c = t.locator(`[aria-label="Edit ${title}"]`).first(); await c.scrollIntoViewIfNeeded(); await c.click({ force: true }); await settle(t, 3000); };
 await openCard("Paste here");
@@ -111,6 +112,10 @@ ok("Check again on a private sheet keeps signin", (await att("m-private"))[0]?.a
 await openCard("Our class in numbers");
 const row = t.locator("[data-editor-window]");
 ok("editor: the row says Google Sheets", await row.getByText(/Google Sheets · cover/).first().isVisible());
+await row.getByTitle("See it as students do").first().click(); await settle(t, 4000);
+ok("editor: the file's thumbnail shows it as students do", (await t.locator("[data-google-full] iframe").getAttribute("src"))?.includes("rm=minimal"));
+await t.locator("[data-google-full]").getByRole("button", { name: "Close" }).click(); await settle(t, 1500);
+ok("…Close goes back to the editor", !(await t.locator("[data-google-full]").count()) && (await t.locator("[data-editor-window]").count()) > 0);
 ok("editor: no message about access", !(await row.getByText(/can type in it|can only look|signed in to Google/).count()));
 await row.getByText("Each student fills in their own copy").click(); await settle(t, 800); await update();
 ok("editor: ticking it saves each", (await att("m-sheet"))[0]?.each === true, await att("m-sheet"));
@@ -147,16 +152,20 @@ await s.mouse.click(box.x + 90, box.y + 196); await settle(s, 800);
 await s.keyboard.type(token); await s.keyboard.press("Enter"); await settle(s, 4000);
 const csv = await (await fetch(SHEET_CSV)).text();
 ok("sheet: what Ana typed in the card is in the Google sheet", csv.includes(token), csv.slice(0, 200));
-if (headed) {
+// Full editor: a layer over the whole page with Google's whole editor (and full screen where the browser allows).
+{
   await s.bringToFront();
   await s.getByRole("button", { name: "Full editor" }).first().click(); await settle(s, 6000);
-  ok("full editor: full screen", await s.evaluate(() => !!document.fullscreenElement));
-  ok("full editor: Google's whole editor (no rm=minimal)", !(await frame(s, "sheet").getAttribute("src"))?.includes("rm=minimal"));
+  const layer = s.locator("[data-google-full] iframe");
+  ok("full editor: over the whole page, Google's whole editor (no rm=minimal)", (await layer.count()) > 0 && !(await layer.getAttribute("src"))?.includes("rm=minimal"));
+  if (headed) ok("full editor: full screen too (a visible window)", await s.evaluate(() => !!document.fullscreenElement));
   if (process.env.E2E_SHOTS) await s.screenshot({ path: `${process.env.E2E_SHOTS}/full-editor.png` });
-  ok("full editor: Done and whose it is, over Google's corner", await s.getByRole("button", { name: "Done" }).first().isVisible() && await s.getByText("Shared with your class").first().isVisible());
-  await s.getByRole("button", { name: "Done" }).first().click(); await settle(s, 3000);
-  ok("Done: back to the card", !(await s.evaluate(() => !!document.fullscreenElement)) && (await frame(s, "sheet").getAttribute("src"))?.includes("rm=minimal"));
-} else console.log("  · full screen not checked (E2E_HEADED=1 for a visible window)");
+  ok("full editor: Done and whose it is, over Google's corner", await s.locator("[data-google-full]").getByRole("button", { name: "Done" }).isVisible() && await s.locator("[data-google-full]").getByText("Shared with your class").isVisible());
+  await s.locator("[data-google-full]").getByRole("button", { name: "Done" }).click(); await settle(s, 3000);
+  ok("Done: back to the card", !(await s.locator("[data-google-full]").count()) && !(await s.evaluate(() => !!document.fullscreenElement)) && (await frame(s, "sheet").getAttribute("src"))?.includes("rm=minimal"));
+  ok("…and the card is still open", await frame(s, "sheet").count() > 0);
+}
+if (!headed) console.log("  · full screen itself not checked (E2E_HEADED=1 for a visible window)");
 await shut(s);
 
 await open(s, "Paste here");
@@ -223,9 +232,13 @@ ok("teacher: never Shared on a student's copy", !(await t.getByText("Shared with
   await ctx.addCookies([{ name: "cd_s", value: A, domain: new URL(B).hostname, path: "/" }]);
   const p = await ctx.newPage();
   await p.goto(`${B}/learn/${made.id}/${ana}?card=m-sheet`); await settle(p, 7000);
-  const link = p.getByRole("link", { name: "Full editor" });
+  await p.getByRole("button", { name: "Full editor" }).first().click(); await settle(p, 4000);
   if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/no-fullscreen.png` });
-  ok("no full screen: Full editor is a link to Google's editor, in a new tab", (await link.count()) > 0 && (await link.first().getAttribute("target")) === "_blank" && !(await link.first().getAttribute("href"))?.includes("rm=minimal"), await link.first().getAttribute("href").catch(() => null));
+  ok("no full screen: Full editor still opens, over the window", (await p.locator("[data-google-full] iframe").count()) > 0);
+  // (Esc reaches the page when it has the keys, not Google's frame.)
+  await p.locator("[data-google-full]").getByRole("button", { name: "Done" }).focus();
+  await p.keyboard.press("Escape"); await settle(p, 1500);
+  ok("…and Esc closes it", !(await p.locator("[data-google-full]").count()));
   await ctx.close();
 }
 

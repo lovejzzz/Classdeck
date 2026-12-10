@@ -2,6 +2,7 @@
 // A Google file in a card (lib/media.ts googleEmbed): a sheet to type in, a form to fill in, a document, slides or a Drive
 // file to read, in Google's own page inside the card. What students type there stays in Google: the card says so.
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { GOOGLE_NAME, GOOGLE_TINT, type GoogleKind, type googleEmbed } from "@/lib/media";
 import type { Attachment } from "@/lib/types";
 import { Icon } from "../Icon";
@@ -43,24 +44,17 @@ export function GoogleFrame({ a, g }: { a: Attachment; g: NonNullable<ReturnType
             <a href={g.copy} target="_blank" rel="noreferrer" className="btn btn-dark press mt-3 h-9 px-4 text-[13px]">Make my copy <Icon name="external" size={12} /></a>
           </div>
         </div>
-        <p className="mt-3 text-[12.5px] text-ink-2">Your copy is yours, in your own Google Drive. If this card asks you to hand in work, add your copy’s link to it: it shows up there, ready to fill in, and your teacher sees it too.</p>
+        <p className="mt-3 text-[12.5px] text-ink-2">Fill in your copy in Google. To hand it in, press <b className="font-medium">Link</b> under your work and paste your copy’s link.</p>
       </div>
     );
   }
-  const tall = g.kind !== "slides";
-  return <Frame a={a} g={g} tall={tall} name={name} />;
+  return <Frame a={a} g={g} name={name} />;
 }
 
-/** The file in its frame: a bar (what it is, Full screen, Open in Google) over Google's page. */
-function Frame({ a, g, tall, name }: { a: Attachment; g: NonNullable<ReturnType<typeof googleEmbed>>; tall: boolean; name: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  // Full screen: the whole frame (bar and file) fills the screen, so there's room to work in a sheet; Esc or the button ends it.
-  const [full, setFull] = useState(false);
-  useEffect(() => {
-    const on = () => setFull(!!box.current && document.fullscreenElement === box.current);
-    document.addEventListener("fullscreenchange", on);
-    return () => document.removeEventListener("fullscreenchange", on);
-  }, []);
+type G = NonNullable<ReturnType<typeof googleEmbed>>;
+
+/** What a Google file is to whoever is looking: its pill (whose it is) and the line under it. */
+function useWhose(a: Attachment, g: G) {
   const whose = useContext(GoogleWhoseContext);
   // What kind of file this is to the student: the class's one sheet, or someone's own copy (a sheet or a document).
   // (A sheet the teacher shared as view only, as found when the link was added: nothing to write in, nothing "shared".)
@@ -71,61 +65,33 @@ function Frame({ a, g, tall, name }: { a: Attachment; g: NonNullable<ReturnType<
     : whose === "mine" && writable ? "Your copy is in your own Google Drive, saved as you type. So your teacher can open it: in Google, Share → General access → Anyone with the link."
     : whose === "shared" && g.kind === "sheet" && g.editable && !viewOnly ? "Everyone in the class writes in this one sheet, saved in Google as you type: leave other people’s rows as they are."
     : null;
-  const label = g.full ? "Full editor" : "Full screen";
-  // Where a page can't go full screen (an iPhone's Safari), the same button opens the file in Google, in a new tab.
-  const [canFull, setCanFull] = useState(true);
+  return { whose, tag, note };
+}
+
+/** The file in its frame: a bar (what it is, Full editor or Full screen, Open in Google) over Google's page. */
+function Frame({ a, g, name }: { a: Attachment; g: G; name: string }) {
+  const { whose, tag, note } = useWhose(a, g);
+  const [full, setFull] = useState(false);
+  // A teacher trying it as a student (Student View) is signed in to Google with access: what only some people can open
+  // shows for them, and may not for their students.
+  const [testing, setTesting] = useState(false);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the browser
-    setCanFull(!!document.fullscreenEnabled && typeof HTMLElement.prototype.requestFullscreen === "function");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address
+    setTesting(new URLSearchParams(window.location.search).has("preview"));
   }, []);
-  const toggle = () => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    else void box.current?.requestFullscreen?.().catch(() => {});
-  };
-  // The first time on this device: a tip under Done, for a few seconds.
-  const [tip, setTip] = useState(false);
-  useEffect(() => {
-    if (!full) return;
-    let seen = true;
-    try { seen = localStorage.getItem("qh-google-done-tip") === "1"; localStorage.setItem("qh-google-done-tip", "1"); } catch {}
-    if (seen) return;
-    const on = setTimeout(() => setTip(true), 0);
-    const off = setTimeout(() => setTip(false), 5000);
-    return () => { clearTimeout(on); clearTimeout(off); setTip(false); };
-  }, [full]);
+  const label = g.full ? "Full editor" : "Full screen";
   return (
     <div data-google={g.kind}>
-      <div ref={box} className={`relative flex flex-col overflow-hidden border-line bg-white ${full ? "h-full" : "rounded-[14px] border"}`}>
-        {full ? (
-          // Full screen: Google's page fills it, and over Google's own top corner (where its Share button is, which
-          // students don't need) sit whose file it is and a big Done back to the card.
-          <div className="absolute right-3 top-2 z-10 flex flex-col items-end">
-            <div className="flex items-center gap-2 rounded-full bg-white py-1 pl-1 pr-1 shadow-[0_0_0_10px_#fff]">
-              {tag && <TagPill whose={whose} tag={tag} />}
-              <button type="button" onClick={toggle} title="Back to the card (Esc)" className="btn btn-dark press h-9 gap-1.5 rounded-full px-4 text-[14px]">
-                <Icon name="check" size={14} /> Done
-              </button>
-            </div>
-            {tip && <span className="rise mt-2.5 rounded-lg bg-ink px-2.5 py-1.5 text-[12px] text-white shadow-lg">Done takes you back to the card</span>}
-          </div>
-        ) : (
+      <div className="relative flex flex-col overflow-hidden rounded-[14px] border border-line bg-white">
         <div className="flex h-9 items-center gap-2 border-b border-line bg-[#fbfbfa] pl-3 pr-1.5 text-[12.5px]">
           <GoogleIcon kind={g.kind} />
           <span className="flex-none font-medium">{name}</span>
           {a.name && <span className="min-w-0 truncate text-ink-2">· {a.name}</span>}
           {tag && <TagPill whose={whose} tag={tag} />}
           <span className="flex-1" />
-          {/* A sheet: the card shows its cells only; this opens Google's whole editor (menus, toolbar, formula bar) on the
-              full screen. Anything else: the same file, full screen. */}
-          {!canFull ? (
-            <a href={g.full ?? g.open} target="_blank" rel="noreferrer" aria-label={label} className="press flex h-7 flex-none items-center gap-1.5 rounded-md px-2 text-ink hover:bg-lane">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M3 9h18M7 6.6h.01M10 6.6h.01M13 6.6h.01" />
-              </svg>
-              <span className="max-sm:hidden">{label}</span>
-            </a>
-          ) : (
-          <button type="button" onClick={toggle} aria-label={label} title={g.full ? "All of Google Sheets’ tools, on the full screen" : "Full screen"}
+          {/* A sheet: the card shows its cells only; this opens Google's whole editor (menus, toolbar, formula bar) over
+              the whole page. Anything else: the same file, bigger. */}
+          <button type="button" onClick={() => setFull(true)} aria-label={label} title={g.full ? "All of Google Sheets’ tools, on the whole screen" : "Full screen"}
             className={`press flex h-7 flex-none items-center gap-1.5 rounded-md px-2 hover:bg-lane hover:text-ink ${g.full ? "text-ink" : "text-ink-2"}`}>
             {g.full ? (
               // A window with its toolbar: the full editor.
@@ -139,18 +105,68 @@ function Frame({ a, g, tall, name }: { a: Attachment; g: NonNullable<ReturnType<
             )}
             <span className="max-sm:hidden">{label}</span>
           </button>
-          )}
           <a href={g.open} target="_blank" rel="noreferrer" className="press flex h-7 flex-none items-center gap-1 rounded-md px-2 text-ink-2 hover:bg-lane hover:text-ink">Open in Google <Icon name="external" size={11} /></a>
         </div>
-        )}
         {/* Taller or shorter by its bottom corner (the browser's own handle: nothing here measures the screen). */}
-        <div className={full ? "relative min-h-0 flex-1" : tall ? "relative h-[560px] min-h-[220px] resize-y overflow-hidden" : "relative aspect-video bg-[#1f1f1f]"}>
-          <iframe key={full && g.full ? "full" : "card"} src={full && g.full ? g.full : g.src} title={`${name}${a.name ? `: ${a.name}` : ""}`} loading="lazy" className="absolute inset-0 h-full w-full"
+        <div className={g.kind !== "slides" ? "relative h-[560px] min-h-[220px] resize-y overflow-hidden" : "relative aspect-video bg-[#1f1f1f]"}>
+          <iframe src={g.src} title={`${name}${a.name ? `: ${a.name}` : ""}`} loading="lazy" className="absolute inset-0 h-full w-full"
             allow="clipboard-read; clipboard-write; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
         </div>
       </div>
+      {testing && a.access === "signin" && (
+        <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-warn"><Icon name="info" size={12} className="mt-[3px] flex-none" />You see this because you’re signed in to Google with access. Your students may see Google’s sign-in instead: share it as Anyone with the link.</p>
+      )}
       {note && <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-ink-3"><Icon name="info" size={12} className="mt-[3px] flex-none" />{note}</p>}
+      {full && <GoogleOverlay a={a} g={g} src={g.full ?? g.src} tag={tag} whose={whose} onClose={() => setFull(false)} />}
     </div>
+  );
+}
+
+/**
+ * A Google file over the whole page: Google's page fills it, and over Google's own top corner (where its Share button
+ * is, which students don't need) sit whose file it is and a big Done back to the card. It's a layer over the page, so it
+ * works everywhere (an iPhone too); where the browser allows, the page goes full screen as well. Esc or Done ends it.
+ */
+export function GoogleOverlay({ a, g, src, tag, whose = "shared", onClose, done = "Done" }: { a: Attachment; g: G; src: string; tag?: string | null; whose?: GoogleWhose; onClose: () => void; done?: string }) {
+  const went = useRef(false);
+  const [tip, setTip] = useState(false);
+  useEffect(() => {
+    // Full screen as well, where the browser lets the page (it may not: then it's the window's size).
+    void document.documentElement.requestFullscreen?.().then(() => { went.current = true; }).catch(() => {});
+    const left = () => { if (went.current && !document.fullscreenElement) { went.current = false; onClose(); } };
+    // Esc (when the page has it, not Google's frame): back to the card, and nothing else closes.
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } };
+    document.addEventListener("fullscreenchange", left);
+    window.addEventListener("keydown", key, true);
+    // The first time on this device: a tip under Done, for a few seconds.
+    let seen = true;
+    try { seen = localStorage.getItem("qh-google-done-tip") === "1"; localStorage.setItem("qh-google-done-tip", "1"); } catch {}
+    const on = setTimeout(() => !seen && setTip(true), 0);
+    const off = setTimeout(() => setTip(false), 5000);
+    return () => {
+      document.removeEventListener("fullscreenchange", left);
+      window.removeEventListener("keydown", key, true);
+      clearTimeout(on); clearTimeout(off);
+      if (went.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    };
+    // (Once, as it opens.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return createPortal(
+    <div data-google-full={g.kind} className="fixed inset-0 z-[400] bg-white">
+      <iframe src={src} title={`${GOOGLE_NAME[g.kind]}${a.name ? `: ${a.name}` : ""}`} className="absolute inset-0 h-full w-full"
+        allow="clipboard-read; clipboard-write; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+      <div className="absolute right-3 top-2 z-10 flex flex-col items-end">
+        <div className="flex items-center gap-2 rounded-full bg-white py-1 pl-1 pr-1 shadow-[0_0_0_10px_#fff]">
+          {tag && <TagPill whose={whose} tag={tag} />}
+          <button type="button" onClick={onClose} title="Back (Esc)" className="btn btn-dark press h-9 gap-1.5 rounded-full px-4 text-[14px]">
+            <Icon name="check" size={14} /> {done}
+          </button>
+        </div>
+        {tip && done === "Done" && <span className="rise mt-2.5 rounded-lg bg-ink px-2.5 py-1.5 text-[12px] text-white shadow-lg">Done takes you back to the card</span>}
+      </div>
+    </div>,
+    document.body,
   );
 }
 

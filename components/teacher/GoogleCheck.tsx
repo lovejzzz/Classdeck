@@ -37,7 +37,7 @@ export function GoogleCheck({ x, onEach, onAccess }: { x: Attachment; onEach: (o
       {shut && (
         <p className="flex items-center gap-1.5 text-warn">
           <span className="h-1.5 w-1.5 flex-none rounded-full bg-warn" />
-          <span className="min-w-0 flex-1" title="In Google: Share → General access → Anyone with the link">Students may not be able to open it: share it as Anyone with the link</span>
+          <span className="min-w-0 flex-1 truncate" title="Only people signed in with access can open it. In Google: Share → General access → Anyone with the link">Students may not be able to open it</span>
           <button type="button" onClick={() => { setAccess(null); setAgain((n) => n + 1); }} className="flex-none text-ink-2 underline-offset-2 hover:text-ink hover:underline">Check again</button>
         </p>
       )}

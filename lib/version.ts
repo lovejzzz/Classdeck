@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.68",
+    date: "2026-12-09",
+    changes: [
+      "A Google file's Full editor (or Full screen) opens over the whole page with Done in Google's corner, and goes full screen too where the browser allows: it opens everywhere now, an iPhone too, even when the browser won't let the page go full screen",
+      "Cards say which Google file they are (Google Sheets, Google Form, Google Docs…) on the map and on the card, not just Link",
+      "In a card's editor, a Google file's thumbnail shows it as students get it in the card",
+      "Student View says when you see a Google file only because you're signed in with access: your students may get Google's sign-in",
+      "Make my copy says plainly how to hand the copy in (Link under your work); the warning for a file students may not open fits on one line (its how-to on hover)",
+    ],
+  },
+  {
     version: "0.6.67",
     date: "2026-12-09",
     changes: [
