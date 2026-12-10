@@ -1,7 +1,7 @@
 // Make it a card's reading of Google files (saved copies in tests/fixtures/gconvert), its formulas, and putting a file's
 // parts into a card and taking them out again.
 import { readFileSync } from "fs";
-import { docToMarkdown, formToParts, sheetToParts, slidesToCards } from "../lib/gconvert";
+import { docToMarkdown, formFromApi, formToParts, sheetToParts, slidesFromApi, slidesToCards } from "../lib/gconvert";
 import { evaluate, knownFormula, shiftFormula } from "../lib/formula";
 import { applyConverted, undoConverted } from "../lib/gapply";
 import { blocks, computed } from "../lib/markdown";
@@ -46,5 +46,24 @@ ok(u.card.kind === "content" && !u.card.questions?.length && u.card.body === "Mi
 const page = { ...newCard("answer"), title: "P", attachments: [{ id: "a-2", kind: "link" as const, url: "x" }] };
 const pa = applyConverted(page, page.attachments[0], { kind: "form", title: "F", body: "", images: [], questions: f.questions, lost: [] });
 ok(pa.card.kind === "answer" && pa.add.length === 1 && pa.add[0].kind === "choice", "a Page given a Form: the Form is a card beside it");
+// Through Google's APIs (a private file): a quiz's right answers come too.
+const fa = formFromApi({ info: { title: "Quiz", description: "Go." }, settings: { quizSettings: { isQuiz: true } }, items: [
+  { title: "Which gas?", questionItem: { question: { required: true, choiceQuestion: { type: "RADIO", options: [{ value: "O2" }, { value: "CO2" }] }, grading: { pointValue: 1, correctAnswers: { answers: [{ value: "CO2" }] }, whenRight: { text: "Plants take it in." } } } } },
+  { title: "Which need?", questionItem: { question: { choiceQuestion: { type: "CHECKBOX", options: [{ value: "Light" }, { value: "Sugar" }, { value: "Water" }] }, grading: { correctAnswers: { answers: [{ value: "Light" }, { value: "Water" }] } } } } },
+  { title: "Capital of France?", questionItem: { question: { textQuestion: {}, grading: { correctAnswers: { answers: [{ value: "Paris" }] } } } } },
+  { title: "Why?", questionItem: { question: { textQuestion: { paragraph: true } } } },
+  { title: "Sure?", questionItem: { question: { scaleQuestion: { low: 1, high: 4, lowLabel: "No", highLabel: "Yes" } } } },
+  { title: "Rate", questionGroupItem: { questions: [{ rowQuestion: { title: "A" } }, { required: true, rowQuestion: { title: "B" } }], grid: { columns: { type: "CHECKBOX", options: [{ value: "x" }, { value: "y" }] } } } },
+  { title: "Part 2", pageBreakItem: {} },
+  { title: "When?", questionItem: { question: { dateQuestion: {} } } },
+] });
+const fq = fa.questions ?? [];
+ok(fq[0].answer === 1 && fq[0].explain === "Plants take it in." && !fq[0].optional, "api form: one right answer, why, required");
+ok(JSON.stringify(fq[1].answerSet) === "[0,2]" && fq[1].kind === "multi", "api form: several right answers");
+ok(fq[2].kind === "short" && fq[2].accept?.[0] === "Paris" && fq[3].kind === "open" && fq[3].collect === true, "api form: a short answer that marks itself; a paragraph collected");
+ok(fq[4].options.join() === "1,2,3,4" && fq[4].scale?.low === "No" && fq.filter((q) => q.grid === "Rate").length === 2 && fq[6]?.optional === undefined, "api form: scale, grid rows");
+ok(fa.cards?.[0].title === "Part 2" && fa.cards[0].questions?.[0].input === "date", "api form: its second part");
+const sa = slidesFromApi({ slides: [{ objectId: "p1", pageElements: [{ objectId: "t", shape: { placeholder: { type: "TITLE" }, text: { textElements: [{ paragraphMarker: {} }, { textRun: { content: "Claim\n" } }] } } }, { objectId: "b", shape: { placeholder: { type: "BODY" }, text: { textElements: [{ paragraphMarker: { bullet: {} } }, { textRun: { content: "One\n" } }, { paragraphMarker: { bullet: { nestingLevel: 1 } } }, { textRun: { content: "Two\n" } }] } } }, { video: { source: "YOUTUBE", id: "abcdefghijk" } }], slideProperties: { notesPage: { notesProperties: { speakerNotesObjectId: "n" }, pageElements: [{ objectId: "n", shape: { text: { textElements: [{ paragraphMarker: {} }, { textRun: { content: "Say hi\n" } }] } } }] } } }] });
+ok(sa.cards[0].title === "Claim" && sa.cards[0].body === "- One\n  - Two" && sa.cards[0].notes === "Say hi" && /abcdefghijk/.test(sa.cards[0].videos[0]), "api slides: title, bullets, notes, video", sa.cards[0]);
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

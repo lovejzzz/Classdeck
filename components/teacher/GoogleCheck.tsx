@@ -6,6 +6,7 @@
 // as Shared, or not, for a view-only sheet). Shared as Anyone with the link: no line at all.
 import { useEffect, useState } from "react";
 import { googleEmbed } from "@/lib/media";
+import { pickerSetup } from "@/lib/gpicker";
 import type { Attachment, MadeFrom } from "@/lib/types";
 
 type Access = NonNullable<Attachment["access"]> | "open" | "unknown";
@@ -62,12 +63,15 @@ export function GoogleCheck({ x, onEach, onAccess, made, busy, onMake }: { x: At
   const copy = !!g.copy && (g.kind === "doc" || (g.kind === "sheet" && g.editable));
   // Their own copies are theirs to share: the template only needs to open for "Make my copy".
   const shut = access === "signin";
+  // A private one can be made into a card when the site has Google's file picker (the teacher lets it open the file).
+  const [picker, setPicker] = useState<boolean | null>(null);
+  useEffect(() => { if (shut && picker === null) void pickerSetup().then((x) => setPicker(!!x)); }, [shut, picker]);
   // (A file in Drive is only shown, never made into a card.)
   const canMake = !!onMake && g.kind !== "drive";
   if (!shut && !copy && !canMake) return null;
   return (
     <div className="mt-1.5 space-y-1 pl-[66px] text-[12.5px]">
-      {canMake && <MakeSwitch on={!!made} busy={busy} disabled={!made && shut} title={!made && shut ? "Share it as Anyone with the link first" : made ? "Turn it back into the Google file" : "Make it Questhand’s own: students don’t need Google"} onFlip={() => onMake!(!made)} />}
+      {canMake && <MakeSwitch on={!!made} busy={busy} disabled={!made && shut && !picker} title={!made && shut ? (picker ? "Google asks you once to let Questhand open this file" : "Share it as Anyone with the link first") : made ? "Turn it back into the Google file" : "Make it Questhand’s own: students don’t need Google"} onFlip={() => onMake!(!made)} />}
       {made?.lost?.length ? <p className="text-ink-3" data-made-lost>Not brought across: {made.lost.join("; ")}.</p> : null}
       {shut && !made && (
         <p className="flex items-center gap-1.5 text-warn">

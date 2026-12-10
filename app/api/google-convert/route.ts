@@ -1,6 +1,6 @@
 import { getSession, throttled } from "@/lib/auth";
 import { safeGet } from "@/lib/connectors/safety";
-import { docToMarkdown, formToParts, sheetToParts, slidesToCards, type Converted, type Img } from "@/lib/gconvert";
+import { docToMarkdown, formFromApi, formToParts, sheetToParts, slidesFromApi, slidesToCards, type Converted, type Img } from "@/lib/gconvert";
 import { googleEmbed, googleFileId } from "@/lib/media";
 import { clientIp } from "@/lib/origin";
 import { storeBytes } from "@/lib/storebytes";
@@ -14,6 +14,42 @@ import type { Attachment } from "@/lib/types";
 const UA = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/131 Safari/537.36";
 type Att = Pick<Attachment, "kind" | "url" | "name">;
 export type ConvertReply = Omit<Converted, "images" | "cards"> & { ok: true; kind: string; images: Att[]; cards?: { title: string; body: string; images: Att[]; videos: string[]; notes?: string; questions?: Converted["questions"] }[] };
+
+/** Whether a private file can be made into a card here: Google's file picker needs the site's API key (and its project). */
+export async function GET(request: Request) {
+  const s = getSession(request);
+  if (!s || s.kind !== "teacher") return Response.json({ ok: false }, { status: 401 });
+  const clientId = process.env.GOOGLE_CLIENT_ID, apiKey = process.env.GOOGLE_API_KEY;
+  const appId = process.env.GOOGLE_APP_ID || clientId?.split("-")[0];
+  return Response.json({ ok: true, picker: clientId && apiKey && appId ? { clientId, apiKey, appId } : null });
+}
+
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+/** A private file, read with the permission the teacher gave Questhand for it just now (Google's picker): never kept. */
+async function privately(kind: string, id: string, token: string): Promise<Converted> {
+  const auth = { Authorization: `Bearer ${token}` };
+  const get = async (url: string) => {
+    const r = await fetch(url, { headers: auth, signal: AbortSignal.timeout(30_000) });
+    if (r.status === 401 || r.status === 403 || r.status === 404) throw new Error("signin");
+    if (!r.ok) throw new Error(`status ${r.status}`);
+    return r;
+  };
+  const drive = (mime: string) => get(`https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=${encodeURIComponent(mime)}`);
+  if (kind === "doc") { const d = docToMarkdown(await (await drive("text/html")).text()); return { title: "", body: d.md, images: d.images, lost: d.lost }; }
+  if (kind === "sheet") return sheetToParts(Buffer.from(await (await drive(XLSX)).arrayBuffer()));
+  if (kind === "form") return formFromApi(await (await get(`https://forms.googleapis.com/v1/forms/${id}`)).json());
+  if (kind === "slides") {
+    const sl = slidesFromApi(await (await get(`https://slides.googleapis.com/v1/presentations/${id}`)).json());
+    // Each slide's picture, as Google draws it (an address to it, good for a while).
+    const cards = await Promise.all(sl.cards.slice(0, 40).map(async (c) => {
+      const t = await get(`https://slides.googleapis.com/v1/presentations/${id}/pages/${encodeURIComponent(c.pageId)}/thumbnail?thumbnailProperties.thumbnailSize=LARGE`).then((r) => r.json()).catch(() => null);
+      return { ...c, images: t?.contentUrl ? [{ fetch: String(t.contentUrl) } as Img] : [] };
+    }));
+    const [first, ...rest] = cards;
+    return { title: first?.title ?? "", body: first?.body ?? "", images: first?.images ?? [], cards: rest, notes: first?.notes, videos: first?.videos.length ? first.videos : undefined, lost: [...sl.lost, ...(sl.cards.length > 40 ? ["Slides past the 40th"] : [])] };
+  }
+  throw new Error("kind");
+}
 
 export async function POST(request: Request) {
   const s = getSession(request);
@@ -34,8 +70,14 @@ export async function POST(request: Request) {
     return r;
   };
   let out: Converted;
+  // A private file: read through Google's APIs with the teacher's permission for it (the file they picked).
+  const token = typeof b.token === "string" && /^[\w.-]{20,4096}$/.test(b.token) ? b.token : null;
+  const picked = typeof b.picked === "string" && /^[\w-]{20,}$/.test(b.picked) ? b.picked : null;
   try {
-    if (g.kind === "doc") {
+    if (token && picked) {
+      out = await privately(g.kind, picked, token);
+      if (g.kind === "sheet" && b.each) out = { ...out, body: "", start: out.body.replace(/\n*\[chart: \w+\]/g, "") };
+    } else if (g.kind === "doc") {
       const d = docToMarkdown((await get(`${base}/export?format=html`, 30_000_000)).bytes.toString("utf8"));
       out = { title: "", body: d.md, images: d.images, lost: d.lost };
     } else if (g.kind === "form") {

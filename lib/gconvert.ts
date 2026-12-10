@@ -360,3 +360,105 @@ export function slidesToCards(embedHtml: string, pptx: Buffer): { cards: (GCard 
   });
   return { cards, lost: [...lost] };
 }
+
+// —— Through Google's APIs (a private file the teacher let Questhand open: lib/gpicker) ——
+
+type ApiOpt = { value?: string; isOther?: boolean; goToSectionId?: string; goToAction?: string };
+type ApiQ = {
+  required?: boolean;
+  choiceQuestion?: { type?: "RADIO" | "CHECKBOX" | "DROP_DOWN"; options?: ApiOpt[] };
+  textQuestion?: { paragraph?: boolean };
+  scaleQuestion?: { low?: number; high?: number; lowLabel?: string; highLabel?: string };
+  ratingQuestion?: { ratingScaleLevel?: number };
+  dateQuestion?: object; timeQuestion?: object; fileUploadQuestion?: object;
+  rowQuestion?: { title?: string };
+  grading?: { pointValue?: number; correctAnswers?: { answers?: { value?: string }[] }; generalFeedback?: { text?: string }; whenRight?: { text?: string } };
+};
+type ApiItem = { title?: string; description?: string; questionItem?: { question?: ApiQ; image?: { contentUri?: string } }; questionGroupItem?: { questions?: ApiQ[]; grid?: { columns?: { type?: string; options?: ApiOpt[] } } }; pageBreakItem?: object; textItem?: object; imageItem?: { image?: { contentUri?: string } }; videoItem?: { video?: { youtubeUri?: string } } };
+
+/** A Form as the Forms API gives it: with its right answers when it's a quiz. */
+export function formFromApi(f: { info?: { title?: string; documentTitle?: string; description?: string }; settings?: { quizSettings?: { isQuiz?: boolean } }; items?: ApiItem[] }): Converted {
+  const title = f.info?.title?.trim() || f.info?.documentTitle?.trim() || "Form";
+  const quiz = !!f.settings?.quizSettings?.isQuiz;
+  const lost = new Set<string>();
+  type Sec = { title: string; body: string[]; questions: Question[]; videos: string[]; images: Img[] };
+  const secs: Sec[] = [{ title, body: f.info?.description?.trim() ? [esc(f.info.description.trim())] : [], questions: [], videos: [], images: [] }];
+  const cur = () => secs.at(-1)!;
+  const explainOf = (g?: ApiQ["grading"]) => g?.whenRight?.text?.trim() || g?.generalFeedback?.text?.trim() || undefined;
+  for (const it of f.items ?? []) {
+    const text = it.title?.trim() ?? "", note = it.description?.trim() ?? "";
+    if (it.pageBreakItem) { secs.push({ title: text || `Part ${secs.length + 1}`, body: note ? [esc(note)] : [], questions: [], videos: [], images: [] }); continue; }
+    if (it.textItem) { if (text) cur().body.push(`**${esc(text)}**`); if (note) cur().body.push(esc(note)); continue; }
+    if (it.imageItem) { if (it.imageItem.image?.contentUri) cur().images.push({ fetch: it.imageItem.image.contentUri }); if (text) cur().body.push(esc(text)); continue; }
+    if (it.videoItem) { const yt = it.videoItem.video?.youtubeUri; if (yt) cur().videos.push(yt); if (text) cur().body.push(esc(text)); continue; }
+    if (note) cur().body.push(`**${esc(text)}** ${esc(note)}`);
+    if (it.questionItem?.image?.contentUri) cur().images.push({ fetch: it.questionItem.image.contentUri });
+    const q = it.questionItem?.question;
+    if (q) {
+      const base = { id: fid(), text, options: [] as string[], ...(q.required ? {} : { optional: true }) };
+      const right = (q.grading?.correctAnswers?.answers ?? []).map((a) => a.value ?? "");
+      const explain = explainOf(q.grading);
+      if (q.choiceQuestion) {
+        const opts = (q.choiceQuestion.options ?? []).map((o) => (o.isOther ? "Other" : o.value ?? "")).slice(0, 20);
+        if ((q.choiceQuestion.options ?? []).some((o) => o.goToSectionId || o.goToAction)) lost.add("“Go to section” rules (the parts come in order)");
+        if (q.choiceQuestion.type === "CHECKBOX") cur().questions.push({ ...base, kind: "multi", options: opts, ...(right.length ? { answerSet: right.map((r) => opts.indexOf(r)).filter((i) => i >= 0) } : {}), ...(explain ? { explain } : {}) });
+        else { const a = right.length ? opts.indexOf(right[0]) : -1; cur().questions.push({ ...base, options: opts, ...(a >= 0 ? { answer: a } : {}), ...(explain ? { explain } : {}) }); }
+      } else if (q.textQuestion) {
+        // A short answer with answers that count as right marks itself; any other is collected.
+        if (right.length && !q.textQuestion.paragraph) cur().questions.push({ ...base, kind: "short", accept: right, ...(explain ? { explain } : {}) });
+        else cur().questions.push({ ...base, kind: "open", collect: true });
+      } else if (q.scaleQuestion) {
+        const lo = q.scaleQuestion.low ?? 1, hi = q.scaleQuestion.high ?? 5;
+        cur().questions.push({ ...base, options: Array.from({ length: Math.max(2, hi - lo + 1) }, (_, i) => String(lo + i)), scale: { low: q.scaleQuestion.lowLabel || undefined, high: q.scaleQuestion.highLabel || undefined } });
+      } else if (q.ratingQuestion) cur().questions.push({ ...base, options: Array.from({ length: q.ratingQuestion.ratingScaleLevel ?? 5 }, (_, i) => String(i + 1)), scale: {} });
+      else if (q.dateQuestion) cur().questions.push({ ...base, kind: "open", input: "date", collect: true });
+      else if (q.timeQuestion) cur().questions.push({ ...base, kind: "open", input: "time", collect: true });
+      else if (q.fileUploadQuestion) cur().questions.push({ ...base, kind: "open", input: "file", collect: true });
+      else lost.add("Some questions of a kind Questhand doesn't have");
+    } else if (it.questionGroupItem) {
+      const cols = (it.questionGroupItem.grid?.columns?.options ?? []).map((o) => o.value ?? "");
+      const multi = it.questionGroupItem.grid?.columns?.type === "CHECKBOX";
+      for (const row of it.questionGroupItem.questions ?? []) cur().questions.push({ id: fid(), grid: text || "Grid", text: row.rowQuestion?.title ?? "", options: cols, ...(multi ? { kind: "multi" as const } : {}), ...(row.required ? {} : { optional: true }) });
+    }
+  }
+  lost.add("Answers already sent stay in Google");
+  const marked = secs.some((s) => s.questions.some((q) => q.answer !== undefined || q.answerSet?.length || q.accept?.length));
+  if (quiz && !marked) lost.add("No right answers were marked in the form: mark them here");
+  const [first, ...rest] = secs.filter((s, i) => i === 0 || s.questions.length || s.body.length || s.videos.length || s.images.length);
+  return {
+    title, body: first.body.join("\n\n"), images: first.images, questions: first.questions,
+    cards: rest.length ? rest.map((s) => ({ title: s.title, body: s.body.join("\n\n"), images: s.images, videos: s.videos, questions: s.questions })) : undefined,
+    lost: [...lost],
+  };
+}
+
+type ApiText = { textElements?: { textRun?: { content?: string }; paragraphMarker?: { bullet?: { nestingLevel?: number } } }[] };
+type ApiEl = { objectId?: string; shape?: { placeholder?: { type?: string }; text?: ApiText }; video?: { source?: string; id?: string }; elementGroup?: { children?: ApiEl[] } };
+/** Slides as the Slides API gives them: each slide's id, title, words, videos and speaker notes. */
+export function slidesFromApi(p: { slides?: { objectId?: string; pageElements?: ApiEl[]; slideProperties?: { notesPage?: { pageElements?: ApiEl[]; notesProperties?: { speakerNotesObjectId?: string } } } }[] }): { cards: (GCard & { pageId: string })[]; lost: string[] } {
+  const paras = (t?: ApiText) => {
+    const out: { text: string; lvl: number; bullet: boolean }[] = [];
+    let cur = { text: "", lvl: 0, bullet: false };
+    for (const e of t?.textElements ?? []) {
+      if (e.paragraphMarker) { cur = { text: "", lvl: e.paragraphMarker.bullet?.nestingLevel ?? 0, bullet: !!e.paragraphMarker.bullet }; out.push(cur); }
+      else if (e.textRun?.content) cur.text += e.textRun.content.replace(/\n$/, "");
+    }
+    return out.filter((x) => x.text.trim());
+  };
+  const flat = (els: ApiEl[] = []): ApiEl[] => els.flatMap((e) => (e.elementGroup ? flat(e.elementGroup.children) : [e]));
+  const cards = (p.slides ?? []).map((s, k) => {
+    const els = flat(s.pageElements);
+    const titleEl = els.find((e) => /^(TITLE|CENTERED_TITLE)$/.test(e.shape?.placeholder?.type ?? ""));
+    const title = paras(titleEl?.shape?.text).map((x) => x.text).join(" ").trim() || `Slide ${k + 1}`;
+    const lines = els.filter((e) => e !== titleEl && e.shape?.text).flatMap((e) => {
+      const ps = paras(e.shape!.text);
+      const bulleted = ps.length > 1 || ps.some((x) => x.bullet);
+      return ps.map((x) => (bulleted ? `${"  ".repeat(x.lvl)}- ${esc(x.text)}` : esc(x.text)));
+    });
+    const nid = s.slideProperties?.notesPage?.notesProperties?.speakerNotesObjectId;
+    const notes = paras(flat(s.slideProperties?.notesPage?.pageElements).find((e) => e.objectId === nid)?.shape?.text).map((x) => x.text).join("\n").trim();
+    const videos = els.filter((e) => e.video?.source === "YOUTUBE" && e.video.id).map((e) => `https://www.youtube.com/watch?v=${e.video!.id}`);
+    return { pageId: String(s.objectId), title, body: lines.join("\n"), images: [] as Img[], videos, notes: notes || undefined };
+  });
+  return { cards, lost: ["Animations and slide transitions"] };
+}

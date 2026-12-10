@@ -10,10 +10,11 @@ import { createPortal } from "react-dom";
 import { CARD_ICONS, CARD_SIZE, formatSize, heroOf, hostOf } from "@/lib/cards";
 import { Corners, LookPanel, LookTrigger, MiniCover, MiniTrigger, SaveStar, ShareCorner } from "./CardLookMenu";
 import { audienceStudents, groupByRef, groupsOf, studentsOf, uid } from "@/lib/profile";
-import { fmtTime, GOOGLE_NAME, googleEmbed, meetingOf, parseTime, videoEmbed } from "@/lib/media";
+import { fmtTime, GOOGLE_NAME, googleEmbed, googleFileId, meetingOf, parseTime, videoEmbed } from "@/lib/media";
 import { GoogleCheck } from "./GoogleCheck";
 import { applyConverted, undoConverted, type Reply } from "@/lib/gapply";
 import { flipSound } from "@/lib/sfx";
+import { pickFile, pickerSetup } from "@/lib/gpicker";
 import { GoogleIcon, GoogleOverlay } from "../cards/GoogleFrame";
 import { useAiSetup } from "./AiSettings";
 import { DueCalendar } from "./DueCalendar";
@@ -389,7 +390,21 @@ export function CardEditor({
       return;
     }
     setMaking(x.id);
-    const r = await fetch("/api/google-convert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: x.url, name: x.name, each: x.each }) }).then((y) => y.json()).catch(() => null);
+    const send = (extra: object = {}) => fetch("/api/google-convert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: x.url, name: x.name, each: x.each, ...extra }) }).then((y) => y.json()).catch(() => null);
+    // Read as anyone with the link would; a private file, with the teacher's OK for it (Google's picker, on that file).
+    let r = x.access === "signin" ? null : await send();
+    if (!r?.ok && (x.access === "signin" || /Only people with access/.test(r?.error ?? "")) && (await pickerSetup())) {
+      try {
+        const g = googleEmbed(x.url);
+        const got = await pickFile(/\/forms\/d\/e\//.test(x.url) ? undefined : googleFileId(x.url), g?.kind ?? "doc");
+        if (!got) { setMaking(null); return; }
+        r = await send({ token: got.token, picked: got.id });
+      } catch (e) {
+        setMaking(null);
+        if ((e as Error).message !== "denied") toast((e as Error).message || "Google didn’t let it open", { icon: "x", tone: "plain" });
+        return;
+      }
+    }
     setMaking(null);
     if (!r?.ok) return void toast(r?.error ?? "Couldn’t make it a card. Try again.", { icon: "x", tone: "plain" });
     await turnOver(() => { const a = applyConverted(m, x, r as Reply); commit(a.card, a.add, [], a.name); });
