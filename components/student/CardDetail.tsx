@@ -913,7 +913,8 @@ function Questions(p: DetailProps) {
                     className={`field ${q.input === "number" ? "w-40" : "w-auto"} ${p.big ? "h-12 text-[16px]" : "h-10 text-[14px]"}`} />
                   : <textarea value={draft} onChange={(e) => keep(q.id, e.target.value)} maxLength={5000} rows={3} disabled={handing} placeholder="Write your answer" aria-label={`Answer to question ${qi + 1}`}
                     className={`field w-full resize-y py-2.5 leading-relaxed [field-sizing:content] min-h-[5rem] ${p.big ? "text-[16px]" : "text-[14px]"}`} />}
-                  {!atEnd && <button onClick={() => void answer(q.id, draft.trim())} disabled={!draft.trim() || q.id in pending} className="btn btn-ghost press mt-2 h-9">Hand in</button>}
+                  {/* (Bottom right, where every card's next step is.) */}
+                  {!atEnd && <div className="mt-3 flex justify-end"><button onClick={() => void answer(q.id, draft.trim())} disabled={!draft.trim() || q.id in pending} className={`btn btn-dark press ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>Hand in</button></div>}
                 </div>
               );
             })() : q.kind === "short" ? (() => {
@@ -1119,8 +1120,8 @@ function Questions(p: DetailProps) {
         const empty = left.filter((q) => !q.optional && !given(q));
         return (
           <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
-            <button onClick={() => void handIn()} disabled={empty.length > 0 || handing} data-fill={fill || undefined} className={`btn btn-dark press handin ${handing ? "disabled:opacity-100" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>{fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> Handed in</> : "Hand in"}</button>
-            <span className="text-[12.5px] text-ink-3">{empty.length ? `${left.length - empty.length} of ${left.length} answered` : "You can change your answers until you hand in."}</span>
+            <span className="text-[12.5px] text-ink-3">{empty.length ? `${left.filter((q) => !q.optional).length - empty.length} of ${left.filter((q) => !q.optional).length} answered` : "You can change your answers until you hand in."}</span>
+            <button onClick={() => void handIn()} disabled={empty.length > 0 || handing} data-fill={fill || undefined} className={`btn btn-dark press handin ml-auto ${handing ? "disabled:opacity-100" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>{fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> Handed in</> : "Hand in"}</button>
           </div>
         );
       })()}
