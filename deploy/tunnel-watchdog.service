@@ -1,0 +1,7 @@
+[Unit]
+Description=Questhand: roll the Cloudflare tunnel when the site is slow through it
+After=network-online.target cloudflared.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/questhand/deploy/tunnel-watchdog.sh

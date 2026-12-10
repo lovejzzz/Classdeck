@@ -3,8 +3,10 @@
 set -euo pipefail
 DIR=/opt/questhand
 sudo -u questhand bash -c "cd $DIR && git pull -q --ff-only && npm ci --no-audit --no-fund --loglevel=error && npm run build >/dev/null"
-cp "$DIR/deploy/questhand.service" "$DIR/deploy/questhand-backup.service" /etc/systemd/system/
+cp "$DIR/deploy/questhand.service" "$DIR/deploy/questhand-backup.service" "$DIR/deploy/tunnel-watchdog.service" "$DIR/deploy/tunnel-watchdog.timer" /etc/systemd/system/
 systemctl daemon-reload
+# Rolls the Cloudflare tunnel over (without a gap) when the site is slow through it: journalctl -t qh-tunnel-watchdog
+systemctl enable --now tunnel-watchdog.timer >/dev/null 2>&1 || true
 systemctl restart questhand
 # Backups start once the R2 keys are in .env.local.
 grep -q "^R2_SECRET_ACCESS_KEY=." $DIR/.env.local && systemctl restart questhand-backup || true
