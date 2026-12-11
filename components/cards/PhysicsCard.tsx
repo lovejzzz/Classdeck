@@ -23,7 +23,6 @@ export interface PhysicsCardProps {
   back?: React.ReactNode;
   faceDown?: boolean;
   locked?: boolean;
-  holo?: boolean;
   idle?: boolean;
   hidden?: boolean;
   draggable?: boolean;
@@ -358,8 +357,6 @@ export function PhysicsCard(props: PhysicsCardProps) {
         <div className={`card-flip relative h-full w-full ${faceDown ? "is-down" : ""}`}>
           <div className="card-side">
             {props.front}
-            <div className="card-sheen" />
-            {props.holo && <div className="card-holo" />}
           </div>
           <div className="card-side card-back">{props.back}</div>
         </div>

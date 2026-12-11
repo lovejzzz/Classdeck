@@ -35,7 +35,6 @@ export const TiltCard = forwardRef<HTMLDivElement, { w: number; h: number; child
         <div className="pointer-events-none absolute inset-x-3 bottom-0 top-4 rounded-[14px] bg-[rgba(20,20,18,0.5)] blur-[14px] transition-opacity duration-300 group-hover:opacity-80" style={{ opacity: 0.35 }} />
         <div ref={inner} className="relative h-full w-full rounded-[14px] transition-transform duration-500 ease-[var(--ease-spring)] group-focus-visible:-translate-y-2.5 group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-4">
           {children}
-          <div className="card-sheen !opacity-0 group-hover:!opacity-100" />
         </div>
       </div>
     );

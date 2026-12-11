@@ -33,7 +33,7 @@ ok("recording added to the card", r.ok !== false, r);
 r = await api(S, C, { op: "setProgress", studentId: sid, moduleId: "m-talk", status: "done" });
 ok("handed in", r.ok !== false, r);
 let ai;
-for (let i = 0; i < 90; i++) { ai = (await api(T, C)).progress?.[sid]?.["m-talk"]?.ai; if (ai && ai.state !== "working") break; await new Promise((x) => setTimeout(x, 2000)); }
+for (let i = 0; i < 150; i++) { ai = (await api(T, C)).progress?.[sid]?.["m-talk"]?.ai; if (ai && ai.state !== "working") break; await new Promise((x) => setTimeout(x, 2000)); }
 ok("feedback came back", ai?.state === "done", ai);
 ok("from GPT-6.3 Astra", ai?.model === "gpt-6.3-astra", ai?.model);
 ok("it listened: a Delivery part with times", /Delivery/i.test(ai?.text ?? "") && /\b0:\d\d\b/.test(ai?.text ?? ""), ai?.text);

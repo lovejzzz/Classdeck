@@ -11,7 +11,6 @@ export interface TableCard {
   back?: React.ReactNode;
   faceDown?: boolean;
   locked?: boolean;
-  holo?: boolean;
 }
 
 /**
@@ -150,7 +149,6 @@ export function CardTable({
               back={c.back}
               faceDown={c.faceDown}
               locked={c.locked}
-              holo={c.holo}
               idle={idle}
               hidden={hiddenId === id}
               draggable={draggable}

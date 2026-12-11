@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.93",
+    date: "2026-12-11",
+    changes: [
+      "Cards no longer light up under the pointer: the white glow on hover and the rainbow film on For you cards are gone (For you stays)",
+      "AI feedback on recordings asks for what GPT-6.3 Astra hears well (tested against recordings with known answers): pace in words a minute, pauses, filler words, wrong or mispronounced words, quiet or noisy parts, each with a time. Reading a given text aloud is checked word by word; a language learner gets how each sound should go, and an accent isn't taken for a grammar mistake; with several voices, who spoke when. For music it checks tempo but says it can't check pitches (it can't reliably). Which word was stressed is mentioned only when clear",
+      "A card's AI feedback (Access): a Delivery part, added when a student hands in a recording or video, shows under the parts",
+    ],
+  },
+  {
     version: "0.6.92",
     date: "2026-12-11",
     changes: [

@@ -139,21 +139,6 @@ button:disabled { cursor: not-allowed; }
 .card-flip.is-down { transform: rotateY(180deg); }
 .card-side { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 14px; }
 .card-back { transform: rotateY(180deg); }
-.card-sheen {
-  pointer-events: none; position: absolute; inset: 0; border-radius: 14px; opacity: 0; transition: opacity 0.3s ease;
-  background: radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(255, 255, 255, 0.6), transparent 46%);
-  mix-blend-mode: soft-light;
-}
-[role="button"]:hover > .card-inner .card-sheen, [role="button"]:focus-visible > .card-inner .card-sheen { opacity: 1; }
-.card-holo {
-  pointer-events: none; position: absolute; inset: 0; border-radius: 14px; opacity: 0.55; mix-blend-mode: multiply;
-  background: linear-gradient(115deg, transparent 25%, rgba(255, 120, 200, 0.22) 38%, rgba(110, 220, 255, 0.24) 50%, rgba(255, 225, 120, 0.22) 62%, transparent 75%);
-  /* One copy only, moved within its own size: a repeated copy shows its hard edge across the card. */
-  background-size: 250% 250%;
-  background-repeat: no-repeat;
-  background-position: clamp(0%, calc(var(--mx, 50%) * 1.2), 100%) clamp(0%, calc(var(--my, 50%) * 1.2), 100%);
-  transition: opacity 0.3s ease;
-}
 [role="button"]:focus-visible { outline: none; }
 [role="button"]:focus-visible > .card-inner { outline: 2px solid #1b1b1a; outline-offset: 3px; border-radius: 16px; }
 

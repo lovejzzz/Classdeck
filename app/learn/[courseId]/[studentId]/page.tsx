@@ -400,8 +400,6 @@ export default function LearnPage() {
       back: <CardBack locked={locked} />,
       faceDown: locked,
       locked,
-      // Cards dealt by the student's own answers shimmer, like the ones made just for them.
-      holo: m.personal || m.choice?.recommended || m.dealtFor,
     };
   };
   const onLockedTap = () => toast("Finish the cards before this one first", { icon: "lock", tone: "plain" });
