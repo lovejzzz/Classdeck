@@ -71,6 +71,10 @@ export interface User {
     provider: import("./aimeta").AiProvider; model: string; key: string; tail: string;
     /** How hard it thinks (Gemini's thinking level); unset, the model's own default. */
     thinking?: import("./aimeta").Thinking;
+    /** Writing left to Questhand (Settings → AI, Auto): the first service with a key, its recommended model. */
+    auto?: boolean;
+    /** How hard Gemini thinks when it watches a video. */
+    videoThinking?: import("./aimeta").Thinking;
     /** Every service they've saved a key for, so switching back and forth never loses one; and whether it has credit. */
     saved?: Partial<Record<import("./aimeta").AiProvider, { key: string; tail: string; model?: string; status?: import("./aimeta").AiStatus }>>;
   };

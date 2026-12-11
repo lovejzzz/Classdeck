@@ -3,6 +3,19 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.81",
+    date: "2026-12-10",
+    changes: [
+      "Settings → AI, simpler: a key for ChatGPT, Claude and Gemini (their own logos), each with what it can do: Voice chat, Video, Writing, Images. Questhand picks the best model for each job from your keys (Auto)",
+      "Custom shows each job: Voice chat, Watching videos, Writing & feedback, Image generation. Pick a model for writing or for videos; Reset to Auto is at the top of the menu. A model that thinks gets a Thinking slider, with the levels it takes",
+      "ChatGPT draws pictures too: with no Gemini key, covers and pictures come from OpenAI's newest picture model",
+      "Use in Claude or ChatGPT is now the MCP connector: your apps on the left (ChatGPT, Claude, Gemini, Other apps), ticked when connected; what they can do on the right, or how to connect the one you click. Gemini connects through the Gemini CLI",
+      "Without an AI connected, Olive sleeps: no Olive at the top of the page, a sleeping Olive in a card's AI feedback (Off), and a button to connect one. Talking out loud needs a ChatGPT key, and is hidden without one",
+      "The map's add-a-card pile has a coin: hover and it flips to a lavender +, and a click deals a card. No more \"+ Card\" label running into the cards below",
+      "Access: small icons by Who writes, Due and Who gives feedback",
+    ],
+  },
+  {
     version: "0.6.80",
     date: "2026-12-10",
     changes: [

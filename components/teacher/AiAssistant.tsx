@@ -12,7 +12,7 @@ import { RichText } from "../RichText";
 import { showSpot } from "./AssistantShow";
 import { DraftCards } from "./CardDraft";
 import { LivePiece } from "../LivePiece";
-import { startCall, useCall, VoiceBar } from "./VoiceTalk";
+import { startCall, useCall, useVoiceReady, VoiceBar } from "./VoiceTalk";
 import { CourseCardById, coursesChanged } from "../CourseCard";
 import { applyLook, goOn, labsNow, namedOn, noteAssistants, oliveDoes, oliveStarts, sendPage, startOn, v01, whereNow } from "./OliveHand";
 import { useRouter } from "next/navigation";
@@ -435,6 +435,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
   // Talking out loud (one call for the whole page, so it goes on after the Inbox is closed): what's said goes to it as
   // if typed, and its answer is spoken back.
   const call = useCall();
+  const voiceReady = useVoiceReady();
   const onCall = call.state !== "off" && call.id === a.id;
   // Its answer came. It wants to show them something: when they asked how or where, it does, now; otherwise the answer
   // stays on screen to be read, with Show me under it.
@@ -588,8 +589,8 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
           <button type="button" onClick={() => stop()} aria-label={`Stop ${a.name}`} title="Stop" className="press grid h-8 w-8 flex-none place-items-center rounded-full bg-ink text-white">
             <span className="h-2.5 w-2.5 rounded-[2px] bg-white" aria-hidden="true" />
           </button>
-        ) : !text.trim() && connected ? (
-          // Nothing typed: talk out loud instead.
+        ) : !text.trim() && connected && voiceReady ? (
+          // Nothing typed: talk out loud instead (with an OpenAI key; without one there's no calling).
           <button type="button" onClick={() => void startCall(a)} disabled={call.state !== "off"} aria-label={`Talk with ${a.name} out loud`} title="Talk out loud"
             className="press grid h-8 w-8 flex-none place-items-center rounded-full bg-ink text-white">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M4 10v4" /><path d="M8.5 6v12" /><path d="M13 9v6" /><path d="M17.5 4v16" /><path d="M22 10v4" /></svg>
@@ -866,6 +867,26 @@ export const openAssistant = (id: string) => window.dispatchEvent(new CustomEven
  * Who gives feedback, and the AI writes in it like classmates do. Who the assistant is, what they remember and may do,
  * and their own files are in the Inbox.
  */
+/** The AI panel before any AI is connected: the assistant asleep (z's drifting up), why, and the way to Settings → AI. */
+function SleepingHelper({ a }: { a?: Pick<Assistant, "name" | "face"> }) {
+  const [peek, setPeek] = useState(false);
+  const name = a?.name ?? "Olive";
+  return (
+    <div className="flex flex-wrap items-center gap-4 text-[13px]">
+      <span className="helper-sleep relative flex-none" aria-hidden="true">
+        {a?.face ? <AssistantFace face={a.face} size={52} mood={peek ? "wake" : "sleep"} /> : <span className="block h-[52px] w-[52px] rounded-full bg-lane" />}
+        {!peek && <span className="helper-zs"><i>z</i><i>z</i><i>z</i></span>}
+      </span>
+      <span className="min-w-0 flex-1 basis-56">
+        <span className="block text-[14px] font-semibold">{peek ? `${name} is waking up…` : `${name} is asleep`}</span>
+        <span className="block text-[12.5px] leading-snug text-ink-3">She wakes up once you connect an AI (ChatGPT, Claude or Gemini). It takes about a minute.</span>
+      </span>
+      <a href="/settings#ai" target="_blank" rel="noreferrer" onPointerEnter={() => setPeek(true)} onPointerLeave={() => setPeek(false)} onFocus={() => setPeek(true)} onBlur={() => setPeek(false)}
+        className="btn btn-dark press h-9 flex-none px-4 text-[13px]">Connect your AI <Icon name="arrow" size={12} /></a>
+    </div>
+  );
+}
+
 export function AiAssistant({ m, set, connected }: { m: Module; set: (patch: Partial<Module>) => void; connected: boolean; course?: string }) {
   const list = useAssistants();
   const a = assistantOn(list, m);
@@ -882,6 +903,9 @@ export function AiAssistant({ m, set, connected }: { m: Module; set: (patch: Par
     setAdding(false);
   }
   const drop = async (id: string) => { if (!a) return; const r = await post({ op: "removeFile", id: a.id, file: id }); if (r.ok) replace(r.assistant); };
+  // No AI connected yet: nothing here would work, so only this. She's asleep (as she isn't at the top of the page
+  // either), and wakes up once an AI is connected.
+  if (!connected) return <SleepingHelper a={a} />;
   return (
     <div className="grid gap-3 text-[13px]">
       <div className="flex items-center gap-2">

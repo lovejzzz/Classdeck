@@ -2237,8 +2237,19 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
             <div key={r.lesson.id} className={`pointer-events-none absolute left-0 z-10 flex h-0 w-full justify-end transition-opacity duration-200 ${slotted ? "invisible opacity-0" : ""}`} style={{ top: r.y * zoom }}>
               {/* An empty lesson's is in the middle of what's in view; once it has cards, up in its name's row, standing out of its top. */}
               <div className={`sticky flex h-0 flex-none ${hasCards(r.lesson.id) ? "pile-at origin-top-right" : "origin-top-left justify-center"}`} style={hasCards(r.lesson.id) ? { right: 24, scale: zoom } : { left: 0, width: view / zoom, marginRight: "auto", scale: zoom }}>
-                <button aria-label="Card" data-map-add={r.lesson.id} aria-expanded={!!menu && "add" in menu && menu.add === r.lesson.id}
-                  onClick={(e) => { e.stopPropagation(); setMenu((now) => (now && "add" in now && now.add === r.lesson.id ? null : { add: r.lesson.id })); }}
+                <button aria-label="Card" title="Add a card" data-map-add={r.lesson.id} aria-expanded={!!menu && "add" in menu && menu.add === r.lesson.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const id = r.lesson.id, open = !(menu && "add" in menu && menu.add === id), el = e.currentTarget;
+                    // Opening: the top card is dealt out of the pile, and the menu opens as it goes.
+                    if (open && !reducedMotion()) {
+                      el.classList.remove("pile-deal"); void el.offsetWidth; el.classList.add("pile-deal");
+                      window.setTimeout(() => el.classList.remove("pile-deal"), 600);
+                      window.setTimeout(() => setMenu({ add: id }), 280);
+                      return;
+                    }
+                    setMenu(open ? { add: id } : null);
+                  }}
                   className={`pile flex-none ${slotted ? "" : "pointer-events-auto"}`} style={{ translate: `0 ${hasCards(r.lesson.id) ? -34 : TOP + 4}px` }}>
                   <CardPile />
                 </button>

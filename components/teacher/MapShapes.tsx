@@ -71,20 +71,25 @@ export function ShelfPost({ w, h, edge, point, fill = "#fff" }: { w: number; h: 
   );
 }
 
-/** A lesson's pile: cards face down, the top one lifting when pointed at. A press takes a new card from it. */
+/** A lesson's pile: cards face down, the top one lifting when pointed at. A press takes a new card from it. On its corner a
+ *  round "+" that turns over when the pile is pointed at (a lavender "+" on its back) as the cards fan out a little; a
+ *  press deals the top card out of the pile (.pile-deal) as the menu opens. No word: the "+" and the deal say it. */
 export function CardPile() {
+  const back = (k: number) => (
+    <svg key={k} width="62" height="84" viewBox="0 0 62 84" fill="none">
+      <rect x="1" y="1" width="60" height="82" rx="10" fill="#2c2f52" stroke="#fff" strokeWidth="2" />
+      <rect x="8" y="8" width="46" height="68" rx="5" stroke="#6c74b8" />
+      <rect x="24" y="35" width="14" height="14" rx="2" fill="#6c74b8" transform="rotate(45 31 42)" />
+    </svg>
+  );
+  const plus = <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5V13.5M2.5 8H13.5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" /></svg>;
   return (
     <>
       <span className="pile-cards" aria-hidden="true">
-        {[0, 1, 2].map((k) => (
-          <svg key={k} width="62" height="84" viewBox="0 0 62 84" fill="none">
-            <rect x="1" y="1" width="60" height="82" rx="10" fill="#2c2f52" stroke="#fff" strokeWidth="2" />
-            <rect x="8" y="8" width="46" height="68" rx="5" stroke="#6c74b8" />
-            <rect x="24" y="35" width="14" height="14" rx="2" fill="#6c74b8" transform="rotate(45 31 42)" />
-          </svg>
-        ))}
+        {[0, 1, 2].map(back)}
+        <span className="pile-fly">{back(3)}</span>
       </span>
-      <span className="pile-name">+ Card</span>
+      <span className="pile-coin" aria-hidden="true"><span className="pile-flip"><b>{plus}</b><b>{plus}</b></span></span>
     </>
   );
 }

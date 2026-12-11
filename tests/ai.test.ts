@@ -191,7 +191,7 @@ async function main() {
   r = await (await aiPost(req({ provider: "gemini", model: "gemini-3.5-pro" }))).json();
   check("picking a model saves it", r.ok && r.ai.providers.gemini.model === "gemini-3.5-pro", r.ai);
   r = await (await aiPost(req({ provider: "openai", key: "sk-openai-key-abcdefghijkl" }))).json();
-  check("a second service keeps its own key; out of credit is said", r.ok && r.ai.active === "openai" && r.ai.providers.openai.status.state === "no_credit" && r.ai.providers.gemini?.keyTail === "7890", r.ai);
+  check("a second service keeps its own key (writing stays with the model picked by hand); out of credit is said", r.ok && r.ai.active === "gemini" && r.ai.providers.openai.status.state === "no_credit" && r.ai.providers.gemini?.keyTail === "7890", r.ai);
   r = await (await aiPost(req({ provider: "gemini", use: true }))).json();
   check("switching back: the Gemini key and model are still there, and in use", r.ok && r.ai.active === "gemini" && r.ai.providers.gemini.model === "gemini-3.5-pro" && r.ai.providers.openai?.keyTail === "ijkl", r.ai);
   check("cards now use Gemini with its own key", d.users["u-set"].ai?.provider === "gemini" && openKey(d.users["u-set"].ai!.key) === "AIza-gemini-key-1234567890", d.users["u-set"].ai?.provider);

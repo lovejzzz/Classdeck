@@ -142,7 +142,8 @@ function cliAsk(model: string, system: string, text: string, media: Media[] = []
 
 export async function listModels(provider: AiProvider, key: string, fresh = false): Promise<AiModel[]> {
   if (isLocalCli(provider, key)) return enrich(provider, CLI_MODELS, fresh);
-  return enrich(provider, await serviceModels(provider, key), fresh);
+  // (A model that turned down a thinking level when asked isn't offered one.)
+  return (await enrich(provider, await serviceModels(provider, key), fresh)).map((m) => (m.reasons && noEffort.has(m.id) ? { ...m, reasons: false } : m));
 }
 
 /** The models the service itself lists for this key. */
@@ -297,7 +298,13 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
         : null;
       const content = parts ?? (media.length ? [...anthropicMedia(media), { type: "text" as const, text }] : text);
       // (An assistant's standing prompt is long and the same on every step of a turn: kept, it's read again for a tenth.)
-      const res = await client.messages.create({ model, max_tokens: 8000, system: json && system.length > 12_000 ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }] : system, messages: [{ role: "user", content }] });
+      // How hard it thinks first (Settings → AI, Custom): a budget of thinking for the level, on top of the answer's room.
+      // A model that takes no thinking is asked plainly from then on.
+      const budget = thinking && !noEffort.has(model) ? ({ low: 2048, medium: 6000, high: 16_000, xhigh: 24_000 } as const)[thinking] : 0;
+      const once = (b: number) => client.messages.create({ model, max_tokens: 8000 + b, ...(b ? { thinking: { type: "enabled" as const, budget_tokens: b } } : {}), system: json && system.length > 12_000 ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }] : system, messages: [{ role: "user", content }] });
+      let res;
+      try { res = await once(budget); }
+      catch (e) { if (!budget || !(e instanceof Anthropic.APIError) || e.status !== 400 || !/thinking/i.test(e.message)) throw e; noEffort.add(model); res = await once(0); }
       count(meter, (res.usage?.input_tokens ?? 0) + (res.usage?.cache_read_input_tokens ?? 0) + (res.usage?.cache_creation_input_tokens ?? 0), res.usage?.output_tokens, res.usage?.cache_read_input_tokens);
       if (res.stop_reason === "refusal") throw new AiError("The AI declined to give feedback on this one.");
       return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
@@ -374,7 +381,7 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
     for (let tries = 0; r && r.status === 400 && tries < 3; tries++) {
       const said = await r.clone().text().catch(() => "");
       const before = `${level}|${noJson.has(model)}|${noCalls.has(model)}`;
-      if (level && /thinking/i.test(said)) level = undefined;
+      if (level && /thinking/i.test(said)) { level = undefined; noEffort.add(model); }
       else if (json && !noCalls.has(model)) { noCalls.add(model); console.warn(`[ai] ${model} doesn't take "no function calls": ${said.slice(0, 200).replace(/\s+/g, " ")}`); }
       else if (json && !noJson.has(model)) { noJson.add(model); console.warn(`[ai] ${model} doesn't take JSON-only answers: ${said.slice(0, 200).replace(/\s+/g, " ")}`); }
       if (before === `${level}|${noJson.has(model)}|${noCalls.has(model)}`) break;
@@ -428,12 +435,13 @@ export function aiOf(user: { ai?: { provider: AiProvider; key: string; model: st
   return ai && key ? { provider: ai.provider, key, model: ai.model, ...(ai.thinking ? { thinking: ai.thinking } : {}) } : null;
 }
 /** What watches a video: the AI in use if it's Gemini, else their saved Gemini key (only Gemini watches video), or null. */
-export function videoAi(user: { ai?: { provider: AiProvider; key: string; model: string; thinking?: Thinking; saved?: Partial<Record<AiProvider, { key: string; model?: string }>> } } | undefined): AiUse | null {
+export function videoAi(user: { ai?: { provider: AiProvider; key: string; model: string; thinking?: Thinking; videoThinking?: Thinking; saved?: Partial<Record<AiProvider, { key: string; model?: string }>> } } | undefined): AiUse | null {
   const ai = aiOf(user);
   if (ai?.provider === "gemini") return ai;
   const g = user?.ai?.saved?.gemini;
   const key = g ? openKey(g.key) : null;
-  return key ? { provider: "gemini", key, model: g?.model || "gemini-flash-latest" } : null;
+  const t = user?.ai?.videoThinking;
+  return key ? { provider: "gemini", key, model: g?.model || "gemini-flash-latest", ...(t ? { thinking: t } : {}) } : null;
 }
 /** The AI a course uses: its owner's. */
 export const courseAi = (course: Course): AiUse | null => aiOf(course.ownerId ? db().users[course.ownerId] : undefined);

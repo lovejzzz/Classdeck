@@ -5,15 +5,15 @@ export type AiProvider = "anthropic" | "openai" | "gemini";
 /** A short fact about a service, shown as a label: "good" (what it does well), "plain", or "note" (a caution). */
 export type AiLabel = { text: string; tone: "good" | "plain" | "note" };
 
+// In this order everywhere: ChatGPT, Claude, Gemini.
 export const AI_PROVIDERS: { id: AiProvider; name: string; company: string; keyUrl: string; watchesVideo: boolean; labels: AiLabel[]; keyHint: string; keyNote?: string }[] = [
   {
-    id: "gemini", name: "Gemini", company: "Google", keyUrl: "https://aistudio.google.com/app/apikey", watchesVideo: true,
+    id: "openai", name: "ChatGPT", company: "OpenAI", keyUrl: "https://platform.openai.com/api-keys", watchesVideo: false,
     labels: [
-      { text: "Analyzes video", tone: "good" }, { text: "Posture & gestures", tone: "good" }, { text: "Eye contact", tone: "good" },
-      { text: "Pace & filler words", tone: "good" }, { text: "Writing", tone: "plain" },
+      { text: "Fast", tone: "good" }, { text: "Low cost", tone: "good" }, { text: "Writing", tone: "good" },
+      { text: "Recording transcripts", tone: "good" }, { text: "Friendly coaching voice", tone: "plain" }, { text: "Can’t analyze video", tone: "note" },
     ],
-    keyHint: "Starts with AIza",
-    keyNote: "For a class, turn on billing: free keys stop after ~20 feedbacks a day, and Google may use what they’re sent.",
+    keyHint: "Starts with sk-",
   },
   {
     id: "anthropic", name: "Claude", company: "Anthropic", keyUrl: "https://console.anthropic.com/settings/keys", watchesVideo: false,
@@ -24,12 +24,13 @@ export const AI_PROVIDERS: { id: AiProvider; name: string; company: string; keyU
     keyHint: "Starts with sk-ant-",
   },
   {
-    id: "openai", name: "ChatGPT", company: "OpenAI", keyUrl: "https://platform.openai.com/api-keys", watchesVideo: false,
+    id: "gemini", name: "Gemini", company: "Google", keyUrl: "https://aistudio.google.com/app/apikey", watchesVideo: true,
     labels: [
-      { text: "Fast", tone: "good" }, { text: "Low cost", tone: "good" }, { text: "Writing", tone: "good" },
-      { text: "Recording transcripts", tone: "good" }, { text: "Friendly coaching voice", tone: "plain" }, { text: "Can’t analyze video", tone: "note" },
+      { text: "Analyzes video", tone: "good" }, { text: "Posture & gestures", tone: "good" }, { text: "Eye contact", tone: "good" },
+      { text: "Pace & filler words", tone: "good" }, { text: "Writing", tone: "plain" },
     ],
-    keyHint: "Starts with sk-",
+    keyHint: "Starts with AIza",
+    keyNote: "For a class, turn on billing: free keys stop after ~20 feedbacks a day, and Google may use what they’re sent.",
   },
 ];
 
@@ -40,7 +41,15 @@ export const isProvider = (p: unknown): p is AiProvider => AI_PROVIDERS.some((x)
 export type AiStatus = { state: "ready" | "no_credit" | "bad_key" | "error"; at: number; message?: string };
 
 /** What a teacher's AI setup looks like to the browser: never a key itself, only its last characters. */
-export type AiSetup = { active: AiProvider | null; providers: Partial<Record<AiProvider, { keyTail: string; model?: string; status?: AiStatus }>>; thinking?: Thinking };
+export type AiSetup = { active: AiProvider | null; providers: Partial<Record<AiProvider, { keyTail: string; model?: string; status?: AiStatus }>>; thinking?: Thinking;
+  /** Writing picked by Questhand (the first service with a key, ChatGPT, Claude, Gemini; its recommended model). */
+  auto?: boolean;
+  /** How hard Gemini thinks when it watches a video (Custom). */
+  videoThinking?: Thinking };
+/** Which service writes when it's left to Questhand: the first of these with a key. */
+export const WRITE_ORDER: AiProvider[] = ["openai", "anthropic", "gemini"];
+/** The thinking levels each service takes (what Settings' slider offers, for a model that reasons). */
+export const thinkLevels = (p: AiProvider): Thinking[] => (p === "gemini" ? ["low", "high"] : ["low", "medium", "high"]);
 /** How hard the AI thinks before it answers (Gemini's thinking level): more is slower and costs more. */
 export const THINKING = ["low", "medium", "high", "xhigh"] as const;
 export type Thinking = (typeof THINKING)[number];
@@ -50,6 +59,8 @@ export type AiModel = {
   id: string; name: string; description?: string; created?: number;
   /** From the live catalog (lib/catalog.ts): US dollars per million tokens in and out, and whether it takes video. */
   price?: { in: number; out: number }; video?: boolean;
+  /** It can think before it answers, so Settings offers a thinking level (lib/catalog.ts; unknown: not offered). */
+  reasons?: boolean;
 };
 /** A model as the Settings list shows it: whether it can analyze video, its note, and (the picks) why it's suggested. */
 export type RankedModel = AiModel & { video: boolean; note?: string; role?: "Recommended" | "Most thorough" | "Lowest cost" };

@@ -36,7 +36,7 @@ import { cardIconOf, faceOf, openAnswers } from "@/lib/kinds";
 import { DiscussionThread } from "./DiscussionThread";
 import { PeerFeedback } from "./PeerFeedback";
 import { AiAssistant, assistantOn, useAssistants } from "./AiAssistant";
-import { AssistantFace } from "../AssistantFace";
+import { AssistantFace, isOwl } from "../AssistantFace";
 import { GroupingPicker, SignupGroups } from "./Groupings";
 import { bandLabel, bandsOf, canBranch, deals, parentOf, topOf, SCORE, scoreCount, scored, forAll, targetsOf, triesFor, flowsOf, unitsIn, wiresOf } from "@/lib/branching";
 import { retriable, triesSaid } from "@/lib/retries";
@@ -1079,7 +1079,7 @@ export function CardEditor({
               </>}
               {road.who && <FlowStep order={0} label={page ? "Who writes" : family === "content" ? "Who gets it" : kind === "choice" ? "Who answers" : "Students"} value={page ? (inBundle ? WRITERS.find(([v]) => v === writes)![1] : `${whoSummary} · ${WRITERS.find(([v]) => v === writes)![1].toLowerCase()}`) : whoSummary} warn={whoWarn} icon={dealtBy.length ? "split" : a.kind === "student" ? "user" : "users"} open={flowOpen === "who"} onClick={() => toggleFlow("who")} />}
               {road.when && <FlowArrow order={2} />}
-              {road.when && <FlowStep order={4} label={meeting ? "Meeting" : "Due"} value={[m.optional ? "Optional" : "Required", ...(retriable(m, lesson.modules) ? [triesSaid(m)] : []), m.due ? `${shortDay(m.due)}${m.dueTime ? `, ${m.dueTime}` : ""}` : meeting ? "No date yet" : "No due date"]} card open={flowOpen === "when"} onClick={() => toggleFlow("when")} />}
+              {road.when && <FlowStep order={4} icon="calendar" label={meeting ? "Meeting" : "Due"} value={[m.optional ? "Optional" : "Required", ...(retriable(m, lesson.modules) ? [triesSaid(m)] : []), m.due ? `${shortDay(m.due)}${m.dueTime ? `, ${m.dueTime}` : ""}` : meeting ? "No date yet" : "No due date"]} card open={flowOpen === "when"} onClick={() => toggleFlow("when")} />}
               {/* After it, two exits: who sees what's handed in (cards students hand in), and what each answer or score
                   deals next. Across: stacked on the right of a fork; down: one after the other. */}
               {(road.feedback || road.next) && <>
@@ -1089,7 +1089,7 @@ export function CardEditor({
                 <div style={{ order: 12 }} className="grid min-w-0 gap-2">
                   {road.feedback && (
                     <div className="rounded-xl border border-line bg-[#fafaf9] p-2" aria-label="Who gives feedback" role="group">
-                      <div className="mb-1.5 px-1 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-3">Who gives feedback</div>
+                      <div className="mb-1.5 flex items-center gap-1 px-1 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-3"><Icon name="message" size={11} className="flex-none" />Who gives feedback</div>
                 <div style={{ order: 12 }} className="grid grid-cols-3 gap-2 md:grid-cols-1 md:gap-1.5">
                   {/* The course's teachers: just you on a course of your own (nothing to pick); with co-teachers, all of them
                       unless you pick some. */}
@@ -1117,8 +1117,9 @@ export function CardEditor({
                   {/* AI feedback: who gives it (the card's assistant) and whether it's on; pressed, its assistant opens below. */}
                   <button onClick={() => toggleFlow("ai")} aria-expanded={flowOpen === "ai"}
                     className={`press flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-center md:flex-row md:gap-2 md:px-3 md:text-left ${flowOpen === "ai" ? "border-ink shadow-[0_0_0_3px_rgba(27,27,26,0.08)]" : m.aiFeedback && ai ? "border-line bg-white hover:border-line-strong" : "border-dashed border-line-strong bg-white/60 hover:border-ink-3"}`}>
-                    <span className="flex items-center gap-1.5 text-[12.5px] font-medium md:flex-1">{helper ? <><AssistantFace face={helper.face} size={20} />{helper.name}</> : "AI"}</span>
-                    <span className={`text-[11px] ${m.aiFeedback && ai ? "font-semibold text-ok" : "text-ink-3"}`}>{ai === null ? "Connect" : m.aiFeedback ? "On" : "Off"}</span>
+                    <span className="flex items-center gap-1.5 text-[12.5px] font-medium md:flex-1">{helper ? <><AssistantFace face={helper.face} size={20} mood={ai === null && isOwl(helper.face) ? "sleep" : undefined} />{helper.name}</> : "AI"}</span>
+                    {/* (No AI connected: she's asleep, and it's Off; her panel says how to wake her.) */}
+                    <span className={`text-[11px] ${m.aiFeedback && ai ? "font-semibold text-ok" : "text-ink-3"}`}>{m.aiFeedback && ai ? "On" : "Off"}</span>
                   </button>
                 </div>
                     </div>
@@ -1461,9 +1462,9 @@ function FlowStep({ order, label, value, icon, warn, card, open, onClick }: { or
   const lines = (Array.isArray(value) ? value : value.split(" · ")).filter(Boolean).map((x) => x.charAt(0).toUpperCase() + x.slice(1));
   const body = (
     <>
-      {icon && <span className="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-lane text-ink-2"><Icon name={icon} size={13} /></span>}
       <span className="min-w-0 flex-1 text-left">
-        <span className="block text-[11px] text-ink-3">{label}</span>
+        {/* A small icon by the step's name (each step has one), not a big one beside it: the steps line up. */}
+        <span className="flex items-center gap-1 text-[11px] text-ink-3">{icon && <Icon name={icon} size={11} className="flex-none" />}{label}</span>
         {lines.length > 1 ? lines.map((x, i) => (
           <span key={i} className={`flex items-center gap-1.5 text-[13px] font-medium leading-[1.45] ${warn ? "text-[#a0561f]" : "text-ink"}`}><span aria-hidden="true" className="h-1 w-1 flex-none rounded-full bg-[#9a9a95]" /><span className="truncate">{x}</span></span>
         )) : <span className={`block truncate text-[13px] font-medium ${warn ? "text-[#a0561f]" : "text-ink"}`}>{lines[0]}</span>}

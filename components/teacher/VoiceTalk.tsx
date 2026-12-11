@@ -673,6 +673,12 @@ function loadDock(again = false) {
   if (asking && !again) return;
   asking = fetch("/api/assistants?dock=1").then((r) => (r.ok ? r.json() : null)).then((d) => { if (d?.ok) { dock = { ai: d.ai, voice: d.voice, assistant: d.assistant }; try { sessionStorage.setItem(DOCK_KEY, JSON.stringify(dock)); } catch {} dockSubs.forEach((f) => f()); } }).catch(() => {});
 }
+/** Whether talking out loud is there: it needs the teacher's OpenAI key (gpt-live). Without one, nothing about calls shows. */
+export function useVoiceReady(): boolean {
+  const d = useSyncExternalStore((f) => { dockSubs.add(f); return () => dockSubs.delete(f); }, dockNow, () => null);
+  useEffect(() => { loadDock(); }, []);
+  return !!d?.voice;
+}
 /** The Inbox, open at this assistant: here if the page has one, otherwise on Your courses. */
 function openInboxAt(id: string, go: (href: string) => void) {
   const handled = !window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: id, cancelable: true }));

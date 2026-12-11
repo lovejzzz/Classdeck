@@ -91,6 +91,47 @@ export function googleKey(user: User | undefined): string | null {
   return g ? openKey(g.key) : null;
 }
 
+/** The teacher's OpenAI key, if they have one saved (in use or not). */
+export function openaiKey(user: User | undefined): string | null {
+  if (!user?.ai) return null;
+  if (user.ai.provider === "openai") return user.ai.key ? openKey(user.ai.key) : null;
+  const o = user.ai.saved?.openai;
+  return o ? openKey(o.key) : null;
+}
+/** Which of the teacher's services draws pictures: Gemini when they have a Google key, else ChatGPT. */
+export const drawsWith = (user: User | undefined): "gemini" | "openai" | null => (googleKey(user) ? "gemini" : openaiKey(user) ? "openai" : null);
+
+/** OpenAI's newest picture model the key can use (gpt-image-…), if any. */
+async function openaiDrawingModel(key: string): Promise<string | null> {
+  const r = await fetch("https://api.openai.com/v1/models", { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  const j = r?.ok ? ((await r.json()) as { data?: { id: string; created?: number }[] }) : {};
+  const ok = (j.data ?? []).filter((m) => /^gpt-image/.test(m.id) && !/mini/.test(m.id)).sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
+  return ok[0]?.id ?? (r?.ok ? null : "gpt-image-1");
+}
+/** A picture drawn by ChatGPT (from a picture they already have, when given): its bytes. */
+async function drawWithOpenai(key: string, prompt: string, wide: boolean, from: { data: string; mimeType: string } | null): Promise<{ bytes: Buffer; mimeType: string; model: string }> {
+  const model = await openaiDrawingModel(key);
+  if (!model) throw new CoverError("Your OpenAI key doesn’t offer a model that draws pictures.");
+  const size = wide ? "1536x1024" : "1024x1024";
+  let r: Response | null;
+  if (from) {
+    const form = new FormData();
+    form.append("model", model);
+    form.append("prompt", `Change this picture: ${prompt}. Keep everything else about it the same (its style, what's in it, where things are). No words, letters or numbers anywhere in the picture.`);
+    form.append("size", size);
+    form.append("image", new Blob([Buffer.from(from.data, "base64")], { type: from.mimeType }), `picture.${from.mimeType.split("/")[1] ?? "png"}`);
+    r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form, signal: AbortSignal.timeout(120_000) }).catch(() => null);
+  } else {
+    r = await fetch("https://api.openai.com/v1/images/generations", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ model, prompt, size, n: 1 }), signal: AbortSignal.timeout(120_000) }).catch(() => null);
+  }
+  if (!r) throw new CoverError("OpenAI didn’t answer in time. Try again.");
+  if (!r.ok) throw new CoverError(r.status === 429 || r.status === 402 ? "Your OpenAI key is over its limit or out of credit." : `OpenAI couldn’t draw it (${r.status}).`);
+  const j = (await r.json()) as { data?: { b64_json?: string }[] };
+  const b64 = j.data?.[0]?.b64_json;
+  if (!b64) throw new CoverError("OpenAI sent no picture back (it may have been stopped by its safety rules). Try again.");
+  return { bytes: Buffer.from(b64, "base64"), mimeType: "image/png", model };
+}
+
 /** A Google model that draws pictures, if the key has one. */
 async function drawingModel(key: string): Promise<string | null> {
   const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
@@ -131,11 +172,17 @@ async function pictureBytes(src: string): Promise<{ data: string; mimeType: stri
  *  upload of theirs. */
 export async function drawPicture(user: User, prompt: string, opts: { wide?: boolean; from?: string } = {}): Promise<{ url: string; by: string }> {
   const key = googleKey(user);
-  if (!key) throw new CoverError("Drawing a picture needs a Google (Gemini) key in Settings → AI.");
-  const model = await drawingModel(key);
-  if (!model) throw new CoverError("Your Google key doesn’t offer a model that draws pictures.");
   const from = opts.from ? await pictureBytes(opts.from) : null;
   if (opts.from && !from) throw new CoverError("The picture there now couldn’t be read to draw from: describe the whole picture to draw instead.");
+  // No Google key: ChatGPT draws it, with an OpenAI key.
+  if (!key) {
+    const ok = openaiKey(user);
+    if (!ok) throw new CoverError("Drawing a picture needs a ChatGPT or Gemini key in Settings → AI.");
+    const made = await drawWithOpenai(ok, prompt, !!opts.wide, from);
+    return { url: await keepPicture(user, made.bytes, "png", made.mimeType), by: `Drawn by ${made.model}` };
+  }
+  const model = await drawingModel(key);
+  if (!model) throw new CoverError("Your Google key doesn’t offer a model that draws pictures.");
   const parts = from ? [{ inlineData: from }, { text: `Change this picture: ${prompt}. Keep everything else about it the same (its style, what's in it, where things are). No words, letters or numbers anywhere in the picture.` }] : [{ text: prompt }];
   const call = (withShape: boolean) => fetch(`https://generativelanguage.googleapis.com/v1beta/${model}:generateContent`, {
     method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, signal: AbortSignal.timeout(90_000),
@@ -150,7 +197,11 @@ export async function drawPicture(user: User, prompt: string, opts: { wide?: boo
   if (!part?.data) throw new CoverError("Google sent no picture back (it may have been stopped by its safety rules). Try again.");
   const bytes = Buffer.from(part.data, "base64");
   const ext = /jpe?g/.test(part.mimeType ?? "") ? "jpg" : /webp/.test(part.mimeType ?? "") ? "webp" : "png";
-  const type = ext === "jpg" ? "image/jpeg" : `image/${ext}`;
+  return { url: await keepPicture(user, bytes, ext, ext === "jpg" ? "image/jpeg" : `image/${ext}`), by: `Drawn by ${model.replace("models/", "")}` };
+}
+
+/** A drawn picture kept as an upload of the teacher's: its address. */
+async function keepPicture(user: User, bytes: Buffer, ext: string, type: string): Promise<string> {
   const stored = storedName(ext);
   if (r2Ready()) {
     const put = await fetch(await presignPut(stored, type, bytes.length), { method: "PUT", headers: { "content-type": type }, body: new Uint8Array(bytes) });
@@ -161,7 +212,7 @@ export async function drawPicture(user: User, prompt: string, opts: { wide?: boo
   }
   db().uploads[stored] = { by: `u:${user.id}`, size: bytes.length, at: Date.now() };
   save();
-  return { url: `/api/upload/${stored}`, by: `Drawn by ${model.replace("models/", "")}` };
+  return `/api/upload/${stored}`;
 }
 
 /** Draw a cover with the teacher's Google key and keep it as an upload of theirs. */

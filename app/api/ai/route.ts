@@ -3,7 +3,7 @@
 // its last four characters). Pasting a key checks and saves it; picking a model saves it and checks the key has credit.
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { AiError, listModels, openKey, probe, sealKey } from "@/lib/aifeedback";
-import { isProvider, rankModels, THINKING, type AiProvider, type AiSetup } from "@/lib/aimeta";
+import { isProvider, rankModels, THINKING, WRITE_ORDER, type AiModel, type AiProvider, type AiSetup } from "@/lib/aimeta";
 import type { User } from "@/lib/store";
 import { save } from "@/lib/store";
 
@@ -20,13 +20,25 @@ function setupOf(t: User): AiSetup {
     active: t.ai?.provider ?? null,
     providers: Object.fromEntries(Object.entries(s).map(([p, v]) => [p, { keyTail: v!.tail, model: v!.model, status: v!.status }])),
     ...(t.ai?.thinking ? { thinking: t.ai.thinking } : {}),
+    ...(t.ai?.auto ? { auto: true } : {}),
+    ...(t.ai?.videoThinking ? { videoThinking: t.ai.videoThinking } : {}),
   };
 }
 /** Put a service in use (its saved key and model), keeping every saved key. */
 function putInUse(t: User, saved: Saved, p: AiProvider) {
   const v = saved[p];
   if (!v?.model) { if (t.ai) t.ai.saved = saved; return; }
-  t.ai = { provider: p, model: v.model, key: v.key, tail: v.tail, saved, ...(t.ai?.thinking ? { thinking: t.ai.thinking } : {}) };
+  const was = t.ai;
+  // (A thinking level goes with its model: another service or model starts from its own.)
+  const keep = was && was.provider === p && was.model === v.model && was.thinking;
+  t.ai = { provider: p, model: v.model, key: v.key, tail: v.tail, saved, ...(keep ? { thinking: was.thinking } : {}), ...(was?.auto ? { auto: true } : {}), ...(was?.videoThinking ? { videoThinking: was.videoThinking } : {}) };
+}
+/** Writing left to Questhand (Auto): the first service with a key, ChatGPT, Claude, Gemini, with the model it has. */
+function autoPick(t: User, saved: Saved) {
+  const p = WRITE_ORDER.find((x) => saved[x]?.model);
+  if (!p) { if (t.ai) t.ai.saved = saved; return; }
+  putInUse(t, saved, p);
+  t.ai!.auto = true;
 }
 
 export async function GET(request: Request) {
@@ -45,13 +57,30 @@ export async function POST(request: Request) {
   if (!t) return unauthorized("teacher", "Sign in first");
   const body = await request.json().catch(() => ({}));
   // How hard it thinks: a level, or "default" (the model's own).
+  // (For writing, or with job "video" for watching videos.)
   if ("thinking" in body && !body.provider) {
     if (!t.ai) return Response.json({ ok: false, error: "Set up your AI first" }, { status: 400 });
-    if (body.thinking === "default") delete t.ai.thinking;
-    else if ((THINKING as readonly string[]).includes(body.thinking)) t.ai.thinking = body.thinking;
+    const field = body.job === "video" ? "videoThinking" : "thinking";
+    if (body.thinking === "default") delete t.ai[field];
+    else if ((THINKING as readonly string[]).includes(body.thinking)) t.ai[field] = body.thinking;
     else return Response.json({ ok: false, error: "Unknown level" }, { status: 400 });
     save();
     return Response.json({ ok: true, ai: setupOf(t) });
+  }
+  // Writing back to Auto: the first service with a key, ChatGPT, Claude, Gemini, with its recommended model.
+  if (body.auto === true) {
+    const saved = savedOf(t);
+    const p = WRITE_ORDER.find((x) => saved[x]);
+    if (!p) return Response.json({ ok: false, error: "Add a key first" }, { status: 400 });
+    const key = openKey(saved[p]!.key);
+    let models: AiModel[];
+    try { models = key ? await listModels(p, key) : []; } catch { models = []; }
+    const rec = rankModels(p, models).top[0]?.id;
+    if (rec) saved[p] = { ...saved[p]!, model: rec };
+    if (t.ai) delete t.ai.thinking;
+    autoPick(t, saved);
+    save();
+    return Response.json({ ok: true, ai: setupOf(t), ...(models.length ? { models, provider: p } : {}) });
   }
   const p = body.provider;
   if (!isProvider(p)) return Response.json({ ok: false, error: "Pick an AI service" }, { status: 400 });
@@ -63,6 +92,7 @@ export async function POST(request: Request) {
 
   if (body.use === true && !typed) {
     putInUse(t, saved, p);
+    if (t.ai) t.ai.auto = undefined;
     save();
     return Response.json({ ok: true, ai: setupOf(t) });
   }
@@ -79,9 +109,14 @@ export async function POST(request: Request) {
     : rankModels(p, models).top[0]?.id ?? models[0].id;
   const pickedNow = typeof body.model === "string" || typed || !saved[p]?.model;
   saved[p] = { key: typed ? sealKey(key) : saved[p]!.key, tail: key.slice(-4), model, status: saved[p]?.status };
-  // A new key or a new model: check it has credit (one tiny request), and use this service from now on.
+  // A new key or a new model: check it has credit (one tiny request).
   if (pickedNow || !saved[p]!.status) saved[p]!.status = await probe(p, key, model);
-  putInUse(t, saved, p);
+  // Which writes now: a model picked for writing, that service (Custom); Gemini's model for videos, nothing else
+  // changes; a key added, Auto decides (the first service with a key) unless writing was picked by hand.
+  if (body.video === true) { if (t.ai) t.ai.saved = saved; }
+  else if (typeof body.model === "string") { putInUse(t, saved, p); t.ai!.auto = undefined; }
+  else if (!t.ai || t.ai.auto) autoPick(t, saved);
+  else t.ai.saved = saved;
   save();
   return Response.json({ ok: true, ai: setupOf(t), models });
 }
@@ -94,10 +129,12 @@ export async function DELETE(request: Request) {
   const saved = savedOf(t);
   if (isProvider(p)) delete saved[p];
   else for (const k of Object.keys(saved)) delete saved[k as AiProvider];
-  const next = (Object.keys(saved) as AiProvider[]).find((k) => saved[k]?.model);
+  const auto = !!t.ai?.auto, video = t.ai?.videoThinking;
   if (t.ai && (t.ai.provider === p || !isProvider(p))) t.ai = undefined;
-  if (next && !t.ai) putInUse(t, saved, next);
-  else if (t.ai) t.ai.saved = saved;
+  // (The one that wrote is gone: the next in line writes, as Auto would pick.)
+  if (!t.ai || auto) { autoPick(t, saved); if (t.ai && !auto && t.ai.auto) t.ai.auto = auto || undefined; }
+  else t.ai.saved = saved;
+  if (t.ai && video) t.ai.videoThinking = video;
   save();
   return Response.json({ ok: true, ai: setupOf(t) });
 }

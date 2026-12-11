@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { AiModel, AiProvider } from "./aimeta";
 
-type Entry = { created: number; price: { in: number; out: number }; video: boolean; generates: boolean; description?: string };
+type Entry = { created: number; price: { in: number; out: number }; video: boolean; generates: boolean; description?: string; /** It can think before it answers (the catalog lists "reasoning" among what it takes). */ reasons?: boolean };
 const URL = "https://openrouter.ai/api/v1/models";
 const MAKER: Record<string, AiProvider> = { google: "gemini", anthropic: "anthropic", openai: "openai" };
 const g = globalThis as unknown as { __aicatalog?: { at: number; byId: Map<string, Entry> } };
@@ -25,7 +25,7 @@ async function fetchCatalog(): Promise<Map<string, Entry> | null> {
   try {
     const r = await fetch(URL, { signal: AbortSignal.timeout(180_000) });
     if (!r.ok) throw new Error(String(r.status));
-    const j = (await r.json()) as { data?: { id: string; created?: number; description?: string; pricing?: { prompt?: string; completion?: string }; architecture?: { input_modalities?: string[]; output_modalities?: string[] } }[] };
+    const j = (await r.json()) as { data?: { id: string; created?: number; description?: string; pricing?: { prompt?: string; completion?: string }; architecture?: { input_modalities?: string[]; output_modalities?: string[] }; supported_parameters?: string[] }[] };
     const byId = new Map<string, Entry>();
     for (const m of j.data ?? []) {
       const [maker, rest] = m.id.split("/");
@@ -37,6 +37,7 @@ async function fetchCatalog(): Promise<Map<string, Entry> | null> {
         video: !!m.architecture?.input_modalities?.includes("video"),
         generates: (m.architecture?.output_modalities ?? ["text"]).some((x) => x !== "text"),
         description: m.description,
+        reasons: (m.supported_parameters ?? []).includes("reasoning"),
       });
     }
     if (!byId.size) throw new Error("empty");
@@ -71,7 +72,7 @@ export async function enrich(provider: AiProvider, models: AiModel[], fresh = fa
     const e = byId.get(sameId(provider, m.id));
     if (!e) return [m];
     if (e.generates) return [];
-    return [{ ...m, created: e.created || m.created, price: e.price, video: e.video, description: e.description || m.description }];
+    return [{ ...m, created: e.created || m.created, price: e.price, video: e.video, description: e.description || m.description, ...(e.reasons !== undefined ? { reasons: e.reasons } : {}) }];
   });
 }
 

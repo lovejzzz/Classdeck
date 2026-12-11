@@ -220,8 +220,8 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
   const row = (id: Exclude<Open, null>, label: string, value: string, body: React.ReactNode, ok?: boolean) => (
     <div className="border-t border-line first:border-t-0">
       <button onClick={() => onOpen(id)} aria-expanded={open === id} className="press flex w-full items-center gap-4 px-5 py-4 text-left hover:bg-[#fafaf9]">
-        <span className="w-48 flex-none text-[13.5px] text-ink">{label}</span>
-        <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 truncate text-[13px] text-ink-2">{ok !== undefined && value && <span className={`h-2 w-2 flex-none rounded-full ${ok ? "bg-ok" : "bg-line-strong"}`} />}{value}</span>
+        <span className="flex-none text-[13.5px] text-ink sm:w-48">{label}</span>
+        <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-[13px] text-ink-2">{ok !== undefined && value && <span className={`h-2 w-2 flex-none rounded-full ${ok ? "bg-ok" : "bg-line-strong"}`} />}<span className="truncate">{value}</span></span>
         <Icon name="chevron" size={12} className={`flex-none text-ink-3 transition-transform duration-300 ${open === id ? "rotate-180" : "-rotate-90"}`} />
       </button>
       {open === id && <div className="rise border-t border-line bg-[#fafaf9] px-5 py-5">{body}</div>}
@@ -230,7 +230,7 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
   return (
     <section className="card rise mt-4 overflow-hidden">
       {row("ai", "AI", aiText, <AiSettings bare onChange={onAi} />, !!ai?.active)}
-      {row("mcp", "Use in Claude or ChatGPT", mcpText, <McpSettings bare />, !!mcp?.used || !!mcp?.apps.length)}
+      {row("mcp", "MCP connector", mcpText, <McpSettings bare />, !!mcp?.used || !!mcp?.apps.length)}
       {canAdd && row("tools", "Tools and APIs · site owner", "", <ToolsList />)}
     </section>
   );
