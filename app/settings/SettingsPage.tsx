@@ -216,7 +216,7 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
   }, [open]);
   const onAi = useCallback((active: AiProvider | null) => setAi({ active }), []);
   const aiText = ai === undefined ? "" : ai?.active ? `${providerMeta(ai.active).name} · Ready` : "Not connected";
-  const mcpText = mcp === undefined ? "" : mcp?.apps.length ? `${[...new Set(mcp.apps)].join(", ")} · Connected` : mcp?.used ? "Connected" : "Not connected";
+  const mcpText = mcp === undefined ? "" : mcp?.apps.length ? `${[...new Set(mcp.apps)].join(", ")} · Connected` : mcp?.used ? "Personal link · Connected" : "Not connected";
   const row = (id: Exclude<Open, null>, label: string, value: string, body: React.ReactNode, ok?: boolean) => (
     <div className="border-t border-line first:border-t-0">
       <button onClick={() => onOpen(id)} aria-expanded={open === id} className="press flex w-full items-center gap-4 px-5 py-4 text-left hover:bg-[#fafaf9]">

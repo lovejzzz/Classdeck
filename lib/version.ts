@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.82",
+    date: "2026-12-10",
+    changes: [
+      "MCP connector: connected through your personal link, the row says so (Personal link · Connected)",
+    ],
+  },
+  {
     version: "0.6.81",
     date: "2026-12-10",
     changes: [
