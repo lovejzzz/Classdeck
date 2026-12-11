@@ -1632,6 +1632,32 @@ async function change(request: Request, courseId: string, body: Record<string, a
     }
     case "answer":
     case "handInAnswers": {
+      /**
+       * Scores the card's group (and the groups it's in) once all of it is answered. An optional question answered
+       * after the score was kept (`late`) counts too: the score follows, and so do the cards it deals.
+       */
+      /** The cards (and lessons, weeks) a score deals. */
+      const scoreDealt = () => {
+        const all = cardsOf(course.weeks).map((c) => c.m), units = unitsIn(course.weeks);
+        return new Set(wiresOf(all).filter((w) => w.q === SCORE).flatMap((w) => { const t = all.find((m) => m.id === w.to); return [w.to, ...(units.get(w.to)?.cards ?? []), ...(units.get(w.to)?.lessons ?? []), ...(t?.type === "group" ? leavesOf(t, all).map((c) => c.id) : [])]; }));
+      };
+      const scoreGroups = (found: NonNullable<ReturnType<typeof findModule>>, sid: string, late = false) => {
+        for (const gid of [...(scored(found.mod) ? [found.mod.id] : []), ...groupsAbove(found.mod.id, parentOf(found.lesson.modules))]) {
+          const group = found.lesson.modules.find((g) => g.id === gid);
+          if (!group) continue;
+          const gp = mine(sid, group.id);
+          const sc = groupScore(group, found.lesson.modules, d.progress[courseId]?.[sid] ?? {});
+          if (!sc.done) continue;
+          const kept = gp.dealt?.[SCORE];
+          if (kept === undefined) {
+            (gp.dealt ??= {})[SCORE] = sc.pct!;
+            if (gp.attempt && gp.attempt > 1) logEvent(courseId, { kind: "done", studentId: sid, moduleId: group.id, text: `Try ${gp.attempt} of “${group.title}”: ${sc.pct}%` });
+          } else if (late && typeof kept === "number" && kept !== sc.pct) gp.dealt![SCORE] = sc.pct!;
+          else continue;
+          if (group !== found.mod) { gp.score = sc.right; gp.status = "done"; }
+          gp.updatedAt = Date.now();
+        }
+      };
       const one = (body: Record<string, any>, together: boolean): Response | null => { // eslint-disable-line @typescript-eslint/no-explicit-any
       const found = findModule(course, body.moduleId);
       const q = found?.mod.questions?.find((x) => x.id === body.qid);
@@ -1692,25 +1718,17 @@ async function change(request: Request, courseId: string, body: Record<string, a
         // Kept even if nothing is wired to it yet: cards the teacher adds to this answer later reach this student too.
         if ((deals(q) || canBranch(q)) && (p.dealt ??= {})[q.id] === undefined) p.dealt[q.id] = given;
         // A card group scores once every Multiple choice card in it has a first answer; so does a group it's in.
-        for (const gid of [...(scored(found.mod) ? [found.mod.id] : []), ...groupsAbove(found.mod.id, parentOf(found.lesson.modules))]) {
-          const group = found.lesson.modules.find((g) => g.id === gid);
-          if (!group) continue;
-          const gp = mine(body.studentId, group.id);
-          const sc = groupScore(group, found.lesson.modules, d.progress[courseId]?.[body.studentId] ?? {});
-          if (sc.done && gp.dealt?.[SCORE] === undefined) {
-            (gp.dealt ??= {})[SCORE] = sc.pct!;
-            if (gp.attempt && gp.attempt > 1) logEvent(courseId, { kind: "done", studentId: body.studentId, moduleId: group.id, text: `Try ${gp.attempt} of “${group.title}”: ${sc.pct}%` });
-            if (group !== found.mod) { gp.score = sc.right; gp.status = "done"; }
-            gp.updatedAt = Date.now();
-          }
-        }
+        // (Handed in all at once: scored once every answer of the hand-in is kept, not after the first of them.)
+        if (!together) scoreGroups(found, body.studentId, q.optional && firstTime);
         // New cards, said as the group's when a group's score dealt them (the score is worked out as things are, so it
         // can deal as soon as the last answer is in), else as this answer's.
-        const all = cardsOf(course.weeks).map((c) => c.m);
-        const byScore = new Set(wiresOf(all).filter((w) => w.q === SCORE).flatMap((w) => { const t = all.find((m) => m.id === w.to); return [w.to, ...(unitsIn(course.weeks).get(w.to)?.cards ?? []), ...(unitsIn(course.weeks).get(w.to)?.lessons ?? []), ...(t?.type === "group" ? leavesOf(t, all).map((c) => c.id) : [])]; }));
-        const fresh = [...treeOf(course, body.studentId).dealt].filter((id) => !before.has(id));
-        groupDealt = fresh.filter((id) => byScore.has(id));
-        dealtNow = fresh.filter((id) => !byScore.has(id));
+        // (Handed in all at once: said once, for the whole hand-in.)
+        if (!together) {
+          const byScore = scoreDealt();
+          const fresh = [...treeOf(course, body.studentId).dealt].filter((id) => !before.has(id));
+          groupDealt = fresh.filter((id) => byScore.has(id));
+          dealtNow = fresh.filter((id) => !byScore.has(id));
+        }
       }
       // (An open answer is right, or not, when the teacher says.)
       if (!isOpen(q) && !free) (p.results ??= {})[q.id] = right;
@@ -1750,14 +1768,28 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const given = (body.answers && typeof body.answers === "object" ? body.answers : {}) as Record<string, unknown>, has = mine(body.studentId, card.id);
       const left = asked(card).filter((q) => has.answers?.[q.id] === undefined);
       const blank = (q: Question, v: unknown) => isOpen(q) || q.kind === "short" ? !String(v ?? "").trim() : q.kind === "multi" || q.kind === "order" ? !Array.isArray(v) || !v.length : !Number.isInteger(v) || (v as number) < 0 || (v as number) >= q.options.length;
-      if (!left.length) return fail("That’s handed in");
+      if (!left.length || (has.status === "done" && !left.some((q) => !q.optional))) return fail("That’s handed in");
       const empty = left.filter((q) => !q.optional && blank(q, given[q.id]));
       if (empty.length) return fail(`${empty.length === 1 ? "One question isn’t" : `${empty.length} questions aren’t`} answered yet`);
+      const treeBefore = treeOf(course, body.studentId).dealt;
       for (const q of left) {
         const v = given[q.id];
         if (q.optional && blank(q, v)) continue;
         const bad = one({ ...body, qid: q.id, text: v, choice: v, multi: v, order: v }, true);
         if (bad) return bad;
+      }
+      // Now that every answer is in, the card's score (and its groups'), and the cards that score deals.
+      const here = findModule(course, card.id)!;
+      scoreGroups(here, body.studentId);
+      const byScore = scoreDealt(), fresh = [...treeOf(course, body.studentId).dealt].filter((id) => !treeBefore.has(id));
+      extra = { ...extra, dealt: titles(course, fresh.filter((id) => !byScore.has(id)), body.studentId), groupDealt: titles(course, fresh.filter((id) => byScore.has(id)), body.studentId) };
+      // Every question skipped (they can all be): handed in all the same.
+      const sp = mine(body.studentId, card.id);
+      if (!left.some((q) => !(q.optional && blank(q, given[q.id])))) {
+        if (sp.status !== "done") logEvent(courseId, { kind: "done", studentId: body.studentId, moduleId: card.id, text: `Finished “${card.title}”` });
+        sp.status = "done";
+        sp.updatedAt = Date.now();
+        if (hasOpen(card)) { sp.handedAt = Date.now(); sp.reopened = undefined; sp.checkedAt = undefined; }
       }
       break;
     }

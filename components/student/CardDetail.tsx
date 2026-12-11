@@ -807,7 +807,8 @@ function Questions(p: DetailProps) {
 
   // A card handed in all at once: what's picked and written waits (kept as it goes) for Hand in.
   const atEnd = m.showAt === "end" && !m.signupView;
-  const left = set.filter((q) => progress?.answers?.[q.id] === undefined);
+  // Handed in with what's left only ones they could skip (and did): nothing more to hand in.
+  const left = atEnd && progress?.status === "done" && set.every((q) => q.optional || progress?.answers?.[q.id] !== undefined) ? [] : set.filter((q) => progress?.answers?.[q.id] === undefined);
   const valueOf = (q: Question): AnswerValue | undefined => drafts[q.id] ?? progress?.drafts?.[q.id];
   const given = (q: Question) => { const v = valueOf(q); return isOpen(q) || q.kind === "short" ? !!String(v ?? "").trim() : Array.isArray(v) ? v.length > 0 : typeof v === "number"; };
   const saving = useRef<Record<string, { t: ReturnType<typeof setTimeout>; v: AnswerValue }>>({});
@@ -869,7 +870,9 @@ function Questions(p: DetailProps) {
     <div className="space-y-6">
       {/* eslint-disable-next-line react-hooks/refs -- kept drafts are touched only when something is typed or pressed */}
       {set.map((q, qi) => {
-        const sent = progress?.answers?.[q.id] !== undefined || q.id in pending;
+        // (Skipped on a card that's handed in: closed too.)
+        const sent = progress?.answers?.[q.id] !== undefined || q.id in pending || (atEnd && !left.length);
+        const skipped = sent && progress?.answers?.[q.id] === undefined && !(q.id in pending);
         const picked = atEnd && !sent ? valueOf(q) : answers[q.id];
         const showResult = !(q.id in pending) && has(picked) && results[q.id] !== undefined;
         const right = results[q.id];
@@ -919,7 +922,7 @@ function Questions(p: DetailProps) {
 
             {isOpen(q) ? (() => {
               const draft = String(sent ? answers[q.id] ?? "" : valueOf(q) ?? "");
-              return sent ? (
+              return skipped ? null : sent ? (
                 <div className="mt-2.5">
                   <p className={`whitespace-pre-wrap break-words rounded-[10px] border px-3.5 py-2.5 leading-relaxed ${p.big ? "text-[16px]" : "text-[14px]"} ${right === true ? "border-ok/50 bg-ok/[0.05]" : right === false ? "border-bad/45 bg-bad/[0.04]" : "border-line bg-[#fafaf9]"}`}>{q.input === "file" ? <FileLink value={draft} /> : draft}</p>
                   <p className={`mt-1.5 flex items-center gap-1 text-[12.5px] ${right === true ? "text-ok" : right === false ? "text-bad" : "text-ink-3"}`}>
@@ -1123,6 +1126,7 @@ function Questions(p: DetailProps) {
                 <p className="rise mt-1.5 text-[12.5px] text-bad">{p.group || own ? "Not quite. Try again if you like: the score counts your first answer." : "Not quite. Try again if you like: your first answer is the one that counts."}</p>
               )
             )}
+            {skipped && <p className="mt-1.5 text-[12.5px] text-ink-3">Skipped</p>}
             {/* A vote, or a right answer, that dealt cards: say which, so they're easy to find. */}
             {opened[q.id] && (vote || free || (showResult && right)) && <OpenedCards cards={opened[q.id]} course={p.course} caption={opened[q.id].length > 1 ? "Cards just for you" : "A card just for you"} />}
             {keyIn && q.kind === "short" && !right && rv?.accept && (
@@ -1171,7 +1175,7 @@ function Questions(p: DetailProps) {
         <div className="pop text-[14px]">
           <span className="flex w-full flex-wrap items-center gap-2">
             {(progress?.score ?? 0) >= graded ? <StatusIcon status="done" size={15} /> : <Icon name="quiz" size={15} className="text-ink-3" />}
-            {unchecked(m, progress).length > 0 ? <span>{progress?.score ?? 0} of {scoredOf(m, progress).length} right so far<span className="text-ink-3"> · {unchecked(m, progress).length} for your teacher to check</span></span> : <>Score {own?.score !== undefined ? <span className="font-mono">{own.score}%</span> : <span className="font-mono">{progress?.score ?? 0} / {scoredOf(m, progress).length}</span>}</>}
+            {unchecked(m, progress).length > 0 ? <span>{progress?.score ?? 0} of {scoredOf(m, progress).length} right so far<span className="text-ink-3"> · {unchecked(m, progress).length} for your teacher to check</span></span> : own?.score === undefined && !scoredOf(m, progress).length ? <span className="text-ink-2">Handed in</span> : <>Score {own?.score !== undefined ? <span className="font-mono">{own.score}%</span> : <span className="font-mono">{progress?.score ?? 0} / {scoredOf(m, progress).length}</span>}</>}
             {own && own.attempts > 1 && <span className="whitespace-nowrap text-[12.5px] text-ink-3">· try {own.attempt} of {own.attempts}{own.counted !== undefined && own.attempt > 1 ? `, ${own.average ? "average" : "best"} ${own.counted}%` : ""}</span>}
             {!p.group && <button onClick={() => p.onClose(true)} className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Done</button>}
           </span>

@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.88",
+    date: "2026-12-11",
+    changes: [
+      "Fixed: a \"Can skip\" question answered wrong now counts in the card's score, and only the cards that score deals arrive (a card handed in all at once was scored after its first answer, so it could deal both the 100% card and the other one)",
+      "Fixed: changing one question's right answer no longer re-marks the card's open answers, so a teacher's \"Right\" stays",
+      "A card whose questions can all be skipped can be handed in with none answered: it stays handed in, and each question says Skipped",
+    ],
+  },
+  {
     version: "0.6.87",
     date: "2026-12-11",
     changes: [

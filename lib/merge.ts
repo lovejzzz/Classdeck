@@ -1,6 +1,6 @@
 import type { AnswerValue, Lesson, Module, Progress } from "./types";
 import { groupScore, groupsAbove, parentOf, SCORE, scored } from "./branching";
-import { asked, isCorrect, isFree, isVote, rightOf } from "./grading";
+import { asked, isCorrect, isFree, isOpen, isVote, rightOf } from "./grading";
 import { kindOf } from "./kinds";
 
 /**
@@ -223,18 +223,23 @@ export function moveAnswers(before: Module[], after: Module[], progress: Record<
     for (const m of marked) {
       const p = byCard[m.id];
       if (!p) continue;
+      const old = was.get(m.id);
+      let here = false;
       for (const q of m.questions ?? []) {
-        if (q.poll) continue;
+        // Only the questions whose right answer changed: an open answer the teacher marked (or one with no right
+        // answer) keeps its mark when another question on the card is edited.
+        const oq = old?.questions?.find((x) => x.id === q.id);
+        if (q.poll || isOpen(q) || isFree(m, q) || !oq || keyOf(oq) === keyOf(q)) continue;
         // What they see (✓ or ✗) and the card's own score: their answer as it stands.
         const now = p.answers?.[q.id] as AnswerValue | undefined;
-        if (now !== undefined && p.results && q.id in p.results) { const ok = isCorrect(q, now); if (p.results[q.id] !== ok) { p.results[q.id] = ok; touched = true; } }
+        if (now !== undefined && p.results && q.id in p.results) { const ok = isCorrect(q, now); if (p.results[q.id] !== ok) { p.results[q.id] = ok; touched = here = true; } }
         // What a bundle's score counts: their first answer, or, once they've had another try, this try's.
         const given = ((p.attempt ?? 1) > 1 ? now : p.dealt?.[q.id]) as AnswerValue | undefined;
         if (!p.first || p.first[q.id] === undefined || given === undefined) continue;
         const right = isCorrect(q, given);
-        if (p.first[q.id] !== right) { p.first[q.id] = right; touched = true; }
+        if (p.first[q.id] !== right) { p.first[q.id] = right; touched = here = true; }
       }
-      if (touched && p.results) p.score = m.poll ? asked(m).filter((x) => p.results?.[x.id]).length : rightOf(m, p);
+      if (here && p.results) p.score = m.poll ? asked(m).filter((x) => p.results?.[x.id]).length : rightOf(m, p);
     }
     if (!touched) continue;
     for (const gid of new Set(marked.flatMap((m) => [...(scored(m) ? [m.id] : []), ...groupsAbove(m.id, parents)]))) {
