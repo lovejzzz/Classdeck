@@ -1,7 +1,7 @@
 "use client";
 // zoom-safe: the dock is drawn into <body> (not zoomed); its width comes from the window and the pointer. (See lib/zoom.ts.)
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { ago } from "@/lib/time";
 import { Avatar, Icon } from "./Icon";
@@ -108,8 +108,15 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
     return () => clearInterval(t);
   }, [assistants, atWork, watching]);
   const live = sections.filter((x) => !muted.has(x.id));
-  const courses = [...new Map(threads.flatMap((t) => t.courses.map((c) => [c.id, c.title] as const))).entries()];
+  // Every course they're in (the server says as whom), and any other a conversation is from.
+  const roleOf = new Map((data?.courses ?? []).map((c) => [c.id, c.as]));
+  const courses = [...new Map([...(data?.courses ?? []).map((c) => [c.id, c.title] as const), ...threads.flatMap((t) => t.courses.map((c) => [c.id, c.title] as const))]).entries()];
   if (courseId && !courses.some(([id]) => id === courseId)) courses.unshift([courseId, courseTitle]);
+  // Teacher in some and student in others: the courses come in two groups.
+  const both = courses.some(([id]) => roleOf.get(id) === "student") && courses.some(([id]) => roleOf.get(id) !== "student");
+  const groups: [string, [string, string][]][] = both
+    ? [["As teacher", courses.filter(([id]) => roleOf.get(id) !== "student")], ["As student", courses.filter(([id]) => roleOf.get(id) === "student")]]
+    : [["Courses", courses]];
   const inCourse = (t: Thread, id: string) => t.courses.some((c) => c.id === id);
 
   // What the list shows: messages, notifications, or both (newest first).
@@ -232,8 +239,12 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
               {!noMessages && railItem({ kind: "messages" }, "Messages", unreadMsgs, "message")}
               {live.map((x) => railItem({ kind: "section", id: x.id }, x.label, fresh.filter((n) => n.cat === x.id).length))}
               {assistants && <AssistantRail current={view.kind === "assistant" && !talking && !picking ? view.id : undefined} onPick={(id) => { setView({ kind: "assistant", id }); setTalking(null); setPicking(false); }} />}
-              {courses.length > 1 && <div className="px-2.5 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-3 max-sm:hidden">Courses</div>}
-              {courses.length > 1 && courses.map(([id, name]) => railItem({ kind: "course", id }, name, threads.filter((t) => inCourse(t, id)).reduce((s, t) => s + t.unread, 0) + (id === courseId ? fresh.length : 0)))}
+              {(courses.length > 1 || both) && groups.map(([label, list]) => (
+                <Fragment key={label}>
+                  <div className="px-2.5 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-3 max-sm:hidden">{label}</div>
+                  {list.map(([id, name]) => railItem({ kind: "course", id }, name, threads.filter((t) => inCourse(t, id)).reduce((s, t) => s + t.unread, 0) + (id === courseId ? fresh.length : 0)))}
+                </Fragment>
+              ))}
               <span className="flex-1 max-sm:hidden" />
               {!noMessages && railItem({ kind: "trash" }, "Trash", 0, "trash")}
               {railItem({ kind: "settings" }, "Notify me about…", 0, "settings")}

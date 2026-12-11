@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.86",
+    date: "2026-12-11",
+    changes: [
+      "Every question needs an answer unless you tick \"Can skip\" beside \"+ Option\" (for that question only); the \"Optional\" tag under a question is gone",
+      "The Inbox lists every course you're in, not only those with messages; if you teach some and take others, they're under As teacher and As student",
+    ],
+  },
+  {
     version: "0.6.85",
     date: "2026-12-11",
     changes: [

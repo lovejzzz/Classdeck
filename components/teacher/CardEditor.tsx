@@ -1660,6 +1660,13 @@ function QuestionsEditor({ m, live, onChange, cards = [], onTree, onGo, anyone =
   // What a question had before it was made open, in case it's made something else again.
   const had = useRef<Record<string, Question>>({});
   const set = (id: string, patch: Partial<Question>) => put(questions.map((q) => (q.id === id ? { ...q, ...patch } : q)));
+  /** Whether students may hand in without answering this one question (every question needs an answer unless ticked). */
+  const canSkip = (q: Question) => (
+    <label title="This question only: students can hand in the card without answering it" data-can-skip
+      className="ml-auto flex flex-none cursor-pointer select-none items-center gap-1.5 pl-3 text-[12px] font-normal text-ink-3 hover:text-ink-2">
+      <input type="checkbox" checked={!!q.optional} onChange={(e) => set(q.id, { optional: e.target.checked || undefined })} className="h-3.5 w-3.5 accent-[#5f5f5c]" />Can skip
+    </label>
+  );
   async function drop(q: Question) {
     const left = questions.filter((x) => x.id !== q.id);
     // What it dealt (or the score, if there's no score any more) would have nothing dealing it.
@@ -1704,15 +1711,15 @@ function QuestionsEditor({ m, live, onChange, cards = [], onTree, onGo, anyone =
             </div>
             <div className="pl-7"><MathPreview text={[q.text, ...(short ? [] : q.options)].filter((x) => x.trim()).join("  ·  ")} /></div>
             {/* What a Google Form brought: shown only on a question that has it. */}
-            {(q.grid || q.scale || q.optional) && (
+            {(q.grid || q.scale) && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-7 text-[11.5px] text-ink-2">
                 {q.grid && <span className="chip h-6 bg-lane px-2" title="Shown to students as a row of a table, with the rows next to it">Row of “{q.grid}”</span>}
                 {q.scale && <span className="chip h-6 bg-lane px-2" title="Shown to students as a row of numbers">Scale{q.scale.low || q.scale.high ? ` · ${q.scale.low ?? ""} → ${q.scale.high ?? ""}` : ""}</span>}
-                {q.optional && <button onClick={() => set(q.id, { optional: undefined })} className="chip press h-6 gap-1 bg-lane px-2 hover:bg-line" title="Students may leave it out. Press to make it a must.">Optional <Icon name="x" size={10} /></button>}
               </div>
             )}
             {open ? (
               <div className="mt-2 pl-7">
+                <div className="mb-1 flex justify-end">{canSkip(q)}</div>
                 <div className="rounded-lg border border-dashed border-line-strong px-3 py-2 text-[12.5px] text-ink-3">
                   {q.input === "date" ? "Students pick a date." : q.input === "time" ? "Students pick a time." : q.input === "number" ? "Students write a number." : q.input === "file" ? "Students add a file." : "Students write their answer."}
                   {q.collect ? <> Nothing to check: it’s collected. <button onClick={() => set(q.id, { collect: undefined })} className="underline underline-offset-2 hover:text-ink">Check it instead</button></> : " You say whether it’s right."}
@@ -1722,7 +1729,7 @@ function QuestionsEditor({ m, live, onChange, cards = [], onTree, onGo, anyone =
               <div className="mt-2 pl-7">
                 <input value={(q.accept ?? []).join(", ")} onChange={(e) => set(q.id, { accept: e.target.value.split(",").map((x) => x.trimStart()) })}
                   placeholder="Accepted answers, separated by commas" aria-label={`Accepted answers for question ${qi + 1}`} className="field h-8 border-ok/40 py-0" />
-                <p className="mt-1 text-[11.5px] text-ink-3">Capitals, spaces, and punctuation are ignored when checking.</p>
+                <p className="mt-1 flex items-center text-[11.5px] text-ink-3">Capitals, spaces, and punctuation are ignored when checking.{canSkip(q)}</p>
               </div>
             ) : (
               <>
@@ -1751,10 +1758,11 @@ function QuestionsEditor({ m, live, onChange, cards = [], onTree, onGo, anyone =
                     );
                   })}
                 </div>
-                <div className="ml-6 mt-1 flex flex-wrap gap-1">
+                <div className="ml-6 mt-1 flex flex-wrap items-center gap-1">
                   {q.options.length < 6 && (
                     <button onClick={(e) => { focusNewOption(e.currentTarget); set(q.id, { options: [...q.options, ""] }); }} className="btn btn-quiet press h-7 px-2 text-[12px]"><Icon name="plus" size={12} /> Option</button>
                   )}
+                  {canSkip(q)}
                 </div>
               </>
             )}

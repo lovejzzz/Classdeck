@@ -278,7 +278,14 @@ export async function GET(request: Request) {
   }
   threads.sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0));
   trash.sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0));
-  return Response.json({ threads, trash, contacts, unread: threads.reduce((n, t) => n + t.unread, 0), verified: me ? verified(me) : false });
+  // Every course they're in, and as whom (a teacher may be a student in someone else's course): the Inbox lists them.
+  const mine: { id: string; title: string; as: "teacher" | "student" }[] = [];
+  for (const c of Object.values(d.courses)) {
+    if (c.sample || c.sandbox) continue;
+    const seats = seatOf(session, c);
+    if (seats.length) mine.push({ id: c.id, title: c.title, as: seats.includes("teacher") ? "teacher" : "student" });
+  }
+  return Response.json({ threads, trash, contacts, courses: mine, unread: threads.reduce((n, t) => n + t.unread, 0), verified: me ? verified(me) : false });
 }
 
 export async function POST(request: Request) {

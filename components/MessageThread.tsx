@@ -165,7 +165,9 @@ export type Thread = {
   person?: string; email?: string; course?: string; me?: string; with?: string;
 };
 export type Contact = Omit<Thread, "last" | "unread">;
-export type InboxData = { threads: Thread[]; trash?: Thread[]; contacts: Contact[]; unread: number; verified?: boolean };
+export type InboxData = { threads: Thread[]; trash?: Thread[]; contacts: Contact[]; unread: number; verified?: boolean;
+  /** Every course the account is in, and as whom. */
+  courses?: { id: string; title: string; as: "teacher" | "student" }[] };
 
 /** Empty the trash: everything in it is deleted for good (from this inbox only). */
 export async function emptyTrash(onDone: () => void) {
