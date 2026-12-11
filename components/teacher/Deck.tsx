@@ -41,12 +41,30 @@ const mark = (h: Held) => JSON.stringify([h.kept ?? false, h.cards]);
 /** Changes made on the map before 0.3.79 to cards students have, still waiting: updated from the card's window. */
 const isMapUnit = (h: Held) => h.id.startsWith("w-");
 /** An undo step: lessons as they were, which of their cards were held then, and the window it was made in. */
-type Step = { lessons: Lesson[]; at: number; label: string; when: number; held: Record<string, string>; unit?: string; /** A deal of several: these go back on Hold. */ back?: Held[]; /** A change to the weeks and lessons themselves: the course before and after it. */ shape?: { from: Shape; to: Shape } };
+type Step = { lessons: Lesson[]; at: number; label: string; when: number; held: Record<string, string>; unit?: string; /** A deal of several: these go back on Hold. */ back?: Held[]; /** A change to the weeks and lessons themselves: the course before and after it. */ shape?: { from: Shape; to: Shape };
+  /** Follow-ups this deal put on Hold (it cut their last wire): Undo takes them off Hold as it puts them back. */ loose?: Held[] };
 type Shape = { weeks: Course["weeks"]; current: string; held: Held[] };
 
 /** The teacher's whole course, on the course map: its cards, branches, lessons and weeks, and the card editor. */
 /** What a saved card keeps (not where it is, who it's for, its due date or its tie to My cards), to tell if it changed. */
 const lookOfContent = (m: Module) => JSON.stringify({ ...m, id: "", audience: undefined, due: undefined, collected: undefined });
+
+/**
+ * The live follow-ups that a deal leaves with no wire into them (it cut their last one), and what only they deal:
+ * left live they'd go to everyone, so they wait on Hold.
+ */
+function looseAfter(live: Lesson[], after: Lesson[], u: Held): Set<string> {
+  const was = live.flatMap((l) => l.modules), now = after.flatMap((l) => l.modules);
+  const into = new Set(wiresOf(now).map((w) => w.to));
+  const there = new Set(was.map((m) => m.id));
+  const out = new Set<string>();
+  for (const w of wiresOf(was)) {
+    if (into.has(w.to) || !there.has(w.to) || u.cards[w.to]?.now === null || out.has(w.to)) continue;
+    out.add(w.to);
+    for (const x of branchBelow(now, w.to)) out.add(x);
+  }
+  return out;
+}
 
 export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {}, readOnly = false, view = "map", onView, me, held: serverHeld = NONE }: {
   /** Open the Schedule on a week or a lesson. */
@@ -298,7 +316,11 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       const live = liveNow(), full = overlay(live, unitsNow.current);
       const ids = new Set([...full, ...live].filter((l) => l.modules.some((m) => u.cards[m.id]) || Object.values(u.cards).some((c) => c.lesson === l.id)).map((l) => l.id));
       // Options left blank go now (while they're being written, they stay in the window).
-      const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.map((m) => (u.cards[m.id] ? asDealt(settle(withoutBlanks(m))) : m)) }));
+      const ready = (m: Module) => (u.cards[m.id] ? asDealt(settle(withoutBlanks(m))) : m);
+      // A follow-up whose last wire this cuts would go to everyone: it goes on Hold instead (with what only it deals).
+      const loose = looseAfter(live, full.map((l) => ({ ...l, modules: l.modules.map(ready) })), u);
+      for (const l of full) if (l.modules.some((m) => loose.has(m.id))) ids.add(l.id);
+      const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.filter((m) => !loose.has(m.id)).map(ready) }));
       const paged = paging(list, u.cards);
       dealt.current.add(u.id);
       setAdding(null);
@@ -310,8 +332,21 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       const step: Step = { lessons: others, at: 0, label: `${word} “${title}”`, when: Date.now(), held: heldCards() };
       undoStack.current.push(step);
       redoStack.current = [];
+      // (After the save: the cards have left the course by then, so they're held as new ones, not as changes.)
+      const holdLoose = () => {
+        const cards: Held["cards"] = {};
+        for (const l of full) l.modules.forEach((m, i) => { if (loose.has(m.id)) cards[m.id] = { lesson: l.id, after: l.modules[i - 1]?.id ?? null, now: m }; });
+        // (One already waiting with changes of its own stays in its unit, now as a card no one has.)
+        const others = unitsNow.current.map((h) => (Object.keys(h.cards).some((id) => loose.has(id))
+          ? { ...h, kept: true, cards: Object.fromEntries(Object.entries(h.cards).map(([id, c]) => [id, loose.has(id) ? { ...c, from: undefined } : c])) } : h));
+        const fresh = Object.fromEntries(Object.entries(cards).filter(([id]) => !unitOf(unitsNow.current, id)));
+        const made: Held[] = Object.keys(fresh).length ? [{ id: uid("h-"), at: Date.now(), kept: true, ...(me?.email ? { by: me.email } : {}), cards: fresh }] : [];
+        setUnits([...others, ...made]);
+        if (made.length) step.loose = made;
+        void sendHeld();
+      };
       syncCounts();
-      void changeMany(list, false).then(letGo);
+      void changeMany(list, false).then(() => { if (loose.size) holdLoose(); return letGo(); });
       toast(paged ? `${word} “${title}”. ${pageWords(paged)}` : `${word} “${title}”`, { icon: "layers", action: paged ? { label: "Undo", run: () => backOnHold(step, u) } : undefined });
     }
     if (!stay) closeEditor();
@@ -438,7 +473,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   // Each step holds every lesson it changed: an edit that spans lessons (a card and its follow-ups) undoes as one.
   // Each step also says what it was and when, for the history list beside Undo.
   const undoStack = useRef<Step[]>([]);
-  const redoStack = useRef<{ lessons: Lesson[]; held: Record<string, string>; unit?: string; deal?: string[]; shape?: Step }[]>([]);
+  const redoStack = useRef<{ lessons: Lesson[]; held: Record<string, string>; unit?: string; deal?: string[]; shape?: Step; loose?: Held[] }[]>([]);
   const [counts, setCounts] = useState({ undo: 0, redo: 0 });
   // The steps as state (for the history list), mirrored from the stack whenever it changes.
   const [steps, setSteps] = useState<{ label: string; when: number }[]>([]);
@@ -592,7 +627,9 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       if (await reshape(u.shape.from, u.shape.to)) redoStack.current.push({ lessons: [], held: {}, shape: u }); else undoStack.current.push(u);
       return syncCounts();
     }
-    redoStack.current.push({ lessons: u.lessons.map((l) => lessonNow(l.id) ?? l), held: heldCards(), unit: u.unit });
+    // (Follow-ups it put on Hold come off it first: they go back where they were, not into what's held.)
+    if (u.loose) setUnits(unitsNow.current.filter((h) => !u.loose!.some((x) => x.id === h.id)));
+    redoStack.current.push({ lessons: u.lessons.map((l) => lessonNow(l.id) ?? l), held: heldCards(), unit: u.unit, loose: u.loose });
     restore(u.lessons, u.held);
     syncCounts();
   }
@@ -605,8 +642,9 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       return syncCounts();
     }
     const now = r.lessons.map((l) => lessonNow(l.id) ?? l);
-    undoStack.current.push({ lessons: now, at: 0, label: describeChange(now, r.lessons), when: Date.now(), held: heldCards(), unit: r.unit });
+    undoStack.current.push({ lessons: now, at: 0, label: describeChange(now, r.lessons), when: Date.now(), held: heldCards(), unit: r.unit, loose: r.loose });
     restore(r.lessons, r.held);
+    if (r.loose) { r.loose.forEach((h) => sentHeld.current.delete(h.id)); setUnits([...unitsNow.current, ...r.loose]); }
     syncCounts();
   }
   useEffect(() => {
@@ -1199,6 +1237,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
           onView={(v) => { views.current.set(curModule.id, v); restoring.current = null; }}
           lesson={cur}
           module={curModule}
+          live={liveNow().flatMap((l) => l.modules).find((x) => x.id === curModule.id)}
           students={course.students}
           skills={course.skills}
           course={course}

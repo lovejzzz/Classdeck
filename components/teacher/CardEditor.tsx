@@ -4,7 +4,7 @@
 import { CardTypeDrawer } from "./CardTypeDrawer";
 import { Lingering } from "../Lingering";
 import { cleanTypes } from "@/lib/cardtype";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { held, pressedOlive } from "@/lib/hold";
 import { createPortal } from "react-dom";
 import { CARD_ICONS, CARD_SIZE, formatSize, heroOf, hostOf } from "@/lib/cards";
@@ -38,7 +38,7 @@ import { PeerFeedback } from "./PeerFeedback";
 import { AiAssistant, assistantOn, useAssistants } from "./AiAssistant";
 import { AssistantFace, isOwl } from "../AssistantFace";
 import { GroupingPicker, SignupGroups } from "./Groupings";
-import { bandLabel, bandsOf, canBranch, deals, parentOf, topOf, SCORE, scoreCount, scored, forAll, targetsOf, triesFor, flowsOf, unitsIn, wiresOf } from "@/lib/branching";
+import { bandLabel, bandsOf, canBranch, deals, parentOf, topOf, SCORE, scoreCount, scored, forAll, slotOf, targetsOf, triesFor, flowsOf, unitsIn, wiresOf } from "@/lib/branching";
 import { retriable, triesSaid } from "@/lib/retries";
 import { TriesWheel } from "./TriesWheel";
 import { CardFace } from "../cards/CardFace";
@@ -232,19 +232,46 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
 /** How the students who have a Page write it. */
 const WRITERS = [["each", "On their own"], ["group", "In groups"], ["class", "Together"]] as const;
 
-/** The cards an answer deals, as chips: the first by name, any more as “+N” (each opens its card). */
-function Dealt({ ids, titleOf, onGo, onTree }: { ids: string[]; titleOf: (id: string) => string; onGo?: (id: string) => void; onTree?: () => void }) {
-  if (!ids.length) return null;
-  const go = (id: string) => (e: React.MouseEvent) => { e.preventDefault(); if (onGo) onGo(id); else onTree?.(); };
+/**
+ * The cards an answer deals: a line under the answer, each card a small copy of its real face with its title, an arrow
+ * before it. A click on a card opens it. The arrow, pointed at, turns into scissors that cut the wire; a card cut since
+ * students last got this one stays, grey, until Update, and its arrow turns into glue that puts the wire back.
+ */
+function Dealt({ ids, was = [], cardOf, onGo, onTree, onUnlink, onGlue }: { ids: string[]; was?: string[]; cardOf: (id: string) => Module | undefined; onGo?: (id: string) => void; onTree?: () => void; onUnlink?: (id: string) => void; onGlue?: (id: string) => void }) {
+  const cut = new Set(was.filter((id) => !ids.includes(id) && cardOf(id)));
+  // In the order students had them, the new ones after.
+  const shown = [...was.filter((id) => ids.includes(id) || cut.has(id)), ...ids.filter((id) => !was.includes(id))];
+  if (!shown.length) return null;
+  const { w: W, h: H } = CARD_SIZE.deck, w = 20, k = w / W;
   return (
-    <>
-      <button type="button" onClick={go(ids[0])} title={ids.length > 1 ? `Students who pick this get ${ids.map((x) => `“${titleOf(x)}”`).join(" and ")}. Click to open the first.` : "Students who pick this get this card. Click to open it."} className="chip h-6 max-w-[40%] flex-none gap-1 truncate bg-[#eef0fb] px-2 text-[11px] text-[#4b56a8]">
-        <Icon name="split" size={11} /> <span className="truncate">{titleOf(ids[0])}</span>
-      </button>
-      {ids.length > 1 && (
-        <button type="button" onClick={go(ids[1])} title={ids.slice(1).map((x) => titleOf(x)).join(", ")} className="chip h-6 flex-none bg-[#eef0fb] px-1.5 text-[11px] text-[#4b56a8]">+{ids.length - 1}</button>
-      )}
-    </>
+    <div className="mb-1 ml-6 mt-1 flex flex-wrap items-center gap-x-1 gap-y-1" data-dealt>
+      {shown.map((id) => {
+        const c = cardOf(id), gone = cut.has(id);
+        const title = c?.title || "Untitled card";
+        const act = gone ? onGlue : onUnlink;
+        return (
+          <span key={id} data-dealt-card data-cut={gone ? "" : undefined} className="inline-flex items-center">
+            {act ? (
+              <button type="button" onClick={() => act(id)} data-wire={gone ? "glue" : "cut"}
+                aria-label={gone ? `Put back “${title}”` : `Unlink “${title}”`}
+                title={gone ? "Glue it back: students who pick this get this card again" : "Cut: students who pick this no longer get this card"}
+                className={`press group/wire grid h-7 w-7 flex-none place-items-center rounded-full text-ink-3 ${gone ? "hover:bg-lane hover:text-ink" : "hover:bg-[#fbeeed] hover:text-bad"}`}>
+                <span aria-hidden="true" className="text-[14px] leading-none group-hover/wire:hidden">↳</span>
+                <span className="hidden group-hover/wire:block"><Icon name={gone ? "glue" : "scissors"} size={gone ? 14 : 13} /></span>
+              </button>
+            ) : <span aria-hidden="true" className="grid h-7 w-7 place-items-center text-[14px] leading-none text-ink-3">↳</span>}
+            <button type="button" onClick={(e) => { e.preventDefault(); if (onGo) onGo(id); else onTree?.(); }}
+              title={gone ? `Cut: “${title}” goes on Hold when you update this card, unless you glue it back.` : `Students who pick this get “${title}”. Click to open it.`}
+              className={`press group flex h-9 max-w-[260px] items-center gap-2 rounded-[10px] pl-1 pr-3 text-left transition-[opacity,filter] duration-200 hover:bg-lane ${gone ? "opacity-40 grayscale" : ""}`}>
+              <span className="relative block flex-none overflow-hidden rounded-[3px] shadow-[0_1px_3px_-1px_rgba(20,20,18,0.4),0_0_0_1px_rgba(20,20,18,0.06)]" style={{ width: w, height: Math.round(H * k) }}>
+                {c && <span className="pointer-events-none absolute left-0 top-0 origin-top-left" style={{ width: W, height: H, transform: `scale(${k})` }}><CardFace m={c} /></span>}
+              </span>
+              <span className={`truncate text-[12.5px] text-ink-2 group-hover:text-ink ${gone ? "line-through decoration-ink-3/60" : ""}`}>{title}</span>
+            </button>
+          </span>
+        );
+      })}
+    </div>
   );
 }
 
@@ -261,7 +288,7 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, students, open, onChange, onClose, onDeal, onAround, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onShelf, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave, dirty = false, onUpdate,
+  lesson, module: m, live, students, open, onChange, onClose, onDeal, onAround, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onShelf, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave, dirty = false, onUpdate,
 }: {
   /** A saved card, opened in the Library: no Hold or Deal (its changes are kept when it closes), and Share on the card. */
   library?: boolean;
@@ -329,6 +356,8 @@ export function CardEditor({
   onAround?: (add: Module[], remove: string[], name?: string, card?: Module) => void;
   /** Something of this card is held: students don't have it as it is here. */
   heldNow: boolean;
+  /** The card as students have it now (undefined for a new card): what this window changed is shown against it. */
+  live?: Module;
   /** Students don't have this card yet: it's held, then dealt. One they have is only ever updated. */
   fresh: boolean;
   /** Hold was chosen for it. */
@@ -966,7 +995,7 @@ export function CardEditor({
                   <RichBodyEditor key={`${m.id}-start`} value={m.start ?? ""} onChange={(start) => set({ start: start.trim() || m.start !== undefined ? start : undefined })} placeholder="Leave it blank, or write how it starts: headings, prompts, a table to fill in…" label="The page students start from" />
                 </div>
               )}
-              {kind === "choice" && <QuestionsEditor m={m} cards={[...everyCard, ...unitCards]} onTree={onTree} onGo={onGo} onChange={set} anyone={students.some((s) => !s.demo)} />}
+              {kind === "choice" && <QuestionsEditor m={m} live={live} cards={[...everyCard, ...unitCards]} onTree={onTree} onGo={onGo} onChange={set} anyone={students.some((s) => !s.demo)} />}
               {/* A card with several right answers has a score: it can deal cards, and be tried again. */}
               {kind === "choice" && scored(m) && (inGroup ? (
                 <p className="mt-3 text-[12px] text-ink-3">Attempts are set on the bundle it’s in.</p>
@@ -1622,8 +1651,7 @@ function shortDay(day: string): string {
 }
 
 /** A Choices card's questions: each has one right answer, several, or is a vote (none). */
-function QuestionsEditor({ m, onChange, cards = [], onTree, onGo, anyone = true }: { m: Module; onChange: (patch: Partial<Module>) => void; cards?: Module[]; onTree?: () => void; onGo?: (id: string) => void; /** Real students in the course (else nothing to warn about for them). */ anyone?: boolean }) {
-  const titleOf = (id: string) => cards.find((c) => c.id === id)?.title || "Untitled card";
+function QuestionsEditor({ m, live, onChange, cards = [], onTree, onGo, anyone = true }: { m: Module; live?: Module; onChange: (patch: Partial<Module>) => void; cards?: Module[]; onTree?: () => void; onGo?: (id: string) => void; /** Real students in the course (else nothing to warn about for them). */ anyone?: boolean }) {
   // A card that's only one vote is a poll (kept on the card); here each question says what it is.
   const questions: Question[] = (m.questions?.length ? m.questions : [{ id: `${m.id}-q`, text: "", options: ["", ""] }]).map((q) => (m.poll ? { ...q, poll: true } : q));
   const put = (list: Question[]) => onChange(list.length === 1 && list[0].poll
@@ -1703,18 +1731,23 @@ function QuestionsEditor({ m, onChange, cards = [], onTree, onGo, anyone = true 
                   {q.options.map((opt, oi) => {
                     const correct = vote ? false : multi ? q.answerSet?.includes(oi) : !ordered && q.answer === oi;
                     return (
-                      <label key={oi} className="flex items-center gap-2">
-                        {vote ? <span className="mono w-4 text-center text-ink-3">{String.fromCharCode(65 + oi)}</span> : ordered ? <span className="mono w-4 text-center">{oi + 1}</span>
+                      <div key={oi}>
+                      <label className="flex items-center gap-2">
+                        {vote ? <span className="mono w-4 flex-none text-center text-ink-3">{String.fromCharCode(65 + oi)}</span> : ordered ? <span className="mono w-4 flex-none text-center">{oi + 1}</span>
                           : multi ? <input type="checkbox" checked={!!correct} onChange={() => set(q.id, { answerSet: correct ? (q.answerSet ?? []).filter((x) => x !== oi) : [...(q.answerSet ?? []), oi] })} aria-label={`Option ${oi + 1} is correct`} className="accent-[#247b46]" />
-                          : <input type="radio" name={`ans-${q.id}`} checked={q.answer === oi} onChange={() => set(q.id, { answer: oi })} onClick={() => { if (q.answer === oi) set(q.id, { answer: undefined }); }} title={q.answer === oi ? "Press again: no right answer" : undefined} aria-label={`Option ${oi + 1} is correct`} className="accent-[#247b46]" />}
-                        <input value={opt} onChange={(e) => set(q.id, { options: q.options.map((o, k) => (k === oi ? e.target.value : o)) })} placeholder={ordered ? `Step ${oi + 1}` : `Option ${oi + 1}`} aria-label={`Option ${oi + 1}`} className={`field h-8 py-0 ${correct ? "border-ok/50" : ""}`} />
+                          : <input type="radio" name={`ans-${q.id}`} checked={q.answer === oi} onChange={() => set(q.id, { answer: oi })} onClick={() => { if (q.answer === oi) set(q.id, { answer: undefined }); }} title={q.answer === oi ? "Press again: no right answer" : undefined} aria-label={`Option ${oi + 1} is correct`} className="flex-none accent-[#247b46]" />}
+                        <input value={opt} onChange={(e) => set(q.id, { options: q.options.map((o, k) => (k === oi ? e.target.value : o)) })} placeholder={ordered ? `Step ${oi + 1}` : `Option ${oi + 1}`} aria-label={`Option ${oi + 1}`} className={`field h-8 min-w-0 flex-1 py-0 ${correct ? "border-ok/50" : ""}`} />
                         {/* The right answer says so in words, not only with a filled circle. */}
                         {correct && <span className="chip h-6 flex-none gap-1 bg-ok/10 px-2 text-[11px] font-medium text-ok"><Icon name="check" size={11} />Right</span>}
-                        {!ordered && <Dealt ids={targetsOf(q, oi)} titleOf={titleOf} onGo={onGo} onTree={onTree} />}
                         {q.options.length > 2 && (
                           <button onClick={() => set(q.id, { options: q.options.filter((_, k) => k !== oi), answer: q.answer !== undefined && q.answer > oi ? q.answer - 1 : q.answer === oi ? undefined : q.answer, answerSet: q.answerSet?.filter((x) => x !== oi).map((x) => (x > oi ? x - 1 : x)), next: q.next?.filter((_, k) => k !== oi) })} aria-label={`Remove option ${oi + 1}`} className="text-ink-3 hover:text-bad"><Icon name="x" size={12} /></button>
                         )}
                       </label>
+                      {!ordered && <Dealt ids={targetsOf(q, oi)} was={(() => { const lq = live?.questions?.find((x) => x.id === q.id); return lq ? targetsOf(lq, oi) : []; })()}
+                        cardOf={(id) => cards.find((c) => c.id === id)} onGo={onGo} onTree={onTree}
+                        onUnlink={(id) => { const next = [...(q.next ?? [])]; next[oi] = slotOf(targetsOf(q, oi).filter((x) => x !== id)); set(q.id, { next: next.some((x) => x != null) ? next : undefined }); }}
+                        onGlue={(id) => { const next = [...(q.next ?? [])]; while (next.length <= oi) next.push(null); next[oi] = slotOf([...targetsOf(q, oi), id]); set(q.id, { next }); }} />}
+                      </div>
                     );
                   })}
                 </div>

@@ -128,11 +128,12 @@ function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = 
       inner.forEach(cardRows);
       if (isQuiz(c, cards)) scoreRows(c, (i) => `${c.id}|${SCORE}:${i}`);
     }
-    // A card group is as tall as a card with its fan (its card rows cut off, the score kept at the bottom), until it's
-    // opened to show them all (the tab on its bottom edge). Wires from the rows cut off leave from where the cut is.
+    // A card group is as tall as a card (its card rows cut off, the score kept at the bottom; its fan sits above the
+    // row), until it's opened to show them all (the tab on its bottom edge). Wires from the rows cut off leave from where
+    // the cut is.
     const memEnd = y;
     if (isQuiz(m, cards)) scoreRows(m, (i) => `${SCORE}:${i}`);
-    const limit = CARD_H - FAN;
+    const limit = CARD_H;
     if (y + PAD <= limit) return { h: limit, ports, notches: [...ports.values()] };
     const scoreH = y - memEnd;
     if (open) {
@@ -245,9 +246,12 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
     const span = new Map<string, number>();
     const depthOf = new Map<string, number>();
     const rowH: number[] = [];
+    // A row with a card group in it has the room for its fan above the whole row, so the row's cards stay level.
+    const rowFan: boolean[] = [];
     const measure = (id: string, d: number): number => {
       depthOf.set(id, d);
-      rowH[d] = Math.max(rowH[d] ?? 0, size(id).h + (fanned(id) ? FAN : 0) + versionsRoom(id));
+      rowH[d] = Math.max(rowH[d] ?? 0, size(id).h + versionsRoom(id));
+      if (fanned(id)) rowFan[d] = true;
       const k = kids.get(id) ?? [];
       const below = k.reduce((n, c) => n + measure(c, d + 1), 0) + Math.max(0, k.length - 1) * HGAP;
       const s = Math.max(W, below);
@@ -257,14 +261,14 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
     const order = [...roots, ...loose];
     for (const r of order) measure(r.id, 0);
     const top = y0 + TOP;
-    const rowTop = (d: number) => top + rowH.slice(0, d).reduce((n, h) => n + h, 0) + d * VGAP;
+    const rowTop = (d: number) => top + rowH.slice(0, d).reduce((n, h, i) => n + h + (rowFan[i] ? FAN : 0), 0) + d * VGAP + (rowFan[d] ? FAN : 0);
     const place = (id: string, left: number) => {
       if (isGhost(id)) { ghosts.push({ i: Number(id.slice(6)), x: left + (span.get(id)! - W) / 2, y: rowTop(depthOf.get(id)!) }); return; }
       const { h, ports, clip, more, pin, trim, notches } = size(id);
       const s = span.get(id)!;
       const k = kids.get(id) ?? [];
       const below = k.reduce((n, c) => n + span.get(c)!, 0) + Math.max(0, k.length - 1) * HGAP;
-      nodes.set(id, { m: byId.get(id)!, lessonId: lesson.id, li, x: left + (s - W) / 2, y: rowTop(depthOf.get(id)!) + (fanned(id) ? FAN : 0), h, ports, clip, more, pin, trim, notches, parent: parent.get(id), members: byId.get(id)!.type === "group" ? membersOf(id) : undefined });
+      nodes.set(id, { m: byId.get(id)!, lessonId: lesson.id, li, x: left + (s - W) / 2, y: rowTop(depthOf.get(id)!), h, ports, clip, more, pin, trim, notches, parent: parent.get(id), members: byId.get(id)!.type === "group" ? membersOf(id) : undefined });
       let x = left + (s - below) / 2;
       for (const c of k) { place(c, x); x += span.get(c)! + HGAP; }
     };

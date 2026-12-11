@@ -29,6 +29,9 @@ export function MapPop({ id, anchor, lift = 0, over = false, tuck = false, onClo
 }) {
   const [kept, setKept] = useState<React.ReactNode>(null);
   if (id && kept !== children) setKept(children);
+  // Its size too: what opened it may no longer say (closing), and it must not change size as it goes.
+  const [keptClass, setKeptClass] = useState(className);
+  if (id && keptClass !== className) setKeptClass(className);
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const run = useRef<Animation | null>(null);
@@ -99,7 +102,7 @@ export function MapPop({ id, anchor, lift = 0, over = false, tuck = false, onClo
 
   if (!kept) return null;
   return createPortal(
-    <div ref={box} data-map-pop className={`fixed left-0 top-0 z-[35] max-w-[calc(100vw-24px)] ${className} ${id ? "" : "pointer-events-none"}`} onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={box} data-map-pop className={`fixed left-0 top-0 z-[35] max-w-[calc(100vw-24px)] ${id ? className : keptClass} ${id ? "" : "pointer-events-none"}`} onPointerDown={(e) => e.stopPropagation()}>
       <div ref={inner} className="max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain rounded-[20px] border border-line bg-white shadow-[0_24px_60px_-20px_rgba(20,20,18,0.45)] will-change-[transform,opacity]">{id ? children : kept}</div>
     </div>,
     document.body,

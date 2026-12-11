@@ -35,6 +35,8 @@ const P: Record<string, React.ReactNode> = {
   checkbox: <><rect x="3" y="3" width="18" height="18" rx="3.5" /><path d="m8 12.5 2.8 2.8L16.5 9" /></>,
   ordered: <><path d="M10 6h11" /><path d="M10 12h11" /><path d="M10 18h11" /><path d="M4 4.5 5.5 4v5" /><path d="M6.5 19.5h-3l3-3.5a1.4 1.4 0 0 0-2.6-1" /></>,
   groups: <><circle cx="6" cy="7" r="2.5" /><circle cx="18" cy="7" r="2.5" /><path d="M2 15.5a4 4 0 0 1 8 0" /><path d="M14 15.5a4 4 0 0 1 8 0" /><path d="M2 20h8" /><path d="M14 20h8" /></>,
+  glue: <><path d="M12 2.5 10.2 7h3.6z" /><path d="M7.5 10a3 3 0 0 1 3-3h3a3 3 0 0 1 3 3v9a2.5 2.5 0 0 1-2.5 2.5h-4A2.5 2.5 0 0 1 7.5 19z" /><path d="M7.5 13.5h9" /></>,
+  scissors: <><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12" /></>,
   link: <><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></>,
   mic: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M19 10v1a7 7 0 0 1-14 0v-1" /><path d="M12 18v4" /></>,
   upload: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m17 8-5-5-5 5" /><path d="M12 3v12" /></>,

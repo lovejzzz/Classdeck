@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.85",
+    date: "2026-12-11",
+    changes: [
+      "In a Choices card's Answers, the cards each answer deals sit on a line under it: a small copy of each card's face and its title, no more \"+1\"",
+      "Point at the ↳ before a card and it turns into scissors: cut that wire. The card stays, grey, until you update the card; point at its ↳ again for glue to put it back",
+      "A card whose last wire you cut goes on Hold when you update, instead of reaching everyone. Undo on the map puts it back, wires and all",
+      "A bundle on the map lines up with the cards beside it; its fanned cards sit above the row",
+      "The answer options of a question line up, and the map's \"Deal a card\" box no longer stretches wide as it closes",
+    ],
+  },
+  {
     version: "0.6.84",
     date: "2026-12-11",
     changes: [
