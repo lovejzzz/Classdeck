@@ -293,7 +293,10 @@ export function cleanCourseWiring(weeks: Week[], held: Held[] = []): void {
   cleanGroups(weeks);
   const cards = cardsOf(weeks);
   // (What waits on Hold is there too, where the map shows it: a card may deal one that waits with it.)
-  const view = held.length ? cardsOf(weeks.map((w) => ({ ...w, lessons: overlay(w.lessons, held) }))) : cards;
+  // (Laid over the whole course at once: one week at a time, a held card from another week would be put at the end of
+  // this one, and every wire from it would then look backwards and be cut.)
+  const laid = held.length ? new Map(overlay(weeks.flatMap((w) => w.lessons), held).map((l) => [l.id, l])) : null;
+  const view = laid ? cardsOf(weeks.map((w) => ({ ...w, lessons: w.lessons.map((l) => laid.get(l.id) ?? l) }))) : cards;
   const inGroup = new Set(view.flatMap((c) => (c.m.type === "group" ? c.m.members ?? [] : [])));
   const where = new Map(view.map((c) => [c.m.id, c]));
   const allCards = view.map((c) => c.m);
@@ -589,13 +592,15 @@ export function groupScore(group: Module, cards: Module[], prog: Record<string, 
   for (const m of group.type === "group" ? leavesOf(group, cards) : [group]) {
     if (m.type !== "practice") continue;
     for (const q of gradedOf(m)) {
-      total++;
       const f = prog[m.id]?.first?.[q.id];
+      // (One they can skip counts once it's answered.)
+      if (q.optional && f === undefined && prog[m.id]?.answers?.[q.id] === undefined) continue;
+      total++;
       if (f === undefined) done = false;
       else if (f) right++;
     }
     // A card's own score waits for its votes too: it's finished when everything on it is answered.
-    if (m === group && asked(m).some((q) => prog[m.id]?.answers?.[q.id] === undefined)) done = false;
+    if (m === group && asked(m).some((q) => !q.optional && prog[m.id]?.answers?.[q.id] === undefined)) done = false;
   }
   return { done: done && total > 0, right, total, pct: done && total ? Math.round((right * 100) / total) : undefined };
 }

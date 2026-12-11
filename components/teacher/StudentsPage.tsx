@@ -124,7 +124,7 @@ export function StudentsPage({ courseId, state, connectors, lesson, setLesson, w
             <Row on={view === "class"} onClick={() => pick("class")}>
               <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-ink text-white"><Icon name="users" size={12} /></span>
               <span className="min-w-0 flex-1 truncate font-medium">Whole class</span>
-              <span className="mono">{course.students.length}</span>
+              <span className="mono">{course.students.some((s) => !s.demo) ? course.students.filter((s) => !s.demo).length : course.students.length}</span>
             </Row>
           )}
           {course.students.length > 1 && (

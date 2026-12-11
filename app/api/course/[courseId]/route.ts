@@ -15,7 +15,7 @@ import { mentionsIn, plainText } from "@/lib/markdown";
 import { randomCode, safeUrl } from "@/lib/uploads";
 import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
-import { hasOpen, isCorrect, isFree, isOpen, asked, gradedOf, isVote, unchecked, mixedOrder, wallProgress } from "@/lib/grading";
+import { hasOpen, isCorrect, isFree, isOpen, asked, gradedOf, rightOf, isVote, unchecked, mixedOrder, wallProgress } from "@/lib/grading";
 import { lessonNumbers, marked, nextNumber, numberIn } from "@/lib/numbers";
 import { addDays, breaks, daysBetween, lessonDates, weekStarts } from "@/lib/dates";
 import { foldWeeks } from "@/lib/cardmodel";
@@ -614,7 +614,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
   /** A card's score (and its groups') again, after the teacher said something about an open answer: known, or not any more. */
   const rescore = (found: { lesson: Lesson; mod: Module }, sid: string) => {
     const p = mine(sid, found.mod.id), mods = found.lesson.modules;
-    p.score = asked(found.mod).filter((x) => (found.mod.poll || !x.poll) && p.results?.[x.id]).length;
+    p.score = found.mod.poll ? asked(found.mod).filter((x) => p.results?.[x.id]).length : rightOf(found.mod, p);
     p.updatedAt = Date.now();
     for (const gid of [...(scored(found.mod) ? [found.mod.id] : []), ...groupsAbove(found.mod.id, parentOf(mods))]) {
       const g = mods.find((x) => x.id === gid);
@@ -1732,7 +1732,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (answered === total && p.status !== "done") {
         logEvent(courseId, { kind: "done", studentId: body.studentId, moduleId: body.moduleId, text: `Finished “${found.mod.title}”` });
       }
-      p.score = set.filter((x) => (found.mod.poll || !x.poll) && p.results?.[x.id]).length;
+      p.score = found.mod.poll ? set.filter((x) => p.results?.[x.id]).length : rightOf(found.mod, p);
       if (answered === total) { p.status = "done"; if (hasOpen(found.mod)) { p.handedAt = Date.now(); p.reopened = undefined; p.checkedAt = undefined; } }
       if (answered === total && gradedOf(found.mod).length) startAiFeedback(course, found.mod, body.studentId, p);
       const before = extra as { dealt?: unknown[]; groupDealt?: unknown[] };
@@ -2007,8 +2007,10 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const editing = typeof body.edit === "number" ? body.edit : undefined;
       if (editing !== undefined && p.review?.at !== editing) return fail("That feedback has changed since you opened it");
       // A graded card: the grade given, in its terms (points or a percentage); one out of range isn't kept.
-      const grade = rf.mod.grade ? readGrade(rf.mod.grade, body.grade) : undefined;
-      if (rf.mod.grade && body.grade !== undefined && body.grade !== "" && body.grade !== null && grade === undefined) return fail(rf.mod.grade.by === "points" ? `A grade is from 0 to ${rf.mod.grade.out}` : "A grade is from 0 to 100%");
+      // (Grading turned on in a change still on Hold counts already: the grade is kept, and shows once it's dealt.)
+      const gradeBy = rf.mod.grade ?? (d.held[courseId] ?? []).map((h) => h.cards[rf.mod.id]?.now?.grade).find((x) => x);
+      const grade = gradeBy ? readGrade(gradeBy, body.grade) : undefined;
+      if (gradeBy && body.grade !== undefined && body.grade !== "" && body.grade !== null && grade === undefined) return fail(gradeBy.by === "points" ? `A grade is from 0 to ${gradeBy.out}` : "A grade is from 0 to 100%");
       const review: NonNullable<Progress["review"]> = { verdict, text: String(body.text ?? "").slice(0, 5000), at: Date.now(), levels: Object.keys(levels).length ? levels : undefined, attachments: attachments.length ? attachments : undefined, grade, ...(grade !== undefined && rf.mod.grade ? { gradeOut: gradeMax(rf.mod.grade) } : {}) };
       // On a discussion the feedback is the teacher's reply in the thread, for the class to see, unless it's for them only.
       // Changed later (Edit), the reply changes with it.
@@ -2157,6 +2159,13 @@ async function change(request: Request, courseId: string, body: Record<string, a
         // With peer replies required, posting starts the card; replying to enough classmates finishes it.
         p.status = wallProgress(d.posts[courseId], body.moduleId, body.studentId, needed(course, found.mod, body.studentId)).done ? "done" : "doing";
         p.updatedAt = Date.now();
+        // Someone who posted when there was no one to reply to was done; with a post to reply to now, they owe a reply
+        // (as their card says), so it isn't finished for them any more.
+        if (found.mod.wall?.replies) for (const [sid, byCard] of Object.entries(d.progress[courseId] ?? {})) {
+          const q = byCard?.[body.moduleId];
+          if (sid === body.studentId || q?.status !== "done") continue;
+          if (!wallProgress(d.posts[courseId], body.moduleId, sid, needed(course, found.mod, sid)).done) { q.status = "doing"; q.updatedAt = Date.now(); }
+        }
         startAiFeedback(course, found.mod, body.studentId, p);
       }
       extra = { post: { ...post, mine: true } };

@@ -6,6 +6,7 @@ import { AutoHeight } from "./AutoHeight";
 import { Avatar, Icon } from "./Icon";
 import { AllDone } from "./EmptyDone";
 import { Stack } from "./Stack";
+import { plainText } from "@/lib/markdown";
 
 export interface Note {
   id: string;
@@ -68,7 +69,7 @@ function NoteCard({ n, onPick, front = true, interactive = true, grouped = false
           <span className="h-1.5 w-1.5 flex-none rounded-full bg-[#4f7cf2]" />
         </span>
         <span className={`block truncate text-[13.5px] font-medium ${grouped ? "-mt-3.5" : "mt-0.5"}`}>{grouped ? n.source : n.title}</span>
-        <span className="block truncate text-[12.5px] text-ink-2">{n.text}</span>
+        <span className="block truncate text-[12.5px] text-ink-2">{plainText(n.text, { tables: false }).replace(/\s+/g, " ")}</span>
       </span>
       </span>
     </button>

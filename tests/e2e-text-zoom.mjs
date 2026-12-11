@@ -85,9 +85,10 @@ for (const text of ["2", "3"]) {
     return [c.left + c.width / 2, c.top + c.height / 2];
   });
   await new Promise((r) => setTimeout(r, 400));
-  // Its first frame: the copy of the card that rides along, where the card was pressed.
+  // Its first frame: the copy of the card that rides along, where the card was pressed (where it starts from, before
+  // the frame's own step towards the open card).
   const watch = page.evaluate(async () => {
-    for (let i = 0; i < 90; i++) { await new Promise((r) => requestAnimationFrame(r)); const x = document.querySelector(".pointer-events-none.fixed.z-10.origin-center"); if (x?.childElementCount) { const g = x.getBoundingClientRect(); return [Math.round(g.left + g.width / 2), Math.round(g.top + g.height / 2)]; } }
+    for (let i = 0; i < 90; i++) { await new Promise((r) => requestAnimationFrame(r)); const x = document.querySelector(".pointer-events-none.fixed.z-10.origin-center"); if (x?.childElementCount) { const tf = x.style.transform; x.style.transform = "none"; const g = x.getBoundingClientRect(); x.style.transform = tf; return [Math.round(g.left + g.width / 2), Math.round(g.top + g.height / 2)]; } }
     return null;
   });
   if (at) await page.mouse.click(at[0], at[1]);

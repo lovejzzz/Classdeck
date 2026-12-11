@@ -83,6 +83,15 @@ await save(ms.map((m) => (m.id === "m" ? { ...m, questions: m.questions.slice(0,
 ok("down to one question: no score ranges, what they dealt isn't for everyone", !(await M("m")).bands);
 const csv = await api(C);
 ok("the teacher sees the answers", csv.progress[S.Ben].m.answers.q1 === 0);
+// Can skip: a skipped question doesn't hold the card back or count against the score; the first answer counts.
+ms = (await L()).modules;
+await save([...ms, card("sk", [q("s1"), q("s2"), q("s3", { optional: true })], { grade: { by: "percent" } })]);
+await ans("Di", "sk", "s1", 1); await ans("Di", "sk", "s1", 0); await ans("Di", "sk", "s2", 0);
+let di = await see("Di");
+ok("can skip: done without the skipped question, scored over the two answered, first answers counting", di.p.sk.status === "done" && di.m("sk").scoreView?.score === 50 && di.p.sk.score === 1, [di.p.sk, di.m("sk").scoreView]);
+ms = (await L()).modules;
+await save(ms.map((m) => (m.id === "sk" ? { ...m, questions: [...m.questions, q("s4", { optional: true })] } : m)));
+ok("…a question added that they can skip leaves the card done", (await see("Di")).p.sk.status === "done");
 for (const f of failed) console.log("✗", f);
 console.log(`${passed} passed, ${failed.length} failed`);
 process.exit(failed.length ? 1 : 0);

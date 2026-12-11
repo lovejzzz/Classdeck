@@ -206,7 +206,9 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
     };
     if (r.kind === "due") return go(day ? `“${r.title}” due ${shortDate(day)}` : `“${r.title}” has no due date`, { cards: { [r.id]: day } });
     if (r.kind === "lesson") {
-      // Outside its week, it doesn't take the week along.
+      // Not before its own week: it would sit among the week before's lessons (move the week instead).
+      if (day && start && day < start) return { why: `“${r.title}” can’t be before its week starts (${shortDate(start)}). Move “${w.title}” instead.` };
+      // Outside its week (after it), it doesn't take the week along.
       const out = !!day && !!start && (day < start || day > addDays(start, 6)), pin = out && !w.date;
       // Nor the lessons in its place in later weeks, which have followed it until now: the next one keeps its day, and leads.
       const li = w.lessons.findIndex((l) => l.id === r.id), heir = out ? course.weeks.slice(wi + 1).map((x) => x.lessons[li]).find((l) => l && dates.get(l.id)) : undefined;

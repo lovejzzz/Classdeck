@@ -24,10 +24,12 @@ export type CourseFile = {
   title: string;
   subtitle?: string;
   weeks: { id?: string; next?: string[]; off?: boolean; title: string; lessons: CourseFileLesson[] }[];
+  /** Cards that were on Hold (never dealt): they go on Hold again in a course made from the file. */
+  held?: string[];
 };
 
 /** A course as a file: its weeks, lessons and cards, without anything about its students. */
-export function toCourseFile(course: Course): CourseFile {
+export function toCourseFile(course: Course, held: string[] = []): CourseFile {
   // Only the lessons and weeks some answer deals need an id in the file.
   const flows = flowsOf(course.weeks);
   const used = new Set([...flows, ...wiresOf(course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)))].map((w) => w.to));
@@ -54,10 +56,11 @@ export function toCourseFile(course: Course): CourseFile {
         modules: l.modules.map(({ collected: _c, reviewers: _r, ...m }) => m as Module),
       })),
     })),
+    ...(held.length ? { held } : {}),
   };
 }
 
-type Read = { ok: true; title: string; subtitle?: string; weeks: Week[]; cards: number; notes: string[] } | { ok: false; error: string };
+type Read = { ok: true; title: string; subtitle?: string; weeks: Week[]; cards: number; notes: string[]; /** Cards (their new ids) to put on Hold. */ held: string[] } | { ok: false; error: string };
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -164,5 +167,6 @@ export function readCourseFile(raw: unknown): Read {
     weeks,
     cards: weeks.reduce((n, w) => n + w.lessons.reduce((k, l) => k + l.modules.filter((m) => m.type !== "group").length, 0), 0),
     notes,
+    held: (Array.isArray(raw.held) ? raw.held : []).flatMap((x: unknown) => (typeof x === "string" && ids.has(x) ? [ids.get(x)!] : [])),
   };
 }

@@ -26,7 +26,7 @@ import type { Course, DirectMessage, Nudge } from "@/lib/types";
 
 type Msg = { id: string; text: string; at: number; mine: boolean; read: boolean; course?: { id: string; title: string }; share?: unknown; added?: string | null; letter?: string };
 type Thread = {
-  key: string; kind: "person" | "course"; name: string; context: string; courses: { id: string; title: string }[]; last?: Msg; unread: number;
+  key: string; kind: "person" | "course"; name: string; context: string; courses: { id: string; title: string }[]; last?: Msg; unread: number; /** Of those, in each course (a letter between courses in none). */ unreadIn?: Record<string, number>;
   person?: string; email?: string; course?: string; me?: string; with?: string;
 };
 type Contact = Omit<Thread, "last" | "unread">;
@@ -233,14 +233,17 @@ export async function GET(request: Request) {
     return t;
   };
   const showEmail = (t: Thread) => { if (t.person && d.users[t.person]) t.email = d.users[t.person].email; };
+  const roleIn = new Map<string, string[]>();
   for (const p of coursePairs(session)) {
     const ms = courseMessages(p.c, p.me, p.other);
     const t = p.account ? person(p.account) : undefined;
     if (t) {
       if (p.role !== "Classmate") showEmail(t);
       if (!t.courses.some((x) => x.id === p.c.id)) t.courses.push({ id: p.c.id, title: p.c.title });
-      if (!t.context) t.context = `${p.role} · ${p.c.title}`;
-      else if (!t.context.includes(p.c.title)) t.context = `${t.context.split(" · ")[0]} · ${t.courses.length} courses`;
+      // How you know them, in every course you share: "Teacher · Classmate · 2 courses" (not just the first course's).
+      const rs = (roleIn.get(t.key) ?? roleIn.set(t.key, []).get(t.key)!);
+      if (!rs.includes(p.role)) rs.push(p.role);
+      t.context = t.courses.length === 1 ? `${p.role} · ${p.c.title}` : `${rs.join(" · ")} · ${t.courses.length} courses`;
       add(t.key, ms.map((m) => ({ ...m, course: { id: p.c.id, title: p.c.title } })));
       if (p.canWrite && !contacts.some((x) => x.person === t.person)) contacts.push({ key: t.key, kind: "person", person: t.person, name: t.name, context: "", courses: [] });
     } else {
@@ -273,7 +276,7 @@ export async function GET(request: Request) {
     const h = me ? hiddenOf(me, t.key) : { trash: 0, gone: 0 };
     const live = ms.filter((m) => m.at > Math.max(h.trash, h.gone));
     const binned = ms.filter((m) => m.at > h.gone && m.at <= h.trash);
-    if (live.length) threads.push({ ...t, last: lastOf(live), unread: live.filter((m) => !m.mine && !m.read).length });
+    if (live.length) { const un = live.filter((m) => !m.mine && !m.read); const unreadIn: Record<string, number> = {}; for (const m of un) if (m.course) unreadIn[m.course.id] = (unreadIn[m.course.id] ?? 0) + 1; threads.push({ ...t, last: lastOf(live), unread: un.length, unreadIn }); }
     else if (binned.length) trash.push({ ...t, last: lastOf(binned), unread: 0 });
   }
   threads.sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0));

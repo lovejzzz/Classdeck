@@ -3,6 +3,23 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.87",
+    date: "2026-12-11",
+    changes: [
+      "Fixed: with a change to a card waiting on Hold, saving a lesson in another week could take away that card's answer wires, so its follow-ups went to everyone",
+      "Cutting a card's last wire on the map now puts it on Hold, as it does in the card's window (Undo brings it back); students who had begun it keep it",
+      "Grades count each question's first answer, as the card's score and the student's \"the score counts your first answer\" do (the latest answer counted before)",
+      "A skipped \"Can skip\" question isn't counted wrong: the card is done and scored over what was answered, can be tried again, and adding one doesn't reopen finished cards",
+      "A grade given while the card's grading is still on Hold is kept",
+      "Feedback, revision and checked-answer notes in a student's Inbox open their card; checked answers are under Feedback",
+      "Italics alone show as italics, not *asterisks*; changes since feedback and Inbox previews show words, not formatting marks",
+      "A course file keeps cards on Hold on Hold: a course made from it (or from a template) doesn't deal them",
+      "The Inbox says how you know someone in every course you share, and counts unread messages in each course separately",
+      "Demo students aren't counted in the class once real students join; Today doesn't offer a lesson whose day hasn't come; a lesson's day can't be before its week",
+      "Wording: Submit says whether you can submit again, a revision is \"Hand in revision\", the Grade tab explains open answers, \"Team Pro\" stays Team Pro; a pack cover no longer redraws as you type",
+    ],
+  },
+  {
     version: "0.6.86",
     date: "2026-12-11",
     changes: [

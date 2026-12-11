@@ -62,6 +62,12 @@ export const hasKey = (q: Pick<Question, "kind" | "options" | "answer" | "answer
 export const isFree = (m: Pick<Module, "poll">, q: Question): boolean => (q.kind === "open" && !!q.collect) || (!isVote(m, q) && (!q.kind || q.kind === "choice" || q.kind === "multi") && (q.free ?? !hasKey(q)));
 /** The questions that count towards a score: the ones with a right answer. */
 export const gradedOf = (m: Pick<Module, "questions" | "poll">): Question[] => asked(m).filter((q) => !isVote(m, q) && !isFree(m, q));
+/** What a student's score is out of: the graded questions, a question they can skip only once they've answered it. */
+export const scoredOf = (m: Pick<Module, "questions" | "poll">, p?: Pick<Progress, "answers" | "first">): Question[] =>
+  gradedOf(m).filter((q) => !q.optional || p?.answers?.[q.id] !== undefined || p?.first?.[q.id] !== undefined);
+/** Their right answers among those: each question's first answer counts (a later pick doesn't change it), or the teacher's word on an open one. */
+export const rightOf = (m: Pick<Module, "questions" | "poll">, p?: Pick<Progress, "answers" | "first" | "results">): number =>
+  scoredOf(m, p).filter((q) => (p?.first?.[q.id] ?? p?.results?.[q.id]) === true).length;
 
 /** A question answered in the student's own words: the teacher says whether it's right. */
 export const isOpen = (q: Pick<Question, "kind">) => q.kind === "open";

@@ -536,7 +536,8 @@ export function listCourses(keep?: (c: Course) => boolean) {
     title: c.title,
     subtitle: c.subtitle,
     cover: c.cover,
-    students: c.students.length,
+    // (Demo students count only until real ones join, as Settings says.)
+    students: c.students.some((s) => !s.demo) ? c.students.filter((s) => !s.demo).length : c.students.length,
     weeks: c.weeks.length,
     cards: c.weeks.reduce((n, w) => n + w.lessons.reduce((m, l) => m + l.modules.length, 0), 0),
     createdAt: c.createdAt ?? 0,

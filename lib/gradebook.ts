@@ -1,7 +1,7 @@
 // The grades: per student over the whole course (used by the Students tab's student view, and its CSV export).
 import { marked } from "./numbers";
 import { download, toCsv } from "./download";
-import { gradedOf, isFinished, isLate } from "./grading";
+import { isFinished, isLate, rightOf, scoredOf } from "./grading";
 import { gradeNow, fmtGrade, gradeShare } from "./gradeview";
 import { visibleModules } from "./profile";
 import type { CourseState, Module } from "./types";
@@ -68,9 +68,9 @@ export function gradeRows(state: CourseState, now: number) {
     // Graded cards: the grade you gave with your feedback, or (a card that marks itself) their share of right answers.
     const grades = cards.filter(({ m }) => m.grade).flatMap(({ m, week, lessonId }) => {
       const p = mine[m.id], g = m.grade!;
-      const n = gradedOf(m).length;
-      // (Right answers counted over the questions it has now: a question taken away can't leave more right than there are.)
-      const right = p?.results ? gradedOf(m).filter((q) => p.results![q.id]).length : Math.min(p?.score ?? 0, n);
+      // (Over the questions it has now, a skipped optional one left out; each question's first answer counts.)
+      const n = scoredOf(m, p).length;
+      const right = p?.results || p?.first ? rightOf(m, p) : Math.min(p?.score ?? 0, n);
       const v = p?.review?.grade !== undefined ? gradeNow(g, p.review)! : n && p?.status === "done" && typeof p?.score === "number" ? (right / n) * (g.by === "points" ? g.out : 100) : undefined;
       return v === undefined ? [] : [{ m, week, lessonId, value: v, label: fmtGrade(g, v), share: gradeShare(g, v) }];
     });

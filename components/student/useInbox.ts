@@ -1,6 +1,6 @@
 "use client";
 
-import { gradedOf } from "@/lib/grading";
+import { scoredOf } from "@/lib/grading";
 import { useEffect, useState } from "react";
 import type { Note } from "../NotificationCenter";
 import type { Course, Nudge, Post, Progress, CourseState } from "@/lib/types";
@@ -77,7 +77,7 @@ export function useInbox(course: Course | undefined, studentId: string, progress
   if (course && progress) {
     for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) {
       const done = progress[m.id]?.checkedAt;
-      if (done) reviews.push({ id: `c:${m.id}:${done}`, at: done, group: l.id, groupLabel: l.title, source: l.title, icon: "check", title: "Your teacher checked your answers", text: `${m.title}: ${progress[m.id]?.score ?? 0} of ${gradedOf(m).length} right` });
+      if (done) reviews.push({ id: `c:${m.id}:${done}`, at: done, group: l.id, groupLabel: l.title, source: l.title, icon: "check", title: "Your teacher checked your answers", text: `${m.title}: ${progress[m.id]?.score ?? 0} of ${scoredOf(m, progress[m.id]).length} right` });
       const r = progress[m.id]?.review;
       if (!r) continue;
       reviews.push({

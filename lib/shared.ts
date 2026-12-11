@@ -94,8 +94,8 @@ export function groupName(raw: string, i = 0): string {
   if (!base || /^\d+$/.test(base)) base = GROUP_COLORS[((Number(base) || i + 1) - 1) % GROUP_COLORS.length];
   // A short name reads as a group with “Group” after it (“Bridges Group”); a longer one, like a whole sign-up answer
   // (“Yes: start at 10am”), stays as it is.
-  // (and one that says "group" itself, "Lab group A", is the teacher's own).
-  return base.split(/\s+/).length >= 3 || /[:?!.,;]/.test(base) || /\bgroups?\b/i.test(base) ? base : `${base} Group`;
+  // (and one that says "group", or another word for one, "Lab group A", "Team Pro", is the teacher's own).
+  return base.split(/\s+/).length >= 3 || /[:?!.,;]/.test(base) || /\b(groups?|teams?|squads?|crews?|clubs?|pods?|circles?|houses?|tables?|pairs?)\b/i.test(base) ? base : `${base} Group`;
 }
 /** Every group in a course named that way (old courses had names like "Group 1" or "Review group 2"). */
 export function nameGroups(course: Pick<Course, "groups" | "groupings">) {

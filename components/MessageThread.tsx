@@ -161,7 +161,7 @@ export function ConversationBody({ c, onClose, onBack, onChanged }: { c: Convers
 
 /** A conversation in the list: with a person (all your courses together, and letters), or a course one (no account yet). */
 export type Thread = {
-  key: string; kind: "person" | "course"; name: string; context: string; courses: { id: string; title: string }[]; last?: ThreadMessage; unread: number;
+  key: string; kind: "person" | "course"; name: string; context: string; courses: { id: string; title: string }[]; last?: ThreadMessage; unread: number; /** Of those, in each course. */ unreadIn?: Record<string, number>;
   person?: string; email?: string; course?: string; me?: string; with?: string;
 };
 export type Contact = Omit<Thread, "last" | "unread">;

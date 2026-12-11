@@ -181,7 +181,7 @@ export function InviteStudents({ course, me, onClose, onChanged }: { course: Cou
           </label>
         ) : undefined}
         listAction={waiting.length > 1 ? (
-          <button onClick={() => letIn(waiting.map((s) => s.id), true, `all ${waiting.length} students`)} className="btn btn-dark press h-7 px-2.5 text-[12px]">Let all {waiting.length} in</button>
+          <button onClick={() => letIn(waiting.map((s) => s.id), true, waiting.length === 2 ? "both students" : `all ${waiting.length} students`)} className="btn btn-dark press h-7 px-2.5 text-[12px]">Let all {waiting.length} in</button>
         ) : undefined}
         rows={[
           ...waiting.map((s) => ({ key: s.id, name: s.name, email: s.email ? `${s.email} · waiting to be let in` : "Waiting to be let in", right: (
@@ -225,7 +225,7 @@ export function InviteStudents({ course, me, onClose, onChanged }: { course: Cou
         )}
         note={mode === "off" && !course.students.length
           ? "No one can join yet. Add students above, or let them ask to join."
-          : mailOn ? undefined : "Sending email from Questhand isn’t set up on this site yet. Copy the link, or use Email the link, to send it yourself."}
+          : mailOn ? undefined : `Sending email from Questhand isn’t set up on this site yet. Copy the link${withEmail.length ? ", or use Email the link," : ""} to send it yourself.`}
         onClose={onClose}
       />
       <BackCloses name="qr" value={qr ? "1" : null} onBack={() => setQr(false)} />

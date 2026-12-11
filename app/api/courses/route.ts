@@ -9,6 +9,7 @@ import { cleanCourseWiring, treeView } from "@/lib/branching";
 import { visibleModules } from "@/lib/profile";
 import { lessonDates, weekStarts } from "@/lib/dates";
 import { readCourseFile } from "@/lib/coursefile";
+import { holdAgain } from "@/lib/held";
 import { syncSignup } from "@/lib/shared";
 import { verified } from "@/lib/verify";
 
@@ -122,7 +123,10 @@ export async function POST(request: Request) {
     const name = String(body.title ?? "").trim().slice(0, 80) || f.title;
     if (!name) return Response.json({ ok: false, error: "Give the course a name" }, { status: 400 });
     const course = makeCourse(t.id, name, f.weeks, { subtitle: String(body.subtitle ?? "").trim().slice(0, 120) || f.subtitle, ...(cover ? { cover: structuredClone(cover) } : {}) });
-    cleanCourseWiring(course.weeks);
+    // (Cards that were on Hold in the course it came from go on Hold here too.)
+    const held = holdAgain(course.weeks, f.held);
+    if (held.length) db().held[course.id] = held;
+    cleanCourseWiring(course.weeks, held);
     for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) syncSignup(course, m);
     save();
     return Response.json({ ok: true, id: course.id, cards: f.cards, notes: f.notes });

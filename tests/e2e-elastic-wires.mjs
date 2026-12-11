@@ -1,6 +1,6 @@
 // The map's wires between cards as elastic bands (lib/elastic.ts, components/teacher/ElasticWire.tsx), in a real browser:
-// straight bands; pointed at, the mini scissors sit on the band; a click cuts it (asking first when that gives its card to
-// everyone), its halves spring home and fade with their diamonds, and the server's copy loses the wire; a new wire
+// straight bands; pointed at, the mini scissors sit on the band; a click cuts it (a card that loses its last wire goes on
+// Hold, with Undo), its halves spring home and fade with their diamonds, and the server's copy loses the wire; a new wire
 // twangs; with less movement the cut is immediate.
 //   node tests/e2e-elastic-wires.mjs [baseUrl]      (needs playwright-core and Google Chrome; throwaway @example.test users)
 import { chromium } from "playwright-core";
@@ -65,14 +65,21 @@ const scissorsShown = (page) => page.evaluate(() => [...document.querySelectorAl
   await wait(800);
   const s1 = await server();
   check("the server lost that wire (A or B, which lie on each other), the other stays", s1[2] === "c1" && s1.filter((x) => x === "b1").length === 1, s1);
-  // C's band is the only way c1 is dealt: cutting it asks first
+  // C's band is the only way c1 is dealt: cutting it puts "Try again" on Hold (left live it would go to everyone), with Undo
   const pc = await lineAt(page, "q", "c1", 0.4);
   await page.mouse.move(pc.x, pc.y); await wait(200); await page.mouse.click(pc.x, pc.y);
-  await page.waitForSelector("[data-confirm]", { timeout: 3000 }).catch(() => {});
-  const asked = await page.evaluate(() => document.querySelector("[data-confirm]")?.textContent || "");
-  check("cutting the only line to a card asks first", /Give “Try again” to everyone/.test(asked), asked.slice(0, 120));
-  await page.getByRole("button", { name: "Delete the line" }).click(); await wait(1500);
-  check("…and confirmed, it's cut", (await server())[2] === null, await server());
+  await wait(1800);
+  const liveIds = async () => (await T.get(`/api/course/${cid}`)).course.weeks[0].lessons[0].modules.map((m) => m.id);
+  const heldIds = async () => ((await T.get(`/api/course/${cid}`)).held ?? []).flatMap((h) => Object.keys(h.cards));
+  check("cutting the only line to a card asks nothing", !(await page.locator("[data-confirm]").count()));
+  const forNoOne = async () => { const m = (await T.get(`/api/course/${cid}`)).course.weeks[0].lessons[0].modules.find((x) => x.id === "c1"); return m?.audience?.kind === "student" && !m.audience.studentIds?.length; };
+  check("…the wire is cut and its card went on Hold (students who began it keep it; no one new gets it)", (await server())[2] === null && (await forNoOne()) && (await heldIds()).includes("c1"), { next: await server(), held: await heldIds() });
+  const toastText = await page.evaluate(() => document.body.innerText.match(/“Try again” went on Hold[^\n]*/)?.[0] ?? "");
+  check("…a toast says so, with Undo", /went on Hold/.test(toastText), toastText);
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z"); await wait(1800);
+  check("Undo puts the wire and the card back, off Hold", (await server())[2] === "c1" && !(await forNoOne()) && !(await heldIds()).includes("c1"), { next: await server(), held: await heldIds() });
+  // (cut it again for what follows)
+  await page.mouse.move(pc.x, pc.y); await wait(200); await page.mouse.click(pc.x, pc.y); await wait(1500);
   // a new wire: C to d1, by dragging from C's diamond onto the card
   const port = await page.getByRole("button", { name: /Deal a card for answer C/ }).boundingBox();
   const dst = await page.locator('[data-node="d1"]').boundingBox();
@@ -82,7 +89,7 @@ const scissorsShown = (page) => page.evaluate(() => [...document.querySelectorAl
   check("pulling from an answer stretches a band after the pointer", pulled, null);
   await page.mouse.up();
   // (the card is for everyone now: the map asks before an answer deals it)
-  await page.getByRole("button", { name: "Deal it by this answer" }).click({ timeout: 4000 }).catch(() => {});
+  if (await page.getByRole("button", { name: "Deal it by this answer" }).count()) await page.getByRole("button", { name: "Deal it by this answer" }).click();
   const ds = [];
   for (let i = 0; i < 14; i++) { await wait(25); ds.push(await page.evaluate(() => { const g = [...document.querySelectorAll("svg g")].find((x) => x.getAttribute("style")?.includes("opacity") && x.innerHTML.includes("stroke=\"#c27a1e\"")); return g?.querySelector("path")?.getAttribute("d") ?? null; })); }
   check("the new band twangs as it catches (its line shivers, then rests)", new Set(ds.filter(Boolean)).size >= 3, ds.slice(0, 6));

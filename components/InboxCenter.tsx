@@ -242,7 +242,7 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
               {(courses.length > 1 || both) && groups.map(([label, list]) => (
                 <Fragment key={label}>
                   <div className="px-2.5 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-3 max-sm:hidden">{label}</div>
-                  {list.map(([id, name]) => railItem({ kind: "course", id }, name, threads.filter((t) => inCourse(t, id)).reduce((s, t) => s + t.unread, 0) + (id === courseId ? fresh.length : 0)))}
+                  {list.map(([id, name]) => railItem({ kind: "course", id }, name, threads.filter((t) => inCourse(t, id)).reduce((s, t) => s + (t.unreadIn ? t.unreadIn[id] ?? 0 : t.unread), 0) + (id === courseId ? fresh.length : 0)))}
                 </Fragment>
               ))}
               <span className="flex-1 max-sm:hidden" />

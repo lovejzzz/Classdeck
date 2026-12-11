@@ -66,6 +66,12 @@ function looseAfter(live: Lesson[], after: Lesson[], u: Held): Set<string> {
   return out;
 }
 
+/** A follow-up put on Hold, as students keep it: the card as they have it, for no one new (those who began it keep it). */
+function keptFor(live: Lesson[], m: Module): Module {
+  const was = live.flatMap((l) => l.modules).find((x) => x.id === m.id) ?? m;
+  return { ...was, audience: { kind: "student", studentId: "", studentIds: [] } };
+}
+
 export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {}, readOnly = false, view = "map", onView, me, held: serverHeld = NONE }: {
   /** Open the Schedule on a week or a lesson. */
   onSchedule?: (id: string) => void;
@@ -320,7 +326,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       // A follow-up whose last wire this cuts would go to everyone: it goes on Hold instead (with what only it deals).
       const loose = looseAfter(live, full.map((l) => ({ ...l, modules: l.modules.map(ready) })), u);
       for (const l of full) if (l.modules.some((m) => loose.has(m.id))) ids.add(l.id);
-      const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.filter((m) => !loose.has(m.id)).map(ready) }));
+      const list = full.filter((l) => ids.has(l.id)).map((l) => ({ ...l, modules: l.modules.map((m) => (loose.has(m.id) ? keptFor(live, m) : ready(m))) }));
       const paged = paging(list, u.cards);
       dealt.current.add(u.id);
       setAdding(null);
@@ -328,29 +334,47 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       setUnits(unitsNow.current.filter((h) => h.id !== u.id));
       // Undo takes a deal back in one step; steps made in this window are part of it.
       const others = overlay(live, unitsNow.current).filter((l) => ids.has(l.id));
-      undoStack.current = undoStack.current.filter((x) => x.unit !== u.id).map((x) => ({ ...x, lessons: overlay(x.lessons, [u]), held: less(x.held, u) }));
+      undoStack.current = undoStack.current.filter((x) => x.unit !== u.id).map((x) => ({ ...x, lessons: overlay(x.lessons, [u], true), held: less(x.held, u) }));
       const step: Step = { lessons: others, at: 0, label: `${word} “${title}”`, when: Date.now(), held: heldCards() };
       undoStack.current.push(step);
       redoStack.current = [];
-      // (After the save: the cards have left the course by then, so they're held as new ones, not as changes.)
-      const holdLoose = () => {
-        const cards: Held["cards"] = {};
-        for (const l of full) l.modules.forEach((m, i) => { if (loose.has(m.id)) cards[m.id] = { lesson: l.id, after: l.modules[i - 1]?.id ?? null, now: m }; });
-        // (One already waiting with changes of its own stays in its unit, now as a card no one has.)
-        const others = unitsNow.current.map((h) => (Object.keys(h.cards).some((id) => loose.has(id))
-          ? { ...h, kept: true, cards: Object.fromEntries(Object.entries(h.cards).map(([id, c]) => [id, loose.has(id) ? { ...c, from: undefined } : c])) } : h));
-        const fresh = Object.fromEntries(Object.entries(cards).filter(([id]) => !unitOf(unitsNow.current, id)));
-        const made: Held[] = Object.keys(fresh).length ? [{ id: uid("h-"), at: Date.now(), kept: true, ...(me?.email ? { by: me.email } : {}), cards: fresh }] : [];
-        setUnits([...others, ...made]);
-        if (made.length) step.loose = made;
-        void sendHeld();
-      };
       syncCounts();
-      void changeMany(list, false).then(() => { if (loose.size) holdLoose(); return letGo(); });
+      void changeMany(list, false).then(() => { if (loose.size) holdLoose(full, loose, step); return letGo(); });
       toast(paged ? `${word} “${title}”. ${pageWords(paged)}` : `${word} “${title}”`, { icon: "layers", action: paged ? { label: "Undo", run: () => backOnHold(step, u) } : undefined });
     }
     if (!stay) closeEditor();
     return true;
+  }
+  /**
+   * Follow-ups that lost their last wire, on Hold: left as they were they'd go to everyone. Students who have begun one
+   * keep it (it stays in the course for no one new: keptFor); the card as it was waits on Hold, to deal to everyone.
+   * (After the save.) Undo of `step` takes them off Hold again.
+   */
+  function holdLoose(full: Lesson[], loose: Set<string>, step: Step) {
+    const cards: Held["cards"] = {};
+    for (const l of full) l.modules.forEach((m, i) => { if (loose.has(m.id)) cards[m.id] = { lesson: l.id, after: l.modules[i - 1]?.id ?? null, now: m, from: l.id }; });
+    // (One already waiting with changes of its own stays in its unit.)
+    const fresh = Object.fromEntries(Object.entries(cards).filter(([id]) => !unitOf(unitsNow.current, id)));
+    const made: Held[] = Object.keys(fresh).length ? [{ id: uid("h-"), at: Date.now(), kept: true, ...(me?.email ? { by: me.email } : {}), cards: fresh }] : [];
+    setUnits([...unitsNow.current.map((h) => (Object.keys(h.cards).some((id) => loose.has(id)) ? { ...h, kept: true } : h)), ...made]);
+    if (made.length) step.loose = made;
+    void sendHeld();
+  }
+  /**
+   * A change made on the map. One that cuts a live follow-up's last wire puts that card on Hold (with what only it
+   * deals), as Update does from the card's window; Undo brings it back.
+   */
+  function mapChange(l: Lesson) {
+    if (win.current || readOnly) return change(l);
+    const live = liveNow(), full = overlay(live, unitsNow.current).map((x) => (x.id === l.id ? l : x));
+    const loose = looseAfter(live, full, { id: "", at: 0, cards: {} });
+    if (!loose.size) return change(l);
+    const list = full.filter((x) => x.id === l.id || x.modules.some((m) => loose.has(m.id))).map((x) => ({ ...x, modules: x.modules.map((m) => (loose.has(m.id) ? keptFor(live, m) : m)) }));
+    rememberAll(list);
+    const step = undoStack.current[undoStack.current.length - 1];
+    const names = full.flatMap((x) => x.modules).filter((m) => loose.has(m.id)).map((m) => m.title || "A card");
+    void changeMany(list, false).then(() => holdLoose(full, loose, step));
+    toast(names.length === 1 ? `“${names[0]}” went on Hold: nothing deals it now` : `${names.length} cards went on Hold: nothing deals them now`, { icon: "layers", action: { label: "Undo", run: undo } });
   }
   /** Deal several things on Hold at once. What has a question with no right answer marked stays. */
   function dealMany(us: Held[], record = true) {
@@ -368,7 +392,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     const paged = paging(list, dealing.cards);
     // Undo puts them back on Hold: the lessons as students had them, and what was held.
     if (record) redoStack.current = [];
-    undoStack.current = undoStack.current.map((x) => ({ ...x, held: less(x.held, dealing), lessons: overlay(x.lessons, [dealing]) }));
+    undoStack.current = undoStack.current.map((x) => ({ ...x, held: less(x.held, dealing), lessons: overlay(x.lessons, [dealing], true) }));
     undoStack.current.push({ lessons: live.filter((l) => ids.has(l.id)), at: 0, label: `Dealt ${what}`, when: Date.now(), held: {}, back: go });
     syncCounts();
     for (const u of go) dealt.current.add(u.id);
@@ -1191,7 +1215,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
             undealt={new Set(units.filter((h) => h.back).flatMap((h) => Object.keys(h.cards)))}
             undecided={undecidedCards}
             onChange={change}
-            onChangeCard={(l) => change(l)}
+            onChangeCard={(l) => mapChange(l)}
             onChangeMany={changeMany}
             onEdit={(lid, id) => { if (!readOnly) edit(lid, id); }}
             onAddLesson={(id) => void addLesson(id)}

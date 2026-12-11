@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChangedSince, EarlierFeedback } from "../FeedbackHistory";
 import { createPortal } from "react-dom";
 import { invokeTool, op } from "@/lib/client";
-import { asked, isOpen as openQ, unchecked, dueAt, fmtSec, isLate, wallProgress, gradedOf, isFree, isVote } from "@/lib/grading";
+import { asked, isOpen as openQ, unchecked, dueAt, fmtSec, isLate, wallProgress, gradedOf, scoredOf, isFree, isVote } from "@/lib/grading";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { visibleModules } from "@/lib/profile";
 import { awaitingFeedback, workState, isNote, faceMeta, faceOf, kindOf, reviewableCard, sharedDoc, openPage, submittedOf, waitsOn, writesOwn } from "@/lib/kinds";
@@ -223,7 +223,7 @@ export function Classroom({
         const pr = progress[st.id]?.[m.id];
         const status = pr?.status ?? "todo";
         const best = pr?.score;
-        return `${status === "done" ? "Done" : status === "doing" ? "In progress" : "Not started"}${gradedOf(m).length && best !== undefined ? ` (${best}/${gradedOf(m).length})` : ""}`;
+        return `${status === "done" ? "Done" : status === "doing" ? "In progress" : "Not started"}${gradedOf(m).length && best !== undefined ? ` (${best}/${scoredOf(m, pr).length})` : ""}`;
       }),
     ]);
     download(`${course.title} - ${lesson.title}.csv`, toCsv([head, ...rows]), "text/csv");
@@ -632,7 +632,7 @@ export function Classroom({
                         className={`press flex h-8 w-full items-center gap-1.5 rounded-lg px-2 transition-colors duration-500 ${active ? "bg-ink text-white" : late ? "bg-bad/[0.06] hover:bg-bad/[0.1]" : status === "done" ? "bg-ok/[0.07] hover:bg-ok/[0.12]" : status === "doing" ? "bg-warn/[0.07] hover:bg-warn/[0.12]" : "hover:bg-lane"}`}
                       >
                         <StatusIcon status={status} size={13} />
-                        {hasScore && <span className={`font-mono text-[11.5px] ${active ? "text-white" : "text-ink-2"}`}>{shown}/{gradedOf(m).length}</span>}
+                        {hasScore && <span className={`font-mono text-[11.5px] ${active ? "text-white" : "text-ink-2"}`}>{shown}/{scoredOf(m, p).length}</span>}
                         <span className="flex-1" />
                         {late && <span className={`font-mono text-[10.5px] font-medium ${active ? "text-white" : "text-bad"}`}>late</span>}
                         {m.form && (m.form.by === "student" ? p?.form : p?.updates?.some((u) => u.id === `form:${m.id}`)) && <span title={m.form.by === "student" ? "They sent the form" : "You filled in the form"} className={active ? "text-white/80" : "text-[#3d6f91]"}><Icon name="text" size={11} /></span>}

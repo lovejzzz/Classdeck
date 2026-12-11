@@ -9,6 +9,7 @@ import { ask } from "./Confirm";
 import { Icon } from "./Icon";
 import { MediaView } from "./cards/Media";
 import { wordDiff } from "@/lib/diff";
+import { plainText } from "@/lib/markdown";
 import type { Review } from "@/lib/types";
 
 const day = (at: number) => stamp(at);
@@ -30,7 +31,8 @@ function around(t: string, before: boolean, after: boolean): string {
 /** The work now, against the version the last feedback was about: words added and taken out. */
 export function ChangedSince({ review, now }: { review: Review; now: string }) {
   if (review.on === undefined || review.on === now) return null;
-  const parts = wordDiff(review.on, now);
+  // (As words, the way they read: not the formatting's * and _.)
+  const parts = wordDiff(plainText(review.on), plainText(now));
   return (
     <div className="mt-3 rounded-lg border border-line px-3.5 py-3" aria-label="Changed since your feedback">
       <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink-2">

@@ -1415,7 +1415,7 @@ export function CardEditor({
 
           {tab === "feedback" && (
             <div className="space-y-6">
-              <GradeSetting grade={m.grade} auto={kind === "group" || (!!m.questions?.length && !openAnswers(m))} onChange={(g) => set({ grade: g })}
+              <GradeSetting grade={m.grade} auto={kind === "group" || !!m.questions?.length} checks={!!m.questions?.length && openAnswers(m)} onChange={(g) => set({ grade: g })}
                 below={kind === "group" && scoreCount(m, lesson.modules) > 0 ? (parentOf(lesson.modules).has(m.id) ? (
                   <p className="text-[12px] text-ink-3">Attempts are set on the bundle this one is in.</p>
                 ) : (
@@ -1797,7 +1797,7 @@ function focusNewOption(button: HTMLElement) {
 const wallDefaults = { posting: "students" as const, comments: true, reactions: "likes" as const, anonymous: false, approval: false };
 
 /** How a card is graded: not at all (the default), out of some points, or as a percentage. */
-function GradeSetting({ grade, auto, onChange, others = 0, below }: { /** More of how it's marked, at the bottom of the box (a bundle's attempts). */ below?: React.ReactNode; grade?: CardGrade; auto: boolean; onChange: (g: CardGrade | undefined) => void; /** The weights of the course's other graded cards, added up. */ others?: number }) {
+function GradeSetting({ grade, auto, checks, onChange, others = 0, below }: { /** Open answers the teacher marks ✓ or ✗ count too. */ checks?: boolean; /** More of how it's marked, at the bottom of the box (a bundle's attempts). */ below?: React.ReactNode; grade?: CardGrade; auto: boolean; onChange: (g: CardGrade | undefined) => void; /** The weights of the course's other graded cards, added up. */ others?: number }) {
   const [out, setOut] = useState(grade?.by === "points" ? String(grade.out) : "10");
   const [wt, setWt] = useState(grade?.weight ? String(grade.weight) : "");
   // Its weight goes with it when it changes from points to a percentage (or back).
@@ -1827,7 +1827,7 @@ function GradeSetting({ grade, auto, onChange, others = 0, below }: { /** More o
       </div>
       <p className="mt-3 text-[12.5px] leading-relaxed text-ink-3">
         {by === "none" ? "Not graded: students get feedback, and it doesn’t count toward a grade."
-          : auto ? `Marked by the card: a student’s grade is their share of right answers${by === "points" && grade?.by === "points" ? `, out of ${grade.out}` : ", as a percentage"}.`
+          : auto ? `Marked by the card: a student’s grade is their share of right answers${by === "points" && grade?.by === "points" ? `, out of ${grade.out}` : ", as a percentage"}${checks ? ", once you’ve marked their open answers ✓ or ✗. A grade you give with feedback takes its place" : ""}.`
           : `You give the grade${by === "points" && grade?.by === "points" ? ` (out of ${grade.out})` : " (as a percentage)"} when you give feedback. Students see it with your feedback.`}
       </p>
       {grade && (

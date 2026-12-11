@@ -9,7 +9,7 @@ import { useDropGuard } from "@/lib/filedrop";
 import { op } from "@/lib/client";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { useShortcuts } from "@/lib/shortcuts";
-import { asked, dueOf, isOpen, optionOrder, gradedOf, isFree, isVote, unchecked } from "@/lib/grading";
+import { asked, dueOf, isOpen, optionOrder, gradedOf, scoredOf, isFree, isVote, unchecked } from "@/lib/grading";
 import { toast } from "@/lib/toast";
 import { ANY_TRIES, triesFor } from "@/lib/branching";
 import { TYPE_META, suitOfCard } from "@/lib/ui";
@@ -265,7 +265,7 @@ export function CardDetail(p: DetailProps) {
     }
     if (status === "done" && needsAnswer && !written && !(p.progress?.work?.length)) {
       setNudge((n) => n + 1);
-      toast(personal && output.trim() ? "Write something on the page first" : "Write your answer or add a take before marking this done", { icon: "practice", tone: "plain" });
+      toast(personal && output.trim() ? "Write something on the page first" : "Write your answer or add a recording first", { icon: "practice", tone: "plain" });
       const el = document.getElementById(prompts.length ? `prompt-${Math.max(0, responses.findIndex((r) => !r?.trim()))}` : "output");
       el?.focus();
       shake(el);
@@ -316,9 +316,13 @@ export function CardDetail(p: DetailProps) {
   async function submit() {
     if (needsAnswer && !written && !p.progress?.work?.length) return save("done");
     const again = handed || submissions.length > 0;
+    // (What it says about later follows the card's tries: Access → Due.)
+    const more = !keepsVersions(m) || triesN >= ANY_TRIES || subsN + 1 < triesN;
     if (!(await ask(again
-      ? { title: `Submit “${m.title}” again?`, body: "Your teacher gets this as a new version and still has the earlier ones. You can delete a version until your teacher opens it.", confirm: "Re-submit" }
-      : { title: `Submit “${m.title}”?`, body: "Your teacher will see it. You can submit again later, and delete what you submitted until your teacher opens it.", confirm: "Submit" }))) return;
+      ? revisingNow
+        ? { title: `Hand in your revision of “${m.title}”?`, body: "Your teacher gets it as a new version and still has the earlier ones. You can delete it until your teacher opens it.", confirm: "Hand in revision" }
+        : { title: `Submit “${m.title}” again?`, body: "Your teacher gets this as a new version and still has the earlier ones. You can delete a version until your teacher opens it.", confirm: "Re-submit" }
+      : { title: `Submit “${m.title}”?`, body: more ? "Your teacher will see it. You can submit again later, and delete what you submitted until your teacher opens it." : "Your teacher will see it. You hand this in once, so check it first. You can still delete it until your teacher opens it.", confirm: "Submit" }))) return;
     save("done");
   }
   // The same card open in two tabs: writing saved in the other one shows here too, as long as nothing is waiting to
@@ -1116,7 +1120,7 @@ function Questions(p: DetailProps) {
                   <OpenedCards cards={opened[q.id]} course={p.course} caption="This one will help" />
                 </>
               ) : (
-                <p className="rise mt-1.5 text-[12.5px] text-bad">{p.group ? "Not quite. Try again if you like: the score counts your first answer." : own ? "Not quite. Try again if you like: the score counts your first answer." : "Not quite. Have another go."}</p>
+                <p className="rise mt-1.5 text-[12.5px] text-bad">{p.group || own ? "Not quite. Try again if you like: the score counts your first answer." : "Not quite. Try again if you like: your first answer is the one that counts."}</p>
               )
             )}
             {/* A vote, or a right answer, that dealt cards: say which, so they're easy to find. */}
@@ -1136,7 +1140,7 @@ function Questions(p: DetailProps) {
         const empty = left.filter((q) => !q.optional && !given(q));
         return (
           <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
-            <span className="text-[12.5px] text-ink-3">{empty.length ? `${left.filter((q) => !q.optional).length - empty.length} of ${left.filter((q) => !q.optional).length} answered` : "You can change your answers until you hand in."}</span>
+            <span className="text-[12.5px] text-ink-3">{empty.length ? `${left.filter((q) => !q.optional).length - empty.length} of ${left.filter((q) => !q.optional).length} answered` : fill === "done" ? "" : "You can change your answers until you hand in."}</span>
             <button onClick={() => void handIn()} disabled={empty.length > 0 || handing} data-fill={fill || undefined} className={`btn btn-dark press handin ml-auto ${handing ? "disabled:opacity-100" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>{fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> Handed in</> : "Hand in"}</button>
           </div>
         );
@@ -1167,7 +1171,7 @@ function Questions(p: DetailProps) {
         <div className="pop text-[14px]">
           <span className="flex w-full flex-wrap items-center gap-2">
             {(progress?.score ?? 0) >= graded ? <StatusIcon status="done" size={15} /> : <Icon name="quiz" size={15} className="text-ink-3" />}
-            {unchecked(m, progress).length > 0 ? <span>{progress?.score ?? 0} of {graded} right so far<span className="text-ink-3"> · {unchecked(m, progress).length} for your teacher to check</span></span> : <>Score {own?.score !== undefined ? <span className="font-mono">{own.score}%</span> : <span className="font-mono">{progress?.score ?? 0} / {graded}</span>}</>}
+            {unchecked(m, progress).length > 0 ? <span>{progress?.score ?? 0} of {scoredOf(m, progress).length} right so far<span className="text-ink-3"> · {unchecked(m, progress).length} for your teacher to check</span></span> : <>Score {own?.score !== undefined ? <span className="font-mono">{own.score}%</span> : <span className="font-mono">{progress?.score ?? 0} / {scoredOf(m, progress).length}</span>}</>}
             {own && own.attempts > 1 && <span className="whitespace-nowrap text-[12.5px] text-ink-3">· try {own.attempt} of {own.attempts}{own.counted !== undefined && own.attempt > 1 ? `, ${own.average ? "average" : "best"} ${own.counted}%` : ""}</span>}
             {!p.group && <button onClick={() => p.onClose(true)} className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Done</button>}
           </span>

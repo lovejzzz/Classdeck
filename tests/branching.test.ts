@@ -116,6 +116,17 @@ const course = () => [
   check("bands: start at 0, no duplicates, capped at 100, no self or backward targets", JSON.stringify(c.bands) === JSON.stringify([{ min: 0, next: null }, { min: 100, next: null }]));
 }
 
+// A card with a change on Hold, in week 1: cleaning (which runs on every save, of any lesson) keeps its live wires.
+{
+  const q = card("q", { type: "practice", questions: [ask("qq", ["f", ["f", "g"]])] });
+  const weeks: Week[] = [
+    { id: "w1", title: "w1", lessons: [lesson("L1", [q, card("f"), card("g")])] },
+    { id: "w2", title: "w2", lessons: [lesson("L2", [card("x")])] },
+  ];
+  cleanCourseWiring(weeks, [{ id: "h", at: 0, cards: { q: { lesson: "L1", after: null, from: "L1", now: { ...q, body: "changed" } } } }]);
+  check("a held change in another week doesn't cut a card's live wires", JSON.stringify(weeks[0].lessons[0].modules[0].questions![0].next) === JSON.stringify(["f", ["f", "g"]]));
+}
+
 // Copying a week keeps wires between its lessons on the copies.
 {
   const w: Week = { id: "w", title: "Week", lessons: course() };

@@ -2,7 +2,7 @@
 // zoom-safe: the opening is drawn into <body> (not zoomed) and placed only from screen rects (the sealed pack's, the
 // row's cards'); it scales itself by the ratio of those rects to its own size, so a bigger text size lines up too.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { reducedMotion } from "@/lib/spring";
 import { createPortal } from "react-dom";
 import "./lesson-pack.css";
@@ -48,18 +48,21 @@ export function PackArt({ info, size, stripRef, flapRef }: { info: PackInfo; siz
   const k = P.k;
   const bodyH = P.h - P.strip + 2;
   const cover = isPackCover(info.cover) ? info.cover! : null;
+  // (Made once for what it shows: drawn afresh every time the page draws, the cover's pictures would be put in again on
+  // every keystroke elsewhere on the page.)
+  const layers = useMemo(() => (cover ? coverLayers(cover, { title: info.title, week: info.eyebrow, count: info.count }) : ""), [cover, info.title, info.eyebrow, info.count]);
+  const strip = useMemo(() => (cover ? stripLayers(cover) : ""), [cover]);
   if (cover) {
     const paper = coverPaper(cover);
-    const words = { title: info.title, week: info.eyebrow, count: info.count };
     return (
       <div className="lp-pack" style={{ width: P.w, height: P.h }} onPointerMove={tilt} onPointerLeave={untilt}>
         <div className="lp-body lp-paper lp-cover" style={{ height: bodyH, background: paper, clipPath: zig(P.w, bodyH, { bottom: true, a: 3.5 * k }) }}>
-          <div className="absolute inset-0" dangerouslySetInnerHTML={{ __html: coverLayers(cover, words) }} />
+          <div className="absolute inset-0" dangerouslySetInnerHTML={{ __html: layers }} />
           <div className="lp-ridge" style={{ bottom: 0, height: 13 * k }} />
         </div>
         <div ref={stripRef} className="lp-stripclip" style={{ height: P.strip }}>
           <div className="lp-strip lp-paper lp-cover" style={{ background: paper, clipPath: zig(P.w, P.strip, { top: true, a: 3.5 * k }) }}>
-            <div className="absolute inset-0" dangerouslySetInnerHTML={{ __html: stripLayers(cover) }} />
+            <div className="absolute inset-0" dangerouslySetInnerHTML={{ __html: strip }} />
             <div className="lp-ridge" style={{ top: 0, height: 11 * k }} />
             <div className="lp-perf" />
             <div className="lp-notch" style={{ left: 9 * k, top: 6 * k }} />

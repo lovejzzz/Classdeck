@@ -1,6 +1,6 @@
 import type { AnswerValue, Lesson, Module, Progress } from "./types";
 import { groupScore, groupsAbove, parentOf, SCORE, scored } from "./branching";
-import { asked, isCorrect, isFree, isVote } from "./grading";
+import { asked, isCorrect, isFree, isVote, rightOf } from "./grading";
 import { kindOf } from "./kinds";
 
 /**
@@ -153,7 +153,7 @@ export function moveAnswers(before: Module[], after: Module[], progress: Record<
         const kept = (!at ? given : Array.isArray(given) ? (given as number[]).map((x) => at[x] ?? -1).filter((x) => x >= 0) : at[given as number] ?? -1) as AnswerValue;
         if (now) delete p.results?.[q.id];
         else { const ok = isCorrect(q, kept); (p.results ??= {})[q.id] = ok; (p.first ??= {})[q.id] = ok; }
-        p.score = asked(m).filter((x) => (m.poll || !x.poll) && p.results?.[x.id]).length;
+        p.score = m.poll ? asked(m).filter((x) => p.results?.[x.id]).length : rightOf(m, p);
         regraded.set(m.id, m);
       }
       const map = optionMap(oq.options ?? [], q.options ?? []);
@@ -175,7 +175,7 @@ export function moveAnswers(before: Module[], after: Module[], progress: Record<
         // Their answer's option is gone: it isn't marked either, the card's score follows, and it's theirs to answer again.
         if (dropped) {
           delete p.results?.[q.id]; delete p.first?.[q.id];
-          p.score = asked(m).filter((x) => (m.poll || !x.poll) && p.results?.[x.id]).length;
+          p.score = m.poll ? asked(m).filter((x) => p.results?.[x.id]).length : rightOf(m, p);
           const pp = p as Prog & { status?: string; checkedAt?: number };
           if (pp.status === "done") { pp.status = "doing"; delete pp.checkedAt; }
           regraded.set(m.id, m);
@@ -184,11 +184,12 @@ export function moveAnswers(before: Module[], after: Module[], progress: Record<
     }
   }
   // A question added to a card students had finished: it's theirs to answer, so the card isn't finished any more.
+  // (Not one they can skip: that doesn't hold a card back.)
   for (const m of after) {
     const old = was.get(m.id);
     if (!old?.questions || m.poll) continue;
     const had = new Set(old.questions.map((q) => q.id));
-    if (!asked(m).some((q) => !q.poll && !had.has(q.id))) continue;
+    if (!asked(m).some((q) => !q.poll && !q.optional && !had.has(q.id))) continue;
     for (const byCard of Object.values(progress)) {
       const p = byCard?.[m.id] as (Prog & { status?: string; checkedAt?: number }) | undefined;
       if (p?.status === "done") { p.status = "doing"; delete p.checkedAt; }
@@ -233,7 +234,7 @@ export function moveAnswers(before: Module[], after: Module[], progress: Record<
         const right = isCorrect(q, given);
         if (p.first[q.id] !== right) { p.first[q.id] = right; touched = true; }
       }
-      if (touched && p.results) p.score = asked(m).filter((x) => (m.poll || !x.poll) && p.results?.[x.id]).length;
+      if (touched && p.results) p.score = m.poll ? asked(m).filter((x) => p.results?.[x.id]).length : rightOf(m, p);
     }
     if (!touched) continue;
     for (const gid of new Set(marked.flatMap((m) => [...(scored(m) ? [m.id] : []), ...groupsAbove(m.id, parents)]))) {

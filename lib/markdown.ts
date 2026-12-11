@@ -277,7 +277,9 @@ function runs(src: string): Inline[] {
 export function isRich(src?: string): boolean {
   if (!src) return false;
   // Escapes the editor writes (snake\_case) count too, so they never show their backslash.
-  return unstyled(src) !== src || blocks(src).some((b) => b.k !== "p") || /\*\*|__|~~|`|\[[^\]]+\]\(|\\[\\`*_{}[\]()#+\-.!|>~<]/.test(src);
+  return unstyled(src) !== src || blocks(src).some((b) => b.k !== "p") || /\*\*|__|~~|`|\[[^\]]+\]\(|\\[\\`*_{}[\]()#+\-.!|>~<]/.test(src)
+    // (Italics alone, *so* or _so_, too.)
+    || /(^|[^\w\\*])\*(?=\S)[^*\n]*?\S\*(?![\w*])|(^|[^\w\\_])_(?=\S)[^_\n]*?\S_(?!\w)/.test(src);
 }
 
 /** The words only: for previews and search. */

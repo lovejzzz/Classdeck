@@ -172,12 +172,20 @@ now = await server();
 check("tree: a second card on one answer is added, the first kept", JSON.stringify([...(now.src?.questions?.[0]?.next?.[0] ?? [])].sort()) === JSON.stringify([made, "m-all2"].sort()), now.src?.questions);
 await page.locator('[data-node="m-src"]').getByRole("button", { name: /^Answer A deals .* and .*\. Add or change$/ }).click();
 await page.locator("[data-map-pop]").getByRole("button", { name: /Disconnect “Lesson 2 for everyone”/ }).click();
-await page.locator("[data-confirm]").getByRole("button", { name: "Delete the line" }).click();
 await page.keyboard.press("Escape");
 await settle(1200);
 await update();
 now = await server();
 check("tree: disconnecting one of two keeps the other", now.src?.questions?.[0]?.next?.[0] === made, now.src?.questions);
+// (Nothing deals "Lesson 2 for everyone" now: it went on Hold rather than to everyone. Deal it again from its window.)
+const heldNow = ((await T.get(`/api/course/${cid}`)).held ?? []).flatMap((h) => Object.keys(h.cards));
+check("tree: a card that lost its last wire goes on Hold", heldNow.includes("m-all2"), { heldNow, l2: now.l2 });
+await page.locator('[data-node="m-all2"]').click();
+await page.getByRole("button", { name: /^(Deal|Update)$/ }).first().click();
+await settle(1500);
+await update();
+now = await server();
+check("tree: …and Deal puts it back for everyone", (await T.get(`/api/course/${cid}`)).course.weeks[0].lessons[1].modules.find((m) => m.id === "m-all2")?.audience?.kind === "all", now.l2);
 
 // 5) On the map: rename a card and an answer in place (double-click), then drag cards between lessons.
 const titleOnMap = page.locator('[data-node="m-all1"] span', { hasText: "Lesson 1 for everyone" }).first();

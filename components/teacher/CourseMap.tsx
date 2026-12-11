@@ -1113,7 +1113,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const cut = async (w: Wire): Promise<boolean> => {
     const u = units.get(w.to), last = into(w.to).length === 1;
     const card = u ? undefined : all.find((x) => x.m.id === w.to)?.m, lone = card && wires.filter((x) => x.to === w.to).length === 1;
-    if (w.q !== DONE && (u ? last && u.cards.length : lone)) {
+    // (A card students can have goes on Hold instead, with Undo: nothing to ask. One still on Hold would go to everyone once dealt.)
+    if (w.q !== DONE && (u ? last && u.cards.length : lone && held?.get(w.to) === false)) {
       const name = u?.title ?? (card!.title || "this card");
       if (!noStudents && !(await ask({ title: `Give “${name}” to everyone?`, body: `Nothing else deals it, so without “${whyOf(w)}” every student gets it. You can undo this.`, confirm: "Delete the line" }))) return false;
     }

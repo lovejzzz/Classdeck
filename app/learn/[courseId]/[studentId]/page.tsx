@@ -448,6 +448,10 @@ export default function LearnPage() {
     return posts.filter((x) => x.studentId !== studentId).every((x) => x.comments?.some((c) => c.from === studentId));
   };
   const playable = (l: Lesson) => l.modules.filter((m) => statusOf(m.id) !== "done" && !waitingOnClass(m));
+  /** A lesson in a later week whose day hasn't come, not begun: it opens then. (In Student View every week is open to the
+   *  teacher, with no waiting for its day.) */
+  const weekNo = (l: Lesson) => course.weeks.findIndex((w) => w.lessons.some((x) => x.id === l.id));
+  const notYet = (l: Lesson) => !isPreview && !!l.date && l.date > localDay() && weekNo(l) > weekNo(current) && !l.modules.some((m) => server[m.id] || local[m.id]);
   const liveNext = (() => {
     // A revision the teacher asked for comes first, whichever lesson it's in.
     for (const l of lessons) {
@@ -466,6 +470,8 @@ export default function LearnPage() {
     // Today's done: catch up on earlier lessons before getting ahead.
     const at = lessons.indexOf(current);
     for (const l of [...lessons.slice(0, at), ...lessons.slice(at + 1)]) {
+      // (Not one whose day hasn't come: the weeks down the left say it opens then.)
+      if (notYet(l)) continue;
       const first = playable(l)[0];
       if (first) return { lesson: l, m: first };
     }
@@ -493,7 +499,7 @@ export default function LearnPage() {
         id: l.id, title: l.title, n: doneCount(l), t: countable(l).length, today: l.id === current.id,
         behind: lessons.indexOf(l) < lessons.indexOf(current),
         // (In Student View every week is open to the teacher: no waiting for its day. Answers still deal what they deal.)
-        opens: !isPreview && later && l.date && l.date > localDay() && !l.modules.some((m) => server[m.id] || local[m.id]) ? shortDate(l.date) : undefined,
+        opens: later && notYet(l) ? shortDate(l.date!) : undefined,
       })),
     };
   }).filter((w) => w.lessons.length);
@@ -740,9 +746,9 @@ export default function LearnPage() {
               emptyText="You’re all caught up"
               onClear={inbox.clear}
               onPick={(n) => {
-                if (!n.id.startsWith("m:")) return;
-                // "m:<card>" or, for a reply in a discussion, "m:<card>#<reply>".
-                const id = n.id.slice(2).split("#")[0];
+                // "m:<card>" or, for a reply in a discussion, "m:<card>#<reply>"; feedback "r:<card>:<when>"; answers checked "c:<card>:<when>".
+                if (!/^[mrc]:/.test(n.id)) return;
+                const id = n.id.slice(2).split("#")[0].split(":")[0];
                 setTimeout(() => {
                   const el = els.current.get(id);
                   const l = lessons.find((x) => x.modules.some((m) => m.id === id));
@@ -835,9 +841,9 @@ export default function LearnPage() {
                   emptyText="You’re all caught up"
                   onClear={inbox.clear}
                   onPick={(n) => {
-                    if (!n.id.startsWith("m:")) return;
-                    // "m:<card>" or, for a reply in a discussion, "m:<card>#<reply>".
-                    reveal(n.id.slice(2).split("#")[0], (el, l, id) => open(l.id, id, el));
+                    // "m:<card>" or, for a reply in a discussion, "m:<card>#<reply>"; feedback "r:<card>:<when>"; answers checked "c:<card>:<when>".
+                    if (!/^[mrc]:/.test(n.id)) return;
+                    reveal(n.id.slice(2).split("#")[0].split(":")[0], (el, l, id) => open(l.id, id, el));
                   }}
                 />
                 {!isPreview && <AccountMenu inboxElsewhere />}

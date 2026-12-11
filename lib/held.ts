@@ -1,4 +1,4 @@
-import type { Course, Lesson, Module } from "./types";
+import type { Course, Lesson, Module, Week } from "./types";
 
 /**
  * Cards held back. What a teacher does in a card's window waits for Deal: it's kept here, apart from the course, so
@@ -37,7 +37,8 @@ const points = (m: Module) => [...(m.questions ?? []).flatMap((q) => (q.next ?? 
 const putAfter = (list: Module[], m: Module, after: string | null) => { const i = after ? list.findIndex((x) => x.id === after) : -1; list.splice(after && i < 0 ? list.length : i + 1, 0, m); };
 
 /** Lessons with what's held laid over them. (Lessons nothing is held in come back as they are.) */
-export function overlay(lessons: Lesson[], held: Held[]): Lesson[] {
+// (`some`: these are only some of the course's lessons, so a card whose lesson isn't among them is elsewhere, not lost.)
+export function overlay(lessons: Lesson[], held: Held[], some = false): Lesson[] {
   const raw = Object.assign({}, ...held.map((h) => h.cards)) as Held["cards"];
   if (!Object.keys(raw).length) return lessons;
   const at = locate(lessons), touched = new Set<string>();
@@ -72,7 +73,7 @@ export function overlay(lessons: Lesson[], held: Held[]): Lesson[] {
     left = rest;
   }
   // Its place (or its lesson) is gone: at the end, rather than out of sight.
-  for (const [, c] of left) { const id = out.has(c.lesson) ? c.lesson : lessons[lessons.length - 1]?.id; if (id) { out.get(id)!.push(c.now!); touched.add(id); } }
+  for (const [, c] of left) { const id = out.has(c.lesson) ? c.lesson : some ? undefined : lessons[lessons.length - 1]?.id; if (id) { out.get(id)!.push(c.now!); touched.add(id); } }
   return lessons.map((l) => (touched.has(l.id) ? { ...l, modules: out.get(l.id)! } : l));
 }
 
@@ -203,7 +204,25 @@ export function withHeld(course: Course, held: Held[] = []): Course {
  * waiting: those are decisions not made yet.
  */
 export function forCopy(course: Course, held: Held[] = []): Course {
+  return withHeld(course, ownNew(course, held));
+}
+/** The teacher's own new cards on Hold (for forCopy). */
+function ownNew(course: Course, held: Held[]): Held[] {
   const live = new Set(course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => m.id))));
-  const mine = held.filter((h) => !h.olive).map((h) => ({ ...h, cards: Object.fromEntries(Object.entries(h.cards).filter(([id, c]) => c.now && !live.has(id) && !c.from)) })).filter((h) => Object.keys(h.cards).length);
-  return withHeld(course, mine);
+  return held.filter((h) => !h.olive).map((h) => ({ ...h, cards: Object.fromEntries(Object.entries(h.cards).filter(([id, c]) => c.now && !live.has(id) && !c.from)) })).filter((h) => Object.keys(h.cards).length);
+}
+/** Which cards in forCopy's course are on Hold: a file or a template says so, and a course made from it holds them again. */
+export const heldInCopy = (course: Course, held: Held[] = []): string[] => ownNew(course, held).flatMap((h) => Object.keys(h.cards));
+/**
+ * A course just made from a file or a template: the cards that were on Hold come out of its lessons and go on Hold,
+ * in their places.
+ */
+export function holdAgain(weeks: Week[], ids: string[]): Held[] {
+  if (!ids.length) return [];
+  const want = new Set(ids), cards: Held["cards"] = {};
+  for (const w of weeks) for (const l of w.lessons) {
+    l.modules.forEach((m, i) => { if (want.has(m.id)) cards[m.id] = { lesson: l.id, after: l.modules[i - 1]?.id ?? null, now: m }; });
+    l.modules = l.modules.filter((m) => !want.has(m.id));
+  }
+  return Object.keys(cards).length ? [{ id: `h-${Math.random().toString(36).slice(2, 9)}`, at: Date.now(), kept: true, cards }] : [];
 }
