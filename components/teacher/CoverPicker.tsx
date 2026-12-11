@@ -186,7 +186,7 @@ export function CoverPicker({ course, onChanged, readOnly }: { course: Course; o
                 await set({ image: r.url });
               }} />
             </label>
-            {course.cover && <button type="button" onClick={() => set(null, "Back to the automatic cover")} className="btn btn-quiet press h-8 px-2.5 text-[12.5px]"><Icon name="reset" size={12} /> Automatic</button>}
+            {course.cover && <button type="button" onClick={() => set(null, "Back to the default cover")} title="The cover it gets from its name" className="btn btn-quiet press h-8 px-2.5 text-[12.5px]"><Icon name="reset" size={12} /> Default</button>}
           </div>
         </div>
       )}

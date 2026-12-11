@@ -3,6 +3,19 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.84",
+    date: "2026-12-11",
+    changes: [
+      "Debug recording has a full editor: ⤢ on the recording's window opens it. Cut with the Blade (B), trim ends, drag pieces along or up onto tracks above (up to four tracks), turn a piece off (V), undo and redo",
+      "Add text (T) in any of the site's fonts, size and colour; drag pictures in from your computer; a gap on the recording's track shows black, or any colour you give it",
+      "Click a clip for its Zoom, Position and Volume; Zoom and Position take keyframes. The selfie: circle, square or as recorded, how see-through, and your voice's volume; record it again from any point",
+      "Snapping (N), timeline zoom (pinch, or the magnifiers), Space plays, the arrow keys step a frame",
+      "Keep exports in Lo-fi (540p), Standard (720p) or Hi-fi (1080p), with the debug log or without; the picture and the playhead go along as it's made",
+      "Recording with your camera: it gets ready while you pick the tab, so the video no longer opens on a dark second, and you see yourself while it records",
+      "A course cover's Automatic button is now Default",
+    ],
+  },
+  {
     version: "0.6.83",
     date: "2026-12-10",
     changes: [

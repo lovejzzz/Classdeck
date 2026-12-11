@@ -49,3 +49,6 @@ api.env.md
 tests/research/*/tape/asks/
 tests/research/*/tape/missed/
 tests/research/eval/report-*.json
+
+# local samples for trying the debug video editor (/dev/video-editor)
+/.dev-samples/
