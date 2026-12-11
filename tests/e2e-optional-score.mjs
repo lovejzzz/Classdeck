@@ -31,6 +31,16 @@ const mods = [
   // Every question can be skipped.
   { ...base, id: "m-s", title: "All skippable", body: "If you like.", type: "practice", kind: "choice", showAt: "end", questions: [{ ...q1, id: "s1", optional: true }, { ...q2, id: "s2" }] },
   // A choice question and an open one the teacher marks.
+  // Answered one at a time, every question can be skipped.
+  { ...base, id: "m-a", title: "Skip as you go", body: "If you like.", type: "practice", kind: "choice", questions: [{ ...q1, id: "a1", optional: true }] },
+  // Handed in all at once, every question can be skipped, three tries.
+  { ...base, id: "m-t", title: "Skippable with tries", body: "Two sums.", type: "practice", kind: "choice", showAt: "end", attempts: 3, questions: [{ ...q1, id: "t1", optional: true }, { ...q2, id: "t2" }] },
+  // A pick taken back before handing in.
+  { ...base, id: "m-c", title: "Take it back", body: "Two sums.", type: "practice", kind: "choice", showAt: "end", questions: [{ ...q1, id: "c1" }, { ...q2, id: "c2" }] },
+  // A number answer that isn't one.
+  { ...base, id: "m-x", title: "Numbers", body: "Two answers.", type: "practice", kind: "choice", showAt: "end", questions: [{ ...q1, id: "x1" }, { id: "x2", text: "How many?", kind: "open", input: "number", options: [] }] },
+  // Writing.
+  { ...base, id: "m-w", title: "Long page", body: "Write a lot.", type: "submit", kind: "answer" },
   { ...base, id: "m-o", title: "Open card", body: "One sum, one why.", type: "practice", kind: "choice", showAt: "end", questions: [{ id: "o1", text: "5 + 1?", options: ["6", "7"], answer: 0 }, { id: "o2", text: "Why?", kind: "open", options: [] }] },
 ];
 await api(T, C, { op: "saveLesson", lesson: { ...l, modules: mods } });
@@ -73,6 +83,50 @@ await api(T, C, { op: "saveLesson", lesson: { ...les, modules: les.modules.map((
 p = await prog();
 ok("edit: the open answer is still marked right", p["m-o"]?.results?.o2 === true && p["m-o"]?.first?.o2 === true, p["m-o"]?.results);
 ok("edit: the choice answer is still right", p["m-o"]?.results?.o1 === true, p["m-o"]?.results);
+
+// —— One at a time, all skippable: finished without answering, and no score ——
+r = await api(S, C, { op: "setProgress", studentId: sid, moduleId: "m-a", status: "done" });
+p = await prog();
+ok("skip as you go: finished with nothing answered", r.ok !== false && p["m-a"]?.status === "done" && !p["m-a"]?.answers?.a1, r);
+
+// —— Handed in empty with tries left: it can be tried again ——
+r = await api(S, C, { op: "handInAnswers", studentId: sid, moduleId: "m-t", answers: {} });
+r = await api(S, C, { op: "retakeGroup", studentId: sid, moduleId: "m-t" });
+p = await prog();
+ok("empty hand-in: Try again works", r.ok !== false && p["m-t"]?.attempt === 2 && p["m-t"]?.status !== "done", r);
+
+// —— A pick on a skippable question taken back: not kept, not scored ——
+await api(S, C, { op: "draftAnswer", studentId: sid, moduleId: "m-c", qid: "c2", value: 1 });
+r = await api(S, C, { op: "draftAnswer", studentId: sid, moduleId: "m-c", qid: "c2", value: null });
+p = await prog();
+ok("take it back: the draft is gone", r.ok !== false && p["m-c"]?.drafts?.c2 === undefined, p["m-c"]?.drafts);
+r = await api(S, C, { op: "handInAnswers", studentId: sid, moduleId: "m-c", answers: { c1: 0 } });
+p = await prog();
+ok("take it back: handed in without it", r.ok !== false && p["m-c"]?.answers?.c2 === undefined && p["m-c"]?.status === "done", p["m-c"]);
+
+// —— A hand-in with a bad answer keeps nothing ——
+r = await api(S, C, { op: "handInAnswers", studentId: sid, moduleId: "m-x", answers: { x1: 0, x2: "lots" } });
+p = await prog();
+ok("bad number: turned away", r.ok === false, r);
+ok("bad number: the first answer wasn't kept either", p["m-x"]?.answers?.x1 === undefined && p["m-x"]?.first?.x1 === undefined, p["m-x"]);
+
+// —— Long writing: kept whole, or turned away, never cut ——
+const long = "word ".repeat(1692) + "FINAL WORDS";
+r = await api(S, C, { op: "setProgress", studentId: sid, moduleId: "m-w", output: long, status: "done" });
+p = await prog();
+ok(`long page (${long.length} characters): the teacher gets all of it`, r.ok !== false && p["m-w"]?.output === long, p["m-w"]?.output?.length);
+r = await api(S, C, { op: "setProgress", studentId: sid, moduleId: "m-w", output: "x".repeat(100_001) });
+p = await prog();
+ok("over the limit: turned away, the kept page unchanged", r.ok === false && p["m-w"]?.output === long, r);
+
+// —— Saves arriving out of order: the older one doesn't win ——
+await api(S, C, { op: "setProgress", studentId: sid, moduleId: "m-w", output: "First line.\n\nSecond paragraph.", tab: "tabA", seq: 2 });
+r = await api(S, C, { op: "setProgress", studentId: sid, moduleId: "m-w", output: "First line.", tab: "tabA", seq: 1 });
+p = await prog();
+ok("late older save: ignored", r.ok !== false && p["m-w"]?.output === "First line.\n\nSecond paragraph.", p["m-w"]?.output);
+await api(S, C, { op: "setProgress", studentId: sid, moduleId: "m-w", output: "From the other tab.", tab: "tabB", seq: 1 });
+p = await prog();
+ok("another tab's save still counts", p["m-w"]?.output === "From the other tab.", p["m-w"]?.output);
 
 await api(T, `/api/course/${made.id}`, { op: "deleteCourse" }).catch(() => {});
 console.log(`\n${passed} passed${failed.length ? `, ${failed.length} failed:\n  ${failed.join("\n  ")}` : ""}`);

@@ -1,4 +1,5 @@
 import { shownFiles } from "@/lib/media";
+import { OUTPUT_MAX, RESPONSE_MAX } from "@/lib/limits";
 import { gradeMax, readGrade } from "@/lib/gradeview";
 import { isPackCover } from "@/lib/packcovers";
 import { gradeRows } from "@/lib/gradebook";
@@ -1434,7 +1435,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // (Any card with questions, not only these: marking it done without answering would open what comes after it.
       // A bundle is done by its cards, never marked done itself.)
       { const m = findModule(course, body.moduleId)?.mod; if (body.status === "done" && m?.type === "group") return fail("A bundle is done when its cards are"); }
-      { const m = findModule(course, body.moduleId)?.mod; if (body.status === "done" && m && asked(m).some((q) => p.answers?.[q.id] === undefined)) return fail("Answer every question first"); }
+      // (Questions they can skip don't hold it back: a card of only those can be finished with none answered.)
+      { const m = findModule(course, body.moduleId)?.mod; if (body.status === "done" && m && asked(m).some((q) => !q.optional && p.answers?.[q.id] === undefined)) return fail("Answer every question first"); }
       if (body.status === "done" && p.status !== "done") {
         logEvent(courseId, { kind: "done", studentId: body.studentId, moduleId: body.moduleId, text: `Finished “${findModule(course, body.moduleId)?.mod.title ?? ""}”` });
       }
@@ -1457,9 +1459,19 @@ async function change(request: Request, courseId: string, body: Record<string, a
       }
       const mustWatch = (mod?.playlist ?? []).filter((x) => !x.optional);
       if (body.status === "done" && mustWatch.some((x) => !(p.watched ?? []).includes(x.id))) return fail("Watch the required videos first");
+      // Writing past the limit is turned away, never cut (what the student sees handed in is what the teacher gets).
+      if (typeof body.output === "string" && body.output.length > OUTPUT_MAX) return fail(`That’s ${(body.output.length - OUTPUT_MAX).toLocaleString("en-US")} characters too long. Shorten it to hand it in.`);
+      if (Array.isArray(body.responses) && body.responses.some((x: unknown) => String(x ?? "").length > RESPONSE_MAX)) return fail(`An answer is over ${RESPONSE_MAX.toLocaleString("en-US")} characters. Shorten it to hand it in.`);
+      // A save of their writing that arrives after a later one from the same page (the network can reorder them): its
+      // writing is older than what's kept, so it's left out (anything else it says still counts).
+      if ((typeof body.output === "string" || Array.isArray(body.responses)) && typeof body.tab === "string" && Number.isFinite(body.seq)) {
+        const tab = body.tab.slice(0, 20), seq = Number(body.seq), last = p.savedSeq?.[tab];
+        if (last !== undefined && seq <= last) { delete body.output; delete body.responses; }
+        else p.savedSeq = Object.fromEntries([...Object.entries(p.savedSeq ?? {}).filter(([k]) => k !== tab).slice(-4), [tab, seq]]);
+      }
       // A discussion post someone has seen stays as it was posted (until the teacher asks for a revision).
-      if (postSeen(p, mod) && ((typeof body.output === "string" && body.output.slice(0, 8000).trim() !== (p.output ?? "").trim()) || (body.status && body.status !== "done") || Array.isArray(body.responses))) return fail(SEEN_POST);
-      if (Array.isArray(body.responses)) p.responses = body.responses.slice(0, 12).map((x: unknown) => String(x ?? "").slice(0, 4000));
+      if (postSeen(p, mod) && ((typeof body.output === "string" && body.output.trim() !== (p.output ?? "").trim()) || (body.status && body.status !== "done") || Array.isArray(body.responses))) return fail(SEEN_POST);
+      if (Array.isArray(body.responses)) p.responses = body.responses.slice(0, 12).map((x: unknown) => String(x ?? ""));
       if (body.status === "done" && steps.length && (p.checks?.length ?? 0) < steps.length) return fail("Tick every step on the checklist first");
       // A Page handed in as it was given says nothing (unless something is added to it).
       if (body.status === "done" && p.status !== "done" && mod && writesOwn(mod) && !p.work?.length && String(body.output ?? p.output ?? mod.start ?? "").trim() === (mod.start ?? "").trim()) return fail("Write something first");
@@ -1470,7 +1482,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const versions = !!mod && keepsVersions(mod);
       // Submitted already and no retries left (Access → Due): only a revision the teacher asked for goes in again.
       if (versions && mod && body.status === "done" && (p.status === "done" || p.submissions?.length)) {
-        const last = p.submissions?.at(-1), out = typeof body.output === "string" ? body.output.slice(0, 8000) : p.output;
+        const last = p.submissions?.at(-1), out = typeof body.output === "string" ? body.output : p.output;
         const same = !!last && (last.output ?? "").trim() === (out ?? "").trim() && JSON.stringify(last.responses ?? []) === JSON.stringify(p.responses ?? []) && (last.work ?? []).map((w) => w.id).join() === (p.work ?? []).map((w) => w.id).join();
         const used = p.submissions?.length || 1;
         // (A revision asked for after the last hand-in opens one more.)
@@ -1479,9 +1491,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
       }
       if (versions && body.status === "done" && !p.submissions?.length && p.status === "done" && p.handedAt)
         p.submissions = [{ id: uid("v-"), at: p.handedAt, output: p.output, responses: p.responses, work: p.work ? structuredClone(p.work) : undefined }];
-      if (!versions && typeof body.output === "string" && p.handedAt && (p.status === "done" || body.status === "done") && body.output.slice(0, 8000).trim() !== (p.output ?? "").trim()) p.editedAt = Date.now();
+      if (!versions && typeof body.output === "string" && p.handedAt && (p.status === "done" || body.status === "done") && body.output.trim() !== (p.output ?? "").trim()) p.editedAt = Date.now();
       if (body.status) { if (body.status === "done" && p.status !== "done") p.handedAt = Date.now(); p.status = body.status; if (body.status === "done") p.reopened = undefined; }
-      if (typeof body.output === "string") p.output = body.output.slice(0, 8000);
+      if (typeof body.output === "string") p.output = body.output;
       // Submitted: kept as it is now, as a version of its own (the same work sent again isn't a new one).
       if (versions && body.status === "done") {
         const last = p.submissions?.at(-1);
@@ -1624,6 +1636,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const p = mine(body.studentId, body.moduleId);
       if (p.answers?.[q.id] !== undefined) return fail("That’s handed in");
       const v = body.value;
+      // Taken back (a question they can skip): nothing kept.
+      if (v === null) { if (p.drafts) delete p.drafts[q.id]; p.updatedAt = Date.now(); break; }
       const kept = isOpen(q) ? String(v ?? "").slice(0, 5000) : Array.isArray(v) ? v.slice(0, 40).map((x: unknown) => (typeof x === "number" ? x : String(x).slice(0, 1000))) as AnswerValue : typeof v === "number" ? v : String(v ?? "").slice(0, 200);
       (p.drafts ??= {})[q.id] = kept;
       if (p.status === "todo") p.status = "doing";
@@ -1772,11 +1786,18 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const empty = left.filter((q) => !q.optional && blank(q, given[q.id]));
       if (empty.length) return fail(`${empty.length === 1 ? "One question isn’t" : `${empty.length} questions aren’t`} answered yet`);
       const treeBefore = treeOf(course, body.studentId).dealt;
+      // All or nothing: an answer turned away puts back everything this hand-in had kept (answers, sign-up groups, the log).
+      const keptBefore = structuredClone(d.progress[courseId]?.[body.studentId] ?? {}), groupsBefore = structuredClone(course.groupings), logBefore = d.events[courseId]?.length ?? 0;
       for (const q of left) {
         const v = given[q.id];
         if (q.optional && blank(q, v)) continue;
         const bad = one({ ...body, qid: q.id, text: v, choice: v, multi: v, order: v }, true);
-        if (bad) return bad;
+        if (bad) {
+          (d.progress[courseId] ??= {})[body.studentId] = keptBefore;
+          course.groupings = groupsBefore;
+          d.events[courseId]?.splice(logBefore);
+          return bad;
+        }
       }
       // Now that every answer is in, the card's score (and its groups'), and the cards that score deals.
       const here = findModule(course, card.id)!;
@@ -1814,7 +1835,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const g = found?.mod;
       if (!found || !g || !retriable(g, found.lesson.modules) || keepsVersions(g) || triesFor(g) < 2) return fail("This can’t be tried again");
       const gp = mine(body.studentId, g.id);
-      if (gp.status !== "done" || (scored(g) && typeof gp.dealt?.[SCORE] !== "number")) return fail(gp.status === "done" ? "Your teacher hasn’t checked it all yet" : "Answer everything first");
+      // (Without a score because every question was skipped, there's nothing to wait for: it can be tried again.)
+      const waiting = scored(g) && typeof gp.dealt?.[SCORE] !== "number" && groupScore(g, found.lesson.modules, d.progress[courseId]?.[body.studentId] ?? {}).total > 0;
+      if (gp.status !== "done" || waiting) return fail(gp.status === "done" ? "Your teacher hasn’t checked it all yet" : "Answer everything first");
       if ((gp.attempt ?? 1) >= triesFor(g)) return fail("You’ve used all your tries");
       const attempt = (gp.attempt ?? 1) + 1;
       const groups = [g, ...found.lesson.modules.filter((x) => x.type === "group" && groupsAbove(x.id, parentOf(found.lesson.modules)).includes(g.id))];
@@ -2167,7 +2190,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const teacher = body.studentId === "teacher";
       if (!teacher && w.posting === "teacher") return fail("Only your teacher can post on this wall");
       // A post is written like a card (formatting, tables, math) and can carry media.
-      const text = String(body.text ?? "").trim().slice(0, 8000);
+      const text = String(body.text ?? "").trim();
+      if (text.length > OUTPUT_MAX) return fail(`That’s ${(text.length - OUTPUT_MAX).toLocaleString("en-US")} characters too long. Shorten it to post it.`);
       const work = (Array.isArray(body.work) ? body.work : []).map(cleanAttachment).filter((a: Attachment | null): a is Attachment => !!a).slice(0, 6);
       if (!text && !work.length) return fail("Write something or attach something first");
       // A discussion by groups: a student's post goes to their group's feed; a teacher's to the group they chose, or to all.
@@ -2284,7 +2308,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
         d.posts[courseId] = list.filter((p) => p.id !== post.id);
         break;
       }
-      const text = String(body.text ?? "").trim().slice(0, 8000);
+      const text = String(body.text ?? "").trim();
+      if (text.length > OUTPUT_MAX) return fail(`That’s ${(text.length - OUTPUT_MAX).toLocaleString("en-US")} characters too long. Shorten it to post it.`);
       if (!text && !post.work?.length) return fail("A post can’t be empty");
       post.text = text;
       post.editedAt = Date.now();

@@ -692,6 +692,8 @@ export interface Progress {
   ai?: { state: "working" | "done" | "error"; at: number; model?: string; text?: string; error?: string; watched?: boolean; /** The video it watched, so the moments it names can show as stills. */ video?: string; /** What it looked at (a fingerprint): the same work handed in again keeps its feedback. */ input?: string; /** A guided card's part names, as they were (the page shows them in bold). */ labels?: string[]; /** A ready picture with it (lib/viz), of the student's own work: kept apart from the words. */ viz?: import("./viz").Viz; /** The assistant who wrote it, as it looked then. */ by?: { name: string; face: { emoji?: string; svg?: string; color: string } } };
   /** Answers begun and not handed in yet, by question: an open answer, or every answer on a card handed in all at once. */
   drafts?: Record<string, AnswerValue>;
+  /** The last save of their writing each open page sent (by page, in order): an older one arriving late is ignored. */
+  savedSeq?: Record<string, number>;
   /** When the teacher had checked the last of its open answers. */
   checkedAt?: number;
   /** The student's last run of the Python in their answer (in their browser): which code (a key), what it printed. */

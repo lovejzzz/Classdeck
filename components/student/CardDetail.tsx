@@ -1,6 +1,7 @@
 "use client";
 // zoom-safe: swipes only compare pointer distances with a few pixels. (See lib/zoom.ts.)
 
+import { OUTPUT_MAX, RESPONSE_MAX } from "@/lib/limits";
 import { Stamp } from "../Stamp";
 import { MathText, hasMath } from "../MathText";
 import { useEffect, useRef, useState } from "react";
@@ -83,6 +84,15 @@ const clock = () => Date.now();
 /** A card's "started" on its way to the server: what's saved after it waits for it, so a page turned past quickly is
  *  never put back to started by its own opening arriving late. */
 const opening = new Map<string, Promise<unknown>>();
+/** Near the limit, how much is left; past it, how much is over (in red: it won't save or hand in until it's shorter). */
+function LengthLeft({ n, max }: { n: number; max: number }) {
+  if (n < max * 0.9) return null;
+  const over = n > max;
+  return <p className={`mt-1.5 text-[12.5px] ${over ? "text-bad" : "text-ink-3"}`}>{over ? `${(n - max).toLocaleString("en-US")} characters too long: shorten it to save and hand it in` : `${(max - n).toLocaleString("en-US")} characters left`}</p>;
+}
+/** This page, and the order of its saves of a student's writing: the server ignores one that arrives after a later one. */
+const TAB = Math.random().toString(36).slice(2, 10);
+let saveSeq = 0;
 /** The page of a card group turned to last, so the next one slides in from the side it was turned to. */
 let lastPage: { group: string; index: number } | null = null;
 /** Typing somewhere: arrow keys and swipes are the text's, not for turning pages. */
@@ -272,11 +282,16 @@ export function CardDetail(p: DetailProps) {
       return;
     }
     const text = prompts.length ? promptsToText(prompts, responses) : output;
+    // Too long to keep: nothing is cut, so it isn't saved or handed in until it's shorter (the box says by how much).
+    if (text.length > OUTPUT_MAX || responses.some((r) => (r ?? "").length > RESPONSE_MAX)) {
+      if (status) { toast("It’s too long to hand in. Shorten it first.", { icon: "x", tone: "plain" }); shake(document.getElementById("output")); }
+      return;
+    }
     const patch = prompts.length ? { output: text, responses } : { output: text };
     p.optimistic(status ? { ...patch, status } : patch);
     setSavedText(text);
     setInFlight((n) => n + 1);
-    const sent = (opening.get(m.id) ?? Promise.resolve()).then(() => op<{ ok?: boolean; error?: string }>(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, ...patch, status }));
+    const sent = (opening.get(m.id) ?? Promise.resolve()).then(() => op<{ ok?: boolean; error?: string }>(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, ...patch, status, tab: TAB, seq: ++saveSeq }));
     void sent.finally(() => setInFlight((n) => n - 1));
     if (!status) {
       void sent.then((r) => { if (r.ok === false) { setSavedText(null); setRetry((n) => n + 1); } else setRetry(0); p.onChanged(); });
@@ -628,6 +643,7 @@ export function CardDetail(p: DetailProps) {
                   spellCheck={!code}
                   className={`field resize-y leading-relaxed ${code ? "font-mono text-[13px]" : ""} ${nudge && !output.trim() ? "border-warn/60" : ""} ${p.big ? "text-[16px]" : ""}`}
                 />
+                <LengthLeft n={output.length} max={OUTPUT_MAX} />
                 {/* Code in the answer: run it here before handing in. The run is saved, so AI feedback knows what it did. */}
                 {code && <CodeRun code={code} label="Run your code"
                   onRan={(r) => void op(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, run: { key: codeKey(code), output: r.output, error: r.error } })} />}
@@ -809,7 +825,17 @@ function Questions(p: DetailProps) {
   const atEnd = m.showAt === "end" && !m.signupView;
   // Handed in with what's left only ones they could skip (and did): nothing more to hand in.
   const left = atEnd && progress?.status === "done" && set.every((q) => q.optional || progress?.answers?.[q.id] !== undefined) ? [] : set.filter((q) => progress?.answers?.[q.id] === undefined);
-  const valueOf = (q: Question): AnswerValue | undefined => drafts[q.id] ?? progress?.drafts?.[q.id];
+  // (A pick taken back here is null: nothing, not the copy kept before.)
+  const valueOf = (q: Question): AnswerValue | undefined => (q.id in drafts ? drafts[q.id] ?? undefined : progress?.drafts?.[q.id]);
+  /** A question they can skip: picking the same option again takes the pick back (here and in what's kept). */
+  const unpick = (q: Question, oi: number) => {
+    if (!q.optional || valueOf(q) !== oi) return false;
+    const s = saving.current[q.id];
+    if (s) { clearTimeout(s.t); delete saving.current[q.id]; }
+    setDrafts((d) => ({ ...d, [q.id]: null as unknown as AnswerValue }));
+    void op(p.courseId, { op: "draftAnswer", studentId: p.studentId, moduleId: m.id, qid: q.id, value: null });
+    return true;
+  };
   const given = (q: Question) => { const v = valueOf(q); return isOpen(q) || q.kind === "short" ? !!String(v ?? "").trim() : Array.isArray(v) ? v.length > 0 : typeof v === "number"; };
   const saving = useRef<Record<string, { t: ReturnType<typeof setTimeout>; v: AnswerValue }>>({});
   const keep = (qid: string, v: AnswerValue, wait = 700) => {
@@ -891,7 +917,7 @@ function Questions(p: DetailProps) {
           const pick = (oi: number) => {
             if (locked || sent) return;
             const next: AnswerValue = multi ? (on(oi) ? (cur as number[]).filter((x) => x !== oi) : [...((cur as number[] | undefined) ?? []), oi]) : oi;
-            if (atEnd) keep(q.id, next, 0); else void answer(q.id, next);
+            if (atEnd) { if (multi || !unpick(q, oi)) keep(q.id, next, 0); } else void answer(q.id, next);
           };
           const cols = `minmax(7rem,1.4fr) repeat(${q.options.length}, minmax(3.2rem,1fr))`;
           return (
@@ -1064,7 +1090,7 @@ function Questions(p: DetailProps) {
                   else if (isKey) tone = "border-dashed border-ok/60 bg-white";
                   return (
                     <button key={`${oi}-${isPicked && showResult && !vote ? (right ? "y" : "n") : ""}`}
-                      onClick={() => (atEnd ? !sent && keep(q.id, oi, 0) : free ? setDrafts((d) => ({ ...d, [q.id]: oi })) : vote ? !voted && setDrafts((d) => { const n = { ...d }; if (n[q.id] === oi) delete n[q.id]; else n[q.id] = oi; return n; }) : answer(q.id, oi))}
+                      onClick={() => (atEnd ? !sent && !unpick(q, oi) && keep(q.id, oi, 0) : free ? setDrafts((d) => ({ ...d, [q.id]: oi })) : vote ? !voted && setDrafts((d) => { const n = { ...d }; if (n[q.id] === oi) delete n[q.id]; else n[q.id] = oi; return n; }) : answer(q.id, oi))}
                       disabled={vote ? voted : locked} aria-pressed={isPicked} className={`${optBtn(isPicked, tone)} ${q.scale ? "min-w-11 justify-center" : ""}`}>
                       {!q.scale && <span className={`flex h-4 w-4 flex-none items-center justify-center rounded-full border ${isPicked ? "border-ink bg-ink" : "border-line-strong"}`}>
                         {isPicked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
@@ -1140,6 +1166,19 @@ function Questions(p: DetailProps) {
           </fieldset>
         );
       })}
+      {/* Answered one at a time, and every question can be skipped: a way to finish without answering (no score). */}
+      {!atEnd && !m.poll && set.length > 0 && set.every((q) => q.optional) && progress?.status !== "done" && !Object.keys(progress?.answers ?? {}).length && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
+          <span className="text-[12.5px] text-ink-3">You can skip these questions.</span>
+          <button disabled={handing} onClick={async () => {
+            setHanding(true);
+            const r = await op<{ ok?: boolean; error?: string }>(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, status: "done" });
+            if (r.ok === false) toast(r.error ?? "Couldn’t finish it", { icon: "quiz", tone: "plain" });
+            await p.onChanged();
+            setHanding(false);
+          }} className={`btn btn-ghost press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>Skip and finish</button>
+        </div>
+      )}
       {atEnd && left.length > 0 && (() => {
         const empty = left.filter((q) => !q.optional && !given(q));
         return (
@@ -1181,7 +1220,8 @@ function Questions(p: DetailProps) {
           </span>
           {scoreOpened.length > 0 && <OpenedCards cards={scoreOpened} course={p.course} caption="Your score opened this" />}
           {/* Nothing to try again for once every answer is right. */}
-          {own && own.score !== undefined && own.attempt < own.attempts && own.score < 100 && (
+          {/* (No score at all, every question skipped: a try is still theirs to use, once nothing waits for the teacher.) */}
+          {own && own.attempt < own.attempts && (own.score === undefined ? !unchecked(m, progress).length : own.score < 100) && (
             <span className="mt-2.5 flex flex-wrap items-center gap-2">
               <button disabled={restarting} onClick={() => void retake()} className="btn btn-ghost press h-8"><Icon name="reset" size={13} /> Try again ({own.attempts >= 99 ? "as often as you like" : `${own.attempts - own.attempt} left`})</button>
               <span className="text-[12.5px] text-ink-3">{own.average ? "The average of your tries counts." : "Your best try counts."}</span>

@@ -1,5 +1,6 @@
 "use client";
 
+import { RESPONSE_MAX } from "@/lib/limits";
 import { stamp } from "@/lib/time";
 import { useEffect, useRef, useState } from "react";
 import { op } from "@/lib/client";
@@ -99,6 +100,7 @@ export function Prompts({ prompts, responses, onChange, onBlur, big, highlight }
           <textarea id={`prompt-${i}`} value={responses[i] ?? ""} onChange={(e) => onChange(i, e.target.value)} onBlur={onBlur} rows={big ? 3 : 3}
             placeholder="Write here. It saves as you go."
             className={`field resize-y leading-relaxed ${highlight && !(responses[i] ?? "").trim() ? "border-warn/60" : ""} ${big ? "text-[16px]" : ""}`} />
+          {(responses[i] ?? "").length > RESPONSE_MAX && <p className="mt-1.5 text-[12.5px] text-bad">{((responses[i] ?? "").length - RESPONSE_MAX).toLocaleString("en-US")} characters too long: shorten it to save and hand it in</p>}
         </div>
       ))}
     </div>

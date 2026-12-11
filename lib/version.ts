@@ -3,6 +3,18 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.89",
+    date: "2026-12-11",
+    changes: [
+      "Fixed: long writing was cut at 8,000 characters without a word. A page now holds up to 100,000 characters (20,000 per prompt answer, and the same 100,000 for wall posts); near the limit it says how much is left, and past it, nothing is cut: it says how much is over and won't hand it in until it's shorter",
+      "Fixed: a save of a student's writing held up on the network could arrive after a later one and put back the older text. Saves from a page now count in the order they were made, and a late older one is ignored",
+      "A card answered one question at a time whose questions can all be skipped has a Skip and finish button (it isn't scored)",
+      "A card handed in with every question skipped can still be tried again when it allows more tries",
+      "On a card handed in all at once, picking a skippable question's answer again takes the pick back",
+      "Handing in a card all at once is all or nothing: if one answer is turned away, none of them are kept",
+    ],
+  },
+  {
     version: "0.6.88",
     date: "2026-12-11",
     changes: [
