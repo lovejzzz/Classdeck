@@ -26,7 +26,7 @@ type Job = "voice" | "video" | "audio" | "write" | "image";
 const JOBS: { id: Job; word: string; name: string; icon: string }[] = [
   { id: "voice", word: "Voice chat", name: "Voice chat", icon: "mic" },
   { id: "video", word: "Video", name: "Watching videos", icon: "video" },
-  { id: "audio", word: "Audio", name: "Listening to recordings", icon: "mic" },
+  { id: "audio", word: "Audio", name: "Listening to recordings", icon: "ear" },
   { id: "write", word: "Writing", name: "Writing & feedback", icon: "pencil" },
   { id: "image", word: "Images", name: "Image generation", icon: "image" },
 ];

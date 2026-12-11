@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.92",
+    date: "2026-12-11",
+    changes: [
+      "Settings → AI: Listening to recordings has an ear icon, so it doesn't look like Voice chat's microphone",
+    ],
+  },
+  {
     version: "0.6.91",
     date: "2026-12-11",
     changes: [
