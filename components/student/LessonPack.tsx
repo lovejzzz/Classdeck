@@ -138,7 +138,16 @@ export function PackOpening({ from, info, size, faces, targets, onReveal, onDone
   useEffect(() => {
     let alive = true, skipped = false;
     const pk = pack.current!, st = strip.current!, fl = flap.current!, cs = cards.current.filter(Boolean) as HTMLDivElement[];
-    const anim = (el: Element, k: Keyframe[], o: KeyframeAnimationOptions) => el.animate(k, { fill: "forwards", ...o });
+    // A tap once it's torn: everything left plays faster (`rate`), to the same end. A tap while it's still being picked
+    // up isn't lost (`queued`): it tears as soon as it's held.
+    let rate = 1, queued = false;
+    const anim = (el: Element, k: Keyframe[], o: KeyframeAnimationOptions) => { const a = el.animate(k, { fill: "forwards", ...o }); a.playbackRate = rate; return a; };
+    const pause = (ms: number) => wait(ms / rate);
+    const hurry = () => {
+      if (rate > 1) return;
+      rate = 4;
+      for (const a of root.current?.getAnimations({ subtree: true }) ?? []) a.updatePlaybackRate(4);
+    };
     const packFrom: Pose = { x: from.left + from.width / 2 - cx, y: from.top + from.height / 2 - cy, r: 0, s: z0 };
     const packHeld: Pose = { x: 0, y: 0, r: 0, s: held };
     pk.style.transform = tf(packFrom);
@@ -159,9 +168,11 @@ export function PackOpening({ from, info, size, faces, targets, onReveal, onDone
     const autoTear = () => {
       if (phase === "go") return;
       phase = "go";
-      const start = p, t0 = performance.now(), ms = 520 * (1 - start) + 60;
+      const start = p, ms = 520 * (1 - start) + 60;
+      let gone = 0, last = performance.now();
       const step = (now: number) => {
-        const f = Math.min(1, (now - t0) / ms), e = f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2;
+        gone += Math.max(0, now - last) * rate; last = now;
+        const f = Math.min(1, gone / ms), e = f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2;
         tearTo(start + (1 - start) * e);
         if (f < 1) requestAnimationFrame(step); else release();
       };
@@ -172,6 +183,8 @@ export function PackOpening({ from, info, size, faces, targets, onReveal, onDone
     // Tearing by hand: press on the top of the pack and pull across. Any other press tears it by itself.
     const top = () => pk.getBoundingClientRect();
     const down = (e: PointerEvent) => {
+      if (phase === "lift") { queued = true; return; }
+      if (phase === "go") { hurry(); return; }
       if (phase !== "wait") return;
       const r = top();
       if (e.clientY >= r.top - 20 && e.clientY <= r.top + r.height * 0.3 && e.clientX >= r.left - 20 && e.clientX <= r.right) {
@@ -188,7 +201,7 @@ export function PackOpening({ from, info, size, faces, targets, onReveal, onDone
     const up = () => { if (phase === "drag") autoTear(); };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); skip(); }
-      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (phase === "wait" || phase === "lift") autoTear(); }
+      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (phase === "wait" || phase === "lift") autoTear(); else if (phase === "go") hurry(); }
     };
     const el = root.current!;
     el.addEventListener("pointerdown", down);
@@ -203,6 +216,7 @@ export function PackOpening({ from, info, size, faces, targets, onReveal, onDone
       if (!alive) return;
       cs.forEach((c) => { c.style.opacity = "1"; });
       if (phase === "lift") phase = "wait";
+      if (queued) autoTear();
       // Not torn after a while: the corner lifts a little, where it tears.
       const nudge = setTimeout(() => { if (phase === "wait") fl.animate([{ opacity: 0 }, { opacity: 1, transform: "translate(2px,0) rotate(-22deg) scaleX(.45)" }, { opacity: 0 }], { duration: 900, easing: "ease-in-out" }); }, 1600);
       await torn;
@@ -219,7 +233,7 @@ export function PackOpening({ from, info, size, faces, targets, onReveal, onDone
         pose[i] = to;
         return a.finished;
       }));
-      await wait(560);
+      await pause(560);
       if (!alive) return;
       // 4 · The pack drops away: the cards stay where they rose, still behind its front, and it uncovers them as it
       // goes. Only once it's gone do they come forward, down to the row's first place as one stack.

@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.90",
+    date: "2026-12-11",
+    changes: [
+      "Opening a lesson pack: a tap while the pack is still flying in is kept (it tears as soon as it's held, no second tap needed)",
+      "Opening a lesson pack: a tap after it tears plays the rest four times as fast, every step still shown (Enter or Space too; Escape still skips)",
+    ],
+  },
+  {
     version: "0.6.89",
     date: "2026-12-11",
     changes: [
