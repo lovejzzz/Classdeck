@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.91",
+    date: "2026-12-11",
+    changes: [
+      "AI feedback listens to students' voice recordings: with a ChatGPT key (in use or saved), a recording goes to OpenAI's GPT-6.3 Astra, which hears the sound itself, not just a transcript. Its feedback adds a Delivery part (pace, pauses, filler words, pronunciation, with times). Without a ChatGPT key, the AI reads the transcript as before; a video still goes to Gemini",
+      "Settings → AI, Custom: a Listening to recordings row (gpt-6.3-astra, Auto)",
+      "Questhand 101's AI feedback card says what it listens to and watches",
+      "For development: on a local server, “codex-cli” as the ChatGPT key runs the Codex CLI on that computer (with its own sign-in), so recordings can be tried with Astra without an API key. It does nothing on the live site",
+    ],
+  },
+  {
     version: "0.6.90",
     date: "2026-12-11",
     changes: [

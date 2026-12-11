@@ -9,7 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { presignGet, r2Ready } from "./blob";
 import { db, save } from "./store";
 import { UPLOAD_DIR, TYPES } from "./uploads";
-import type { AiModel, AiProvider, AiStatus, Thinking } from "./aimeta";
+import { AUDIO_MODEL, type AiModel, type AiProvider, type AiStatus, type Thinking } from "./aimeta";
 import { feedbackPrompt, labelsFor, tidyFeedback, type FeedbackInput } from "./aiprompt";
 import { aiPartsOf } from "./peerparts";
 import { enrich } from "./catalog";
@@ -94,10 +94,14 @@ async function refusal(r: Response, provider: string): Promise<AiError> {
 }
 
 // ——— On a local server only: "claude-cli" as the Claude key runs the Claude CLI on this computer (with its own
-// sign-in), so every AI feature can be tried without a key. Never on the live site. ———
+// sign-in), and "codex-cli" as the ChatGPT key runs the Codex CLI (its own sign-in too: GPT-6.3 Astra listens to
+// recordings there), so every AI feature can be tried without a key. Never on the live site. ———
 
-export const LOCAL_KEY = "claude-cli";
-export const isLocalCli = (provider: AiProvider, key: string) => provider === "anthropic" && key === LOCAL_KEY && process.env.NODE_ENV !== "production";
+export const LOCAL_KEY = "claude-cli", LOCAL_CODEX = "codex-cli";
+export const isLocalCli = (provider: AiProvider, key: string) => ((provider === "anthropic" && key === LOCAL_KEY) || (provider === "openai" && key === LOCAL_CODEX)) && process.env.NODE_ENV !== "production";
+const CODEX_MODELS: AiModel[] = [
+  { id: "gpt-6.3-astra", name: "GPT-6.3 Astra (local Codex CLI)" },
+];
 const CLI_MODELS: AiModel[] = [
   { id: "claude-opus-5-5", name: "Claude Opus 5.5 (local CLI)" },
   { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5 (local CLI)" },
@@ -138,10 +142,37 @@ function cliAsk(model: string, system: string, text: string, media: Media[] = []
   });
 }
 
+/** The Codex CLI (local server only): the files go in a folder of their own, for it to look at and listen to. */
+function codexAsk(model: string, system: string, text: string, media: Media[] = [], audio: Media[] = []): Promise<string> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qh-codex-"));
+  const ext = (m: Media) => m.mime.split("/")[1]?.replace("mpeg", "mp3").replace(/;.*/, "") || "bin";
+  const sounds = audio.map((m, i) => { const f = `recording-${i + 1}.${ext(m)}`; fs.writeFileSync(path.join(dir, f), m.bytes); return f; });
+  const pics = media.map((m, i) => { const f = path.join(dir, `${isPdf(m) ? "file" : "picture"}-${i + 1}.${ext(m)}`); fs.writeFileSync(f, m.bytes); return f; });
+  const listen = sounds.length ? `\n\nThe student's recordings are in this folder: ${sounds.join(", ")}. Open each one and listen to the audio itself (not a transcript). Don't change any file; just answer.` : "";
+  const out = path.join(dir, "answer.txt");
+  const args = ["exec", "-m", model, "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-o", out, ...pics.filter((f) => !f.includes("/file-")).flatMap((f) => ["-i", f]), "-"];
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.env.CODEX_CLI || "codex", args, { cwd: dir, stdio: ["pipe", "ignore", "pipe"] });
+    let err = "";
+    const done = () => fs.rmSync(dir, { recursive: true, force: true });
+    const timer = setTimeout(() => { child.kill(); done(); reject(new AiError("The local Codex CLI didn’t answer in time.")); }, 240_000);
+    child.stderr.on("data", (d) => { err += d; });
+    child.on("error", () => { clearTimeout(timer); done(); reject(new AiError("Couldn’t run the local Codex CLI.")); });
+    child.on("close", () => {
+      clearTimeout(timer);
+      let said = "";
+      try { said = fs.readFileSync(out, "utf8").trim(); } catch { /* none */ }
+      done();
+      if (said) resolve(said); else reject(new AiError(`The local Codex CLI had an error: ${err.slice(-200)}`));
+    });
+    child.stdin.end(`${system}\n\n${text}${listen}`);
+  });
+}
+
 // ——— The models each service offers this key, newest first. ———
 
 export async function listModels(provider: AiProvider, key: string, fresh = false): Promise<AiModel[]> {
-  if (isLocalCli(provider, key)) return enrich(provider, CLI_MODELS, fresh);
+  if (isLocalCli(provider, key)) return enrich(provider, provider === "openai" ? CODEX_MODELS : CLI_MODELS, fresh);
   // (A model that turned down a thinking level when asked isn't offered one.)
   return (await enrich(provider, await serviceModels(provider, key), fresh)).map((m) => (m.reasons && noEffort.has(m.id) ? { ...m, reasons: false } : m));
 }
@@ -285,9 +316,10 @@ const noJson = new Set<string>(), noCalls = new Set<string>(), noEffort = new Se
 /** What an assistant says to the model on a step: a part that stays the same through its turn (kept by the provider, read
  *  again for a fraction), then what's new. Olive v0.25. */
 export type Said2 = { fixed: string; rest: string };
-export async function ask(provider: AiProvider, key: string, model: string, system: string, words: string | Said2, video?: Video, thinking?: Thinking, media: Media[] = [], /** The answer is JSON (an assistant's turn): Google is told so, which keeps it from trying a tool call of its own and saying nothing. */ json = false, /** Counts what this ask cost, for whoever shows it. */ meter?: Meter): Promise<string> {
+export async function ask(provider: AiProvider, key: string, model: string, system: string, words: string | Said2, video?: Video, thinking?: Thinking, media: Media[] = [], /** The answer is JSON (an assistant's turn): Google is told so, which keeps it from trying a tool call of its own and saying nothing. */ json = false, /** Counts what this ask cost, for whoever shows it. */ meter?: Meter, /** Recordings it listens to (OpenAI's Astra). */ audio: Media[] = []): Promise<string> {
   const text = typeof words === "string" ? words : words.fixed + words.rest;
-  if (isLocalCli(provider, key)) return cliAsk(model, system, text, media, meter);
+  if (isLocalCli(provider, key)) return provider === "openai" ? codexAsk(model, system, text, media, audio) : cliAsk(model, system, text, media, meter);
+  if (provider === "openai" && audio.length) return hearAsk(key, model, system, text, audio, thinking, media, meter);
   if (provider === "anthropic") {
     const client = new Anthropic({ apiKey: key, timeout: 180_000, maxRetries: 2 });
     try {
@@ -413,6 +445,34 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
 }
 
 
+/**
+ * One request with recordings for it to listen to: OpenAI's Responses API (audio is heard there, by GPT-6.3 Astra), the
+ * recordings as data, with any pictures and PDFs, and the words.
+ */
+async function hearAsk(key: string, model: string, system: string, text: string, audio: Media[], thinking: Thinking | undefined, media: Media[], meter?: Meter): Promise<string> {
+  const data = (m: Media) => `data:${m.mime};base64,${m.bytes.toString("base64")}`;
+  const content = [
+    ...media.map((m) => (isPdf(m) ? { type: "input_file", filename: m.name || "file.pdf", file_data: data(m) } : { type: "input_image", image_url: data(m) })),
+    ...audio.map((m) => ({ type: "input_audio", audio_url: data(m) })),
+    { type: "input_text", text },
+  ];
+  const go = (effort?: string) => send("https://api.openai.com/v1/responses", {
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model, instructions: system, max_output_tokens: 32_000, ...(effort ? { reasoning: { effort } } : {}), input: [{ role: "user", content }] }),
+  }).catch(() => null);
+  const effort = noEffort.has(model) ? undefined : thinking;
+  let r = await go(effort);
+  if (r && r.status === 400 && effort) {
+    const said = await r.clone().text().catch(() => "");
+    if (/reasoning|effort/i.test(said)) { noEffort.add(model); r = await go(); }
+  }
+  if (!r) throw new AiError("Couldn’t reach OpenAI.");
+  if (!r.ok) throw await refusal(r, "OpenAI");
+  const j = (await r.json()) as { output?: { type?: string; content?: { type?: string; text?: string }[] }[]; usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } } };
+  count(meter, j.usage?.input_tokens, j.usage?.output_tokens, j.usage?.input_tokens_details?.cached_tokens);
+  return (j.output ?? []).filter((o) => o.type === "message").flatMap((o) => o.content ?? []).filter((c) => c.type === "output_text").map((c) => c.text ?? "").join("\n").trim();
+}
+
 /** An uploaded file's bytes (from this computer's disk, or the storage bucket). */
 export const uploadBytes = (a: Attachment) => videoBytes(a);
 async function videoBytes(a: Attachment): Promise<Buffer | null> {
@@ -442,6 +502,14 @@ export function videoAi(user: { ai?: { provider: AiProvider; key: string; model:
   const key = g ? openKey(g.key) : null;
   const t = user?.ai?.videoThinking;
   return key ? { provider: "gemini", key, model: g?.model || "gemini-flash-latest", ...(t ? { thinking: t } : {}) } : null;
+}
+/** What listens to recordings: OpenAI's Astra, on the ChatGPT key in use or saved, or null (then the AI reads a transcript). */
+export function audioAi(user: { ai?: { provider: AiProvider; key: string; model: string; thinking?: Thinking; saved?: Partial<Record<AiProvider, { key: string; model?: string }>> } } | undefined): AiUse | null {
+  const ai = aiOf(user);
+  if (ai?.provider === "openai") return { provider: "openai", key: ai.key, model: AUDIO_MODEL };
+  const o = user?.ai?.saved?.openai;
+  const key = o ? openKey(o.key) : null;
+  return key ? { provider: "openai", key, model: AUDIO_MODEL } : null;
 }
 /** The AI a course uses: its owner's. */
 export const courseAi = (course: Course): AiUse | null => aiOf(course.ownerId ? db().users[course.ownerId] : undefined);
@@ -521,7 +589,9 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
   const owner = course.ownerId ? db().users[course.ownerId] : undefined;
   // A video goes to Gemini (the one that watches), even when another AI does the everyday work.
   const watcher = videoAi(owner);
-  const facts = feedbackInput(course, m, studentId, p, !!watcher);
+  // Recordings go to OpenAI's Astra (it listens to the sound itself), when the teacher has a ChatGPT key.
+  const listener = audioAi(owner);
+  const facts = { ...feedbackInput(course, m, studentId, p, !!watcher), hearsAudio: !!listener };
   const helper = assistantFor(owner, m.aiAssistant);
   // (For a student: not what she knows about the teacher, and only the files given on this card.)
   const persona = helper ? [personaOf(helper, { title: m.title, note: m.aiNote }, true), knowledgeOf(helper, m.id, false, true)].filter(Boolean).join("\n\n") : "";
@@ -533,7 +603,7 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
   // The same work handed in again (nothing changed) keeps the feedback it has: no second request.
   const film = prompt.film;
   // A video is watched by Gemini; everything else, by the AI in use.
-  const use = film && watcher ? watcher : setup;
+  let use = film && watcher ? watcher : !film && prompt.heard.length && listener ? listener : setup;
   const input = crypto.createHash("sha256").update(JSON.stringify([use.provider, use.model, prompt.fingerprint, persona])).digest("base64url").slice(0, 16);
   if (p.ai?.state === "done" && p.ai.input === input) return;
   // Not too often, on the teacher's key: one at a time, a minute apart, and so many a day for this student on this card
@@ -555,8 +625,20 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
         const ext = film.url.split(".").pop() ?? "webm";
         if (bytes) video = { bytes, mime: TYPES[ext] ?? "video/webm", fps: film.fps && film.fps > 1 ? film.fps : 1 };
       }
+      // Recordings to listen to (one that can't be read, or is too big to send, is left out).
+      const audio: Media[] = [];
+      if (use === listener) for (const a of prompt.heard) {
+        const bytes = await uploadBytes(a);
+        if (!bytes || bytes.length > 24 * 1024 * 1024) continue;
+        const ext = a.url.split(".").pop()?.toLowerCase() ?? "";
+        audio.push({ bytes, mime: ext === "webm" || ext === "weba" ? "audio/webm" : TYPES[ext] ?? "audio/webm", name: a.name });
+      }
       // The video couldn't be read: the AI works from the words and transcript, and knows it can't see the video.
-      const told = film && !video ? voiced(feedbackPrompt({ ...facts, watchesVideo: false })) : prompt;
+      // (Nor the recordings: then it reads their transcript, as any AI does.)
+      // None could be read: the AI that writes reads their transcript instead, as it would without Astra.
+      const deaf = use === listener && audio.length < prompt.heard.length;
+      if (deaf && !audio.length) use = setup;
+      const told = film && !video ? voiced(feedbackPrompt({ ...facts, watchesVideo: false })) : deaf ? voiced(feedbackPrompt({ ...facts, hearsAudio: false })) : prompt;
       const labels = labelsFor(m);
       // The student's pictures and PDFs, for it to look at (a file that can't be fetched is left out).
       const media: Media[] = [];
@@ -568,7 +650,7 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
         media.push({ bytes, mime, name: a.name });
       }
       // A picture it drew is taken out of the words first: the words stay plain text (as they're read back and cut).
-      const said = feedbackViz(await ask(use.provider, use.key, use.model, told.system, told.text, video, use.thinking, media));
+      const said = feedbackViz(await ask(use.provider, use.key, use.model, told.system, told.text, video, use.thinking, media, false, undefined, told.heard.length ? audio : []));
       const out = tidyFeedback(said.text, labels);
       result = out ? { state: "done", at, model: use.model, text: out.slice(0, 6000), ...(said.viz ? { viz: said.viz } : {}), watched: !!video, video: video ? film!.url : undefined, input, ...(aiPartsOf(m) ? { labels } : {}), ...(helper ? { by: { name: helper.name, face: helper.face } } : {}) } : { state: "error", at, model: use.model, error: "The AI gave no feedback. Hand it in again to retry." };
       if (out) markOwner(course, use.provider, undefined, true);

@@ -176,3 +176,7 @@ function familyRank(provider: AiProvider, models: AiModel[], ranked: (m: AiModel
     .map((m) => ranked(m));
   return { top, more };
 }
+
+/** What listens to students' recordings (the sound itself, not a transcript): OpenAI's GPT-6.3 Astra, on the teacher's
+ *  ChatGPT key. Without one, the AI that writes reads a transcript instead. */
+export const AUDIO_MODEL = "gpt-6.3-astra";

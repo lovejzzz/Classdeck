@@ -21,6 +21,8 @@ export type FeedbackInput = {
   upcoming?: string[];
   /** The service can watch video (Gemini). */
   watchesVideo: boolean;
+  /** The service listens to audio itself (GPT-6.3 Astra), not only a transcript of it. */
+  hearsAudio?: boolean;
   /** Before this hand-in: the AI's feedback and the teacher's, for a revision. */
   before?: { ai?: string; review?: Review };
 };
@@ -32,6 +34,8 @@ export type FeedbackPrompt = {
   film?: Attachment;
   /** Pictures and PDFs to send along (any service looks at them). */
   looked: Attachment[];
+  /** Audio recordings to send along, when the service listens to audio (and there's no video). */
+  heard: Attachment[];
   /** Nothing to give feedback on (no words, no recording). */
   empty: boolean;
   /** What should change the answer: the same fingerprint means the same work, so the feedback it has stands. */
@@ -75,6 +79,10 @@ const KINDS: Record<string, string> = {
   poll: `This card asks for the student's choices or opinions. There are no right answers: respond to what they chose and connect it to the course.`,
 };
 
+const AUDIO = `You can also listen to the student's recordings themselves, not just read a transcript. Listen to how they sound as well as what they say. If the recording itself gets in the way (noise, too quiet, cut off), say so first in Delivery.
+Add a part before "Your next step":
+Delivery: what you heard, with a time (m:ss) for each point: pace, pauses, filler words, pronunciation, stress and intonation, clarity and volume. Name one thing to keep and one to change. If the student chose focus areas earlier, listen for those first. Describe only what you clearly hear; if a part is hard to make out, say so rather than guess. If the recording isn't the student's own voice (someone else's talk, music, a clip), say so and don't review it. Don't guess at feelings or personal traits.`;
+
 const CODE = `The work includes Python code. Check whether it does what the card asks: if you're told what it printed or the error it hit, use that; otherwise read it carefully. Point to lines by what they say (for example "the line \`score = score + roll\`"). Explain an error in plain words and hint at the fix; never write the corrected code for them. Mention readability (names, repetition) only after correctness.`;
 
 const VIDEO = `You can also watch the student's video. First check the recording itself: how much of the student is in view, the camera's height and angle, the light (a bright light or window behind them), the background and the sound. If any of these gets in the way, say so first in Delivery, and make it one of the changes in Try next: it matters more than anything else.
@@ -105,10 +113,12 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
   const words = [asWritten(p.output ?? ""), ...(p.responses ?? []).map(asWritten).filter(Boolean), ...answered, ...x.posts.map((post) => `Their post: ${asWritten(post.text)}`)].filter(Boolean).join("\n\n");
   const said = work.filter((w) => w.transcript).map((w) => `${w.name ?? "Recording"}${w.duration ? ` (${w.duration}s)` : ""}: ${w.transcript}`);
   const film = x.watchesVideo ? work.filter((w) => w.kind === "video" && /^\/api\/upload\//.test(w.url)).pop() : undefined;
+  // Recordings it listens to itself (a video goes to the one that watches instead): the last three.
+  const heard = x.hearsAudio && !film ? work.filter((w) => w.kind === "audio" && /^\/api\/upload\//.test(w.url)).slice(-3) : [];
   // What's attached that the AI can't open (a file, a picture, a link, a video it can't watch): it shouldn't pretend.
   // Pictures (a drawing, a photo) and PDFs go along for any AI to look at; what's left it can't open.
   const looked = work.filter((w) => /^\/api\/upload\//.test(w.url) && (w.kind === "image" || /\.pdf$/i.test(w.url))).slice(0, 5);
-  const unseen = work.filter((w) => w !== film && !w.transcript && !looked.includes(w));
+  const unseen = work.filter((w) => w !== film && !w.transcript && !looked.includes(w) && !heard.includes(w));
   const heardOnly = !film && work.some((w) => w.kind === "video" && w.transcript);
   const kind = cardKind(m);
   // Python in the answer, and (when it's of this very code) what it did when the student ran it in the browser.
@@ -138,6 +148,7 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
     said.length ? `What they said in their recordings (a browser transcript, may have small errors):\n${said.join("\n").slice(0, 12000)}` : "",
     ran ? `When they ran their code in the browser, ${ran.error ? `it stopped with an error:\n${ran.error.slice(0, 1500)}${ran.output ? `\nafter printing:\n${ran.output.slice(0, 1500)}` : ""}` : ran.output.trim() ? `it printed:\n${ran.output.slice(0, 2500)}` : "it ran and printed nothing."}` : code ? "They haven't run this code (or changed it since): judge it by reading." : "",
     film ? "Their video is attached." : "",
+    heard.length ? `${heard.length > 1 ? `Their ${heard.length} recordings are` : "Their recording is"} attached: ${heard.map(label).join(", ")}. Listen to ${heard.length > 1 ? "them" : "it"}.` : "",
     looked.length ? `Attached for you to look at: ${looked.map(label).join(", ")}. Look closely and say what you actually see in ${looked.length > 1 ? "them" : "it"} (a drawing, a photo, a page).` : "",
     heardOnly ? "You can read what they said in their video but can't watch it: don't comment on how they look, move, or where they look." : "",
     unseen.length ? `Also attached, which you can't open: ${unseen.map(label).join(", ")}. Don't pretend you've seen ${unseen.length > 1 ? "them" : "it"}; if it matters for the card, say you couldn't look at it.` : "",
@@ -152,9 +163,11 @@ Your question: only when the student asks for feedback on something specific. An
 ${g.map((x) => `${x.label}: ${x.hint?.trim() || "as its name says"}.`).join("\n")}
 Never invent a problem to fill a part.` : BASE;
   const video = g ? VIDEO.replace('Add a part before "Your next step":', "Add a part at the end:").replace("make it one of the changes in Try next", "make it the first change you suggest") : VIDEO;
-  const system = [base, KINDS[kind], code ? CODE : "", film ? video : "", !film && !code && /\d/.test(`${words} ${m.body ?? ""}`) ? VIZ_FEEDBACK : "", `Length: under ${film ? 260 : 170} words. If there's no real work (empty, a word or two, or off-topic), say so kindly and what the card asks for${g ? "" : ", in Works well and Try next"}.`].filter(Boolean).join("\n\n");
-  const fingerprint = JSON.stringify([words, said, film?.url ?? "", film?.fps ?? 1, unseen.map((w) => w.url), looked.map((w) => w.url), revision?.text ?? "", ran ? [ran.output, ran.error ?? ""] : ""]);
-  return { system, text: parts.join("\n\n"), film, looked, empty: !words && !said.length && !film && !unseen.length && !looked.length, fingerprint };
+  const audio = g ? AUDIO.replace('Add a part before "Your next step":', "Add a part at the end:") : AUDIO;
+  const listens = heard.length > 0;
+  const system = [base, KINDS[kind], code ? CODE : "", film ? video : "", listens ? audio : "", !film && !listens && !code && /\d/.test(`${words} ${m.body ?? ""}`) ? VIZ_FEEDBACK : "", `Length: under ${film || listens ? 260 : 170} words. If there's no real work (empty, a word or two, or off-topic), say so kindly and what the card asks for${g ? "" : ", in Works well and Try next"}.`].filter(Boolean).join("\n\n");
+  const fingerprint = JSON.stringify([words, said, film?.url ?? "", film?.fps ?? 1, unseen.map((w) => w.url), looked.map((w) => w.url), heard.map((w) => w.url), revision?.text ?? "", ran ? [ran.output, ran.error ?? ""] : ""]);
+  return { system, text: parts.join("\n\n"), film, looked, heard, empty: !words && !said.length && !film && !unseen.length && !looked.length && !heard.length, fingerprint };
 }
 
 /** Feedback as the AI wrote it, with each part's label in one form (models write "**Works well**", "## Works well:" …). */
