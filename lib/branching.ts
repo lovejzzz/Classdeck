@@ -156,7 +156,10 @@ export function countedOf(p: Progress | undefined, g: Module | undefined): numbe
 }
 
 /** The tries a card group gives (1 unless the teacher allows more): counted on the outermost group. */
-export const triesFor = (m: Module | undefined) => Math.max(1, Math.min(10, Math.round(m?.attempts ?? 1)));
+/** Tries with no limit (Access → Due: Retries × ∞). */
+export const ANY_TRIES = 99;
+/** How many times a card can be handed in (or a quiz tried): 1 unless retries are allowed; 2–10, or ANY_TRIES. */
+export const triesFor = (m: Module | undefined) => { const n = Math.round(m?.attempts ?? 1); return n >= ANY_TRIES ? ANY_TRIES : Math.max(1, Math.min(10, n)); };
 
 /** Whether this answer (or score) takes the student down this wire. */
 export const picked = (v: AnswerValue | undefined, w: Wire) =>

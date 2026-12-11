@@ -22,8 +22,9 @@ await api(C, { op: "setCurrentLesson", lessonId: w2.lessons[0].id });
 await api(C, { op: "addWeek", follow: w2.id });
 c = (await api(C)).course;
 const w3 = c.weeks[2];
-const later = new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 10);
-const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const later = (() => { const d = new Date(Date.now() + 20 * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+// (Local days: the page counts today where the browser is.)
+const day = (n) => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 await api(C, { op: "saveLessons", lessons: [{ ...c.weeks[0].lessons[0], date: day(-7) }, { ...c.weeks[1].lessons[0], date: day(0) }, { ...w3.lessons[0], date: later, modules: [card("m-3", "Week 3 card")] }] });
 const add = await api(C, { op: "addDemoStudent", name: "Demo Dana" });
 const sid = add.studentId;

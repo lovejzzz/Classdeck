@@ -11,6 +11,7 @@ import type { ConnectorInfo } from "@/lib/connectors/types";
 import { useShortcuts } from "@/lib/shortcuts";
 import { asked, dueOf, isOpen, optionOrder, gradedOf, isFree, isVote, unchecked } from "@/lib/grading";
 import { toast } from "@/lib/toast";
+import { ANY_TRIES, triesFor } from "@/lib/branching";
 import { TYPE_META, suitOfCard } from "@/lib/ui";
 import { isNote, faceLabel, faceMeta, faceOf, familyOf, keepsVersions, kindOf, openPage, sharedDoc, writesOwn } from "@/lib/kinds";
 import { ask } from "../Confirm";
@@ -153,7 +154,13 @@ export function CardDetail(p: DetailProps) {
   const paths = m.choice ? p.lesson.modules.filter((x) => x.choice?.slot === m.choice!.slot) : [];
   // Handed in: done, or waiting only on comments to classmates (the card then isn't done for the student yet).
   const handed = p.progress?.status === "done" || !!p.progress?.handedIn;
-  const posted = open && handed && !rewriting;
+  // A page with no tries left (the teacher's Access → Due): it reads as it was handed in, until a revision is asked for.
+  const triesN = triesFor(m), subsN = p.progress?.submissions?.length ?? (handed ? 1 : 0);
+  // (A revision asked for after the last hand-in opens one more.)
+  const lastAt = p.progress?.submissions?.at(-1)?.at ?? p.progress?.handedAt ?? 0;
+  const revisingNow = review?.verdict === "revise" && review.at > lastAt;
+  const spent = keepsVersions(m) && !reviewing && handed && !revisingNow && subsN >= triesN && triesN < ANY_TRIES;
+  const posted = (open && handed && !rewriting) || spent;
   // Their own copy of a Google file the card hands out goes into their work, and shows by the card's file (GoogleFrame's
   // CopyBox), not again among their files. Once posted, it's there to read.
   const copyHandIn = showWork ? {
@@ -232,7 +239,7 @@ export function CardDetail(p: DetailProps) {
   const versioned = keepsVersions(m) && !reviewing;
   const submissions = p.progress?.submissions ?? [];
   // Handing in (not Done, not Post): the button fills with green while it goes, then says Handed in before the card closes.
-  const doneText = versioned ? (handed || submissions.length ? "Re-submit" : "Submit") : doneOnly ? (handed ? "Done" : meta.doneLabel) : review?.verdict === "revise" ? "Hand in revision" : open ? "Post" : personal || (shared && m.writers === "group") ? "Hand in" : shared ? "Done" : meta.doneLabel;
+  const doneText = versioned ? (handed || submissions.length ? (revisingNow ? "Hand in revision" : triesN > 1 && triesN < ANY_TRIES ? `Re-submit (${Math.max(0, triesN - submissions.length)} left)` : "Re-submit") : "Submit") : doneOnly ? (handed ? "Done" : meta.doneLabel) : review?.verdict === "revise" ? "Hand in revision" : open ? "Post" : personal || (shared && m.writers === "group") ? "Hand in" : shared ? "Done" : meta.doneLabel;
   const handsIn = /^(Hand in|Submit|Re-submit)/.test(doneText);
   const [fill, setFill] = useState<"" | "go" | "done">("");
   const fillFrom = useRef(0);
@@ -570,7 +577,7 @@ export function CardDetail(p: DetailProps) {
           <section className="mt-7 rounded-xl border border-ink/25 px-4 py-3" aria-label="Your post">
             <div className="flex items-center gap-2"><span className="flex-1 text-[13.5px] font-medium">You <Stamp at={p.progress?.handedAt} className="ml-1" /></span>
               {/* Once someone has seen it, it stays as it was posted (replying under it adds to it). */}
-              {p.progress?.seenAt && discussion
+              {spent ? <span className="text-[12px] text-ink-3">Handed in</span> : p.progress?.seenAt && discussion
                 ? <span className="flex items-center gap-1 text-[12px] text-ink-3" title="Others have seen your post, so it stays as it is."><Icon name="eye" size={12} /> Seen</span>
                 : <button onClick={() => setRewriting(true)} className="btn btn-quiet press h-8 px-2.5 text-[12.5px]"><Icon name="pencil" size={12} /> Edit</button>}</div>
             {/* Rich like classmates see it (lib/pages.ts): a post written in the editor keeps its bold and lists. */}
@@ -655,7 +662,7 @@ export function CardDetail(p: DetailProps) {
             {/* What it says on the left; the buttons at the bottom right, the main one last (where Done always is). */}
             <span className="order-2 flex-1" />
             {open && handed && rewriting && <button onClick={() => { if (dirty) save(); setRewriting(false); }} className="btn btn-dark press order-4 h-9 px-4"><Icon name="check" size={14} /> Done editing</button>}
-            {(!(handed && !doneOnly) || !!fill || versioned) && (
+            {(!(handed && !doneOnly) || !!fill || versioned) && !spent && (
               <button onClick={() => (shared ? void handInShared() : versioned ? void submit() : save("done"))} disabled={finishing || !!fill || (versioned && handed && !changedSince)}
                 title={versioned && handed && !changedSince ? "Change something to submit it again" : undefined} data-fill={fill || undefined} className={`btn btn-dark press order-4 ${handsIn ? "handin disabled:opacity-100" : ""} ${versioned && handed && !changedSince && !fill ? "!opacity-40" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>
                 {fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> {versioned ? "Submitted" : "Handed in"}</> : <><Icon name={/^(Hand in|Post|Submit|Re-submit)/.test(doneText) ? "send" : "check"} size={14} /> {doneText}</>}
@@ -674,7 +681,7 @@ export function CardDetail(p: DetailProps) {
               doneOnly || fill ? null : (
                 <span className="order-1 flex items-center gap-1.5 text-[13px] text-ink-2" aria-live="polite">
                   <StatusIcon status="done" size={14} /> {open ? "Posted" : versioned ? "Submitted" : m.writers === "class" ? "Done" : m.type === "submit" || personal || (shared && m.writers === "group") ? "Handed in" : "Done"}
-                  <span className="text-ink-3">· {dirty || inFlight > 0 ? "Saving…" : retry ? "Not saved yet. Trying again…" : shared ? "Changes save as you type" : versioned && changedSince ? "Changes saved, not submitted" : "Saved"}</span>
+                  <span className="text-ink-3">· {spent ? "Your teacher can ask you to revise it" : dirty || inFlight > 0 ? "Saving…" : retry ? "Not saved yet. Trying again…" : shared ? "Changes save as you type" : versioned && changedSince ? "Changes saved, not submitted" : "Saved"}</span>
                   {!!p.progress?.peerLeft && <span className="text-[#a0561f]">· give feedback to {p.progress.peerLeft} more to finish</span>}
                 </span>
               )
@@ -760,6 +767,15 @@ function Questions(p: DetailProps) {
   // In a card group with tries, each question is answered once a try; the answers to missed ones show after the last.
   // (A card on its own with several questions has its own tries.)
   const own = m.scoreView;
+  /** Another try: its answers go (votes stay), the cards they dealt stay. */
+  async function retake() {
+    setRestarting(true);
+    const r = await op<{ ok?: boolean; error?: string }>(p.courseId, { op: "retakeGroup", studentId: p.studentId, moduleId: m.id });
+    if (r.ok === false) toast(r.error ?? "Couldn’t start again", { icon: "reset", tone: "plain" });
+    setDrafts({}); setOpened({}); setScoreOpened([]);
+    await p.onChanged();
+    setRestarting(false);
+  }
   const tried = (p.group?.tries?.attempts ?? own?.attempts ?? 1) > 1;
   const graded = gradedOf(m).length;
   const [scoreOpened, setScoreOpened] = useState<{ id: string; title: string }[]>([]);
@@ -1142,6 +1158,8 @@ function Questions(p: DetailProps) {
       {!graded && !m.poll && progress?.status === "done" && (
         <div className="flex items-center gap-3">
           <span className="flex items-center gap-1.5 text-[12.5px] text-ink-3"><StatusIcon status="done" size={13} /> {set.every((q) => isVote(m, q)) ? "Your votes are in" : set.length > 1 ? "Your answers are in" : "Your answer is in"}</span>
+          {/* Retries (the teacher's Access → Due): answer it all again. Cards these answers dealt stay yours. */}
+          {own && own.attempt < own.attempts && <button disabled={restarting} onClick={() => void retake()} className="btn btn-ghost press h-8" title="Cards your answers already opened stay yours"><Icon name="reset" size={13} /> Try again ({own.attempts >= 99 ? "as often as you like" : `${own.attempts - own.attempt} left`})</button>}
           {!p.group && <button onClick={() => p.onClose(true)} className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Done</button>}
         </div>
       )}
@@ -1157,14 +1175,7 @@ function Questions(p: DetailProps) {
           {/* Nothing to try again for once every answer is right. */}
           {own && own.score !== undefined && own.attempt < own.attempts && own.score < 100 && (
             <span className="mt-2.5 flex flex-wrap items-center gap-2">
-              <button disabled={restarting} onClick={async () => {
-                setRestarting(true);
-                const r = await op<{ ok?: boolean; error?: string }>(p.courseId, { op: "retakeGroup", studentId: p.studentId, moduleId: m.id });
-                if (r.ok === false) toast(r.error ?? "Couldn’t start again", { icon: "reset", tone: "plain" });
-                setDrafts({}); setOpened({}); setScoreOpened([]);
-                await p.onChanged();
-                setRestarting(false);
-              }} className="btn btn-ghost press h-8"><Icon name="reset" size={13} /> Try again ({own.attempts - own.attempt} left)</button>
+              <button disabled={restarting} onClick={() => void retake()} className="btn btn-ghost press h-8"><Icon name="reset" size={13} /> Try again ({own.attempts >= 99 ? "as often as you like" : `${own.attempts - own.attempt} left`})</button>
               <span className="text-[12.5px] text-ink-3">{own.average ? "The average of your tries counts." : "Your best try counts."}</span>
             </span>
           )}

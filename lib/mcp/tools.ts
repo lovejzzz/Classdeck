@@ -188,7 +188,7 @@ const CARD_PROPS: Record<string, unknown> = {
   replies: { type: "integer", description: "page with feedback: classmates: how many classmates’ pages each student gives feedback on (default 1)" },
   tools: { type: "array", items: { type: "object", properties: { tool: { type: "string" }, action: { type: "string" } }, required: ["tool", "action"] }, description: "Tools students use right on the card (from list_tools), e.g. the AI tutor's “ask”" },
   cards: { type: "array", items: { type: "object" }, description: "group: the cards inside it (same shape)" },
-  attempts: { type: "integer", description: "group of quiz questions: how many tries (default 1)" },
+  attempts: { type: "integer", description: "Retries (Access → Due): how many times in all a student may hand it in: 1 = no retries (the default), 2–10, or 99 for as often as they like. For a quiz, a Choices card with questions (not a vote), a student's own page, or a bundle with a score. Cards an earlier answer dealt stay theirs" },
   scoring: { type: "string", enum: ["best", "average"], description: "group of quiz questions with more than one try: which score counts in Grades, the best try (default) or the average of the tries" },
   score_deals: { type: "array", items: { type: "object", properties: { min: { type: "integer" }, deals: { type: ["string", "null"] } }, required: ["min"] }, description: "group of quiz questions: by score (% right), the card each band deals (a ref or card id)" },
   optional: { type: "boolean", description: "Doesn’t count toward finishing" },
@@ -398,6 +398,7 @@ function toModules(x: CardIn, where: string, had: Question[] = []): Module[] {
     ...(Number.isFinite(x.minutes) ? { minutes: Math.max(1, Math.min(240, Math.round(x.minutes!))) } : {}),
     ...(typeof x.criteria === "string" && x.criteria.trim() ? { criteria: x.criteria.trim().slice(0, 500) } : {}),
     ...(x.optional ? { optional: true } : {}),
+    ...(Number.isInteger(x.attempts) && x.attempts! > 1 && kind !== "group" ? { attempts: x.attempts! >= 99 ? 99 : Math.min(10, x.attempts!) } : {}),
     ...(day(x.due) ? { due: day(x.due) } : {}),
     // (Olive v0.25: a meeting's time, set as the card is made, not only by changing it after.)
     ...(day(x.due) && typeof x.due_time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.due_time) ? { dueTime: x.due_time } : {}),
@@ -628,7 +629,7 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>, c?: Course) 
     prompts: m.prompts?.length ? m.prompts : undefined,
     videos: m.playlist?.length ? m.playlist.map((v) => `${v.title}: ${v.url}${v.optional ? " (optional)" : ""}`) : undefined,
     group_of: m.members?.length && w ? m.members.map((id) => w.title.get(id) ?? id) : undefined,
-    tries: m.attempts && m.attempts > 1 ? { tries: m.attempts, counts: m.scoring === "average" ? "average" : "best" } : undefined,
+    tries: m.attempts && m.attempts > 1 ? { tries: m.attempts >= 99 ? "as often as they like" : m.attempts, counts: m.scoring === "average" ? "average" : "best" } : undefined,
     score_deals: m.bands?.length && w ? m.bands.map((b) => `${b.min}+ → ${b.next ? w.title.get(b.next) ?? b.next : "nothing"}`) : undefined,
     start: m.start?.trim() ? clip(m.start, 6000) : undefined,
     show: showLine(m),
@@ -1090,7 +1091,7 @@ export const TOOLS: Tool[] = [
         next.peersIn = how === "group" || how === "some" ? how : undefined;
         next.peersBy = how === "some" ? by : undefined;
       }
-      if (Number.isInteger(ch.attempts)) next.attempts = ch.attempts! > 1 ? Math.min(10, ch.attempts!) : undefined;
+      if (Number.isInteger(ch.attempts)) next.attempts = ch.attempts! >= 99 ? 99 : ch.attempts! > 1 ? Math.min(10, ch.attempts!) : undefined;
       if (ch.scoring !== undefined) next.scoring = ch.scoring === "average" ? "average" : undefined;
       if (!next.attempts || next.attempts < 2) next.scoring = undefined;
       if (extra[PENDING]) (next as Module & { [PENDING]?: unknown })[PENDING] = extra[PENDING];

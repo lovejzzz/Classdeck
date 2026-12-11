@@ -33,6 +33,7 @@ import { holdCards, overlay, same, type Held, withHeld } from "@/lib/held";
 import { dealtBack, deleteCards, discardedBack, putInTrash, restoreEntry, rewireUnit, unitEntry } from "@/lib/trash";
 import { markCopied } from "@/lib/copied";
 import { newShelf, shelfOf, tidyShelf } from "@/lib/shelf";
+import { retriable } from "@/lib/retries";
 import { readCourseFile } from "@/lib/coursefile";
 import { begun, feedbackLeft, keepWriters, notesFor, othersPages, pageText, peerWorkFor, reviewOnly, seesPages, sharers as sharersOf } from "@/lib/pages";
 import { cleanAttachment, cleanCard } from "@/lib/cleancard";
@@ -98,7 +99,9 @@ const talliesOf = (course: Course, m: Module, mine?: Progress): Record<string, n
 };
 /** A card's own score and tries, as the student sees them. (In a group with tries, they're the group's.) */
 const scoreView = (m: Module, modules: Module[], p?: Progress) => {
-  if (m.type === "group" || !scored(m)) return undefined;
+  if (m.type === "group") return undefined;
+  // A Choices card without a score, with retries: just its tries.
+  if (!scored(m)) return m.type === "practice" && retriable(m, modules) && triesFor(m) > 1 ? { attempts: triesFor(m), attempt: Math.min(p?.attempt ?? 1, triesFor(m)) } : undefined;
   const alone = !parentOf(modules).has(m.id), n = alone ? triesFor(m) : 1, s = p?.dealt?.[SCORE];
   return { score: typeof s === "number" ? s : undefined, attempts: n, attempt: Math.min(p?.attempt ?? 1, n), ...(n > 1 ? { counted: countedOf(p, m) } : {}), ...(averaged(m) ? { average: true } : {}) };
 };
@@ -227,7 +230,8 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
           aiWatches: (m.aiFeedback && !!videoAi(owner)) || undefined,
           tallies: talliesOf(course, m, prog[m.id] ?? {} as Progress),
           scoreView: scoreView(m, l.modules, prog[m.id]),
-          attempts: undefined, scoring: undefined,
+          // (A page's tries: how many times it can be handed in, for its Re-submit. Choices cards carry theirs in scoreView.)
+          attempts: keepsVersions(m) && triesFor(m) > 1 ? triesFor(m) : undefined, scoring: undefined,
           // A discussion that asks for replies: how many this student needs (fewer in a small group).
           repliesNeeded: m.type === "wall" && m.wall?.replies ? needed(course, m, studentId) : undefined,
           // What they wrote with a group they're no longer in: to read.
@@ -1464,6 +1468,15 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // A card that keeps versions: what was handed in before versions were kept is its first; what's written after a
       // Submit is the student's own until they submit again (so it isn't "changed after it was handed in").
       const versions = !!mod && keepsVersions(mod);
+      // Submitted already and no retries left (Access → Due): only a revision the teacher asked for goes in again.
+      if (versions && mod && body.status === "done" && (p.status === "done" || p.submissions?.length)) {
+        const last = p.submissions?.at(-1), out = typeof body.output === "string" ? body.output.slice(0, 8000) : p.output;
+        const same = !!last && (last.output ?? "").trim() === (out ?? "").trim() && JSON.stringify(last.responses ?? []) === JSON.stringify(p.responses ?? []) && (last.work ?? []).map((w) => w.id).join() === (p.work ?? []).map((w) => w.id).join();
+        const used = p.submissions?.length || 1;
+        // (A revision asked for after the last hand-in opens one more.)
+        const revising = p.review?.verdict === "revise" && (!last || p.review.at > last.at);
+        if (!same && !revising && used >= triesFor(mod)) return fail(triesFor(mod) > 1 ? "You’ve used all your tries" : "You’ve handed this in. Your teacher can ask for a revision.");
+      }
       if (versions && body.status === "done" && !p.submissions?.length && p.status === "done" && p.handedAt)
         p.submissions = [{ id: uid("v-"), at: p.handedAt, output: p.output, responses: p.responses, work: p.work ? structuredClone(p.work) : undefined }];
       if (!versions && typeof body.output === "string" && p.handedAt && (p.status === "done" || body.status === "done") && body.output.slice(0, 8000).trim() !== (p.output ?? "").trim()) p.editedAt = Date.now();
@@ -1767,9 +1780,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // A card an earlier try dealt stays if it's been begun (else the score that counts decides); written work, votes and discussions in the group are kept as they are.
       const found = findModule(course, body.moduleId);
       const g = found?.mod;
-      if (!found || !g || !scored(g) || parentOf(found.lesson.modules).has(g.id) || triesFor(g) < 2) return fail("This can’t be tried again");
+      if (!found || !g || !retriable(g, found.lesson.modules) || keepsVersions(g) || triesFor(g) < 2) return fail("This can’t be tried again");
       const gp = mine(body.studentId, g.id);
-      if (gp.status !== "done" || typeof gp.dealt?.[SCORE] !== "number") return fail(gp.status === "done" ? "Your teacher hasn’t checked it all yet" : "Answer everything first");
+      if (gp.status !== "done" || (scored(g) && typeof gp.dealt?.[SCORE] !== "number")) return fail(gp.status === "done" ? "Your teacher hasn’t checked it all yet" : "Answer everything first");
       if ((gp.attempt ?? 1) >= triesFor(g)) return fail("You’ve used all your tries");
       const attempt = (gp.attempt ?? 1) + 1;
       const groups = [g, ...found.lesson.modules.filter((x) => x.type === "group" && groupsAbove(x.id, parentOf(found.lesson.modules)).includes(g.id))];
@@ -1788,7 +1801,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
         if (!cp) continue;
         // Answers go; the answers that dealt cards (cp.dealt) stay, so those cards stay too.
         // Votes stay as they were cast.
-        const voted = new Set(asked(c).filter((q) => isVote(c, q) || isFree(c, q)).map((q) => q.id));
+        // (A card without a score is all answered again: its answers are what the retry is for.)
+        const voted = new Set(asked(c).filter((q) => isVote(c, q) || (scored(g) && isFree(c, q))).map((q) => q.id));
         const keep = <T,>(o: Record<string, T> | undefined) => Object.fromEntries(Object.entries(o ?? {}).filter(([id]) => voted.has(id)));
         cp.answers = keep(cp.answers); cp.results = keep(cp.results); cp.first = keep(cp.first); cp.drafts = undefined; cp.checkedAt = undefined; cp.score = undefined; cp.status = voted.size || c === g ? "doing" : "todo"; cp.updatedAt = Date.now();
       }

@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.80",
+    date: "2026-12-10",
+    changes: [
+      "Retries: a card's Access → Due has No retries / Allow retries. Allowed, a small wheel sets how many times in all (2 to 10, or ∞): scroll it, drag it or use the arrow keys. No retries is the usual",
+      "On a Choices card with retries, students who've handed in see Try again (and how many are left); their answers go, and the cards their earlier answers dealt stay theirs. A quiz's or bundle's tries are set there too now",
+      "A Page is handed in once unless retries are allowed: then Re-submit says how many are left. Once they're used, the page reads as handed in. A revision you ask for always gets one more",
+      "The Access steps put one thing on each line, with a dot: Due reads Required / 3 tries / No due date",
+    ],
+  },
+  {
     version: "0.6.79",
     date: "2026-12-10",
     changes: [

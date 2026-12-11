@@ -39,6 +39,8 @@ import { AiAssistant, assistantOn, useAssistants } from "./AiAssistant";
 import { AssistantFace } from "../AssistantFace";
 import { GroupingPicker, SignupGroups } from "./Groupings";
 import { bandLabel, bandsOf, canBranch, deals, parentOf, topOf, SCORE, scoreCount, scored, forAll, targetsOf, triesFor, flowsOf, unitsIn, wiresOf } from "@/lib/branching";
+import { retriable, triesSaid } from "@/lib/retries";
+import { TriesWheel } from "./TriesWheel";
 import { CardFace } from "../cards/CardFace";
 import { AudioPlayer } from "../cards/Media";
 import { MediaLift } from "../cards/MediaLift";
@@ -969,11 +971,11 @@ export function CardEditor({
               {kind === "choice" && scored(m) && (inGroup ? (
                 <p className="mt-3 text-[12px] text-ink-3">Attempts are set on the bundle it’s in.</p>
               ) : (
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-[12.5px]">
-                  <span className="text-ink-2">Attempts allowed</span>
-                  <Seg value={String(triesFor(m))} options={[["1", "1"], ["2", "2"], ["3", "3"]]} onPick={(v) => set({ attempts: v === "1" ? undefined : Number(v), ...(v === "1" ? { scoring: undefined } : {}) })} />
-                  {triesFor(m) > 1 && <Seg value={m.scoring === "average" ? "average" : "best"} options={[["best", "Best counts"], ["average", "Average counts"]]} onPick={(v) => set({ scoring: v === "average" ? "average" : undefined })} />}
-                </div>
+                // (How many tries: Access → Due. With more than one, which score counts.)
+                triesFor(m) > 1 ? <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-[12.5px]">
+                  <span className="text-ink-2">{triesSaid(m)}:</span>
+                  <Seg value={m.scoring === "average" ? "average" : "best"} options={[["best", "Best counts"], ["average", "Average counts"]]} onPick={(v) => set({ scoring: v === "average" ? "average" : undefined })} />
+                </div> : null
               ))}
               {isPoll(m) && (
                 // A sign-up: each option is a group, and a student's vote puts them in it.
@@ -1077,7 +1079,7 @@ export function CardEditor({
               </>}
               {road.who && <FlowStep order={0} label={page ? "Who writes" : family === "content" ? "Who gets it" : kind === "choice" ? "Who answers" : "Students"} value={page ? (inBundle ? WRITERS.find(([v]) => v === writes)![1] : `${whoSummary} · ${WRITERS.find(([v]) => v === writes)![1].toLowerCase()}`) : whoSummary} warn={whoWarn} icon={dealtBy.length ? "split" : a.kind === "student" ? "user" : "users"} open={flowOpen === "who"} onClick={() => toggleFlow("who")} />}
               {road.when && <FlowArrow order={2} />}
-              {road.when && <FlowStep order={4} label={meeting ? "Meeting" : "Due"} value={`${m.optional ? "Optional" : "Required"} · ${m.due ? `${shortDay(m.due)}${m.dueTime ? ` · ${m.dueTime}` : ""}` : meeting ? "no date yet" : "no due date"}`} card open={flowOpen === "when"} onClick={() => toggleFlow("when")} />}
+              {road.when && <FlowStep order={4} label={meeting ? "Meeting" : "Due"} value={[m.optional ? "Optional" : "Required", ...(retriable(m, lesson.modules) ? [triesSaid(m)] : []), m.due ? `${shortDay(m.due)}${m.dueTime ? `, ${m.dueTime}` : ""}` : meeting ? "No date yet" : "No due date"]} card open={flowOpen === "when"} onClick={() => toggleFlow("when")} />}
               {/* After it, two exits: who sees what's handed in (cards students hand in), and what each answer or score
                   deals next. Across: stacked on the right of a fork; down: one after the other. */}
               {(road.feedback || road.next) && <>
@@ -1273,6 +1275,22 @@ export function CardEditor({
                           </span>
                           <span className="min-w-0 flex-1 text-[11.5px] leading-snug text-ink-3">{m.optional ? "Students see it marked Optional. It doesn’t count toward finishing the lesson, catching up, or the certificate." : "Every student does it; it counts toward finishing the lesson."}</span>
                         </div>
+                        {/* Retries: handed in once (the usual), or again, up to so many times in all. Cards an earlier
+                            answer dealt stay the student's. (lib/retries.ts) */}
+                        {retriable(m, lesson.modules) && (
+                          <div className="flex min-h-8 flex-wrap items-center gap-2 border-t border-line pt-2.5">
+                            <span role="radiogroup" aria-label="Retries" className="inline-flex rounded-lg bg-lane p-0.5">
+                              {([[false, "No retries"], [true, "Allow retries"]] as const).map(([v, label]) => (
+                                <button key={label} role="radio" aria-checked={(triesFor(m) > 1) === v} onClick={() => set(v ? { attempts: triesFor(m) > 1 ? m.attempts : 2 } : { attempts: undefined, scoring: undefined })}
+                                  className={`press h-7 rounded-md px-3 text-[12.5px] ${(triesFor(m) > 1) === v ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>{label}</button>
+                              ))}
+                            </span>
+                            <span aria-hidden={triesFor(m) < 2} className="inline-flex items-center gap-[7px] whitespace-nowrap text-[12.5px] text-ink-3 transition-[max-width,opacity,transform] duration-[450ms] ease-[cubic-bezier(.22,1,.36,1)]"
+                              style={triesFor(m) > 1 ? { maxWidth: 200, opacity: 1 } : { maxWidth: 0, opacity: 0, transform: "translateX(-6px)", pointerEvents: "none" }}>
+                              × <TriesWheel value={triesFor(m)} disabled={triesFor(m) < 2} onChange={(n) => set({ attempts: n })} /> <span className="ml-3">times</span>
+                            </span>
+                          </div>
+                        )}
                         <div className="border-t border-line pt-2.5">
             <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-1 text-[12.5px]">
               {/* No due date is the default: picked until a date is set. */}
@@ -1372,14 +1390,9 @@ export function CardEditor({
                   <p className="text-[12px] text-ink-3">Attempts are set on the bundle this one is in.</p>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                    <span className="text-ink-2">Attempts allowed</span>
-                    <Seg value={String(triesFor(m))} options={[["1", "1"], ["2", "2"], ["3", "3"]]} onPick={(v) => set({ attempts: v === "1" ? undefined : Number(v) })} />
-                    {triesFor(m) > 1 && (
-                      <>
-                        <span className="ml-2 text-ink-2">Counts</span>
-                        <Seg value={m.scoring === "average" ? "average" : "best"} options={[["best", "Best try"], ["average", "Average"]]} onPick={(v) => set({ scoring: v === "average" ? "average" : undefined })} />
-                      </>
-                    )}
+                    {/* (How many tries: Access → Due.) */}
+                    <span className="text-ink-2">{triesSaid(m)}{triesFor(m) > 1 ? ": counts" : " (set in Access → Due)"}</span>
+                    {triesFor(m) > 1 && <Seg value={m.scoring === "average" ? "average" : "best"} options={[["best", "Best try"], ["average", "Average"]]} onPick={(v) => set({ scoring: v === "average" ? "average" : undefined })} />}
                   </div>
                 )) : undefined}
                 others={everyCard.reduce((t, c) => t + (c.id !== m.id && c.grade?.weight ? c.grade.weight : 0), 0)} />
@@ -1443,13 +1456,17 @@ export function CardEditor({
 const still = (x: Attachment) => { const id = x.kind === "link" ? /\/embed\/([\w-]{6,})/.exec(videoEmbed(x.url)?.src ?? "")?.[1] : undefined; return id && /youtu/.test(x.url) ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : undefined; };
 
 /** A step on Access's road: a label and its current value; one that has settings opens them when pressed. */
-function FlowStep({ order, label, value, icon, warn, card, open, onClick }: { order: number; label: string; value: string; icon?: string; warn?: boolean; card?: boolean; open?: boolean; onClick?: () => void }) {
+function FlowStep({ order, label, value, icon, warn, card, open, onClick }: { order: number; label: string; value: string | string[]; icon?: string; warn?: boolean; card?: boolean; open?: boolean; onClick?: () => void }) {
+  // Several parts: one a line, each with a dot (Due: Required / 2 tries / No due date).
+  const lines = (Array.isArray(value) ? value : value.split(" · ")).filter(Boolean).map((x) => x.charAt(0).toUpperCase() + x.slice(1));
   const body = (
     <>
       {icon && <span className="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-lane text-ink-2"><Icon name={icon} size={13} /></span>}
       <span className="min-w-0 flex-1 text-left">
         <span className="block text-[11px] text-ink-3">{label}</span>
-        <span className={`block truncate text-[13px] font-medium ${warn ? "text-[#a0561f]" : "text-ink"}`}>{value}</span>
+        {lines.length > 1 ? lines.map((x, i) => (
+          <span key={i} className={`flex items-center gap-1.5 text-[13px] font-medium leading-[1.45] ${warn ? "text-[#a0561f]" : "text-ink"}`}><span aria-hidden="true" className="h-1 w-1 flex-none rounded-full bg-[#9a9a95]" /><span className="truncate">{x}</span></span>
+        )) : <span className={`block truncate text-[13px] font-medium ${warn ? "text-[#a0561f]" : "text-ink"}`}>{lines[0]}</span>}
       </span>
       {onClick && <Icon name="chevron" size={11} className={`flex-none text-ink-3 transition-transform ${open ? "rotate-180" : "-rotate-90 md:rotate-0"}`} />}
     </>
