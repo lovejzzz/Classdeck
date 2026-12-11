@@ -73,7 +73,7 @@ export function ShelfPost({ w, h, edge, point, fill = "#fff" }: { w: number; h: 
 
 /** A lesson's pile: cards face down, the top one lifting when pointed at. A press takes a new card from it. On its corner a
  *  round "+" that turns over when the pile is pointed at (a lavender "+" on its back) as the cards fan out a little; a
- *  press deals the top card out of the pile (.pile-deal) as the menu opens. No word: the "+" and the deal say it. */
+ *  press opens the menu and deals two cards out of the pile into it (lib/pileDeal.ts). No word: the "+" and the deal say it. */
 export function CardPile() {
   const back = (k: number) => (
     <svg key={k} width="62" height="84" viewBox="0 0 62 84" fill="none">
@@ -87,7 +87,6 @@ export function CardPile() {
     <>
       <span className="pile-cards" aria-hidden="true">
         {[0, 1, 2].map(back)}
-        <span className="pile-fly">{back(3)}</span>
       </span>
       <span className="pile-coin" aria-hidden="true"><span className="pile-flip"><b>{plus}</b><b>{plus}</b></span></span>
     </>

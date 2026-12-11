@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.83",
+    date: "2026-12-10",
+    changes: [
+      "The map's card pile, pressed: Add a card opens at once and two cards are dealt out of the pile onto Content and Question, turning face up as they land; the Saved cards stack under them fans open",
+      "Closing Add a card (a card picked, Esc, or a click elsewhere), it slides back behind the pile it came from",
+      "Add a card no longer says who gets the card: that's up to its Access",
+      "After Esc, the pile's focus shows as a ring round its coin, not a box round the whole pile",
+    ],
+  },
+  {
     version: "0.6.82",
     date: "2026-12-10",
     changes: [

@@ -64,13 +64,13 @@ export function KindPick({ saved, onKind, onSaved, onForget }: {
     <div>
       <div className="flex justify-center gap-5">
         {NEW_KINDS.map((t) => (
-          <button key={t} onClick={() => onKind(t)} aria-label={`New ${FAMILIES.find((f) => f.start === t)!.name} card`} className="press rounded-[16px] transition-transform hover:-translate-y-1 focus-visible:-translate-y-1">
+          <button key={t} data-kind-new={t} onClick={() => onKind(t)} aria-label={`New ${FAMILIES.find((f) => f.start === t)!.name} card`} className="press rounded-[16px] transition-transform hover:-translate-y-1 focus-visible:-translate-y-1">
             <KindCard kind={t} w={150} />
           </button>
         ))}
       </div>
       <button onClick={() => setList(true)} className="press mt-3 flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-lane">
-        <span className="relative h-[44px] w-[44px] flex-none" aria-hidden="true">
+        <span data-saved-fan className="relative h-[44px] w-[44px] flex-none" aria-hidden="true">
           {(saved.length ? saved.slice(0, 3) : [null, null, null]).map((sc, i, all) => (
             sc ? (
               <span key={i} className="absolute top-0" style={{ left: 4 + i * 5, transform: `rotate(${(i - (all.length - 1) / 2) * 7}deg)` }}><SavedThumb m={sc.module as Module} w={30} /></span>

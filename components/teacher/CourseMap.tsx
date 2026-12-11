@@ -35,6 +35,7 @@ import { zoomOf } from "@/lib/zoom";
 import { MapPop } from "./MapPop";
 import { useFanRoom } from "./Mirror";
 import { KindPick, copyOfSaved } from "./KindPick";
+import { dealIntoMenu } from "@/lib/pileDeal";
 import { MiniFace, OliveDot } from "./MiniCard";
 import type { SavedCard } from "@/lib/store";
 import { daysLeft } from "@/lib/trash";
@@ -2241,14 +2242,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   onClick={(e) => {
                     e.stopPropagation();
                     const id = r.lesson.id, open = !(menu && "add" in menu && menu.add === id), el = e.currentTarget;
-                    // Opening: the top card is dealt out of the pile, and the menu opens as it goes.
-                    if (open && !reducedMotion()) {
-                      el.classList.remove("pile-deal"); void el.offsetWidth; el.classList.add("pile-deal");
-                      window.setTimeout(() => el.classList.remove("pile-deal"), 600);
-                      window.setTimeout(() => setMenu({ add: id }), 280);
-                      return;
-                    }
+                    // Opening: the menu opens at once, and two cards are dealt out of the pile onto its Content and Question.
                     setMenu(open ? { add: id } : null);
+                    if (open) dealIntoMenu(el);
                   }}
                   className={`pile flex-none ${slotted ? "" : "pointer-events-auto"}`} style={{ translate: `0 ${hasCards(r.lesson.id) ? -34 : TOP + 4}px` }}>
                   <CardPile />
@@ -2798,14 +2794,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 </DragGhost>
               );
             })()}
-            <MapPop id={menu ? ("add" in menu ? `add-${menu.add}` : "into" in menu ? `into-${menu.into}` : `port-${menu.port.from}-${menu.port.q}-${menu.port.option}`) : null} anchor={menuAnchor} lift={menu && "port" in menu ? 24 : 0} over={!!menu && "add" in menu && !lessons.find((l) => l.id === menu.add)?.modules.length} onClose={() => setMenu(null)}
+            <MapPop id={menu ? ("add" in menu ? `add-${menu.add}` : "into" in menu ? `into-${menu.into}` : `port-${menu.port.from}-${menu.port.q}-${menu.port.option}`) : null} anchor={menuAnchor} lift={menu && "port" in menu ? 24 : 0} over={!!menu && "add" in menu && !lessons.find((l) => l.id === menu.add)?.modules.length} tuck={!!menu && "add" in menu} onClose={() => setMenu(null)}
               className={menu ? ("add" in menu ? "w-[364px]" : "into" in menu || menu.port.q === DONE ? "w-[280px]" : "w-[348px]") : ""}>
             {menu && "add" in menu && (
               <div className="p-4">
-                <div className="px-1 pb-4">
-                  <div className="text-[16px] font-semibold text-ink">Add a card</div>
-                  <div className="truncate text-[13px] text-ink-3">to {lessons.find((l) => l.id === menu.add)?.title} · every student gets it</div>
-                </div>
+                {/* (Who gets it is up to its Access, later: no line here saying so.) */}
+                <div className="px-1 pb-4 text-[16px] font-semibold text-ink">Add a card</div>
                 {kindPicker((t) => addCard(menu.add, t), (sc) => addCard(menu.add, "content", sc))}
               </div>
             )}
