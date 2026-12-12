@@ -614,7 +614,9 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
     return;
   }
   const at = Date.now();
-  p.ai = { state: "working", at, model: use.model, watched: !!film, input };
+  // (Listening to one recording: the moments it names play from it, so it's kept with the feedback.)
+  const listening = use === listener && prompt.heard.length === 1 ? prompt.heard[0].url : undefined;
+  p.ai = { state: "working", at, model: use.model, watched: !!film, ...(listening ? { heard: listening } : {}), input };
   const courseId = course.id;
   void (async () => {
     let result: NonNullable<Progress["ai"]>;
@@ -652,7 +654,7 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
       // A picture it drew is taken out of the words first: the words stay plain text (as they're read back and cut).
       const said = feedbackViz(await ask(use.provider, use.key, use.model, told.system, told.text, video, use.thinking, media, false, undefined, told.heard.length ? audio : []));
       const out = tidyFeedback(said.text, labels);
-      result = out ? { state: "done", at, model: use.model, text: out.slice(0, 6000), ...(said.viz ? { viz: said.viz } : {}), watched: !!video, video: video ? film!.url : undefined, input, ...(aiPartsOf(m) ? { labels } : {}), ...(helper ? { by: { name: helper.name, face: helper.face } } : {}) } : { state: "error", at, model: use.model, error: "The AI gave no feedback. Hand it in again to retry." };
+      result = out ? { state: "done", at, model: use.model, text: out.slice(0, 6000), ...(said.viz ? { viz: said.viz } : {}), watched: !!video, video: video ? film!.url : undefined, ...(listening && told.heard.length === 1 && audio.length === 1 ? { heard: listening } : {}), input, ...(aiPartsOf(m) ? { labels } : {}), ...(helper ? { by: { name: helper.name, face: helper.face } } : {}) } : { state: "error", at, model: use.model, error: "The AI gave no feedback. Hand it in again to retry." };
       if (out) markOwner(course, use.provider, undefined, true);
     } catch (e) {
       result = { state: "error", at, model: use.model, error: e instanceof AiError ? e.message : "The AI feedback didn’t work this time." };

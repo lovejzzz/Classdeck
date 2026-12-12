@@ -31,8 +31,7 @@ export function cleanPeerParts(v: unknown): PeerPart[] | undefined {
 
 /** The AI's usual parts (when a card doesn't set any), as a teacher would start their own from. */
 export const AI_USUAL_PARTS: PeerPart[] = [
-  { label: "Works well", hint: "One concrete strength" },
-  { label: "Try next", hint: "At most two changes that would help most" },
+  { label: "What you said", hint: "The content: what to keep and what to change, a line each" },
   { label: "Your next step", hint: "One small thing to practise" },
 ];
 /** Classmates write in guided parts on this card. */

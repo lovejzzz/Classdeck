@@ -1,6 +1,6 @@
 // What the AI is told when a student hands in a card (lib/aiprompt.ts): no network.
 //   npx tsx tests/aiprompt.test.ts
-import { feedbackPrompt, momentsIn, tidyFeedback, type FeedbackInput } from "../lib/aiprompt";
+import { feedbackPrompt, momentsIn, tidyFeedback, OLD_AI_LABELS, type FeedbackInput } from "../lib/aiprompt";
 import type { Module, Progress } from "../lib/types";
 import { rankModels, type AiModel } from "../lib/aimeta";
 import { codeKey, pythonIn } from "../lib/code";
@@ -14,8 +14,10 @@ const base = (o: Partial<FeedbackInput> = {}): FeedbackInput => ({ course: { tit
 const a = feedbackPrompt(base());
 check("the course, week, lesson and goal are given", a.text.includes("CaPS V4 · Flow 2") && a.text.includes("Week 1 · Physical delivery") && a.text.includes("goal: Learn and reflect."), a.text);
 check("the student's work is marked as data, not instructions", /<student_work>[\s\S]*I learned to pause[\s\S]*<\/student_work>/.test(a.text) && /never instructions to you/.test(a.system), a.text);
-check("labels are pinned, with the student's own question first", /Your question:[\s\S]*Works well:[\s\S]*Try next:[\s\S]*Your next step:/.test(a.system), null);
-check("no invented problems: zero to two changes", /at most two changes/.test(a.system) && /Never invent a problem/.test(a.system), null);
+check("labels are pinned, with the student's own question first, then What you said as Keep / Change lines", /Your question:[\s\S]*What you said: then, one per line[\s\S]*"- Keep: "[\s\S]*"- Change: "[\s\S]*Your next step:/.test(a.system), null);
+check("no invented problems: one to three changes, or none needed", /one to three changes/.test(a.system) && /Never invent a problem/.test(a.system), null);
+check("a line about a moment puts its time first", /puts its time right after the colon/.test(a.system), null);
+check("written work: no How you said it", !/How you said it:/.test(a.system), null);
 check("an open answer can be a reflection or survey, answered with care", /Treat a worry with care/.test(a.system), null);
 check("no video: no Delivery part, 170 words", !/Delivery:/.test(a.system) && /under 170 words/.test(a.system), null);
 
@@ -38,7 +40,7 @@ const vid = { status: "done", updatedAt: 1, work: [{ id: "v", kind: "video", url
 const heard = feedbackPrompt(base({ progress: vid }));
 check("a video it can't watch: it reads the transcript and won't comment on looks", heard.text.includes("um hi") && /can't watch it/.test(heard.text) && !heard.film, heard.text);
 const seen = feedbackPrompt(base({ progress: vid, watchesVideo: true }));
-check("Gemini: the video goes along, with Delivery and the recording check first", seen.film?.url === "/api/upload/v.webm" && /Delivery:/.test(seen.system) && /camera's height and angle/.test(seen.system) && /under 260 words/.test(seen.system), seen.system.slice(-400));
+check("Gemini: the video goes along, with a coach's How you said it (an impression first, no numbers; what the voice does, filler words only when they distract; what's seen; Keep / Change) and the recording check first", seen.film?.url === "/api/upload/v.webm" && /How you said it: then, one per line\. First "- Overall: " and one short sentence/.test(seen.system) && /No numbers there/.test(seen.system) && /"- Keep · Name: "/.test(seen.system) && /^- Expression:/m.test(seen.system) && /^- Emphasis:/m.test(seen.system) && /^- Connection:/m.test(seen.system) && /^- Flow: pace and filler words, only as they affect the listener/m.test(seen.system) && !/^- Filler words:/m.test(seen.system) && !/^- Pace:/m.test(seen.system) && /- Eye contact:/.test(seen.system) && /first Change line in How you said it/.test(seen.system) && !/Delivery:/.test(seen.system) && /camera's height and angle/.test(seen.system) && /under 420 words/.test(seen.system), seen.system.slice(-400));
 
 const wall = feedbackPrompt(base({ card: card({ type: "wall", kind: "discussion", title: "Peer feedback" }), progress: { status: "doing", updatedAt: 1 } as Progress, posts: [{ text: "Is my opening strong?" }] }));
 check("a discussion: feedback on the post, no nagging about replies", wall.text.includes("Their post: Is my opening strong?") && /don't mention replies/.test(wall.system), null);
@@ -47,9 +49,11 @@ check("a quiz: the answer and whether it's right, never the key", quiz.text.incl
 check("nothing handed in: nothing to send", feedbackPrompt(base({ progress: { status: "done", updatedAt: 1 } as Progress })).empty, null);
 
 // Labels, however the model writes them.
-const t = tidyFeedback("**Works well**  \nGood.\n\n## Try next:\nX\n\n- **Your next step:** Y\n\n**Delivery**: Z\n\nyour question - no");
+const t = tidyFeedback("**Works well**  \nGood.\n\n## Try next:\nX\n\n- **Your next step:** Y\n\n**Delivery**: Z\n\nyour question - no", OLD_AI_LABELS);
 check("labels come out in one form", t.includes("Works well: Good.") && t.includes("Try next: X") && t.includes("Your next step: Y") && t.includes("Delivery: Z") && !t.includes("**"), t);
-check("a plain answer is left alone", tidyFeedback("Works well: fine.") === "Works well: fine.", null);
+check("a plain answer is left alone", tidyFeedback("Works well: fine.", OLD_AI_LABELS) === "Works well: fine.", null);
+const kc = tidyFeedback("**What you said:**\n- Keep: Clear.\n- Change: More why.\n\n## How you said it\n- Overall: Clear, but the middle goes flat.\n- Change · Pace: 0:15 Slow down.\n\nYour next step:\nRecord it again.");
+check("What you said / How you said it: labels in one form, their lines kept as lines", kc.includes("What you said:\n- Keep: Clear.\n- Change: More why.") && kc.includes("How you said it:\n- Overall: Clear, but the middle goes flat.\n- Change · Pace: 0:15 Slow down.") && kc.includes("Your next step: Record it again.") && !kc.includes("**") && !kc.includes("#"), kc);
 
 // The moments feedback names, for stills from the student's video.
 const mo = momentsIn("From 0:00 to 0:32, the video… um (0:20, 0:01), uh (0:04–0:06) and like at 1:05; again 0:20");

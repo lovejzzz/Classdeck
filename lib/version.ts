@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.94",
+    date: "2026-12-11",
+    changes: [
+      "AI feedback on a recording or video is laid out the way a coach gives it: What you said (the content) and How you said it (the voice), every line marked Keep or Change, side by side",
+      "How you said it starts with Olive's first impression in one sentence, then judges what makes delivery good: expression, emphasis on the key words, phrasing and pauses, energy, sounding like talking rather than reading, clarity, then flow. Pace and filler words count only when they get in the way; no numbers on top",
+      "Every time in the feedback is a ▶ button that plays the student's recording or video from that moment",
+      "A card's AI feedback (Access): the usual parts are now What you said and Your next step, with How you said it added for a recording or video",
+    ],
+  },
+  {
     version: "0.6.93",
     date: "2026-12-11",
     changes: [

@@ -954,8 +954,13 @@ export function AiAssistant({ m, set, connected }: { m: Module; set: (patch: Par
                 {from === "own"
                   ? <PartsEditor parts={m.aiParts!} onChange={(next) => set({ aiParts: next.length ? next : undefined })} label={`${a.name}'s parts`} />
                   : <div className="flex flex-wrap gap-1.5" aria-label={`${a.name} writes in`}>{shown.map((p) => <span key={p.label} title={p.hint} className="rounded-[8px] border border-line bg-white px-2.5 py-1 text-[12.5px] font-medium">{p.label}</span>)}</div>}
-                {/* A recording or a video handed in: it listens (or watches) and adds a Delivery part, at the end. */}
-                {m.type !== "practice" && (
+                {/* A recording or a video handed in: it listens (or watches). In the usual parts, what it hears goes into
+                    Keep and Change, each line with its time; in a card's own parts, it's a Delivery part at the end. */}
+                {m.type !== "practice" && (from === "usual" ? (
+                  <p className="flex items-center gap-1.5 text-[11.5px] text-ink-3" title="Pace, pauses, filler words, pronunciation and what can be seen. Recordings need a ChatGPT key, videos a Gemini key.">
+                    <Icon name="ear" size={12} className="flex-none" />With a recording or video, How you said it is added: pace, pauses, filler words, voice and more, each to keep or change, with ▶ times.
+                  </p>
+                ) : (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span title="Pace, pauses, filler words, pronunciation and what can be seen, each with a time. Recordings need a ChatGPT key, videos a Gemini key."
                       className="inline-flex items-center gap-1 rounded-[8px] border border-dashed border-line-strong bg-white/60 px-2.5 py-1 text-[12.5px] font-medium text-ink-2">
@@ -963,7 +968,7 @@ export function AiAssistant({ m, set, connected }: { m: Module; set: (patch: Par
                     </span>
                     <span className="text-[11.5px] text-ink-3">added when they hand in a recording or video</span>
                   </div>
-                )}
+                ))}
               </>;
             })()}
           </div>
