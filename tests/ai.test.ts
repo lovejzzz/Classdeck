@@ -202,7 +202,10 @@ async function main() {
   check("with Gemini in use, it watches the videos", videoAi(both)?.provider === "gemini" && videoAi(both)?.model === "gemini-3.5-pro", videoAi(both));
   const chat = { ai: { ...both.ai!, provider: "openai" as const, model: "gpt-6.2-sol", key: both.ai!.saved!.openai!.key } };
   check("with ChatGPT in use, the saved Gemini key watches the videos", videoAi(chat)?.provider === "gemini" && videoAi(chat)?.key === "AIza-gemini-key-1234567890" && videoAi(chat)?.model === "gemini-3.5-pro", videoAi(chat));
-  check("without a Gemini key, nothing watches", videoAi({ ai: { ...chat.ai, saved: { openai: chat.ai.saved!.openai } } }) === null);
+  const noGem = videoAi({ ai: { ...chat.ai, saved: { openai: chat.ai.saved!.openai } } });
+  check("without a Gemini key, ChatGPT's Astra watches the videos", noGem?.provider === "openai" && noGem?.model === "gpt-6.3-astra" && !!noGem?.key, noGem);
+  check("…but not the local Codex CLI (it can't watch)", videoAi({ ai: { provider: "openai", model: "gpt-6.2-sol", key: sealKey("codex-cli") } }) === null);
+  check("with no ChatGPT or Gemini key, nothing watches", videoAi({ ai: { provider: "anthropic", model: "claude-x", key: sealKey("sk-ant-1234567890abcdefghij") } }) === null);
 
   // The AI tutor's tools run on the teacher's own AI, and show as ready once it's connected.
   reply = (url) => url.includes(":generateContent") ? json({ candidates: [{ content: { parts: [{ text: "Try thinking about what the plant needs." }] } }] }) : services(url);

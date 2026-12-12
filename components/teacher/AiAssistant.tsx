@@ -957,12 +957,12 @@ export function AiAssistant({ m, set, connected }: { m: Module; set: (patch: Par
                 {/* A recording or a video handed in: it listens (or watches). In the usual parts, what it hears goes into
                     Keep and Change, each line with its time; in a card's own parts, it's a Delivery part at the end. */}
                 {m.type !== "practice" && (from === "usual" ? (
-                  <p className="flex items-center gap-1.5 text-[11.5px] text-ink-3" title="Pace, pauses, filler words, pronunciation and what can be seen. Recordings need a ChatGPT key, videos a Gemini key.">
+                  <p className="flex items-center gap-1.5 text-[11.5px] text-ink-3" title="Pace, pauses, filler words, pronunciation and what can be seen. Recordings need a ChatGPT key, videos a ChatGPT or Gemini key.">
                     <Icon name="ear" size={12} className="flex-none" />With a recording or video, How you said it is added: pace, pauses, filler words, voice and more, each to keep or change, with ▶ times.
                   </p>
                 ) : (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span title="Pace, pauses, filler words, pronunciation and what can be seen, each with a time. Recordings need a ChatGPT key, videos a Gemini key."
+                    <span title="Pace, pauses, filler words, pronunciation and what can be seen, each with a time. Recordings need a ChatGPT key, videos a ChatGPT or Gemini key."
                       className="inline-flex items-center gap-1 rounded-[8px] border border-dashed border-line-strong bg-white/60 px-2.5 py-1 text-[12.5px] font-medium text-ink-2">
                       <Icon name="ear" size={12} className="text-ink-3" />Delivery
                     </span>

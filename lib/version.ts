@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.95",
+    date: "2026-12-12",
+    changes: [
+      "AI feedback watches students' videos with a ChatGPT key too: without a Gemini key, a video goes to OpenAI's GPT-6.3 Astra, which sees gestures, posture, eye contact and expressions and hears the voice with them. The video is uploaded to OpenAI for the feedback and deleted right after. With a Gemini key, Gemini still watches, as before",
+      "Settings → AI: ChatGPT's Video chip is on, and Custom shows gpt-6.3-astra for Watching videos when there's no Gemini key",
+      "Questhand 101 and the help text say a ChatGPT key watches videos too",
+    ],
+  },
+  {
     version: "0.6.94",
     date: "2026-12-11",
     changes: [

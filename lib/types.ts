@@ -409,7 +409,7 @@ export interface Module {
   /** Optional: there for students who want it, but it doesn't count toward finishing (lesson progress, catching up,
    *  the certificate). */
   optional?: boolean;
-  /** Sent to students only: the card's AI watches videos (the teacher's AI is Gemini), so a closer look can be asked for. */
+  /** Sent to students only: the card's AI watches videos (the teacher has Gemini or ChatGPT), so a closer look can be asked for. */
   aiWatches?: boolean;
   /** A curated sequence of videos (e.g. LinkedIn Learning clips), with optional extras. */
   playlist?: { id: string; title: string; url: string; section?: string; optional?: boolean }[];

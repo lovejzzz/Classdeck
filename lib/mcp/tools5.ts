@@ -160,7 +160,7 @@ export const ADMIN_TOOLS: Tool[] = [
   },
   {
     name: "look_at_work", title: "Look at a student's work", annotations: { ...ro, openWorldHint: true, title: "Look at a student's work" },
-    description: "Look at what a student handed in on a card that words can't carry: their video (watched with Gemini; otherwise what was said in it), pictures, drawings and PDFs. Uses the teacher's own AI key, so it costs a little. Says what's there, plainly, for you and the teacher; ask something specific with question.",
+    description: "Look at what a student handed in on a card that words can't carry: their video (watched with Gemini or ChatGPT's Astra; otherwise what was said in it), pictures, drawings and PDFs. Uses the teacher's own AI key, so it costs a little. Says what's there, plainly, for you and the teacher; ask something specific with question.",
     inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, card_id: { type: "string" }, question: { type: "string", description: "What to look for (optional)" } }, ["course_id", "student_id", "card_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id);

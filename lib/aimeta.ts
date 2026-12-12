@@ -8,10 +8,10 @@ export type AiLabel = { text: string; tone: "good" | "plain" | "note" };
 // In this order everywhere: ChatGPT, Claude, Gemini.
 export const AI_PROVIDERS: { id: AiProvider; name: string; company: string; keyUrl: string; watchesVideo: boolean; labels: AiLabel[]; keyHint: string; keyNote?: string }[] = [
   {
-    id: "openai", name: "ChatGPT", company: "OpenAI", keyUrl: "https://platform.openai.com/api-keys", watchesVideo: false,
+    id: "openai", name: "ChatGPT", company: "OpenAI", keyUrl: "https://platform.openai.com/api-keys", watchesVideo: true,
     labels: [
-      { text: "Fast", tone: "good" }, { text: "Low cost", tone: "good" }, { text: "Writing", tone: "good" },
-      { text: "Recording transcripts", tone: "good" }, { text: "Friendly coaching voice", tone: "plain" }, { text: "Can’t analyze video", tone: "note" },
+      { text: "Analyzes video", tone: "good" }, { text: "Listens to recordings", tone: "good" }, { text: "Fast", tone: "good" },
+      { text: "Writing", tone: "good" }, { text: "Friendly coaching voice", tone: "plain" },
     ],
     keyHint: "Starts with sk-",
   },

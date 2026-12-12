@@ -242,7 +242,7 @@ export async function probe(provider: AiProvider, key: string, model: string): P
   }
 }
 
-// ——— One request: instructions, the student's words, and (Gemini) their video. ———
+// ——— One request: instructions, the student's words, and (Gemini or Astra) their video. ———
 
 type Video = { bytes: Buffer; mime: string; fps: number };
 /** A picture or a PDF to send with the words: every service reads both (and the local CLI too). */
@@ -319,7 +319,7 @@ export type Said2 = { fixed: string; rest: string };
 export async function ask(provider: AiProvider, key: string, model: string, system: string, words: string | Said2, video?: Video, thinking?: Thinking, media: Media[] = [], /** The answer is JSON (an assistant's turn): Google is told so, which keeps it from trying a tool call of its own and saying nothing. */ json = false, /** Counts what this ask cost, for whoever shows it. */ meter?: Meter, /** Recordings it listens to (OpenAI's Astra). */ audio: Media[] = []): Promise<string> {
   const text = typeof words === "string" ? words : words.fixed + words.rest;
   if (isLocalCli(provider, key)) return provider === "openai" ? codexAsk(model, system, text, media, audio) : cliAsk(model, system, text, media, meter);
-  if (provider === "openai" && audio.length) return hearAsk(key, model, system, text, audio, thinking, media, meter);
+  if (provider === "openai" && (audio.length || video)) return hearAsk(key, model, system, text, audio, thinking, media, meter, video);
   if (provider === "anthropic") {
     const client = new Anthropic({ apiKey: key, timeout: 180_000, maxRetries: 2 });
     try {
@@ -446,31 +446,51 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
 
 
 /**
- * One request with recordings for it to listen to: OpenAI's Responses API (audio is heard there, by GPT-6.3 Astra), the
- * recordings as data, with any pictures and PDFs, and the words.
+ * One request with recordings for it to listen to, or a video to watch: OpenAI's Responses API (GPT-6.3 Astra hears audio
+ * and watches video there), the recordings as data, the video as an uploaded file, with any pictures and PDFs, and the words.
  */
-async function hearAsk(key: string, model: string, system: string, text: string, audio: Media[], thinking: Thinking | undefined, media: Media[], meter?: Meter): Promise<string> {
+async function hearAsk(key: string, model: string, system: string, text: string, audio: Media[], thinking: Thinking | undefined, media: Media[], meter?: Meter, video?: Video): Promise<string> {
   const data = (m: Media) => `data:${m.mime};base64,${m.bytes.toString("base64")}`;
+  // A video is uploaded to OpenAI first (Files API), watched with its video_read tool, and deleted once it's answered.
+  let fileId: string | undefined;
+  if (video) {
+    const form = new FormData();
+    form.append("purpose", "user_data");
+    form.append("expires_after[anchor]", "created_at");
+    form.append("expires_after[seconds]", "3600");
+    form.append("file", new Blob([new Uint8Array(video.bytes)], { type: video.mime }), `student-video.${video.mime.split("/")[1]?.replace(/;.*/, "").replace("quicktime", "mov") || "mp4"}`);
+    const up = await fetch("https://api.openai.com/v1/files", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form, signal: AbortSignal.timeout(300_000) }).catch(() => null);
+    if (!up) throw new AiError("Couldn’t reach OpenAI.");
+    if (!up.ok) throw await refusal(up, "OpenAI");
+    fileId = ((await up.json()) as { id?: string }).id;
+    if (!fileId) throw new AiError("OpenAI didn’t accept the video upload.");
+  }
   const content = [
+    ...(fileId ? [{ type: "input_video_reference", execution: "server", file_id: fileId }] : []),
     ...media.map((m) => (isPdf(m) ? { type: "input_file", filename: m.name || "file.pdf", file_data: data(m) } : { type: "input_image", image_url: data(m) })),
     ...audio.map((m) => ({ type: "input_audio", audio_url: data(m) })),
     { type: "input_text", text },
   ];
   const go = (effort?: string) => send("https://api.openai.com/v1/responses", {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model, instructions: system, max_output_tokens: 32_000, ...(effort ? { reasoning: { effort } } : {}), input: [{ role: "user", content }] }),
+    body: JSON.stringify({ model, instructions: system, max_output_tokens: 32_000, ...(effort ? { reasoning: { effort } } : {}), ...(fileId ? { tools: [{ type: "video_read", execution: "server" }] } : {}), input: [{ role: "user", content }] }),
   }).catch(() => null);
-  const effort = noEffort.has(model) ? undefined : thinking;
-  let r = await go(effort);
-  if (r && r.status === 400 && effort) {
-    const said = await r.clone().text().catch(() => "");
-    if (/reasoning|effort/i.test(said)) { noEffort.add(model); r = await go(); }
+  try {
+    const effort = noEffort.has(model) ? undefined : thinking;
+    let r = await go(effort);
+    if (r && r.status === 400 && effort) {
+      const said = await r.clone().text().catch(() => "");
+      if (/reasoning|effort/i.test(said)) { noEffort.add(model); r = await go(); }
+    }
+    if (!r) throw new AiError("Couldn’t reach OpenAI.");
+    if (!r.ok) throw await refusal(r, "OpenAI");
+    const j = (await r.json()) as { output?: { type?: string; content?: { type?: string; text?: string }[] }[]; usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } } };
+    count(meter, j.usage?.input_tokens, j.usage?.output_tokens, j.usage?.input_tokens_details?.cached_tokens);
+    return (j.output ?? []).filter((o) => o.type === "message").flatMap((o) => o.content ?? []).filter((c) => c.type === "output_text").map((c) => c.text ?? "").join("\n").trim();
+  } finally {
+    // The video isn't kept at OpenAI longer than the feedback takes (and it expires in an hour regardless).
+    if (fileId) void fetch(`https://api.openai.com/v1/files/${fileId}`, { method: "DELETE", headers: { Authorization: `Bearer ${key}` } }).catch(() => {});
   }
-  if (!r) throw new AiError("Couldn’t reach OpenAI.");
-  if (!r.ok) throw await refusal(r, "OpenAI");
-  const j = (await r.json()) as { output?: { type?: string; content?: { type?: string; text?: string }[] }[]; usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } } };
-  count(meter, j.usage?.input_tokens, j.usage?.output_tokens, j.usage?.input_tokens_details?.cached_tokens);
-  return (j.output ?? []).filter((o) => o.type === "message").flatMap((o) => o.content ?? []).filter((c) => c.type === "output_text").map((c) => c.text ?? "").join("\n").trim();
 }
 
 /** An uploaded file's bytes (from this computer's disk, or the storage bucket). */
@@ -494,14 +514,17 @@ export function aiOf(user: { ai?: { provider: AiProvider; key: string; model: st
   const key = ai ? openKey(ai.key) : null;
   return ai && key ? { provider: ai.provider, key, model: ai.model, ...(ai.thinking ? { thinking: ai.thinking } : {}) } : null;
 }
-/** What watches a video: the AI in use if it's Gemini, else their saved Gemini key (only Gemini watches video), or null. */
+/** What watches a video: Gemini (the AI in use if it's Gemini, else their saved Gemini key), else OpenAI's GPT-6.3 Astra
+ *  on their ChatGPT key, or null (then the AI reads what was said in it). (Not the local Codex CLI: it can't watch.) */
 export function videoAi(user: { ai?: { provider: AiProvider; key: string; model: string; thinking?: Thinking; videoThinking?: Thinking; saved?: Partial<Record<AiProvider, { key: string; model?: string }>> } } | undefined): AiUse | null {
   const ai = aiOf(user);
   if (ai?.provider === "gemini") return ai;
   const g = user?.ai?.saved?.gemini;
   const key = g ? openKey(g.key) : null;
   const t = user?.ai?.videoThinking;
-  return key ? { provider: "gemini", key, model: g?.model || "gemini-flash-latest", ...(t ? { thinking: t } : {}) } : null;
+  if (key) return { provider: "gemini", key, model: g?.model || "gemini-flash-latest", ...(t ? { thinking: t } : {}) };
+  const astra = audioAi(user);
+  return astra && !isLocalCli("openai", astra.key) ? astra : null;
 }
 /** What listens to recordings: OpenAI's Astra, on the ChatGPT key in use or saved, or null (then the AI reads a transcript). */
 export function audioAi(user: { ai?: { provider: AiProvider; key: string; model: string; thinking?: Thinking; saved?: Partial<Record<AiProvider, { key: string; model?: string }>> } } | undefined): AiUse | null {
@@ -587,7 +610,7 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
   if (!setup) return;
   // In the voice of the card's assistant: its persona, what it's been told to remember, and the card's own note.
   const owner = course.ownerId ? db().users[course.ownerId] : undefined;
-  // A video goes to Gemini (the one that watches), even when another AI does the everyday work.
+  // A video goes to the one that watches (Gemini, else ChatGPT's Astra), even when another AI does the everyday work.
   const watcher = videoAi(owner);
   // Recordings go to OpenAI's Astra (it listens to the sound itself), when the teacher has a ChatGPT key.
   const listener = audioAi(owner);
@@ -602,7 +625,7 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
   if (prompt.empty) return;
   // The same work handed in again (nothing changed) keeps the feedback it has: no second request.
   const film = prompt.film;
-  // A video is watched by Gemini; everything else, by the AI in use.
+  // A video is watched by the watcher; everything else, by the AI in use.
   let use = film && watcher ? watcher : !film && prompt.heard.length && listener ? listener : setup;
   const input = crypto.createHash("sha256").update(JSON.stringify([use.provider, use.model, prompt.fingerprint, persona])).digest("base64url").slice(0, 16);
   if (p.ai?.state === "done" && p.ai.input === input) return;

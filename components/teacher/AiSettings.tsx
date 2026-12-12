@@ -20,8 +20,8 @@ function statusOf(status: AiStatus | undefined, busy: boolean, connected: boolea
   return { dot: "bg-warn", word: "Didn’t answer", more: `The service didn’t answer the check${status.message ? ` (${status.message})` : ""}. It may work later.` };
 }
 
-/** The five things AI does here, and which service can do each. (Talking out loud is ChatGPT's gpt-live; only Gemini
- *  watches video; ChatGPT's Astra listens to recordings; Gemini and ChatGPT draw pictures; all three write.) */
+/** The five things AI does here, and which service can do each. (Talking out loud is ChatGPT's gpt-live; Gemini, or
+ *  else ChatGPT's Astra, watches video; Astra listens to recordings; Gemini and ChatGPT draw pictures; all three write.) */
 type Job = "voice" | "video" | "audio" | "write" | "image";
 const JOBS: { id: Job; word: string; name: string; icon: string }[] = [
   { id: "voice", word: "Voice chat", name: "Voice chat", icon: "mic" },
@@ -30,7 +30,7 @@ const JOBS: { id: Job; word: string; name: string; icon: string }[] = [
   { id: "write", word: "Writing", name: "Writing & feedback", icon: "pencil" },
   { id: "image", word: "Images", name: "Image generation", icon: "image" },
 ];
-const CAN: Record<AiProvider, Job[]> = { openai: ["voice", "audio", "write", "image"], anthropic: ["write"], gemini: ["video", "write", "image"] };
+const CAN: Record<AiProvider, Job[]> = { openai: ["voice", "video", "audio", "write", "image"], anthropic: ["write"], gemini: ["video", "write", "image"] };
 const VOICE_MODEL = "gpt-live-1.1";
 
 /** One thing it does, as a small chip: green when it can, grey when it can't. */
@@ -202,7 +202,7 @@ export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which servi
           </ul>
           <p className="mt-2.5 text-[12.5px] text-ink-3">
             {active ? "Questhand picks the best model for each job from your keys." : "Add a key to start. One is enough; each service does a little more (the chips under it)."}
-            {active && JOBS.filter((j) => !can(j.id)).map((j) => <span key={j.id} className="ml-1 text-warn">{j.name} needs a {j.id === "voice" || j.id === "audio" ? "ChatGPT" : j.id === "video" ? "Gemini" : "ChatGPT or Gemini"} key.</span>)}
+            {active && JOBS.filter((j) => !can(j.id)).map((j) => <span key={j.id} className="ml-1 text-warn">{j.name} needs a {j.id === "voice" || j.id === "audio" ? "ChatGPT" : "ChatGPT or Gemini"} key.</span>)}
           </p>
         </>
       ) : (
@@ -218,7 +218,7 @@ export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which servi
                 {below}
               </li>
             );
-            if (!on) return row(<span className="text-warn">Needs a {j.id === "voice" || j.id === "audio" ? "ChatGPT" : j.id === "video" ? "Gemini" : j.id === "image" ? "ChatGPT or Gemini" : ""} key. <button onClick={() => pickView("simple")} className="text-[#4b56a8] hover:underline">Add one</button></span>);
+            if (!on) return row(<span className="text-warn">Needs a {j.id === "voice" || j.id === "audio" ? "ChatGPT" : j.id === "video" || j.id === "image" ? "ChatGPT or Gemini" : ""} key. <button onClick={() => pickView("simple")} className="text-[#4b56a8] hover:underline">Add one</button></span>);
             if (j.id === "audio") return row(<><ProviderLogo p="openai" /><span>{AUDIO_MODEL}</span><Auto /></>);
             if (j.id === "voice") return row(<><ProviderLogo p="openai" /><span>{VOICE_MODEL}</span><span className="text-[11px] text-ink-3">The only voice model</span></>);
             if (j.id === "image") { const by: AiProvider = has("gemini") ? "gemini" : "openai"; return row(<><ProviderLogo p={by} /><span>{providerMeta(by).name}’s newest picture model</span><Auto /></>); }
@@ -244,7 +244,8 @@ export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which servi
                 thinks ? <ThinkSlider levels={thinkLevels(p)} value={setup?.thinking} onPick={(v) => void send(null, { thinking: v })} /> : undefined,
               );
             }
-            // Watching videos: Gemini's model (the writing one, when Gemini writes).
+            // Watching videos: Gemini's model (the writing one, when Gemini writes); without a Gemini key, ChatGPT's Astra.
+            if (!has("gemini")) return row(<><ProviderLogo p="openai" /><span>{AUDIO_MODEL}</span><Auto /></>);
             const gm = saved("gemini")?.model, same = active === "gemini";
             const vauto = !gm || gm === rec("gemini");
             return row(

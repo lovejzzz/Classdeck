@@ -19,7 +19,7 @@ export type FeedbackInput = {
   picks?: { card: string; picked: string }[];
   /** The next lessons in the course (week · title, goal), so feedback can point ahead. */
   upcoming?: string[];
-  /** The service can watch video (Gemini). */
+  /** The service can watch video (Gemini, or ChatGPT's Astra). */
   watchesVideo: boolean;
   /** The service listens to audio itself (GPT-6.3 Astra), not only a transcript of it. */
   hearsAudio?: boolean;
