@@ -128,6 +128,9 @@ function cardKind(m: Module): keyof typeof KINDS {
 
 const label = (a: Attachment) => `${a.name || a.kind}${a.kind && a.name ? ` (${a.kind})` : ""}`;
 
+/** How much of the student's writing the AI reads whole; past it, the start and the end. */
+const WORDS_MAX = 60_000, WORDS_HEAD = 45_000, WORDS_TAIL = 15_000;
+
 export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
   const { card: m, progress: p } = x;
   const work = [...(p.work ?? []), ...x.posts.flatMap((post) => post.work ?? [])];
@@ -139,6 +142,9 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
     return `Q${i + 1}: ${q.text}\nTheir answer: ${given}${mark}`;
   });
   const words = [asWritten(p.output ?? ""), ...(p.responses ?? []).map(asWritten).filter(Boolean), ...answered, ...x.posts.map((post) => `Their post: ${asWritten(post.text)}`)].filter(Boolean).join("\n\n");
+  // Long writing goes whole up to about 10,000 words; past that its start and its end (where a conclusion and late
+  // revisions are), with how much is left out between them said plainly, so the AI doesn't judge a part as the whole.
+  const read = words.length <= WORDS_MAX ? words : `${words.slice(0, WORDS_HEAD)}\n\n[… ${(words.length - WORDS_HEAD - WORDS_TAIL).toLocaleString("en-US")} characters from the middle are left out here; you are reading the start and the end. Don't comment on what you can't see …]\n\n${words.slice(-WORDS_TAIL)}`;
   const said = work.filter((w) => w.transcript).map((w) => `${w.name ?? "Recording"}${w.duration ? ` (${w.duration}s)` : ""}: ${w.transcript}`);
   const film = x.watchesVideo ? work.filter((w) => w.kind === "video" && /^\/api\/upload\//.test(w.url)).pop() : undefined;
   // Recordings it listens to itself (a video goes to the one that watches instead): the last three.
@@ -172,11 +178,11 @@ export function feedbackPrompt(x: FeedbackInput): FeedbackPrompt {
     revision ? `This is a revision. The teacher asked for changes: “${plain(revision.text).slice(0, 1500)}”${x.before?.ai ? `\nYour feedback last time: “${plain(x.before.ai).slice(0, 1500)}”` : ""}\nStart ${guidedParts(m)?.[0]?.label ?? "What you said"} with what improved since then, if anything, and keep to what the teacher asked.` : "",
     "<student_work>",
     ...[
-    words ? `Written:\n${words.slice(0, 8000)}` : "",
+    read ? `Written${read === words ? "" : ` (long: ${words.length.toLocaleString("en-US")} characters)`}:\n${read}` : "",
     said.length ? `What they said in their recordings (a browser transcript, may have small errors):\n${said.join("\n").slice(0, 12000)}` : "",
     ran ? `When they ran their code in the browser, ${ran.error ? `it stopped with an error:\n${ran.error.slice(0, 1500)}${ran.output ? `\nafter printing:\n${ran.output.slice(0, 1500)}` : ""}` : ran.output.trim() ? `it printed:\n${ran.output.slice(0, 2500)}` : "it ran and printed nothing."}` : code ? "They haven't run this code (or changed it since): judge it by reading." : "",
     film ? "Their video is attached." : "",
-    heard.length ? `${heard.length > 1 ? `Their ${heard.length} recordings are` : "Their recording is"} attached: ${heard.map(label).join(", ")}. Listen to ${heard.length > 1 ? "them" : "it"}.` : "",
+    heard.length ? `${heard.length > 1 ? `Their ${heard.length} recordings are` : "Their recording is"} attached: ${heard.map(label).join(", ")}. Listen to ${heard.length > 1 ? "them, and with each time say which recording it's in (by its name)" : "it"}.` : "",
     looked.length ? `Attached for you to look at: ${looked.map(label).join(", ")}. Look closely and say what you actually see in ${looked.length > 1 ? "them" : "it"} (a drawing, a photo, a page).` : "",
     heardOnly ? "You can read what they said in their video but can't watch it: don't comment on how they look, move, or where they look." : "",
     unseen.length ? `Also attached, which you can't open: ${unseen.map(label).join(", ")}. Don't pretend you've seen ${unseen.length > 1 ? "them" : "it"}; if it matters for the card, say you couldn't look at it.` : "",
@@ -201,7 +207,7 @@ Never invent a problem to fill a part.` : BASE;
   const audio = g ? AUDIO.replace('Add a part before "Your next step":', "Add a part at the end:") : lists(AUDIO, "heard");
   const listens = heard.length > 0;
   const system = [base, KINDS[kind], code ? CODE : "", film ? video : "", listens ? audio : "", !film && !listens && !code && /\d/.test(`${words} ${m.body ?? ""}`) ? VIZ_FEEDBACK : "", `Length: under ${film || listens ? (g ? 260 : 420) : 170} words. If there's no real work (empty, a word or two, or off-topic), say so kindly and what the card asks for${g ? "" : ", in What you said"}.`].filter(Boolean).join("\n\n");
-  const fingerprint = JSON.stringify([words, said, film?.url ?? "", film?.fps ?? 1, unseen.map((w) => w.url), looked.map((w) => w.url), heard.map((w) => w.url), revision?.text ?? "", ran ? [ran.output, ran.error ?? ""] : ""]);
+  const fingerprint = JSON.stringify([read, said, film?.url ?? "", film?.fps ?? 1, unseen.map((w) => w.url), looked.map((w) => w.url), heard.map((w) => w.url), revision?.text ?? "", ran ? [ran.output, ran.error ?? ""] : ""]);
   return { system, text: parts.join("\n\n"), film, looked, heard, empty: !words && !said.length && !film && !unseen.length && !looked.length && !heard.length, fingerprint };
 }
 

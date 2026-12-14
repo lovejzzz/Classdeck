@@ -100,6 +100,18 @@ await api(S, C, { op: "draftAnswer", studentId: sid, moduleId: "m-c", qid: "c2",
 r = await api(S, C, { op: "draftAnswer", studentId: sid, moduleId: "m-c", qid: "c2", value: null });
 p = await prog();
 ok("take it back: the draft is gone", r.ok !== false && p["m-c"]?.drafts?.c2 === undefined, p["m-c"]?.drafts);
+// The pick arriving after it was taken back (the network reordered them): the older one is left out.
+await api(S, C, { op: "draftAnswer", studentId: sid, moduleId: "m-c", qid: "c2", value: null, tab: "tabA", seq: 6 });
+await api(S, C, { op: "draftAnswer", studentId: sid, moduleId: "m-c", qid: "c2", value: 1, tab: "tabA", seq: 5 });
+p = await prog();
+ok("late pick after taking it back: stays taken back", p["m-c"]?.drafts?.c2 === undefined, p["m-c"]?.drafts);
+await api(S, C, { op: "draftAnswer", studentId: sid, moduleId: "m-c", qid: "c1", value: 1, tab: "tabA", seq: 4 });
+p = await prog();
+ok("an older change to another question still counts", p["m-c"]?.drafts?.c1 === 1, p["m-c"]?.drafts);
+await api(S, C, { op: "draftAnswer", studentId: sid, moduleId: "m-c", qid: "c2", value: 0, tab: "tabB", seq: 1 });
+p = await prog();
+ok("another page's change counts", p["m-c"]?.drafts?.c2 === 0, p["m-c"]?.drafts);
+await api(S, C, { op: "draftAnswer", studentId: sid, moduleId: "m-c", qid: "c2", value: null, tab: "tabB", seq: 2 });
 r = await api(S, C, { op: "handInAnswers", studentId: sid, moduleId: "m-c", answers: { c1: 0 } });
 p = await prog();
 ok("take it back: handed in without it", r.ok !== false && p["m-c"]?.answers?.c2 === undefined && p["m-c"]?.status === "done", p["m-c"]);

@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.96",
+    date: "2026-12-13",
+    changes: [
+      "Closing a card without finishing (Later, ✕, Esc, a click outside, Back) saves what's written first. If it can't be saved (no connection, or too long), the card stays open with the writing in it and says why, with Close anyway to leave on purpose",
+      "While a save is failing, the bottom of the card says Not saved yet instead of Saves as you type",
+      "A pick taken back on a question you can skip stays taken back, even if the network delivers the earlier pick late: answers kept as you go now arrive in order",
+      "AI feedback reads long writing whole up to about 10,000 words (it was 8,000 characters); past that it reads the start and the end and is told what's left out",
+      "AI feedback on more than one recording says which recording each time is in, and the times show on the feedback",
+    ],
+  },
+  {
     version: "0.6.95",
     date: "2026-12-12",
     changes: [

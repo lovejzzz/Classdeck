@@ -39,6 +39,7 @@ import type { Lesson, Module, Profile, Progress, Status } from "@/lib/types";
 import { zoomOf } from "@/lib/zoom";
 import { PackClosing, PackOpening, SealedPack, type PackInfo, type Repack } from "@/components/student/LessonPack";
 import { reducedMotion } from "@/lib/spring";
+import { mayLeave } from "@/lib/leave";
 import { WeekChips, WeekList, type WeekItem } from "@/components/student/WeekList";
 
 const narrowQuery = "(max-width: 639px)";
@@ -385,8 +386,11 @@ export default function LearnPage() {
   function openFromList(lessonId: string, mid: string) {
     reveal(mid, (el) => open(lessonId, mid, el), heroRef.current);
   }
-  function close(completed = false) {
-    setLift((l) => (l ? { ...l, open: false, completed } : l));
+  function close(completed = false, force = false) {
+    const shut = () => setLift((l) => (l ? { ...l, open: false, completed } : l));
+    // Not finished (Later, ✕, Esc, Back): what they wrote is saved first; if it can't be, the card stays open.
+    if (completed || force) shut();
+    else void mayLeave().then((ok) => { if (ok) shut(); });
   }
 
   const toCard = (l: Lesson, m: Module, i: number): TableCard => {

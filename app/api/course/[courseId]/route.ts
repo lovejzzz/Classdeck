@@ -1635,6 +1635,13 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!found || !q || !asked(found.mod).some((x) => x.id === q.id)) return fail("This question was changed or removed by your teacher. Close the card and open it again.");
       const p = mine(body.studentId, body.moduleId);
       if (p.answers?.[q.id] !== undefined) return fail("That’s handed in");
+      // An older change to this answer arriving after a newer one from the same page (the network can reorder them, e.g.
+      // a pick and then taking it back): it's left out, so what was taken back doesn't come back.
+      if (typeof body.tab === "string" && Number.isFinite(body.seq)) {
+        const key = `${body.tab.slice(0, 20)}:${q.id}`, seq = Number(body.seq), last = p.draftSeq?.[key];
+        if (last !== undefined && seq <= last) break;
+        p.draftSeq = Object.fromEntries([...Object.entries(p.draftSeq ?? {}).filter(([k]) => k !== key).slice(-29), [key, seq]]);
+      }
       const v = body.value;
       // Taken back (a question they can skip): nothing kept.
       if (v === null) { if (p.drafts) delete p.drafts[q.id]; p.updatedAt = Date.now(); break; }

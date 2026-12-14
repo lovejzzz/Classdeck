@@ -694,6 +694,8 @@ export interface Progress {
   drafts?: Record<string, AnswerValue>;
   /** The last save of their writing each open page sent (by page, in order): an older one arriving late is ignored. */
   savedSeq?: Record<string, number>;
+  /** The same, for answers kept as they're given (a page's tab and the question): an older change arriving late is left out. */
+  draftSeq?: Record<string, number>;
   /** When the teacher had checked the last of its open answers. */
   checkedAt?: number;
   /** The student's last run of the Python in their answer (in their browser): which code (a key), what it printed. */

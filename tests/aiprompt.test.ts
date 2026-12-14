@@ -97,6 +97,16 @@ check("a run of older code isn't used", !/Total: 11/.test(stale.text), stale.tex
 check("a run changes the fingerprint (new feedback)", ran.fingerprint !== unrun.fingerprint, null);
 check("prose answers get no code guidance", !/includes Python code/.test(feedbackPrompt(base()).system), null);
 
+// Long writing: read whole up to 60,000 characters; past that the start and the end, and the AI is told what's left out.
+const essay = (end: string) => feedbackPrompt(base({ progress: { status: "done", output: "Para. ".repeat(1500) + end, updatedAt: 1 } as Progress }));
+const e1 = essay("THE END A"), e2 = essay("THE END B");
+check("8,500 characters go whole, ending included", /THE END A/.test(e1.text) && !/left out/.test(e1.text), e1.text.length);
+check("a change at the end is new feedback, and the AI sees it", e1.fingerprint !== e2.fingerprint && /THE END B/.test(e2.text), null);
+const huge = feedbackPrompt(base({ progress: { status: "done", output: "START " + "x".repeat(90_000) + " FINAL WORDS", updatedAt: 1 } as Progress }));
+check("past 60,000: the start, the end, and a note on what's left out", /START/.test(huge.text) && /FINAL WORDS/.test(huge.text) && /characters from the middle are left out/.test(huge.text) && huge.text.length < 70_000, huge.text.length);
+const two = feedbackPrompt(base({ hearsAudio: true, progress: { status: "done", updatedAt: 1, work: [{ id: "a", kind: "audio", url: "/api/upload/a.webm", name: "Take 1" }, { id: "b", kind: "audio", url: "/api/upload/b.webm", name: "Take 2" }] } as Progress }));
+check("two recordings: each time says which recording", /which recording it's in/.test(two.text), two.text.slice(-300));
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);
 process.exit(failures.length ? 1 : 0);

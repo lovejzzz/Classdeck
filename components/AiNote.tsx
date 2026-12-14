@@ -60,7 +60,9 @@ function SaidHow({ parts, video, audio }: { parts: { label: string; body: string
     <li key={key} className="border-t border-black/[0.06] pt-2 first:border-0 first:pt-0">
       {x.name && <div className="text-[12px] font-semibold text-ink-2">{x.name}</div>}
       <RichText text={x.text} className="inline [&>p]:inline" />
-      {media && x.times.map((t) => chip(key, t))}
+      {media ? x.times.map((t) => chip(key, t))
+        // (Feedback on more than one recording: no one to play from, but the moment it names still shows.)
+        : x.times.map((t) => <span key={t} className="ml-1 inline-flex h-[22px] translate-y-[-1px] items-center rounded-full border border-black/[0.08] px-1.5 align-middle font-mono text-[11px] text-ink-2">{clock(t)}</span>)}
       {at?.key === key && media && (video
         ? <video key={at.t} src={`${video}#t=${at.t}`} controls autoPlay playsInline className="mt-2 max-h-[320px] w-full rounded-xl bg-black" />
         : <audio key={at.t} src={audio} controls autoPlay className="mt-2 w-full" onLoadedMetadata={(e) => { e.currentTarget.currentTime = Math.max(0, (at?.t ?? 1) - 1); }} />)}

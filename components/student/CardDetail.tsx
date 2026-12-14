@@ -12,6 +12,7 @@ import type { ConnectorInfo } from "@/lib/connectors/types";
 import { useShortcuts } from "@/lib/shortcuts";
 import { asked, dueOf, isOpen, optionOrder, gradedOf, scoredOf, isFree, isVote, unchecked } from "@/lib/grading";
 import { toast } from "@/lib/toast";
+import { setLeaveCheck } from "@/lib/leave";
 import { ANY_TRIES, triesFor } from "@/lib/branching";
 import { TYPE_META, suitOfCard } from "@/lib/ui";
 import { isNote, faceLabel, faceMeta, faceOf, familyOf, keepsVersions, kindOf, openPage, sharedDoc, writesOwn } from "@/lib/kinds";
@@ -59,7 +60,8 @@ export interface DetailProps {
   students: Student[];
   connectors: ConnectorInfo[];
   big: boolean;
-  onClose: (completed?: boolean) => void;
+  /** Closes the card; not finished, it saves what's written first and stays open if that fails (force: close anyway). */
+  onClose: (completed?: boolean, force?: boolean) => void;
   onChanged: () => void;
   optimistic: (patch: Partial<Progress>) => void;
   course: Course;
@@ -136,6 +138,8 @@ export function CardDetail(p: DetailProps) {
   const [watched, setWatched] = useState<string[]>(p.progress?.watched ?? []);
   // The writing last sent to the server (null after a failed save), and whether "Done" is waiting on the server.
   const [savedText, setSavedText] = useState<string | null>(p.progress?.output ?? (personal ? start : ""));
+  /** Whether the last save of their writing worked (closing without finishing waits for it). */
+  const lastSent = useRef<Promise<boolean>>(Promise.resolve(true));
   // Saves of this card's writing still on their way to the server.
   const [inFlight, setInFlight] = useState(0);
   // Bumped when a save fails, so unsaved writing is tried again a little later without more typing.
@@ -285,7 +289,7 @@ export function CardDetail(p: DetailProps) {
     // Too long to keep: nothing is cut, so it isn't saved or handed in until it's shorter (the box says by how much).
     if (text.length > OUTPUT_MAX || responses.some((r) => (r ?? "").length > RESPONSE_MAX)) {
       if (status) { toast("It’s too long to hand in. Shorten it first.", { icon: "x", tone: "plain" }); shake(document.getElementById("output")); }
-      return;
+      return Promise.resolve(false);
     }
     const patch = prompts.length ? { output: text, responses } : { output: text };
     p.optimistic(status ? { ...patch, status } : patch);
@@ -295,7 +299,8 @@ export function CardDetail(p: DetailProps) {
     void sent.finally(() => setInFlight((n) => n - 1));
     if (!status) {
       void sent.then((r) => { if (r.ok === false) { setSavedText(null); setRetry((n) => n + 1); } else setRetry(0); p.onChanged(); });
-      return;
+      lastSent.current = sent.then((r) => r.ok !== false, () => false);
+      return lastSent.current;
     }
     // Finishing waits for the server: if the save fails the card stays open with the work in it.
     setFinishing(true);
@@ -357,6 +362,21 @@ export function CardDetail(p: DetailProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverText]);
   const dirty = hasOutput && !m.choice && draftText !== (savedText ?? p.progress?.output ?? (personal ? start : ""));
+  // Closing without finishing: the last save has to have worked, and anything written since is saved first. If it can't
+  // be (no connection, too long), the card stays open with the writing in it, and they can close anyway on purpose.
+  const leaveCheck = async () => {
+    if (!hasOutput || m.choice) return true;
+    const ok = await lastSent.current;
+    if (ok && !dirty) return true;
+    if (await (save() ?? Promise.resolve(true))) return true;
+    const long = (prompts.length ? promptsToText(prompts, responses) : output).length > OUTPUT_MAX || responses.some((r) => (r ?? "").length > RESPONSE_MAX);
+    toast(long ? "It’s too long to save. Shorten it before you close, or copy what you need." : "Your latest writing isn’t saved yet. Check your connection and try again.",
+      { icon: "x", tone: "plain", action: { label: "Close anyway", run: () => p.onClose(false, true) } });
+    return false;
+  };
+  const leaveRef = useRef(leaveCheck);
+  useEffect(() => { leaveRef.current = leaveCheck; });
+  useEffect(() => setLeaveCheck(() => leaveRef.current()), []);
   useEffect(() => {
     if (!dirty) return;
     const t = setTimeout(() => save(), retry ? 12000 : 1500);
@@ -427,7 +447,7 @@ export function CardDetail(p: DetailProps) {
               <svg width="17" height="17" viewBox="0 0 24 24" fill={starred ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="M11.5 2.8a.6.6 0 0 1 1 0l2.6 5.3 5.8.8a.6.6 0 0 1 .3 1l-4.2 4.1 1 5.8a.6.6 0 0 1-.8.6L12 17.7l-5.2 2.7a.6.6 0 0 1-.8-.6l1-5.8-4.2-4.1a.6.6 0 0 1 .3-1l5.8-.8z" /></svg>
             </button>
           )}
-          <button onClick={() => { if (p.group && dirty) save(); p.onClose(); }} aria-label={p.group ? "Close (it waits where you left it)" : "Close"} className="btn btn-quiet press -mr-2 -mt-1 h-9 w-9 justify-center px-0" autoFocus>
+          <button onClick={() => p.onClose()} aria-label={p.group ? "Close (it waits where you left it)" : "Close"} className="btn btn-quiet press -mr-2 -mt-1 h-9 w-9 justify-center px-0" autoFocus>
             <Icon name="x" size={17} />
           </button>
         </div>
@@ -690,7 +710,7 @@ export function CardDetail(p: DetailProps) {
             )}
             {!handed && (
               // Not now: close it without finishing (anything written is kept). It stays in your hand for later.
-              <button onClick={() => { if (hasOutput) save(); p.onClose(false); }} className={`btn btn-ghost press order-3 ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`} title="Close it for now; it stays in your hand, not done">
+              <button onClick={() => p.onClose(false)} className={`btn btn-ghost press order-3 ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`} title="Close it for now; it stays in your hand, not done">
                 <Icon name="clock" size={14} /> Later
               </button>
             )}
@@ -706,7 +726,7 @@ export function CardDetail(p: DetailProps) {
                 </span>
               )
             ) : doneOnly ? null : (
-              <span className="order-1 text-[12.5px] text-ink-3">Saves as you type<span className="[@media(pointer:coarse)]:hidden"> · {typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl"}↵ to finish</span></span>
+              <span className={`order-1 text-[12.5px] ${retry ? "text-warn" : "text-ink-3"}`} aria-live="polite">{retry ? "Not saved yet. Trying again…" : "Saves as you type"}<span className="[@media(pointer:coarse)]:hidden"> · {typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl"}↵ to finish</span></span>
             )}
           </div>
         )}
@@ -833,7 +853,7 @@ function Questions(p: DetailProps) {
     const s = saving.current[q.id];
     if (s) { clearTimeout(s.t); delete saving.current[q.id]; }
     setDrafts((d) => ({ ...d, [q.id]: null as unknown as AnswerValue }));
-    void op(p.courseId, { op: "draftAnswer", studentId: p.studentId, moduleId: m.id, qid: q.id, value: null });
+    void op(p.courseId, { op: "draftAnswer", studentId: p.studentId, moduleId: m.id, qid: q.id, value: null, tab: TAB, seq: ++saveSeq });
     return true;
   };
   const given = (q: Question) => { const v = valueOf(q); return isOpen(q) || q.kind === "short" ? !!String(v ?? "").trim() : Array.isArray(v) ? v.length > 0 : typeof v === "number"; };
@@ -842,11 +862,11 @@ function Questions(p: DetailProps) {
     setDrafts((d) => ({ ...d, [qid]: v }));
     const s = saving.current[qid];
     if (s) clearTimeout(s.t);
-    saving.current[qid] = { v, t: setTimeout(() => { delete saving.current[qid]; void op(p.courseId, { op: "draftAnswer", studentId: p.studentId, moduleId: m.id, qid, value: v }); }, wait) };
+    saving.current[qid] = { v, t: setTimeout(() => { delete saving.current[qid]; void op(p.courseId, { op: "draftAnswer", studentId: p.studentId, moduleId: m.id, qid, value: v, tab: TAB, seq: ++saveSeq }); }, wait) };
   };
   // Closed with something just written: it's kept too.
   const flush = useRef(() => {});
-  useEffect(() => { flush.current = () => { for (const [qid, { t, v }] of Object.entries(saving.current)) { clearTimeout(t); void op(p.courseId, { op: "draftAnswer", studentId: p.studentId, moduleId: m.id, qid, value: v }); } saving.current = {}; }; });
+  useEffect(() => { flush.current = () => { for (const [qid, { t, v }] of Object.entries(saving.current)) { clearTimeout(t); void op(p.courseId, { op: "draftAnswer", studentId: p.studentId, moduleId: m.id, qid, value: v, tab: TAB, seq: ++saveSeq }); } saving.current = {}; }; });
   useEffect(() => { const go = () => flush.current(); window.addEventListener("pagehide", go); return () => { window.removeEventListener("pagehide", go); go(); }; }, []);
   const [handing, setHanding] = useState(false);
   /** The sign-up group just joined here: your name hops into it. */
