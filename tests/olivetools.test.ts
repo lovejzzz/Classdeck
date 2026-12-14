@@ -164,6 +164,22 @@ async function main() {
     check("no more follow-ups than answers", /at most that many/.test(String(tooMany)) && !l1().modules.some((m) => m.title === "X1"), tooMany);
   }
 
+  // —— (0.6.97) Reading long work on, and what a question's score counts ——
+  {
+    const long = "Start here. " + "I checked the campsite again. ".repeat(220) + "My final observation was a blue tag marked SAPPHIRE-73.";
+    (p["s-demo-a"] ??= {})["m-b"] = { status: "done", output: long, updatedAt: Date.now() } as Progress;
+    p["s-demo-a"]["m-q"] = { status: "done", answers: { q1: 0 }, results: { q1: true }, first: { q1: false }, updatedAt: Date.now() } as Progress;
+    save();
+    const many = String(await runTool(user, origin, "get_work", { course_id: c.id, card_id: "m-b" }));
+    check("in a list, long writing says how much of it is shown and how to read on", /characters 0–4,000 of/.test(many) && /from -3000/.test(many) && !/SAPPHIRE/.test(many), many.slice(0, 300));
+    const end = String(await runTool(user, origin, "get_work", { course_id: c.id, card_id: "m-b", student_id: "s-demo-a", from: -200 }));
+    check("from the end: the last sentence is there", /SAPPHIRE-73\./.test(end) && /the start: from 0/.test(end), end.slice(-400));
+    const found = String(await runTool(user, origin, "get_work", { course_id: c.id, card_id: "m-b", student_id: "s-demo-a", find: "blue tag" }));
+    check("find: reads around the words", /blue tag marked SAPPHIRE/.test(found), found.slice(0, 300));
+    const q = String(await runTool(user, origin, "get_work", { course_id: c.id, card_id: "m-q", student_id: "s-demo-a" }));
+    check("a changed answer: first and latest both said, and which one scores", /first answer this try: not right, latest: right/.test(q) && /doesn't score/.test(q) && /Score on this card: 0\/1/.test(q), q);
+  }
+
   console.log(`${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.log(`  ✗ ${f}`);
   process.exit(failures.length ? 1 : 0);

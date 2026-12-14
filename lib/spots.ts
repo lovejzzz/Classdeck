@@ -43,7 +43,8 @@ export const SPOTS: Spot[] = [
   { id: "inbox-keeps", what: "in the Inbox, with your assistant: their notebook (what they know about you, know-how, schedule, what they may do, files)", page: "inbox", role: "tab", name: /^Notebook$/ },
   { id: "new-assistant", what: "make another teaching assistant (in the Inbox)", page: "inbox", role: "button", name: /^New assistant$/ },
   { id: "ai-service", what: "Settings → AI: which AI service you use (your own key)", page: "settings", role: "group", name: /^AI service$/ },
-  { id: "ai-thinking", what: "Settings → AI: how hard the AI thinks (Gemini)", page: "settings", role: "field", name: /^How hard the AI thinks$/ },
+  { id: "ai-thinking", what: "Settings → AI: how hard the AI thinks (the Thinking slider)", page: "settings", role: "field", name: /^Thinking$/ },
+  { id: "ai-video-thinking", what: "Settings → AI, Custom: how hard the AI that watches videos thinks", page: "settings", role: "field", name: /^Thinking for videos$/ },
   { id: "new-message", what: "write a new message to a student or a teacher (in the Inbox)", page: "inbox", role: "button", name: /^New message$/ },
   { id: "schedule-dates", what: "set the dates for a week (on the map, next to the week's name)", page: "course", role: "button", name: /^(Set dates|Open the Schedule)/ },
 ];

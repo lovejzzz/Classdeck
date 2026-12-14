@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.97",
+    date: "2026-12-13",
+    changes: [
+      "Olive reads long student work to the end: in a list she sees which part of it she's reading and how much there is, and for one student on one card she reads on in long stretches, from the end, or around words she looks for, so she can quote a last sentence instead of saying it's cut off",
+      "Olive sees how a quiz question scores: when a student changed an answer, both the first and the latest are given, with which one counts, and the card's score (first answers count; this try; whether it's in the course grade; open answers still waiting for your mark)",
+      "Olive's checks hold for every teacher, not only with Labs on: saying she did something when nothing was changed, or saying what a student answered without reading their work, is sent back to her once. Both now work in Chinese too, and reading the course outline no longer counts as reading students' work",
+      "Settings → AI: Olive can point to the Thinking slider again (and to the one for videos)",
+    ],
+  },
+  {
     version: "0.6.96",
     date: "2026-12-13",
     changes: [

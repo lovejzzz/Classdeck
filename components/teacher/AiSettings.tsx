@@ -45,7 +45,7 @@ function Chip({ job, on, full }: { job: (typeof JOBS)[number]; on: boolean; /** 
 
 /** How hard a model thinks, for one that can: a slider of the levels it takes (and Auto first), and the word for where
  *  it is. A model that doesn't think shows nothing. */
-function ThinkSlider({ levels, value, onPick }: { levels: Thinking[]; value: Thinking | undefined; onPick: (v: Thinking | "default") => void }) {
+function ThinkSlider({ levels, value, onPick, label = "Thinking" }: { levels: Thinking[]; value: Thinking | undefined; onPick: (v: Thinking | "default") => void; label?: string }) {
   const stops: (Thinking | "default")[] = ["default", ...levels];
   const at = Math.max(0, stops.indexOf(value && levels.includes(value) ? value : "default"));
   const word = (s: Thinking | "default") => (s === "default" ? "Auto" : s === "xhigh" ? "Extra high" : s[0].toUpperCase() + s.slice(1));
@@ -59,7 +59,7 @@ function ThinkSlider({ levels, value, onPick }: { levels: Thinking[]; value: Thi
         {stops.map((_, i) => <span key={i} className="absolute top-2 h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_1.5px_#cfcfca]" style={{ left: `calc(8px + (100% - 16px) * ${i / (stops.length - 1)})` }} />)}
         <span className="absolute top-[3px] h-4 w-4 -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_1.5px_var(--color-ink,#1b1b1a),0_2px_5px_rgba(0,0,0,0.2)] transition-[left] duration-200" style={{ left: `calc(8px + (100% - 16px) * ${f})` }} />
         <input type="range" min={0} max={stops.length - 1} step={1} value={at} onChange={(e) => onPick(stops[Number(e.target.value)])}
-          aria-label="Thinking" aria-valuetext={word(stops[at])} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+          aria-label={label} aria-valuetext={word(stops[at])} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
       </div>
       <span className="min-w-[64px] text-[11.5px] font-semibold">{word(stops[at])}</span>
     </div>
@@ -260,7 +260,7 @@ export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which servi
                   </select>
                 )}
               </>,
-              !same && !vauto && modelOf("gemini", gm)?.reasons ? <ThinkSlider levels={thinkLevels("gemini")} value={setup?.videoThinking} onPick={(v) => void send(null, { thinking: v, job: "video" })} /> : undefined,
+              !same && !vauto && modelOf("gemini", gm)?.reasons ? <ThinkSlider label="Thinking for videos" levels={thinkLevels("gemini")} value={setup?.videoThinking} onPick={(v) => void send(null, { thinking: v, job: "video" })} /> : undefined,
             );
           })}
         </ul>

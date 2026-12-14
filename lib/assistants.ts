@@ -829,7 +829,8 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       // Olive v0.1 (B1): she says she did something, and nothing was done this turn (no change, nothing waiting for an
       // OK, nothing pressed or shown on the page): she's told so once, and either does it now or says plainly it isn't.
       const acted = did.length || asked.length || out.press || press_ || out.update === true || out.show || show_ || out.write || write_ || out.look || look_ || out.portal || portal_ || piece || model || made || cont;
-      if (v01 && answered && !acted && !checkedClaim && claims(String(out.reply)) && step < max - 1) {
+      // (0.6.97: on for every teacher, not only Labs: a "done" that nothing backs up is never let through.)
+      if (answered && !acted && !checkedClaim && claims(String(out.reply)) && step < max - 1) {
         checkedClaim = true;
         thinking.text = "Checking it’s really done";
         works.push({ text: `(Check before you answer: your answer says you did something (“${String(out.reply).slice(0, 160)}”), but nothing was changed this turn: no tool changed anything, nothing is waiting for their OK, and nothing was pressed or shown on their page. If it still needs doing, do it now with your tools; if it's already how they want it, say that; if you can't, say so plainly and do the nearest thing you can. Don't say it's done unless the results above show it.)` });
@@ -839,7 +840,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       }
       // "It's already there": said without looking this turn, it's from memory, and the teacher may have changed it since
       // (deleted it on the map, undone it). Once, she's asked to look now, and answer from what she finds.
-      if (v01 && answered && !checkedAlready && ran.size === 0 && tools && /\balready\b/i.test(String(out.reply)) && step < max - 1) {
+      if (v01 && answered && !checkedAlready && ran.size === 0 && tools && /\balready\b|已经(?:有|在|是|存在|设|改)|本来就/i.test(String(out.reply)) && step < max - 1) {
         checkedAlready = true;
         thinking.text = "Looking again";
         works.push({ text: `(Check before you answer: your answer says something is already there or already done (“${String(out.reply).slice(0, 160)}”), but you haven't looked this turn. Your teacher may have changed it since (deleted or undone it). Look now with your tools, then answer from what you find, and do what they asked if it isn't there.)` });
@@ -851,7 +852,9 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       // in it, so it's made up (it once gave a whole table of answers no one gave). Once, she's asked to read it first.
       const studentsHere = here ? (db().courses[here]?.students ?? []) : [];
       const namesStudent = studentsHere.some((s) => { const first = s.name.split(/\s+/)[0]; return first.length > 1 && new RegExp(`\\b${first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(String(out.reply)); });
-      if (v01 && answered && !checkedData && ran.size === 0 && tools && namesStudent && /\b(?:got|answered|picked|chose|scored|wrote|missed|handed in|submitted|right|wrong|finished|done|started|score|answers?)\b/i.test(String(out.reply)) && step < max - 1) {
+      // (0.6.97: for every teacher, in Chinese too, and only reading their work counts: the course outline alone isn't it.)
+      const readWork = [...ran].some((k) => STUDENT_DATA.test(k));
+      if (answered && !checkedData && !readWork && tools && namesStudent && (/\b(?:got|answered|picked|chose|scored|wrote|missed|handed in|submitted|right|wrong|finished|done|started|score|answers?)\b/i.test(String(out.reply)) || /答对|答错|做对|做错|选了|选择了|得分|得了|分数|写了|写的是|交了|提交|完成了|没交|未交|答了|作答/.test(String(out.reply))) && step < max - 1) {
         checkedData = true;
         thinking.text = "Reading their work";
         works.push({ text: `(Check before you answer: your answer says what students did or answered (“${String(out.reply).slice(0, 160)}”), but you've read nothing this turn, and the outline above has no answers, scores or work in it. Read it now (card_stats for who's done what and who got each question wrong; get_work or get_student for their actual answers), then answer only from what you read.)` });
@@ -919,7 +922,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
         }
         if (loose.length) out.reply = withoutCites(String(out.reply), loose);
       }
-      if (v01 && answered && !acted && checkedClaim && claims(String(out.reply))) {
+      if (answered && !acted && checkedClaim && claims(String(out.reply))) {
         out.reply = "I didn't get that done: nothing was changed or pressed this time. Say it again and I'll try once more, or do it yourself and I'll check it.";
       }
       // (B1) Changes made, and the answer says done: once, before it goes, it's held against what they asked and what the
@@ -1301,7 +1304,12 @@ const FILE_CLAIM = /\bi(?:['’]ve|\s+have)?\s+(?:also\s+)?(?:made|written|wrote
 const GOING_ON = /\bi(?:['’]m|\s+am|['’]ll\s+be|\s+will\s+be)\b[^.\n]{0,80}\bin the background\b|\bi(?:['’]ll|\s+will)\s+(?:report|tell you|let you know|come back|check in)\b[^.\n]{0,40}\bwhen\b[^.\n]{0,40}\b(?:done|finished|ready|in)\b|\bi(?:['’]m|\s+am)\s+now\s+(?:filling|building|writing|adding|making|putting|finishing|working on|doing)\b/i;
 /** (v0.3.2) Telling them to press Do it, under this answer (not one from before). */
 const DO_IT = /\b(?:press|tap|click|hit|use)\s+(?:the\s+)?\**\s*do it\b(?![^.\n]{0,50}\b(?:earlier|above|last|before|previous|that message))/i;
-export const claims = (reply: string) => CLAIMS.test(reply.replace(NOT_CLAIMS, "").replace(OFFERS, ""));
+/** (0.6.97) The same in Chinese: "我已经添加了…", "已将…改为…", "我把它改成了…", "完成了"; not "没有改动", not a question. */
+const CLAIMS_ZH = /(?:^|[。！；\n]|我)\s*(?:已经|已)(?:(?:将|把)[^。！？\n]{0,40}?)?(?:添加|加上|加了|改成|改为|修改|更改|设为|设成|设置|删除|删掉|移除|移动|移到|保存|发送|发给|创建|新建|重命名|打开|关闭|隐藏|写好|做好|放进|放到|换成|替换|改)|我(?:刚刚|刚|也)?(?:(?:将|把)[^。！？\n]{0,40}?)?(?:添加|加上|加了|改成|改为|修改|更改|设为|设成|设置|删除|删掉|移除|移动|移到|保存|发送|发给|创建|新建|重命名|打开|关闭|隐藏|写好|做好|放进|放到|换成|替换|改)了|(?:改|设|换)(?:成|为)了|(?:^|[。！\n])\s*(?:好了|完成了|搞定了?|办好了)[，。！]/;
+const NOT_CLAIMS_ZH = /(?:没有|没|未|并未|尚未|还没(?:有)?)(?:做任何|作任何|任何)?(?:改动|修改|更改|改|添加|删除|动)[^。！？\n]*|什么都没(?:改|动|做)|[^。！？\n]*[?？]/g;
+export const claims = (reply: string) => CLAIMS.test(reply.replace(NOT_CLAIMS, "").replace(OFFERS, "")) || CLAIMS_ZH.test(reply.replace(NOT_CLAIMS_ZH, ""));
+/** Tools that read what students did (a call to any of them this turn means their work was read). */
+const STUDENT_DATA = /^\["(?:get_work|card_stats|review_queue|get_discussion|list_grades|class_data|class_overview|review_work|look_at_work|list_questions|student_view|read_messages)"/;
 /** (v0.3.1) Text cut for a read-back, said so when it is: a cut never reads as what was saved. */
 const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}… (cut here in this read-back only; saved in full)` : t);
 /** What a card, lesson or week is now (by the ids a change named), in a line: read from the course itself. */
