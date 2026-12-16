@@ -45,7 +45,15 @@ export type AiSetup = { active: AiProvider | null; providers: Partial<Record<AiP
   /** Writing picked by Questhand (the first service with a key, ChatGPT, Claude, Gemini; its recommended model). */
   auto?: boolean;
   /** How hard Gemini thinks when it watches a video (Custom). */
-  videoThinking?: Thinking };
+  videoThinking?: Thinking;
+  /** The voice for talking out loud, picked in Custom when there are keys for both (unset: ChatGPT's). */
+  voice?: VoiceProvider };
+/** The services with a voice for talking out loud with an assistant, and their models. */
+export type VoiceProvider = "openai" | "gemini";
+export const VOICE_MODELS: Record<VoiceProvider, string> = { openai: "gpt-live-1.1", gemini: "gemini-live-1" };
+/** Which voice a call uses: the one picked, if there's a key for it; else ChatGPT's, else Gemini's. */
+export const voiceFor = (has: (p: VoiceProvider) => boolean, picked?: VoiceProvider): VoiceProvider | null =>
+  picked && has(picked) ? picked : has("openai") ? "openai" : has("gemini") ? "gemini" : null;
 /** Which service writes when it's left to Questhand: the first of these with a key. */
 export const WRITE_ORDER: AiProvider[] = ["openai", "anthropic", "gemini"];
 /** The thinking levels each service takes (what Settings' slider offers, for a model that reasons). */

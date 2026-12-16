@@ -1,17 +1,32 @@
-// Talking out loud with an assistant: a live voice session (OpenAI's gpt-live, with the teacher's own ChatGPT key) that
-// the page connects to straight from the browser (WebRTC). The voice only talks: whenever the teacher asks for
+// Talking out loud with an assistant: a live voice session (OpenAI's gpt-live with the teacher's ChatGPT key, or
+// Google's Gemini Live 1 with their Gemini key; Settings → AI, Custom, picks when there are both) that the page connects
+// to straight from the browser (WebRTC; the key stays here). The voice only talks: whenever the teacher asks for
 // something to be looked up, made or changed, it hands the words to the assistant's usual turn (the page sends them to
 // "talk"), so what it may do, what it asks first and what it did are the same as when typed, and stay in the conversation.
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { openKey } from "@/lib/aifeedback";
 import { assistantsOf } from "@/lib/assistants";
 import { hasLab } from "@/lib/labs";
+import { VOICE_MODELS, voiceFor, type VoiceProvider } from "@/lib/aimeta";
+import type { User } from "@/lib/store";
 
-/** The voice model: fixed here (it's the voice, not the thinking; that stays the assistant's own AI). */
-const VOICE_MODEL = "gpt-live-1.1";
+/** The voice model (it's the voice, not the thinking; that stays the assistant's own AI). */
+const VOICE_MODEL = VOICE_MODELS.openai;
+/** Gemini's: turn by turn, steady with tools, 70+ languages (Duplex 1 is English-first and may skip a tool call). */
+const GEMINI_VOICE = VOICE_MODELS.gemini;
+/** Gemini's voice for her: warm and friendly (Google's prebuilt voices). */
+const GEMINI_SPEAKER = "Achird";
+
+/** The voice a call uses, and its key (opened): the one picked in Settings, if there's a key for it. */
+function voiceKey(t: User): { provider: VoiceProvider; key: string } | null {
+  const sealedOf = (p: VoiceProvider) => (t.ai?.provider === p ? t.ai.key : t.ai?.saved?.[p]?.key);
+  const provider = voiceFor((p) => !!sealedOf(p), t.ai?.voice);
+  const key = provider ? openKey(sealedOf(provider)!) : null;
+  return provider && key ? { provider, key } : null;
+}
 
 /** What the voice is told: who it is, that it hands the work on, and how to say what comes back. */
-function instructionsOf(a: { name: string; role: string; chat: { from: string; text: string }[] }, v02 = false) {
+function instructionsOf(a: { name: string; role: string; chat: { from: string; text: string }[] }, v02 = false, gemini = false) {
   const recent = a.chat.filter((l) => l.text).slice(-8).map((l) => `${l.from === "me" ? "Teacher" : a.name}: ${l.text.replace(/\s+/g, " ").slice(0, 300)}`).join("\n");
   return [
     `You are ${a.name}, ${a.role.toLowerCase()} on Questhand, where a teacher builds courses as decks of cards. This is the voice of a conversation with the teacher: speak naturally and briefly (one to three sentences), in the language the teacher speaks. Let them finish: no "mm", "mm-hmm" or other sounds while they're still talking, and a plain "you're welcome" (not "mm-hmm") to thanks.`,
@@ -28,6 +43,8 @@ Delegate at once: the moment the teacher has said what they want, before anythin
 A spoken promise ("On it", "I'll pick something", "I'm checking") does not start any work. Only say you're on it after you've delegated. Never say you're working, picking, choosing or checking unless a delegated request is running. Don't guess results while waiting, and don't say something is done until its result comes back.`,
     // Olive v0.2 (C2): the page hangs up after a goodbye; the voice only says hers.
     v02 ? `When the teacher says goodbye ("bye", "talk to you later", "that's all for now"), say a short goodbye back, in one sentence, and stop: the call ends by itself a moment later. If something is still being worked on, say it will be in the Inbox. Never say goodbye first.` : "",
+    // (Gemini: delegating is a tool call, and what comes back arrives as messages marked as the working self's.)
+    gemini ? `To delegate, call hand_on with what the teacher asked, in their words (all of it, with what they added). When it returns, it's been handed on: say you're on it in a few words, then nothing more about it until a message about it comes. Messages that start with "(${a.name}'s working self" or "(The page" are not from the teacher: they're progress, results and what's on the teacher's screen, for you to pass on as told; never answer them as if the teacher had said them.` : "",
     `As the teacher speaks you're told which page they're on and what their mouse is on: "this", "here" and "that one" mean it.`,
     `While it works you're told how it's going: pass that on in a few words, in your own way, and keep talking with the teacher meanwhile. Don't go quiet while it works.`,
     `When a result comes back, tell the teacher what was done or found in plain spoken words: no links, no code, no lists read out. If it says something needs their OK, tell them to press Do it on the screen. If it couldn't, say so simply.`,
@@ -41,12 +58,15 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
   const a = assistantsOf(t).find((x) => x.id === body.id);
   if (!a) return Response.json({ ok: false, error: "That assistant isn’t here any more" }, { status: 404 });
+  // The voice and its key: the one in use for writing, or one saved (the everyday AI can be another service).
+  const v = voiceKey(t);
+  if (!v) return Response.json({ ok: false, error: "Talking out loud uses a ChatGPT or Gemini key: add one in Settings → AI (it can stay saved while another AI does the rest)." }, { status: 400 });
+  // (First, before the microphone: which voice, so the page opens the connection that one speaks.)
+  if (body.which) return Response.json({ ok: true, provider: v.provider });
   const sdp = typeof body.sdp === "string" ? body.sdp : "";
   if (!sdp.startsWith("v=")) return Response.json({ ok: false, error: "The microphone didn’t connect" }, { status: 400 });
-  // The ChatGPT key: the one in use, or the one saved for it (the everyday AI can be another service).
-  const sealed = t.ai?.provider === "openai" ? t.ai.key : t.ai?.saved?.openai?.key;
-  const key = sealed ? openKey(sealed) : null;
-  if (!key) return Response.json({ ok: false, error: "Talking out loud uses a ChatGPT key: add one in Settings → AI (it can stay saved while another AI does the rest)." }, { status: 400 });
+  if (v.provider === "gemini") return gemini(v.key, a, sdp, hasLab(t, "olive02"));
+  const key = v.key;
   const r = await fetch("https://api.openai.com/v1/live/sessions", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -75,4 +95,34 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: why }, { status: 502 });
   }
   return Response.json({ ok: true, sdp: j.transport.sdp, session: j.session?.id });
+}
+
+/**
+ * Gemini Live 1 (Live Interactions): the call is made here (its instructions, and one tool, hand_on, that hands the
+ * teacher's words to the assistant's usual turn), then the browser's offer goes to it and its answer comes back.
+ */
+async function gemini(key: string, a: Parameters<typeof instructionsOf>[0], sdp: string, v02: boolean) {
+  const B = "https://generativelanguage.googleapis.com/v1beta";
+  const H = { "x-goog-api-key": key, "Content-Type": "application/json" };
+  const why = (status: number, message?: string) => status === 400 && /api key|API_KEY/i.test(message ?? "") || status === 401 || status === 403 ? "Google didn’t accept the Gemini key. Check it in Settings → AI."
+    : status === 429 ? "Google says the Gemini key is over its limit or out of credit."
+    : status === 404 ? `This Gemini key can’t use ${GEMINI_VOICE} yet.`
+    : `Google couldn’t start the voice${message ? `: ${message.slice(0, 200)}` : ` (${status})`}.`;
+  const made = await fetch(`${B}/interactions`, {
+    method: "POST", headers: H, signal: AbortSignal.timeout(20_000),
+    body: JSON.stringify({
+      model: GEMINI_VOICE, store: false,
+      system_instruction: instructionsOf(a, v02, true),
+      tools: [{ type: "function", name: "hand_on", description: `Hand the teacher's request to ${a.name}'s working self, which does it (looks up, makes, changes, presses). Call it the moment they've said what they want.`, parameters: { type: "object", properties: { request: { type: "string", description: "What the teacher asked, in their words" } }, required: ["request"] } }],
+      generation_config: { speech_config: [{ voice: GEMINI_SPEAKER }] },
+    }),
+  }).catch(() => null);
+  if (!made) return Response.json({ ok: false, error: "Couldn’t reach Google." }, { status: 502 });
+  const m = (await made.json().catch(() => ({}))) as { id?: string; error?: { message?: string } };
+  if (!made.ok || !m.id) { console.error("[voice gemini]", made.status, m.error?.message); return Response.json({ ok: false, error: why(made.status, m.error?.message) }, { status: 502 }); }
+  const r = await fetch(`${B}/interactions/${encodeURIComponent(m.id)}:webrtc`, { method: "POST", headers: H, body: JSON.stringify({ offer_sdp: sdp }), signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  if (!r) return Response.json({ ok: false, error: "Couldn’t reach Google." }, { status: 502 });
+  const j = (await r.json().catch(() => ({}))) as { answer_sdp?: string; error?: { message?: string } };
+  if (!r.ok || !j.answer_sdp) { console.error("[voice gemini]", r.status, j.error?.message); return Response.json({ ok: false, error: why(r.status, j.error?.message) }, { status: 502 }); }
+  return Response.json({ ok: true, sdp: j.answer_sdp, session: m.id, provider: "gemini" });
 }

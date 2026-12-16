@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.98",
+    date: "2026-12-16",
+    changes: [
+      "Talk out loud with a Gemini key too: the call uses Google's Gemini Live 1 (steady at handing work on, more than 70 languages), with the same Olive behind it: what she may do, what she asks first and what she did are the same as typed",
+      "Settings → AI, Custom: with both a ChatGPT and a Gemini key, Voice chat has a menu to pick the voice: ChatGPT's gpt-live-1.1 (natural back-and-forth) or Gemini Live 1 (takes turns, costs less). With one key, that one is used",
+      "A Gemini call ends after a quiet minute, as a ChatGPT one does",
+    ],
+  },
+  {
     version: "0.6.97",
     date: "2026-12-13",
     changes: [

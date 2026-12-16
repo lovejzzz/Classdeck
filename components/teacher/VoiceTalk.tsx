@@ -2,7 +2,7 @@
 // zoom-safe: only compares the pointer with screen rects, and asks elementFromPoint (both on the screen). (See lib/zoom.ts.)
 // Talking out loud with an assistant (app/api/assistants/voice). One call for the whole page: it's begun in the Inbox
 // and goes on while the teacher closes it and moves around the site (the chip by their photo shows it, and hangs up).
-// The microphone and the voice go straight between this page and OpenAI (WebRTC). When the voice hands a request on,
+// The microphone and the voice go straight between this page and OpenAI or Google (WebRTC; Settings → AI picks which). When the voice hands a request on,
 // the words heard since the last one go to the assistant as if typed, with where the teacher is and what the mouse is on
 // as they speak; what it answers is given back to the voice to tell, in a few spoken words.
 import { okOnCards } from "./OkBox";
@@ -23,6 +23,8 @@ import { Mirror, followWork, summoning, useWorkTag, beginSummon, closeSummon, sl
 const shared = () => import("./AiAssistant");
 
 type Event = { type: string; delta?: string; delegation?: { id: string }; error?: { message?: string } };
+/** Gemini Live's events (Live Interactions): each names itself in event_type. */
+type GEvent = { event_type: string; transcript_id?: string; source?: "user" | "model"; text?: string; transcription_type?: "interim" | "final"; call_id?: string; name?: string; arguments?: { request?: string }; error?: { message?: string } };
 export type Call = { state: "off" | "starting" | "on"; id?: string; name?: string; face?: Assistant["face"]; caption?: { who: "me" | "ai"; text: string }; waiting?: boolean;
   /** When she picked up; what she's doing now, while she works; hanging up; and, just after, how long it lasted (ms). */
   since?: number; step?: string; ending?: boolean; ended?: number; /** Olive v0.2 (C1): a brief on the stage, page by page. */ presenting?: boolean };
@@ -39,6 +41,13 @@ const set = (c: Partial<Call>) => {
 export const useCall = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => call, () => call);
 
 let pc: RTCPeerConnection | null = null, dc: RTCDataChannel | null = null, mic: MediaStream | null = null, out: HTMLAudioElement | null = null;
+/** Whose voice this call is (they speak different events): ChatGPT's gpt-live, or Gemini Live. */
+let vp: "openai" | "gemini" = "openai";
+/** Gemini: the hand_on calls already answered (each gets one answer; what follows comes as messages). */
+const answeredCalls = new Set<string>();
+/** Gemini: who each transcript is (the teacher or her), and when anyone last said anything (a quiet minute ends it). */
+const sources = new Map<string, "user" | "model">();
+let lastSound = 0, quietTimer = 0;
 
 // ——— How loud each of them is, now: the bars follow the teacher's voice, the ring round her face follows hers. ———
 // (Written straight onto the elements that show it, as --lv from 0 to 1, many times a second: no re-render.)
@@ -155,8 +164,17 @@ function startPointing() {
 
 // ——— Talking to the voice. ———
 const send = (e: object) => { if (dc?.readyState === "open") dc.send(JSON.stringify(e)); };
-const tell = (id: string | null, content: string) => send({ type: "session.commentary.append", delegation_id: id, content });
-const note = (content: string) => send({ type: "session.thinking.append", delegation_id: null, content });
+/** Words for the voice to say about a request (its progress, its answer). Gemini: the first answers its hand_on call;
+ *  later ones are messages marked as the working self's, said when she's free (queue). */
+const tell = (id: string | null, content: string) => {
+  if (vp === "openai") return send({ type: "session.commentary.append", delegation_id: id, content });
+  if (id && !answeredCalls.has(id)) { answeredCalls.add(id); return send({ event_type: "function_result", call_id: id, name: "hand_on", result: content }); }
+  send({ event_type: "input", mode: "queue", content: [{ type: "text", text: `(${call.name ?? "Your"}'s working self, not the teacher: ${content})` }] });
+};
+/** What she should know without saying it (the page they're on). */
+const note = (content: string) => vp === "openai"
+  ? send({ type: "session.thinking.append", delegation_id: null, content })
+  : send({ event_type: "input", mode: "silent", content: [{ type: "text", text: `(The page, not the teacher: ${content})` }] });
 
 // ——— The two sounds of a call: a soft chord breathing in and out while it rings, and "hel-lo" (up a fifth) as she
 // picks up. Made here, not files; their own little audio context, started by the press on Call (so it may play). ———
@@ -329,6 +347,7 @@ async function armLeaving(expectAi: boolean) {
 }
 
 function cleanup() {
+  clearInterval(quietTimer);
   stopLeaving(); stopHerBye(); herWords = ""; turnWords = ""; lastFrom = null; stageWords = "";
   window.dispatchEvent(new CustomEvent("questhand:present", { detail: { brief: "", page: null } }));
   stopRing();
@@ -376,7 +395,7 @@ const replaced = new Set<number>();
 /** When the voice last handed a request on; and a check, a moment after she stops speaking, that she didn't promise
  *  work without handing it on ("On it, I'll find…" and nothing delegated): then the page hands their words on itself. */
 let delegatedAt = 0, promiseCheck = 0;
-const PROMISE = /\b(on it|i['’]ll|i will|let me|i['’]m (going|getting|looking|checking|finding|making|changing|adding|on))\b/i;
+const PROMISE = /\b(on it|i['’]ll|i will|let me|i['’]m (going|getting|looking|checking|finding|making|changing|adding|on))\b|马上|这就|我来|我去|稍等|正在(?:处理|做|找|改|查)/i;
 function checkPromise(a: { id: string; name: string }) {
   clearTimeout(promiseCheck);
   promiseCheck = window.setTimeout(() => {
@@ -426,8 +445,10 @@ async function heardOk_(id: string | null, aid: string, ids: string[]) {
       : "The teacher said no, so it's not done and nothing changed. Say so in a few words.");
   }
 }
-async function handOn(id: string | null, a: { id: string; name: string }) {
+async function handOn(id: string | null, a: { id: string; name: string }, request = "") {
   delegatedAt = Date.now();
+  // (Gemini: its hand_on call is answered at once, so she says she's on it; what follows comes as messages.)
+  if (vp === "gemini" && id) tell(id, "Handed on: it's being done now. You'll be told how it goes.");
   // She's at the card open or pointed at the moment she says "on it" (writing in a box, or a card from the mirror, show
   // themselves).
   // (A card they've named, in view, from the words heard so far: she goes there at once, not first to the mouse.)
@@ -435,7 +456,8 @@ async function handOn(id: string | null, a: { id: string; name: string }) {
   oliveStarts(here);
   // The last words of the request can arrive just after the voice decides to hand it on.
   await new Promise((r) => setTimeout(r, 700));
-  const words = heard.trim();
+  // (Gemini's own words for it, if what they said hasn't been written down yet.)
+  const words = heard.trim() || request.trim();
   dlog("olive", "handed on:", words || "(no words)");
   // Where they point: an empty place on the map now (the mouse may still be on it), or where it was as they began.
   const slot = (mx >= 0 ? slotAt(mx, my) : null) ?? slotThen;
@@ -576,6 +598,11 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
   set({ state: "starting", id: a.id, name: a.name, face: a.face, caption: undefined, since: undefined, step: undefined, ending: false, ended: undefined });
   ring();
   try {
+    // Which voice (ChatGPT's or Gemini's), before the microphone: each speaks its own events.
+    const w = await fetch("/api/assistants/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: a.id, which: true }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+    if (!w.ok) { toast(w.error ?? "The voice couldn’t start", { icon: "x", tone: "bad" }); return cleanup(); }
+    vp = w.provider === "gemini" ? "gemini" : "openai";
+    answeredCalls.clear(); sources.clear();
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     const stream = mic;
     const peer = new RTCPeerConnection();
@@ -586,11 +613,12 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
     peer.ontrack = (e) => { if (out) out.srcObject = e.streams[0]; meter(e.streams[0], "ai"); };
     stream.getTracks().forEach((t) => peer.addTrack(t, stream));
     meter(stream, "me");
-    const ch = peer.createDataChannel("oai-events");
+    const ch = peer.createDataChannel(vp === "gemini" ? "events" : "oai-events");
     dc = ch;
     startPointing();
     const who = { id: a.id, name: a.name };
-    ch.onmessage = (m) => {
+    if (vp === "gemini") ch.onmessage = (m) => { try { geminiEvent(JSON.parse(m.data), who); } catch { /* not ours */ } };
+    else ch.onmessage = (m) => {
       let e: Event;
       try { e = JSON.parse(m.data); } catch { return; }
       if (!e.type.endsWith(".delta")) dlog("voice", e.type, e.type === "error" ? e.error : e.type === "session.delegation.created" ? e.delegation : "");
@@ -626,13 +654,56 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
   }
 }
 
+/** The words for closing the session (so it stops costing), in the voice's own events. */
+const closing = () => (vp === "gemini" ? { event_type: "interaction.complete" } : { type: "session.close" });
 /** Hang up: the session is closed (so it stops costing), then the connection. */
 export function endCall() {
-  if (dc?.readyState === "open") { send({ type: "session.close" }); setTimeout(cleanup, 2500); set({ ending: true, caption: undefined }); }
+  if (dc?.readyState === "open") { send(closing()); setTimeout(cleanup, 2500); set({ ending: true, caption: undefined }); }
   else cleanup();
 }
 // Leaving the site (or reloading) hangs up too.
-if (typeof window !== "undefined") window.addEventListener("pagehide", () => { if (dc?.readyState === "open") send({ type: "session.close" }); });
+if (typeof window !== "undefined") window.addEventListener("pagehide", () => { if (dc?.readyState === "open") send(closing()); });
+
+/**
+ * Gemini Live's events, as the call needs them: connected (she's picked up), what each of them says (written down as
+ * it's final), hand_on (a request to hand on), and the end. A quiet minute ends the call, as OpenAI's does.
+ */
+function geminiEvent(e: GEvent, who: { id: string; name: string }) {
+  const t = e.event_type;
+  if (t !== "output.transcript.delta" && t !== "output.audio.append") dlog("voice", t, t === "error" ? e.error : t === "function_call" ? e.arguments : "");
+  if (t === "interaction.connected") {
+    stopRing(); chime(); set({ state: "on", since: Date.now() }); note(`The teacher is on ${pageNow()}.`);
+    lastSound = Date.now();
+    clearInterval(quietTimer);
+    quietTimer = window.setInterval(() => {
+      if (call.state !== "on") return clearInterval(quietTimer);
+      if (call.waiting || lv.me > 0.06 || lv.ai > 0.06) { lastSound = Date.now(); return; }
+      if (Date.now() - lastSound > 60_000) { clearInterval(quietTimer); toast(`The call ended after a quiet minute. Call ${who.name} again to go on.`, { icon: "mic" }); endCall(); }
+    }, 2000);
+  }
+  else if (t === "output.transcript.start" && e.transcript_id) sources.set(e.transcript_id, e.source ?? "model");
+  else if (t === "output.transcript.delta" && e.text && e.transcription_type !== "interim") {
+    lastSound = Date.now();
+    const d = e.text;
+    if (sources.get(e.transcript_id ?? "") === "user") {
+      if (said.at(-1)?.from !== "me") beganSpeaking();
+      heard = (heard + d).slice(-1200);
+      hear("me", d); heardWords("me", d);
+      set({ caption: { who: "me", text: (call.caption?.who === "me" ? call.caption.text : "") + d } });
+    } else {
+      hear("ai", d); heardWords("ai", d); checkPromise(who);
+      set({ caption: { who: "ai", text: ((call.caption?.who === "ai" ? call.caption.text : "") + d).slice(-240) } });
+    }
+  }
+  else if (t === "function_call" && e.name === "hand_on" && e.call_id) { lastSound = Date.now(); void handOn(e.call_id, who, e.arguments?.request); }
+  else if (t === "function_call" && e.call_id) send({ event_type: "function_result", call_id: e.call_id, name: e.name, is_error: true, result: "There's no such tool: hand it on with hand_on." });
+  else if (t === "interaction.completed" || t === "interaction.cancelled" || t === "interaction.requires_reconnection") {
+    clearInterval(quietTimer);
+    if (!call.ending) toast(`The call ended. Call ${who.name} again to go on.`, { icon: "mic" });
+    cleanup();
+  }
+  else if (t === "error") console.warn("[voice]", e.error?.message ?? e);
+}
 
 /** The teacher's voice: four bars that rise as they speak, still when they don't. */
 const Bars = () => (
@@ -691,7 +762,7 @@ function openInboxAt(id: string, go: (href: string) => void) {
 }
 
 /** By the teacher's photo on every page, when their AI is connected: their assistant, asleep. A press wakes her (she gets
- *  up) and offers Text (the Inbox, at her) and Call (talking out loud, with a ChatGPT key). On a call she's awake and
+ *  up) and offers Text (the Inbox, at her) and Call (talking out loud, with a ChatGPT or Gemini key). On a call she's awake and
  *  alive with it, and a press hangs up. */
 // The dots between them: 3 rows of 9; how much each lights with the voice (the middle row a little lit all along).
 const LINK_DOTS = Array.from({ length: 27 }, (_, i) => +(0.7 + ((i * 7919) % 13) / 8).toFixed(2));

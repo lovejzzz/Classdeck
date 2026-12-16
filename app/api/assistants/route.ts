@@ -64,12 +64,12 @@ function slotOf(v: unknown): Slot | undefined {
 export async function GET(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
-  // For the face at the top of every page: whether there's an AI to wake (and a ChatGPT key to talk out loud with), and
+  // For the face at the top of every page: whether there's an AI to wake (and a ChatGPT or Gemini key to talk out loud with), and
   // who the first assistant is. Never the keys themselves.
   if (new URL(request.url).searchParams.has("dock")) {
     const a = aiOf(t) ? assistantsOf(t)[0] : undefined;
     const working = !!a && (isLive(a.live) || !!a.jobs?.some((j) => isLive(j.live)));
-    return Response.json({ ok: true, ai: !!aiOf(t), voice: !!(t.ai?.provider === "openai" ? t.ai.key : t.ai?.saved?.openai?.key), assistant: a ? { id: a.id, name: a.name, face: a.face } : null, working, labs: t.labs ?? [] });
+    return Response.json({ ok: true, ai: !!aiOf(t), voice: (["openai", "gemini"] as const).some((p) => !!(t.ai?.provider === p ? t.ai.key : t.ai?.saved?.[p]?.key)), assistant: a ? { id: a.id, name: a.name, face: a.face } : null, working, labs: t.labs ?? [] });
   }
   // Olive v0.2 (T5): the taste test: every brief of theirs, and the picks so far.
   if (new URL(request.url).searchParams.get("taste")) {

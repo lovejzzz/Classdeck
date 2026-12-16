@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../Icon";
 import { ProviderLogo } from "../ProviderLogo";
-import { AI_PROVIDERS, AUDIO_MODEL, providerMeta, rankModels, thinkLevels, type AiModel, type AiProvider, type AiSetup, type AiStatus, type Thinking } from "@/lib/aimeta";
+import { AI_PROVIDERS, AUDIO_MODEL, VOICE_MODELS, providerMeta, rankModels, thinkLevels, voiceFor, type AiModel, type AiProvider, type AiSetup, type AiStatus, type Thinking, type VoiceProvider } from "@/lib/aimeta";
 import { toast } from "@/lib/toast";
 
 type Reply = { ok: boolean; error?: string; ai?: AiSetup; models?: AiModel[]; provider?: AiProvider };
@@ -20,7 +20,7 @@ function statusOf(status: AiStatus | undefined, busy: boolean, connected: boolea
   return { dot: "bg-warn", word: "Didn’t answer", more: `The service didn’t answer the check${status.message ? ` (${status.message})` : ""}. It may work later.` };
 }
 
-/** The five things AI does here, and which service can do each. (Talking out loud is ChatGPT's gpt-live; Gemini, or
+/** The five things AI does here, and which service can do each. (Talking out loud is ChatGPT's gpt-live or Gemini Live, picked in Custom with both keys; Gemini, or
  *  else ChatGPT's Astra, watches video; Astra listens to recordings; Gemini and ChatGPT draw pictures; all three write.) */
 type Job = "voice" | "video" | "audio" | "write" | "image";
 const JOBS: { id: Job; word: string; name: string; icon: string }[] = [
@@ -30,8 +30,7 @@ const JOBS: { id: Job; word: string; name: string; icon: string }[] = [
   { id: "write", word: "Writing", name: "Writing & feedback", icon: "pencil" },
   { id: "image", word: "Images", name: "Image generation", icon: "image" },
 ];
-const CAN: Record<AiProvider, Job[]> = { openai: ["voice", "video", "audio", "write", "image"], anthropic: ["write"], gemini: ["video", "write", "image"] };
-const VOICE_MODEL = "gpt-live-1.1";
+const CAN: Record<AiProvider, Job[]> = { openai: ["voice", "video", "audio", "write", "image"], anthropic: ["write"], gemini: ["voice", "video", "write", "image"] };
 
 /** One thing it does, as a small chip: green when it can, grey when it can't. */
 function Chip({ job, on, full }: { job: (typeof JOBS)[number]; on: boolean; /** The job's whole name (Custom's rows), not its one word. */ full?: boolean }) {
@@ -202,7 +201,7 @@ export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which servi
           </ul>
           <p className="mt-2.5 text-[12.5px] text-ink-3">
             {active ? "Questhand picks the best model for each job from your keys." : "Add a key to start. One is enough; each service does a little more (the chips under it)."}
-            {active && JOBS.filter((j) => !can(j.id)).map((j) => <span key={j.id} className="ml-1 text-warn">{j.name} needs a {j.id === "voice" || j.id === "audio" ? "ChatGPT" : "ChatGPT or Gemini"} key.</span>)}
+            {active && JOBS.filter((j) => !can(j.id)).map((j) => <span key={j.id} className="ml-1 text-warn">{j.name} needs a {j.id === "audio" ? "ChatGPT" : "ChatGPT or Gemini"} key.</span>)}
           </p>
         </>
       ) : (
@@ -218,9 +217,23 @@ export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which servi
                 {below}
               </li>
             );
-            if (!on) return row(<span className="text-warn">Needs a {j.id === "voice" || j.id === "audio" ? "ChatGPT" : j.id === "video" || j.id === "image" ? "ChatGPT or Gemini" : ""} key. <button onClick={() => pickView("simple")} className="text-[#4b56a8] hover:underline">Add one</button></span>);
+            if (!on) return row(<span className="text-warn">Needs a {j.id === "audio" ? "ChatGPT" : j.id === "voice" || j.id === "video" || j.id === "image" ? "ChatGPT or Gemini" : ""} key. <button onClick={() => pickView("simple")} className="text-[#4b56a8] hover:underline">Add one</button></span>);
             if (j.id === "audio") return row(<><ProviderLogo p="openai" /><span>{AUDIO_MODEL}</span><Auto /></>);
-            if (j.id === "voice") return row(<><ProviderLogo p="openai" /><span>{VOICE_MODEL}</span><span className="text-[11px] text-ink-3">The only voice model</span></>);
+            // Talking out loud: ChatGPT's gpt-live or Gemini Live, picked here when there are keys for both.
+            if (j.id === "voice") {
+              const vp = voiceFor((x) => has(x), setup?.voice)!;
+              if (!(has("openai") && has("gemini"))) return row(<><ProviderLogo p={vp} /><span>{VOICE_MODELS[vp]}</span><span className="text-[11px] text-ink-3">{vp === "openai" ? "Add a Gemini key to pick Gemini Live instead" : "Add a ChatGPT key to pick gpt-live instead"}</span></>);
+              return row(
+                <>
+                  <ProviderLogo p={vp} />
+                  <select value={vp} disabled={busy !== null} onChange={(e) => void send(null, { voice: e.target.value as VoiceProvider })}
+                    className="field h-8 min-w-0 max-w-[300px] flex-1 py-0 text-[12.5px]" aria-label="Voice chat model">
+                    <option value="openai">ChatGPT · {VOICE_MODELS.openai} · natural back-and-forth</option>
+                    <option value="gemini">Gemini · {VOICE_MODELS.gemini} · takes turns, costs less</option>
+                  </select>
+                </>,
+              );
+            }
             if (j.id === "image") { const by: AiProvider = has("gemini") ? "gemini" : "openai"; return row(<><ProviderLogo p={by} /><span>{providerMeta(by).name}’s newest picture model</span><Auto /></>); }
             if (j.id === "write") {
               const p = active!, m = setup?.providers[p]?.model, auto = !!setup?.auto;

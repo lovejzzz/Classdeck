@@ -22,6 +22,7 @@ function setupOf(t: User): AiSetup {
     ...(t.ai?.thinking ? { thinking: t.ai.thinking } : {}),
     ...(t.ai?.auto ? { auto: true } : {}),
     ...(t.ai?.videoThinking ? { videoThinking: t.ai.videoThinking } : {}),
+    ...(t.ai?.voice ? { voice: t.ai.voice } : {}),
   };
 }
 /** Put a service in use (its saved key and model), keeping every saved key. */
@@ -31,7 +32,7 @@ function putInUse(t: User, saved: Saved, p: AiProvider) {
   const was = t.ai;
   // (A thinking level goes with its model: another service or model starts from its own.)
   const keep = was && was.provider === p && was.model === v.model && was.thinking;
-  t.ai = { provider: p, model: v.model, key: v.key, tail: v.tail, saved, ...(keep ? { thinking: was.thinking } : {}), ...(was?.auto ? { auto: true } : {}), ...(was?.videoThinking ? { videoThinking: was.videoThinking } : {}) };
+  t.ai = { provider: p, model: v.model, key: v.key, tail: v.tail, saved, ...(keep ? { thinking: was.thinking } : {}), ...(was?.auto ? { auto: true } : {}), ...(was?.videoThinking ? { videoThinking: was.videoThinking } : {}), ...(was?.voice ? { voice: was.voice } : {}) };
 }
 /** Writing left to Questhand (Auto): the first service with a key, ChatGPT, Claude, Gemini, with the model it has. */
 function autoPick(t: User, saved: Saved) {
@@ -64,6 +65,15 @@ export async function POST(request: Request) {
     if (body.thinking === "default") delete t.ai[field];
     else if ((THINKING as readonly string[]).includes(body.thinking)) t.ai[field] = body.thinking;
     else return Response.json({ ok: false, error: "Unknown level" }, { status: 400 });
+    save();
+    return Response.json({ ok: true, ai: setupOf(t) });
+  }
+  // The voice for talking out loud: ChatGPT's or Gemini's (with a key for it).
+  if ("voice" in body && !body.provider) {
+    if (!t.ai) return Response.json({ ok: false, error: "Set up your AI first" }, { status: 400 });
+    if (body.voice !== "openai" && body.voice !== "gemini") return Response.json({ ok: false, error: "Unknown voice" }, { status: 400 });
+    if (!savedOf(t)[body.voice as AiProvider]) return Response.json({ ok: false, error: `Add a ${body.voice === "openai" ? "ChatGPT" : "Gemini"} key first` }, { status: 400 });
+    t.ai.voice = body.voice;
     save();
     return Response.json({ ok: true, ai: setupOf(t) });
   }
@@ -129,12 +139,13 @@ export async function DELETE(request: Request) {
   const saved = savedOf(t);
   if (isProvider(p)) delete saved[p];
   else for (const k of Object.keys(saved)) delete saved[k as AiProvider];
-  const auto = !!t.ai?.auto, video = t.ai?.videoThinking;
+  const auto = !!t.ai?.auto, video = t.ai?.videoThinking, voice = t.ai?.voice;
   if (t.ai && (t.ai.provider === p || !isProvider(p))) t.ai = undefined;
   // (The one that wrote is gone: the next in line writes, as Auto would pick.)
   if (!t.ai || auto) { autoPick(t, saved); if (t.ai && !auto && t.ai.auto) t.ai.auto = auto || undefined; }
   else t.ai.saved = saved;
   if (t.ai && video) t.ai.videoThinking = video;
+  if (t.ai && voice && saved[voice]) t.ai.voice = voice;
   save();
   return Response.json({ ok: true, ai: setupOf(t) });
 }

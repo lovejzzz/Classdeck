@@ -75,6 +75,8 @@ export interface User {
     auto?: boolean;
     /** How hard Gemini thinks when it watches a video. */
     videoThinking?: import("./aimeta").Thinking;
+    /** The voice for talking out loud with an assistant, when there are keys for both (unset: ChatGPT's). */
+    voice?: import("./aimeta").VoiceProvider;
     /** Every service they've saved a key for, so switching back and forth never loses one; and whether it has credit. */
     saved?: Partial<Record<import("./aimeta").AiProvider, { key: string; tail: string; model?: string; status?: import("./aimeta").AiStatus }>>;
   };
