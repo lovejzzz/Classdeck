@@ -47,6 +47,8 @@ let vp: "openai" | "gemini" = "openai";
  *  for her next wait_for_result call (Duplex 1 takes no messages in a call); one call is held at most ten seconds. */
 const answeredCalls = new Set<string>();
 let outbox: string[] = [], waitCall: { id: string; timer: number } | null = null;
+/** No word yet: said so that she waits quietly (Duplex 1 otherwise fills the wait, and once guessed a number). */
+const NO_ANSWER_YET = "No answer yet. You don't know the result: never guess it, and say nothing about it (no numbers, names or findings). Stay quiet, or answer the teacher if they speak; then call wait_for_result again.";
 function answerWait(text: string) {
   if (!waitCall) return;
   clearTimeout(waitCall.timer);
@@ -724,10 +726,10 @@ function geminiEvent(e: GEvent, who: { id: string; name: string }) {
   // How it's going: what's waiting is said now; else the call is held until something comes (ten seconds at most:
   // Duplex 1 fills a longer wait with talk of its own).
   else if (t === "function_call" && e.name === "wait_for_result" && e.call_id) {
-    if (waitCall) answerWait("Still working: nothing new yet. Call wait_for_result again.");
+    if (waitCall) answerWait(NO_ANSWER_YET);
     // (Busy: a request is being worked on, or was handed on a moment ago and is still on its way.)
     const busy = () => call.waiting || Date.now() - delegatedAt < 15_000;
-    waitCall = { id: e.call_id, timer: window.setTimeout(() => answerWait(busy() ? "Still working: nothing new yet. Keep talking with the teacher if they speak, and call wait_for_result again." : "Nothing is being worked on now."), busy() || outbox.length ? 10_000 : 1500) };
+    waitCall = { id: e.call_id, timer: window.setTimeout(() => answerWait(busy() ? NO_ANSWER_YET : "Nothing is being worked on now."), busy() || outbox.length ? 10_000 : 1500) };
     flushOutbox();
   }
   else if (t === "function_call" && e.call_id) send({ event_type: "function_result", call_id: e.call_id, name: e.name, is_error: true, result: "There's no such tool: hand it on with hand_on." });
