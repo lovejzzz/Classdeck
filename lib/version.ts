@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.99",
+    date: "2026-12-16",
+    changes: [
+      "Talking out loud with a Gemini key uses Google's Gemini Live Duplex 1: it listens while it talks, so you can cut in and it hears you, like a phone call. Olive's work comes back to it as she goes (progress, then the answer)",
+      "Gemini calls connect now (in 0.6.98 the call opened but never heard Google's side)",
+      "Settings → AI, Custom: the voice menu says what each is best at (ChatGPT's gpt-live: many languages; Gemini Live Duplex: best in English)",
+    ],
+  },
+  {
     version: "0.6.98",
     date: "2026-12-16",
     changes: [

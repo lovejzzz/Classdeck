@@ -1,5 +1,5 @@
 // Talking out loud with an assistant: a live voice session (OpenAI's gpt-live with the teacher's ChatGPT key, or
-// Google's Gemini Live 1 with their Gemini key; Settings → AI, Custom, picks when there are both) that the page connects
+// Google's Gemini Live Duplex 1 with their Gemini key; Settings → AI, Custom, picks when there are both) that the page connects
 // to straight from the browser (WebRTC; the key stays here). The voice only talks: whenever the teacher asks for
 // something to be looked up, made or changed, it hands the words to the assistant's usual turn (the page sends them to
 // "talk"), so what it may do, what it asks first and what it did are the same as when typed, and stay in the conversation.
@@ -12,10 +12,10 @@ import type { User } from "@/lib/store";
 
 /** The voice model (it's the voice, not the thinking; that stays the assistant's own AI). */
 const VOICE_MODEL = VOICE_MODELS.openai;
-/** Gemini's: turn by turn, steady with tools, 70+ languages (Duplex 1 is English-first and may skip a tool call). */
+/** Gemini's: Gemini Live Duplex 1, which listens while it talks (full duplex), like gpt-live. */
 const GEMINI_VOICE = VOICE_MODELS.gemini;
-/** Gemini's voice for her: warm and friendly (Google's prebuilt voices). */
-const GEMINI_SPEAKER = "Achird";
+/** Gemini's voice for her (Duplex 1's own default voice). */
+const GEMINI_SPEAKER = "Fola";
 
 /** The voice a call uses, and its key (opened): the one picked in Settings, if there's a key for it. */
 function voiceKey(t: User): { provider: VoiceProvider; key: string } | null {
@@ -26,7 +26,7 @@ function voiceKey(t: User): { provider: VoiceProvider; key: string } | null {
 }
 
 /** What the voice is told: who it is, that it hands the work on, and how to say what comes back. */
-function instructionsOf(a: { name: string; role: string; chat: { from: string; text: string }[] }, v02 = false, gemini = false) {
+function instructionsOf(a: { name: string; role: string; chat: { from: string; text: string }[] }, v02 = false, gemini = false, page = "") {
   const recent = a.chat.filter((l) => l.text).slice(-8).map((l) => `${l.from === "me" ? "Teacher" : a.name}: ${l.text.replace(/\s+/g, " ").slice(0, 300)}`).join("\n");
   return [
     `You are ${a.name}, ${a.role.toLowerCase()} on Questhand, where a teacher builds courses as decks of cards. This is the voice of a conversation with the teacher: speak naturally and briefly (one to three sentences), in the language the teacher speaks. Let them finish: no "mm", "mm-hmm" or other sounds while they're still talking, and a plain "you're welcome" (not "mm-hmm") to thanks.`,
@@ -44,7 +44,8 @@ A spoken promise ("On it", "I'll pick something", "I'm checking") does not start
     // Olive v0.2 (C2): the page hangs up after a goodbye; the voice only says hers.
     v02 ? `When the teacher says goodbye ("bye", "talk to you later", "that's all for now"), say a short goodbye back, in one sentence, and stop: the call ends by itself a moment later. If something is still being worked on, say it will be in the Inbox. Never say goodbye first.` : "",
     // (Gemini: delegating is a tool call, and what comes back arrives as messages marked as the working self's.)
-    gemini ? `To delegate, call hand_on with what the teacher asked, in their words (all of it, with what they added). When it returns, it's been handed on: say you're on it in a few words, then nothing more about it until a message about it comes. Messages that start with "(${a.name}'s working self" or "(The page" are not from the teacher: they're progress, results and what's on the teacher's screen, for you to pass on as told; never answer them as if the teacher had said them.` : "",
+    // (Gemini Duplex 1 takes no messages in a call: what comes back is the answer of a tool it keeps calling.)
+    gemini ? `To delegate, call hand_on with what the teacher asked, in their words (all of it, with what they added), and then call wait_for_result. wait_for_result returns how it's going: progress (pass it on in a few words, then call wait_for_result again), an answer (say it), or that nothing is being worked on. Keep calling it until it gives the answer; keep talking with the teacher meanwhile if they speak. Never make up what's being done ("pulling up your course", "looking through the lessons") or say anything is done: only say what wait_for_result told you.${page ? ` The teacher is on ${page}.` : ""}` : "",
     `As the teacher speaks you're told which page they're on and what their mouse is on: "this", "here" and "that one" mean it.`,
     `While it works you're told how it's going: pass that on in a few words, in your own way, and keep talking with the teacher meanwhile. Don't go quiet while it works.`,
     `When a result comes back, tell the teacher what was done or found in plain spoken words: no links, no code, no lists read out. If it says something needs their OK, tell them to press Do it on the screen. If it couldn't, say so simply.`,
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
   if (body.which) return Response.json({ ok: true, provider: v.provider });
   const sdp = typeof body.sdp === "string" ? body.sdp : "";
   if (!sdp.startsWith("v=")) return Response.json({ ok: false, error: "The microphone didn’t connect" }, { status: 400 });
-  if (v.provider === "gemini") return gemini(v.key, a, sdp, hasLab(t, "olive02"));
+  if (v.provider === "gemini") return gemini(v.key, a, sdp, hasLab(t, "olive02"), typeof body.page === "string" ? body.page.slice(0, 300) : "");
   const key = v.key;
   const r = await fetch("https://api.openai.com/v1/live/sessions", {
     method: "POST",
@@ -98,10 +99,11 @@ export async function POST(request: Request) {
 }
 
 /**
- * Gemini Live 1 (Live Interactions): the call is made here (its instructions, and one tool, hand_on, that hands the
- * teacher's words to the assistant's usual turn), then the browser's offer goes to it and its answer comes back.
+ * Gemini Live Duplex 1 (Live Interactions): the call is made here (its instructions; hand_on, that hands the teacher's
+ * words to the assistant's usual turn; and wait_for_result, which the page answers with how it's going), then the
+ * browser's offer goes to it and its answer comes back.
  */
-async function gemini(key: string, a: Parameters<typeof instructionsOf>[0], sdp: string, v02: boolean) {
+async function gemini(key: string, a: Parameters<typeof instructionsOf>[0], sdp: string, v02: boolean, page: string) {
   const B = "https://generativelanguage.googleapis.com/v1beta";
   const H = { "x-goog-api-key": key, "Content-Type": "application/json" };
   const why = (status: number, message?: string) => status === 400 && /api key|API_KEY/i.test(message ?? "") || status === 401 || status === 403 ? "Google didn’t accept the Gemini key. Check it in Settings → AI."
@@ -112,8 +114,11 @@ async function gemini(key: string, a: Parameters<typeof instructionsOf>[0], sdp:
     method: "POST", headers: H, signal: AbortSignal.timeout(20_000),
     body: JSON.stringify({
       model: GEMINI_VOICE, store: false,
-      system_instruction: instructionsOf(a, v02, true),
-      tools: [{ type: "function", name: "hand_on", description: `Hand the teacher's request to ${a.name}'s working self, which does it (looks up, makes, changes, presses). Call it the moment they've said what they want.`, parameters: { type: "object", properties: { request: { type: "string", description: "What the teacher asked, in their words" } }, required: ["request"] } }],
+      system_instruction: instructionsOf(a, v02, true, page),
+      tools: [
+        { type: "function", name: "hand_on", description: `Hand the teacher's request to ${a.name}'s working self, which does it (looks up, makes, changes, presses). Call it the moment they've said what they want, then call wait_for_result.`, parameters: { type: "object", properties: { request: { type: "string", description: "What the teacher asked, in their words" } }, required: ["request"] } },
+        { type: "function", name: "wait_for_result", description: "How the request handed on is going: progress, its answer, or that nothing is being worked on. Returns within about ten seconds; call it again until it gives the answer.", parameters: { type: "object", properties: {} } },
+      ],
       generation_config: { speech_config: [{ voice: GEMINI_SPEAKER }] },
     }),
   }).catch(() => null);

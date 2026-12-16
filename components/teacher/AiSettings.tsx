@@ -20,7 +20,7 @@ function statusOf(status: AiStatus | undefined, busy: boolean, connected: boolea
   return { dot: "bg-warn", word: "Didn’t answer", more: `The service didn’t answer the check${status.message ? ` (${status.message})` : ""}. It may work later.` };
 }
 
-/** The five things AI does here, and which service can do each. (Talking out loud is ChatGPT's gpt-live or Gemini Live, picked in Custom with both keys; Gemini, or
+/** The five things AI does here, and which service can do each. (Talking out loud is ChatGPT's gpt-live or Gemini Live Duplex, picked in Custom with both keys; Gemini, or
  *  else ChatGPT's Astra, watches video; Astra listens to recordings; Gemini and ChatGPT draw pictures; all three write.) */
 type Job = "voice" | "video" | "audio" | "write" | "image";
 const JOBS: { id: Job; word: string; name: string; icon: string }[] = [
@@ -222,14 +222,14 @@ export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which servi
             // Talking out loud: ChatGPT's gpt-live or Gemini Live, picked here when there are keys for both.
             if (j.id === "voice") {
               const vp = voiceFor((x) => has(x), setup?.voice)!;
-              if (!(has("openai") && has("gemini"))) return row(<><ProviderLogo p={vp} /><span>{VOICE_MODELS[vp]}</span><span className="text-[11px] text-ink-3">{vp === "openai" ? "Add a Gemini key to pick Gemini Live instead" : "Add a ChatGPT key to pick gpt-live instead"}</span></>);
+              if (!(has("openai") && has("gemini"))) return row(<><ProviderLogo p={vp} /><span>{VOICE_MODELS[vp]}</span><span className="text-[11px] text-ink-3">{vp === "openai" ? "Add a Gemini key to pick Gemini Live Duplex instead" : "Add a ChatGPT key to pick gpt-live instead"}</span></>);
               return row(
                 <>
                   <ProviderLogo p={vp} />
                   <select value={vp} disabled={busy !== null} onChange={(e) => void send(null, { voice: e.target.value as VoiceProvider })}
                     className="field h-8 min-w-0 max-w-[300px] flex-1 py-0 text-[12.5px]" aria-label="Voice chat model">
-                    <option value="openai">ChatGPT · {VOICE_MODELS.openai} · natural back-and-forth</option>
-                    <option value="gemini">Gemini · {VOICE_MODELS.gemini} · takes turns, costs less</option>
+                    <option value="openai">ChatGPT · {VOICE_MODELS.openai} · many languages</option>
+                    <option value="gemini">Gemini · {VOICE_MODELS.gemini} · best in English</option>
                   </select>
                 </>,
               );

@@ -50,7 +50,7 @@ export type AiSetup = { active: AiProvider | null; providers: Partial<Record<AiP
   voice?: VoiceProvider };
 /** The services with a voice for talking out loud with an assistant, and their models. */
 export type VoiceProvider = "openai" | "gemini";
-export const VOICE_MODELS: Record<VoiceProvider, string> = { openai: "gpt-live-1.1", gemini: "gemini-live-1" };
+export const VOICE_MODELS: Record<VoiceProvider, string> = { openai: "gpt-live-1.1", gemini: "gemini-live-duplex-1" };
 /** Which voice a call uses: the one picked, if there's a key for it; else ChatGPT's, else Gemini's. */
 export const voiceFor = (has: (p: VoiceProvider) => boolean, picked?: VoiceProvider): VoiceProvider | null =>
   picked && has(picked) ? picked : has("openai") ? "openai" : has("gemini") ? "gemini" : null;

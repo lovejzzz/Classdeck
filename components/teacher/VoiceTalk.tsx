@@ -41,10 +41,24 @@ const set = (c: Partial<Call>) => {
 export const useCall = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => call, () => call);
 
 let pc: RTCPeerConnection | null = null, dc: RTCDataChannel | null = null, mic: MediaStream | null = null, out: HTMLAudioElement | null = null;
-/** Whose voice this call is (they speak different events): ChatGPT's gpt-live, or Gemini Live. */
+/** Whose voice this call is (they speak different events): ChatGPT's gpt-live, or Gemini Live Duplex 1. */
 let vp: "openai" | "gemini" = "openai";
-/** Gemini: the hand_on calls already answered (each gets one answer; what follows comes as messages). */
+/** Gemini: the hand_on calls already answered (each gets one answer). What follows about a request waits in the outbox
+ *  for her next wait_for_result call (Duplex 1 takes no messages in a call); one call is held at most ten seconds. */
 const answeredCalls = new Set<string>();
+let outbox: string[] = [], waitCall: { id: string; timer: number } | null = null;
+function answerWait(text: string) {
+  if (!waitCall) return;
+  clearTimeout(waitCall.timer);
+  send({ event_type: "function_result", call_id: waitCall.id, name: "wait_for_result", result: text });
+  waitCall = null;
+}
+function flushOutbox() {
+  if (!waitCall || !outbox.length) return;
+  const all = outbox.join("\n\n");
+  outbox = [];
+  answerWait(all);
+}
 /** Gemini: who each transcript is (the teacher or her), and when anyone last said anything (a quiet minute ends it). */
 const sources = new Map<string, "user" | "model">();
 let lastSound = 0, quietTimer = 0;
@@ -169,12 +183,12 @@ const send = (e: object) => { if (dc?.readyState === "open") dc.send(JSON.string
 const tell = (id: string | null, content: string) => {
   if (vp === "openai") return send({ type: "session.commentary.append", delegation_id: id, content });
   if (id && !answeredCalls.has(id)) { answeredCalls.add(id); return send({ event_type: "function_result", call_id: id, name: "hand_on", result: content }); }
-  send({ event_type: "input", mode: "queue", content: [{ type: "text", text: `(${call.name ?? "Your"}'s working self, not the teacher: ${content})` }] });
+  outbox.push(content);
+  flushOutbox();
 };
 /** What she should know without saying it (the page they're on). */
-const note = (content: string) => vp === "openai"
-  ? send({ type: "session.thinking.append", delegation_id: null, content })
-  : send({ event_type: "input", mode: "silent", content: [{ type: "text", text: `(The page, not the teacher: ${content})` }] });
+// (Gemini Duplex 1 takes no messages in a call: the page they're on goes in when the call is made.)
+const note = (content: string) => { if (vp === "openai") send({ type: "session.thinking.append", delegation_id: null, content }); };
 
 // ——— The two sounds of a call: a soft chord breathing in and out while it rings, and "hel-lo" (up a fifth) as she
 // picks up. Made here, not files; their own little audio context, started by the press on Call (so it may play). ———
@@ -348,6 +362,8 @@ async function armLeaving(expectAi: boolean) {
 
 function cleanup() {
   clearInterval(quietTimer);
+  if (waitCall) clearTimeout(waitCall.timer);
+  waitCall = null; outbox = [];
   stopLeaving(); stopHerBye(); herWords = ""; turnWords = ""; lastFrom = null; stageWords = "";
   window.dispatchEvent(new CustomEvent("questhand:present", { detail: { brief: "", page: null } }));
   stopRing();
@@ -602,7 +618,7 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
     const w = await fetch("/api/assistants/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: a.id, which: true }) }).then((x) => x.json()).catch(() => ({ ok: false }));
     if (!w.ok) { toast(w.error ?? "The voice couldn’t start", { icon: "x", tone: "bad" }); return cleanup(); }
     vp = w.provider === "gemini" ? "gemini" : "openai";
-    answeredCalls.clear(); sources.clear();
+    answeredCalls.clear(); sources.clear(); outbox = []; waitCall = null;
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     const stream = mic;
     const peer = new RTCPeerConnection();
@@ -617,7 +633,16 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
     dc = ch;
     startPointing();
     const who = { id: a.id, name: a.name };
-    if (vp === "gemini") ch.onmessage = (m) => { try { geminiEvent(JSON.parse(m.data), who); } catch { /* not ours */ } };
+    if (vp === "gemini") {
+      // Google answers on a channel of its own (also "events"), in binary: what's said goes back on the one last opened.
+      const attach = (c: RTCDataChannel) => {
+        c.binaryType = "arraybuffer";
+        c.onopen = () => { dc = c; };
+        c.onmessage = (m) => { try { geminiEvent(JSON.parse(typeof m.data === "string" ? m.data : new TextDecoder().decode(m.data)), who); } catch { /* not ours */ } };
+      };
+      attach(ch);
+      peer.ondatachannel = (e) => attach(e.channel);
+    }
     else ch.onmessage = (m) => {
       let e: Event;
       try { e = JSON.parse(m.data); } catch { return; }
@@ -645,7 +670,7 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
     await peer.setLocalDescription(await peer.createOffer());
     // The whole offer, with its network candidates (a moment at most).
     await new Promise<void>((done) => { if (peer.iceGatheringState === "complete") return done(); const t = setTimeout(done, 2500); peer.addEventListener("icegatheringstatechange", () => { if (peer.iceGatheringState === "complete") { clearTimeout(t); done(); } }); });
-    const r = await fetch("/api/assistants/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: a.id, sdp: peer.localDescription?.sdp }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+    const r = await fetch("/api/assistants/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: a.id, sdp: peer.localDescription?.sdp, page: pageNow() }) }).then((x) => x.json()).catch(() => ({ ok: false }));
     if (!r.ok) { toast(r.error ?? "The voice couldn’t start", { icon: "x", tone: "bad" }); return cleanup(); }
     await peer.setRemoteDescription({ type: "answer", sdp: r.sdp });
   } catch (err) {
@@ -696,6 +721,15 @@ function geminiEvent(e: GEvent, who: { id: string; name: string }) {
     }
   }
   else if (t === "function_call" && e.name === "hand_on" && e.call_id) { lastSound = Date.now(); void handOn(e.call_id, who, e.arguments?.request); }
+  // How it's going: what's waiting is said now; else the call is held until something comes (ten seconds at most:
+  // Duplex 1 fills a longer wait with talk of its own).
+  else if (t === "function_call" && e.name === "wait_for_result" && e.call_id) {
+    if (waitCall) answerWait("Still working: nothing new yet. Call wait_for_result again.");
+    // (Busy: a request is being worked on, or was handed on a moment ago and is still on its way.)
+    const busy = () => call.waiting || Date.now() - delegatedAt < 15_000;
+    waitCall = { id: e.call_id, timer: window.setTimeout(() => answerWait(busy() ? "Still working: nothing new yet. Keep talking with the teacher if they speak, and call wait_for_result again." : "Nothing is being worked on now."), busy() || outbox.length ? 10_000 : 1500) };
+    flushOutbox();
+  }
   else if (t === "function_call" && e.call_id) send({ event_type: "function_result", call_id: e.call_id, name: e.name, is_error: true, result: "There's no such tool: hand it on with hand_on." });
   else if (t === "interaction.completed" || t === "interaction.cancelled" || t === "interaction.requires_reconnection") {
     clearInterval(quietTimer);
