@@ -256,6 +256,10 @@ export interface DocNote {
   replyTo?: string;
   /** On a group's worksheet: which student wrote a reply (everyone in the group sees the comments). */
   from?: string;
+  /** A teacher's comment on a passage stays on the handed-in version it was made on (lib/docnotes): that version's
+   *  short code (lib/shared `version`) and when it was handed in. Unset on comments from before. */
+  on?: string;
+  onAt?: number;
 }
 
 export type AnswerValue = number | string | number[] | string[];
@@ -336,6 +340,10 @@ export interface Module {
   kind?: import("./kinds").CardKind;
   /** A Poll card: one question with no right answer; students see how the class voted. */
   poll?: boolean;
+  /** A poll answered anonymously: no one, the teacher included, sees who voted what (only the counts). */
+  anonymous?: boolean;
+  /** A poll's results for students: unset, once they've voted; "due", after the card's due date; "never", not at all. */
+  showResults?: "due" | "never";
   /** A card group: the cards in it (same lesson, in order). Its score counts the Multiple choice cards in it. */
   members?: string[];
   /** Set only for students, on a Poll: how many classmates picked each choice (shown once they've voted). */
@@ -653,6 +661,14 @@ export interface Course {
 export type Status = "todo" | "doing" | "done";
 
 export interface Progress {
+  /** Answers the teacher counted as right that weren't (a short answer's spelling): when, and what it was marked before,
+   *  so it can be undone. The student is told. */
+  counted?: Record<string, { at: number; was?: { result?: boolean; first?: boolean } }>;
+  /** A sign-up the teacher put this student in (which group, when): said in their inbox. */
+  placed?: { at: number; option: number };
+  /** Short answers only a spelling slip away: how many times (not counted yet), and, the second time, the accepted
+   *  spelling, offered to the student as "Is this your word?". */
+  near?: Record<string, { n: number; word?: string }>;
   status: Status;
   output?: string;
   /** Option index (choice), indexes (multi), text (short), or option texts in order (order). */
@@ -662,6 +678,9 @@ export interface Progress {
   dealt?: Record<string, AnswerValue>;
   /** Whether the first answer to each question was right (a card group's score counts these). */
   first?: Record<string, boolean>;
+  /** A short answer's first words, the ones its score goes by (later answers change `answers`): what Count as right
+   *  counts. Missing on answers from before (then `answers` is the first). */
+  firstSaid?: Record<string, string>;
   score?: number;
   /** Recordings, files, and links the student added as their work. */
   work?: Attachment[];
@@ -689,7 +708,7 @@ export interface Progress {
   /** The teacher's feedback on this work. */
   review?: Review;
   /** AI feedback on the latest hand-in (cards with AI feedback on): working on it, the feedback, or why it failed. */
-  ai?: { state: "working" | "done" | "error"; at: number; model?: string; text?: string; error?: string; watched?: boolean; /** The video it watched, so the moments it names can show as stills. */ video?: string; /** The recording it listened to (GPT-6.3 Astra), so the moments it names can play from there. */ heard?: string; /** What it looked at (a fingerprint): the same work handed in again keeps its feedback. */ input?: string; /** A guided card's part names, as they were (the page shows them in bold). */ labels?: string[]; /** A ready picture with it (lib/viz), of the student's own work: kept apart from the words. */ viz?: import("./viz").Viz; /** The assistant who wrote it, as it looked then. */ by?: { name: string; face: { emoji?: string; svg?: string; color: string } } };
+  ai?: { state: "working" | "done" | "error"; at: number; model?: string; text?: string; error?: string; watched?: boolean; /** The video it watched, so the moments it names can show as stills. */ video?: string; /** The recording it listened to (GPT-6.3 Astra), so the moments it names can play from there. */ heard?: string; /** What it looked at (a fingerprint): the same work handed in again keeps its feedback. */ input?: string; /** A guided card's part names, as they were (the page shows them in bold). */ labels?: string[]; /** A ready picture with it (lib/viz), of the student's own work: kept apart from the words. */ viz?: import("./viz").Viz; /** The assistant who wrote it, as it looked then. */ by?: { name: string; face: { emoji?: string; svg?: string; color: string } }; /** Why it failed (lib/aitrouble), and on which service. */ why?: import("./aiwhy").AiWhy; provider?: string };
   /** Answers begun and not handed in yet, by question: an open answer, or every answer on a card handed in all at once. */
   drafts?: Record<string, AnswerValue>;
   /** The last save of their writing each open page sent (by page, in order): an older one arriving late is ignored. */
@@ -702,6 +721,8 @@ export interface Progress {
   run?: { key: string; output: string; error?: string; at: number };
   /** When the work was last handed in (a revision too). */
   handedAt?: number;
+  /** A page a group wrote together: who pressed Hand in (a student id). */
+  handedBy?: string;
   /** Each time it was submitted (cards that keep versions, lib/kinds keepsVersions), oldest first: what was sent, kept
    *  as it was. What's written after is the student's own until they Re-submit. A teacher opening a version marks it
    *  seen; until then the student can delete it. */
@@ -868,6 +889,11 @@ export interface CourseState {
   /** Reminders from the teacher (students get their own). */
   nudges: Nudge[];
   /** For students, votes are counts only (plus their own) and hands are their own. */
+  /** For teachers: an anonymous poll's counts, by card and question (who voted what isn't sent). */
+  pollTallies?: Record<string, Record<string, number[]>>;
+  /** For teachers: cards an anonymous poll dealt (lib/anonpoll anonFollowUps), how many students have each and how
+   *  many finished it (who isn't sent). */
+  anonDealt?: Record<string, { has: number; done: number }>;
   /** For teachers who can edit: cards held back (lib/held.ts). */
   held?: import("./held").Held[];
   /** Teacher views only: this teacher's role, and who owns the course. */

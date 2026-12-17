@@ -10,19 +10,19 @@ import { hasLab } from "@/lib/labs";
 import { VOICE_MODELS, voiceFor, type VoiceProvider } from "@/lib/aimeta";
 import type { User } from "@/lib/store";
 
-/** The voice model (it's the voice, not the thinking; that stays the assistant's own AI). */
-const VOICE_MODEL = VOICE_MODELS.openai;
-/** Gemini's: Gemini Live Duplex 1, which listens while it talks (full duplex), like gpt-live. */
-const GEMINI_VOICE = VOICE_MODELS.gemini;
+// The voice model: picked in Settings → AI (Custom), else VOICE_MODELS (it's the voice, not the thinking; that stays the
+// assistant's own AI). Gemini's is Gemini Live Duplex 1, which listens while it talks, like gpt-live.
 /** Gemini's voice for her (Duplex 1's own default voice). */
 const GEMINI_SPEAKER = "Fola";
 
-/** The voice a call uses, and its key (opened): the one picked in Settings, if there's a key for it. */
-function voiceKey(t: User): { provider: VoiceProvider; key: string } | null {
+/** The voice a call uses, its model and key (opened): the one picked in Settings → AI, if there's a key for it. */
+function voiceKey(t: User): { provider: VoiceProvider; model: string; key: string } | null {
   const sealedOf = (p: VoiceProvider) => (t.ai?.provider === p ? t.ai.key : t.ai?.saved?.[p]?.key);
-  const provider = voiceFor((p) => !!sealedOf(p), t.ai?.voice);
+  const pick = t.ai?.picks?.voice;
+  const picked = pick && (pick.provider === "openai" || pick.provider === "gemini") ? pick : undefined;
+  const provider = voiceFor((p) => !!sealedOf(p), picked?.provider as VoiceProvider | undefined ?? t.ai?.voice);
   const key = provider ? openKey(sealedOf(provider)!) : null;
-  return provider && key ? { provider, key } : null;
+  return provider && key ? { provider, key, model: picked?.provider === provider ? picked.model : VOICE_MODELS[provider] } : null;
 }
 
 /** What the voice is told: who it is, that it hands the work on, and how to say what comes back. */
@@ -66,14 +66,14 @@ export async function POST(request: Request) {
   if (body.which) return Response.json({ ok: true, provider: v.provider });
   const sdp = typeof body.sdp === "string" ? body.sdp : "";
   if (!sdp.startsWith("v=")) return Response.json({ ok: false, error: "The microphone didn’t connect" }, { status: 400 });
-  if (v.provider === "gemini") return gemini(v.key, a, sdp, hasLab(t, "olive02"), typeof body.page === "string" ? body.page.slice(0, 300) : "");
+  if (v.provider === "gemini") return gemini(v.key, v.model, a, sdp, hasLab(t, "olive02"), typeof body.page === "string" ? body.page.slice(0, 300) : "");
   const key = v.key;
   const r = await fetch("https://api.openai.com/v1/live/sessions", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       session: {
-        model: VOICE_MODEL,
+        model: v.model,
         instructions: instructionsOf(a, hasLab(t, "olive02")),
         audio: { output: { voice: "marin" } },
         delegation: { type: "client", acknowledgement_delay_ms: 300 },
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
   if (!r.ok || !j.transport?.sdp) {
     const why = r.status === 401 || r.status === 403 ? "OpenAI didn’t accept the ChatGPT key. Check it in Settings → AI."
       : r.status === 429 ? "OpenAI says the ChatGPT key is over its limit or out of credit."
-      : r.status === 404 ? `This ChatGPT key can’t use ${VOICE_MODEL} yet.`
+      : r.status === 404 ? `This ChatGPT key can’t use ${v.model} yet.`
       : `OpenAI couldn’t start the voice${j.error?.message ? `: ${j.error.message.slice(0, 200)}` : ` (${r.status})`}.`;
     console.error("[voice]", r.status, j.error?.message);
     return Response.json({ ok: false, error: why }, { status: 502 });
@@ -103,17 +103,17 @@ export async function POST(request: Request) {
  * words to the assistant's usual turn; and wait_for_result, which the page answers with how it's going), then the
  * browser's offer goes to it and its answer comes back.
  */
-async function gemini(key: string, a: Parameters<typeof instructionsOf>[0], sdp: string, v02: boolean, page: string) {
+async function gemini(key: string, model: string, a: Parameters<typeof instructionsOf>[0], sdp: string, v02: boolean, page: string) {
   const B = "https://generativelanguage.googleapis.com/v1beta";
   const H = { "x-goog-api-key": key, "Content-Type": "application/json" };
   const why = (status: number, message?: string) => status === 400 && /api key|API_KEY/i.test(message ?? "") || status === 401 || status === 403 ? "Google didn’t accept the Gemini key. Check it in Settings → AI."
     : status === 429 ? "Google says the Gemini key is over its limit or out of credit."
-    : status === 404 ? `This Gemini key can’t use ${GEMINI_VOICE} yet.`
+    : status === 404 ? "This Gemini key can’t use that voice model yet."
     : `Google couldn’t start the voice${message ? `: ${message.slice(0, 200)}` : ` (${status})`}.`;
   const made = await fetch(`${B}/interactions`, {
     method: "POST", headers: H, signal: AbortSignal.timeout(20_000),
     body: JSON.stringify({
-      model: GEMINI_VOICE, store: false,
+      model, store: false,
       system_instruction: instructionsOf(a, v02, true, page),
       tools: [
         { type: "function", name: "hand_on", description: `Hand the teacher's request to ${a.name}'s working self, which does it (looks up, makes, changes, presses). Call it the moment they've said what they want, then call wait_for_result.`, parameters: { type: "object", properties: { request: { type: "string", description: "What the teacher asked, in their words" } }, required: ["request"] } },

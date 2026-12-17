@@ -7,7 +7,7 @@ import { toast } from "@/lib/toast";
 import { DocImport } from "./DocImport";
 import { InviteTeachers } from "./ShareDialog";
 import { useState } from "react";
-import { ask } from "../Confirm";
+import { ask, choose } from "../Confirm";
 import { Clearable } from "../Clearable";
 import { DeleteCourse } from "./DeleteCourse";
 import { CoverPicker } from "./CoverPicker";
@@ -77,7 +77,7 @@ export function Settings({ course, onChanged, part = "settings", readOnly = fals
                   );
                 })()}
                 {!readOnly && !st.demo && (
-                  <span className="flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+                  <span className="flex gap-1">
                     {!st.userId && (
                       // Their own invitation link, to send however you like: opening it signed in links their account.
                       <button onClick={async () => {
@@ -85,7 +85,8 @@ export function Settings({ course, onChanged, part = "settings", readOnly = fals
                         const link = r.links?.find((x) => x.id === st.id)?.link;
                         if (!link) return toast("Couldn’t make a link", { icon: "x", tone: "bad" });
                         try { await navigator.clipboard.writeText(link); toast(`Copied ${st.name}’s invitation link. Only send it to them.`, { icon: "link" }); }
-                        catch { window.prompt(`${st.name}’s invitation link`, link); }
+                        // (Couldn't copy: the link shown in the site's own box, to select and copy by hand.)
+                        catch { void ask({ title: `${st.name}’s invitation link`, body: `${link}\n\nOnly send it to them.`, confirm: "Done" }); }
                       }} className="btn btn-quiet press h-8 px-2 text-[12px]" aria-label={`Copy ${st.name}’s invitation link`}><Icon name="link" size={12} /> Invitation link</button>
                     )}
                     <button onClick={async () => { await op(course.id, { op: "resetPin", studentId: st.id }); toast(`${st.name}’s account is unlinked and their invitation links stopped working. Send a new invitation.`, { icon: "lock", tone: "plain" }); }}
@@ -300,9 +301,7 @@ function SettingsPage({ course, onChanged, readOnly, me, owner, info, access, gu
               <a href={`/api/course/${course.id}/file`} download className="btn btn-ghost press h-8" title="A Questhand course file: make a new course from it with New course → From a course file">
                 <Icon name="download" size={12} /> Questhand (.json)
               </a>
-              <a href={`/api/course/${course.id}/export`} className="btn btn-ghost press h-8" title="IMS Common Cartridge: imports into Canvas, Moodle, Blackboard, Brightspace and Schoology">
-                <Icon name="download" size={12} /> Canvas / Moodle
-              </a>
+              <CartridgeExport courseId={course.id} />
             </Row>
             {!readOnly && (
               <Row label="Import" hint="adds weeks after yours, on Hold until you deal them">
@@ -335,5 +334,40 @@ function SettingsPage({ course, onChanged, readOnly, me, owner, info, access, gu
         {part === "delete" && <DeleteCourse course={course} />}
       </div>
     </div>
+  );
+}
+
+/**
+ * Canvas / Moodle: the course packed as a Common Cartridge (lib/cartridgejobs.ts). Most courses are packed in a moment
+ * and simply download; a big one goes on in the background and its link comes to the Inbox. Over 2 GB of files, it
+ * asks first whether to pack the videos in or link to them.
+ */
+function CartridgeExport({ courseId }: { courseId: string }) {
+  const [busy, setBusy] = useState(false);
+  const go = async (media?: "pack" | "link") => {
+    setBusy(true);
+    try {
+      const post = await fetch(`/api/course/${courseId}/export`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(media ? { media } : {}) });
+      const r = await post.json().catch(() => ({})) as { ok?: boolean; id?: string; error?: string; ask?: { title: string; body: string; link: string; pack: string } };
+      if (r.ask) {
+        const pick = await choose({ title: r.ask.title, body: r.ask.body, options: [{ id: "link", label: r.ask.link, main: true }, { id: "pack", label: r.ask.pack }] });
+        if (pick === "link" || pick === "pack") await go(pick);
+        return;
+      }
+      if (!r.id) { toast(r.error ?? "Couldn’t export it", { icon: "x", tone: "bad" }); return; }
+      // (The server says when it has waited long enough: then it goes on in the background.)
+      for (;;) {
+        await new Promise((ok) => setTimeout(ok, 600));
+        const s = await fetch(`/api/course/${courseId}/export/${r.id}`, { cache: "no-store" }).then((x) => x.json()).catch(() => ({})) as { state?: string; background?: boolean; file?: string; error?: string };
+        if (s.state === "ready" && s.file) { window.location.href = s.file; return; }
+        if (s.state === "failed" || !s.state) { toast(s.error ? `Couldn’t pack it: ${s.error}` : "Couldn’t export it", { icon: "x", tone: "bad" }); return; }
+        if (s.background) { toast("Packing in the background… you can close this page. It goes to your Inbox when it’s ready.", { icon: "download", tone: "plain" }); return; }
+      }
+    } finally { setBusy(false); }
+  };
+  return (
+    <button type="button" onClick={() => void go()} disabled={busy} className="btn btn-ghost press h-8" title="IMS Common Cartridge: imports into Canvas, Moodle, Blackboard, Brightspace and Schoology">
+      <Icon name="download" size={12} /> {busy ? "Packing…" : "Canvas / Moodle"}
+    </button>
   );
 }

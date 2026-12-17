@@ -20,7 +20,7 @@ import { Icon } from "../Icon";
 import { useShortcuts } from "@/lib/shortcuts";
 import { useUrlState } from "@/lib/urlState";
 import { CardEditor, type EditorView } from "./CardEditor";
-import { CourseMap } from "./CourseMap";
+import { CourseMap, applyMove } from "./CourseMap";
 import { asDealt, kindOf, newCard, pageInstead, type CardKind } from "@/lib/kinds";
 import { placeAround } from "@/lib/gapply";
 import { setMapLesson } from "@/lib/mapview";
@@ -1034,6 +1034,53 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       await onRefresh();
     } } });
   }
+  /** The card Move to is moving right now (the editor follows it; it isn't gone). */
+  const movingCard = useRef<string | null>(null);
+  // (The lessons as they are now, for an Undo pressed later: the toast keeps the function it was made with.)
+  const lessonsNow = useRef(allLessons);
+  useEffect(() => { lessonsNow.current = allLessons; });
+  /** Why a card can't go to that lesson: answers deal cards forward only (as on the map, where it's dragged). */
+  function whyNotMove(id: string, toId: string): string | null {
+    const ls = allLessons(), at = (lid?: string) => ls.findIndex((l) => l.id === lid), ti = at(toId);
+    const home = (cid: string) => ls.find((l) => l.modules.some((x) => x.id === cid));
+    const titleOf = (cid: string) => ls.flatMap((l) => l.modules).find((x) => x.id === cid)?.title || "a card";
+    for (const w of wiresOf(ls.flatMap((l) => l.modules))) {
+      if (w.to === id) { const f = home(w.from); if (f && at(f.id) > ti) return `It’s dealt by “${titleOf(w.from)}” in ${f.title}, so it can’t come before that lesson.`; }
+      if (w.from !== id) continue;
+      const u = mapUnits.get(w.to);
+      if (u) { const first = at(u.lessons[0]); if (first >= 0 && first <= ti) return `It deals “${u.title}”, so it has to come before that ${u.kind}.`; continue; }
+      const t = home(w.to);
+      if (t && at(t.id) < ti) return `It deals “${titleOf(w.to)}” in ${t.title}, so it can’t come after that lesson.`;
+    }
+    return null;
+  }
+  /** Move to (the card's ⋯ menu): the card to the end of another lesson, without dragging; Undo puts it back where it was. */
+  async function moveTo(m: Module, toId: string) {
+    await flushAll();
+    const ls = allLessons(), from = ls.find((l) => l.modules.some((x) => x.id === m.id));
+    if (!from || from.id === toId) return;
+    const why = whyNotMove(m.id, toId);
+    if (why) return void toast(`Can’t move it there. ${why}`, { icon: "split", tone: "plain" });
+    // (Where it was: before the card after it, for Undo.)
+    const i = from.modules.findIndex((x) => x.id === m.id);
+    const after = from.modules.slice(i + 1).find((x) => !branchBelow(from.modules, m.id).includes(x.id))?.id ?? null;
+    const changed = applyMove(ls, m.id, toId, null);
+    if (!changed.length) return;
+    movingCard.current = m.id;
+    edit(toId, m.id);
+    await changeMany(changed);
+    showOnMap(m.id);
+    setTimeout(() => { if (movingCard.current === m.id) movingCard.current = null; }, 1500);
+    toast(`Moved “${m.title || "the card"}” to ${lessonOf(toId)?.title ?? "another lesson"}`, { icon: "layers", action: { label: "Undo", run: async () => {
+      const back = applyMove(lessonsNow.current(), m.id, from.id, after);
+      if (!back.length) return;
+      movingCard.current = m.id;
+      if (editing?.moduleId === m.id) edit(from.id, m.id);
+      await changeMany(back);
+      showOnMap(m.id);
+      setTimeout(() => { if (movingCard.current === m.id) movingCard.current = null; }, 1500);
+    } } });
+  }
   async function addLesson(weekId: string) {
     // The server names it by its place in the course and renumbers the "Lesson N"s after it.
     const r = await structural<{ ok?: boolean; error?: string; lessonId?: string }>("Added a lesson", () => op(course.id, { op: "addLesson", weekId }));
@@ -1077,7 +1124,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     const start = starts.get(wid);
     const days = start ? dayRange(start.date, weekEnd(start.date, starts.values())) : !readOnly && w === course.weeks[0] ? "Set dates" : "";
     const when = days && onSchedule && (
-      <button data-week-dates={wid} onPointerDown={(e) => e.stopPropagation()} onClick={() => onSchedule(wid)} title="Open the Schedule"
+      <button data-week-dates={wid} onPointerDown={(e) => e.stopPropagation()} onClick={() => onSchedule(wid)} title="Open the Schedule" aria-label={`${start ? `Dates of ${w.title}: ${days}` : "Set dates"}, open the Schedule`}
         className={`press inline-flex h-6 flex-none items-center gap-1 rounded-full px-2 text-[11.5px] hover:bg-white hover:text-ink ${start ? "text-ink-2" : "text-ink-3"}`}><Icon name="calendar" size={11} />{days}</button>
     );
     if (readOnly) return when;
@@ -1129,7 +1176,8 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   // The card being edited is gone (a card group came apart when its second-to-last card was deleted): close the panel.
   const gone = editorOpen && !!editing && !curModule;
   useEffect(() => {
-    if (!gone) return;
+    // (Not gone, only moving: Move to takes it out of this lesson a moment before the editor follows it to the new one.)
+    if (!gone || movingCard.current === editing?.moduleId) return;
     const u = editing && unitOf(unitsNow.current, editing.moduleId);
     queueMicrotask(async () => {
       closeEditor();
@@ -1267,6 +1315,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
           course={course}
           onCourseChanged={onRefresh}
           progress={progress}
+          choices={choices}
           me={me}
           started={course.students.filter((st) => { const p = progress[st.id]?.[curModule.id]; return !!p && (p.status !== "todo" || !!p.output || !!p.work?.length); }).length}
           open={editorOpen}
@@ -1311,6 +1360,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
           allCards={courseCards}
           onDuplicate={() => void leaveFor(() => dup.current(curModule.id))}
           onShelf={readOnly || !liveIds.has(curModule.id) || cur.modules.some((g) => g.type === "group" && (g.members ?? []).includes(curModule.id)) ? undefined : () => void shelve(curModule)}
+          onMoveTo={readOnly || !liveIds.has(curModule.id) || cur.shelf || cur.modules.some((g) => g.type === "group" && (g.members ?? []).includes(curModule.id)) ? undefined : (to) => void moveTo(curModule, to)}
           onAround={(add, remove, name, card) => aroundRef.current(curModule.id, add, remove, name, card)}
           onDelete={async () => {
             const removed = curModule;

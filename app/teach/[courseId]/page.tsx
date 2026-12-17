@@ -24,9 +24,15 @@ import { toast } from "@/lib/toast";
 import { useUrlState } from "@/lib/urlState";
 import type { ClassEvent, Module } from "@/lib/types";
 import { reviewsCard } from "@/components/teacher/CardFeedback";
-import { reviewableCard } from "@/lib/kinds";
+import { openAnswers, reviewableCard } from "@/lib/kinds";
+import { dueAt, unchecked } from "@/lib/grading";
+import { signupGroupingId } from "@/lib/shared";
+import { visibleModules } from "@/lib/profile";
+import { treeView } from "@/lib/branching";
+import type { Attachment } from "@/lib/types";
 import { StudentViewButton } from "@/components/teacher/StudentViewButton";
 import { SiteFooter } from "@/components/SiteFooter";
+import { ask } from "@/components/Confirm";
 import { useAiSetup } from "@/components/teacher/AiSettings";
 import { Conversation } from "@/components/MessageThread";
 
@@ -108,6 +114,8 @@ export default function TeachPage() {
   useEffect(() => { if (tab !== "students") setClassFirst(false); }, [tab]);
   const seenKey = `seen-at:teacher:${courseId}`;
   const [seenAt, setSeenAt] = useState(() => (typeof window === "undefined" ? 0 : readSeen(seenKey)));
+  // (When the page opened: a sign-up's due date that has passed is said from then.)
+  const [openedAt] = useState(() => Date.now());
   const [inviting, setInviting] = useState(false);
   // The conversation with one student that's open (Students → Message, or a new message in Class activity).
   const [talkingTo, setTalkingTo] = useState<string | null>(null);
@@ -186,8 +194,13 @@ export default function TeachPage() {
           const pr = state.progress[e.studentId]?.[e.moduleId];
           // As words: markdown marks and a code block's ```python line left out.
           const said = pr?.output ? plainText(pr.output.replace(/^```[\w+-]*[ \t]*$/gm, "")).replace(/\s+/g, " ").trim() : "";
-          const files = pr?.work?.length ?? 0;
-          return `${again(e) ? "Handed in again" : "Handed in"}${said ? `: “${said.length > 140 ? `${said.slice(0, 140)}…` : said}”` : ""}${files ? `${said ? " ·" : ""} ${files} file${files === 1 ? "" : "s"}` : said ? "" : " their work"}`;
+          const mm = moduleOf(e.moduleId)?.m;
+          // What else came with it, said as what it is: a 0:04 recording, a PDF and a photo, a link…
+          const made = workWords(pr?.work ?? []);
+          // Open answers on a Choices card: how many are left to check.
+          const toCheck = mm && openAnswers(mm) ? unchecked(mm, pr).length : 0;
+          const what = [said && `“${said.length > 140 ? `${said.slice(0, 140)}…` : said}”`, made, toCheck ? `${toCheck} open answer${toCheck === 1 ? "" : "s"} to check` : ""].filter(Boolean).join(" · ");
+          return `${again(e) ? "Handed in again" : "Handed in"}${what ? `: ${what}` : ""}`;
         })()
         : r.length === 1 ? e.text
         : one ? wrong.map((x) => x.text).concat(r.some((x) => x.kind === "done") ? ["Finished"] : []).join(" · ")
@@ -197,6 +210,19 @@ export default function TeachPage() {
   // Students' messages the teacher hasn't read yet, newest first among the notes.
   const unreadMsgs = (state.nudges ?? []).filter((n) => n.from === "student" && !n.read);
   for (const n of unreadMsgs) notes.push({ id: `msg:${n.id}`, at: n.at, group: n.studentId, groupLabel: studentName(n.studentId), source: "Message", icon: "message", cat: "messages", title: studentName(n.studentId), text: n.text.length > 160 ? `${n.text.slice(0, 160)}…` : n.text });
+  // A sign-up whose due date has passed with students still not in a group: the teacher puts them in one (said once,
+  // as a note from the due date; it goes when everyone is in a group). Students were reminded by themselves before.
+  for (const l of lessons) for (const m of l.modules) {
+    if (!m.signup || !m.poll || !m.due || !/^\d{4}-\d{2}-\d{2}$/.test(m.due)) continue;
+    const end = dueAt(m.due);
+    if (openedAt < end || end + 1000 <= seenAt) continue;
+    const gs = course.groupings?.find((g) => g.id === signupGroupingId(m.id));
+    const tree = (sid: string) => treeView(course.weeks, state.progress[sid] ?? {});
+    const left = course.students.filter((st) => !st.demo && !gs?.groups.some((g) => g.studentIds.includes(st.id)) && visibleModules(l, st.id, state.choices?.[st.id], tree(st.id), course).some((x) => x.id === m.id));
+    if (!left.length) continue;
+    notes.push({ id: `signup-due:${m.id}`, at: end + 1000, group: m.id, groupLabel: m.title, source: m.title, icon: "groups", cat: "handins", title: "Sign-up closed",
+      text: `${left.length} student${left.length === 1 ? "" : "s"} didn’t sign up for “${m.title}”. Put them in a group.` });
+  }
   notes.sort((a, b) => b.at - a.at);
 
   return (
@@ -241,6 +267,10 @@ export default function TeachPage() {
             }}
             onPick={(n) => {
               if (n.id.startsWith("msg:")) { setTalkingTo(n.group); return; }
+              // A sign-up that closed with people left out: its card opens on its Work tab, where they're put in groups. (Loaded
+              // anew: the map opens a card from the address only as it loads.)
+              // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load, so the map opens the card
+              if (n.id.startsWith("signup-due:")) { window.location.href = `/teach/${courseId}?card=${encodeURIComponent(n.id.slice(11))}&cardTab=work`; return; }
               const ev = state.events.find((e) => e.id === n.id);
               const found = ev && moduleOf(ev.moduleId);
               if (!ev || !found) return;
@@ -256,7 +286,7 @@ export default function TeachPage() {
           <AccountMenu inboxElsewhere />
           {courseId === "demo" && <button
             onClick={async () => {
-              if (!confirm("Restore the sample data? All edits and student work will be cleared.")) return;
+              if (!(await ask({ title: "Restore the sample data?", body: "All edits and student work will be cleared.", confirm: "Restore", danger: true }))) return;
               await op(courseId, { op: "reset" });
               setPicked(null);
               setSel(null);
@@ -353,4 +383,24 @@ export default function TeachPage() {
       {inviting && <InviteStudents course={course} me={state.me} onClose={() => setInviting(false)} onChanged={refresh} />}
     </MarksContext.Provider>
   );
+}
+
+/** What a student handed in besides writing, in words for the Inbox: "a 0:04 recording", "a PDF and a photo", "3 files". */
+function workWords(work: Attachment[]): string {
+  if (!work.length) return "";
+  if (work.length > 3) return `${work.length} files`;
+  const time = (s?: number) => (s ? ` ${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "");
+  const one = (a: Attachment) => {
+    const ext = (a.name || a.url).match(/\.([a-z0-9]{2,5})(?:$|\?)/i)?.[1]?.toLowerCase();
+    if (a.kind === "audio") return `a${time(a.duration)} recording`;
+    if (a.kind === "video") return `a${time(a.duration)} video`;
+    if (a.kind === "image") return /^drawing/i.test(a.name ?? "") ? "a drawing" : "a photo";
+    if (a.kind === "link") return "a link";
+    if (ext === "pdf") return "a PDF";
+    if (ext && ["doc", "docx"].includes(ext)) return "a Word file";
+    if (ext && ["ppt", "pptx", "key"].includes(ext)) return "slides";
+    return "a file";
+  };
+  const words = work.map(one);
+  return words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }

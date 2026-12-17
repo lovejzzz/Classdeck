@@ -104,7 +104,7 @@ export function BundlePreview({ bundle, cards, start, onClose }: { bundle: Modul
                 {at < pages.length - 1 ? (
                   <button onClick={() => go(at + 1)} className="btn btn-dark press h-9 px-4">Next<span className="hidden sm:inline">: {pages[at + 1].m.title}</span> <Icon name="arrow" size={13} /></button>
                 ) : (
-                  <button onClick={close} title="In the preview this only closes it" className="btn btn-dark press h-9 px-4"><Icon name="check" size={14} /> {submits ? "Submit" : "Done"}</button>
+                  <button onClick={close} title="In the preview this only closes it" className="btn btn-dark press h-9 px-4"><Icon name="check" size={14} /> {submits ? "Hand in" : "Done"}</button>
                 )}
             </div>
             </>

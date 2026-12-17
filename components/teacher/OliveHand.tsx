@@ -8,7 +8,7 @@ import { dlog } from "@/lib/debuglog";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
 import { readA11y, saveA11y, type A11y } from "@/lib/prefs";
-import { goUrl, type Go } from "@/lib/spots";
+import { bareLabel, goUrl, type Go } from "@/lib/spots";
 import { setCardWork, summoning } from "./Mirror";
 import "./mirror.css";
 import "./olive-v01.css";
@@ -367,43 +367,186 @@ export async function pointAt(el: Element, ms = 5000) {
   mouseHome(ms);
 }
 
-type Line = { look?: Look; portal?: { go: Go; say: string }; show?: { go?: Go; say?: string }; update?: boolean; press?: string };
+type Line = { look?: Look; portal?: { go: Go; say: string }; show?: { go?: Go; say?: string }; update?: boolean; press?: string; set?: { field: string; value: string } };
 // ——— The window in front (a question that came up, the open card's window): its buttons, by their words, so she can
 // press the one they ask for. Never the Inbox, her own things, or the debug recorder. ———
 // (Her own "shows you" bubble isn't a window of theirs: she never presses its Got it.)
-const NOT_HERS = "[role=dialog][aria-label=Inbox], [data-olive-dock], [data-debug-recorder], .olive-door, [data-assistant-show]";
+// (Nor the Do it box on a card, OkBox: what waits for the teacher's OK is theirs to answer, never hers.)
+const NOT_HERS = "[role=dialog][aria-label=Inbox], [data-olive-dock], [data-debug-recorder], .olive-door, [data-assistant-show], .ok-box";
 function frontWindow(): HTMLElement | null {
   const open = [...document.querySelectorAll<HTMLElement>("[role=alertdialog], [role=dialog], [data-editor-window]")]
     .filter((d) => !d.closest(NOT_HERS) && d.getClientRects().length);
   // (A question on top of a card's window comes first.)
   return open.find((d) => d.getAttribute("role") === "alertdialog") ?? open.at(-1) ?? null;
 }
-const wordsOf = (b: HTMLElement) => (b.getAttribute("aria-label") || b.innerText || "").replace(/\s+/g, " ").trim().slice(0, 60);
+/** A thing's words: its label, else its text, else its tooltip (an icon button with only a title). */
+const wordsOf = (b: HTMLElement) => (b.getAttribute("aria-label") || b.innerText || b.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60);
+const clipW = (x: string | null | undefined, n = 80) => (x ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+/** Its state, when it has one (on, checked, selected, open, current): said in [brackets] after its words. */
+function stateOf(b: HTMLElement): string {
+  const s: string[] = [], p = b.getAttribute("aria-pressed"), c = b.getAttribute("aria-checked"), x = b.getAttribute("aria-expanded"), cur = b.getAttribute("aria-current");
+  if (p === "true") s.push("on"); else if (p === "false") s.push("off");
+  if (c === "true") s.push("checked"); else if (c === "false") s.push("not checked");
+  if (b.getAttribute("aria-selected") === "true") s.push("selected");
+  if (x === "true") s.push("open"); else if (x === "false" && b.getAttribute("aria-haspopup")) s.push("closed");
+  if (cur && cur !== "false") s.push("current");
+  return s.join(", ");
+}
+/** Where a thing is, to tell it from another with the same words: its lesson or card on the map, or what it's in. */
+function contextOf(b: HTMLElement, own: string): string {
+  const lesson = b.closest<HTMLElement>("[data-map-add]")?.dataset.mapAdd ?? b.closest<HTMLElement>("[data-lesson-band]")?.dataset.lessonBand;
+  const lt = lesson ? document.querySelector(`[data-lesson-band="${CSS.escape(lesson)}"]`)?.getAttribute("data-lesson-title") : "";
+  if (lt) return lt;
+  const node = b.closest<HTMLElement>("[data-node]")?.dataset.nodeTitle;
+  if (node) return node;
+  for (let p = b.parentElement; p && p !== document.body; p = p.parentElement) {
+    const l = p.getAttribute("aria-label");
+    if (l && l !== own) return l;
+    if (p.matches("li, tr, [data-row]")) { const t = clipW(p.innerText.replace(own, ""), 40); if (t) return t; }
+    const h = p.querySelector(":scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > div > h2, :scope > div > h3");
+    if (h?.textContent?.trim()) return h.textContent;
+  }
+  return "";
+}
+/** Words that name a thing, without its state and note: how a press is matched (lib/spots' bareLabel, on both sides). */
+const bare = (s: string) => bareLabel(s).toLowerCase();
+type Named = { el: HTMLElement; key: string; label: string; off?: boolean };
+/** Things with the words she reads and presses them by: words used twice get where they are (Card · in “Lesson 2”),
+ *  and then a number; then their state in [brackets] and, where the page says, what one is for. */
+function named(els: HTMLElement[], words: (e: HTMLElement) => string = wordsOf, note: (e: HTMLElement) => string = noteOf, off?: Set<HTMLElement>): Named[] {
+  const ws = els.map(words), count = new Map<string, number>(), seen = new Map<string, number>();
+  for (const w of ws) count.set(w.toLowerCase(), (count.get(w.toLowerCase()) ?? 0) + 1);
+  return els.map((el, i) => {
+    let key = ws[i];
+    if ((count.get(key.toLowerCase()) ?? 0) > 1) { const c = clipW(contextOf(el, key), 40); if (c && c.toLowerCase() !== key.toLowerCase()) key = `${key} · in “${c}”`; }
+    const n = (seen.get(key.toLowerCase()) ?? 0) + 1;
+    seen.set(key.toLowerCase(), n);
+    if (n > 1) key = `${key} #${n}`;
+    const st = stateOf(el), nt = note(el), isOff = !!off?.has(el);
+    return { el, key, label: `${key}${st ? ` [${st}]` : ""}${nt ? ` (${nt})` : isOff ? " (off screen)" : ""}`, ...(isOff ? { off: true } : {}) };
+  });
+}
+/** The best match for words she sent: the same words first, then words that start with them, then words that have them. */
+function pick<T extends { key: string }>(all: T[], label: string): T | undefined {
+  const want = bare(label);
+  if (!want) return undefined;
+  return all.find((x) => bare(x.key) === want) ?? all.find((x) => bare(x.key).startsWith(want)) ?? all.find((x) => bare(x.key).includes(want));
+}
 const pressables = (w: HTMLElement) => [...w.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")].filter((b) => b.getClientRects().length && wordsOf(b) && !b.closest(NOT_HERS));
 /** The window in front and its buttons (for her to know what she can press for them). */
 export function buttonsNow(): { in: string; labels: string[] } | undefined {
   const w = frontWindow();
   if (!w) return undefined;
-  const labels = [...new Set(pressables(w).map(wordsOf))].slice(0, 24);
+  const labels = named(pressables(w), wordsOf, () => "").map((x) => x.label).slice(0, 24);
   if (!labels.length) return undefined;
   const title = (w.getAttribute("aria-label") || (w.querySelector("h1, h2, h3, #confirm-title") as HTMLElement | null)?.innerText || (w.querySelector("input:not([type]), input[type=text]") as HTMLInputElement | null)?.value || "").replace(/\s+/g, " ").trim().slice(0, 80);
   return { in: title || "a window", labels };
+}
+
+// ——— Their page in words, by what kind of page it is: short (a few hundred characters each). ———
+const inView = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth; };
+/** Things that say they're the current one (a selected row, the open section, a pressed choice), outside windows. */
+function currentIn(root: Element, n = 6): string[] {
+  const out: string[] = [];
+  for (const e of root.querySelectorAll<HTMLElement>("[aria-current]:not([aria-current=false]), [aria-selected=true]:not([role=tab]):not([role=gridcell]), [aria-pressed=true], [aria-checked=true]")) {
+    if (e.closest(NOT_HERS) || e.closest("[data-editor-window]") || !inView(e)) continue;
+    const w = wordsOf(e), c = clipW(e.closest("[aria-label]:not(button)")?.getAttribute("aria-label"), 30);
+    if (w && !out.some((x) => x.startsWith(w))) out.push(c && c !== w ? `${w} (in ${c})` : w);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+const headingsIn = (root: Element, n = 6) => [...root.querySelectorAll<HTMLElement>("h1, h2, h3")].filter((h) => !h.closest(NOT_HERS) && !h.closest("[data-editor-window]") && inView(h)).map((h) => clipW(h.innerText, 50)).filter(Boolean).slice(0, n);
+const alertsIn = (root: Element) => [...root.querySelectorAll<HTMLElement>("[role=alert]")].filter((e) => !e.closest(NOT_HERS) && inView(e)).map((e) => clipW(e.innerText, 120)).filter(Boolean).slice(0, 3);
+/** A few of the page's fields and what they're set to (never a key's or a password's). */
+const valuesIn = (root: Element, n = 8) => fieldThings(root).filter((x) => inView(x.el)).slice(0, n).map((x) => `${x.key} = ${x.value ?? "?"}`);
+/** What kind of page this is, and what's on it that a picture would mostly be for, in a few lines. */
+function pageLines(): string[] {
+  const out: string[] = [], path = location.pathname, q = new URLSearchParams(location.search);
+  const main = document.querySelector("main") ?? document.body;
+  const join = (label: string, xs: string[]) => (xs.length ? `${label}: ${xs.join("; ")}` : "");
+  if (/^\/teach\/[\w-]+$/.test(path)) {
+    const tab = clipW(document.querySelector("[role=tablist]:not([data-editor-window] *) [role=tab][aria-selected=true]")?.textContent, 20) || ({ students: "Students", schedule: "Schedule", settings: "Settings" } as Record<string, string>)[q.get("tab") ?? ""] || "Map";
+    out.push(`Course tab open: ${tab}`);
+    if (tab === "Students") {
+      const lesson = document.querySelector<HTMLSelectElement>("select[aria-label='Choose a lesson']");
+      const who = clipW(document.querySelector<HTMLElement>("nav[aria-label=Students] [aria-current]")?.innerText, 40);
+      const waiting = [...document.querySelectorAll("nav[aria-label=Students] button[title*='handed in']")].length;
+      out.push([lesson ? `lesson “${clipW(lesson.selectedOptions[0]?.text, 50)}”` : "", who ? `student picked: ${who}` : "", waiting ? `${waiting} pieces of work wait for feedback in the class list` : ""].filter(Boolean).join(", "));
+      const work = document.querySelector<HTMLElement>("#class-detail[data-work-card]");
+      if (work) out.push(`Student work open: “${clipW(work.dataset.workCard, 60)}” by ${clipW(work.dataset.workStudent, 40)}${work.dataset.workWaiting && work.dataset.workWaiting !== "0" ? `, ${work.dataset.workWaiting} on this card wait for feedback` : ""}`);
+      out.push(join("Sections", headingsIn(main, 6)));
+    } else if (tab === "Schedule") {
+      const rows = [...document.querySelectorAll<HTMLElement>("[aria-label=Schedule] [data-row]")];
+      const shown = rows.filter(inView).slice(0, 10).map((r) => { const box = r.querySelector<HTMLElement>("input, button[aria-label^='Day of']"); return `${clipW(box?.getAttribute("aria-label")?.replace(/^Day of /, "") || r.innerText, 40)}: ${clipW(box instanceof HTMLInputElement ? box.value : box?.innerText, 24) || "no date"}`; });
+      if (rows.length) out.push(`Schedule (${rows.length} rows${rows.length > shown.length ? `, ${shown.length} in view` : ""}): ${shown.join("; ")}`);
+      const month = clipW(document.querySelector("[aria-label=Calendar] h2")?.textContent, 30);
+      if (month) out.push(`Calendar showing ${month}`);
+    } else if (tab === "Settings") {
+      const part = clipW(document.querySelector("nav[aria-label=Settings] [aria-current]")?.textContent, 30);
+      out.push(`Settings section: ${part || "the first"}; ${join("sections", [...document.querySelectorAll<HTMLElement>("nav[aria-label=Settings] button")].map((b) => clipW(b.getAttribute("aria-label") || b.innerText, 24)))}`);
+      out.push(join("Set to", valuesIn(main, 8)));
+    }
+    if (q.get("card")) out.push(`Address names the card ${q.get("card")}`);
+  } else if (path === "/") {
+    const tiles = [...document.querySelectorAll<HTMLAnchorElement>("a[href^='/teach/']")].filter((a) => /^\/teach\/[\w-]+$/.test(a.getAttribute("href") ?? "") && !a.closest(NOT_HERS));
+    if (tiles.length) out.push(`Your courses (${tiles.length}): ${tiles.slice(0, 10).map((a) => `“${clipW(a.querySelector(".line-clamp-2")?.textContent || a.innerText, 40)}” (${a.getAttribute("href")!.slice(7)})`).join(", ")}${tiles.length > 10 ? ", …" : ""}`);
+    const del = [...document.querySelectorAll<HTMLElement>("button")].find((b) => /^Deleted courses/.test(wordsOf(b)));
+    if (del) out.push(`Deleted courses: ${wordsOf(del)}${del.getAttribute("aria-expanded") === "true" ? " (open)" : ""}`);
+    out.push(join("Headings", headingsIn(document.body, 5)));
+  } else if (path.startsWith("/settings")) {
+    const rows = [...document.querySelectorAll<HTMLElement>("section button[aria-expanded]")].filter((b) => !b.closest(NOT_HERS) && !b.closest("[role=dialog]") && !b.getAttribute("aria-haspopup")).map((b) => `${clipW(b.innerText, 50)}${b.getAttribute("aria-expanded") === "true" ? " (open)" : ""}`);
+    out.push(rows.length ? `Settings rows: ${rows.join("; ")}` : `Settings section: ${location.hash.slice(1) || "the first"}`);
+    const status = [...document.querySelectorAll<HTMLElement>("[role=status]")].filter((e) => !e.closest(NOT_HERS) && !e.closest("[data-olive-dock]") && e.getClientRects().length).map((e) => clipW(e.innerText, 60)).filter(Boolean).slice(0, 2);
+    out.push(join("AI status", status));
+    const keys = document.querySelector("[aria-label='Your AI keys']");
+    if (keys) out.push(join("AI keys", [...keys.querySelectorAll<HTMLElement>(":scope > li")].map((li) => clipW(li.innerText, 70)).slice(0, 5)));
+    const jobs = document.querySelector("[aria-label='What your AI does']");
+    if (jobs) out.push(join("AI Custom", [...jobs.querySelectorAll<HTMLElement>(":scope > li")].map((li) => { const m = [...li.querySelectorAll<HTMLElement>("button[aria-haspopup=dialog]")].map((b) => clipW(b.getAttribute("aria-label"), 60)); const th = li.querySelector<HTMLSelectElement>("select"); return m.length ? `${m.join(", ")}${th ? `, ${th.getAttribute("aria-label")} ${clipW(th.selectedOptions[0]?.text, 16)}` : ""}` : clipW(li.innerText, 60); }).slice(0, 6)));
+    out.push(join("Headings", headingsIn(document.body, 6)));
+  } else if (path === "/library") {
+    out.push(join("Library", headingsIn(document.body, 6)));
+    const sel = document.querySelector<HTMLElement>("aside[aria-label]");
+    if (sel) out.push(`Open: “${clipW(sel.getAttribute("aria-label"), 60)}”`);
+  } else if (/^\/learn\//.test(path)) {
+    const preview = q.get("preview") === "1";
+    const who = clipW(document.querySelector("[data-preview-student]")?.getAttribute("data-preview-student") || document.querySelector("select[aria-label*='student' i]")?.querySelector("option:checked")?.textContent, 40);
+    out.push(preview ? `Student View (the teacher trying the course as a student${who ? `: ${who}` : ""}; it is not their own page)` : "A student's page");
+    out.push(join("Headings", headingsIn(document.body, 5)));
+  } else {
+    out.push(join("Headings", headingsIn(document.body, 5)));
+  }
+  const now = currentIn(main === document.body ? document.body : main.parentElement ?? main);
+  if (now.length) out.push(`Picked or on now: ${now.join("; ")}`);
+  const al = alertsIn(document.body);
+  if (al.length) out.push(`Errors or warnings shown: ${al.map((x) => `“${x}”`).join(", ")}`);
+  return out.filter(Boolean).map((l) => l.slice(0, 420));
+}
+/** The Inbox: whether it's open and covering part of the page, and which assistant's conversation is open (never what's in it). */
+function inboxLine(): string {
+  const box = document.querySelector<HTMLElement>("[role=dialog][aria-label=Inbox]");
+  if (!box?.getClientRects().length) return "The Inbox is closed.";
+  const docked = !!box.closest("[data-inbox-docked]"), w = Math.round(box.getBoundingClientRect().width);
+  const talk = box.querySelector("[aria-current=page]")?.textContent?.replace(/\s+/g, " ").trim().slice(0, 40);
+  return `The Inbox is open, ${docked ? `docked beside the page (${w}px of the right side)` : `over the right side of the page (${w}px wide; the page under it is dimmed)`}${talk ? `, at “${talk}”` : ""} (what's in it isn't shown to you).`;
 }
 /** Their screen in a few lines of words (what a picture would mostly be used for, at a small part of its cost): the
  *  page and its tab, the window in front (its question, words and buttons), the open card, what's in view on the map,
  *  and a message that just came up. How it looks (colours, pictures) is look_at_page's. */
 export function screenNow(): string {
-  const t = (x: string | null | undefined, n = 80) => (x ?? "").replace(/\s+/g, " ").trim().slice(0, n);
-  const vis = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth; };
+  const t = clipW;
+  const vis = inView;
   const out: string[] = [];
   const h1 = t(document.querySelector("main h1, h1")?.textContent);
-  const tab = t(document.querySelector("main [role=tablist] [role=tab][aria-selected=true]")?.textContent, 30);
-  out.push(`Page: ${location.pathname}${h1 ? ` “${h1}”` : ""}${tab ? `, ${tab} tab` : ""}`);
+  const q = new URLSearchParams(location.search), qs = ["tab", "preview", "card", "section"].filter((k) => q.get(k)).map((k) => `${k}=${q.get(k)}`).join("&");
+  out.push(`Page: ${location.pathname}${qs ? `?${qs}` : ""}${location.hash ? location.hash : ""}${h1 ? ` “${h1}”` : ""}`);
+  // (The short lines first: the map's list can be long, and what's past the end is cut.)
+  out.push(...pageLines(), inboxLine());
   const w = frontWindow();
   if (w && w.getAttribute("role") === "alertdialog") {
     const said = t(w.innerText, 400), b = buttonsNow();
     out.push(`A question is up, in front of everything: “${said}”${b ? ` (buttons: ${b.labels.map((l) => `“${l}”`).join(", ")})` : ""}`);
-  }
+  } else if (w && !w.matches("[data-editor-window]")) out.push(`Window in front: “${t(w.getAttribute("aria-label") || w.querySelector("h1, h2, h3")?.textContent, 60)}”`);
   const ed = document.querySelector<HTMLElement>("[data-editor-window]");
   if (ed) {
     const title = t((ed.querySelector("input:not([type]), input[type=text]") as HTMLInputElement | null)?.value || ed.querySelector("[data-card-title], h3")?.textContent);
@@ -411,24 +554,28 @@ export function screenNow(): string {
     const up = ed.querySelector<HTMLButtonElement>("[data-card-update]");
     out.push(`Card window open: “${title}”${tabs.length ? `; tabs ${tabs.join(", ")}` : ""}${up ? (up.disabled ? "; nothing waits for Update" : `; changes wait for ${up.dataset.cardUpdate === "deal" ? "Deal" : "Update"}`) : ""}`);
   } else {
-    const bands = [...document.querySelectorAll<HTMLElement>("[data-lesson-band]")].filter(vis);
+    const all = [...document.querySelectorAll<HTMLElement>("[data-lesson-band]")], bands = all.filter(vis);
+    // (The label beside a card on the map, CourseMap's data-hold: Hold, Undealt, or Edited (changes not updated yet).)
+    const held = (id: string) => { const w = document.querySelector<HTMLElement>(`[data-hold="${CSS.escape(id)}"]`)?.innerText.trim(); return w === "Hold" ? " (on Hold)" : w === "Undealt" ? " (Undealt: back from the trash, not dealt)" : w === "Edited" ? " (Edited: changes wait for Update)" : ""; };
     if (bands.length) {
-      const cards = (b: HTMLElement) => [...document.querySelectorAll<HTMLElement>(`[data-node-lesson="${CSS.escape(b.dataset.lessonBand!)}"]`)].filter(vis).map((n) => `“${t(n.dataset.nodeTitle, 40)}” (${n.dataset.node})${n.closest("[data-hold]") || n.querySelector("[data-hold]") ? " (on Hold)" : ""}`);
+      const cards = (b: HTMLElement) => [...document.querySelectorAll<HTMLElement>(`[data-node-lesson="${CSS.escape(b.dataset.lessonBand!)}"]`)].filter(vis).map((n) => `“${t(n.dataset.nodeTitle, 40)}” (${n.dataset.node})${held(n.dataset.node!)}`);
       // (With their ids, so a card in view is changed at once, without reading the course to find it.)
       out.push(`On the map, in view (card and lesson ids are real, for your tools): ${bands.slice(0, 6).map((b) => { const c = cards(b); return `lesson “${t(b.dataset.lessonTitle, 40)}” (${b.dataset.lessonBand})${c.length ? `: ${c.slice(0, 8).join(", ")}${c.length > 8 ? ` +${c.length - 8}` : ""}` : ""}`; }).join("; ")}${bands.length > 6 ? `; +${bands.length - 6} more lessons` : ""}`);
     }
+    // (Lessons off screen: a press on something in one scrolls the map to it.)
+    const off = all.filter((b) => !vis(b));
+    if (off.length) out.push(`Off screen on the map: ${off.slice(0, 8).map((b) => `“${t(b.dataset.lessonTitle, 30)}”`).join(", ")}${off.length > 8 ? ` +${off.length - 8}` : ""}`);
   }
   const toast = [...document.querySelectorAll<HTMLElement>(".toaster .toast-in .line-clamp-2.opacity-100")].filter(vis).map((x) => t(x.innerText, 120)).find(Boolean);
   if (toast) out.push(`Message just shown: “${toast}”`);
-  return out.join("\n").slice(0, 2400);
+  return out.filter(Boolean).join("\n").slice(0, 3600);
 }
 /** A button in the window in front, by its words, pressed for them as they watch. */
 export function pressButton(label: string): boolean {
   const w = frontWindow();
-  const want = label.trim().toLowerCase();
-  const b = w && (pressables(w).find((x) => wordsOf(x).toLowerCase() === want) ?? pressables(w).find((x) => wordsOf(x).toLowerCase().includes(want)));
+  const b = w && pick(named(pressables(w), wordsOf, () => ""), label);
   if (!b) return false;
-  clicking = clickOn(b);
+  clicking = clickOn(b.el);
   return true;
 }
 // ——— Olive v0.1 (lib/labs "olive01"): she reads the whole page, presses anything on it by its words, and goes on by
@@ -450,38 +597,166 @@ export const v01 = () => !!labsCache?.includes("olive01");
 /** What a thing on the page is, when the page says (data-olive), for her to know before she presses it. */
 const noteOf = (b: HTMLElement) => (b.closest<HTMLElement>("[data-olive]")?.dataset.olive ?? "").replace(/\s+/g, " ").trim().slice(0, 90);
 const ANY = "button:not(:disabled), [role=button]:not([aria-disabled=true]), [role=tab], [role=menuitem], a[href]";
-const visible = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth && getComputedStyle(e).visibility !== "hidden"; };
-/** Everything on their page she can press, by its words: the window in front first, then the rest of the page in view. */
-function pageThings(): HTMLElement[] {
+const visible = (e: Element) => inView(e) && getComputedStyle(e).visibility !== "hidden";
+/** On the page but scrolled away (a lesson off the edge of the map, the end of a long list): still there to press. */
+const laidOut = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(e).visibility !== "hidden"; };
+/** Everything on their page she can press, by its words: the window in front first, then the rest of the page in view,
+ *  then (when `all`) what's on the page but scrolled out of view. */
+function pageThings(all = false): { els: HTMLElement[]; off: Set<HTMLElement> } {
   const w = frontWindow();
   const inFront = w ? [...w.querySelectorAll<HTMLElement>(ANY)] : [];
   // (A question in front of everything: only its buttons can be pressed.)
   const rest = w?.getAttribute("role") === "alertdialog" ? [] : [...document.querySelectorAll<HTMLElement>(ANY)].filter((e) => !w?.contains(e));
-  return [...inFront, ...rest].filter((b) => visible(b) && wordsOf(b) && !b.closest(NOT_HERS));
+  const ok = (b: HTMLElement) => wordsOf(b) && !b.closest(NOT_HERS);
+  const seen = [...inFront, ...rest].filter((b) => visible(b) && ok(b));
+  const off = all ? rest.filter((b) => !visible(b) && laidOut(b) && ok(b)).slice(0, 400) : [];
+  return { els: [...seen, ...off], off: new Set(off) };
 }
-/** The things she can press, said as their words (with what one is for, where the page tells). */
+/** The things she can press, said as their words (with their state, and what one is for, where the page tells); a few
+ *  that are scrolled out of view last. */
 export function pressablesNow(): string[] {
-  const seen = new Set<string>(), out: string[] = [];
-  for (const b of pageThings()) {
-    const w = wordsOf(b);
-    if (seen.has(w.toLowerCase())) continue;
-    seen.add(w.toLowerCase());
-    const n = noteOf(b);
-    out.push(n ? `${w} (${n})` : w);
-    if (out.length >= 70) break;
-  }
-  return out;
+  const { els, off } = pageThings(true);
+  const all = named(els, wordsOf, noteOf, off);
+  return [...all.filter((x) => !x.off).slice(0, 70), ...all.filter((x) => x.off).slice(0, 20)].map((x) => x.label);
 }
-/** Anything on the page, by its words, pressed for them as they watch: the window in front first. */
+/** Anything on the page, by its words, pressed for them as they watch: the window in front first. (Scrolled out of
+ *  view: it's scrolled to first.) */
 export function pressByName(label: string): boolean {
-  const want = label.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase();
-  if (!want) return false;
-  const all = pageThings();
-  const b = all.find((x) => wordsOf(x).toLowerCase() === want) ?? all.find((x) => wordsOf(x).toLowerCase().startsWith(want)) ?? all.find((x) => wordsOf(x).toLowerCase().includes(want));
+  const { els, off } = pageThings(true);
+  const b = pick(named(els, wordsOf, noteOf, off), label)?.el;
   if (!b) return false;
   clicking = clickOn(b);
   if (b.getAttribute("aria-haspopup")) opened = b;
   return true;
+}
+
+// ——— Fields she can set for them (a menu, a switch, a date, a number, a line of text), by their label. ———
+type FieldEl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+const NOT_TYPES = /^(hidden|password|file|submit|button|image|reset|color)$/;
+/** Never a key, a password or a code: those are the teacher's to type. */
+const SECRET = /\b(api key|key|token|password|secret|passcode|code to)\b/i;
+function fieldWords(f: HTMLElement): string {
+  const el = f as FieldEl;
+  const lab = f.getAttribute("aria-label") || (el.labels?.[0]?.innerText ?? "") || f.getAttribute("title") || (el as HTMLInputElement).placeholder || f.getAttribute("name") || "";
+  return clipW(lab, 60);
+}
+function fieldValue(f: FieldEl): string {
+  if (f instanceof HTMLSelectElement) return `“${clipW(f.selectedOptions[0]?.text, 40)}”`;
+  if (f instanceof HTMLInputElement && (f.type === "checkbox" || f.type === "radio")) return f.checked ? "checked" : "not checked";
+  // (A long text's words are its writer's: how long it is, not what it says.)
+  if (f instanceof HTMLTextAreaElement) return f.value.trim() ? `${f.value.trim().split(/\s+/).length} words written` : "empty";
+  return f.value ? `“${clipW(f.value, 40)}”` : "empty";
+}
+const kindOf = (f: FieldEl) => (f instanceof HTMLSelectElement ? "menu" : f instanceof HTMLTextAreaElement ? "text" : f.type === "checkbox" ? "checkbox" : f.type === "radio" ? "choice" : f.type === "range" ? "slider" : ["date", "time", "datetime-local", "number", "month", "week"].includes(f.type) ? f.type : "text");
+type FieldThing = Named & { el: FieldEl; kind: string; value?: string; options?: string[]; front?: boolean };
+function fieldThings(root: Element = document.body, all = false): FieldThing[] {
+  const w = frontWindow();
+  const els = [...root.querySelectorAll<FieldEl>("select, input, textarea")].filter((f) => {
+    if (f.disabled || (f instanceof HTMLInputElement && (NOT_TYPES.test(f.type) || f.readOnly)) || f.closest(NOT_HERS) || f.closest(".ProseMirror")) return false;
+    const r = f.getBoundingClientRect();
+    // (A menu drawn over by its own words, like Thinking, is there all the same: see-through, but its size is real.)
+    if (r.width < 1 || r.height < 1 || getComputedStyle(f).visibility === "hidden") return false;
+    const words = fieldWords(f);
+    return !!words && !SECRET.test(words) && (all || inView(f));
+  });
+  // (A question in front of everything: only its own fields.)
+  const ask = w?.getAttribute("role") === "alertdialog";
+  const list = (ask ? els.filter((f) => w!.contains(f)) : els).sort((a, b) => Number(!!w?.contains(b)) - Number(!!w?.contains(a)));
+  return named(list, fieldWords, () => "").map((x) => {
+    const f = x.el as FieldEl;
+    return { ...x, el: f, kind: kindOf(f), value: fieldValue(f), ...(f instanceof HTMLSelectElement ? { options: [...f.options].map((o) => clipW(o.text, 40)).slice(0, 14) } : {}), ...(w?.contains(f) ? { front: true } : {}) };
+  });
+}
+export type SetField = { name: string; kind: string; value?: string; options?: string[]; front?: boolean };
+/** The fields she can set for them now: the window in front's always; the whole page's with Olive v0.1 (as pressing). */
+export function fieldsNow(): SetField[] | undefined {
+  const list = fieldThings(document.body, v01()).filter((x) => x.front || v01()).slice(0, 36);
+  let size = 0;
+  const out: SetField[] = [];
+  for (const x of list) {
+    const f: SetField = { name: x.key, kind: x.kind, ...(x.value ? { value: x.value } : {}), ...(x.options ? { options: x.options } : {}), ...(x.front ? { front: true } : {}) };
+    size += JSON.stringify(f).length;
+    if (size > 4500) break;
+    out.push(f);
+  }
+  return out.length ? out : undefined;
+}
+/** Set a field's value the way a person would, so the page (React) hears it: input and change, then it's left. */
+function setValue(f: FieldEl, value: string): boolean {
+  const v = value.trim();
+  if (f instanceof HTMLInputElement && (f.type === "checkbox" || f.type === "radio")) {
+    const want = f.type === "radio" || !/^(false|off|no|unchecked|not checked|0)$/i.test(v);
+    if (f.checked !== want) f.click();
+    return true;
+  }
+  let to = v;
+  if (f instanceof HTMLSelectElement) {
+    const o = [...f.options].find((x) => x.text.trim().toLowerCase() === v.toLowerCase() || x.value.toLowerCase() === v.toLowerCase()) ?? [...f.options].find((x) => x.text.toLowerCase().includes(v.toLowerCase()));
+    if (!o) return false;
+    to = o.value;
+  }
+  const proto = f instanceof HTMLSelectElement ? HTMLSelectElement.prototype : f instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  f.focus();
+  Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(f, to);
+  f.dispatchEvent(new Event("input", { bubbles: true }));
+  f.dispatchEvent(new Event("change", { bubbles: true }));
+  // (Text and dates are kept when the box is left, on some pages: it's left, as a person would, once the page has
+  // taken the new value in: left at once, it would keep the old one.)
+  // (A window that isn't in front sends no blur of its own: then the page is told it was left all the same.)
+  if (!(f instanceof HTMLSelectElement)) setTimeout(() => {
+    if (document.activeElement !== f) return;
+    let left = false;
+    const heard = () => { left = true; };
+    f.addEventListener("focusout", heard, { once: true });
+    f.blur();
+    f.removeEventListener("focusout", heard);
+    if (!left) { f.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); f.dispatchEvent(new FocusEvent("blur")); }
+  }, 120);
+  return true;
+}
+/** A field, by its label, set for them as they watch: her pointer goes to it and it changes. False: no such field, or
+ *  no such choice in it. */
+export function setField(name: string, value: string): boolean {
+  const hit = pick(fieldThings(document.body, true).filter((x) => x.front || v01()), name);
+  if (!hit) return false;
+  if (hit.el instanceof HTMLSelectElement && !setValueCheck(hit.el, value)) return false;
+  clicking = (async () => {
+    hit.el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    await wait(still() ? 0 : 120);
+    await glide(spotIn(hit.el));
+    await wait(still() ? 0 : 160);
+    setValue(hit.el, value);
+    mouseHome(1100);
+  })();
+  return true;
+}
+const setValueCheck = (f: HTMLSelectElement, v: string) => [...f.options].some((x) => x.text.trim().toLowerCase() === v.trim().toLowerCase() || x.value.toLowerCase() === v.trim().toLowerCase() || x.text.toLowerCase().includes(v.trim().toLowerCase()));
+
+// ——— What the teacher last had in hand on the page (outside the Inbox): for typed words, as a call has it spoken. ———
+let lastBox: Element | null = null, boxAt = 0, lastPressed: { el: Element; at: number } | null = null, lastSel: { text: string; at: number } | null = null, tracking = false;
+function track() {
+  if (tracking || typeof document === "undefined") return;
+  tracking = true;
+  document.addEventListener("focusin", (e) => { const t = e.target as Element; if (t?.closest && !t.closest(NOT_HERS) && !t.closest('[aria-label^="Tell "]') && boxOf(t)) { lastBox = t; boxAt = Date.now(); } }, true);
+  document.addEventListener("pointerdown", (e) => { const t = e.target as Element; if (t?.closest && !t.closest(NOT_HERS) && !t.closest('[aria-label^="Inbox"]')) { lastPressed = { el: t, at: Date.now() }; if (boxOf(t) && !t.closest('[aria-label^="Tell "]')) { lastBox = t; boxAt = Date.now(); } } }, true);
+  document.addEventListener("selectionchange", () => {
+    const s = document.getSelection(), at = s?.anchorNode instanceof Element ? s.anchorNode : s?.anchorNode?.parentElement;
+    if (!at || at.closest(NOT_HERS)) return;
+    const text = s?.toString().replace(/\s+/g, " ").trim() ?? "";
+    lastSel = text ? { text: text.slice(0, 400), at: Date.now() } : null;
+  });
+}
+if (typeof window !== "undefined") track();
+/** For typed words: what they last pressed on the page (said by `describe`), words they'd selected, and the box they
+ *  were last writing in, as a call sends them. */
+export function typedWhere(describe: (el: Element | null) => string): { pointing?: string; field?: ReturnType<typeof fieldFrom>; boxes?: boolean } {
+  const fresh = (at: number) => Date.now() - at < 10 * 60_000;
+  const p = lastPressed && lastPressed.el.isConnected && fresh(lastPressed.at) ? describe(lastPressed.el) : "";
+  const sel = lastSel && fresh(lastSel.at) ? `words they've selected: “${lastSel.text}”` : "";
+  const box = lastBox?.isConnected && fresh(boxAt) ? boxOf(lastBox) : null;
+  const field = box ? fieldFrom(box) : undefined;
+  const pointing = [p ? `the last thing they pressed on the page: ${p}` : "", sel].filter(Boolean).join("; ");
+  return { ...(pointing ? { pointing } : {}), ...(field ? { field, boxes: !!box?.closest("[data-editor-window]") } : {}) };
 }
 /** A menu she opened to look in ("More actions"): closed again when she's done, unless she's gone on from it. */
 let opened: HTMLElement | null = null;
@@ -502,8 +777,11 @@ export function settled(max = 2200, quiet = 450): Promise<void> {
 /** Where they are now, as sent with what they say (and after a press of hers). */
 export function whereNow(look?: unknown) {
   const editor = document.querySelector("[data-editor-window]");
-  return { path: location.pathname, editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), ...(look ? { look } : {}), buttons: buttonsNow(), screen: screenNow(), ...(openCardNow() ? { open: openCardNow() } : {}), ...(v01() ? { pressable: pressablesNow() } : {}) };
+  const fields = fieldsNow();
+  return { path: location.pathname, query: location.search.slice(0, 200), editor: !!editor, tab: editor?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), ...(look ? { look } : {}), buttons: buttonsNow(), screen: screenNow(), ...(openCardNow() ? { open: openCardNow() } : {}), ...(fields ? { fields } : {}), ...(v01() ? { pressable: pressablesNow() } : {}) };
 }
+/** What she did on the page in a turn, said as the press she goes on from (a field set counts as one). */
+export const pressedOf = (l: Line): string | undefined => (l.update ? "Update" : l.press ?? (l.set ? `Set “${l.set.field}” to “${l.set.value}”`.slice(0, 80) : undefined));
 /** After a press of hers: wait for the page to settle, then she goes on with the same piece of work, seeing what came up. */
 export async function goOn(id: string, pressed: string, look?: unknown): Promise<{ ok: boolean; assistant?: unknown; error?: string; settled?: boolean }> {
   await Promise.race([clicking.catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
@@ -527,6 +805,7 @@ export function oliveDoes(l: Line, opt: { shown?: boolean; who?: Parameters<type
   if (l.look) applyLook(l.look);
   if (l.update) pressUpdate();
   else if (l.press) { if (!pressButton(l.press) && v01()) pressByName(l.press); }
+  else if (l.set) setField(l.set.field, l.set.value);
   else closeHerMenu();
   const to = l.portal ?? (l.show?.go && !opt.shown ? { go: l.show.go, say: l.show.say ?? "Go there" } : undefined);
   if (!to) return;
@@ -754,3 +1033,9 @@ export async function sendPage(what?: string) {
 
 // (On a computer running Questhand to try it out: her pointer, by hand.)
 if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") (window as unknown as { qhHand: unknown }).qhHand = { pointAt, clickOn, mouseHome };
+
+// (On a computer running Questhand to try it out: what she reads and can do on this page, to look at from the console:
+// __olive.screenNow(), __olive.fieldsNow(), __olive.setField("Thinking", "High").)
+if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") {
+  (window as unknown as { __olive: unknown }).__olive = { screenNow, buttonsNow, fieldsNow, setField, pressablesNow, pressByName, whereNow, typedWhere, labs: (x: string[]) => { labsCache = x; } };
+}

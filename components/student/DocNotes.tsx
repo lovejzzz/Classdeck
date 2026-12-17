@@ -7,6 +7,7 @@ import { op } from "@/lib/client";
 import { toast } from "@/lib/toast";
 import type { DocNote } from "@/lib/types";
 import { Icon } from "../Icon";
+import { elsewhere } from "@/lib/docnotes";
 
 const when = stamp;
 
@@ -14,7 +15,9 @@ const when = stamp;
  * The teacher's comments on a student's writing (each on a passage, quoted), with the replies under each. Both sides
  * reply; the teacher can also remove a comment. Nothing shows for a student until there's a comment.
  */
-export function DocNotes({ notes, me, courseId, studentId, moduleId, onChanged, names = {} }: {
+export function DocNotes({ notes, me, courseId, studentId, moduleId, onChanged, names = {}, shown }: {
+  /** The teacher's view: the handed-in text on screen (a comment made on another version says so). */
+  shown?: string;
   /** Students' names, for replies on a group's worksheet. */
   names?: Record<string, string>;
   notes: DocNote[];
@@ -55,7 +58,7 @@ export function DocNotes({ notes, me, courseId, studentId, moduleId, onChanged, 
                   className="press -mr-1 flex h-6 w-6 flex-none items-center justify-center rounded-md text-ink-3 hover:bg-white hover:text-bad"><Icon name="x" size={11} /></button>
               )}
             </div>
-            <p className="mt-0.5 text-[11px] text-ink-3">{me === "teacher" ? "You" : "Your teacher"} · {when(n.at)}</p>
+            <p className="mt-0.5 text-[11px] text-ink-3">{me === "teacher" ? "You" : "Your teacher"} · {when(n.at)}{n.onAt ? (me === "student" ? ` · on the version you handed in ${when(n.onAt)}` : shown !== undefined && elsewhere(n, shown) ? ` · on the version handed in ${when(n.onAt)}` : "") : ""}</p>
             {replies.map((r) => (
               <div key={r.id} className="mt-2 border-t border-[#f0cf62]/50 pt-2">
                 <p className="whitespace-pre-wrap leading-snug"><InlineText text={r.text} /></p>

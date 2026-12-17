@@ -17,16 +17,17 @@ export type Show = { spot: string; say?: string; magnify?: boolean; shot?: boole
 type Who = Pick<Assistant, "name" | "face"> & { id?: string };
 /** Places it may press for the teacher: moving around, never changing anything. (Delete course… only opens the box
  *  where the teacher types the course's name: deleting it stays theirs.) */
-const PRESSABLE = new Set(["delete-course", "deleted-courses", "map-tab", "students-tab", "schedule-tab", "settings-tab", "zoom-in", "zoom-out", "fit-map", "search-cards", "details-tab", "answers-tab", "grade-tab", "access-tab", "export", "history", "card-look", "student-view", "trash", "inbox", "new-message"]);
+const PRESSABLE = new Set(["delete-course", "deleted-courses", "map-tab", "students-tab", "schedule-tab", "settings-tab", "zoom-in", "zoom-out", "fit-map", "search-cards", "details-tab", "answers-tab", "grade-tab", "access-tab", "export", "history", "card-look", "card-more", "student-view", "trash", "inbox", "inbox-all", "inbox-notify", "new-message", "ai-row", "mcp", "schedule-next-month"]);
 
 /** The place on the page, read the way a person reads it (its role and name), never inside the Inbox. */
 export function findSpot(s: Spot): HTMLElement | undefined {
-  const sel = s.role === "tab" ? "[role=tab]" : s.role === "group" ? "[role=group],[role=region],[role=radiogroup]" : s.role === "field" ? "input,select,textarea" : "button,[role=button],a";
+  const sel = s.role === "tab" ? "[role=tab]" : s.role === "group" ? "[role=group],[role=region],[role=radiogroup]" : s.role === "field" ? "input,select,textarea" : s.role === "list" ? "ul[aria-label],ol[aria-label],[role=list]"
+    : s.role === "heading" ? "h1,h2,h3,h4" : s.role === "area" ? "[aria-label]:not(button):not(a):not(input):not(select):not(textarea):not([role=tab])" : "button,[role=button],a";
   // (Places in the Inbox are looked for in it; others never are.)
   const inbox = s.page === "inbox" ? null : document.querySelector("[role=dialog][aria-label=Inbox]");
   for (const el of document.querySelectorAll<HTMLElement>(sel)) {
     if (inbox?.contains(el) || el.closest("[data-assistant-show]")) continue;
-    const name = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim();
+    const name = (el.getAttribute("aria-label") || el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
     const r = el.getBoundingClientRect();
     if (s.name.test(name) && r.width > 0 && r.height > 0) return el;
   }

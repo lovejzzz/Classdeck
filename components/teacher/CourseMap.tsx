@@ -299,7 +299,7 @@ function layout(lessons: Lesson[], wires: Wire[], level: Level, readOnly: boolea
  * cards go with a card group; in its own lesson its follow-ups go with it too, so the List keeps them under it.
  * Returns the lessons that changed.
  */
-function applyMove(lessons: Lesson[], id: string, toId: string, before: string | null): Lesson[] {
+export function applyMove(lessons: Lesson[], id: string, toId: string, before: string | null): Lesson[] {
   const from = lessons.find((l) => l.modules.some((m) => m.id === id));
   const to = lessons.find((l) => l.id === toId);
   if (!from || !to) return [];

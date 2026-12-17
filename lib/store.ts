@@ -66,6 +66,8 @@ export interface User {
   oliveModels?: { off?: string[]; budget?: number };
   /** Their AI assistants (lib/assistants): each a name, a face, a persona and what it remembers; used on any card. */
   assistants?: import("./assistants").Assistant[];
+  /** AI feedback stopped for a reason they fix (lib/aitrouble), by service: why, since when, and when Olive emailed them. */
+  aiTrouble?: Partial<Record<import("./aimeta").AiProvider, { why: import("./aiwhy").AiWhy; at: number; mailedAt?: number; /** Fixed since (a key saved, or it worked again). */ fixedAt?: number }>>;
   ai?: {
     /** The service in use now, its model and key (encrypted): what cards with AI feedback use. */
     provider: import("./aimeta").AiProvider; model: string; key: string; tail: string;
@@ -75,8 +77,10 @@ export interface User {
     auto?: boolean;
     /** How hard Gemini thinks when it watches a video. */
     videoThinking?: import("./aimeta").Thinking;
-    /** The voice for talking out loud with an assistant, when there are keys for both (unset: ChatGPT's). */
+    /** (0.6.98–0.6.99) The voice picked for talking out loud; now picks.voice (still read, for a choice made then). */
     voice?: import("./aimeta").VoiceProvider;
+    /** Models picked by hand for voice, videos, recordings and pictures (Settings → AI, Custom); unset: Auto. */
+    picks?: import("./aimeta").Picks;
     /** Every service they've saved a key for, so switching back and forth never loses one; and whether it has credit. */
     saved?: Partial<Record<import("./aimeta").AiProvider, { key: string; tail: string; model?: string; status?: import("./aimeta").AiStatus }>>;
   };

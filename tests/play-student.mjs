@@ -59,7 +59,7 @@ async function handle(m, tries = 0) {
     const choice = say[m.title] ?? q.options[(studentId.charCodeAt(studentId.length - 1) + 0) % q.options.length];
     await pick(choice);
     // A sign-up joins the group on the pick; a poll asks to submit the vote.
-    const submit = d.getByRole("button", { name: "Submit vote" });
+    const submit = d.getByRole("button", { name: "Vote", exact: true });
     if (await submit.count()) await submit.click();
     await wait(1200);
     return `voted “${choice}”`;

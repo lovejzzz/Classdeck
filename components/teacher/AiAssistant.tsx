@@ -12,9 +12,9 @@ import { RichText } from "../RichText";
 import { showSpot } from "./AssistantShow";
 import { DraftCards } from "./CardDraft";
 import { LivePiece } from "../LivePiece";
-import { startCall, useCall, useVoiceReady, VoiceBar } from "./VoiceTalk";
+import { describe, startCall, useCall, useVoiceReady, VoiceBar } from "./VoiceTalk";
 import { CourseCardById, coursesChanged } from "../CourseCard";
-import { applyLook, goOn, labsNow, namedOn, noteAssistants, oliveDoes, oliveStarts, sendPage, startOn, v01, whereNow } from "./OliveHand";
+import { applyLook, goOn, labsNow, namedOn, noteAssistants, oliveDoes, oliveStarts, pressedOf, sendPage, startOn, typeInto, typedWhere, v01, whereNow } from "./OliveHand";
 import { useRouter } from "next/navigation";
 import { readA11y } from "@/lib/prefs";
 import { ChangeReview } from "./ChangeReview";
@@ -403,7 +403,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
       // (Shown at once, as anything said is; the conversation from the server takes its place.)
       replace({ ...a, chat: [...a.chat, { from: "me", text: words.trim(), at: clock(), steer: true, ...(card ? { card: card.title } : {}) }] });
       if (sending) await landing.current;
-      const r = await post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where: whereNow(readA11y()) });
+      const r = await post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where: typedWhereNow() });
       // (She'd already finished: it's a new request, watched like any other.)
       if (r.ok && r.started) { asked.current = { words, lines: (r.assistant as Assistant).chat.length }; replace(r.assistant as Assistant); return true; }
       if (!r.ok) { replace(a); setText(words); toast(r.error ?? `${a.name} couldn’t take that in just now.`, { icon: "x", tone: "bad" }); return false; }
@@ -417,7 +417,7 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     // Where they are on the site, so it can show them things there.
     await labsNow();
     chain.current = 0;
-    const where = whereNow(readA11y());
+    const where = typedWhereNow();
     // She's at the open card at once.
     oliveStarts(startOn() ?? namedOn(words));
     const sent = post({ op: "talk", id: a.id, text: words, card, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where });
@@ -448,9 +448,11 @@ export function AssistantTalk({ a, card, connected, tall = false, onFile }: { a:
     // taking them there now.)
     if (lastLine.show && ASKS_WHERE.test(q.words)) { show(a, lastLine); if (lastLine.look) applyLook(lastLine.look); }
     else oliveDoes(lastLine, { who: a });
+    // Words for the box they were last writing in: typed in now, as they watch.
+    if (lastLine.write) void typeInto(lastLine.write.field, lastLine.write.text, { name: a.name, color: a.face?.color ?? "#4b56a8" });
     // (Olive v0.1: a press of hers isn't the end. Once the page settles she sees what came up and goes on, a few
     // times at most, so a request that takes several presses is done in one go.)
-    const pressed = lastLine.update ? "Update" : lastLine.press;
+    const pressed = pressedOf(lastLine);
     if (v01() && pressed && !lastLine.stopped && !lastLine.failed && chain.current < 6) {
       chain.current++;
       void (async () => {
@@ -859,6 +861,13 @@ function CallLine({ l, name }: { l: ChatLine; name: string }) {
   );
 }
 
+/** Where they are, for typed words: the page as always, and (as a call has it) the last thing they pressed, words they'd
+ *  selected and the box they were last writing in, outside the Inbox: so "write this here" works typed too. */
+function typedWhereNow() {
+  const w = whereNow(readA11y()), t = typedWhere(describe);
+  const open = w.open && !w.open.waiting && t.boxes ? { ...w.open, boxes: "update" as const } : w.open;
+  return { ...w, ...(t.pointing ? { pointing: t.pointing } : {}), ...(t.field ? { field: t.field } : {}), ...(open ? { open } : {}) };
+}
 export const openAssistant = (id: string) => window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: id }));
 
 /**

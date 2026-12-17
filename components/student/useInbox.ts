@@ -1,6 +1,6 @@
 "use client";
 
-import { scoredOf } from "@/lib/grading";
+import { dueAt, isFinished, isMeeting, scoredOf } from "@/lib/grading";
 import { useEffect, useState } from "react";
 import type { Note } from "../NotificationCenter";
 import type { Course, Nudge, Post, Progress, CourseState } from "@/lib/types";
@@ -19,6 +19,8 @@ interface Saved {
 export function useInbox(course: Course | undefined, studentId: string, progress?: Record<string, Progress>, nudges: Nudge[] = [], posts: Post[] = [], peerWork: CourseState["peerWork"] = {}) {
   const key = course ? `inbox:v2:${course.id}:${studentId}` : "";
   const [saved, setSaved] = useState<Saved | null>(null);
+  // (When the page opened: due reminders are worked out from it.)
+  const [now] = useState(() => Date.now());
 
   useEffect(() => {
     if (!course) return;
@@ -78,12 +80,36 @@ export function useInbox(course: Course | undefined, studentId: string, progress
     for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) {
       const done = progress[m.id]?.checkedAt;
       if (done) reviews.push({ id: `c:${m.id}:${done}`, at: done, group: l.id, groupLabel: l.title, source: l.title, icon: "check", title: "Your teacher checked your answers", text: `${m.title}: ${progress[m.id]?.score ?? 0} of ${scoredOf(m, progress[m.id]).length} right` });
+      // An answer the teacher counted as right (a spelling the card didn't accept).
+      for (const [qid, c] of Object.entries(progress[m.id]?.counted ?? {})) {
+        const said = progress[m.id]?.firstSaid?.[qid] ?? progress[m.id]?.answers?.[qid];
+        reviews.push({ id: `k:${m.id}:${qid}:${c.at}`, at: c.at, group: l.id, groupLabel: l.title, source: l.title, icon: "check", title: "Your teacher counted your answer as right", text: `${m.title}: “${String(said ?? "")}”` });
+      }
+      // A group the teacher put them in (a sign-up).
+      const pl = progress[m.id]?.placed;
+      if (pl && m.signup) reviews.push({ id: `g:${m.id}:${pl.at}`, at: pl.at, group: l.id, groupLabel: l.title, source: l.title, icon: "groups", title: `Your teacher put you in ${m.questions?.[0]?.options[pl.option] ?? "a group"}`, text: m.title });
       const r = progress[m.id]?.review;
       if (!r) continue;
       reviews.push({
         id: `r:${m.id}:${r.at}`, at: r.at, group: l.id, groupLabel: l.title, source: l.title, icon: r.verdict === "revise" ? "reset" : "check",
         title: r.verdict === "revise" ? "Your teacher asked for a revision" : "Feedback from your teacher", text: r.text ? `${m.title}: ${r.text}` : m.title,
       });
+    }
+  }
+  // Reminders, said by themselves (each once): a card not done yet is due tomorrow (from the start of the day before),
+  // or is overdue (from just after its due date). A meeting's date isn't a deadline; an optional card isn't nagged about.
+  // (Overdue only for a week after, and not for what was due before they joined: no pile of old ones at once.)
+  if (course && progress) {
+    const joined = course.students.find((s) => s.id === studentId)?.joinedAt ?? 0;
+    for (const w of course.weeks) for (const l of w.lessons) for (const m of l.modules) {
+      if (!m.due || m.optional || m.type === "group" || isMeeting(m) || isFinished(m, progress[m.id])) continue;
+      const end = dueAt(m.due);
+      if (end < joined || now - end > 7 * 86400000) continue;
+      // (The due day starts at midnight before its deadline; the day before starts a day earlier. Each is said once.)
+      const day = new Date(end - 1).setHours(0, 0, 0, 0), eve = new Date(day - 43200000).setHours(0, 0, 0, 0);
+      if (now >= end) reviews.push({ id: `d:${m.id}:late`, at: end + 1000, group: l.id, groupLabel: l.title, source: "Reminder", icon: "clock", title: "Overdue", text: `“${m.title}” was due ${new Date(end).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}` });
+      else if (now >= day) reviews.push({ id: `d:${m.id}:today`, at: day, group: l.id, groupLabel: l.title, source: "Reminder", icon: "clock", title: "Due today", text: `“${m.title}” is due today` });
+      else if (now >= eve) reviews.push({ id: `d:${m.id}:soon`, at: eve, group: l.id, groupLabel: l.title, source: "Reminder", icon: "clock", title: "Due tomorrow", text: `“${m.title}” is due tomorrow` });
     }
   }
   // The teacher's reminders and messages (not the student's own messages to them).

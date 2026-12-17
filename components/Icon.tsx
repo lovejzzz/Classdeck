@@ -24,6 +24,12 @@ const P: Record<string, React.ReactNode> = {
   message: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
   timer: <><path d="M10 2h4" /><path d="M12 14l3-3" /><circle cx="12" cy="14" r="8" /></>,
   screen: <><rect x="2.5" y="3.5" width="19" height="13" rx="2" /><path d="M8.5 21h7" /><path d="M12 16.5V21" /></>,
+  // Settings → AI's jobs (0.6.100): watching videos, listening to recordings, making pictures.
+  // A card to another lesson (the card's ⋯ menu, Move to).
+  "move-to": <><path d="M4 12h12" /><path d="m12 7 5 5-5 5" /><path d="M20 4v16" /></>,
+  "screen-play": <><rect x="2.5" y="3.5" width="19" height="13" rx="2" /><path d="M8 21h8M12 16.5V21" /><path d="m10.5 7.5 4 2.5-4 2.5z" /></>,
+  "ear-waves": <><path d="M5 9a5.5 5.5 0 1 1 11 0c0 5-5 5-5 8.5a3 3 0 1 1-6 0" /><path d="M19.5 7a6 6 0 0 1 0 6M22 4.5a10 10 0 0 1 0 11" /></>,
+  "image-star": <><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7" /><path d="m3 17 5-5 4 4 3-3 6 6" /><path d="M18.5 1.8c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3z" /></>,
   board: <><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>,
   text: <><path d="M4 6h16" /><path d="M4 12h16" /><path d="M4 18h10" /></>,
   image: <><rect x="3" y="3" width="18" height="18" rx="2.5" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" /></>,

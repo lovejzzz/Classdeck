@@ -119,10 +119,11 @@ export function LivePiece({ html, title, onFix, onSay, className = "" }: { html:
   const broke = (m: string) => setError((was) => was ?? (onFix || Date.now() - born.current < 2500 ? m : null));
   if (error && !onFix) return null;
   return (
-    // No frame of its own: the piece sits on the card as it is; pointed at, a full-screen button shows in its corner.
+    // No frame of its own: the piece sits on the card as it is, a full-screen button in its corner. (Always shown: pointing
+    // at the piece is pointing into its frame, which the page never hears, so a button shown on hover hardly ever came.)
     <figure className={`group relative m-0 overflow-hidden rounded-2xl ${className}`} aria-label={name}>
       <button type="button" onClick={() => setBig(true)} aria-label={`Open “${name}” full screen`} title="Full screen"
-        className="press absolute right-2 top-2 z-10 grid h-8 w-8 place-items-center rounded-lg bg-white/90 text-ink-2 opacity-0 shadow-[0_2px_8px_-2px_rgba(20,20,18,0.35)] backdrop-blur transition-opacity hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+        className="press absolute right-2 top-2 z-10 grid h-8 w-8 place-items-center rounded-lg bg-white/90 text-ink-2 shadow-[0_2px_8px_-2px_rgba(20,20,18,0.35)] backdrop-blur transition-opacity hover:text-ink">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13.5 4H20v6.5M10.5 20H4v-6.5" /></svg>
       </button>
       {!big && <Frame key={html} html={html} title={name} onError={broke} onSay={onSay} />}

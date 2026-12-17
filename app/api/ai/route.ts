@@ -2,10 +2,13 @@
 // them never loses one; the one picked last is in use. A key goes in once and never comes back to the browser (only
 // its last four characters). Pasting a key checks and saves it; picking a model saves it and checks the key has credit.
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
-import { AiError, listModels, openKey, probe, sealKey } from "@/lib/aifeedback";
-import { isProvider, rankModels, THINKING, WRITE_ORDER, type AiModel, type AiProvider, type AiSetup } from "@/lib/aimeta";
+import { AiError, jobModels, listModels, openKey, probe, sealKey } from "@/lib/aifeedback";
+import { isProvider, isThinking, providerMeta, rankModels, thinkingFor, thinkLevels, VOICE_MODELS, WRITE_ORDER, type AiModel, type AiProvider, type AiSetup, type PickJob, type Picks } from "@/lib/aimeta";
+const providerName = (p: AiProvider) => providerMeta(p).name;
 import type { User } from "@/lib/store";
 import { save } from "@/lib/store";
+import { troubled, troubleFixed } from "@/lib/aitrouble";
+import { drawingModelName } from "@/lib/covers";
 
 type Saved = NonNullable<NonNullable<User["ai"]>["saved"]>;
 /** Every saved key, by service (a setup from before keys were kept per service counts as its own). */
@@ -22,17 +25,25 @@ function setupOf(t: User): AiSetup {
     ...(t.ai?.thinking ? { thinking: t.ai.thinking } : {}),
     ...(t.ai?.auto ? { auto: true } : {}),
     ...(t.ai?.videoThinking ? { videoThinking: t.ai.videoThinking } : {}),
-    ...(t.ai?.voice ? { voice: t.ai.voice } : {}),
+    ...(picksOf(t) ? { picks: picksOf(t) } : {}),
   };
+}
+/** The models picked by hand for voice, videos, recordings and pictures (a voice picked in 0.6.98–0.6.99, by service
+ *  only, as its usual model). */
+function picksOf(t: User): Picks | undefined {
+  const p: Picks = { ...(t.ai?.picks ?? {}) };
+  if (!p.voice && t.ai?.voice) p.voice = { provider: t.ai.voice, model: VOICE_MODELS[t.ai.voice] };
+  return Object.keys(p).length ? p : undefined;
 }
 /** Put a service in use (its saved key and model), keeping every saved key. */
 function putInUse(t: User, saved: Saved, p: AiProvider) {
   const v = saved[p];
   if (!v?.model) { if (t.ai) t.ai.saved = saved; return; }
   const was = t.ai;
-  // (A thinking level goes with its model: another service or model starts from its own.)
-  const keep = was && was.provider === p && was.model === v.model && was.thinking;
-  t.ai = { provider: p, model: v.model, key: v.key, tail: v.tail, saved, ...(keep ? { thinking: was.thinking } : {}), ...(was?.auto ? { auto: true } : {}), ...(was?.videoThinking ? { videoThinking: was.videoThinking } : {}), ...(was?.voice ? { voice: was.voice } : {}) };
+  // (A thinking level goes with its service: another service starts from its own; another model of the same one keeps
+  // it, or the level nearest it that model takes.)
+  const keep = was && was.provider === p && was.thinking ? thinkingFor(p, v.model, was.thinking) : undefined;
+  t.ai = { provider: p, model: v.model, key: v.key, tail: v.tail, saved, ...(keep ? { thinking: keep } : {}), ...(was?.auto ? { auto: true } : {}), ...(was?.videoThinking ? { videoThinking: was.videoThinking } : {}), ...(was?.voice ? { voice: was.voice } : {}), ...(was?.picks ? { picks: was.picks } : {}) };
 }
 /** Writing left to Questhand (Auto): the first service with a key, ChatGPT, Claude, Gemini, with the model it has. */
 function autoPick(t: User, saved: Saved) {
@@ -45,6 +56,17 @@ function autoPick(t: User, saved: Saved) {
 export async function GET(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
+  // The model that draws their pictures, by name (Settings → AI, Custom).
+  if (new URL(request.url).searchParams.has("draws")) return Response.json({ ok: true, draws: await drawingModelName(t).catch(() => null) });
+  // The models each key offers for voice, videos, recordings and pictures (Custom's menus).
+  if (new URL(request.url).searchParams.has("jobs")) {
+    const saved = savedOf(t);
+    const lists = await Promise.all((Object.keys(saved) as AiProvider[]).map(async (p) => {
+      const key = openKey(saved[p]!.key);
+      return [p, key ? await jobModels(p, key).catch(() => ({})) : {}] as const;
+    }));
+    return Response.json({ ok: true, jobs: Object.fromEntries(lists) });
+  }
   return Response.json({ ok: true, ai: setupOf(t) });
 }
 
@@ -62,18 +84,31 @@ export async function POST(request: Request) {
   if ("thinking" in body && !body.provider) {
     if (!t.ai) return Response.json({ ok: false, error: "Set up your AI first" }, { status: 400 });
     const field = body.job === "video" ? "videoThinking" : "thinking";
+    // (Only a level the model takes: the writing model, or the Gemini model that watches videos.)
+    const g = t.ai.picks?.video?.provider === "gemini" ? t.ai.picks.video.model : t.ai.provider === "gemini" ? t.ai.model : savedOf(t).gemini?.model || "gemini-flash-latest";
+    const [lp, lm] = field === "videoThinking" ? (["gemini", g] as const) : [t.ai.provider, t.ai.model];
     if (body.thinking === "default") delete t.ai[field];
-    else if ((THINKING as readonly string[]).includes(body.thinking)) t.ai[field] = body.thinking;
+    else if (isThinking(body.thinking) && thinkLevels(lp, lm).includes(body.thinking)) t.ai[field] = body.thinking;
     else return Response.json({ ok: false, error: "Unknown level" }, { status: 400 });
     save();
     return Response.json({ ok: true, ai: setupOf(t) });
   }
-  // The voice for talking out loud: ChatGPT's or Gemini's (with a key for it).
-  if ("voice" in body && !body.provider) {
+  // A model picked by hand for voice, videos, recordings or pictures ({ job, pick: { provider, model } }), or back to
+  // Auto ({ job, pick: "auto" }).
+  if (typeof body.job === "string" && "pick" in body && !body.provider) {
     if (!t.ai) return Response.json({ ok: false, error: "Set up your AI first" }, { status: 400 });
-    if (body.voice !== "openai" && body.voice !== "gemini") return Response.json({ ok: false, error: "Unknown voice" }, { status: 400 });
-    if (!savedOf(t)[body.voice as AiProvider]) return Response.json({ ok: false, error: `Add a ${body.voice === "openai" ? "ChatGPT" : "Gemini"} key first` }, { status: 400 });
-    t.ai.voice = body.voice;
+    const job = body.job as PickJob;
+    if (!(["voice", "video", "audio", "image"] as string[]).includes(job)) return Response.json({ ok: false, error: "Unknown job" }, { status: 400 });
+    if (body.pick === "auto") {
+      if (t.ai.picks) delete t.ai.picks[job];
+      if (job === "voice") delete t.ai.voice;
+    } else {
+      const pp = body.pick?.provider, mm = typeof body.pick?.model === "string" ? body.pick.model.trim() : "";
+      if (!isProvider(pp) || !/^[\w.\-/]{1,100}$/.test(mm)) return Response.json({ ok: false, error: "Unknown model" }, { status: 400 });
+      if (!savedOf(t)[pp]) return Response.json({ ok: false, error: `Add a ${providerName(pp)} key first` }, { status: 400 });
+      t.ai.picks = { ...(t.ai.picks ?? {}), [job]: { provider: pp, model: mm } };
+      if (job === "voice") delete t.ai.voice;
+    }
     save();
     return Response.json({ ok: true, ai: setupOf(t) });
   }
@@ -104,6 +139,8 @@ export async function POST(request: Request) {
     putInUse(t, saved, p);
     if (t.ai) t.ai.auto = undefined;
     save();
+    // Another service put in use after AI feedback stopped: Olive offers to give the work that missed out its feedback.
+    if (troubled(t)) await troubleFixed(t, troubled(t, p) ? p : null);
     return Response.json({ ok: true, ai: setupOf(t) });
   }
   // The model list doubles as the key check: a key the service refuses isn't saved.
@@ -128,6 +165,8 @@ export async function POST(request: Request) {
   else if (!t.ai || t.ai.auto) autoPick(t, saved);
   else t.ai.saved = saved;
   save();
+  // A key saved that works, after AI feedback stopped: Olive offers to give the work that missed out its feedback.
+  if (troubled(t) && saved[p]?.status?.state !== "no_credit") await troubleFixed(t, p);
   return Response.json({ ok: true, ai: setupOf(t), models });
 }
 
@@ -139,13 +178,16 @@ export async function DELETE(request: Request) {
   const saved = savedOf(t);
   if (isProvider(p)) delete saved[p];
   else for (const k of Object.keys(saved)) delete saved[k as AiProvider];
-  const auto = !!t.ai?.auto, video = t.ai?.videoThinking, voice = t.ai?.voice;
+  const auto = !!t.ai?.auto, video = t.ai?.videoThinking, voice = t.ai?.voice, picks = t.ai?.picks;
   if (t.ai && (t.ai.provider === p || !isProvider(p))) t.ai = undefined;
   // (The one that wrote is gone: the next in line writes, as Auto would pick.)
   if (!t.ai || auto) { autoPick(t, saved); if (t.ai && !auto && t.ai.auto) t.ai.auto = auto || undefined; }
   else t.ai.saved = saved;
   if (t.ai && video) t.ai.videoThinking = video;
   if (t.ai && voice && saved[voice]) t.ai.voice = voice;
+  // (Picks of the service whose key went are dropped: those jobs go back to Auto.)
+  const kept = Object.fromEntries(Object.entries(picks ?? {}).filter(([, v]) => v && saved[v.provider]));
+  if (t.ai && Object.keys(kept).length) t.ai.picks = kept;
   save();
   return Response.json({ ok: true, ai: setupOf(t) });
 }

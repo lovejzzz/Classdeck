@@ -8,10 +8,13 @@ import { RichText } from "../RichText";
 import { DocNotes } from "../student/DocNotes";
 import { Icon } from "../Icon";
 import { zoomOf } from "@/lib/zoom";
+import { marksIn } from "@/lib/docnotes";
+import { version } from "@/lib/shared";
 
 /**
  * A student's own copy of a Text card, as the teacher reviews it: formatted as they wrote it. Select any words and
- * press Comment to leave a comment on that passage; comments and the student's replies are listed under it.
+ * press Comment to leave a comment on that passage; comments and the student's replies are listed under it. `doc` is the
+ * version handed in: a comment stays on it (lib/docnotes), so it doesn't move as the student edits their draft.
  */
 export function DocReview({ doc, notes, courseId, studentId, moduleId, onChanged, names }: {
   doc: string; notes: DocNote[]; courseId: string; studentId: string; moduleId: string; onChanged: () => void | Promise<unknown>; names?: Record<string, string>;
@@ -36,7 +39,7 @@ export function DocReview({ doc, notes, courseId, studentId, moduleId, onChanged
     const t = text.trim();
     if (!t || !pick || busy) return;
     setBusy(true);
-    const r = await op<{ ok?: boolean; error?: string }>(courseId, { op: "docNote", studentId, moduleId, quote: pick.quote, text: t });
+    const r = await op<{ ok?: boolean; error?: string }>(courseId, { op: "docNote", studentId, moduleId, quote: pick.quote, text: t, on: version(doc) });
     setBusy(false);
     if (r.ok === false) return toast(r.error ?? "Couldn’t save the comment", { icon: "x", tone: "bad" });
     setText(""); setPick(null); setWriting(false);
@@ -46,7 +49,7 @@ export function DocReview({ doc, notes, courseId, studentId, moduleId, onChanged
   return (
     <div className="mt-3">
       <div ref={box} onMouseUp={onSelect} onKeyUp={onSelect} className="relative rounded-lg bg-lane px-3.5 py-3">
-        <RichText text={doc} marks={notes.filter((n) => n.quote).map((n) => n.quote!)} className="text-[13.5px] leading-relaxed" />
+        <RichText text={doc} marks={marksIn(notes, doc)} className="text-[13.5px] leading-relaxed" />
         {pick && (
           <div className="absolute z-10 -translate-x-1/2 -translate-y-full" style={{ left: pick.x, top: pick.y - 6 }} onMouseUp={(e) => e.stopPropagation()}>
             {writing ? (
@@ -69,7 +72,7 @@ export function DocReview({ doc, notes, courseId, studentId, moduleId, onChanged
         )}
       </div>
       <p className="mt-1 text-[11.5px] text-ink-3">Select any words to comment on them.</p>
-      <DocNotes notes={notes} me="teacher" courseId={courseId} studentId={studentId} moduleId={moduleId} onChanged={onChanged} names={names} />
+      <DocNotes notes={notes} me="teacher" courseId={courseId} studentId={studentId} moduleId={moduleId} onChanged={onChanged} names={names} shown={doc} />
     </div>
   );
 }

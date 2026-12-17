@@ -6,7 +6,7 @@
 // the words heard since the last one go to the assistant as if typed, with where the teacher is and what the mouse is on
 // as they speak; what it answers is given back to the voice to tell, in a few spoken words.
 import { okOnCards } from "./OkBox";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dlog, dlogging } from "@/lib/debuglog";
 import { useRouter } from "next/navigation";
 import type { Assistant } from "@/lib/assistants";
@@ -16,7 +16,7 @@ import { countOf, okAnswer, wantsNew } from "@/lib/callwords";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
 import { showSpot } from "./AssistantShow";
-import { MagicLayer, PortalDoor, Presence, boxOf, buttonsNow, screenNow, fieldFrom, goOn, labsNow, namedOn, oliveDoes, oliveStarts, openCardNow, pressablesNow, sendPage, startOn, typeInto, v01, type LiveStep } from "./OliveHand";
+import { MagicLayer, PortalDoor, Presence, boxOf, buttonsNow, screenNow, fieldFrom, fieldsNow, goOn, labsNow, namedOn, oliveDoes, oliveStarts, openCardNow, pressablesNow, pressedOf, sendPage, startOn, typeInto, v01, type LiveStep } from "./OliveHand";
 import { readA11y } from "@/lib/prefs";
 import { Mirror, followWork, summoning, useWorkTag, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
@@ -488,7 +488,7 @@ async function handOn(id: string | null, a: { id: string; name: string }, reques
   if ((okWaiting || Date.now() < okTill) && okAnswer(words) && words.split(/\s+/).length <= 5) return tell(id, okWaiting ? "The page is taking their answer to what waits for their OK: say nothing yet, you'll be told when it's done." : "That was their answer to what waited for their OK, and it's been taken: say nothing more about it.");
   await labsNow();
   const card = document.querySelector("[data-editor-window]");
-  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y(), buttons: buttonsNow(), screen: screenNow(), ...(v01() ? { pressable: pressablesNow() } : {}) };
+  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y(), buttons: buttonsNow(), screen: screenNow(), query: location.search.slice(0, 200), ...(fieldsNow() ? { fields: fieldsNow() } : {}), ...(v01() ? { pressable: pressablesNow() } : {}) };
   // (Words she writes into the open card's boxes are changes that will wait for Update, like the teacher's own.)
   const inCard = field && fieldBox?.closest("[data-editor-window]");
   if (where.open && !where.open.waiting && inCard) where.open = { ...where.open, boxes: "update" as const };
@@ -565,7 +565,7 @@ async function handOn(id: string | null, a: { id: string; name: string }, reques
     // Something to show on this page: her pointer goes to it (another page is the door's).
     if (last.show && !last.show.go) showSpot(her, last.show);
     // (Olive v0.1: a press of hers isn't the end: once the page settles she sees what came up and goes on.)
-    const pressed = last.update ? "Update" : last.press;
+    const pressed = pressedOf(last);
     if (v01() && pressed && !last.stopped && !last.failed && hops < 6) {
       hops++;
       // (Not said: each press read out, "Pressed Got it, going on", is noise. The screen shows it.)
@@ -789,7 +789,8 @@ export function useVoiceReady(): boolean {
 /** The Inbox, open at this assistant: here if the page has one, otherwise on Your courses. */
 function openInboxAt(id: string, go: (href: string) => void) {
   const handled = !window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: id, cancelable: true }));
-  if (!handled) { go(`/?talk=${encodeURIComponent(id)}`); return; }
+  // (A page without an Inbox of its own, Settings or the Library: one opens here, over it, so they stay where they are.)
+  if (!handled && window.dispatchEvent(new CustomEvent("questhand:inbox-here", { detail: id, cancelable: true }))) { go(`/?talk=${encodeURIComponent(id)}`); return; }
   // Text means writing to her: the box to write in has the keys, once it's there. (Left on the map, what they typed went
   // to the map's own keys: a sentence typed there once made eight cards.)
   let tries = 0;
@@ -817,7 +818,21 @@ function Worker({ who, toRef }: { who: { name: string; face?: { emoji?: string; 
   return null;
 }
 
+/** The Inbox on a page that has none of its own (Settings, the Library), drawn only once Text is pressed there. */
+const InboxHere = lazy(() => import("../InboxCenter").then((m) => ({ default: m.InboxCenter })));
+function useInboxHere(): string | null {
+  const [id, setId] = useState<string | null>(null);
+  useEffect(() => {
+    const f = (e: globalThis.Event) => { const x = (e as CustomEvent<string>).detail; if (!x) return; e.preventDefault(); setId(x);
+      // (Once it's drawn, it opens at her: asked again until it's there to hear it.)
+      let n = 0; const ask = () => { if (window.dispatchEvent(new CustomEvent("questhand:assistant", { detail: x, cancelable: true })) && n++ < 60) setTimeout(ask, 100); }; setTimeout(ask, 50); };
+    window.addEventListener("questhand:inbox-here", f);
+    return () => window.removeEventListener("questhand:inbox-here", f);
+  }, []);
+  return id;
+}
 export function OliveDock() {
+  const here = useInboxHere();
   const c = useCall();
   const d = useSyncExternalStore((f) => { dockSubs.add(f); return () => dockSubs.delete(f); }, dockNow, () => null);
   const [awake, setAwake] = useState<false | "waking" | true>(false);
@@ -886,7 +901,7 @@ export function OliveDock() {
   if (!onCall && !(d?.ai && a)) return <><Mirror /><MagicLayer skip={skipSummoned} /></>;
   const who = onCall ? { id: c.id!, name: c.name!, face: c.face! } : { id: a!.id, name: a!.name, face: a!.face };
   // Where she's working (on whatever page this is), and a door she opened under her face.
-  const hers = <><Mirror /><MagicLayer skip={skipSummoned} /><Worker who={who} toRef={worker} /><Presence id={who.id} face={<AssistantFace face={who.face} size={30} mood="working" />} onWork={onWork} /><PortalDoor go={router.push} /></>;
+  const hers = <><Mirror /><MagicLayer skip={skipSummoned} /><Worker who={who} toRef={worker} /><Presence id={who.id} face={<AssistantFace face={who.face} size={30} mood="working" />} onWork={onWork} /><PortalDoor go={router.push} />{here && <Suspense fallback={null}><InboxHere bare notes={[]} sections={[]} muteKey="notify-off:home" courseId="" courseTitle="" onClear={() => {}} assistants aiConnected={!!d?.ai} emptyText="No messages yet" /></Suspense>}</>;
   // Everything happens in the little space between the teacher's photo and her face: Text and Call when she's awake;
   // a signal running to her as it rings; dots lighting with their voices once she's on (the mouse on them: the time,
   // and her face turns into the ✕ to hang up); the signal running back as it ends.

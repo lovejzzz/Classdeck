@@ -25,6 +25,25 @@ export function isCorrect(q: Question, given: AnswerValue): boolean {
   return q.kind !== "open" && given === q.answer;
 }
 
+/** Letters apart (insert, delete, swap one for another). */
+function editDistance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0]; row[0] = i;
+    for (let j = 1; j <= b.length; j++) { const t = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+  }
+  return row[b.length];
+}
+/** A short answer that's only a spelling slip from an accepted one (a letter off in a short word, up to three in a
+ *  long one, as “chlorofill” for “chlorophyll”): that answer. */
+export function nearWord(q: Question, given: AnswerValue): string | undefined {
+  if (q.kind !== "short") return undefined;
+  const g = norm(String(given));
+  // (A number a digit off is a different number, not a spelling slip.)
+  if (g.length < 3 || /\d/.test(g)) return undefined;
+  return (q.accept ?? []).find((a) => { const n = norm(a); if (/\d/.test(n)) return false; const most = n.length <= 5 ? 1 : n.length <= 9 ? 2 : 3; return Math.abs(n.length - g.length) <= most && editDistance(n, g) <= most; });
+}
+
 /** A small seeded random generator, so every student gets the same draw on every device. */
 function rng(seedText: string) {
   let seed = Math.floor(hash(seedText) * 2147483646) + 1;

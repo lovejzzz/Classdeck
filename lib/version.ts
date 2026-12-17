@@ -3,6 +3,33 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.99.5",
+    date: "2026-12-16",
+    changes: [
+      "Every card that asks for something has three tabs: Details, Work and Access. Work shows what the class did, each kind its own way: a Page lists each student (click one to review); a quiz shows each question's right rate and lets you mark open answers there; a poll shows its votes; a short answer lists everyone's answer; a sign-up shows its groups. Every view exports a CSV",
+      "Reviewing work is one panel, the same in the Students tab and a card's Work: the version handed in, the AI's feedback, then your words and Good or Revise",
+      "Students see the same words everywhere: Hand in, Hand in again, Handed in, Post, Vote, Check",
+      "A card with several questions shows one at a time, with Check and then Next at the bottom; once all are in, they show together with how each went",
+      "Handing in a page doesn't ask first: it says Handed in, with an Undo, until you open it. A group page handed in by one student says so (“Handed in by Ben”), and asks them first",
+      "Short answers: a spelling slip says “Very close” the first time (it doesn't count), then offers the right spelling (“Is this your word?”). Count as right counts the student's first answer, the one their score goes by; pressed again on the same question, it asks whether the words count for everyone",
+      "Polls can be anonymous: no one sees who voted what, you included, only the counts. Once anyone has voted it stays anonymous, and cards its choices open still go out, with you seeing only how many students got each. You choose when students see the results: after voting, after the due date, or never",
+      "Sign-ups: put students in a group with a + or by dragging (and take them out with ×); they're told. Lock the groups so students can't change theirs. Students on another path aren't counted as missing. When the due date passes with students not signed up, your Inbox says so",
+      "Students are reminded of due dates by themselves: due tomorrow, due today, overdue (for a week). They can turn it off",
+      "Recording starts with the microphone only; the camera is yours to turn on",
+      "On a phone, a card's buttons stay in one row, above the keyboard while typing",
+      "When AI feedback fails (a key out of credit), students see no AI box; you get one email, and once the key works Olive offers to give the feedback that was missed",
+      "Comments on a student's words stay on the version handed in, even as they keep editing",
+      "Canvas / Moodle export is rebuilt (Common Cartridge 1.3): weeks become modules, Pages assignments, quizzes real quizzes, with the files packed in and an About this export page. A big course packs in the background and its link comes to your Inbox; over 2 GB of video it asks whether to pack the videos in",
+      "A card's ⋯ menu has Move to: pick the week, then the lesson (with Undo)",
+      "Settings → AI → Custom is tidier, with an icon per job; each job's model is a menu (services on the left, models on the right), image generation names its model, and GPT-6.3 Astra watches videos by default",
+      "Thinking levels match each model",
+      "Buttons that only showed when pointed at show all the time (class list, Schedule, full screen, tries)",
+      "Olive can do more: grades as a spreadsheet, a student's sign-in link, deleted courses, groupings, weeks from a file, the Library, colleagues' letters, the trash, card tools, the order of courses, likes and votes, a course's history, a poll's privacy and results, sign-up groups, and Count as right; she sees the page more as it is",
+      "AIs that work the site for you (a computer-use agent or your browser's AI) get a guide at /llms.txt and page tools on your course pages",
+      "Fixes: an anonymous poll's votes could be seen by looking as a student; numbers counted as spelling slips; Try again went back to the last question; a hand-in taken back still showed as finished; long open answers were cut off when marking",
+    ],
+  },
+  {
     version: "0.6.99",
     date: "2026-12-16",
     changes: [

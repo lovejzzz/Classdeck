@@ -46,8 +46,13 @@ export type AiSetup = { active: AiProvider | null; providers: Partial<Record<AiP
   auto?: boolean;
   /** How hard Gemini thinks when it watches a video (Custom). */
   videoThinking?: Thinking;
-  /** The voice for talking out loud, picked in Custom when there are keys for both (unset: ChatGPT's). */
-  voice?: VoiceProvider };
+  /** Models picked by hand in Custom for the jobs beyond writing (unset: Auto, Questhand's pick). */
+  picks?: Picks };
+/** The jobs beyond writing, each with a model picked by hand (Settings → AI, Custom), or Auto. */
+export type PickJob = "voice" | "video" | "audio" | "image";
+export type Picks = Partial<Record<PickJob, { provider: AiProvider; model: string }>>;
+/** The models a key offers for each of those jobs (Custom's menus). */
+export type JobModels = Partial<Record<PickJob, { id: string; name: string }[]>>;
 /** The services with a voice for talking out loud with an assistant, and their models. */
 export type VoiceProvider = "openai" | "gemini";
 export const VOICE_MODELS: Record<VoiceProvider, string> = { openai: "gpt-live-1.1", gemini: "gemini-live-duplex-1" };
@@ -56,11 +61,89 @@ export const voiceFor = (has: (p: VoiceProvider) => boolean, picked?: VoiceProvi
   picked && has(picked) ? picked : has("openai") ? "openai" : has("gemini") ? "gemini" : null;
 /** Which service writes when it's left to Questhand: the first of these with a key. */
 export const WRITE_ORDER: AiProvider[] = ["openai", "anthropic", "gemini"];
-/** The thinking levels each service takes (what Settings' slider offers, for a model that reasons). */
-export const thinkLevels = (p: AiProvider): Thinking[] => (p === "gemini" ? ["low", "high"] : ["low", "medium", "high"]);
-/** How hard the AI thinks before it answers (Gemini's thinking level): more is slower and costs more. */
-export const THINKING = ["low", "medium", "high", "xhigh"] as const;
+/** How hard the AI thinks before it answers, least to most: more is slower and costs more. Each model takes some of
+ *  these (thinkLevels), under the same names its maker uses (OpenAI's reasoning effort, Gemini's thinking level,
+ *  Claude's effort). */
+export const THINKING = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 export type Thinking = (typeof THINKING)[number];
+const THINK_NAMES: Record<Thinking, string> = { none: "None", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
+/** A level as Settings shows it ("xhigh" → "Extra high"). */
+export const thinkName = (t: Thinking) => THINK_NAMES[t];
+export const isThinking = (t: unknown): t is Thinking => (THINKING as readonly unknown[]).includes(t);
+
+const L = (...l: Thinking[]) => l;
+/**
+ * The levels each model takes, from its maker's docs (December 2026), most specific first. A model not listed takes
+ * its service's usual levels (thinkFallback). Sources:
+ * - OpenAI: each model's page, developers.openai.com/api/docs/models/<id>, and the reasoning guide (…/guides/reasoning).
+ * - Gemini: aistudio.google.com/docs/thinking (levels table), ai.google.dev/gemini-api/docs/models/<id>.
+ * - Claude: platform.claude.com/docs/en/build-with-claude/effort (and …/thinking).
+ */
+const THINK_RULES: Record<AiProvider, [RegExp, Thinking[]][]> = {
+  openai: [
+    [/^gpt-5-pro$/, L("high")],
+    [/^gpt-5\.\d+-pro$/, L("medium", "high", "xhigh")],
+    [/^gpt-6\.3-astra$/, L("low", "medium", "high", "xhigh", "max")],
+    // (6.2 Sol and Astra: the docs say only that "none" is turned down; the usual three, then.)
+    [/^gpt-6\.2-(sol|astra)$/, L("low", "medium", "high")],
+    [/^gpt-6\.1-sol$/, L("low", "medium", "high", "xhigh", "max")],
+    [/^gpt-6\.1-terra$/, L("none", "low", "medium", "high", "xhigh", "max")],
+    [/^gpt-6-(sol|luna)$/, L("none", "low", "medium", "high", "xhigh", "max")],
+    [/^gpt-6-astra$/, L("low", "medium", "high", "xhigh", "max")],
+    [/^gpt-5\.6-(terra|sol|luna)$/, L("none", "low", "medium", "high", "xhigh", "max")],
+    [/^gpt-5\.[245](-mini|-nano)?$/, L("none", "low", "medium", "high", "xhigh")],
+    [/^gpt-5\.1$/, L("none", "low", "medium", "high")],
+    [/^gpt-5(-mini|-nano)?$/, L("minimal", "low", "medium", "high")],
+    [/^o\d(-mini|-pro)?$/, L("low", "medium", "high")],
+  ],
+  gemini: [
+    // Live (voice) models talk; they aren't asked to think here.
+    [/live/, []],
+    [/^gemini-4-(neon|hydrogen)/, L("low", "medium", "high", "xhigh")],
+    [/^gemini-4-/, L("low", "medium", "high")],
+    [/^gemini-3\.[78]-flash(?!-lite)/, L("low", "medium", "high")],
+    [/^gemini-3(\.\d+)?-flash-lite/, L("minimal", "low", "medium", "high")],
+    [/^gemini-3(\.[56])?-flash/, L("minimal", "low", "medium", "high")],
+    [/^gemini-3-pro/, L("low", "high")],
+    [/^gemini-3\.1-pro/, L("low", "medium", "high")],
+    [/^gemini-2\.5-flash-lite/, L("low", "medium", "high")],
+  ],
+  anthropic: [
+    [/^claude-mythos-preview/, L("low", "medium", "high", "max")],
+    [/^claude-(fable|mythos)-/, L("low", "medium", "high", "xhigh", "max")],
+    [/^claude-(opus|sonnet|haiku)-5(-|$)/, L("low", "medium", "high", "xhigh", "max")],
+    [/^claude-opus-4-[78]/, L("low", "medium", "high", "xhigh", "max")],
+    [/^claude-(opus|sonnet)-4-6/, L("low", "medium", "high", "max")],
+  ],
+};
+/** A service's usual levels, for a model its maker doesn't list (what Settings offered before levels were per model). */
+const thinkFallback = (p: AiProvider): Thinking[] => (p === "gemini" ? ["low", "high"] : ["low", "medium", "high"]);
+/** A model's id as the rules read it: lowercase, without "models/" or a date at the end. */
+const plainId = (p: AiProvider, id: string) => {
+  const s = id.toLowerCase().replace(/^models\//, "").replace(/-\d{4}-\d{2}-\d{2}$|-\d{8}$/, "");
+  // (Claude's ids write versions with dashes; some lists write "claude-opus-5.5".)
+  return p === "anthropic" ? s.replace(/(\d)\.(\d)/g, "$1-$2") : s;
+};
+/** The thinking levels a model takes, least to most (none: it isn't asked to think; the catalog's `reasons: false` too). */
+export function thinkLevels(p: AiProvider, model?: string, info?: { reasons?: boolean }): Thinking[] {
+  if (info?.reasons === false) return [];
+  if (!model) return thinkFallback(p);
+  const id = plainId(p, model);
+  return THINK_RULES[p].find(([re]) => re.test(id))?.[1] ?? thinkFallback(p);
+}
+/** The same, with the names Settings shows. */
+export const thinkLevelsFor = (p: AiProvider, model?: string, info?: { reasons?: boolean }) => thinkLevels(p, model, info).map((id) => ({ id, name: thinkName(id) }));
+/** The level a model is asked for: the one set, if it takes it; else the nearest it takes (the lower of two as near);
+ *  nothing when none was set or it takes none. Never a level the model would turn down. */
+export function thinkingFor(p: AiProvider, model: string, level: Thinking | undefined): Thinking | undefined {
+  if (!level) return undefined;
+  const ok = thinkLevels(p, model);
+  if (ok.includes(level)) return level;
+  const at = (t: Thinking) => THINKING.indexOf(t);
+  return [...ok].sort((a, b) => Math.abs(at(a) - at(level)) - Math.abs(at(b) - at(level)) || at(a) - at(b))[0];
+}
+/** How Claude is told to think: adaptive thinking with an effort (Claude 4.6 and newer), or a budget of tokens (older). */
+export const claudeThinks = (model: string): "effort" | "budget" => (THINK_RULES.anthropic.some(([re]) => re.test(plainId("anthropic", model))) ? "effort" : "budget");
 
 /** A model as the service lists it: its id and name, and (when the service says) a description and release date. */
 export type AiModel = {

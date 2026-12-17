@@ -5,10 +5,10 @@ import fs from "fs";
 import path from "path";
 import { db } from "../lib/store";
 import { makeCourse } from "../lib/newcourse";
-import { aiFor, isLocalCli, listModels, LOCAL_KEY, openKey, sealKey, startAiFeedback, videoAi } from "../lib/aifeedback";
+import { aiFor, audioAi, isLocalCli, listModels, LOCAL_KEY, openKey, sealKey, startAiFeedback, videoAi } from "../lib/aifeedback";
 import { cleanCard } from "../lib/cleancard";
-import { noteOf, rankModels } from "../lib/aimeta";
-import { probe } from "../lib/aifeedback";
+import { claudeThinks, noteOf, rankModels, thinkingFor, thinkLevels, thinkLevelsFor } from "../lib/aimeta";
+import { ask, probe } from "../lib/aifeedback";
 import { startSession } from "../lib/auth";
 import { GET as aiGet, POST as aiPost } from "../app/api/ai/route";
 import { GET as toolsGet } from "../app/api/connectors/route";
@@ -197,11 +197,19 @@ async function main() {
   check("cards now use Gemini with its own key", d.users["u-set"].ai?.provider === "gemini" && openKey(d.users["u-set"].ai!.key) === "AIza-gemini-key-1234567890", d.users["u-set"].ai?.provider);
   r = await (await aiGet(req())).json();
   check("reading the setup shows both saved keys", Object.keys(r.ai.providers).sort().join() === "gemini,openai", r.ai);
-  // ChatGPT for the everyday work, Gemini for video: a saved Gemini key watches videos whichever service is in use.
+  // (0.6.100) ChatGPT's Astra watches videos by default; a model picked by hand (picks.video), or Gemini without a ChatGPT key.
   const both = d.users["u-set"];
-  check("with Gemini in use, it watches the videos", videoAi(both)?.provider === "gemini" && videoAi(both)?.model === "gemini-3.5-pro", videoAi(both));
-  const chat = { ai: { ...both.ai!, provider: "openai" as const, model: "gpt-6.2-sol", key: both.ai!.saved!.openai!.key } };
-  check("with ChatGPT in use, the saved Gemini key watches the videos", videoAi(chat)?.provider === "gemini" && videoAi(chat)?.key === "AIza-gemini-key-1234567890" && videoAi(chat)?.model === "gemini-3.5-pro", videoAi(chat));
+  check("with both keys, Astra watches the videos (the default)", videoAi(both)?.provider === "openai" && videoAi(both)?.model === "gpt-6.3-astra", videoAi(both));
+  const picked = { ai: { ...both.ai!, picks: { video: { provider: "gemini" as const, model: "gemini-4-argon" } } } };
+  check("a Gemini model picked for videos: that model watches them", videoAi(picked)?.provider === "gemini" && videoAi(picked)?.model === "gemini-4-argon", videoAi(picked));
+  const chat = { ai: { ...both.ai!, provider: "openai" as const, model: "gpt-6.2-sol", key: both.ai!.saved!.openai!.key, picks: { video: { provider: "gemini" as const, model: "gemini-3.5-pro" } } } };
+  check("Gemini picked, ChatGPT in use: the saved Gemini key watches", videoAi(chat)?.provider === "gemini" && videoAi(chat)?.key === "AIza-gemini-key-1234567890" && videoAi(chat)?.model === "gemini-3.5-pro", videoAi(chat));
+  const astraPick = { ai: { ...both.ai!, picks: { video: { provider: "openai" as const, model: "gpt-6.3-astra-mini" } } } };
+  check("an Astra model picked: that one watches", videoAi(astraPick)?.provider === "openai" && videoAi(astraPick)?.model === "gpt-6.3-astra-mini", videoAi(astraPick));
+  const audioPick = audioAi({ ai: { ...both.ai!, picks: { audio: { provider: "openai" as const, model: "gpt-6.3-astra-mini" } } } });
+  check("a recordings model picked: it listens", audioPick?.model === "gpt-6.3-astra-mini", audioPick);
+  const onlyGem = videoAi({ ai: { ...both.ai!, saved: { gemini: both.ai!.saved!.gemini } } });
+  check("without a ChatGPT key, Gemini watches", onlyGem?.provider === "gemini", onlyGem);
   const noGem = videoAi({ ai: { ...chat.ai, saved: { openai: chat.ai.saved!.openai } } });
   check("without a Gemini key, ChatGPT's Astra watches the videos", noGem?.provider === "openai" && noGem?.model === "gpt-6.3-astra" && !!noGem?.key, noGem);
   check("…but not the local Codex CLI (it can't watch)", videoAi({ ai: { provider: "openai", model: "gpt-6.2-sol", key: sealKey("codex-cli") } }) === null);
@@ -269,6 +277,73 @@ async function main() {
   await until(() => d.progress[course.id].s1["m-w"].ai?.state !== "working");
   const wsent = String(calls.find((c) => c.url.includes(":generateContent"))?.init?.body ?? "");
   check("a discussion post: the AI is told replies come later", /don't mention replies/.test(wsent) && wsent.includes("open with a question"), wsent.slice(0, 200));
+
+  // Thinking levels per model: each takes its own (its maker's docs), a stored level goes to the nearest one it takes,
+  // and the request carries the model's own parameter and value.
+  const lv = (p: "openai" | "gemini" | "anthropic", m: string) => thinkLevels(p, m).join();
+  check("gpt-6.1-terra: none … max", lv("openai", "gpt-6.1-terra") === "none,low,medium,high,xhigh,max", lv("openai", "gpt-6.1-terra"));
+  check("gpt-6.3-astra: low … max (no none)", lv("openai", "gpt-6.3-astra") === "low,medium,high,xhigh,max");
+  check("gpt-5.5 vs gpt-5.5-pro vs gpt-5 vs gpt-5.1", lv("openai", "gpt-5.5") === "none,low,medium,high,xhigh" && lv("openai", "gpt-5.5-pro") === "medium,high,xhigh" && lv("openai", "gpt-5") === "minimal,low,medium,high" && lv("openai", "gpt-5.1") === "none,low,medium,high" && lv("openai", "gpt-5-mini") === "minimal,low,medium,high");
+  check("a dated id reads as its model", lv("openai", "gpt-6.1-terra-2026-10-26") === lv("openai", "gpt-6.1-terra"));
+  check("an OpenAI model not listed: low, medium, high", lv("openai", "gpt-9-zeta") === "low,medium,high");
+  check("Gemini 4 Neon takes xhigh, Argon doesn't", lv("gemini", "gemini-4-neon") === "low,medium,high,xhigh" && lv("gemini", "models/gemini-4-argon") === "low,medium,high");
+  check("gemini flash-lite vs flash: minimal where it's taken", lv("gemini", "gemini-3.5-flash-lite") === "minimal,low,medium,high" && lv("gemini", "gemini-3.8-flash") === "low,medium,high" && lv("gemini", "gemini-3.6-flash") === "minimal,low,medium,high");
+  check("a Gemini Live model isn't asked to think; an unknown Gemini: low, high", lv("gemini", "gemini-live-duplex-1") === "" && lv("gemini", "gemini-flash-latest") === "low,high");
+  check("Claude: Opus 5.5 low … max, Sonnet 4.6 no xhigh, Sonnet 4.5 the budget three", lv("anthropic", "claude-opus-5-5") === "low,medium,high,xhigh,max" && lv("anthropic", "claude-sonnet-4-6") === "low,medium,high,max" && lv("anthropic", "claude-sonnet-4-5-20250929") === "low,medium,high");
+  check("Claude thinks by effort from 4.6, by budget before", claudeThinks("claude-fable-5-2") === "effort" && claudeThinks("claude-sonnet-5.5") === "effort" && claudeThinks("claude-haiku-4-5") === "budget");
+  check("the catalog's 'doesn't reason' means no levels", thinkLevels("openai", "gpt-6.1-terra", { reasons: false }).length === 0);
+  check("names: xhigh is Extra high", thinkLevelsFor("openai", "gpt-6.1-terra").find((l) => l.id === "xhigh")?.name === "Extra high");
+  check("a level the model takes stays", thinkingFor("openai", "gpt-6.1-terra", "max") === "max" && thinkingFor("openai", "gpt-6.1-terra", "none") === "none");
+  check("one it doesn't goes to the nearest (the lower when as near)", thinkingFor("openai", "gpt-6.3-astra", "none") === "low" && thinkingFor("gemini", "gemini-4-argon", "max") === "high" && thinkingFor("anthropic", "claude-sonnet-4-6", "xhigh") === "high" && thinkingFor("openai", "gpt-5.5-pro", "minimal") === "medium" && thinkingFor("gemini", "gemini-3.5-pro", "medium") === "low");
+  check("no level set: nothing sent", thinkingFor("openai", "gpt-6.1-terra", undefined) === undefined);
+
+  const bodyOf = (match: string) => JSON.parse(String(calls.findLast((c) => c.url.includes(match))?.init?.body ?? "{}"));
+  calls = [];
+  reply = () => json({ choices: [{ message: { content: "ok" } }] });
+  await ask("openai", "sk-x", "gpt-6.1-terra", "sys", "hi", undefined, "max");
+  check("ChatGPT: max goes as max (Chat Completions)", bodyOf("chat/completions").reasoning_effort === "max", bodyOf("chat/completions"));
+  await ask("openai", "sk-x", "gpt-6.2-sol", "sys", "hi", undefined, "none");
+  check("…none to a model that turns it down goes as its nearest", bodyOf("chat/completions").reasoning_effort === "low", bodyOf("chat/completions"));
+  await ask("openai", "sk-x", "gpt-5.5-pro", "sys", "hi", undefined, undefined, [], true);
+  check("Olive's short step: low, or the model's nearest", bodyOf("chat/completions").reasoning_effort === "medium", bodyOf("chat/completions"));
+  reply = () => json({ output: [{ type: "message", content: [{ type: "output_text", text: "heard" }] }] });
+  await ask("openai", "sk-x", "gpt-6.3-astra", "sys", "hi", undefined, "xhigh", [], false, undefined, [{ bytes: Buffer.from("x"), mime: "audio/webm" }]);
+  check("ChatGPT hearing a recording: reasoning.effort xhigh (Responses)", bodyOf("/v1/responses").reasoning?.effort === "xhigh", bodyOf("/v1/responses"));
+  reply = () => json({ candidates: [{ content: { parts: [{ text: "ok" }] } }] });
+  await ask("gemini", "AIza-x", "gemini-4-neon", "sys", "hi", undefined, "xhigh");
+  check("Gemini 4 Neon: thinkingLevel xhigh", bodyOf(":generateContent").generationConfig?.thinkingConfig?.thinkingLevel === "xhigh", bodyOf(":generateContent"));
+  await ask("gemini", "AIza-x", "gemini-3.6-flash", "sys", "hi", undefined, "none");
+  check("Gemini 3.6 Flash: none → minimal", bodyOf(":generateContent").generationConfig?.thinkingConfig?.thinkingLevel === "minimal", bodyOf(":generateContent"));
+  reply = () => json({ id: "msg_1", type: "message", role: "assistant", model: "m", content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } });
+  await ask("anthropic", "sk-ant-x", "claude-opus-5-5", "sys", "hi", undefined, "max");
+  const cb = bodyOf("/v1/messages");
+  check("Claude Opus 5.5: adaptive thinking at effort max", cb.thinking?.type === "adaptive" && cb.output_config?.effort === "max" && !cb.thinking?.budget_tokens, cb);
+  await ask("anthropic", "sk-ant-x", "claude-sonnet-4-6", "sys", "hi", undefined, "xhigh");
+  check("Claude Sonnet 4.6: xhigh goes as high", bodyOf("/v1/messages").output_config?.effort === "high", bodyOf("/v1/messages"));
+  await ask("anthropic", "sk-ant-x", "claude-haiku-4-5", "sys", "hi", undefined, "medium");
+  check("Claude Haiku 4.5: a budget of thinking", bodyOf("/v1/messages").thinking?.type === "enabled" && bodyOf("/v1/messages").thinking?.budget_tokens === 6000, bodyOf("/v1/messages"));
+  // A model that turns the level down is asked again without it (and from then on).
+  calls = [];
+  let turned = 0;
+  reply = () => (turned++ === 0 ? new Response(JSON.stringify({ error: { message: "Unsupported value: 'reasoning_effort'" } }), { status: 400 }) : json({ choices: [{ message: { content: "ok" } }] }));
+  const plain = await ask("openai", "sk-x", "gpt-reject-test", "sys", "hi", undefined, "high");
+  check("a model that rejects the effort: asked again without it", plain === "ok" && calls.length === 2 && bodyOf("chat/completions").reasoning_effort === undefined, calls.map((c) => String(c.init?.body).slice(0, 80)));
+
+  // Settings saves only a level the model takes, and a new model of the same service keeps the nearest.
+  d.users["u-think"] = { id: "u-think", email: "think@example.test", name: "Think", hash: "", salt: "", createdAt: Date.now(), ai: { provider: "openai", model: "gpt-6.1-terra", key: sealKey("sk-think-1234567890"), tail: "7890" } } as never;
+  const tc = startSession({ kind: "teacher", userId: "u-think" } as never).split(";")[0];
+  const treq = (body: object) => new Request("http://x/api/ai", { method: "POST", headers: { cookie: tc, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  let tr = await aiPost(treq({ thinking: "max" }));
+  check("max saved for gpt-6.1-terra", tr.status === 200 && d.users["u-think"].ai?.thinking === "max", await tr.json());
+  tr = await aiPost(treq({ thinking: "minimal" }));
+  check("minimal turned down for gpt-6.1-terra", tr.status === 400 && d.users["u-think"].ai?.thinking === "max");
+  tr = await aiPost(treq({ thinking: "huge" }));
+  check("an unknown level turned down", tr.status === 400);
+  tr = await aiPost(treq({ thinking: "xhigh", job: "video" }));
+  check("videos (Gemini, unknown model): xhigh turned down", tr.status === 400);
+  d.users["u-think"].ai!.picks = { video: { provider: "gemini", model: "gemini-4-hydrogen" } };
+  tr = await aiPost(treq({ thinking: "xhigh", job: "video" }));
+  check("videos with Gemini 4 Hydrogen picked: xhigh saved", tr.status === 200 && d.users["u-think"].ai?.videoThinking === "xhigh");
 
   // The local Claude CLI stands in for a key only off the live site.
   const env = process.env as Record<string, string | undefined>;

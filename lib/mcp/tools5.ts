@@ -17,9 +17,10 @@ import { baseOf } from "../merge";
 import { uid } from "../profile";
 import { parentOf, topOf } from "../branching";
 import { db, save } from "../store";
+import { anonFollowUps, ANON_CARD } from "../anonpoll";
 import { hasLab } from "../labs";
 import type { Course, Lesson, Module } from "../types";
-import { COURSE_ID, ToolError, add, cardFor, change, courseFor, link, noRealStudents, obj, op, reachesStudents, ro, saveLesson, str, studentName, theirs, type Ctx, type Tool } from "./tools";
+import { COURSE_ID, ToolError, add, cardFor, change, courseFor, groupKeys, link, noRealStudents, stamp, zoneOf, obj, op, reachesStudents, ro, saveLesson, str, studentName, theirs, type Ctx, type Tool } from "./tools";
 import { GET as libraryGET, POST as libraryPOST, PUT as libraryPUT } from "@/app/api/library/route";
 import { GET as templatesGET, POST as templatesPOST } from "@/app/api/templates/route";
 import { POST as coursesPOST } from "@/app/api/courses/route";
@@ -66,7 +67,8 @@ function unitLine(c: Course, h: Held) {
     const what = x.now === null ? "to be removed" : live.has(id) ? "changed" : "new";
     return `“${x.now?.title || lessons(c).flatMap((y) => y.modules).find((m) => m.id === id)?.title || "Untitled"}” (${what}, in ${l?.title ?? "a lesson"}${x.now && needsKey(x.now) ? "; needs its right answer marked first" : ""})`;
   });
-  return `- ${h.back ? "Undealt (back from the trash)" : "On Hold"} ${h.id}: ${cards.join(", ")}`;
+  // (Whose: only an assistant's round is marked. Anything else was put there as the teacher, by them or for them.)
+  return `- ${h.back ? "Undealt (back from the trash)" : "On Hold"} ${h.id}${h.olive ? " (an assistant's change, waiting for the teacher's Accept)" : ""}: ${cards.join(", ")}`;
 }
 function unitsFor(c: Course, a: Record<string, unknown>): Held[] {
   const all = heldOf(c);
@@ -86,7 +88,7 @@ const IMAGE = (ext: string) => (ext === "pdf" ? "application/pdf" : ext === "jpg
 export const ADMIN_TOOLS: Tool[] = [
   {
     name: "list_held", title: "See what's on Hold", annotations: { ...ro, title: "See what's on Hold" },
-    description: "What waits in a course for the teacher's Deal: cards on Hold (new or changed in the course's map by the teacher; what you add or change reaches students at once, never here) and Undealt cards (put back from the trash). Students don't have any of it until it's dealt. Each with its unit id, for deal_cards or discard_held.",
+    description: "What waits in a course for the teacher's Deal: cards on Hold (new or changed on the course's map by a teacher; your own changes too when they wait for your teacher's Accept, marked so, or when you held them with hold: true) and Undealt cards (put back from the trash). Students don't have any of it until it's dealt. Each with its unit id, for deal_cards or discard_held.",
     inputSchema: obj(COURSE_ID, ["course_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id);
@@ -144,8 +146,8 @@ export const ADMIN_TOOLS: Tool[] = [
   }),
   {
     name: "mark_answer", title: "Mark an open answer", annotations: { ...reachesStudents, title: "Mark an open answer" },
-    description: "Say whether a student's answer to an open question is right (true) or wrong (false), or take the mark back (null). The student sees it, and their score (and what it deals) follows. Read the answer first (get_work). Show the teacher the marks you'd give and get their yes.",
-    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, card_id: { type: "string" }, question_id: { type: "string", description: "The question's id (get_card), or its number on the card (\"3\")" }, right: { type: ["boolean", "null"] } }, ["course_id", "student_id", "card_id", "question_id", "right"]),
+    description: "Say whether a student's answer to an open question is right (true) or wrong (false), or take the mark back (null). On a short answer, count it as right (true: Count as right, e.g. a spelling the card didn't accept) or take that back (null): what counts is the student's FIRST answer (the one their score goes by; get_work shows it, and any later one); everyone: true makes those words an accepted answer for the whole class. The student sees it, and their score (and what it deals) follows. Read the answer first (get_work). Show the teacher the marks you'd give and get their yes.",
+    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, card_id: { type: "string" }, question_id: { type: "string", description: "The question's id (get_card), or its number on the card (\"3\")" }, right: { type: ["boolean", "null"] }, everyone: { type: "boolean", description: "short answers: count these words as right for everyone" } }, ["course_id", "student_id", "card_id", "question_id", "right"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const { m } = cardFor(c, a.card_id);
@@ -153,6 +155,20 @@ export const ADMIN_TOOLS: Tool[] = [
       const qs = m.questions ?? [], said = String(a.question_id ?? "").trim(), n = /^q?(\d+)$/i.exec(said)?.[1];
       const q = qs.find((x) => x.id === said) ?? (n ? qs[Number(n) - 1] : undefined);
       if (!q) throw new ToolError(`No such question on this card. Its questions: ${qs.map((x, i) => `Q${i + 1} id ${x.id}${isOpen(x) ? " (open)" : ""}`).join(", ") || "none"}.`);
+      // A short answer: Count as right (its first words, the ones its score goes by), for this student or, with
+      // everyone, for everyone who wrote it first (it joins the accepted answers).
+      if (q.kind === "short") {
+        const sid = str(a.student_id, "student_id", 60), p = db().progress[c.id]?.[sid]?.[m.id];
+        const words = p?.firstSaid?.[q.id] ?? p?.answers?.[q.id];
+        if (typeof words !== "string") throw new ToolError(`${studentName(c, sid)} hasn't answered that question.`);
+        if (a.right === false) throw new ToolError("A short answer marks itself by its accepted answers: you can only count one as right (true) or take that back (null).");
+        if (a.right === true && a.everyone === true) {
+          const r = await op(ctx, c.id, { op: "acceptAnswer", moduleId: m.id, qid: q.id, text: words });
+          return `“${words}” is an accepted answer now: ${Number(r?.marked ?? 0)} student${r?.marked === 1 ? "" : "s"} who wrote it first counted right (and told), and anyone who writes it later is right.`;
+        }
+        await op(ctx, c.id, { op: "checkAnswer", moduleId: m.id, qid: q.id, studentId: sid, right: a.right === true ? true : null });
+        return a.right === true ? `${studentName(c, sid)}'s first answer “${words}” counts as right now (their score follows; they're told).` : `${studentName(c, sid)}'s “${words}” isn't counted as right any more.`;
+      }
       if (!isOpen(q)) throw new ToolError(`Q${qs.indexOf(q) + 1} isn't an open question: it marks itself by its answer key, and no one marks it by hand. Nothing was changed. (To give a student full marks on this card, give them the card's grade with give_feedback (grade); a card that isn't graded gets a grade first with update_card. Never change the answer key for one student: it changes everyone's marks.)`);
       await op(ctx, c.id, { op: "checkAnswer", moduleId: m.id, qid: q.id, studentId: str(a.student_id, "student_id", 60), right: typeof a.right === "boolean" ? a.right : null });
       return `${studentName(c, String(a.student_id))}'s answer to “${q.text.slice(0, 80)}” is ${a.right === true ? "marked right" : a.right === false ? "marked wrong" : "not marked any more"}.`;
@@ -167,6 +183,7 @@ export const ADMIN_TOOLS: Tool[] = [
       const { m } = cardFor(c, a.card_id);
       const sid = str(a.student_id, "student_id", 60);
       if (!c.students.some((s) => s.id === sid)) throw new ToolError("No such student in this course (list_students).");
+      if (anonFollowUps(c).has(m.id)) throw new ToolError(ANON_CARD);
       const p = db().progress[c.id]?.[sid]?.[m.id];
       if (!p) throw new ToolError(`${studentName(c, sid)} hasn't begun “${m.title}”.`);
       const ai = aiOf(ctx.user);
@@ -209,18 +226,28 @@ export const ADMIN_TOOLS: Tool[] = [
   },
   {
     name: "read_messages", title: "Read students' messages", annotations: { ...ro, title: "Read students' messages" },
-    description: "What students wrote to the teacher in a course (their conversations in the teacher's Inbox), newest first, with what the teacher wrote back. Answer with message_students, after the teacher says yes to the words.",
-    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string", description: "Only this student (optional)" }, unread_only: { type: "boolean" } }, ["course_id"]),
+    description: "The teacher's conversations with students in a course (their Inbox): what students wrote, and what the teacher sent (messages and reminders, even where no student has written back), newest conversations first, each message with its time, whether it's been read, and the card it's about. Answer with message_students, after the teacher says yes to the words. Reading here marks nothing read.",
+    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string", description: "Only this student (optional)" }, unread_only: { type: "boolean", description: "Only conversations with a student's message the teacher hasn't read" }, limit: { type: "integer", description: "At most this many conversations (default 15)" } }, ["course_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id);
+      const z = zoneOf(ctx, c);
       const all = (db().nudges[c.id] ?? []).filter((n) => (!a.student_id || n.studentId === a.student_id));
-      const fromThem = all.filter((n) => n.from === "student" && (a.unread_only !== true || !n.read));
-      if (!fromThem.length) return a.unread_only === true ? "No unread messages from students." : "No messages from students in this course.";
-      const who = [...new Set(fromThem.map((n) => n.studentId))];
-      return who.map((sid) => {
-        const thread = all.filter((n) => n.studentId === sid).sort((x, y) => x.at - y.at).slice(-12);
-        return `${studentName(c, sid)} (student ${sid}):\n${thread.map((n) => (n.from === "student" ? theirs(studentName(c, sid), n.text) : `Teacher: ${n.text}`)).join("\n")}`;
-      }).join("\n\n");
+      const unread = (sid: string) => all.some((n) => n.studentId === sid && n.from === "student" && !n.read);
+      const last = (sid: string) => Math.max(...all.filter((n) => n.studentId === sid).map((n) => n.at));
+      const who = [...new Set(all.map((n) => n.studentId))].filter((sid) => a.unread_only !== true || unread(sid)).sort((x, y) => last(y) - last(x));
+      if (!who.length) return a.unread_only === true ? "No unread messages from students." : "No messages with students in this course.";
+      const title = (id?: string) => (id ? c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).find((m) => m.id === id)?.title : undefined);
+      const n = Math.max(1, Math.min(60, Number(a.limit) || 15)), PER = 12;
+      const out = who.slice(0, n).map((sid) => {
+        const thread = all.filter((x) => x.studentId === sid).sort((x, y) => x.at - y.at);
+        const shown = thread.slice(-PER);
+        const lines = shown.map((x) => {
+          const about = title(x.moduleId) ? ` · about “${title(x.moduleId)}” (card ${x.moduleId})` : "";
+          return x.from === "student" ? `[${stamp(x.at, z.tz)}${x.read ? "" : " · unread"}${about}]\n${theirs(studentName(c, sid), x.text)}` : `[${stamp(x.at, z.tz)}${x.read ? " · read by them" : " · not read by them yet"}${about}] Teacher: ${x.text}`;
+        });
+        return `${studentName(c, sid)} (student ${sid})${unread(sid) ? " · has unread messages" : ""}${thread.some((x) => x.from === "student") ? "" : " · only the teacher has written"}:${thread.length > PER ? `\n(${thread.length - PER} earlier messages not shown)` : ""}\n${lines.join("\n")}`;
+      });
+      return `(Times in ${z.said}.)\n${out.join("\n\n")}${who.length > n ? `\n\n(${who.length - n} more conversations: limit for more, or student_id for one.)` : ""}`;
     },
   },
   confirmer({
@@ -329,12 +356,19 @@ export const ADMIN_TOOLS: Tool[] = [
   }),
   {
     name: "comment_on_work", title: "Comment on a student's work", annotations: { ...reachesStudents, title: "Comment on a student's work" },
-    description: "A comment on a student's own copy of a Text card or Page, as the teacher, on a passage of it (quote: the words, copied exactly) or on the whole; or a reply to a comment there (reply_to: its id). The student sees it beside their work. For a verdict on handed-in work use give_feedback.",
-    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, card_id: { type: "string" }, text: { type: "string" }, quote: { type: "string" }, reply_to: { type: "string" } }, ["course_id", "student_id", "card_id", "text"]),
+    description: "A comment on a student's own copy of a Text card or Page, as the teacher, on a passage of it (quote: the words, copied exactly) or on the whole; or a reply to a comment there (reply_to: its id); or take a comment away, with the replies to it (remove_note_id; get_work gives each note_id). The student sees it beside their work. A comment on a passage stays on the version handed in last (it doesn't move when they keep editing; they see it as on that version). For a verdict on handed-in work use give_feedback.",
+    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, card_id: { type: "string" }, text: { type: "string" }, quote: { type: "string" }, reply_to: { type: "string" }, remove_note_id: { type: "string" } }, ["course_id", "student_id", "card_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const { m } = cardFor(c, a.card_id);
       if (!c.students.some((s) => s.id === a.student_id)) throw new ToolError("No such student in this course (list_students).");
+      if (typeof a.remove_note_id === "string") {
+        const n = db().progress[c.id]?.[String(a.student_id)]?.[m.id]?.notes?.find((x) => x.id === a.remove_note_id);
+        if (!n) throw new ToolError("No comment with that note_id on their work (get_work gives each). Nothing was changed.");
+        await op(ctx, c.id, { op: "docNoteDelete", studentId: String(a.student_id), moduleId: m.id, noteId: n.id });
+        return `Took away the comment “${n.text.slice(0, 80)}”${n.replyTo ? "" : " and the replies to it"} on ${studentName(c, String(a.student_id))}'s “${m.title}”. ${link(ctx, c)}`;
+      }
+      if (typeof a.text !== "string" || !a.text.trim()) throw new ToolError("Write the comment (text). Nothing was added.");
       await op(ctx, c.id, { op: "docNote", studentId: String(a.student_id), moduleId: m.id, text: String(a.text ?? ""), ...(a.quote ? { quote: String(a.quote) } : {}), ...(a.reply_to ? { replyTo: String(a.reply_to) } : {}) });
       return `Commented on ${studentName(c, String(a.student_id))}'s “${m.title}”. ${link(ctx, c)}`;
     },
@@ -498,25 +532,29 @@ export const ADMIN_TOOLS: Tool[] = [
     // (A card in a bundle goes to whoever gets the bundle: asked about one, it's the bundle that changes.)
     name: "give_card_to", title: "Give a card to some students", annotations: change,
     quiet: (a) => noRealStudents(a.course_id),
-    description: "Who a card is for: only these students (students: their ids), or everyone again (students: []).",
-    input: { ...COURSE_ID, card_id: { type: "string" }, students: { type: "array", items: { type: "string" } } }, required: ["course_id", "card_id", "students"],
+    description: "Who a card is for: only these students (students: their ids) and/or whole groups (groups: names or ids from get_course; whoever is in the group gets it, as the group changes), or everyone again (both [] or left out).",
+    input: { ...COURSE_ID, card_id: { type: "string" }, students: { type: "array", items: { type: "string" } }, groups: { type: "array", items: { type: "string" } } }, required: ["course_id", "card_id"],
     plan(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const { m } = cardFor(c, bundleOf(c, String(a.card_id)));
       const ids = (Array.isArray(a.students) ? a.students : []).map(String);
       const bad = ids.filter((id) => !c.students.some((s) => s.id === id));
       if (bad.length) throw new ToolError(`Not students in this course: ${bad.join(", ")}`);
-      if (m.audience?.kind === "branch" && ids.length) throw new ToolError(`“${m.title}” goes only to students on the “${m.audience.variant}” path (an old setting). It can be given to everyone (students: []), or your teacher can choose students in its Access tab.`);
-      const groups = m.audience?.kind === "student" && m.audience.groups?.length ? ` (and the groups it's already for)` : "";
-      return { about: `Changes who gets “${m.title}”`, text: ids.length ? `Only ${ids.map((id) => studentName(c, id)).join(", ")}${groups}` : "Everyone" };
+      const keys = groupKeys(c, (Array.isArray(a.groups) ? a.groups : []).map(String));
+      if (m.audience?.kind === "branch" && (ids.length || keys.length)) throw new ToolError(`“${m.title}” goes only to students on the “${m.audience.variant}” path (an old setting). It can be given to everyone (students: []), or your teacher can choose students in its Access tab.`);
+      // (Groups given replace the card's groups; left out, the groups it's already for stay.)
+      const kept = !Array.isArray(a.groups) && ids.length && m.audience?.kind === "student" && m.audience.groups?.length ? ` (and the groups it's already for)` : "";
+      const gnames = keys.map((k) => groupNameOf(c, k));
+      return { about: `Changes who gets “${m.title}”`, text: ids.length || keys.length ? `Only ${[...ids.map((id) => studentName(c, id)), ...gnames.map((g) => `group ${g}`)].join(", ")}${kept}` : "Everyone" };
     },
     async act(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const { l, m } = cardFor(c, bundleOf(c, String(a.card_id)));
       const ids = (Array.isArray(a.students) ? a.students : []).map(String);
-      const groups = m.audience?.kind === "student" ? m.audience.groups : undefined;
-      if (m.audience?.kind === "branch" && ids.length) throw new ToolError("That card goes only to students on a path: it can only be given to everyone.");
-      const next: Module = { ...m, audience: ids.length ? { kind: "student", studentId: ids[0], studentIds: ids, ...(groups?.length ? { groups } : {}) } : { kind: "all" } };
+      // (Groups left out: the ones it's for stay with the students given; with no students either, it's everyone's again.)
+      const groups = Array.isArray(a.groups) ? groupKeys(c, a.groups.map(String)) : ids.length && m.audience?.kind === "student" ? m.audience.groups ?? [] : [];
+      if (m.audience?.kind === "branch" && (ids.length || groups.length)) throw new ToolError("That card goes only to students on a path: it can only be given to everyone.");
+      const next: Module = { ...m, audience: ids.length || groups.length ? { kind: "student", studentId: ids[0] ?? "", studentIds: ids, ...(groups.length ? { groups } : {}) } : { kind: "all" } };
       await saveLesson(ctx, c, { ...l, modules: l.modules.map((x) => (x.id === m.id ? next : x)) }, l);
       return `Done. ${link(ctx, c)}`;
     },
@@ -718,6 +756,12 @@ export const ADMIN_TOOLS: Tool[] = [
 /** (A lesson as the map shows it, for tests.) */
 export const shownLesson = (c: Course, l: Lesson) => overlay([l], heldOf(c))[0];
 
+
+/** A group by its audience key ("groupingId~groupId"), by name. */
+function groupNameOf(c: Course, key: string) {
+  const [gid, id] = key.split("~");
+  return (gid === "default" ? c.groups : c.groupings?.find((x) => x.id === gid)?.groups)?.find((x) => x.id === id)?.name ?? key;
+}
 
 /** The bundle a card is in (the outermost), or the card itself: who gets it and when it's due are the bundle's. */
 function bundleOf(c: Course, id: string): string {

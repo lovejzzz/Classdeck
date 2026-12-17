@@ -1,5 +1,7 @@
 // AI feedback on handed-in work, with each teacher's own key (Settings → AI): Claude, ChatGPT or Gemini. Gemini also
 // watches a video itself. Runs in the background after a student hands in; the student sees it on the card.
+import { aiWhy } from "./aiwhy";
+import { noteTrouble, troubled, troubleFixed } from "./aitrouble";
 import { spawn } from "child_process";
 import crypto from "crypto";
 import fs from "fs";
@@ -9,7 +11,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { presignGet, r2Ready } from "./blob";
 import { db, save } from "./store";
 import { UPLOAD_DIR, TYPES } from "./uploads";
-import { AUDIO_MODEL, type AiModel, type AiProvider, type AiStatus, type Thinking } from "./aimeta";
+import { AUDIO_MODEL, VOICE_MODELS, claudeThinks, thinkingFor, type AiModel, type AiProvider, type AiStatus, type JobModels, type Picks, type Thinking } from "./aimeta";
 import { feedbackPrompt, labelsFor, tidyFeedback, type FeedbackInput } from "./aiprompt";
 import { aiPartsOf } from "./peerparts";
 import { enrich } from "./catalog";
@@ -163,7 +165,10 @@ function codexAsk(model: string, system: string, text: string, media: Media[] = 
       let said = "";
       try { said = fs.readFileSync(out, "utf8").trim(); } catch { /* none */ }
       done();
-      if (said) resolve(said); else reject(new AiError(`The local Codex CLI had an error: ${err.slice(-200)}`));
+      // (Out of its sign-in's usage: said as out of credit, wherever in the log it was.)
+      if (said) resolve(said);
+      else if (/usage limit|purchase more credits/i.test(err)) reject(new AiError("ChatGPT (the local Codex CLI) is over its usage limit.", "credit"));
+      else reject(new AiError(`The local Codex CLI had an error: ${err.slice(-200)}`));
     });
     child.stdin.end(`${system}\n\n${text}${listen}`);
   });
@@ -330,13 +335,18 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
         : null;
       const content = parts ?? (media.length ? [...anthropicMedia(media), { type: "text" as const, text }] : text);
       // (An assistant's standing prompt is long and the same on every step of a turn: kept, it's read again for a tenth.)
-      // How hard it thinks first (Settings → AI, Custom): a budget of thinking for the level, on top of the answer's room.
-      // A model that takes no thinking is asked plainly from then on.
-      const budget = thinking && !noEffort.has(model) ? ({ low: 2048, medium: 6000, high: 16_000, xhigh: 24_000 } as const)[thinking] : 0;
-      const once = (b: number) => client.messages.create({ model, max_tokens: 8000 + b, ...(b ? { thinking: { type: "enabled" as const, budget_tokens: b } } : {}), system: json && system.length > 12_000 ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }] : system, messages: [{ role: "user", content }] });
+      // How hard it thinks first (Settings → AI, Custom), the model's own way: Claude 4.6 and newer think as they see fit,
+      // at an effort (low … max, the level it takes nearest the one set); older ones get a budget of thinking for the
+      // level, on top of the answer's room. A model that turns either down is asked plainly from then on.
+      const level = noEffort.has(model) ? undefined : thinkingFor("anthropic", model, thinking);
+      const effort = level && claudeThinks(model) === "effort" ? (level as "low" | "medium" | "high" | "xhigh" | "max") : undefined;
+      const budget = level && !effort ? ({ none: 0, minimal: 1024, low: 2048, medium: 6000, high: 16_000, xhigh: 24_000, max: 32_000 } as const)[level] : 0;
+      // (Adaptive thinking spends from the same room as the answer: more room the harder it thinks.)
+      const room = (e?: string) => (e === "max" || e === "xhigh" ? 32_000 : e === "high" ? 24_000 : 16_000);
+      const once = (b: number, e?: typeof effort) => client.messages.create({ model, max_tokens: e ? room(e) : 8000 + b, ...(e ? { thinking: { type: "adaptive" as const }, output_config: { effort: e } } : b ? { thinking: { type: "enabled" as const, budget_tokens: b } } : {}), system: json && system.length > 12_000 ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }] : system, messages: [{ role: "user", content }] });
       let res;
-      try { res = await once(budget); }
-      catch (e) { if (!budget || !(e instanceof Anthropic.APIError) || e.status !== 400 || !/thinking/i.test(e.message)) throw e; noEffort.add(model); res = await once(0); }
+      try { res = await once(budget, effort); }
+      catch (e) { if (!(budget || effort) || !(e instanceof Anthropic.APIError) || e.status !== 400 || !/thinking|effort|output_config/i.test(e.message)) throw e; noEffort.add(model); res = await once(0); }
       count(meter, (res.usage?.input_tokens ?? 0) + (res.usage?.cache_read_input_tokens ?? 0) + (res.usage?.cache_creation_input_tokens ?? 0), res.usage?.output_tokens, res.usage?.cache_read_input_tokens);
       if (res.stop_reason === "refusal") throw new AiError("The AI declined to give feedback on this one.");
       return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
@@ -349,7 +359,8 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
   if (provider === "openai") {
     // How hard it thinks first: an assistant's step thinks little (each step is a short decision; the default thinks for
     // seconds every step, and a turn has several). A model that takes no such setting is asked plainly from then on.
-    const effort = noEffort.has(model) ? undefined : thinking ? (thinking === "xhigh" ? "high" : thinking) : json ? "low" : undefined;
+    // The level set, or the one nearest it the model takes (xhigh and max go as they are to a model that takes them).
+    const effort = noEffort.has(model) ? undefined : thinkingFor("openai", model, thinking ?? (json ? "low" : undefined));
     const go = (effort?: string) => send("https://api.openai.com/v1/chat/completions", {
       method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       // (A ceiling on what one answer can cost, as Anthropic's has: far above any real answer, thinking included.)
@@ -408,7 +419,7 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
         body: JSON.stringify({ system_instruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], ...(Object.keys(config).length ? { generationConfig: config } : {}), ...(json && !noCalls.has(model) ? { toolConfig: { functionCallingConfig: { mode: "NONE" } } } : {}) }),
       });
     };
-    let level = thinking;
+    let level = thinkingFor("gemini", model, thinking);
     let r = await call(level);
     for (let tries = 0; r && r.status === 400 && tries < 3; tries++) {
       const said = await r.clone().text().catch(() => "");
@@ -476,7 +487,7 @@ async function hearAsk(key: string, model: string, system: string, text: string,
     body: JSON.stringify({ model, instructions: system, max_output_tokens: 32_000, ...(effort ? { reasoning: { effort } } : {}), ...(fileId ? { tools: [{ type: "video_read", execution: "server" }] } : {}), input: [{ role: "user", content }] }),
   }).catch(() => null);
   try {
-    const effort = noEffort.has(model) ? undefined : thinking;
+    const effort = noEffort.has(model) ? undefined : thinkingFor("openai", model, thinking);
     let r = await go(effort);
     if (r && r.status === 400 && effort) {
       const said = await r.clone().text().catch(() => "");
@@ -516,24 +527,79 @@ export function aiOf(user: { ai?: { provider: AiProvider; key: string; model: st
 }
 /** What watches a video: Gemini (the AI in use if it's Gemini, else their saved Gemini key), else OpenAI's GPT-6.3 Astra
  *  on their ChatGPT key, or null (then the AI reads what was said in it). (Not the local Codex CLI: it can't watch.) */
-export function videoAi(user: { ai?: { provider: AiProvider; key: string; model: string; thinking?: Thinking; videoThinking?: Thinking; saved?: Partial<Record<AiProvider, { key: string; model?: string }>> } } | undefined): AiUse | null {
+type Holder = { ai?: { provider: AiProvider; key: string; model: string; thinking?: Thinking; videoThinking?: Thinking; picks?: Picks; saved?: Partial<Record<AiProvider, { key: string; model?: string }>> } } | undefined;
+/** A service's key, opened: the one in use, or the one saved for it. */
+function keyFor(user: Holder, p: AiProvider): string | null {
+  const ai = user?.ai;
+  const sealed = ai?.provider === p ? ai.key : ai?.saved?.[p]?.key;
+  return sealed ? openKey(sealed) : null;
+}
+/** What watches a video: the model picked in Settings → AI (Custom), else ChatGPT's Astra (it sees and hears the video
+ *  at once), else Gemini (the AI in use if it's Gemini, else their saved Gemini key), or null (then the AI reads what
+ *  was said in it). (Not the local Codex CLI: it can't watch.) */
+export function videoAi(user: Holder): AiUse | null {
+  const t = user?.ai?.videoThinking;
+  const picked = user?.ai?.picks?.video;
+  if (picked) {
+    const key = keyFor(user, picked.provider);
+    if (key && !isLocalCli(picked.provider, key)) return { provider: picked.provider, key, model: picked.model, ...(picked.provider === "gemini" && t ? { thinking: t } : {}) };
+  }
+  const astra = audioAi(user);
+  if (astra && !isLocalCli("openai", astra.key)) return { ...astra, model: AUDIO_MODEL };
   const ai = aiOf(user);
   if (ai?.provider === "gemini") return ai;
   const g = user?.ai?.saved?.gemini;
   const key = g ? openKey(g.key) : null;
-  const t = user?.ai?.videoThinking;
-  if (key) return { provider: "gemini", key, model: g?.model || "gemini-flash-latest", ...(t ? { thinking: t } : {}) };
-  const astra = audioAi(user);
-  return astra && !isLocalCli("openai", astra.key) ? astra : null;
+  return key ? { provider: "gemini", key, model: g?.model || "gemini-flash-latest", ...(t ? { thinking: t } : {}) } : null;
 }
-/** What listens to recordings: OpenAI's Astra, on the ChatGPT key in use or saved, or null (then the AI reads a transcript). */
-export function audioAi(user: { ai?: { provider: AiProvider; key: string; model: string; thinking?: Thinking; saved?: Partial<Record<AiProvider, { key: string; model?: string }>> } } | undefined): AiUse | null {
-  const ai = aiOf(user);
-  if (ai?.provider === "openai") return { provider: "openai", key: ai.key, model: AUDIO_MODEL };
-  const o = user?.ai?.saved?.openai;
-  const key = o ? openKey(o.key) : null;
-  return key ? { provider: "openai", key, model: AUDIO_MODEL } : null;
+/** What listens to recordings: OpenAI's Astra (or the model picked in Custom), on the ChatGPT key in use or saved, or
+ *  null (then the AI reads a transcript). */
+export function audioAi(user: Holder): AiUse | null {
+  const key = keyFor(user, "openai");
+  const picked = user?.ai?.picks?.audio;
+  return key ? { provider: "openai", key, model: picked?.provider === "openai" ? picked.model : AUDIO_MODEL } : null;
 }
+
+/**
+ * (Settings → AI, Custom) The models a key offers for voice, videos, recordings and pictures, from the service's own
+ * list: whatever is new shows up by itself. Kept an hour per key.
+ */
+const jobLists = new Map<string, { at: number; v: JobModels }>();
+export async function jobModels(provider: AiProvider, key: string): Promise<JobModels> {
+  if (provider === "anthropic") return {};
+  if (isLocalCli(provider, key)) return { voice: [{ id: VOICE_MODELS.openai, name: VOICE_MODELS.openai }], video: [{ id: AUDIO_MODEL, name: AUDIO_MODEL }], audio: [{ id: AUDIO_MODEL, name: AUDIO_MODEL }] };
+  const at = crypto.createHash("sha256").update(`${provider}:${key}`).digest("base64url").slice(0, 16);
+  const kept = jobLists.get(at);
+  if (kept && Date.now() - kept.at < 3600_000) return kept.v;
+  const one = (id: string) => ({ id, name: id });
+  let v: JobModels = {};
+  if (provider === "openai") {
+    const r = await fetch("https://api.openai.com/v1/models", { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+    const ids = r?.ok ? (((await r.json()) as { data?: { id: string; created: number }[] }).data ?? []).sort((x, y) => y.created - x.created).map((m) => m.id) : [];
+    const astra = ids.filter((id) => /astra/.test(id));
+    const live = ids.filter((id) => /^gpt-live/.test(id));
+    v = {
+      voice: (live.length ? live : [VOICE_MODELS.openai]).map(one),
+      video: (astra.length ? astra : [AUDIO_MODEL]).map(one),
+      audio: (astra.length ? astra : [AUDIO_MODEL]).map(one),
+      image: ids.filter((id) => /^gpt-image/.test(id)).map((id) => ({ id, name: id.replace(/^gpt-image/, "GPT Image").replace(/-/g, " ").trim() })),
+    };
+  } else {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+    const all = r?.ok ? (((await r.json()) as { models?: { name: string; displayName?: string; supportedGenerationMethods?: string[] }[] }).models ?? []) : [];
+    const named = (m: { name: string; displayName?: string }) => ({ id: m.name.replace(/^models\//, ""), name: m.displayName?.trim() || m.name.replace(/^models\//, "") });
+    const live = all.filter((m) => /^models\/gemini-live/.test(m.name)).map(named);
+    const watch = await listModels("gemini", key).catch(() => [] as AiModel[]);
+    v = {
+      voice: live.length ? live : [one(VOICE_MODELS.gemini)],
+      video: watch.filter((m) => m.video !== false).map((m) => ({ id: m.id, name: m.name })),
+      image: all.filter((m) => /gemini.*image/.test(m.name) && !/tts/.test(m.name) && m.supportedGenerationMethods?.includes("generateContent")).map(named).reverse(),
+    };
+  }
+  jobLists.set(at, { at: Date.now(), v });
+  return v;
+}
+
 /** The AI a course uses: its owner's. */
 export const courseAi = (course: Course): AiUse | null => aiOf(course.ownerId ? db().users[course.ownerId] : undefined);
 
@@ -679,8 +745,15 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
       const out = tidyFeedback(said.text, labels);
       result = out ? { state: "done", at, model: use.model, text: out.slice(0, 6000), ...(said.viz ? { viz: said.viz } : {}), watched: !!video, video: video ? film!.url : undefined, ...(listening && told.heard.length === 1 && audio.length === 1 ? { heard: listening } : {}), input, ...(aiPartsOf(m) ? { labels } : {}), ...(helper ? { by: { name: helper.name, face: helper.face } } : {}) } : { state: "error", at, model: use.model, error: "The AI gave no feedback. Hand it in again to retry." };
       if (out) markOwner(course, use.provider, undefined, true);
+      // Working again after the teacher's key had trouble: Olive offers to give the work that missed out its feedback.
+      const owner2 = out && course.ownerId ? db().users[course.ownerId] : undefined;
+      if (owner2 && troubled(owner2, use.provider)) void troubleFixed(owner2, use.provider);
     } catch (e) {
       result = { state: "error", at, model: use.model, error: e instanceof AiError ? e.message : "The AI feedback didn’t work this time." };
+      // Why, in a kind the teacher can act on (lib/aitrouble): one they fix gets them an email from Olive.
+      const why = aiWhy(result.error ?? "", e instanceof AiError ? e.quota : undefined);
+      result.why = why; result.provider = use.provider;
+      noteTrouble(course, use.provider, why);
       // Out of credit or over a limit: the teacher's Settings shows it, so they know before the next student hands in.
       if (e instanceof AiError && e.quota) markOwner(course, use.provider, e.quota === "free_daily" ? FREE_DAILY : e.quota === "free_rate" ? FREE_RATE : undefined);
     }

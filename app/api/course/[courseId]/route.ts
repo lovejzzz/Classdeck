@@ -8,7 +8,7 @@ import { verified } from "@/lib/verify";
 import { startAiFeedback, videoAi } from "@/lib/aifeedback";
 import { mergeLesson, moveAnswers, type LessonBase } from "@/lib/merge";
 import { publicOrigin } from "@/lib/origin";
-import { canBeStudent, canTeach, DEMO, getSession, teacherOf, startSession, unauthorized, canSeeTeacher, roleOf, teacherAccessHint } from "@/lib/auth";
+import { canBeStudent, isThatStudent, canTeach, DEMO, getSession, teacherOf, startSession, unauthorized, canSeeTeacher, roleOf, teacherAccessHint } from "@/lib/auth";
 import { cloneLesson, cloneWeek } from "@/lib/clone";
 import { findLesson, uid, visibleModules, wallOf } from "@/lib/profile";
 import { db, endPreview, forgetInPreview, inPreview, logEvent, reset, runPreview, save } from "@/lib/store";
@@ -16,7 +16,9 @@ import { mentionsIn, plainText } from "@/lib/markdown";
 import { randomCode, safeUrl } from "@/lib/uploads";
 import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
-import { hasOpen, isCorrect, isFree, isOpen, asked, gradedOf, rightOf, isVote, unchecked, mixedOrder, wallProgress } from "@/lib/grading";
+import { pinOf } from "@/lib/docnotes";
+import { anonFollowUps, anonymousCards, hideVotes, resultsOpen, voteCounts } from "@/lib/anonpoll";
+import { hasOpen, isCorrect, isFree, isOpen, asked, gradedOf, nearWord, norm, rightOf, isVote, unchecked, mixedOrder, wallProgress } from "@/lib/grading";
 import { lessonNumbers, marked, nextNumber, numberIn } from "@/lib/numbers";
 import { addDays, breaks, daysBetween, lessonDates, weekStarts } from "@/lib/dates";
 import { foldWeeks } from "@/lib/cardmodel";
@@ -229,7 +231,8 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
           // AI feedback is on only while the teacher has AI connected; students learn whether it watches video.
           aiFeedback: (m.aiFeedback && !!owner?.ai) || undefined,
           aiWatches: (m.aiFeedback && !!videoAi(owner)) || undefined,
-          tallies: talliesOf(course, m, prog[m.id] ?? {} as Progress),
+          // (How the class voted: once they've voted, unless the teacher shows it after the due date, or not at all.)
+          tallies: resultsOpen(m) ? talliesOf(course, m, prog[m.id] ?? {} as Progress) : undefined,
           scoreView: scoreView(m, l.modules, prog[m.id]),
           // (A page's tries: how many times it can be handed in, for its Re-submit. Choices cards carry theirs in scoreView.)
           attempts: keepsVersions(m) && triesFor(m) > 1 ? triesFor(m) : undefined, scoring: undefined,
@@ -392,6 +395,8 @@ function view(request: Request, courseId: string): Response {
       if (!found && unitIds.has(mid)) continue;
       const mod = found?.mod;
       const view: Progress = { ...p };
+      // AI feedback that failed isn't shown to students: nor is why (a service's own error words).
+      if (p.ai?.state === "error" && isThatStudent(session, course, as)) view.ai = { state: "error", at: p.ai.at };
       // Explanations once they've been earned: for a question answered right. In a card group with tries, a missed
       // question's answer (and its explanation) shows after the last try, so the next try isn't just copying.
       if (mod?.questions?.length) {
@@ -437,7 +442,9 @@ function view(request: Request, courseId: string): Response {
       own[m.id] = { status: left ? (given ? "doing" : "todo") : "done", updatedAt: 0, ...(m.peerReplies ? { peerLeft: left } : {}) };
     }
     progress = { [as]: own };
-  }
+    // A teacher looking as a real student doesn't see how they voted on an anonymous poll either.
+    if (!course.students.find((s) => s.id === as)?.demo && !isThatStudent(session, course, as)) progress = hideVotes(course, progress);
+  } else progress = hideVotes(course, all);
   // Classmates' pages on cards that share them: right away, or once this student has handed in their own.
   let peerWork: CourseState["peerWork"];
   let peersWaiting: CourseState["peersWaiting"];
@@ -475,14 +482,17 @@ function view(request: Request, courseId: string): Response {
         .filter((p) => (p.approved !== false || p.studentId === as) && has(p.moduleId) && inMyFeed(p))
         .map((p) => ({ ...p, mine: p.studentId === as, studentId: p.anonymous && p.studentId !== as && p.studentId !== "teacher" ? "" : p.studentId }))
     : allPosts;
+  // Cards an anonymous poll dealt: to the teacher, nothing that says who has them (no activity, tool use or name on a post).
+  const anonDealt = as ? new Set<string>() : anonFollowUps(course);
+  const hush = <T extends { moduleId: string },>(list: T[], who: (x: T) => T) => (anonDealt.size ? list.map((x) => (anonDealt.has(x.moduleId) ? who(x) : x)) : list);
   // The open demo shows no one's address, and no one waiting (its class list is made up).
   const shown = course.id === DEMO && !as ? { ...course, waiting: undefined, students: course.students.map(({ email: _e, ...x }) => x) } : course;
   const state: CourseState = {
     course: as ? forStudent(course, as, choices[as] ?? {}) : shown,
     progress,
-    posts,
-    toolUse,
-    events: as ? [] : (d.events[courseId] ?? []).slice(-80),
+    posts: hush(posts, (p) => ({ ...p, studentId: p.studentId === "teacher" ? p.studentId : "", anonymous: true })),
+    toolUse: anonDealt.size ? Object.fromEntries(Object.entries(toolUse).map(([sid, row]) => [sid, Object.fromEntries(Object.entries(row).filter(([mid]) => !anonDealt.has(mid)))])) : toolUse,
+    events: as ? [] : (d.events[courseId] ?? []).filter((e) => !e.moduleId || !anonDealt.has(e.moduleId)).slice(-80),
     choices: as ? { [as]: choices[as] ?? {} } : choices,
     marks: as ? (d.marks[courseId] ?? []).filter((mk) => visibleWork(course, as).has(mk.attachmentId)) : (d.marks[courseId] ?? []),
     uptake: as ? { [as]: d.uptake[courseId]?.[as] ?? {} } : (d.uptake[courseId] ?? {}),
@@ -491,6 +501,14 @@ function view(request: Request, courseId: string): Response {
     ...(peersWaiting ? { peersWaiting } : {}),
   };
   if (!as) {
+    // An anonymous poll: its counts, since who voted what isn't sent.
+    const anon = anonymousCards(course);
+    if (anon.length) state.pollTallies = Object.fromEntries(anon.map((m) => [m.id, voteCounts(course, m, all)]));
+    // …and the cards its choices dealt: how many have each, and how many finished it.
+    if (anonDealt.size) state.anonDealt = Object.fromEntries([...anonDealt].map((id) => {
+      const with_ = course.students.filter((st) => !st.demo && onBoard(course, st.id, id));
+      return [id, { has: with_.length, done: with_.filter((st) => all[st.id]?.[id]?.status === "done").length }];
+    }));
     const owner = course.ownerId ? d.users[course.ownerId] : undefined;
     if (canTeach(session, course)) state.held = d.held[courseId] ?? [];
     state.me = { role: roleOf(session, course) ?? (course.id === DEMO ? "owner" : "viewer"), owner: owner ? { name: owner.name, email: owner.email, picture: owner.picture } : undefined, mail: mailReady(), email: teacherOf(session)?.email,
@@ -646,6 +664,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
   const startsWere = weekStarts(course), datesWere = lessonDates(course);
   const portsWere = STUDENT_OPS.has(body.op) ? new Map() : portsInto(course.weeks);
   const prog = (d.progress[courseId] ??= {});
+  // Anonymous polls someone has voted on: they stay anonymous (students were told no one sees their vote).
+  const anonVoted = STUDENT_OPS.has(body.op) ? [] : anonymousCards(course).filter((m) => Object.values(voteCounts(course, m, prog)).some((n) => n.some((x) => x > 0))).map((m) => m.id);
   const mine = (sid: string, mid: string): Progress => {
     if (!isStudent(sid) || !findModule(course, mid)) throw new Error("Unknown student or card");
     const row = Object.hasOwn(prog, sid) ? prog[sid] : (prog[sid] = {});
@@ -1094,6 +1114,58 @@ async function change(request: Request, courseId: string, body: Record<string, a
         list.push({ id: uid("gs-"), name, groups });
       }
       extra = { id: at >= 0 ? list[at].id : list[list.length - 1].id };
+      break;
+    }
+    case "moveSignup": {
+      // —— teacher —— Puts a student in one of a sign-up's groups, or (option null) in none: as if they'd picked it, so
+      // their own card says the same. Locked groups don't stop the teacher, nor does a full one (it shows as over).
+      const sf = findModule(course, body.moduleId), sm = sf?.mod, sq = sm?.questions?.[0];
+      if (!sm || !sm.signup || !sm.poll || !sq) return fail("This card isn’t a sign-up");
+      if (!isStudent(body.studentId)) return fail("No such student");
+      const opt = body.option === null || body.option === undefined ? null : Number(body.option);
+      if (opt !== null && !(Number.isInteger(opt) && opt >= 0 && opt < sq.options.length)) return fail("No such group");
+      syncSignup(course, sm);
+      const sg = course.groupings!.find((g) => g.id === signupGroupingId(sm.id))!;
+      for (const g of sg.groups) g.studentIds = g.studentIds.filter((x) => x !== body.studentId);
+      if (opt !== null) sg.groups[opt].studentIds.push(body.studentId);
+      const sp = mine(body.studentId, sm.id);
+      // (A sign-up's cards come by its groups, not wires: the cards for the group they're in now are theirs.)
+      if (opt === null) {
+        if (sp.answers) delete sp.answers[sq.id];
+        if (sp.results) delete sp.results[sq.id];
+        if (sp.status === "done") sp.status = "todo";
+        sp.placed = undefined;
+      } else {
+        (sp.answers ??= {})[sq.id] = opt;
+        (sp.results ??= {})[sq.id] = true;
+        (sp.first ??= {})[sq.id] ??= true;
+        sp.status = "done";
+        // (Told in their inbox: "Your teacher put you in …".)
+        sp.placed = { at: Date.now(), option: opt };
+      }
+      sp.updatedAt = Date.now();
+      break;
+    }
+    case "pollSettings": {
+      // —— teacher —— A poll's privacy and when students see its results: at once, not held for Deal (who can see a
+      // vote mustn't wait for Update). Kept on the card and on any copy of it waiting on Hold.
+      const pm = findModule(course, body.moduleId)?.mod;
+      if (!pm?.poll) return fail("This card isn’t a poll");
+      const patch: Partial<Module> = {};
+      if ("anonymous" in body) patch.anonymous = body.anonymous ? true : undefined;
+      if (pm.anonymous && !patch.anonymous && "anonymous" in body && anonVoted.includes(pm.id)) return fail("Students voted on this poll anonymously, so it stays anonymous");
+      if ("showResults" in body) patch.showResults = body.showResults === "due" || body.showResults === "never" ? body.showResults : undefined;
+      if (patch.showResults === "due" && !pm.due) return fail("This card has no due date yet: set one in Access first");
+      Object.assign(pm, patch);
+      for (const h of d.held[courseId] ?? []) { const c = h.cards?.[pm.id]?.now; if (c) Object.assign(c, patch); }
+      break;
+    }
+    case "lockSignup": {
+      // —— teacher —— Locks a sign-up's groups (students can't change theirs), or unlocks them. Said at once, not held for Deal.
+      const lm = findModule(course, body.moduleId)?.mod;
+      if (!lm?.signup) return fail("This card isn’t a sign-up");
+      lm.signup = { ...lm.signup, locked: body.locked ? true : undefined };
+      for (const h of d.held[courseId] ?? []) { const c = h.cards?.[lm.id]?.now; if (c?.signup) c.signup = { ...c.signup, locked: lm.signup.locked }; }
       break;
     }
     case "deleteGrouping": {
@@ -1583,12 +1655,21 @@ async function change(request: Request, courseId: string, body: Record<string, a
     case "removeSubmission": {
       // A version the student submitted, taken back before a teacher opened it. With none left, it's not handed in.
       const p = mine(body.studentId, body.moduleId);
-      const v = p.submissions?.find((x) => x.id === body.submissionId);
+      // ("last": the one just handed in, taken back with Undo.)
+      const v = body.submissionId === "last" ? p.submissions?.at(-1) : p.submissions?.find((x) => x.id === body.submissionId);
       if (!v) return fail("That version is gone already");
+      if (body.submissionId === "last" && typeof body.versions === "number" && p.submissions!.length !== body.versions) return fail("You’ve handed it in again since, so that one stays");
       if (v.seenAt) return fail("Your teacher has seen this one, so it stays");
       p.submissions = p.submissions!.filter((x) => x.id !== v.id);
-      if (!p.submissions.length) { p.submissions = undefined; p.handedAt = undefined; if (p.status === "done") p.status = "doing"; }
+      if (!p.submissions.length) {
+        p.submissions = undefined; p.handedAt = undefined; if (p.status === "done") p.status = "doing";
+        // (Its "Finished" line goes from the class's activity too: nothing is handed in now.)
+        const ev = d.events[courseId], at = ev ? ev.findLastIndex((e) => e.kind === "done" && e.studentId === body.studentId && e.moduleId === body.moduleId && e.at >= v.at - 60_000) : -1;
+        if (at >= 0) ev!.splice(at, 1);
+      }
       else p.handedAt = p.submissions.at(-1)!.at;
+      // A revision taken back: it's theirs to revise again, as before they handed it in.
+      if (p.review?.verdict === "revise" && p.review.at > (p.handedAt ?? 0) && p.status === "done") p.status = "doing";
       p.updatedAt = Date.now();
       break;
     }
@@ -1694,7 +1775,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (isOpen(q) && !String(body.text ?? "").trim()) return fail("Write your answer first");
       const vote = isVote(found.mod, q), free = isFree(found.mod, q), loose = vote || free;
       if (tried && !loose && p.first?.[q.id] !== undefined) return fail("You’ve answered this one for this try");
-      const given: AnswerValue =
+      let given: AnswerValue =
         isOpen(q) ? String(body.text).trim().slice(0, 5000)
         : q.kind === "short" ? String(body.text ?? "").slice(0, 200)
         : q.kind === "multi" ? [...new Set((Array.isArray(body.multi) ? body.multi : []).map(Number).filter((i: number) => Number.isInteger(i) && i >= 0 && i < q.options.length))] as number[]
@@ -1722,7 +1803,24 @@ async function change(request: Request, courseId: string, body: Record<string, a
         for (const g of gs.groups) g.studentIds = g.studentIds.filter((x) => x !== body.studentId);
         target.studentIds.push(body.studentId);
       }
-      const right = loose ? true : isCorrect(q, given);
+      let right = loose ? true : isCorrect(q, given);
+      // A short answer a spelling slip away (answered one at a time, first answer not in yet): the first time it doesn't
+      // count ("very close"); the second, the accepted spelling is offered ("Is this your word?"), and yes is right, with
+      // nothing taken off. Any other wrong answer counts.
+      if (q.kind === "short" && !right && !together && !tried && p.first?.[q.id] === undefined) {
+        const was = p.near?.[q.id];
+        if (body.mine === true && was?.word) { given = was.word; right = true; }
+        else {
+          const word = nearWord(q, given);
+          if (word && (was?.n ?? 0) < 2) {
+            (p.near ??= {})[q.id] = { n: (was?.n ?? 0) + 1, ...(was ? { word } : {}) };
+            if (p.status === "todo") p.status = "doing";
+            p.updatedAt = Date.now();
+            extra = { near: was ? word : true };
+            return null;
+          }
+        }
+      }
       // What this student had before this answer (taken before it's kept: a kept answer can deal cards by itself).
       const dealtBefore = treeOf(course, body.studentId).dealt;
       (p.answers ??= {})[q.id] = given;
@@ -1735,7 +1833,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const firstTime = answeredNow && (p.first ??= {})[q.id] === undefined;
       if (answeredNow && (firstTime || (deals(q) && p.dealt?.[q.id] === undefined))) {
         const before = dealtBefore;
-        if (firstTime) p.first![q.id] = right;
+        if (firstTime) { p.first![q.id] = right; if (q.kind === "short") (p.firstSaid ??= {})[q.id] = String(given); }
         // Kept even if nothing is wired to it yet: cards the teacher adds to this answer later reach this student too.
         if ((deals(q) || canBranch(q)) && (p.dealt ??= {})[q.id] === undefined) p.dealt[q.id] = given;
         // A card group scores once every Multiple choice card in it has a first answer; so does a group it's in.
@@ -1824,15 +1922,63 @@ async function change(request: Request, courseId: string, body: Record<string, a
     case "checkAnswer": {
       // —— teacher —— Whether an open answer is right (null: not said yet). Scores wait for it, and what they deal.
       const found = findModule(course, body.moduleId), q = found?.mod.questions?.find((x) => x.id === body.qid);
-      if (!found || !q || !isOpen(q) || !course.students.some((st) => st.id === body.studentId)) return fail("No such answer");
+      if (!found || !q || !(isOpen(q) || q.kind === "short") || !course.students.some((st) => st.id === body.studentId)) return fail("No such answer");
       const p = mine(body.studentId, found.mod.id);
       if (p.answers?.[q.id] === undefined) return fail("They haven’t handed that in");
+      // A short answer counted as right by the teacher (a spelling the card didn't accept), or that taken back: what it
+      // was marked before comes back. The student is told when it's counted.
+      if (q.kind === "short") {
+        // (What's counted is the answer the score goes by, the first: the one the teacher sees. The answer now is right
+        // too only when it's the same words.)
+        const firstWords = p.firstSaid?.[q.id] ?? String(p.answers[q.id]);
+        if (body.right === true && p.first?.[q.id] !== true) {
+          (p.counted ??= {})[q.id] = { at: Date.now(), was: { result: p.results?.[q.id], first: p.first?.[q.id] } };
+          (p.first ??= {})[q.id] = true;
+          if (norm(String(p.answers[q.id])) === norm(firstWords)) (p.results ??= {})[q.id] = true;
+        } else if (body.right !== true && p.counted?.[q.id]) {
+          const was = p.counted[q.id].was ?? {};
+          if (was.result === undefined) delete p.results?.[q.id]; else (p.results ??= {})[q.id] = was.result;
+          if (was.first === undefined) delete p.first?.[q.id]; else (p.first ??= {})[q.id] = was.first;
+          delete p.counted[q.id];
+        }
+        rescore(found, body.studentId);
+        break;
+      }
       // Marked as it was read: changed since (handed in again just now), it isn't marked unseen.
       if (typeof body.seen === "string" && body.seen !== JSON.stringify(p.answers[q.id])) return fail("They’ve just changed this answer. Look at it again.");
       if (typeof body.right === "boolean") { (p.results ??= {})[q.id] = body.right; (p.first ??= {})[q.id] = body.right; }
       else { delete p.results?.[q.id]; delete p.first?.[q.id]; }
       rescore(found, body.studentId);
       p.checkedAt = p.status === "done" && !unchecked(found.mod, p).length ? Date.now() : undefined;
+      break;
+    }
+    case "acceptAnswer": {
+      // —— teacher —— A short answer counted as right for everyone: it joins the accepted answers, and every student who
+      // wrote it (as it reads, case and punctuation aside) is marked right, and told.
+      const found = findModule(course, body.moduleId), q = found?.mod.questions?.find((x) => x.id === body.qid);
+      if (!found || !q || q.kind !== "short") return fail("No such question");
+      const text = String(body.text ?? "").trim().slice(0, 200);
+      if (!text) return fail("No answer to accept");
+      if (!(q.accept ?? []).some((a) => norm(a) === norm(text))) q.accept = [...(q.accept ?? []), text];
+      // (And on a copy waiting on Hold, so a Deal doesn't take it back.)
+      for (const h of d.held[courseId] ?? []) {
+        const hq = h.cards?.[found.mod.id]?.now?.questions?.find((x) => x.id === q.id);
+        if (hq && !(hq.accept ?? []).some((a) => norm(a) === norm(text))) hq.accept = [...(hq.accept ?? []), text];
+      }
+      let n = 0;
+      for (const st of course.students) {
+        const p = d.progress[courseId]?.[st.id]?.[found.mod.id];
+        const a = p?.answers?.[q.id], first = p?.firstSaid?.[q.id] ?? a;
+        // (Those who wrote it first: their score counts it. Who wrote it later is right now, as anyone writing it next is.)
+        if (!p || typeof a !== "string") continue;
+        if (norm(a) === norm(text) && p.results?.[q.id] !== true && norm(String(first)) !== norm(text)) { (p.results ??= {})[q.id] = true; continue; }
+        if (typeof first !== "string" || norm(first) !== norm(text) || p.first?.[q.id] === true) continue;
+        (p.counted ??= {})[q.id] = { at: Date.now(), was: { result: p.results?.[q.id], first: p.first?.[q.id] } };
+        (p.first ??= {})[q.id] = true;
+        if (norm(a) === norm(text)) (p.results ??= {})[q.id] = true;
+        rescore(found, st.id); n++;
+      }
+      extra = { marked: n };
       break;
     }
     case "retakeGroup": {
@@ -1844,8 +1990,20 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const gp = mine(body.studentId, g.id);
       // (Without a score because every question was skipped, there's nothing to wait for: it can be tried again.)
       const waiting = scored(g) && typeof gp.dealt?.[SCORE] !== "number" && groupScore(g, found.lesson.modules, d.progress[courseId]?.[body.studentId] ?? {}).total > 0;
-      if (gp.status !== "done" || waiting) return fail(gp.status === "done" ? "Your teacher hasn’t checked it all yet" : "Answer everything first");
+      if (gp.status !== "done") return fail("Answer everything first");
       if ((gp.attempt ?? 1) >= triesFor(g)) return fail("You’ve used all your tries");
+      // Tried again while an open answer still waits for the teacher: this try's score is what's been checked so far,
+      // and an answer not checked yet isn't right (it goes with the retry, so it never will be). The best try counts.
+      if (waiting) {
+        const all = d.progress[courseId]?.[body.studentId] ?? {};
+        let right = 0, total = 0;
+        for (const c of g.type === "group" ? leavesOf(g, found.lesson.modules) : [g]) for (const q of c.type === "practice" ? gradedOf(c) : []) {
+          const f = all[c.id]?.first?.[q.id];
+          if (f === undefined && all[c.id]?.answers?.[q.id] === undefined) continue;
+          total++; if (f) right++;
+        }
+        if (total) gp.dealt = { ...(gp.dealt ?? {}), [SCORE]: Math.round((right * 100) / total) };
+      }
       const attempt = (gp.attempt ?? 1) + 1;
       const groups = [g, ...found.lesson.modules.filter((x) => x.type === "group" && groupsAbove(x.id, parentOf(found.lesson.modules)).includes(g.id))];
       for (const x of groups) {
@@ -1866,7 +2024,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         // (A card without a score is all answered again: its answers are what the retry is for.)
         const voted = new Set(asked(c).filter((q) => isVote(c, q) || (scored(g) && isFree(c, q))).map((q) => q.id));
         const keep = <T,>(o: Record<string, T> | undefined) => Object.fromEntries(Object.entries(o ?? {}).filter(([id]) => voted.has(id)));
-        cp.answers = keep(cp.answers); cp.results = keep(cp.results); cp.first = keep(cp.first); cp.drafts = undefined; cp.checkedAt = undefined; cp.score = undefined; cp.status = voted.size || c === g ? "doing" : "todo"; cp.updatedAt = Date.now();
+        cp.answers = keep(cp.answers); cp.results = keep(cp.results); cp.first = keep(cp.first); cp.firstSaid = undefined; cp.drafts = undefined; cp.checkedAt = undefined; cp.score = undefined; cp.status = voted.size || c === g ? "doing" : "todo"; cp.updatedAt = Date.now();
       }
       logEvent(courseId, { kind: "done", studentId: body.studentId, moduleId: g.id, text: `Started try ${attempt} of “${g.title}”` });
       extra = { attempt, first: g.type === "group" ? leavesOf(g, found.lesson.modules)[0]?.id : g.id };
@@ -2145,7 +2303,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (replyTo && !notes.some((n) => n.id === replyTo)) return fail("That comment is gone");
       if (body.op === "docReply" && !replyTo) return fail("Reply to one of your teacher’s comments");
       const quote = body.op === "docNote" && !replyTo && body.quote ? String(body.quote).slice(0, 400) : undefined;
-      const note = { id: uid("dn-"), by: body.op === "docNote" ? "teacher" as const : "student" as const, text, at: Date.now(), quote, replyTo, ...(body.op === "docReply" ? { from: body.studentId } : {}) };
+      // (A comment on a passage is pinned to the version handed in that the teacher was reading: lib/docnotes.)
+      const pin = body.op === "docNote" && !replyTo ? pinOf(findModule(course, body.moduleId)!.mod, p, typeof body.on === "string" ? body.on : undefined) : {};
+      const note = { id: uid("dn-"), by: body.op === "docNote" ? "teacher" as const : "student" as const, text, at: Date.now(), quote, replyTo, ...pin, ...(body.op === "docReply" ? { from: body.studentId } : {}) };
       // On a group's worksheet, comments and replies are on the group's copy: everyone in the group sees them.
       const found = findModule(course, body.moduleId)!;
       for (const sid of sharers(found.mod, body.studentId)) {
@@ -2168,12 +2328,16 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!md.trim() || md.trim() === (found.mod.start ?? "").trim()) return fail("Write something first");
       setText(courseId, key, md, true);
       const who = found.mod.writers === "group" ? [...new Set([body.studentId as string, ...writersHaving(course, key)])] : [body.studentId];
+      // Handed in (or in again after a revision): one note for the teacher, from whoever pressed it, as other work.
+      if (who.some((sid) => mine(sid, body.moduleId).status !== "done"))
+        logEvent(courseId, { kind: "done", studentId: body.studentId, moduleId: body.moduleId, text: `Finished “${found.mod.title}”` });
       for (const sid of who) {
         const p = mine(sid, body.moduleId);
         if (p.handedAt && (p.output ?? "").trim() !== md.trim()) p.editedAt = Date.now();
         p.output = md;
         if (p.status !== "done") p.handedAt = Date.now();
         p.status = "done"; p.reopened = undefined;
+        if (found.mod.writers === "group") p.handedBy = body.studentId;
         p.updatedAt = Date.now();
       }
       extra = { handedIn: who.length };
@@ -2563,6 +2727,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
     if (!STUDENT_OPS.has(body.op)) syncBundles(course.weeks);
     // Groups changed, whatever changed them: nobody loses a card or a page they'd begun.
     groupsChanged(course, groupsWere);
+    for (const id of anonVoted) { const m = findModule(course, id)?.mod; if (m?.poll && !m.anonymous) m.anonymous = true; }
     // After anything that adds or moves lessons, placeholder names follow position: Lesson 1, 2, 3 across the course.
     if (STRUCTURAL.has(body.op)) {
       // A week put in or taken out doesn't move the days of the weeks after it: the first that would have moved keeps its own.

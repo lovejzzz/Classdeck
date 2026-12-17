@@ -416,7 +416,7 @@ export function Schedule({ course: saved, held, readOnly, focus, onChanged }: { 
               {r.kind === "due" && <DueMark />}
               {cards && (
                 <button data-open onClick={() => setOpened((o) => (open ? o.filter((x) => x !== r.id) : [...o, r.id]))} tabIndex={i === stop ? 0 : -1} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} the cards of ${r.title}`} title={open ? "Hide its cards" : "Its cards’ due dates"}
-                  className={`press -ml-1 -mr-1 grid h-6 w-5 flex-none place-items-center rounded-md text-ink-3 hover:bg-lane hover:text-ink pointer-coarse:h-9 pointer-coarse:w-8 ${tap || open ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}><Icon name="chevron" size={11} className={open ? "" : "-rotate-90"} /></button>
+                  className={`press -ml-1 -mr-1 grid h-6 w-5 flex-none place-items-center rounded-md text-ink-3 hover:bg-lane hover:text-ink pointer-coarse:h-9 pointer-coarse:w-8 ${tap || open ? "" : "opacity-60 group-hover:opacity-100 focus-visible:opacity-100"}`}><Icon name="chevron" size={11} className={open ? "" : "-rotate-90"} /></button>
               )}
               <span className="min-w-0 flex-1 truncate" title={r.title}>{r.title}</span>
               <DateBox row={r} near={near(i)} readOnly={readOnly} narrow={tap} stop={i === stop} onFocus={() => { if (sel !== r.id || !ready) choose(r.id); }}
@@ -563,7 +563,7 @@ function DateBox({ row, near, readOnly, narrow, stop, onSet, onFocus, onMove }: 
     <span className="group/day relative flex-none">
     {/* Takes away a day of its own: it's worked out again, or it has none. */}
     {row.date && row.own && <button tabIndex={stop ? 0 : -1} aria-label={`${row.auto ? "Work out" : "Clear"} the day of ${row.title}`} title={row.auto ?? "Clear"} onClick={(e) => { e.stopPropagation(); onSet(null); box.current?.focus(); }}
-      className="press absolute left-1 top-1/2 z-[1] grid h-5 w-5 -translate-y-1/2 place-items-center rounded-md text-ink-3 opacity-0 hover:bg-lane hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 group-focus-within/day:opacity-100 pointer-coarse:opacity-100"><Icon name={row.auto ? "reset" : "x"} size={11} /></button>}
+      className="press absolute left-1 top-1/2 z-[1] grid h-5 w-5 -translate-y-1/2 place-items-center rounded-md text-ink-3 opacity-60 hover:bg-lane hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 group-focus-within/day:opacity-100 pointer-coarse:opacity-100"><Icon name={row.auto ? "reset" : "x"} size={11} /></button>}
     <input ref={box} tabIndex={stop ? 0 : -1} title={row.early ? "Due before its lesson" : row.date && !row.own ? row.auto : undefined} key={bad} data-typing={text !== null || undefined} aria-label={`Day of ${row.title}`} value={text ?? (at ? (row.date ? shortDate(row.date) : "") : say)} placeholder={placeholder} size={1} autoComplete="off" spellCheck={false}
       inputMode={typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches ? "none" : undefined}
       onClick={(e) => { e.stopPropagation(); if (text === null) { const el = e.currentTarget; requestAnimationFrame(() => { if (document.activeElement === el) el.select(); }); } }}

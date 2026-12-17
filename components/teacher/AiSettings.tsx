@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../Icon";
 import { ProviderLogo } from "../ProviderLogo";
-import { AI_PROVIDERS, AUDIO_MODEL, VOICE_MODELS, providerMeta, rankModels, thinkLevels, voiceFor, type AiModel, type AiProvider, type AiSetup, type AiStatus, type Thinking, type VoiceProvider } from "@/lib/aimeta";
+import { AI_PROVIDERS, AUDIO_MODEL, VOICE_MODELS, providerMeta, rankModels, thinkingFor, thinkLevels, thinkName, voiceFor, type AiModel, type AiProvider, type AiSetup, type AiStatus, type JobModels, type PickJob, type Thinking } from "@/lib/aimeta";
 import { toast } from "@/lib/toast";
 
 type Reply = { ok: boolean; error?: string; ai?: AiSetup; models?: AiModel[]; provider?: AiProvider };
@@ -25,10 +25,10 @@ function statusOf(status: AiStatus | undefined, busy: boolean, connected: boolea
 type Job = "voice" | "video" | "audio" | "write" | "image";
 const JOBS: { id: Job; word: string; name: string; icon: string }[] = [
   { id: "voice", word: "Voice chat", name: "Voice chat", icon: "mic" },
-  { id: "video", word: "Video", name: "Watching videos", icon: "video" },
-  { id: "audio", word: "Audio", name: "Listening to recordings", icon: "ear" },
+  { id: "video", word: "Video", name: "Watching videos", icon: "screen-play" },
+  { id: "audio", word: "Audio", name: "Listening to recordings", icon: "ear-waves" },
   { id: "write", word: "Writing", name: "Writing & feedback", icon: "pencil" },
-  { id: "image", word: "Images", name: "Image generation", icon: "image" },
+  { id: "image", word: "Images", name: "Image generation", icon: "image-star" },
 ];
 const CAN: Record<AiProvider, Job[]> = { openai: ["voice", "video", "audio", "write", "image"], anthropic: ["write"], gemini: ["voice", "video", "write", "image"] };
 
@@ -42,26 +42,113 @@ function Chip({ job, on, full }: { job: (typeof JOBS)[number]; on: boolean; /** 
   );
 }
 
-/** How hard a model thinks, for one that can: a slider of the levels it takes (and Auto first), and the word for where
- *  it is. A model that doesn't think shows nothing. */
-function ThinkSlider({ levels, value, onPick, label = "Thinking" }: { levels: Thinking[]; value: Thinking | undefined; onPick: (v: Thinking | "default") => void; label?: string }) {
-  const stops: (Thinking | "default")[] = ["default", ...levels];
-  const at = Math.max(0, stops.indexOf(value && levels.includes(value) ? value : "default"));
-  const word = (s: Thinking | "default") => (s === "default" ? "Auto" : s === "xhigh" ? "Extra high" : s[0].toUpperCase() + s.slice(1));
-  const f = at / (stops.length - 1);
+type MenuModel = { id: string; name: string; role?: string };
+/** One service in a model menu: its models for this job, or why it has none (it can't do this job). */
+type MenuService = { p: AiProvider; models: MenuModel[]; why?: string };
+/**
+ * A job's model, picked in two panes: the services on the left (Auto first; one that can't do this job greyed, with why),
+ * the models of the one pointed at on the right. The name in the row is the button that opens it.
+ */
+function ModelMenu({ label, now, auto, services, onPick, disabled }: {
+  label: string;
+  /** What's picked: null when it's Auto. */
+  now: { p: AiProvider; id: string } | null;
+  /** What Auto uses now. */
+  auto: { p: AiProvider; name: string } | null;
+  services: MenuService[];
+  onPick: (v: { p: AiProvider; id: string } | "auto") => void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [side, setSide] = useState<AiProvider | "auto">("auto");
+  const box = useRef<HTMLSpanElement>(null);
+  // (Pointing at a service shows its models only once the pointer rests there a moment: on its way across to a model,
+  // it brushes past others, which mustn't swap the list under it.)
+  const aim = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const rest = (v: AiProvider | "auto") => { clearTimeout(aim.current); aim.current = setTimeout(() => setSide(v), 180); };
+  const leave = () => clearTimeout(aim.current);
+  useEffect(() => () => clearTimeout(aim.current), []);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } };
+    document.addEventListener("pointerdown", out);
+    document.addEventListener("keydown", esc, true);
+    return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("keydown", esc, true); };
+  }, [open]);
+  const nameOf = (p: AiProvider, id: string) => services.find((x) => x.p === p)?.models.find((m) => m.id === id)?.name ?? id;
+  const shown = now ? { p: now.p, name: nameOf(now.p, now.id) } : auto;
+  const right = side === "auto" ? null : services.find((x) => x.p === side);
+  const pick = (v: { p: AiProvider; id: string } | "auto") => { leave(); setOpen(false); onPick(v); };
+  const item = "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px]";
   return (
-    <div className="mt-2 flex items-center gap-3 md:pl-[188px]">
-      <span className="w-14 flex-none text-[11.5px] text-ink-2">Thinking</span>
-      <div className="relative h-[22px] w-full max-w-[260px]">
-        <span className="absolute inset-x-2 top-[10px] h-[3px] rounded-full bg-line" />
-        <span className="absolute left-2 top-[10px] h-[3px] rounded-full bg-ink transition-[width] duration-200" style={{ width: `calc((100% - 16px) * ${f})` }} />
-        {stops.map((_, i) => <span key={i} className="absolute top-2 h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_1.5px_#cfcfca]" style={{ left: `calc(8px + (100% - 16px) * ${i / (stops.length - 1)})` }} />)}
-        <span className="absolute top-[3px] h-4 w-4 -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_1.5px_var(--color-ink,#1b1b1a),0_2px_5px_rgba(0,0,0,0.2)] transition-[left] duration-200" style={{ left: `calc(8px + (100% - 16px) * ${f})` }} />
-        <input type="range" min={0} max={stops.length - 1} step={1} value={at} onChange={(e) => onPick(stops[Number(e.target.value)])}
-          aria-label={label} aria-valuetext={word(stops[at])} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-      </div>
-      <span className="min-w-[64px] text-[11.5px] font-semibold">{word(stops[at])}</span>
-    </div>
+    <span ref={box} className="relative inline-flex min-w-0">
+      <button type="button" disabled={disabled} aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${shown?.name ?? "Auto"}`}
+        onClick={() => { setSide(now?.p ?? "auto"); setOpen((o) => !o); }}
+        className={`press -ml-1.5 inline-flex min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-[#f2f2ef] ${open ? "bg-[#f2f2ef]" : ""}`}>
+        {shown && <ProviderLogo p={shown.p} />}
+        <span className="truncate">{shown?.name ?? "Auto"}</span>
+        <Icon name="chevron" size={12} className="text-ink-3" strokeWidth={2} />
+      </button>
+      {open && (
+        <span role="dialog" aria-label={label} className="absolute left-0 top-full z-30 mt-1.5 grid w-[380px] max-w-[calc(100vw-48px)] grid-cols-[124px_1fr] overflow-hidden rounded-[14px] border border-line bg-white text-ink shadow-[0_18px_40px_-16px_rgba(0,0,0,0.35)]">
+          {/* Left: Auto, then each service with a key. */}
+          <span className="flex flex-col gap-0.5 border-r border-line bg-[#fafaf8] p-1.5">
+            <button type="button" aria-pressed={!now} onPointerEnter={() => rest("auto")} onPointerLeave={leave} onFocus={() => setSide("auto")} onClick={() => pick("auto")}
+              className={`${item} ${side === "auto" ? "bg-[#ececE8]" : "hover:bg-[#f2f2ef]"}`}>
+              Auto{!now && <Icon name="check" size={13} strokeWidth={2.4} className="ml-auto text-ok" />}
+            </button>
+            <span className="mx-1.5 my-1 h-px bg-line" />
+            {services.map((x) => (
+              <button key={x.p} type="button" aria-current={now?.p === x.p ? "true" : undefined} onPointerEnter={() => rest(x.p)} onPointerLeave={leave} onFocus={() => setSide(x.p)} onClick={() => { leave(); setSide(x.p); }}
+                title={x.why} className={`${item} ${x.why ? "text-ink-3" : ""} ${side === x.p ? "bg-[#ececE8]" : "hover:bg-[#f2f2ef]"}`}>
+                <span className={x.why ? "opacity-50 grayscale" : ""}><ProviderLogo p={x.p} /></span>
+                {providerMeta(x.p).name}
+                {now?.p === x.p && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-ok" aria-label="(in use)" />}
+              </button>
+            ))}
+          </span>
+          {/* Right: what Auto does, or the service's models. */}
+          <span className="flex max-h-[320px] flex-col gap-0.5 overflow-y-auto p-1.5">
+            {!right ? <>
+              <span className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold text-ink-3">Auto</span>
+              <span className="px-2.5 text-[12.5px] leading-snug text-ink-2">Questhand picks the best model from your keys, and moves to newer ones as they come.</span>
+              {auto && <span className="mt-2 flex items-center gap-1.5 px-2.5 text-[12.5px]"><span className="text-ink-3">Now:</span><ProviderLogo p={auto.p} />{auto.name}</span>}
+            </> : right.why ? <span className="px-2.5 py-2 text-[12.5px] leading-snug text-ink-3">{right.why}</span> : <>
+              <span className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold text-ink-3">{providerMeta(right.p).name}</span>
+              {right.models.map((m) => {
+                const on = now?.p === right.p && now.id === m.id;
+                return (
+                  <button key={m.id} type="button" aria-pressed={on} onClick={() => pick({ p: right.p, id: m.id })} className={`${item} ${on ? "bg-[#f2f2ef]" : "hover:bg-[#f2f2ef]"}`}>
+                    <span className="min-w-0 truncate">{m.name}</span>
+                    {m.role && <span className="flex-none rounded-full border border-line px-1.5 text-[10.5px] leading-4 text-ink-3">{m.role}</span>}
+                    {on && <Icon name="check" size={13} strokeWidth={2.4} className="ml-auto flex-none text-ok" />}
+                  </button>
+                );
+              })}
+            </>}
+          </span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** How hard a model thinks, for one that can: a few quiet words after it ("· Thinking Auto"), a menu of its levels. */
+// (The levels are the model's own, under its maker's names; a level set for another model shows as the one this model
+// is asked for, its nearest.)
+function Think({ p, model, value, onPick, label = "Thinking" }: { p: AiProvider; model: string; value: Thinking | undefined; onPick: (v: Thinking | "default") => void; label?: string }) {
+  const levels = thinkLevels(p, model);
+  const word = (s: Thinking | "default") => (s === "default" ? "Auto" : thinkName(s));
+  const now = thinkingFor(p, model, value) ?? "default";
+  if (!levels.length) return null;
+  return (
+    <span className="relative inline-flex items-center gap-1 text-[12px] text-ink-3">
+      · Thinking <span className="text-ink-2 underline decoration-line-strong underline-offset-[3px]">{word(now)}</span>
+      <select value={now} onChange={(e) => onPick(e.target.value as Thinking | "default")} aria-label={label} className="absolute inset-0 w-full cursor-pointer opacity-0">
+        {(["default", ...levels] as const).map((l) => <option key={l} value={l}>{word(l)}</option>)}
+      </select>
+    </span>
   );
 }
 
@@ -91,8 +178,19 @@ export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which servi
     fetch("/api/ai").then((r) => { if (r.status === 401 || r.status === 403) setTeacher(false); return r.json(); }).then((j) => setSetup(j.ai ?? null)).catch(() => setSetup(null));
   }, []);
   const saved = (p: AiProvider) => setup?.providers[p];
+  // The model that draws their pictures, by its name ("Nano Banana 3"): asked of the service when the keys change.
+  const [draws, setDraws] = useState<{ provider: AiProvider; name: string } | null>(null);
+  // The models each key offers for voice, videos, recordings and pictures (Custom's menus).
+  const [jobs, setJobs] = useState<Partial<Record<AiProvider, JobModels>>>({});
   // Each service with a key: its models (for Custom's menus), loaded once.
   const keys = AI_PROVIDERS.filter((p) => saved(p.id)).map((p) => p.id).join(",");
+  useEffect(() => {
+    if (!keys) return;
+    let live = true;
+    void fetch("/api/ai?draws=1").then((r) => r.json()).then((j) => { if (live) setDraws(j.draws ?? null); }).catch(() => {});
+    void fetch("/api/ai?jobs=1").then((r) => r.json()).then((j) => { if (live && j.jobs) setJobs(j.jobs); }).catch(() => {});
+    return () => { live = false; };
+  }, [keys]);
   useEffect(() => {
     for (const p of keys.split(",").filter(Boolean) as AiProvider[]) {
       if (models[p]) continue;
@@ -207,73 +305,61 @@ export function AiSettings({ bare, onChange }: { bare?: boolean; /** Which servi
       ) : (
         <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-white" aria-label="What your AI does">
           {JOBS.map((j) => {
-            const on = can(j.id);
-            const row = (right: React.ReactNode, below?: React.ReactNode) => (
-              <li key={j.id} className="px-3.5 py-2.5">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                  <span className="flex w-full flex-none items-center sm:w-[176px]"><Chip job={j} on={on} full /></span>
-                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-[12.5px]">{right}</span>
-                </div>
-                {below}
+            // Each job in a line: what it is, and who does it (the name is the menu, if there's a choice); Auto when
+            // Questhand picks.
+            const row = (right: React.ReactNode, auto = false) => (
+              <li key={j.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2">
+                <span className="flex w-full flex-none items-center gap-2 text-[13px] text-ink-2 sm:w-[200px]"><Icon name={j.icon} size={16} className="text-ink" />{j.name}</span>
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 text-[13px]">{right}</span>
+                {auto && <Auto />}
               </li>
             );
-            if (!on) return row(<span className="text-warn">Needs a {j.id === "audio" ? "ChatGPT" : j.id === "voice" || j.id === "video" || j.id === "image" ? "ChatGPT or Gemini" : ""} key. <button onClick={() => pickView("simple")} className="text-[#4b56a8] hover:underline">Add one</button></span>);
-            if (j.id === "audio") return row(<><ProviderLogo p="openai" /><span>{AUDIO_MODEL}</span><Auto /></>);
-            // Talking out loud: ChatGPT's gpt-live or Gemini Live, picked here when there are keys for both.
-            if (j.id === "voice") {
-              const vp = voiceFor((x) => has(x), setup?.voice)!;
-              if (!(has("openai") && has("gemini"))) return row(<><ProviderLogo p={vp} /><span>{VOICE_MODELS[vp]}</span><span className="text-[11px] text-ink-3">{vp === "openai" ? "Add a Gemini key to pick Gemini Live Duplex instead" : "Add a ChatGPT key to pick gpt-live instead"}</span></>);
-              return row(
-                <>
-                  <ProviderLogo p={vp} />
-                  <select value={vp} disabled={busy !== null} onChange={(e) => void send(null, { voice: e.target.value as VoiceProvider })}
-                    className="field h-8 min-w-0 max-w-[300px] flex-1 py-0 text-[12.5px]" aria-label="Voice chat model">
-                    <option value="openai">ChatGPT · {VOICE_MODELS.openai} · many languages</option>
-                    <option value="gemini">Gemini · {VOICE_MODELS.gemini} · best in English</option>
-                  </select>
-                </>,
-              );
-            }
-            if (j.id === "image") { const by: AiProvider = has("gemini") ? "gemini" : "openai"; return row(<><ProviderLogo p={by} /><span>{providerMeta(by).name}’s newest picture model</span><Auto /></>); }
+            if (!can(j.id)) return row(<span className="text-[12.5px] text-warn">Needs a {j.id === "audio" ? "ChatGPT" : j.id === "write" ? "" : "ChatGPT or Gemini"} key · <button onClick={() => pickView("simple")} className="text-[#4b56a8] hover:underline">Add one</button></span>);
+            const picks = setup?.picks ?? {};
+            const keys = AI_PROVIDERS.filter((x) => has(x.id)).map((x) => x.id);
+            const what: Record<PickJob, string> = { voice: "talk out loud", video: "watch videos", audio: "listen to recordings", image: "draw pictures" };
+            // A job's services: each key's models for it (from the service), or why it has none.
+            const servicesFor = (job: PickJob): MenuService[] => keys.map((p) => {
+              const list = (jobs[p]?.[job] ?? []).map((m) => ({ id: m.id, name: m.name }));
+              return list.length ? { p, models: list } : { p, models: [], why: jobs[p] ? `${providerMeta(p).name} can’t ${what[job]} here.` : "Loading its models…" };
+            });
+            const choose = (job: PickJob) => (v: { p: AiProvider; id: string } | "auto") => void send(null, { job, pick: v === "auto" ? "auto" : { provider: v.p, model: v.id } });
+            const nowOf = (job: PickJob) => (picks[job] ? { p: picks[job]!.provider, id: picks[job]!.model } : null);
+            const nameIn = (p: AiProvider, job: PickJob, id: string) => jobs[p]?.[job]?.find((m) => m.id === id)?.name ?? id;
             if (j.id === "write") {
               const p = active!, m = setup?.providers[p]?.model, auto = !!setup?.auto;
-              const thinks = !auto && !!modelOf(p, m)?.reasons;
+              const services: MenuService[] = keys.map((x) => {
+                const r = rankModels(x, models[x] ?? []);
+                const list: MenuModel[] = [...r.top, ...r.more].map((mm) => ({ id: mm.id, name: mm.name, role: mm.role }));
+                return { p: x, models: list.length ? list : x === p && m ? [{ id: m, name: m }] : [], ...(list.length || (x === p && m) ? {} : { why: "Loading its models…" }) };
+              });
               return row(
                 <>
-                  <ProviderLogo p={p} />
-                  <select value={auto ? "auto" : `${p}|${m}`} disabled={busy !== null}
-                    onChange={(e) => { const v = e.target.value; if (v === "auto") void send(null, { auto: true }); else { const [pp, mm] = v.split("|"); void send(pp as AiProvider, { provider: pp, model: mm }); } }}
-                    className="field h-8 min-w-0 max-w-[300px] flex-1 py-0 text-[12.5px]" aria-label="Writing and feedback model">
-                    {/* Back to Questhand's pick: at the top of the menu, not a button beside it. */}
-                    <option value="auto">{auto ? `Auto · ${modelOf(p, m)?.name ?? m}` : "Reset to Auto"}</option>
-                    {AI_PROVIDERS.filter((x) => has(x.id)).map((x) => {
-                      const r = rankModels(x.id, models[x.id] ?? []);
-                      const list = [...r.top, ...r.more];
-                      if (!list.length && x.id === p && m) return <optgroup key={x.id} label={x.name}><option value={`${x.id}|${m}`}>{m}</option></optgroup>;
-                      return <optgroup key={x.id} label={x.name}>{list.map((mm) => <option key={mm.id} value={`${x.id}|${mm.id}`}>{mm.name}{mm.role ? ` · ${mm.role}` : ""}</option>)}</optgroup>;
-                    })}
-                  </select>
+                  <ModelMenu label="Writing and feedback model" disabled={busy !== null} services={services}
+                    now={auto ? null : { p, id: m ?? "" }} auto={{ p, name: modelOf(p, m)?.name ?? m ?? "" }}
+                    onPick={(v) => (v === "auto" ? void send(null, { auto: true }) : void send(v.p, { provider: v.p, model: v.id }))} />
+                  {!auto && modelOf(p, m)?.reasons && <Think p={p} model={m ?? ""} value={setup?.thinking} onPick={(v) => void send(null, { thinking: v })} />}
                 </>,
-                thinks ? <ThinkSlider levels={thinkLevels(p)} value={setup?.thinking} onPick={(v) => void send(null, { thinking: v })} /> : undefined,
+                auto,
               );
             }
-            // Watching videos: Gemini's model (the writing one, when Gemini writes); without a Gemini key, ChatGPT's Astra.
-            if (!has("gemini")) return row(<><ProviderLogo p="openai" /><span>{AUDIO_MODEL}</span><Auto /></>);
-            const gm = saved("gemini")?.model, same = active === "gemini";
-            const vauto = !gm || gm === rec("gemini");
+            const job = j.id as PickJob;
+            // What Auto uses for each job now.
+            const autoOf = (): { p: AiProvider; name: string } | null => {
+              if (job === "voice") { const vp = voiceFor((x) => has(x))!; return { p: vp, name: nameIn(vp, "voice", VOICE_MODELS[vp]) }; }
+              if (job === "audio") return { p: "openai", name: AUDIO_MODEL };
+              if (job === "image") return picks.image ? null : draws ? { p: draws.provider, name: draws.name } : { p: has("gemini") ? "gemini" : "openai", name: "Newest" };
+              if (has("openai")) return { p: "openai", name: AUDIO_MODEL };
+              const gm = active === "gemini" ? setup?.providers.gemini?.model : saved("gemini")?.model || rec("gemini");
+              return { p: "gemini", name: modelOf("gemini", gm)?.name ?? gm ?? "Gemini" };
+            };
+            const now = nowOf(job);
             return row(
               <>
-                <ProviderLogo p="gemini" />
-                {same ? <span>{setup?.providers.gemini?.model} <span className="text-ink-3">(the same as writing)</span></span> : (
-                  <select value={vauto ? "auto" : gm} disabled={busy !== null}
-                    onChange={(e) => { const v = e.target.value; const mm = v === "auto" ? rec("gemini") : v; if (mm) void send("gemini", { provider: "gemini", model: mm, video: true }); }}
-                    className="field h-8 min-w-0 max-w-[300px] flex-1 py-0 text-[12.5px]" aria-label="Video model">
-                    <option value="auto">{vauto ? `Auto · ${modelOf("gemini", gm)?.name ?? gm ?? ""}` : "Reset to Auto"}</option>
-                    {[...rankModels("gemini", models.gemini ?? []).top, ...rankModels("gemini", models.gemini ?? []).more].filter((x) => x.video !== false).map((mm) => <option key={mm.id} value={mm.id}>{mm.name}</option>)}
-                  </select>
-                )}
+                <ModelMenu label={`${j.name} model`} disabled={busy !== null} services={servicesFor(job)} now={now} auto={autoOf()} onPick={choose(job)} />
+                {job === "video" && now?.p === "gemini" && modelOf("gemini", now.id)?.reasons && <Think label="Thinking for videos" p="gemini" model={now.id} value={setup?.videoThinking} onPick={(v) => void send(null, { thinking: v, job: "video" })} />}
               </>,
-              !same && !vauto && modelOf("gemini", gm)?.reasons ? <ThinkSlider label="Thinking for videos" levels={thinkLevels("gemini")} value={setup?.videoThinking} onPick={(v) => void send(null, { thinking: v, job: "video" })} /> : undefined,
+              !now,
             );
           })}
         </ul>

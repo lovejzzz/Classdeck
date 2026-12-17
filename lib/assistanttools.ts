@@ -4,14 +4,17 @@
 // what reaches students (or costs money). Each is "all" (it just does it, big things too), "do" (Auto: it just does
 // small things, but big things ask first), "ask" (everything asks first, and the teacher presses Do it), or "never". Reading is always allowed; some tools (testing, acting as a demo student) aren't offered at all.
 import { CORE_TOOLS, TOOL_HELP_LINE, briefLine, keepHelp, markShortened } from "./toolhelp";
-import { CARD_SCHEMA, INSTRUCTIONS, TOOLS as BASE, ToolError, withShows, cardsIn, courseFor, lessonsOf, rowsOf, type Ctx, type Tool } from "./mcp/tools";
+import { CARD_SCHEMA, INSTRUCTIONS, TOOLS as BASE, ToolError, withShows, cardOut, cardsIn, courseFor, lessonsOf, rowsOf, type Ctx, type Tool } from "./mcp/tools";
+import { scoredOf } from "./grading";
 import { unitsIn } from "./branching";
 import type { Module } from "./types";
 import { MORE_TOOLS } from "./mcp/tools2";
 import { POWER_TOOLS } from "./mcp/tools4";
 import { ADMIN_TOOLS } from "./mcp/tools5";
 import { GAP_TOOLS } from "./mcp/tools6";
+import { MORE_GAP_TOOLS } from "./mcp/tools7";
 import { db, type User } from "./store";
+import { seenProgressOf } from "./anonseen";
 
 export type Area = "build" | "students";
 export type Level = "all" | "do" | "ask" | "never";
@@ -20,9 +23,10 @@ export type May = Record<Area, Level>;
 export const DEFAULT_MAY: May = { build: "do", students: "ask" };
 export const mayOf = (may?: Partial<May>): May => ({ ...DEFAULT_MAY, ...may });
 
-/** Not for an assistant: checking the site. (Acting as a demo student is hers: "run the demo students through it".) */
-const LEFT_OUT = new Set(["student_view", "test_tool", "list_tools", "ai_status"]);
-const TOOLS: Tool[] = [...BASE, ...MORE_TOOLS, ...POWER_TOOLS, ...ADMIN_TOOLS, ...GAP_TOOLS].filter((t) => !LEFT_OUT.has(t.name));
+/** Not for an assistant: checking the site. (Acting as a demo student is hers: "run the demo students through it". The
+ *  teacher's AI setup, ai_status, is hers to read: which service and models, never a key.) */
+const LEFT_OUT = new Set(["student_view", "test_tool", "list_tools"]);
+const TOOLS: Tool[] = [...BASE, ...MORE_TOOLS, ...POWER_TOOLS, ...ADMIN_TOOLS, ...GAP_TOOLS, ...MORE_GAP_TOOLS].filter((t) => !LEFT_OUT.has(t.name));
 export const toolNamed = (name: string) => TOOLS.find((t) => t.name === name);
 
 /** A course with real students (not demo ones): changing it reaches them. */
@@ -31,7 +35,7 @@ const hasStudents = (courseId: unknown) => {
   return !!c?.students.some((s) => !s.demo);
 };
 
-const TO_STUDENTS = new Set(["give_feedback", "send_reminder", "message_students", "mark_answer", "deal_cards", "post_to_discussion", "edit_feedback", "note_on_recording"]);
+const TO_STUDENTS = new Set(["give_feedback", "send_reminder", "message_students", "mark_answer", "deal_cards", "post_to_discussion", "edit_feedback", "note_on_recording", "react_to_post", "student_link", "poll_settings", "place_in_group", "lock_groups"]);
 
 /** A big thing (deleting, dealing, discarding, who's in or who it's shared with): it waits for the teacher's Do it
  *  unless they've said Do all. */
@@ -157,13 +161,17 @@ export async function runTool(user: User, origin: string, name: string, args: Re
  */
 export function courseData(user: User, origin: string, courseId: unknown) {
   const c = courseFor({ user, origin }, courseId);
-  const prog = db().progress[c.id] ?? {};
+  const prog = seenProgressOf(c);
+  const mods = new Map(c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => [m.id, m] as const))));
   return {
     id: c.id, title: c.title,
-    weeks: c.weeks.map((w) => ({ id: w.id, title: w.title, lessons: w.lessons.map((l) => ({ id: l.id, title: l.title, cards: l.modules.map((m) => ({ id: m.id, title: m.title, kind: m.type, optional: !!m.optional })) })) })),
+    // (A card's kind as her other tools say it, content, page, quiz, poll, group, discussion: not the site's older types.)
+    weeks: c.weeks.map((w) => ({ id: w.id, title: w.title, lessons: w.lessons.map((l) => ({ id: l.id, title: l.title, cards: l.modules.map((m) => ({ id: m.id, title: m.title, kind: cardOut(m).kind, optional: !!m.optional, ...(m.minutes ? { minutes: m.minutes } : {}), ...(m.due ? { due: m.due } : {}), ...(m.grade ? { graded: true } : {}) })) })) })),
     students: rowsOf(c).map((r) => ({
       id: r.st.id, name: r.st.name, demo: !!r.st.demo, done: r.done, total: r.total, late: r.late, waiting: r.waiting,
-      cards: Object.fromEntries(Object.entries(prog[r.st.id] ?? {}).map(([id, x]) => [id, { status: x.status, ...(typeof x.score === "number" ? { score: x.score } : {}), chars: typeof x.output === "string" ? x.output.length : 0 }])),
+      ...(r.gradePct !== undefined ? { grade_pct: Math.round(r.gradePct * 100) } : {}), ...(r.quizPct !== undefined ? { quiz_pct: Math.round(r.quizPct * 100) } : {}),
+      // score: how many questions they got right (each question's first answer), out of out_of; chars: characters written.
+      cards: Object.fromEntries(Object.entries(prog[r.st.id] ?? {}).map(([id, x]) => { const m = mods.get(id); return [id, { status: x.status, ...(typeof x.score === "number" ? { score: x.score, ...(m ? { out_of: scoredOf(m, x).length } : {}) } : {}), chars: typeof x.output === "string" ? x.output.length : 0 }]; })),
     })),
   };
 }
@@ -196,7 +204,7 @@ export type Form = "ing" | "do" | "past";
 const VERBS: Record<string, [string, string, string]> = {
   post: ["Posting", "Post", "Posted"], draw: ["Drawing", "Draw", "Drew"], get: ["Getting", "Get", "Got"], send: ["Sending", "Send", "Sent"],
   look: ["Looking at", "Look at", "Looked at"], bundle: ["Bundling", "Bundle", "Bundled"], reset: ["Resetting", "Reset", "Reset"], comment: ["Commenting", "Comment", "Commented"], unbundle: ["Unbundling", "Unbundle", "Unbundled"], walk: ["Walking", "Walk", "Walked"], read: ["Reading", "Read", "Read"], make: ["Making", "Make", "Made"], add: ["Adding", "Add", "Added"],
-  change: ["Changing", "Change", "Changed"], rename: ["Renaming", "Rename", "Renamed"], move: ["Moving", "Move", "Moved"], copy: ["Copying", "Copy", "Copied"], put: ["Putting", "Put", "Put"], take: ["Taking", "Take", "Took"],
+  lock: ["Locking", "Lock", "Locked"], unlock: ["Unlocking", "Unlock", "Unlocked"], change: ["Changing", "Change", "Changed"], rename: ["Renaming", "Rename", "Renamed"], move: ["Moving", "Move", "Moved"], copy: ["Copying", "Copy", "Copied"], put: ["Putting", "Put", "Put"], take: ["Taking", "Take", "Took"],
   give: ["Giving", "Give", "Gave"], remind: ["Reminding", "Remind", "Reminded"], find: ["Looking for", "Look for", "Looked for"], record: ["Recording", "Record", "Recorded"],
   check: ["Checking", "Check", "Checked"], keep: ["Keeping back", "Keep back", "Kept back"], turn: ["Turning on", "Turn on", "Turned on"],
   delete: ["Deleting", "Delete", "Deleted"], restore: ["Restoring", "Restore", "Restored"], message: ["Messaging", "Message", "Messaged"], set: ["Setting", "Set", "Set"],
@@ -253,7 +261,16 @@ export function describeCall(t: Tool, args: Record<string, unknown>, form: Form 
     case "move_week": return `${v("move")} ${week || "a week"}`;
     case "copy_lesson": return `${v("copy")} the lesson ${lesson || ""}`.trim();
     case "copy_week": return `${v("copy")} ${week || "a week"}`;
-    case "give_feedback": return `${v("give")} ${namesIn(cid, args.student_id)} feedback${card ? ` on ${card}` : ""}`;
+    case "give_feedback": return `${v("give")} ${namesIn(cid, args.student_id)}${args.to_group === true ? " and their group" : ""} feedback${card ? ` on ${card}` : ""}`;
+    case "grades_file": return `${v("make")} a spreadsheet of ${args.what === "form" ? "the form's answers" : args.what === "progress" ? "where everyone is" : "the grades"}${inCourse}`;
+    case "student_link": return `${v("get")} ${namesIn(cid, args.student_id)}’s sign-in link`;
+    case "restore_course": return `${v("restore")} a deleted course`;
+    case "import_weeks": return `${v("add")} weeks from a course file${inCourse ? ` to ${course}` : ""}`;
+    case "read_inbox": return `${v("read")} what colleagues sent`;
+    case "poll_settings": return `${v("change")} who sees a poll's votes${card ? ` on ${card}` : ""}`;
+    case "place_in_group": return `${v("put")} ${namesIn(cid, args.student_id)} ${args.group === null ? "out of their group" : "in a group"}${card ? ` on ${card}` : ""}`;
+    case "lock_groups": return `${args.locked === false ? v("unlock") : v("lock")} the groups${card ? ` on ${card}` : ""}`;
+    case "react_to_post": return `${args.on === false ? v("take") + " back" : v("give")} a ${args.kind === "vote" ? "vote" : "like"} on a post${inCourse}`;
     case "send_reminder": return `${v("remind")} ${namesIn(cid, args.student_ids)}${card ? ` about ${card}` : ""}`;
     case "make_narration": return `${v("record")} narration${card ? ` for ${card}` : ""}`;
     case "make_video": return `${v("make")} a video${card ? ` for ${card}` : ""}`;
@@ -334,8 +351,13 @@ export function previewOf(t: Tool, args: Record<string, unknown>, ctx?: Ctx): { 
   const titles = (v: unknown) => (Array.isArray(v) ? v.map((c) => (c && typeof c === "object" && typeof (c as { title?: unknown }).title === "string" ? (c as { title: string }).title : "")).filter(Boolean) : []);
   switch (t.name) {
     case "give_feedback": return {
-      to: namesIn(cid, args.student_id),
+      to: `${namesIn(cid, args.student_id)}${args.to_group === true ? " and everyone in their group who handed it in" : ""}`,
       about: [card ? `“${card}”` : "", args.verdict === "revise" ? "asks them to revise" : "approves it", args.grade !== undefined ? `grade ${String(args.grade)}` : ""].filter(Boolean).join(" · "),
+      text: text(args.text),
+    };
+    case "edit_feedback": return {
+      to: namesIn(cid, args.student_id),
+      about: [card ? `“${card}”` : "", args.remove === true ? (args.round === "current" ? "takes back your latest feedback (and its grade; a request to revise is undone)" : "takes back feedback from an earlier round") : "changes your feedback", args.verdict === "revise" ? "now asks them to revise" : args.verdict === "good" ? "now approves it" : "", args.grade === null ? "takes its grade off" : args.grade !== undefined ? `grade ${String(args.grade)}` : ""].filter(Boolean).join(" · "),
       text: text(args.text),
     };
     case "send_reminder": return { to: namesIn(cid, args.student_ids), about: card ? `about “${card}”` : course ? `in “${course}”` : undefined, text: text(args.text, 300) };

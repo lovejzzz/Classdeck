@@ -5,6 +5,7 @@ import { op } from "@/lib/client";
 import { wallOf } from "@/lib/profile";
 import { wallProgress } from "@/lib/grading";
 import { toast } from "@/lib/toast";
+import { ask } from "./Confirm";
 import type { Attachment, Comment, Module, Post, Student } from "@/lib/types";
 import { AttachMenu } from "./AttachMenu";
 import { MediaView } from "./cards/Media";
@@ -267,7 +268,8 @@ function PostCard({ post, me, teacher, readOnly = false, module: m, students, co
       return true;
     },
     async remove(c) {
-      if (!confirm(c.from === me ? "Delete your reply (and the replies to it)?" : "Delete this reply (and the replies to it) for everyone?")) return;
+      // (The site's own box, not the browser's: it can be read and answered on the page, by Olive and other AI too.)
+      if (!(await ask({ title: c.from === me ? "Delete your reply (and the replies to it)?" : "Delete this reply (and the replies to it) for everyone?", confirm: "Delete", danger: true }))) return;
       const r = await op<{ ok: boolean; error?: string }>(courseId, { op: "comment", who: teacher ? "teacher" : me, postId: post.id, remove: c.id });
       if (!r.ok) return toast(r.error ?? "Couldn’t delete the reply", { icon: "x", tone: "bad" });
       toast("Reply deleted", { icon: "trash", tone: "plain" });
@@ -334,7 +336,7 @@ function PostCard({ post, me, teacher, readOnly = false, module: m, students, co
               <span className="flex items-center gap-0.5">
                 <button onClick={() => setEditing(post.text)} className="btn btn-quiet press h-7 px-2 text-[12px]">Edit</button>
                 <button onClick={async () => {
-                  if (!confirm("Delete your post?")) return;
+                  if (!(await ask({ title: "Delete your post?", confirm: "Delete", danger: true }))) return;
                   await op(courseId, { op: "editPost", postId: post.id, studentId: me, remove: true });
                   onChanged();
                   toast("Post deleted", { icon: "trash", tone: "plain" });
@@ -350,7 +352,7 @@ function PostCard({ post, me, teacher, readOnly = false, module: m, students, co
                 )}
                 {post.approved === false && <button onClick={() => moderate({ approved: true }, "Approved")} className="btn btn-dark press h-7 px-2.5 text-[12px]">Approve</button>}
                 <button onClick={() => moderate({ pinned: !post.pinned }, post.pinned ? "Unpinned" : "Pinned to the top")} className="btn btn-quiet press h-7 px-2 text-[12px]">{post.pinned ? "Unpin" : "Pin"}</button>
-                <button onClick={() => confirm("Delete this post for everyone?") && moderate({ remove: true }, "Post deleted")} aria-label="Delete post" className="btn btn-quiet press h-7 w-7 justify-center px-0 hover:!text-bad"><Icon name="trash" size={13} /></button>
+                <button onClick={async () => { if (await ask({ title: "Delete this post for everyone?", confirm: "Delete", danger: true })) moderate({ remove: true }, "Post deleted"); }} aria-label="Delete post" className="btn btn-quiet press h-7 w-7 justify-center px-0 hover:!text-bad"><Icon name="trash" size={13} /></button>
               </span>
             )}
           </div>

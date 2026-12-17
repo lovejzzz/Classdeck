@@ -75,13 +75,13 @@ await pg.goto(`${B}/learn/${made.id}/${sid}?card=m-c`); await pg.waitForTimeout(
 ok("student: Try again (1 left) on the Choices card", await pg.getByRole("button", { name: /Try again \(1 left\)/ }).count() === 1);
 await pg.screenshot({ path: `${SHOTS}/retries-student-choice.png` });
 await pg.goto(`${B}/learn/${made.id}/${sid}?card=m-p`); await pg.waitForTimeout(5000);
-ok("student: the page reads as handed in, no Re-submit", await pg.getByRole("button", { name: /Re-submit|Submit/ }).count() === 0 && await pg.getByText("Your teacher can ask you to revise it").count() === 1);
+ok("student: the page reads as handed in, no Hand in again", await pg.getByRole("button", { name: /^Hand in/ }).count() === 0 && await pg.getByText("Handed in", { exact: true }).count() >= 1);
 await pg.screenshot({ path: `${SHOTS}/retries-student-page-spent.png` });
 // A page with tries left.
 c = (await api(T, C)).course;
 await api(T, C, { op: "saveLesson", lesson: { ...c.weeks[0].lessons[0], modules: c.weeks[0].lessons[0].modules.map((m) => (m.id === "m-p" ? { ...m, attempts: 5 } : m)) } });
 await pg.goto(`${B}/learn/${made.id}/${sid}?card=m-p`); await pg.waitForTimeout(5000);
-ok("student: Re-submit (n left)", await pg.getByRole("button", { name: /Re-submit \(\d left\)/ }).count() === 1, await pg.getByRole("button", { name: /submit/i }).allInnerTexts());
+ok("student: Hand in again (n left)", await pg.getByRole("button", { name: /Hand in again \(\d left\)/ }).count() === 1, await pg.getByRole("button", { name: /hand in/i }).allInnerTexts());
 await pg.screenshot({ path: `${SHOTS}/retries-student-page-left.png` });
 await pg.close();
 

@@ -98,7 +98,8 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   /** Being saved: how far along (0 to 1), or null when not saving. */
   saving?: number | null;
 }) {
-  const [on, setOn] = useState<On>({ screen: false, cam: true, mic: true });
+  // The microphone is on to start with; the camera only when they turn it on (a talk to record needn't show a face).
+  const [on, setOn] = useState<On>({ screen: false, cam: false, mic: true });
   // What the take was made with (the switches can change after).
   const [made, setMade] = useState<On>(on);
   const [close, setClose] = useState(false);
@@ -240,20 +241,19 @@ export function MediaCapture({ onKeep, onCancel, label, closer = false, saving =
   }
   useEffect(() => () => release(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The camera and microphone open right away (in one ask), so the preview is live before you press record.
+  // The microphone opens right away, so its meter is live before you press record (the camera opens when it's turned on).
   useEffect(() => {
     let cancelled = false;
-    (navigator.mediaDevices ? navigator.mediaDevices.getUserMedia({ audio: true, video: { width: 1280, height: 720, facingMode: "user" } }) : Promise.reject())
+    (navigator.mediaDevices ? navigator.mediaDevices.getUserMedia({ audio: true }) : Promise.reject())
       .then((s) => {
         if (cancelled) return s.getTracks().forEach((t) => t.stop());
-        camS.current = new MediaStream(s.getVideoTracks());
         micS.current = new MediaStream(s.getAudioTracks());
         startMeter(micS.current);
-        setLive((l) => ({ ...l, cam: true, mic: true }));
+        setLive((l) => ({ ...l, mic: true }));
       })
       .catch((e) => {
         if ((e as Error)?.name === "NotAllowedError") setBlocked("ask");
-        else setError("Couldn’t find a camera or microphone. Turn the camera off to record your voice alone.");
+        else setError("Couldn’t find a microphone.");
       })
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

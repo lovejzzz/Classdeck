@@ -4,10 +4,11 @@
 // Shared by MCP and Questhand's own assistants (for whom a deletion always waits for the teacher's Do it).
 import { hasBegun } from "../branching";
 import { db } from "../store";
+import { seenProgressOf } from "../anonseen";
 import { deleteCards, trashLines, unitEntry } from "../trash";
 import { DEFAULT_GROUPING } from "../shared";
 import type { Course } from "../types";
-import { COURSE_ID, ToolError, add, change, courseFor, link, obj, op, reachesStudents, ro, rowsOf, str, studentName, type Tool } from "./tools";
+import { COURSE_ID, ToolError, add, change, courseFor, link, obj, op, picksOf, reachesStudents, ro, rowsOf, str, studentName, type Tool } from "./tools";
 
 const CONFIRMED = { confirmed: { type: "boolean", description: "true only once your teacher has said yes to exactly what the first call (without it) showed" } };
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -88,17 +89,21 @@ function deleter(kind: "cards" | "lesson" | "week", name: string, title: string,
 export const POWER_TOOLS: Tool[] = [
   {
     name: "card_stats", title: "See how each card went", annotations: { ...ro, title: "See how each card went" },
-    description: "Each card's numbers across the class, in one go: who has finished it and who hasn't yet (by name), whose work waits for feedback, and the scores on cards that score (each student's and the average), with the hardest cards (lowest average) at the end. For “who hasn't handed in X”, “the average on the quizzes”, “which card is hardest”, “who's doing best”. Optionally one lesson or week. Demo students are marked.",
-    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, week_id: { type: "string" } }, ["course_id"]),
+    description: "Each card's numbers across the class, in one go: who has finished it, who has started and who hasn't (by name), whose work waits for feedback, a poll's picks, and the scores on cards that score (each student's and the average), with the hardest cards (lowest average) at the end. For “who hasn't handed in X”, “the average on the quizzes”, “which card is hardest”, “who's doing best”. Optionally one lesson, week or card (card_id: every name and score, none left out). A long course comes in pages (page: 2…). Demo students are marked.",
+    inputSchema: obj({ ...COURSE_ID, lesson_id: { type: "string" }, week_id: { type: "string" }, card_id: { type: "string", description: "Only this card, with every name" }, page: { type: "integer", description: "A long course's next page (from 1)" } }, ["course_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id);
-      const prog = db().progress[c.id] ?? {};
+      const prog = seenProgressOf(c);
       const rows = rowsOf(c);
       const who = (id: string) => { const st = c.students.find((x) => x.id === id); return `${st?.name ?? "a student"}${st?.demo ? " (demo)" : ""}`; };
+      const only = typeof a.card_id === "string" && a.card_id ? a.card_id : undefined;
       const weeks = c.weeks.filter((w) => !a.week_id || w.id === a.week_id);
-      const lessons = weeks.flatMap((w) => w.lessons.filter((l) => !a.lesson_id || l.id === a.lesson_id).map((l) => ({ w, l })));
-      if (!lessons.length) throw new ToolError("No such lesson or week in this course. Use get_course.");
+      const lessons = weeks.flatMap((w) => w.lessons.filter((l) => (!a.lesson_id || l.id === a.lesson_id) && (!only || l.modules.some((m) => m.id === only))).map((l) => ({ w, l })));
+      if (!lessons.length) throw new ToolError(only ? "No card with that id in this course. Use get_course." : "No such lesson or week in this course. Use get_course.");
       if (!rows.length) return "No students in this course yet: nothing to count.";
+      // (A list of names is cut at 15 in a whole lesson or week, and says how to read them all: never silently.)
+      const MAXN = only ? Infinity : 15;
+      const names = (xs: string[], card: string) => `${xs.slice(0, MAXN).join(", ")}${xs.length > MAXN ? ` and ${xs.length - MAXN} more (card_stats card_id ${card} lists them all)` : ""}`;
       const avgs: { title: string; pct: number }[] = [];
       // (v0.3.1) Question by question, what's marked already (by its answer key), even while the card as a whole waits for
       // the teacher (an open question in it): who got each one wrong, so "who's struggling" reads the answers too.
@@ -109,28 +114,44 @@ export const POWER_TOOLS: Tool[] = [
           const said = rows.flatMap((r) => { const x = prog[r.st.id]?.[m.id]; const f = x?.first?.[q.id] ?? x?.results?.[q.id]; return f === undefined ? [] : [{ r, right: !!f }]; });
           if (!said.length) return [];
           const wrong = said.filter((x) => !x.right);
-          return [`Q${i + 1} ${said.length - wrong.length}/${said.length} right${wrong.length ? ` (wrong: ${wrong.map((x) => who(x.r.st.id)).join(", ")})` : ""}`];
+          return [`Q${i + 1} ${said.length - wrong.length}/${said.length} right${wrong.length ? ` (wrong: ${names(wrong.map((x) => who(x.r.st.id)), m.id)})` : ""}`];
         });
         return qs.length ? `; marked questions, first try: ${qs.join("; ")}` : "";
       };
-      const lines = lessons.flatMap(({ w, l }) => [`${w.title.split(" · ")[0]} · ${l.title}${l.off ? " (kept back)" : ""}:`, ...l.modules.filter((m) => m.type !== "group" || m.grade || rows.some((r) => r.scored.some((x) => x.id === m.id))).map((m) => {
+      const blocks = lessons.map(({ w, l }) => [`${w.title.split(" · ")[0]} · ${l.title}${l.off ? " (kept back)" : ""}:`, ...l.modules.filter((m) => (!only || m.id === only) && (m.type !== "group" || m.grade || rows.some((r) => r.scored.some((x) => x.id === m.id)))).map((m) => {
         // (Only the students who get this card: a track, an answer's follow-up or a card for some isn't everyone's.)
         const gets = m.type === "group" ? rows : rows.filter((r) => r.has.has(m.id));
         const done = gets.filter((r) => prog[r.st.id]?.[m.id]?.status === "done");
-        const notYet = gets.filter((r) => prog[r.st.id]?.[m.id]?.status !== "done");
+        // Not yet, in two: started (something saved) and not started (nothing saved; opening a card isn't recorded).
+        const started = gets.filter((r) => prog[r.st.id]?.[m.id]?.status !== "done" && hasBegun(prog[r.st.id]?.[m.id]));
+        const untouched = gets.filter((r) => !hasBegun(prog[r.st.id]?.[m.id]));
+        const notYet = started.length + untouched.length;
         const waiting = rows.filter((r) => r.toReview.some((x) => x.m.id === m.id));
         const scores = rows.flatMap((r) => { const x = r.scored.find((y) => y.id === m.id); return x ? [{ r, pct: Math.round((x.right / x.total) * 100) }] : []; });
         const avg = scores.length ? Math.round(scores.reduce((t, x) => t + x.pct, 0) / scores.length) : undefined;
         if (avg !== undefined) avgs.push({ title: m.title, pct: avg });
-        return `- “${m.title}” (${m.id}, ${m.type}${m.optional ? ", optional" : ""}): finished ${done.length} of ${gets.length}${gets.length < rows.length ? ` (the ${gets.length === 1 ? "one student who gets" : `${gets.length} students who get`} it)` : ""}${notYet.length && notYet.length < gets.length ? `; not yet: ${notYet.slice(0, 15).map((r) => who(r.st.id)).join(", ")}${notYet.length > 15 ? ` and ${notYet.length - 15} more` : ""}` : notYet.length ? "; nobody yet" : ""}${waiting.length ? `; waiting for your feedback: ${waiting.map((r) => who(r.st.id)).join(", ")}` : ""}${avg !== undefined ? `; average score ${avg}% (${scores.slice(0, 15).map((x) => `${who(x.r.st.id)} ${x.pct}%`).join(", ")})` : ""}${marked(m)}`;
-      })]);
+        const not = notYet && notYet < gets.length ? `; not yet: ${[started.length ? `started ${names(started.map((r) => who(r.st.id)), m.id)}` : "", untouched.length ? `not started ${names(untouched.map((r) => who(r.st.id)), m.id)}` : ""].filter(Boolean).join("; ")}` : notYet ? `; nobody yet${started.length ? ` (started: ${names(started.map((r) => who(r.st.id)), m.id)})` : ""}` : "";
+        const picks = m.poll ? picksOf(m, gets.map((r) => r.st), prog, gets.some((r) => r.st.demo)) : [];
+        return `- “${m.title}” (${m.id}, ${m.type}${m.optional ? ", optional" : ""}): finished ${done.length} of ${gets.length}${gets.length < rows.length ? ` (the ${gets.length === 1 ? "one student who gets" : `${gets.length} students who get`} it)` : ""}${not}${waiting.length ? `; waiting for your feedback: ${names(waiting.map((r) => who(r.st.id)), m.id)}` : ""}${avg !== undefined ? `; average score ${avg}% (${names(scores.map((x) => `${who(x.r.st.id)} ${x.pct}%`), m.id)})` : ""}${marked(m)}${picks.length ? `; ${picks.join("; ")}` : ""}`;
+      })].join("\n"));
       const hardest = avgs.sort((x, y) => x.pct - y.pct).slice(0, 3);
       // (Question by question: where most got it wrong the first time.)
       const { strugglesIn, sayStruggle } = await import("../struggles");
-      const wrongFirst = strugglesIn(c).filter((x) => lessons.some(({ l }) => l.modules.some((m) => m.id === x.card))).slice(0, 5);
-      const best = rows.filter((r) => r.quizPct !== undefined || r.gradePct !== undefined).sort((x, y) => (y.gradePct ?? y.quizPct ?? 0) - (x.gradePct ?? x.quizPct ?? 0)).slice(0, 3);
-      return [...lines, wrongFirst.length ? `Most got it wrong the first time: ${wrongFirst.map(sayStruggle).join("; ")}` : "", hardest.length ? `Hardest (lowest average score): ${hardest.map((x) => `“${x.title}” ${x.pct}%`).join(", ")}` : "No card has a whole score yet (a card with a question the teacher marks waits for them); the questions marked by their answer key are above, card by card.",
-        best.length ? `Highest overall: ${best.map((r) => `${who(r.st.id)} ${Math.round((r.gradePct ?? r.quizPct ?? 0) * 100)}%${r.gradePct !== undefined ? " grade" : " quiz average"}, ${r.done}/${r.total} cards`).join("; ")}` : ""].filter(Boolean).join("\n").slice(0, 20000);
+      const wrongFirst = strugglesIn(c).filter((x) => lessons.some(({ l }) => l.modules.some((m) => m.id === x.card && (!only || m.id === only)))).slice(0, 5);
+      const best = only ? [] : rows.filter((r) => r.quizPct !== undefined || r.gradePct !== undefined).sort((x, y) => (y.gradePct ?? y.quizPct ?? 0) - (x.gradePct ?? x.quizPct ?? 0)).slice(0, 3);
+      const tail = [wrongFirst.length ? `Most got it wrong the first time: ${wrongFirst.map(sayStruggle).join("; ")}` : "", hardest.length ? `Hardest (lowest average score): ${hardest.map((x) => `“${x.title}” ${x.pct}%`).join(", ")}` : "No card has a whole score yet (a card with a question the teacher marks waits for them); the questions marked by their answer key are above, card by card.",
+        best.length ? `Highest overall: ${best.map((r) => `${who(r.st.id)} ${Math.round((r.gradePct ?? r.quizPct ?? 0) * 100)}%${r.gradePct !== undefined ? " grade" : " quiz average"}, ${r.done}/${r.total} cards`).join("; ")}` : ""].filter(Boolean).join("\n");
+      // A long course comes in pages, lesson by lesson (never cut in the middle of one without saying so).
+      const ROOM = 18_000;
+      const pages: string[][] = [[]];
+      for (const b of blocks) {
+        const fit = b.length > ROOM ? `${b.slice(0, ROOM)}\n… (this lesson is cut here: ask with its lesson_id, or one card_id)` : b;
+        const cur = pages[pages.length - 1];
+        if (cur.length && cur.join("\n").length + fit.length > ROOM) pages.push([fit]); else cur.push(fit);
+      }
+      const n = Math.max(1, Math.min(pages.length, Math.round(Number(a.page) || 1)));
+      const more = pages.length > 1 ? `(Page ${n} of ${pages.length}${n < pages.length ? `: page ${n + 1} for the next, or ask for one week_id or lesson_id` : ""}.)` : "";
+      return [...pages[n - 1], more, tail].filter(Boolean).join("\n");
     },
   },
   deleter("cards", "delete_cards", "Delete cards", "Delete cards from a course: each with the follow-up cards only it deals, and a bundle (card group) with its cards.", { card_ids: { type: "array", items: { type: "string" }, description: "From get_course or get_lesson" } }, ["card_ids"]),
@@ -168,17 +189,26 @@ export const POWER_TOOLS: Tool[] = [
   },
   {
     name: "list_grades", title: "See grades", annotations: { ...ro, title: "See grades" },
-    description: "Each student's grades in a course: the overall grade (worked out from graded cards, or the one the teacher set over it), and each graded card's grade.",
+    description: "Each student's grades in a course: the overall grade (worked out from graded cards, or the one the teacher set over it) and how much of it is in so far (with weights: the share of the weighted cards graded), each graded card's grade, the quiz average, and skill levels (the teacher's latest rating and the student's own). Then the cards' weights.",
     inputSchema: obj(COURSE_ID, ["course_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id);
       const rows = rowsOf(c);
       if (!rows.length) return "No students yet.";
-      return rows.map((r) => {
-        const worked = r.gradePct === undefined ? "nothing graded yet" : `${Math.round(r.gradePct * 100)}% from graded cards`;
-        const cards = r.grades.map((g) => `“${g.m.title}” ${g.label}`).join(", ");
-        return `- ${r.st.name} (student ${r.st.id})${r.st.demo ? " · demo" : ""}: ${r.st.grade ? `grade ${r.st.grade} (set by the teacher; ${worked})` : worked}${cards ? `\n  ${cards}` : ""}`;
-      }).join("\n");
+      const skill = (id: string) => c.skills?.find((k) => k.id === id)?.name ?? id;
+      const lvl = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${skill(k)} ${v}/4`).join(", ");
+      const out = rows.map((r) => {
+        const worked = r.gradePct === undefined ? "nothing graded yet" : `${Math.round(r.gradePct * 100)}% from graded cards${r.weightTotal > 0 ? ` (weighted cards: ${r.weightIn}% of ${r.weightTotal}% graded so far)` : ""}`;
+        const cards = r.grades.map((g) => `“${g.m.title}” ${g.label}${g.m.grade?.weight ? ` (weight ${g.m.grade.weight}%)` : ""}`).join(", ");
+        const extra = [r.quizPct !== undefined ? `quiz average ${Math.round(r.quizPct * 100)}%` : "", Object.keys(r.teacher).length ? `skill levels (yours): ${lvl(r.teacher)}` : "", Object.keys(r.self).length ? `their own rating: ${lvl(r.self)}` : ""].filter(Boolean).join(" · ");
+        return `- ${r.st.name} (student ${r.st.id})${r.st.demo ? " · demo" : ""}: ${r.st.grade ? `grade ${r.st.grade} (set by the teacher; ${worked})` : worked}${cards ? `\n  ${cards}` : ""}${extra ? `\n  ${extra}` : ""}`;
+      });
+      // (What each graded card counts for: weights set on cards; without any, every graded card counts alike.)
+      const graded = c.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).filter((m) => m.grade);
+      const weights = graded.filter((m) => m.grade?.weight);
+      const sum = weights.reduce((t, m) => t + (m.grade?.weight ?? 0), 0);
+      const scale = c.levels?.length ? `\nSkill levels: ${c.levels.map((l) => `${l.n} ${l.name}`).join(", ")}.` : "";
+      return `${out.join("\n")}\n\nGraded cards: ${graded.length}${weights.length ? `; weighted: ${weights.map((m) => `“${m.title}” ${m.grade!.weight}%`).join(", ")} (${sum}% in all${sum !== 100 ? ", not 100%" : ""}; cards without a weight don't count while any card has one)` : graded.length ? " (no weights: points add up, or each card counts alike when any is a percentage)" : ""}.${scale}\nAs a spreadsheet file: grades_file.`;
     },
   },
   {
@@ -197,8 +227,8 @@ export const POWER_TOOLS: Tool[] = [
   },
   {
     name: "set_groups", title: "Set groups", annotations: { ...change, title: "Set groups" },
-    description: "Make or change a course's groups: its Discussion groups (grouping: \"default\", the ones cards use unless they pick others), another grouping by its id, or a new grouping (grouping: \"new\", with name). Give every group with all its students: a student is in one group of a grouping. Students see their group, and work they write together follows it, so show the teacher the groups and get their yes first.",
-    inputSchema: obj({ ...COURSE_ID, grouping: { type: "string", description: "\"default\", a grouping id (get_course lists them), or \"new\"" }, name: { type: "string", description: "A new grouping's name" }, groups: { type: "array", items: { type: "object", properties: { name: { type: "string" }, student_ids: { type: "array", items: { type: "string" } } }, required: ["name", "student_ids"] } } }, ["course_id", "grouping", "groups"]),
+    description: "Make or change a course's groups: its Discussion groups (grouping: \"default\", the ones cards use unless they pick others), another grouping by its id, or a new grouping (grouping: \"new\", with name). Give every group with all its students: a student is in one group of a grouping. Roles in a group (Speaker, Timekeeper): roles, student id → role; left out, a group keeps the roles it had ({} clears them). Students see their group, and work they write together follows it, so show the teacher the groups and get their yes first. delete_grouping takes a grouping away.",
+    inputSchema: obj({ ...COURSE_ID, grouping: { type: "string", description: "\"default\", a grouping id (get_course lists them), or \"new\"" }, name: { type: "string", description: "A new grouping's name" }, groups: { type: "array", items: { type: "object", properties: { name: { type: "string" }, student_ids: { type: "array", items: { type: "string" } }, roles: { type: "object", additionalProperties: { type: "string" }, description: "student id → their role in the group" } }, required: ["name", "student_ids"] } } }, ["course_id", "grouping", "groups"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const gid = str(a.grouping, "grouping", 60);
@@ -206,19 +236,25 @@ export const POWER_TOOLS: Tool[] = [
       if (gid !== "new" && !old) throw new ToolError("No such grouping: use \"default\", \"new\", or an id get_course lists.");
       // A group keeps its id by its name (what it has written stays with it), never by its place in the list.
       const keyOf = (n: unknown) => String(n ?? "").trim().toLowerCase().replace(/\s+group$/, "");
-      const free = new Map(((old?.groups ?? []) as { id?: string; name?: string }[]).filter((g) => g.id).map((g) => [keyOf(g.name), g.id!]));
+      const before = (old?.groups ?? []) as { id?: string; name?: string; roles?: Record<string, string> }[];
+      const free = new Map(before.filter((g) => g.id).map((g) => [keyOf(g.name), g.id!]));
       const groups = (Array.isArray(a.groups) ? a.groups : []).slice(0, 40).map((x) => {
-        const g = (x ?? {}) as { name?: unknown; student_ids?: unknown };
+        const g = (x ?? {}) as { name?: unknown; student_ids?: unknown; roles?: unknown };
         const ids = Array.isArray(g.student_ids) ? g.student_ids.map(String) : [];
         const unknown = ids.filter((id) => !c.students.some((s) => s.id === id));
         if (unknown.length) throw new ToolError(`No student ${unknown.join(", ")} in this course (list_students).`);
         const name = String(g.name ?? "").slice(0, 40), key = keyOf(name), id = free.get(key);
         free.delete(key);
-        return { ...(id ? { id } : {}), name, studentIds: ids };
+        // (The site keeps only the roles it's sent: a group's roles go along unless new ones are given, so changing who's
+        // in a group never wipes them.)
+        const roles = g.roles && typeof g.roles === "object" ? Object.fromEntries(Object.entries(g.roles as Record<string, unknown>).map(([k, v]) => [k, String(v ?? "")])) : before.find((b) => b.id && b.id === id)?.roles;
+        const wrong = Object.keys(roles ?? {}).filter((sid) => !ids.includes(sid));
+        if (g.roles && wrong.length) throw new ToolError(`A role is for someone in the group: ${wrong.map((sid) => studentName(c, sid)).join(", ")} isn't in “${name}”. Nothing was changed.`);
+        return { ...(id ? { id } : {}), name, studentIds: ids, ...(roles && Object.keys(roles).length ? { roles } : {}) };
       });
       if (!groups.length) throw new ToolError("Give at least one group.");
       const r = await op(ctx, c.id, { op: "saveGrouping", grouping: { id: gid === "new" ? undefined : gid, name: typeof a.name === "string" ? a.name : undefined, groups } });
-      return `Groups set${gid === "new" ? ` (a new grouping, id ${String(r.id ?? "")})` : ""}: ${groups.map((g) => `${g.name || "a group"} (${g.studentIds.map((id) => studentName(c, id)).join(", ") || "nobody yet"})`).join("; ")}. ${link(ctx, c)}`;
+      return `Groups set${gid === "new" ? ` (a new grouping, id ${String(r.id ?? "")})` : ""}: ${groups.map((g) => `${g.name || "a group"} (${g.studentIds.map((id) => `${studentName(c, id)}${g.roles?.[id] ? ` [${g.roles[id]}]` : ""}`).join(", ") || "nobody yet"})`).join("; ")}. ${link(ctx, c)}`;
     },
   },
 ];

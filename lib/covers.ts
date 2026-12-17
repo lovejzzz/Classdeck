@@ -99,7 +99,15 @@ export function openaiKey(user: User | undefined): string | null {
   return o ? openKey(o.key) : null;
 }
 /** Which of the teacher's services draws pictures: Gemini when they have a Google key, else ChatGPT. */
-export const drawsWith = (user: User | undefined): "gemini" | "openai" | null => (googleKey(user) ? "gemini" : openaiKey(user) ? "openai" : null);
+export const drawsWith = (user: User | undefined): "gemini" | "openai" | null => {
+  // (A model picked by hand in Settings → AI, Custom, if its key is still there.)
+  const picked = user?.ai?.picks?.image?.provider;
+  if (picked === "gemini" && googleKey(user)) return "gemini";
+  if (picked === "openai" && openaiKey(user)) return "openai";
+  return googleKey(user) ? "gemini" : openaiKey(user) ? "openai" : null;
+};
+/** The picture model picked by hand for this service, if any. */
+const pickedDrawing = (user: User | undefined, p: "gemini" | "openai") => (user?.ai?.picks?.image?.provider === p ? user.ai.picks.image.model : undefined);
 
 /** OpenAI's newest picture model the key can use (gpt-image-…), if any. */
 async function openaiDrawingModel(key: string): Promise<string | null> {
@@ -109,8 +117,8 @@ async function openaiDrawingModel(key: string): Promise<string | null> {
   return ok[0]?.id ?? (r?.ok ? null : "gpt-image-1");
 }
 /** A picture drawn by ChatGPT (from a picture they already have, when given): its bytes. */
-async function drawWithOpenai(key: string, prompt: string, wide: boolean, from: { data: string; mimeType: string } | null): Promise<{ bytes: Buffer; mimeType: string; model: string }> {
-  const model = await openaiDrawingModel(key);
+async function drawWithOpenai(key: string, prompt: string, wide: boolean, from: { data: string; mimeType: string } | null, picked?: string): Promise<{ bytes: Buffer; mimeType: string; model: string }> {
+  const model = picked ?? await openaiDrawingModel(key);
   if (!model) throw new CoverError("Your OpenAI key doesn’t offer a model that draws pictures.");
   const size = wide ? "1536x1024" : "1024x1024";
   let r: Response | null;
@@ -132,14 +140,37 @@ async function drawWithOpenai(key: string, prompt: string, wide: boolean, from: 
   return { bytes: Buffer.from(b64, "base64"), mimeType: "image/png", model };
 }
 
-/** A Google model that draws pictures, if the key has one. */
-async function drawingModel(key: string): Promise<string | null> {
+/** A Google model that draws pictures, if the key has one (and the name Google gives it, "Nano Banana 3"). */
+async function googleDrawing(key: string): Promise<{ id: string; name: string } | null> {
   const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
-  const j = r?.ok ? ((await r.json()) as { models?: { name: string; supportedGenerationMethods?: string[] }[] }) : {};
+  const j = r?.ok ? ((await r.json()) as { models?: { name: string; displayName?: string; supportedGenerationMethods?: string[] }[] }) : {};
   const ok = (j.models ?? []).filter((m) => /gemini.*image/.test(m.name) && !/tts|preview-tts/.test(m.name) && m.supportedGenerationMethods?.includes("generateContent"));
   // The newest that isn't a preview, else the newest.
   const sorted = ok.sort((a, b) => b.name.localeCompare(a.name));
-  return (sorted.find((m) => !/preview|exp/.test(m.name)) ?? sorted[0])?.name ?? null;
+  const m = sorted.find((x) => !/preview|exp/.test(x.name)) ?? sorted[0];
+  return m ? { id: m.name, name: m.displayName?.trim() || m.name.replace("models/", "") } : null;
+}
+async function drawingModel(key: string): Promise<string | null> {
+  return (await googleDrawing(key))?.id ?? null;
+}
+/** "gpt-image-2.6" as people say it: "GPT Image 2.6". */
+const openaiName = (id: string) => id.replace(/^gpt-image/, "GPT Image").replace(/-/g, " ").replace(/\s+/g, " ").trim();
+
+/** (Settings → AI) The model that draws the teacher's pictures, by name: the one drawPicture would use now. Asked of
+ *  the service, so it moves on by itself as new models come; kept an hour. */
+const drawingNames = new Map<string, { at: number; v: { provider: "gemini" | "openai"; id: string; name: string } | null }>();
+export async function drawingModelName(user: User | undefined): Promise<{ provider: "gemini" | "openai"; id: string; name: string } | null> {
+  const by = drawsWith(user);
+  if (!by || !user) return null;
+  const kept = drawingNames.get(`${user.id}:${by}:${pickedDrawing(user, by) ?? ""}`);
+  if (kept && Date.now() - kept.at < 3600_000) return kept.v;
+  let v: { provider: "gemini" | "openai"; id: string; name: string } | null = null;
+  const pick = pickedDrawing(user, by);
+  if (pick) v = { provider: by, id: pick, name: by === "openai" ? openaiName(pick) : pick };
+  else if (by === "gemini") { const g = await googleDrawing(googleKey(user)!); if (g) v = { provider: "gemini", id: g.id.replace("models/", ""), name: g.name }; }
+  else { const id = await openaiDrawingModel(openaiKey(user)!); if (id) v = { provider: "openai", id, name: openaiName(id) }; }
+  drawingNames.set(`${user.id}:${by}:${pickedDrawing(user, by) ?? ""}`, { at: Date.now(), v });
+  return v;
 }
 
 export class CoverError extends Error {}
@@ -171,17 +202,18 @@ async function pictureBytes(src: string): Promise<{ data: string; mimeType: stri
 /** Draw a picture with the teacher's Google key (from a picture they already have, when given) and keep it as an
  *  upload of theirs. */
 export async function drawPicture(user: User, prompt: string, opts: { wide?: boolean; from?: string } = {}): Promise<{ url: string; by: string }> {
-  const key = googleKey(user);
+  const key = drawsWith(user) === "gemini" ? googleKey(user) : null;
   const from = opts.from ? await pictureBytes(opts.from) : null;
   if (opts.from && !from) throw new CoverError("The picture there now couldn’t be read to draw from: describe the whole picture to draw instead.");
   // No Google key: ChatGPT draws it, with an OpenAI key.
   if (!key) {
     const ok = openaiKey(user);
     if (!ok) throw new CoverError("Drawing a picture needs a ChatGPT or Gemini key in Settings → AI.");
-    const made = await drawWithOpenai(ok, prompt, !!opts.wide, from);
+    const made = await drawWithOpenai(ok, prompt, !!opts.wide, from, pickedDrawing(user, "openai"));
     return { url: await keepPicture(user, made.bytes, "png", made.mimeType), by: `Drawn by ${made.model}` };
   }
-  const model = await drawingModel(key);
+  const pick = pickedDrawing(user, "gemini");
+  const model = pick ? `models/${pick}` : await drawingModel(key);
   if (!model) throw new CoverError("Your Google key doesn’t offer a model that draws pictures.");
   const parts = from ? [{ inlineData: from }, { text: `Change this picture: ${prompt}. Keep everything else about it the same (its style, what's in it, where things are). No words, letters or numbers anywhere in the picture.` }] : [{ text: prompt }];
   const call = (withShape: boolean) => fetch(`https://generativelanguage.googleapis.com/v1beta/${model}:generateContent`, {

@@ -167,7 +167,10 @@ export default function LearnPage() {
   const restoring = !!linkedCard;
   const linkUsed = useRef(false);
   useEffect(() => {
-    const id = linkedCard;
+    const asked = linkedCard;
+    // A link to a bundle opens its first card on this student's board (the bundle itself isn't a card to open).
+    const deck = asked ? course?.weeks.flatMap((w) => w.lessons).flatMap((l) => (l.decks ?? []).map((d) => ({ d, l }))).find(({ d }) => d.id === asked) : undefined;
+    const id = deck ? deck.d.members.find((mid) => deck.l.modules.some((m) => m.id === mid)) ?? asked : asked;
     // In Student View too (a teacher clicking a card on the student's board): there the address doesn't follow the
     // open card, so the link is cleared once it's used.
     if (!id || !course || linkUsed.current) return;
@@ -588,7 +591,7 @@ export default function LearnPage() {
     };
     // With pages to hand in, the group's last button submits them (and asks first): Submit, then Re-submit.
     const handIns = ids.map((id) => openLesson.modules.find((m) => m.id === id)).filter((c): c is Module => !!c && keepsVersions(c));
-    const submits = !handIns.length ? undefined : handIns.every((c) => mine[c.id]?.submissions?.length || statusOf(c.id) === "done") ? "Re-submit" as const : "Submit" as const;
+    const submits = !handIns.length ? undefined : handIns.every((c) => mine[c.id]?.submissions?.length || statusOf(c.id) === "done") ? "Hand in again" as const : "Hand in" as const;
     return { title: d.title, index: i + 1, total: ids.length, pages, finish, submits, prev: pm ? { title: pm.title, go: to(pm.id) } : undefined, next: nm ? { title: nm.title, go: to(nm.id) } : undefined, score: d.done ? d.score : undefined, opened, part, parts, tries };
   })();
   const openWeek = openLesson && course.weeks.find((w) => w.lessons.includes(openLesson));
@@ -748,8 +751,8 @@ export default function LearnPage() {
               emptyText="You’re all caught up"
               onClear={inbox.clear}
               onPick={(n) => {
-                // "m:<card>" or, for a reply in a discussion, "m:<card>#<reply>"; feedback "r:<card>:<when>"; answers checked "c:<card>:<when>".
-                if (!/^[mrc]:/.test(n.id)) return;
+                // "m:<card>" or, for a reply in a discussion, "m:<card>#<reply>"; feedback "r:<card>:<when>"; answers checked "c:<card>:<when>"; a due reminder "d:<card>:soon|late".
+                if (!/^[mrcd]:/.test(n.id)) return;
                 const id = n.id.slice(2).split("#")[0].split(":")[0];
                 setTimeout(() => {
                   const el = els.current.get(id);
@@ -843,8 +846,8 @@ export default function LearnPage() {
                   emptyText="You’re all caught up"
                   onClear={inbox.clear}
                   onPick={(n) => {
-                    // "m:<card>" or, for a reply in a discussion, "m:<card>#<reply>"; feedback "r:<card>:<when>"; answers checked "c:<card>:<when>".
-                    if (!/^[mrc]:/.test(n.id)) return;
+                    // "m:<card>" or, for a reply in a discussion, "m:<card>#<reply>"; feedback "r:<card>:<when>"; answers checked "c:<card>:<when>"; a due reminder "d:<card>:soon|late".
+                    if (!/^[mrcd]:/.test(n.id)) return;
                     reveal(n.id.slice(2).split("#")[0].split(":")[0], (el, l, id) => open(l.id, id, el));
                   }}
                 />

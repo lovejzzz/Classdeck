@@ -262,7 +262,7 @@ function StudentCourse({ state, row: r, courseId, onOpen, onMessage, now, readOn
         <div className="min-w-0 flex-1 basis-[calc(100%-3.5rem)] sm:basis-0">
           <h2 className="flex items-center gap-2 text-[17px] font-semibold">{r.st.name}{r.st.demo && <span className="chip h-5 bg-[#fff2c7] text-[10.5px] font-medium text-[#7a5a00]">Demo</span>}</h2>
           <p className="text-[12.5px] text-ink-3">
-            {(r.st.grade || r.gradePct !== undefined) && <span className="font-medium text-ink">Grade {r.st.grade || `${Math.round(r.gradePct! * 100)}%`}{!r.st.grade && r.weightTotal > 0 && r.weightIn < r.weightTotal ? <span className="font-normal text-ink-3"> (so far: {r.weightIn}% of the grade in)</span> : null} · </span>}{r.done} of {r.total} cards done{r.quizPct !== undefined ? ` · quizzes ${Math.round(r.quizPct * 100)}%` : ""}{r.late ? ` · ${r.late} overdue` : ""}
+            {(r.st.grade || r.gradePct !== undefined) && <span className="font-medium text-ink">Grade {r.st.grade || `${Math.round(r.gradePct! * 100)}%`}{!r.st.grade && r.weightTotal > 0 && r.weightIn < r.weightTotal ? <span className="font-normal text-ink-3"> (so far: {r.weightIn}% of the grade in)</span> : null} · </span>}{r.done} of {r.total} cards done{r.quizPct !== undefined ? ` · quizzes ${Math.round(r.quizPct * 100)}%` : ""}{r.quizWaiting ? ` · ${r.quizWaiting} quiz${r.quizWaiting === 1 ? "" : "zes"} waiting for you` : ""}{r.late ? ` · ${r.late} overdue` : ""}
             {groups.length ? ` · in ${groups.join(", ")}` : ""}
           </p>
         </div>

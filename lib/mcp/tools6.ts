@@ -5,6 +5,7 @@
 // teacher's OK in a Questhand assistant (their annotations say so), as the other tools that do.
 import { unitsIn } from "../branching";
 import { db } from "../store";
+import { anonFollowUps, ANON_CARD } from "../anonpoll";
 import type { Lesson, Module, Question } from "../types";
 import { COURSE_ID, ToolError, cardFor, cardsIn, change, courseFor, link, obj, op, reachesStudents, ro, saveLesson, studentName, type Tool } from "./tools";
 import { call } from "./tools5";
@@ -106,26 +107,39 @@ export const GAP_TOOLS: Tool[] = [
   },
   {
     name: "edit_feedback", title: "Change or take back feedback", annotations: { ...reachesStudents, title: "Change or take back feedback" },
-    description: "Change the words of feedback already sent to a student on a card, or take back feedback from an earlier round (remove: true). round: \"current\" (the latest) or an earlier round's number (get_work gives each). The student sees the change; a reply in a discussion thread changes with it. To send new feedback, use give_feedback.",
-    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, card_id: { type: "string" }, round: { type: "string", description: "\"current\", or an earlier round's number" }, text: { type: "string" }, remove: { type: "boolean" } }, ["course_id", "student_id", "card_id", "round"]),
+    description: "Change feedback already sent to a student on a card: its words (text), its verdict (good or revise: revise puts the card back in their hand, good finishes it again) or its grade; or take it back (remove: true: the latest feedback goes, with its grade, and a request to revise is undone). round: \"current\" (the latest) or an earlier round's number (get_work gives each; an earlier round's words can be changed or taken back). The student sees the change; a reply in a discussion thread changes with it. To send new feedback, use give_feedback.",
+    inputSchema: obj({ ...COURSE_ID, student_id: { type: "string" }, card_id: { type: "string" }, round: { type: "string", description: "\"current\", or an earlier round's number" }, text: { type: "string" }, verdict: { type: "string", enum: ["good", "revise"] }, grade: { type: ["number", "null"], description: "The latest feedback's grade, in the card's terms (null: none)" }, remove: { type: "boolean" } }, ["course_id", "student_id", "card_id", "round"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id, true);
       const { m } = cardFor(c, a.card_id);
       if (!c.students.some((s) => s.id === a.student_id)) throw new ToolError("No such student in this course (list_students).");
+      if (anonFollowUps(c).has(m.id)) throw new ToolError(ANON_CARD);
       const p = db().progress[c.id]?.[String(a.student_id)]?.[m.id];
       const text = typeof a.text === "string" ? a.text.trim() : "";
+      const name = studentName(c, String(a.student_id));
       if (String(a.round) === "current") {
-        if (!p?.review) throw new ToolError(`${studentName(c, String(a.student_id))} has no feedback on “${m.title}” yet: send it with give_feedback.`);
-        if (a.remove === true) throw new ToolError("The latest feedback can't be taken back, only changed (or followed by new feedback with give_feedback). Nothing was changed.");
-        if (!text) throw new ToolError("Give the new words (text). Nothing was changed.");
-        await op(ctx, c.id, { op: "review", studentId: a.student_id, moduleId: m.id, verdict: p.review.verdict, text, edit: p.review.at, ...(p.review.levels ? { levels: p.review.levels } : {}) });
-        return `Changed your feedback to ${studentName(c, String(a.student_id))} on “${m.title}”. ${link(ctx, c)}`;
+        if (!p?.review) throw new ToolError(`${name} has no feedback on “${m.title}” yet: send it with give_feedback.`);
+        const was = p.review;
+        if (a.remove === true) {
+          // (The Students tab's Delete on the latest feedback: it goes, for everyone it was sent to on a group's page.)
+          await op(ctx, c.id, { op: "review", studentId: a.student_id, moduleId: m.id, clear: true });
+          return `Took back your feedback to ${name} on “${m.title}”${was.grade !== undefined ? " (and its grade)" : ""}${was.verdict === "revise" ? "; the request to revise is undone, so the card is finished again for them" : ""}. ${link(ctx, c)}`;
+        }
+        const verdict = a.verdict === "good" || a.verdict === "revise" ? a.verdict : was.verdict;
+        if (!text && verdict === was.verdict && a.grade === undefined) throw new ToolError("Give what changes: text, verdict or grade. Nothing was changed.");
+        if (a.grade !== undefined && a.grade !== null && !m.grade) throw new ToolError("That card isn't graded: leave out grade. Nothing was changed.");
+        // (The site rebuilds the feedback from what's sent: its grade, levels and links go along unless changed, so a
+        // change of words never drops them.)
+        const grade = a.grade === null ? undefined : a.grade !== undefined ? a.grade : was.grade;
+        await op(ctx, c.id, { op: "review", studentId: a.student_id, moduleId: m.id, verdict, text: text || was.text, edit: was.at, ...(grade !== undefined ? { grade } : {}), ...(was.levels ? { levels: was.levels } : {}), ...(was.attachments?.length ? { attachments: was.attachments } : {}) });
+        const flip = verdict !== was.verdict ? (verdict === "revise" ? " It now asks them to revise: the card is back in their hand." : " It now approves the work: the card is finished again for them.") : "";
+        return `Changed your feedback to ${name} on “${m.title}”${a.grade !== undefined ? ` (grade ${grade ?? "taken off"})` : ""}.${flip} ${link(ctx, c)}`;
       }
       const at = Number(a.round);
-      if (!p?.earlier?.some((r) => r.at === at)) throw new ToolError(`No earlier round ${String(a.round)} for ${studentName(c, String(a.student_id))} on “${m.title}” (get_work gives each round). Nothing was changed.`);
+      if (!p?.earlier?.some((r) => r.at === at)) throw new ToolError(`No earlier round ${String(a.round)} for ${name} on “${m.title}” (get_work gives each round). Nothing was changed.`);
       if (a.remove !== true && !text) throw new ToolError("Give the new words (text), or remove: true. Nothing was changed.");
       await op(ctx, c.id, { op: "editEarlier", studentId: a.student_id, moduleId: m.id, at, ...(a.remove === true ? { remove: true } : { text }) });
-      return `${a.remove === true ? "Took back" : "Changed"} the earlier feedback to ${studentName(c, String(a.student_id))} on “${m.title}”. ${link(ctx, c)}`;
+      return `${a.remove === true ? "Took back" : "Changed"} the earlier feedback to ${name} on “${m.title}”. ${link(ctx, c)}`;
     },
   },
   {
@@ -157,7 +171,7 @@ export const GAP_TOOLS: Tool[] = [
   },
   {
     name: "course_file", title: "The course as a file", annotations: { ...ro, title: "The course as a file" },
-    description: "The course as a file, to take to Canvas, Moodle, Blackboard, Brightspace or Schoology (an IMS Common Cartridge) or to keep as a Questhand course file (to start another course from: New course → From a course file): download links. Nothing about students goes in either. Give the teacher the link.",
+    description: "The course as a file, to take to Canvas, Moodle, Blackboard, Brightspace or Schoology (an IMS Common Cartridge) or to keep as a Questhand course file (to start another course from: New course → From a course file): download links. Nothing about students goes in either. Give the teacher the link. A small course's Common Cartridge downloads at once; a big one packs in the background (the link says so) and its download link comes to the teacher's Inbox when it's ready; over 2 GB of video the link asks whether to pack the videos in or link to them.",
     inputSchema: obj({ ...COURSE_ID }, ["course_id"]),
     async run(a, ctx) {
       const c = courseFor(ctx, a.course_id);

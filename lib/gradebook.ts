@@ -1,7 +1,7 @@
 // The grades: per student over the whole course (used by the Students tab's student view, and its CSV export).
 import { marked } from "./numbers";
 import { download, toCsv } from "./download";
-import { isFinished, isLate, rightOf, scoredOf } from "./grading";
+import { isFinished, isLate, rightOf, scoredOf, unchecked } from "./grading";
 import { gradeNow, fmtGrade, gradeShare } from "./gradeview";
 import { visibleModules } from "./profile";
 import type { CourseState, Module } from "./types";
@@ -42,6 +42,11 @@ export function gradeRows(state: CourseState, now: number) {
       return l.modules.filter((g) => (g.type === "group" ? leavesOf(g, l.modules).some((c) => shown.has(c.id)) : isScored(g) && shown.has(g.id))).map((g) => ({ g, week: w.title, lessonId: l.id, s: groupScore(g, l.modules, mine), inside: l.modules.find((x) => x.id === up.get(g.id))?.title }));
     });
     const groups = onBoard.filter((x) => x.s.done || !!mine[x.g.id]?.tries?.length);
+    // Quizzes handed in whose open answers the teacher hasn't checked yet: their score waits, so the average leaves them
+    // out until then (said beside it: "1 waiting for you").
+    const quizWaiting = onBoard.filter((x) => !x.s.done && !mine[x.g.id]?.tries?.length && (x.g.type === "group"
+      ? leavesOf(x.g, all.find(({ l }) => l.id === x.lessonId)!.l.modules).some((c) => unchecked(c, mine[c.id]).length > 0)
+      : unchecked(x.g, mine[x.g.id]).length > 0)).length;
     // Each score, to list under the student: the card group, its week, right of total (its best try), and tries used.
     const scored = groups.map(({ g, week, s: x, inside }) => {
       const c = countedOf(mine[g.id], g);
@@ -95,7 +100,7 @@ export function gradeRows(state: CourseState, now: number) {
       : !grades.length ? undefined
       : pts ? grades.reduce((t, x) => t + x.value, 0) / grades.reduce((t, x) => t + (x.m.grade as { out: number }).out, 0)
       : grades.reduce((t, x) => t + x.share, 0) / grades.length;
-    return { st, has: new Set(cards.map(({ m }) => m.id)), total: counted.length, done, late, quizPct, scored, reviews, waiting, toReview, teacher, self, grades, gradePct, weightIn, weightTotal };
+    return { st, has: new Set(cards.map(({ m }) => m.id)), total: counted.length, done, late, quizPct, quizWaiting, scored, reviews, waiting, toReview, teacher, self, grades, gradePct, weightIn, weightTotal };
   });
 }
 export type GradeRow = ReturnType<typeof gradeRows>[number];
@@ -116,3 +121,51 @@ export function exportGrades(state: CourseState, rows: GradeRow[]) {
   download(`${course.title} - gradebook.csv`, toCsv([head, ...body]), "text/csv");
 }
 
+
+// —— The same tables as text, for a file made on the server (an assistant's grades_file): nothing here downloads ——
+
+/** The class's grades as rows: what exportGrades puts in its file, and each graded card's grade after it. */
+export function gradeTable(state: CourseState, rows: GradeRow[]): (string | number)[][] {
+  const { course } = state;
+  const skills = course.skills ?? [];
+  const graded = marked(course.weeks).flatMap((w) => w.lessons.flatMap((l) => l.modules.filter((m) => m.grade).map((m) => ({ m, w }))));
+  const head = ["Student", "Group", "Overall grade", "Grade %", "Cards done", "Cards total", "Late", "Quiz average %", ...skills.flatMap((s) => [`${s.name} (teacher)`, `${s.name} (self)`]), "Feedback from teachers", ...graded.map(({ m, w }) => `${w.title.split(" · ")[0]} · ${m.title}${m.grade?.weight ? ` (${m.grade.weight}%)` : ""}`)];
+  const group = (id: string) => course.groups?.find((g) => g.studentIds.includes(id))?.name ?? "";
+  // (As the Students tab's file: demo students left out, unless they're all there is.)
+  const real = rows.filter((r) => !r.st.demo);
+  const body = (real.length ? real : rows).map((r) => [
+    r.st.name, group(r.st.id), r.st.grade ?? "", r.gradePct === undefined ? "" : Math.round(r.gradePct * 100), r.done, r.total, r.late, r.quizPct === undefined ? "" : Math.round(r.quizPct * 100),
+    ...skills.flatMap((s) => [r.teacher[s.id] ?? "", r.self[s.id] ?? ""]), r.reviews.length,
+    ...graded.map(({ m }) => r.grades.find((g) => g.m.id === m.id)?.label ?? ""),
+  ]);
+  return [head, ...body];
+}
+
+/** Where each student is on each card of some lessons (all of them, or one), as rows: Done, In progress, Not started,
+ *  with the score on cards that score; a card a student doesn't have is left blank. */
+export function progressTable(state: CourseState, rows: GradeRow[], lessonIds?: Set<string>): (string | number)[][] {
+  const { course, progress } = state;
+  const all = marked(course.weeks).flatMap((w) => w.lessons.filter((l) => !lessonIds || lessonIds.has(l.id)).flatMap((l) => l.modules.map((m) => ({ w, m }))));
+  const group = (id: string) => course.groups?.find((g) => g.studentIds.includes(id))?.name ?? "";
+  const head = ["Student", "Group", ...all.map(({ w, m }) => `${w.title.split(" · ")[0]} · ${m.title}`)];
+  const body = rows.map((r) => [r.st.name + (r.st.demo ? " (demo)" : ""), group(r.st.id), ...all.map(({ m }) => {
+    if (!r.has.has(m.id)) return "";
+    const p = progress[r.st.id]?.[m.id];
+    const s = r.scored.find((x) => x.id === m.id);
+    // (As the Students tab's own file says it: a card still at "todo" is Not started.)
+    return `${p?.status === "done" ? "Done" : p?.status === "doing" ? "In progress" : "Not started"}${s ? ` (${s.right}/${s.total})` : ""}`;
+  })]);
+  return [head, ...body];
+}
+
+/** Everyone's answers to a card's student form, as rows (the form's table on the Students tab). */
+export function formTable(state: CourseState, m: Module): (string | number)[][] {
+  const { course, progress } = state;
+  const qs = m.form?.questions ?? [];
+  const head = ["Student", "Sent", ...qs.map((q) => q.text), ...(course.skills ?? []).map((sk) => `Self-rating: ${sk.name}`)];
+  const body = course.students.filter((s) => progress[s.id]?.[m.id]?.form).map((s) => {
+    const p = progress[s.id][m.id];
+    return [s.name + (s.demo ? " (demo)" : ""), p.form ? new Date(p.form.at).toISOString() : "", ...qs.map((q) => p.form?.answers[q.id] ?? ""), ...(course.skills ?? []).map((sk) => String(p.ratings?.[sk.id] ?? ""))];
+  });
+  return [head, ...body];
+}

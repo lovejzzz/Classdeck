@@ -1,6 +1,8 @@
 "use client";
 
 import { OkBoxes } from "./teacher/OkBox";
+// (An AI in the teacher's browser that can use a page's own tools gets Questhand's: components/SiteTools.tsx.)
+import { SiteTools } from "./SiteTools";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -89,7 +91,7 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
         {unread > 0 && <span className="mono absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#d64545] px-1 text-[10px] font-semibold text-white ring-2 ring-white" aria-label={`${unread} unread messages`}>{unread}</span>}
       </button>
       {/* Their assistant, asleep by the photo until pressed (and on a call, here from page to page). */}
-      {me.kind === "teacher" && <><OliveDock /><OkBoxes /></>}
+      {me.kind === "teacher" && <><OliveDock /><OkBoxes /><SiteTools /></>}
       {open && (
         <div data-mist role="menu" className="pop absolute right-0 top-11 z-40 w-60 rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]">
           <div className="flex items-center gap-2.5 px-2.5 py-2">

@@ -633,13 +633,17 @@ export const MORE_TOOLS: Tool[] = [
   },
   {
     name: "ai_status", title: "AI status", annotations: { ...ro, title: "AI status" },
-    description: "Whether the teacher's own AI key is connected (for AI feedback, the AI tutor and narration): which service, which model, and whether it has credit. The key itself is never shown.",
+    description: "The teacher's own AI setup (Settings → AI; for AI feedback, the AI tutor, narration, looking at work): which service and model writes (or Auto), the models picked for voice, videos, recordings and pictures, each saved service's status (ready, no credit, a bad key), and their assistants (which gives AI feedback unless a card names one). Never a key.",
     inputSchema: obj({}),
     async run(_a, ctx) {
       const ai = ctx.user.ai;
-      if (!ai) return "No AI key connected. AI feedback, the AI tutor and narration need one: the teacher adds it in Settings → AI.";
+      // (Only names and states: a key, or any part of one, never leaves here.)
+      const helpers = (ctx.user.assistants ?? []).map((x, i) => `${x.name}${i === 0 ? " (gives AI feedback unless a card names another)" : ""}`);
+      const who = helpers.length ? `\nAssistants: ${helpers.join(", ")}.` : "";
+      if (!ai) return `No AI key connected. AI feedback, the AI tutor and narration need one: the teacher adds it in Settings → AI.${who}`;
       const saved = Object.entries(ai.saved ?? {}).map(([p, v]) => `${p}${v?.model ? ` (${v.model})` : ""}: ${v?.status?.state ?? "saved"}${v?.status?.message ? ` — ${v.status.message}` : ""}`);
-      return `In use: ${ai.provider}, ${ai.model}.\nSaved keys: ${saved.join("; ") || "—"}`;
+      const picks = Object.entries(ai.picks ?? {}).map(([job, v]) => `${job}: ${v?.provider} ${v?.model}`);
+      return `Writing (AI feedback, the tutor): ${ai.auto ? `Auto (now ${ai.provider}, ${ai.model})` : `${ai.provider}, ${ai.model}`}${ai.thinking ? `, thinking ${ai.thinking}` : ""}.\nPicked by hand: ${picks.join("; ") || "nothing (Auto for voice, videos, recordings and pictures)"}${ai.videoThinking ? `; video thinking ${ai.videoThinking}` : ""}.\nSaved services: ${saved.join("; ") || "—"}.${who}`;
     },
   },
 

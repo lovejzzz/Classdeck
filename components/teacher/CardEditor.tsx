@@ -28,12 +28,14 @@ import { RichBodyEditor } from "./RichBodyEditor";
 import { plainText } from "@/lib/markdown";
 import { ANSWER_FORMS, FAMILIES, addToGroup, kindMeta, asKind, faceMeta, familyOf, isPoll, kindOf, newCard, type CardKind } from "@/lib/kinds";
 import type { Attachment, CardGrade, Course, CourseState, Lesson, Module, ProgressMap, Question, Skill, Student } from "@/lib/types";
-import { CardFeedback, reviewsCard, waitingCount } from "./CardFeedback";
+import { reviewsCard, waitingCount } from "./CardFeedback";
+import { CardWork } from "./work/CardWork";
+import { anonFollowUps } from "@/lib/anonpoll";
+import { choicesWaiting } from "./work/ChoicesWork";
 import { RichText } from "@/components/RichText";
 import { asked, gradedOf, hasKey } from "@/lib/grading";
 import { WordMenu } from "./WordMenu";
 import { cardIconOf, faceOf, openAnswers } from "@/lib/kinds";
-import { DiscussionThread } from "./DiscussionThread";
 import { PeerFeedback } from "./PeerFeedback";
 import { AiAssistant, assistantOn, useAssistants } from "./AiAssistant";
 import { AssistantFace, isOwl } from "../AssistantFace";
@@ -288,7 +290,7 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, live, students, open, onChange, onClose, onDeal, onAround, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onShelf, onSaveToLibrary, onPrev, onNext, started = 0, progress, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave, dirty = false, onUpdate,
+  lesson, module: m, live, students, open, onChange, onClose, onDeal, onAround, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onShelf, onMoveTo, onSaveToLibrary, onPrev, onNext, started = 0, progress, choices, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave, dirty = false, onUpdate,
 }: {
   /** A saved card, opened in the Library: no Hold or Deal (its changes are kept when it closes), and Share on the card. */
   library?: boolean;
@@ -329,6 +331,8 @@ export function CardEditor({
   onDuplicate: () => void;
   /** Onto the Shelf, or off it (back to its lesson). Unset: not offered (a card in a bundle, or on Hold). */
   onShelf?: () => void;
+  /** Move to (the ⋯ menu): to the end of another lesson, without dragging it on the map. */
+  onMoveTo?: (lessonId: string) => void;
   /** Keep a copy among the teacher's saved cards, to reuse in any course. */
   onSaveToLibrary?: () => unknown;
   onPrev?: () => void;
@@ -339,6 +343,8 @@ export function CardEditor({
   started?: number;
   /** Everyone's progress, for the Feedback tab (work handed in on this card, to answer). */
   progress?: ProgressMap;
+  /** The paths students chose (who has a card on a path). */
+  choices?: Record<string, Record<string, string>>;
   /** Who's looking (their email) and the course's owner: for who gives feedback on this card. */
   me?: CourseState["me"];
   lesson: Lesson;
@@ -368,8 +374,15 @@ export function CardEditor({
 }) {
 
   // Which part of the card is showing (kept from card to card), and the ··· menu.
-  const [tabPicked, setTab] = useState<"details" | "answers" | "feedback" | "access">(initialView?.tab ?? "details");
+  const [tabPicked, setTab] = useState<"details" | "answers" | "feedback" | "access">(() => initialView?.tab ?? (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("cardTab") === "work" ? "feedback" : "details"));
+  // (A link that opened the card on Work: the address loses it, so the next card opens as usual.)
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    if (u.searchParams.has("cardTab")) { u.searchParams.delete("cardTab"); window.history.replaceState(window.history.state, "", u); }
+  }, []);
   const [more, setMore] = useState(false);
+  // (The ⋯ menu showing the lessons to move the card to, in its place: Move to.)
+  const [moving, setMoving] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const moreOpen = useRef(false);
   useEffect(() => { moreOpen.current = more; });
@@ -619,7 +632,8 @@ export function CardEditor({
   const [pickKind, setPickKind] = useState(false);
   // A card in a bundle (opened where cards can be opened): its Access is the bundle's (see GroupRail and `road`).
   const inBundle = !!onOpen && !library && parentOf(lesson.modules).has(m.id);
-  const tab = (tabPicked === "feedback" && !feedbackTab && !gradeTab) || (tabPicked === "answers" && (kind === "content" || (kind === "group" && inBundle))) || (tabPicked === "access" && inBundle) ? "details" : tabPicked;
+  // How students answer is part of Details now (a bundle keeps its Cards): asked for, it's Details.
+  const tab = (tabPicked === "feedback" && !feedbackTab && !gradeTab) || (tabPicked === "answers" && (kind !== "group" || inBundle)) || (tabPicked === "access" && inBundle) ? "details" : tabPicked;
   // The course's teachers who can give feedback: its owner, and teachers it's shared with who can edit.
   const teachers = [
     ...(me?.owner ? [{ email: me.owner.email.toLowerCase(), name: me.owner.name }] : []),
@@ -634,7 +648,8 @@ export function CardEditor({
   // In Saved cards (the star, and Save in the ⋯).
   const savedNow = useLibrary(open), starred = !!m.collected && savedNow.some((c) => c.id === m.collected);
   // The red dot is for the teachers who give feedback on this card.
-  const waiting = feedbackTab && reviewsCard(m, me?.email) ? waitingCount(course!, m, progress!) : 0;
+  // Work waiting for this teacher: work to give feedback on, and (on Choices) answers to check.
+  const waiting = course && progress && reviewsCard(m, me?.email) ? (feedbackTab ? waitingCount(course, m, progress) : 0) + (kind === "choice" ? choicesWaiting(course, m, progress) : 0) : 0;
 
   /** Turn the card into another kind or answer form. Its words and media stay; what only the old one used goes. */
   async function toKind(k: CardKind) {
@@ -664,14 +679,16 @@ export function CardEditor({
     from: !inBundle, when: !inBundle,
     who: !inBundle || (page && tab === "details"),
     feedback: workCard && (!inBundle || tab === "feedback"),
-    next: hasNext && (!inBundle || tab === "answers"),
+    next: hasNext && (!inBundle || tab === "details"),
   };
-  const roadHere = inBundle ? (tab === "details" && page) || (tab === "feedback" && workCard) || (tab === "answers" && hasNext) : tab === "access";
+  const roadHere = inBundle ? (tab === "details" && (page || hasNext)) || (tab === "feedback" && workCard) : tab === "access";
   // The tabs: a card's own parts; in a bundle, the bundle's (its Cards holds the card being edited, whose own parts are
   // in a row of their own under them).
   type Tab = "details" | "answers" | "feedback" | "access";
-  const ownTabs: [Tab, string][] = [["details", "Details"], ...(kind === "content" || (kind === "group" && inBundle) ? [] : [["answers", kind === "group" ? "Cards" : "Answers"] as [Tab, string]]), ...(feedbackTab || gradeTab ? [["feedback", kind === "group" ? "Bundle grade" : "Grade"] as [Tab, string]] : []), ...(inBundle ? [] : [["access", kind === "group" ? "Bundle access" : "Access"] as [Tab, string]])];
-  const bundleTabs: [Tab, string][] = [["details", "Details"], ["answers", "Cards"], ["feedback", "Bundle grade"], ["access", "Bundle access"]];
+  // Details (what it says, and how students answer) · Work (how it's graded, and what the class handed in) · Access.
+  // A bundle keeps its Cards.
+  const ownTabs: [Tab, string][] = [["details", "Details"], ...(kind === "group" && !inBundle ? [["answers", "Cards"] as [Tab, string]] : []), ...(feedbackTab || gradeTab ? [["feedback", "Work"] as [Tab, string]] : []), ...(inBundle ? [] : [["access", kind === "group" ? "Bundle access" : "Access"] as [Tab, string]])];
+  const bundleTabs: [Tab, string][] = [["details", "Details"], ["answers", "Cards"], ["feedback", "Work"], ["access", "Bundle access"]];
   const topTab: Tab = inBundle ? "answers" : tab;
   const firstPage = railGroup && bundlePages(railGroup, lesson.modules)[0]?.m.id;
   const pickBundleTab = (id: Tab) => {
@@ -761,11 +778,31 @@ export function CardEditor({
             className="btn btn-quiet press mr-0.5 h-8 gap-1.5 px-2.5 text-[12.5px]"><Icon name="layers-off" size={14} /> Unbundle</button>
         )}
         <div ref={moreRef} className="relative">
-          <button onClick={() => setMore((v) => !v)} aria-label="More actions" aria-expanded={more} aria-haspopup="menu" title="Duplicate, collect, delete"
+          <button onClick={() => { setMoving(false); setMore((v) => !v); }} aria-label="More actions" aria-expanded={more} aria-haspopup="menu" title="Duplicate, collect, delete"
             className={`btn btn-quiet press h-8 w-8 justify-center px-0 ${more ? "bg-lane" : ""}`}><Icon name="more" size={16} /></button>
-          {more && (
+          {more && moving && onMoveTo && course && (
+            // Move to: the lessons, by week, in the menu's own place (no menu beside it: the same on a phone); back with ‹.
+            <div data-mist role="menu" aria-label="Move to" className="pop absolute right-0 top-9 z-10 max-h-[min(420px,70vh)] w-56 overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-[0_12px_32px_-12px_rgba(20,20,18,0.3)]">
+              <button role="menuitem" onClick={() => setMoving(false)} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] font-medium hover:bg-lane"><Icon name="chevron" size={13} className="rotate-90" /> Move to</button>
+              <div className="mx-1.5 my-1 h-px bg-line" />
+              {course.weeks.filter((w) => !w.shelf && w.lessons.some((l) => !l.shelf)).map((w) => (
+                <div key={w.id} role="group" aria-label={w.title}>
+                  <p className="truncate px-2 pb-0.5 pt-1.5 text-[11px] font-semibold text-ink-3">{w.title.split(" · ")[0]}</p>
+                  {w.lessons.filter((l) => !l.shelf).map((l) => l.id === lesson.id
+                    ? <div key={l.id} className="flex h-8 items-center gap-2 rounded-lg px-2 text-[13px] text-ink-3"><span className="min-w-0 flex-1 truncate">{l.title}</span><span className="flex-none text-[11.5px]">Here now</span></div>
+                    : <button key={l.id} role="menuitem" onClick={() => { setMore(false); onMoveTo(l.id); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><span className="min-w-0 flex-1 truncate">{l.title}</span></button>)}
+                </div>
+              ))}
+              {onShelf && !library && !lesson.shelf && <>
+                <div className="mx-1.5 my-1 h-px bg-line" />
+                <button role="menuitem" onClick={() => { setMore(false); onShelf(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="shelf" size={13} /> The Shelf</button>
+              </>}
+            </div>
+          )}
+          {more && !(moving && onMoveTo && course) && (
             <div data-mist role="menu" className="pop absolute right-0 top-9 z-10 w-52 rounded-xl border border-line bg-white p-1 shadow-[0_12px_32px_-12px_rgba(20,20,18,0.3)]">
               <button role="menuitem" onClick={() => { setMore(false); onDuplicate(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="layers" size={13} /> Duplicate</button>
+              {onMoveTo && course && !library && <button role="menuitem" aria-haspopup="menu" onClick={() => setMoving(true)} data-olive="Move to: the card to another lesson (a list of the lessons opens)" className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="move-to" size={13} /> Move to<Icon name="chevron" size={12} className="-rotate-90 ml-auto text-ink-3" /></button>}
               {onSaveToLibrary && (
                 <button role="menuitemcheckbox" aria-checked={starred} onClick={() => { setMore(false); void onSaveToLibrary(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane">
                   <Icon name="star" size={13} className={starred ? "text-[#d39b1f]" : ""} /> {starred ? "Saved" : "Save"}{starred && <Icon name="check" size={12} className="ml-auto text-ink-3" />}
@@ -789,7 +826,7 @@ export function CardEditor({
       <div className="flex-none border-b border-line px-4 py-2 sm:px-6">
         <div role="tablist" aria-label="Parts of the card" className="flex rounded-lg bg-lane p-0.5">
           {(railGroup ? bundleTabs : ownTabs).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={railGroup ? topTab === id : tab === id} onClick={() => (railGroup ? pickBundleTab(id) : setTab(id))} aria-label={id === "feedback" && waiting && !inBundle ? `Grade, ${waiting} waiting` : undefined}
+            <button key={id} role="tab" aria-selected={railGroup ? topTab === id : tab === id} onClick={() => (railGroup ? pickBundleTab(id) : setTab(id))} aria-label={id === "feedback" && waiting && !inBundle ? `Work, ${waiting} waiting` : undefined}
               className={`press relative h-7 flex-1 rounded-md text-[12.5px] ${(railGroup ? topTab === id : tab === id) ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>
               {label}
               {id === "answers" && !railGroup && posts.length > 0 && <span className="ml-1.5 inline-grid h-4 min-w-4 -translate-y-px place-items-center rounded-full bg-[#4b56a8] px-1 align-middle text-[10px] font-semibold text-white">{posts.length}</span>}
@@ -808,7 +845,7 @@ export function CardEditor({
       {inBundle && ownTabs.length > 1 && (
         <div role="tablist" aria-label="Parts of this card" className="flex flex-none gap-4 border-b border-line bg-white px-4 sm:px-6">
           {ownTabs.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} aria-label={id === "feedback" && waiting ? `Grade, ${waiting} waiting` : undefined}
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} aria-label={id === "feedback" && waiting ? `Work, ${waiting} waiting` : undefined}
               className={`press relative h-9 text-[12.5px] transition-colors after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-full after:transition-colors ${tab === id ? "font-medium text-ink after:bg-ink" : "text-ink-3 after:bg-transparent hover:text-ink"}`}>
               {label}
               {id === "answers" && posts.length > 0 && <span className="ml-1.5 inline-grid h-4 min-w-4 -translate-y-px place-items-center rounded-full bg-[#4b56a8] px-1 align-middle text-[10px] font-semibold text-white">{posts.length}</span>}
@@ -939,7 +976,7 @@ export function CardEditor({
                   <span className="block text-[13px] font-medium">{posts.length} of {students.length} {students.length === 1 ? "student" : "students"} posted</span>
                   <span className="block truncate text-[12px] text-ink-3">{posts[0].st.name}: “{plainText(posts[0].p!.output ?? "").replace(/\s+/g, " ").trim() || (posts[0].p!.work?.length ? "sent a file" : "…")}”</span>
                 </span>
-                <button onClick={() => setTab("answers")} className="btn btn-ghost press h-8 flex-none px-3 text-[12.5px]">Read {posts.length === 1 ? "1 post" : `${posts.length} posts`} <Icon name="arrow" size={12} /></button>
+                <button onClick={() => setTab("feedback")} className="btn btn-ghost press h-8 flex-none px-3 text-[12.5px]">Read {posts.length === 1 ? "1 post" : `${posts.length} posts`} <Icon name="arrow" size={12} /></button>
               </div>
             )}
             {faceOf(m) === "discussion" && !posts.length && (
@@ -960,7 +997,7 @@ export function CardEditor({
           </div>}
 
           {tab === "answers" && kind !== "group" && <div className="hidden"><AttachMenu teacher zone={zone} onAdd={addAttachment} /></div>}
-          {tab === "answers" && (kind === "group" ? (firstPage ? null :
+          {(tab === "answers" || (tab === "details" && kind !== "group")) && (kind === "group" ? (firstPage ? null :
           <Panel title="">
             {/* A bundle's cards are edited here, one at a time, from the list down the left (GroupRail). */}
             <div className="grid min-h-[14rem] place-items-center text-center">
@@ -984,10 +1021,7 @@ export function CardEditor({
               ))}
             </div>}
             <div className="mt-3 border-t border-line pt-3">
-              {page && faceOf(m) === "discussion" && (
-                // A discussion: the thread itself, with the teacher's opening post at the top.
-                <DiscussionThread m={m} courseId={course?.id} students={students} progress={progress} onChanged={() => onCourseChanged?.()} />
-              )}
+              {/* (A discussion's posts are on Work.) */}
               {page && faceOf(m) !== "discussion" && (
                 // What's already on the page when students open it. (Who writes it, and who gives feedback, is on Access.)
                 <div>
@@ -1317,7 +1351,7 @@ export function CardEditor({
                             </span>
                             <span aria-hidden={triesFor(m) < 2} className="inline-flex items-center gap-[7px] whitespace-nowrap text-[12.5px] text-ink-3 transition-[max-width,opacity,transform] duration-[450ms] ease-[cubic-bezier(.22,1,.36,1)]"
                               style={triesFor(m) > 1 ? { maxWidth: 200, opacity: 1 } : { maxWidth: 0, opacity: 0, transform: "translateX(-6px)", pointerEvents: "none" }}>
-                              × <TriesWheel value={triesFor(m)} disabled={triesFor(m) < 2} onChange={(n) => set({ attempts: n })} /> <span className="ml-3">times</span>
+                              × <TriesWheel value={triesFor(m)} disabled={triesFor(m) < 2} onChange={(n) => set({ attempts: n })} /> <span>times</span>
                             </span>
                           </div>
                         )}
@@ -1415,7 +1449,9 @@ export function CardEditor({
 
           {tab === "feedback" && (
             <div className="space-y-6">
-              <GradeSetting grade={m.grade} auto={kind === "group" || !!m.questions?.length} checks={!!m.questions?.length && openAnswers(m)} onChange={(g) => set({ grade: g })}
+              {/* (A poll or a sign-up has no right answer: nothing to grade. Nor has a card an anonymous poll deals: whose
+                  work it is isn't shown.) */}
+              {!m.poll && !(course && anonFollowUps(course).has(m.id)) && <GradeSetting grade={m.grade} auto={kind === "group" || !!m.questions?.length} checks={!!m.questions?.length && openAnswers(m)} onChange={(g) => set({ grade: g })}
                 below={kind === "group" && scoreCount(m, lesson.modules) > 0 ? (parentOf(lesson.modules).has(m.id) ? (
                   <p className="text-[12px] text-ink-3">Attempts are set on the bundle this one is in.</p>
                 ) : (
@@ -1425,8 +1461,8 @@ export function CardEditor({
                     {triesFor(m) > 1 && <Seg value={m.scoring === "average" ? "average" : "best"} options={[["best", "Best try"], ["average", "Average"]]} onPick={(v) => set({ scoring: v === "average" ? "average" : undefined })} />}
                   </div>
                 )) : undefined}
-                others={everyCard.reduce((t, c) => t + (c.id !== m.id && c.grade?.weight ? c.grade.weight : 0), 0)} />
-              {feedbackTab && course && progress && <CardFeedback course={course} m={m} progress={progress} />}
+                others={everyCard.reduce((t, c) => t + (c.id !== m.id && c.grade?.weight ? c.grade.weight : 0), 0)} />}
+              {course && progress && <CardWork course={course} m={m} progress={progress} choices={choices} onCard={(patch) => set(patch)} onChanged={() => void onCourseChanged?.()} />}
             </div>
           )}
 

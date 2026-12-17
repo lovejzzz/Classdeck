@@ -38,8 +38,9 @@ export const OWN_TOOLS = `Your own tools (use them like the others, in "tools"):
 - schedule: set up a task you'll do on your own and report back on, when your teacher asks for something regular or later ("every Friday, tell me who hasn't handed in", "remind me tomorrow at 8"). Write the prompt so it makes sense on its own, later, with no conversation. args: {"title": "Friday hand-in check", "prompt": "…", "when": {"every": "week", "day": "fri", "time": "16:00"}}. "when" is one of: {"every": "once", "date": "2026-12-05", "time": "09:00"} · {"every": "once", "in": 120} (minutes from now) · {"every": "day", "time": "08:00"} · {"every": "weekday", "time": "08:00"} · {"every": "week", "day": "mon", "time": "09:00"} · {"every": "hours", "hours": 6}. Times are your teacher's.
 - list_schedule: your scheduled tasks (id, when, next run). args: {}
 - unschedule: stop one. args: {"id": "…"}
+- change_schedule: pause one, resume it, or run it now (once, as well as when it's due). args: {"id": "…", "do": "pause"|"resume"|"run"}
 - work_in_background: a long job (feedback on all the work waiting, building a whole unit): you do it on your own, now, with more steps, and report here when it's done, so your teacher doesn't wait. Say so in your reply. args: {"title": "…", "prompt": "everything you'll need to know to do it"}
-- run_code: when no tool does what's needed, write your own: a few lines of JavaScript, run at once, where it can't reach the internet or anything outside Questhand. Good for counting, totalling, sorting, comparing, finding who or what fits, working through every student or card in one go, or building a table or the text of a file. args: {"code": "…", "input": {…}}. The code is the body of a function of input: return what you want back (console.log(…) comes back too). In it: data(course_id) gives a course as JSON, {id, title, weeks: [{id, title, lessons: [{id, title, cards: [{id, title, kind, optional}]}]}], students: [{id, name, demo, done, total, late, waiting, cards: {card_id: {status, score, chars}}}]}; tool(name, args) runs a Questhand tool from the list above and gives back its text (what you may do without asking; for what needs your teacher's OK, call that tool yourself in "tools"). 20 seconds and 80 calls a run. Example: {"code": "const c = data(input.course_id); return c.students.filter(s => !s.demo && s.late > 0).sort((a, b) => b.late - a.late).map(s => s.name + ': ' + s.late + ' late');", "input": {"course_id": "…"}}
+- run_code: when no tool does what's needed, write your own: a few lines of JavaScript, run at once, where it can't reach the internet or anything outside Questhand. Good for counting, totalling, sorting, comparing, finding who or what fits, working through every student or card in one go, or building a table or the text of a file. args: {"code": "…", "input": {…}}. The code is the body of a function of input: return what you want back (console.log(…) comes back too). In it: data(course_id) gives a course as JSON, {id, title, weeks: [{id, title, lessons: [{id, title, cards: [{id, title, kind (content, page, quiz, poll, group, discussion), optional, minutes, due (YYYY-MM-DD), graded}]}]}], students: [{id, name, demo, done, total (cards that count), late, waiting (for feedback), grade_pct, quiz_pct (0–100), cards: {card_id: {status (todo, doing, done), score (questions right), out_of (questions that score), chars (characters written)}}}]}; tool(name, args) runs a Questhand tool from the list above and gives back its text (what you may do without asking; for what needs your teacher's OK, call that tool yourself in "tools"). 20 seconds and 80 calls a run. Example: {"code": "const c = data(input.course_id); return c.students.filter(s => !s.demo && s.late > 0).sort((a, b) => b.late - a.late).map(s => s.name + ': ' + s.late + ' late');", "input": {"course_id": "…"}}
 - make_tool: keep code you'll want again as a tool of your own. args: {"name": "late_by_week", "what": "one line on what it gives back", "input": "what to pass it: course_id", "code": "…"} (the same kind of code as run_code)
 - use_tool: run a tool you made. args: {"name": "…", "input": {…}}
 - drop_tool: remove a tool you made. args: {"name": "…"}
@@ -131,7 +132,7 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
         if (!/^[a-z][a-z0-9_]{2,39}$/.test(nm)) return "That didn't work: give it a name of 3 to 40 letters, digits or _ (like late_by_week).";
         if (!what || !code.trim()) return "That didn't work: a tool needs \"what\" (one line on what it gives back) and \"code\".";
         const kit = await import("./assistanttools");
-        if (kit.toolNamed(nm) || /^(run_code|make_tool|use_tool|drop_tool|schedule|unschedule|list_schedule|work_in_background|read_know_how|search_conversation|how_questhand_works)$/.test(nm)) return "That didn't work: there's a tool with that name already. Pick another name.";
+        if (kit.toolNamed(nm) || /^(run_code|make_tool|use_tool|drop_tool|schedule|unschedule|change_schedule|list_schedule|work_in_background|read_know_how|search_conversation|how_questhand_works)$/.test(nm)) return "That didn't work: there's a tool with that name already. Pick another name.";
         // It has to read as code before it's kept (it isn't run here: that's what use_tool is for).
         const { runCode } = await import("./assistantcode");
         const check = await runCode(`new Function("input", ${JSON.stringify(code)}); return "ok";`, null, {});
@@ -396,6 +397,19 @@ export function ownTool(user: User, a: Assistant, name: string, args: Record<str
         a.jobs = a.jobs!.filter((x) => x !== j);
         save();
         return `Stopped “${j.title}”.`;
+      } };
+    }
+    case "change_schedule": {
+      // (As the teacher's own buttons on a scheduled task in her Notebook: pause, resume, run now.)
+      const j = a.jobs?.find((x) => x.id === args.id), what = args.do === "pause" || args.do === "resume" || args.do === "run" ? args.do : undefined;
+      return { doing: "Changing my schedule", past: "Changed my schedule", did: j && what ? `${what === "pause" ? "Paused" : what === "resume" ? "Resumed" : "Ran now"}: ${j.title}` : undefined, run: async () => {
+        if (!j) return "There's no scheduled task with that id (list_schedule).";
+        if (!what) return "That didn't work: do is pause, resume or run.";
+        if (what === "pause") { j.paused = true; save(); return `Paused “${j.title}”: it won't run until it's resumed.`; }
+        if (what === "resume") { j.paused = undefined; j.next = nextRun(j.rule, a.tz, clock()) ?? clock(); save(); return `Resumed “${j.title}”: next run ${when(j.next, a.tz)}.`; }
+        if (ctx.background) return "You're already working on your own: do it here.";
+        void runJob(user, a, j);
+        return `Running “${j.title}” now: its report comes in the conversation when it's done.`;
       } };
     }
     case "work_in_background": {

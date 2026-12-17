@@ -4,7 +4,7 @@ import { getSession, isAdmin, teacherOf, unauthorized } from "@/lib/auth";
 import { hasLab, LABS } from "@/lib/labs";
 import { AiError, aiOf, ask } from "@/lib/aifeedback";
 import { keepShot } from "@/lib/pageshot";
-import { answerProposal, assistantsOf, cleanLook, isLive, newAssistant, talk, uid, type ChatLine, type Field, type Live, type Slot } from "@/lib/assistants";
+import { answerProposal, assistantsOf, cleanFields, cleanLook, isLive, newAssistant, talk, uid, type ChatLine, type Field, type Live, type Slot } from "@/lib/assistants";
 import { publicOrigin } from "@/lib/origin";
 import { save } from "@/lib/store";
 
@@ -38,7 +38,7 @@ async function sumUpCall(t: NonNullable<ReturnType<typeof teacherOf>>, name: str
 function buttonsOf(v: unknown): { in: string; labels: string[] } | undefined {
   if (!v || typeof v !== "object") return undefined;
   const g = v as { in?: unknown; labels?: unknown };
-  const labels = Array.isArray(g.labels) ? g.labels.filter((l): l is string => typeof l === "string" && !!l.trim()).map((l) => l.trim().slice(0, 60)).slice(0, 24) : [];
+  const labels = Array.isArray(g.labels) ? g.labels.filter((l): l is string => typeof l === "string" && !!l.trim()).map((l) => l.trim().slice(0, 120)).slice(0, 24) : [];
   return labels.length ? { in: typeof g.in === "string" ? g.in.slice(0, 80) : "a window", labels } : undefined;
 }
 function openOf(v: unknown): { course: string; card: string; waiting?: "update" | "deal"; boxes?: "update" } | undefined {
@@ -155,8 +155,8 @@ export async function POST(request: Request) {
       }
       const w = body.where && typeof body.where === "object" ? body.where : {};
       const where = { path: typeof w.path === "string" ? w.path.slice(0, 200) : undefined, editor: w.editor === true, tab: typeof w.tab === "string" ? w.tab.slice(0, 20) : undefined,
-        page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined, slot: slotOf(w.slot), field: fieldOf(w.field), open: openOf(w.open), look: cleanLook(w.look), buttons: buttonsOf(w.buttons), screen: typeof w.screen === "string" && w.screen.trim() ? w.screen.slice(0, 2400) : undefined,
-        ...(hasLab(t, "olive01") && Array.isArray(w.pressable) ? { pressable: w.pressable.filter((x: unknown): x is string => typeof x === "string" && !!x.trim()).map((x: string) => x.trim().slice(0, 160)).slice(0, 70) } : {}) };
+        page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined, slot: slotOf(w.slot), field: fieldOf(w.field), open: openOf(w.open), look: cleanLook(w.look), buttons: buttonsOf(w.buttons), screen: typeof w.screen === "string" && w.screen.trim() ? w.screen.slice(0, 3600) : undefined, query: typeof w.query === "string" && w.query ? w.query.slice(0, 200) : undefined, fields: cleanFields(w.fields),
+        ...(hasLab(t, "olive01") && Array.isArray(w.pressable) ? { pressable: w.pressable.filter((x: unknown): x is string => typeof x === "string" && !!x.trim()).map((x: string) => x.trim().slice(0, 200)).slice(0, 90) } : {}) };
       // It works on its own from here (the page watches what it's doing, and may be closed meanwhile): its answer, or
       // that it couldn't, goes in the conversation.
       void talk(t, a, text, cardOf(body.card), false, publicOrigin(request), { where, voice: body.voice === true, ...(cont ? { cont } : {}) }).catch((e) => console.error("[assistant] talk", e instanceof AiError ? e.message : e));

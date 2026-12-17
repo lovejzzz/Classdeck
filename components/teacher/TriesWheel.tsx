@@ -1,7 +1,7 @@
 "use client";
 // How many tries (Access → Due: Retries × [n] times): a wheel one line high, the numbers before and after just showing
-// above and below. Turned with the mouse wheel or trackpad, dragged (a flick carries on a little), the arrow keys, or a
-// press above or below the number; it settles on a whole number with a spring.
+// above and below. Turned with the mouse wheel or trackpad, dragged (a flick carries on a little), the arrow keys, a
+// press above or below the number, or the − and + beside it; it settles on a whole number with a spring.
 // zoom-safe: a press is compared with the wheel's rect, both on the screen; a drag moves it by screen pixels, which
 // at a bigger text size only turns it a little faster.
 import { useEffect, useRef } from "react";
@@ -71,7 +71,11 @@ export function TriesWheel({ value, onChange, disabled }: { value: number; onCha
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <span className="tries-wheel group relative inline-flex flex-none items-center">
+    <span className="tries-wheel relative inline-flex flex-none items-center gap-1">
+      {/* Fewer and more, as plain buttons too: the wheel turns by dragging or scrolling, which not everyone (nor an AI
+          working the page) can do. */}
+      <button type="button" aria-label="Fewer times" disabled={disabled || at <= 0} onClick={() => set(s.current.target - 1)}
+        className="press grid h-6 w-6 flex-none place-items-center rounded-md text-[15px] leading-none text-ink-2 hover:bg-lane hover:text-ink disabled:opacity-30">−</button>
       <div ref={box} role="spinbutton" tabIndex={disabled ? -1 : 0} aria-label="How many times" aria-valuenow={VALUES[at]} aria-valuetext={VALUES[at] >= ANY_TRIES ? "As many times as they like" : `${VALUES[at]} times`}
         aria-valuemin={2} aria-valuemax={ANY_TRIES}
         onKeyDown={(e) => { if (disabled) return; if (e.key === "ArrowUp") { e.preventDefault(); set(s.current.target + 1); } if (e.key === "ArrowDown") { e.preventDefault(); set(s.current.target - 1); } }}
@@ -99,7 +103,8 @@ export function TriesWheel({ value, onChange, disabled }: { value: number; onCha
           <span key={v} ref={(el) => { items.current[i] = el; }} aria-hidden="true" className="absolute inset-x-0 top-1 h-5 text-center text-[13.5px] font-semibold leading-5 tabular-nums will-change-transform">{label(v)}</span>
         ))}
       </div>
-      <span aria-hidden="true" className="pointer-events-none absolute -right-3.5 flex flex-col gap-1.5 text-[8px] leading-[8px] text-ink-3 opacity-0 transition-opacity group-hover:opacity-100"><span>▲</span><span>▼</span></span>
+      <button type="button" aria-label="More times" disabled={disabled || at >= VALUES.length - 1} onClick={() => set(s.current.target + 1)}
+        className="press grid h-6 w-6 flex-none place-items-center rounded-md text-[15px] leading-none text-ink-2 hover:bg-lane hover:text-ink disabled:opacity-30">+</button>
     </span>
   );
 }

@@ -32,7 +32,9 @@ type View = { kind: "all" } | { kind: "messages" } | { kind: "section"; id: stri
  * have conversations in, and what to be told about), and the list, or one conversation, beside it. Messages are the
  * account's conversations across all its courses; the notifications are this course's.
  */
-export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, courseTitle, onClear, onPick, emptyText = "You’re all caught up", noMessages = false, defaultOn, assistants = false, aiConnected = false }: {
+export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, courseTitle, onClear, onPick, emptyText = "You’re all caught up", noMessages = false, defaultOn, assistants = false, aiConnected = false, bare = false }: {
+  /** No button of its own: only the drawer, opened at an assistant from elsewhere (Olive's Text, on a page without an Inbox). */
+  bare?: boolean;
   /** A teacher's Inbox: their AI assistants are here too, to talk with. */
   assistants?: boolean;
   /** Their AI is connected (Settings → AI), so the assistants can answer. */
@@ -220,11 +222,11 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
 
   return (
     <>
-      <button data-olive="Inbox: messages, notifications, and teaching assistants. It opens on All; your own conversation with the teacher (with any Do it waiting) is under Teaching assistants, by your name, or the place inbox-talk opens it straight" onClick={() => { setOpen(true); if (!noMessages) load(); }} aria-label={hello ? `Inbox: ${hello.name} has answered${others ? `, and ${others} more new` : ""}` : `Inbox, ${count} new`} aria-expanded={open}
+      {!bare && <button data-olive="Inbox: messages, notifications, and teaching assistants. It opens on All; your own conversation with the teacher (with any Do it waiting) is under Teaching assistants, by your name, or the place inbox-talk opens it straight" onClick={() => { setOpen(true); if (!noMessages) load(); }} aria-label={hello ? `Inbox: ${hello.name} has answered${others ? `, and ${others} more new` : ""}` : `Inbox, ${count} new`} aria-expanded={open}
         className={`btn press relative h-8 gap-1.5 px-2.5 text-[13px] ${open ? "bg-black/[0.06] text-ink" : "btn-quiet"}`}>
         <InboxGlyph state={hello ? "olive" : count > 0 ? "mail" : "empty"} />
         <span className="max-sm:hidden">Inbox</span>
-      </button>
+      </button>}
       {open && createPortal(
         <div data-mist className={docked ? "fixed inset-y-0 right-0 z-[70] flex justify-end" : `fixed inset-0 z-[70] flex justify-end ${v01On ? "pointer-events-none" : "bg-black/20"}`} style={docked ? { width: dockW } : undefined} data-inbox-docked={docked ? "" : undefined} onPointerDown={(e) => { if (!v01On && e.target === e.currentTarget) close(); }}>
           <section role="dialog" aria-label="Inbox" className={`pointer-events-auto relative flex h-full w-full bg-white shadow-[-20px_0_60px_-30px_rgba(20,20,18,0.5)] max-sm:flex-col ${docked ? "border-l border-line" : ""} ${dragging ? "select-none" : "transition-[max-width] duration-200"} ${docked || wide ? "" : view.kind === "assistant" && !talking && !picking ? "max-w-[52rem]" : "max-w-[44rem]"}`} style={{ animation: "panel-in 0.3s var(--ease-out) both", ...(!docked && wide ? { maxWidth: wide } : {}) }}>

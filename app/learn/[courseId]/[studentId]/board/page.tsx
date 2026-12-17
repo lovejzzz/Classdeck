@@ -108,7 +108,7 @@ export default function BoardPage() {
             noMessages={testing}
             emptyText="You’re all caught up"
             onClear={inbox.clear}
-            onPick={(n) => { if (n.id.startsWith("m:")) router.push(cardLink(n.id.slice(2).split("#")[0])); }}
+            onPick={(n) => { if (n.id.startsWith("m:")) router.push(cardLink(n.id.slice(2).split("#")[0])); else if (n.id.startsWith("d:")) router.push(cardLink(n.id.slice(2).split(":")[0])); }}
           />
           {!testing && <AccountMenu inboxElsewhere />}
         </StudentTop>

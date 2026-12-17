@@ -1,14 +1,14 @@
 // Olive v0.1 (N4): where a class struggles, from its own answers. A question most students got wrong the first time
 // (with enough of them answering to mean something) is worth a look: its wording, its options, or too much at once.
 // Olive offers once to fix it (reword it, or split the card in two), showing the change; nothing changes without a yes.
-import { db } from "./store";
+import { seenProgressOf } from "./anonseen";
 import type { Course } from "./types";
 
 export type Struggle = { card: string; cardTitle: string; q: number; text: string; wrong: number; of: number; picked?: string };
 
 /** Questions where at least half the students who answered got it wrong first time (three or more answering). */
 export function strugglesIn(c: Course, min = 3): Struggle[] {
-  const prog = db().progress[c.id] ?? {};
+  const prog = seenProgressOf(c);
   const real = new Set(c.students.filter((s) => !s.demo).map((s) => s.id));
   // (Demo students' answers count only in a course that has nothing else.)
   const who = real.size ? [...real] : c.students.map((s) => s.id);

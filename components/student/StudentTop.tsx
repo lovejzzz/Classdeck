@@ -12,9 +12,10 @@ export const STUDENT_SECTIONS = [
   { id: "feedback", label: "Feedback", hint: "Your teacher looked at your work" },
   { id: "discussion", label: "Discussions", hint: "Replies to you, and @mentions of you" },
   { id: "cards", label: "New cards", hint: "Cards added or dealt to you, and today’s lesson" },
+  { id: "reminders", label: "Reminders", hint: "A card due tomorrow, or overdue" },
 ];
-/** A student's note's section, from its id ("n:" teacher, "r:" feedback, "c:" answers checked, "m:card#reply" discussion, else new cards). */
-export const studentSection = (id: string) => (id.startsWith("n:") ? "teacher" : id.startsWith("r:") || id.startsWith("c:") ? "feedback" : id.startsWith("m:") && id.includes("#") ? "discussion" : "cards");
+/** A student's note's section, from its id ("d:" a due reminder, "n:" teacher, "r:" feedback, "c:" answers checked, "m:card#reply" discussion, else new cards). */
+export const studentSection = (id: string) => (id.startsWith("d:") ? "reminders" : id.startsWith("n:") ? "teacher" : id.startsWith("r:") || id.startsWith("c:") ? "feedback" : id.startsWith("m:") && id.includes("#") ? "discussion" : "cards");
 
 export function StudentTop({ courseId, studentId, title, preview, place, onPlace, children }: {
   courseId: string;

@@ -17,7 +17,7 @@ import { ANY_TRIES, triesFor } from "@/lib/branching";
 import { TYPE_META, suitOfCard } from "@/lib/ui";
 import { isNote, faceLabel, faceMeta, faceOf, familyOf, keepsVersions, kindOf, openPage, sharedDoc, writesOwn } from "@/lib/kinds";
 import { ask } from "../Confirm";
-import { docKey, groupingOf, roleOn } from "@/lib/shared";
+import { docKey, groupFor, groupingOf, roleOn } from "@/lib/shared";
 import { SharedDoc } from "../SharedDoc";
 import { RichBodyEditor } from "../teacher/RichBodyEditor";
 import { DocNotes } from "./DocNotes";
@@ -75,7 +75,7 @@ export interface DetailProps {
     /** The group's Done: every page seen to at once (false: a page is left, and it's been turned to). */
     finish?: (skip?: string) => Promise<boolean>;
     /** The group has pages to hand in: its last button says this (and asks first). */
-    submits?: "Submit" | "Re-submit"; score?: number; opened?: string[]; part?: { title: string; score?: number; opened: string[] }; parts?: { title: string; score: number }[];
+    submits?: "Hand in" | "Hand in again"; score?: number; opened?: string[]; part?: { title: string; score?: number; opened: string[] }; parts?: { title: string; score: number }[];
     /** A group with tries: which try this is, how many, the best score so far, and how to start the next. */
     tries?: { attempt: number; attempts: number; counted?: number; average?: boolean; retake?: () => void } };
 }
@@ -175,6 +175,13 @@ export function CardDetail(p: DetailProps) {
   const revisingNow = review?.verdict === "revise" && review.at > lastAt;
   const spent = keepsVersions(m) && !reviewing && handed && !revisingNow && subsN >= triesN && triesN < ANY_TRIES;
   const posted = (open && handed && !rewriting) || spent;
+  // Revising their own writing: the teacher's words sit right above the box, where the rewriting happens.
+  const kb = useKeyboardInset();
+  const revisingHere = revisingNow && !m.choice && !posted && (hasOutput || personal);
+  // (Feedback posted in a discussion's thread is read there, as the teacher's reply; a revision asked for is shown here too.)
+  const reviewEl = review && !m.choice && !(review.thread && review.verdict !== "revise" && review.grade === undefined && !review.levels)
+    ? <ReviewNote review={review.thread && review.verdict !== "revise" ? { ...review, text: "Your teacher’s words are their reply under your post, below.", attachments: undefined } : review} note={!review.thread && isNote(p.progress)} big={p.big} skills={p.course.skills} levels={p.course.levels} grading={m.grade} />
+    : null;
   // Their own copy of a Google file the card hands out goes into their work, and shows by the card's file (GoogleFrame's
   // CopyBox), not again among their files. Once posted, it's there to read.
   const copyHandIn = showWork ? {
@@ -194,7 +201,7 @@ export function CardDetail(p: DetailProps) {
   const copyIds = new Set(showWork ? (m.attachments ?? []).map((a) => ownCopyIn(a, p.progress?.work ?? [])?.id).filter((x): x is string => !!x) : []);
   const filesShown = (p.progress?.work ?? []).filter((w) => !copyIds.has(w.id));
   // (Their own Page asks first, as its Submit button does; in a card group, the group's last button submits.)
-  useShortcuts([{ keys: "mod+enter", label: keepsVersions(m) ? "Submit" : "Mark done", run: () => (keepsVersions(m) && !reviewing ? void submitRef.current() : save("done")), enabled: hasOutput && !m.choice && !handed && !p.group }]);
+  useShortcuts([{ keys: "mod+enter", label: keepsVersions(m) ? "Hand in" : "Mark done", run: () => (keepsVersions(m) && !reviewing ? void submitRef.current() : save("done")), enabled: hasOutput && !m.choice && !handed && !p.group }]);
 
   async function star() {
     const r = await op<{ ok: boolean; error?: string }>(p.courseId, { op: "star", studentId: p.studentId, moduleId: m.id, starred: !starred });
@@ -234,6 +241,13 @@ export function CardDetail(p: DetailProps) {
   }
 
   async function handInShared() {
+    // Handed in for the whole group: said first, by name (it can't be taken back by one of them alone).
+    if (m.writers === "group") {
+      const g = groupFor(p.course, m, p.studentId);
+      // (No groups set: the class isn't one group to hand in for.)
+      const others = (g && g.id !== "all" ? g.studentIds : []).filter((id) => id !== p.studentId).map((id) => p.students.find((x) => x.id === id)?.name?.split(" ")[0]).filter((x): x is string => !!x);
+      if (others.length && !(await ask({ title: `Hand in “${m.title}” for all ${others.length + 1} of you?`, body: `You, ${others.length > 1 ? `${others.slice(0, -1).join(", ")} and ${others.at(-1)}` : others[0]} get it handed in together, as it is now. Your teacher reads this version.`, confirm: "Hand in for all" }))) return;
+    }
     setFinishing(true);
     const filling = startFill();
     // The words just typed first: what is handed in is what is on the screen.
@@ -249,12 +263,13 @@ export function CardDetail(p: DetailProps) {
     if (!filling || m.writers === "class") toast(m.writers === "group" && (r.handedIn ?? 1) > 1 ? `Handed in “${m.title}” for your group` : m.writers === "class" ? `Done: “${m.title}”` : `Handed in “${m.title}”`);
   }
 
-  // Their own Page or Worksheet keeps every Submit (lib/kinds keepsVersions): Submit, then Re-submit, asked first.
+  // Their own Page or Worksheet keeps every hand-in (lib/kinds keepsVersions): Hand in, then Hand in again, asked first.
+  // One action, one word: work for the teacher is handed in (never "submitted"); a discussion post is posted.
   const versioned = keepsVersions(m) && !reviewing;
   const submissions = p.progress?.submissions ?? [];
   // Handing in (not Done, not Post): the button fills with green while it goes, then says Handed in before the card closes.
-  const doneText = versioned ? (handed || submissions.length ? (revisingNow ? "Hand in revision" : triesN > 1 && triesN < ANY_TRIES ? `Re-submit (${Math.max(0, triesN - submissions.length)} left)` : "Re-submit") : "Submit") : doneOnly ? (handed ? "Done" : meta.doneLabel) : review?.verdict === "revise" ? "Hand in revision" : open ? "Post" : personal || (shared && m.writers === "group") ? "Hand in" : shared ? "Done" : meta.doneLabel;
-  const handsIn = /^(Hand in|Submit|Re-submit)/.test(doneText);
+  const doneText = versioned ? (handed || submissions.length ? (!revisingNow && triesN > 1 && triesN < ANY_TRIES ? `Hand in again (${Math.max(0, triesN - submissions.length)} left)` : "Hand in again") : "Hand in") : doneOnly ? (handed ? "Done" : meta.doneLabel) : review?.verdict === "revise" ? "Hand in again" : open ? "Post" : personal || (shared && m.writers === "group") ? "Hand in" : shared ? "Done" : meta.doneLabel;
+  const handsIn = /^Hand in/.test(doneText);
   const [fill, setFill] = useState<"" | "go" | "done">("");
   const fillFrom = useRef(0);
   const startFill = (always = false) => { if (!handsIn && !always) return false; fillFrom.current = clock(); setFill("go"); return true; };
@@ -262,6 +277,14 @@ export function CardDetail(p: DetailProps) {
   const endFill = (then: () => void) => {
     setTimeout(() => { setFill("done"); setTimeout(then, 950); }, Math.max(0, 700 - (clock() - fillFrom.current)));
   };
+  /** Undo a hand-in just made: the version goes (the teacher hasn't opened it yet). */
+  async function undoHandIn(versions: number) {
+    // (versions: how many there were then, so a version handed in since, in another tab, isn't the one taken back.)
+    const r = await op<{ ok?: boolean; error?: string }>(p.courseId, { op: "removeSubmission", studentId: p.studentId, moduleId: m.id, submissionId: "last", versions });
+    if (r.ok === false) toast(r.error ?? "Couldn’t take it back", { icon: "x", tone: "plain" });
+    else toast(`Taken back. “${m.title}” isn’t handed in now.`, { icon: "reset", tone: "plain" });
+    await p.onChanged();
+  }
   function save(status?: "done", stay = false) {
     if (status === "done" && mustWatch.some((x) => !watched.includes(x.id))) {
       toast(`Watch the ${mustWatch.filter((x) => !watched.includes(x.id)).length} remaining video${mustWatch.filter((x) => !watched.includes(x.id)).length === 1 ? "" : "s"} first`, { icon: "video", tone: "plain" });
@@ -319,8 +342,10 @@ export function CardDetail(p: DetailProps) {
       if (stay) return;
       const go = () => {
         if (m.peers) { setRewriting(false); setFill(""); } else p.onClose(true);
-        // (The button already said it.)
-        if (!filling) toast(open ? `Posted “${m.title}”` : versioned ? `Submitted “${m.title}”` : m.type === "submit" || personal ? `Handed in “${m.title}”` : `Finished “${m.title}”`);
+        // Their own work handed in can be taken back until the teacher opens it: no question first, an Undo after.
+        if (versioned) { const n = (p.progress?.submissions?.length ?? 0) + 1; toast(`Handed in “${m.title}”`, { icon: "send", action: { label: "Undo", run: () => void undoHandIn(n) } }); }
+        // (Otherwise the button already said it.)
+        else if (!filling) toast(m.type === "submit" || personal ? `Handed in “${m.title}”` : open ? `Posted “${m.title}”` : `Finished “${m.title}”`);
       };
       if (filling) endFill(go); else go();
     });
@@ -332,19 +357,13 @@ export function CardDetail(p: DetailProps) {
   const lastSub = submissions.at(-1);
   const changedSince = !lastSub || draftText.trim() !== (lastSub.output ?? "").trim() || (p.progress?.work ?? []).map((w) => w.id).join() !== (lastSub.work ?? []).map((w) => w.id).join();
   useEffect(() => { submitRef.current = () => submit(); });
-  /** Submit (or Re-submit) their own Page or Worksheet: asked first, since the teacher sees every version. */
+  /** Hand in (or in again) their own Page or Worksheet. Nothing is asked first: it can be taken back (Undo, or Delete
+   *  under Handed in) until the teacher opens it. */
   async function submit() {
     if (needsAnswer && !written && !p.progress?.work?.length) return save("done");
-    const again = handed || submissions.length > 0;
-    // (What it says about later follows the card's tries: Access → Due.)
-    const more = !keepsVersions(m) || triesN >= ANY_TRIES || subsN + 1 < triesN;
-    if (!(await ask(again
-      ? revisingNow
-        ? { title: `Hand in your revision of “${m.title}”?`, body: "Your teacher gets it as a new version and still has the earlier ones. You can delete it until your teacher opens it.", confirm: "Hand in revision" }
-        : { title: `Submit “${m.title}” again?`, body: "Your teacher gets this as a new version and still has the earlier ones. You can delete a version until your teacher opens it.", confirm: "Re-submit" }
-      : { title: `Submit “${m.title}”?`, body: more ? "Your teacher will see it. You can submit again later, and delete what you submitted until your teacher opens it." : "Your teacher will see it. You hand this in once, so check it first. You can still delete it until your teacher opens it.", confirm: "Submit" }))) return;
     save("done");
   }
+
   // The same card open in two tabs: writing saved in the other one shows here too, as long as nothing is waiting to
   // be saved here (so an old copy here can't be typed on and saved over the newer one). Not while this tab's own save
   // is on its way, when a copy read a moment earlier may still arrive.
@@ -462,8 +481,14 @@ export function CardDetail(p: DetailProps) {
         )}
 
         {/* Feedback posted in a discussion's thread is read there, as the teacher's reply (a revision asked for is shown here too). */}
-        {review && !m.choice && !(review.thread && review.verdict !== "revise" && review.grade === undefined && !review.levels) && <ReviewNote review={review.thread && review.verdict !== "revise" ? { ...review, text: "Your teacher’s words are their reply under your post, below.", attachments: undefined } : review} note={!review.thread && isNote(p.progress)} big={p.big} skills={p.course.skills} levels={p.course.levels} grading={m.grade} />}
-        {p.progress?.ai ? <AiNote ai={p.progress.ai} work={p.progress.work} again={handed && m.aiFeedback && p.progress.ai.state !== "working" && p.progress.updatedAt > p.progress.ai.at + 2000 ? () => save("done", true) : undefined} /> : m.aiFeedback && !reviewing && (
+        {!revisingHere && reviewEl}
+        {/* Revising: the AI's words on the last version fold to one line (the teacher's are by the box, below). */}
+        {revisingHere && p.progress?.ai?.state === "done" ? (
+          <details className="mt-5 rounded-xl border border-line px-4 py-2.5 text-[13px] text-ink-2">
+            <summary className="cursor-pointer select-none"><Icon name="sparkles" size={12} className="mr-1.5 inline" />AI feedback on your last version</summary>
+            <div className="-mx-1 mt-2"><AiNote ai={p.progress.ai} work={p.progress.work} /></div>
+          </details>
+        ) : p.progress?.ai ? <AiNote ai={p.progress.ai} work={p.progress.work} again={handed && m.aiFeedback && p.progress.ai.state !== "working" && p.progress.updatedAt > p.progress.ai.at + 2000 ? () => save("done", true) : undefined} /> : m.aiFeedback && !reviewing && (
           <p className="mt-5 flex items-center gap-1.5 text-[12px] text-ink-3"><Icon name="sparkles" size={11} /> AI feedback when you hand in</p>
         )}
         {!m.choice && <EarlierFeedback earlier={p.progress?.earlier} />}
@@ -628,6 +653,7 @@ export function CardDetail(p: DetailProps) {
 
         {personal && !m.choice && !posted && (
           <div className="mt-6">
+            {revisingHere && <div className="-mt-1 mb-4">{reviewEl}</div>}
             <div className="eyebrow mb-1.5">Your page · it saves as you go</div>
             <RichBodyEditor value={output} onChange={setOutput} placeholder="Write here." label={`Your page: ${m.title}`} />
             {pageCode && <div className="mt-3"><CodeRun code={pageCode} label="Run your code"
@@ -638,6 +664,7 @@ export function CardDetail(p: DetailProps) {
 
         {hasOutput && !m.choice && !personal && !posted && (
           <div className="mt-7">
+            {revisingHere && <div className="-mt-2 mb-4">{reviewEl}</div>}
             {prompts.length ? (
               <Prompts prompts={prompts} responses={responses} big={p.big} highlight={!!nudge}
                 onChange={(i, v) => setResponses((r) => { const n = [...r]; n[i] = v; return n; })} onBlur={() => save()} />
@@ -697,21 +724,22 @@ export function CardDetail(p: DetailProps) {
 
         {(hasOutput || doneOnly || shared) && !m.choice && !p.group && !(sharedKey?.includes(":g:solo-") && pollFor) && (
           // Stays in view at the bottom of the card while you scroll through long content.
-          <div className="sticky -bottom-3 z-10 -mx-6 -mb-6 mt-7 flex flex-wrap items-center gap-3 rounded-b-[inherit] border-t border-line bg-white px-6 pb-6 pt-3 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-11">
+          // On a phone it's one row (Later is its clock), and it rides above the keyboard while typing.
+          <div style={kb ? { bottom: kb - 12 } : undefined} className="sticky -bottom-3 z-10 -mx-6 -mb-6 mt-7 flex items-center gap-3 rounded-b-[inherit] border-t border-line bg-white px-6 pb-6 pt-3 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:flex-wrap sm:px-8 sm:pb-11">
             {/* Once it's in, there's nothing to press: what they change still saves as they type. */}
             {/* What it says on the left; the buttons at the bottom right, the main one last (where Done always is). */}
             <span className="order-2 flex-1" />
             {open && handed && rewriting && <button onClick={() => { if (dirty) save(); setRewriting(false); }} className="btn btn-dark press order-4 h-9 px-4"><Icon name="check" size={14} /> Done editing</button>}
             {(!(handed && !doneOnly) || !!fill || versioned) && !spent && (
               <button onClick={() => (shared ? void handInShared() : versioned ? void submit() : save("done"))} disabled={finishing || !!fill || (versioned && handed && !changedSince)}
-                title={versioned && handed && !changedSince ? "Change something to submit it again" : undefined} data-fill={fill || undefined} className={`btn btn-dark press order-4 ${handsIn ? "handin disabled:opacity-100" : ""} ${versioned && handed && !changedSince && !fill ? "!opacity-40" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>
-                {fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> {versioned ? "Submitted" : "Handed in"}</> : <><Icon name={/^(Hand in|Post|Submit|Re-submit)/.test(doneText) ? "send" : "check"} size={14} /> {doneText}</>}
+                title={versioned && handed && !changedSince ? "Change something to hand it in again" : undefined} data-fill={fill || undefined} className={`btn btn-dark press order-4 ${handsIn ? "handin disabled:opacity-100" : ""} ${versioned && handed && !changedSince && !fill ? "!opacity-40" : ""} ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>
+                {fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> Handed in</> : <><Icon name={/^(Hand in|Post)/.test(doneText) ? "send" : "check"} size={14} /> {doneText}</>}
               </button>
             )}
             {!handed && (
               // Not now: close it without finishing (anything written is kept). It stays in your hand for later.
-              <button onClick={() => p.onClose(false)} className={`btn btn-ghost press order-3 ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`} title="Close it for now; it stays in your hand, not done">
-                <Icon name="clock" size={14} /> Later
+              <button onClick={() => p.onClose(false)} aria-label="Later" className={`btn btn-ghost press order-3 max-sm:w-9 max-sm:justify-center max-sm:px-0 ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`} title="Close it for now; it stays in your hand, not done">
+                <Icon name="clock" size={14} /><span className="max-sm:hidden"> Later</span>
               </button>
             )}
             {checklist.length > 0 && !handed && (
@@ -719,14 +747,15 @@ export function CardDetail(p: DetailProps) {
             )}
             {handed ? (
               doneOnly || fill ? null : (
-                <span className="order-1 flex items-center gap-1.5 text-[13px] text-ink-2" aria-live="polite">
-                  <StatusIcon status="done" size={14} /> {open ? "Posted" : versioned ? "Submitted" : m.writers === "class" ? "Done" : m.type === "submit" || personal || (shared && m.writers === "group") ? "Handed in" : "Done"}
-                  <span className="text-ink-3">· {spent ? "Your teacher can ask you to revise it" : dirty || inFlight > 0 ? "Saving…" : retry ? "Not saved yet. Trying again…" : shared ? "Changes save as you type" : versioned && changedSince ? "Changes saved, not submitted" : "Saved"}</span>
+                <span className="order-1 flex min-w-0 items-center gap-1.5 truncate text-[13px] text-ink-2" aria-live="polite">
+                  <StatusIcon status="done" size={14} /> {versioned ? "Handed in" : open ? "Posted" : m.writers === "class" ? "Done" : m.type === "submit" || personal || (shared && m.writers === "group") ? "Handed in" : "Done"}
+                  {shared && m.writers === "group" && p.progress?.handedBy && <span className="text-ink-3">by {p.progress.handedBy === p.studentId ? "you" : p.students.find((x) => x.id === p.progress!.handedBy)?.name?.split(" ")[0] ?? "your group"}</span>}
+                  {!spent && <span className="text-ink-3">· {dirty || inFlight > 0 ? "Saving…" : retry ? "Not saved yet. Trying again…" : shared ? "Changes save as you type" : versioned && changedSince ? "Changes saved, not handed in yet" : "Saved"}</span>}
                   {!!p.progress?.peerLeft && <span className="text-[#a0561f]">· give feedback to {p.progress.peerLeft} more to finish</span>}
                 </span>
               )
             ) : doneOnly ? null : (
-              <span className={`order-1 text-[12.5px] ${retry ? "text-warn" : "text-ink-3"}`} aria-live="polite">{retry ? "Not saved yet. Trying again…" : "Saves as you type"}<span className="[@media(pointer:coarse)]:hidden"> · {typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl"}↵ to finish</span></span>
+              <span className={`order-1 text-[12.5px] ${retry ? "text-warn" : "text-ink-3 max-sm:hidden"}`} aria-live="polite">{retry ? "Not saved yet. Trying again…" : "Saves as you type"}<span className="[@media(pointer:coarse)]:hidden"> · {typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl"}↵ to finish</span></span>
             )}
           </div>
         )}
@@ -773,9 +802,9 @@ export function CardDetail(p: DetailProps) {
                 // This page first, as its own Done would (a page to write on needs something on it).
                 if (hasOutput && needsAnswer && !written && !p.progress?.work?.length && !shared) return void save("done");
                 const sub = p.group?.submits;
-                if (sub && !(await ask(sub === "Re-submit"
-                  ? { title: `Submit “${p.group!.title}” again?`, body: "Pages you changed go to your teacher as new versions; the earlier ones stay. You can delete a version until your teacher opens it.", confirm: "Re-submit" }
-                  : { title: `Submit “${p.group!.title}”?`, body: "Your teacher will see your work in it. You can submit again later, and delete what you submitted until your teacher opens it.", confirm: "Submit" }))) return;
+                if (sub && !(await ask(sub === "Hand in again"
+                  ? { title: `Hand in “${p.group!.title}” again?`, body: "Pages you changed go to your teacher as new versions; the earlier ones stay. You can delete a version until your teacher opens it.", confirm: "Hand in again" }
+                  : { title: `Hand in “${p.group!.title}”?`, body: "Your teacher will see your work in it. You can hand it in again later, and delete what you handed in until your teacher opens it.", confirm: "Hand in" }))) return;
                 const handled = turnsDone || (hasOutput && !shared);
                 if (turnsDone) read(); else if (hasOutput && !shared) save("done", true);
                 if (!p.group?.finish || (await p.group.finish(handled ? m.id : undefined))) p.onClose(true);
@@ -801,6 +830,7 @@ export function CardDetail(p: DetailProps) {
 }
 
 function Questions(p: DetailProps) {
+  const kb = useKeyboardInset();
   const { module: m, progress } = p;
   const set = asked(m);
   const total = set.length;
@@ -812,7 +842,7 @@ function Questions(p: DetailProps) {
     setRestarting(true);
     const r = await op<{ ok?: boolean; error?: string }>(p.courseId, { op: "retakeGroup", studentId: p.studentId, moduleId: m.id });
     if (r.ok === false) toast(r.error ?? "Couldn’t start again", { icon: "reset", tone: "plain" });
-    setDrafts({}); setOpened({}); setScoreOpened([]);
+    setDrafts({}); setOpened({}); setScoreOpened([]); setNear({}); setStep(0);
     await p.onChanged();
     setRestarting(false);
   }
@@ -824,6 +854,9 @@ function Questions(p: DetailProps) {
   const [drafts, setDrafts] = useState<Record<string, AnswerValue>>({});
   // The cards each question's answer just opened (said on the card, so they're easy to find, even after a wrong answer).
   const [opened, setOpened] = useState<Record<string, { id: string; title: string }[]>>({});
+  // A short answer a spelling slip away: true the first time ("very close"), the accepted spelling the second; "no" once
+  // they've said it isn't their word.
+  const [near, setNear] = useState<Record<string, true | string>>(() => Object.fromEntries(Object.entries(progress?.near ?? {}).filter(([qid]) => progress?.first?.[qid] === undefined).map(([qid, v]) => [qid, v.word ?? true])));
   const answers: Record<string, AnswerValue> = { ...(progress?.answers ?? {}), ...pending };
   const results = progress?.results ?? {};
   const reveal = progress?.reveal ?? {};
@@ -879,6 +912,8 @@ function Questions(p: DetailProps) {
     setTimeout(() => { setFill("done"); setTimeout(then, 950); }, Math.max(0, 700 - (clock() - fillFrom.current)));
   };
   async function handIn() {
+    // Handed in all at once can't be taken back: asked first (the only card here that asks).
+    if (!(await ask({ title: "Hand in your answers?", body: own && own.attempts > 1 && own.attempt < own.attempts ? "You can’t change them after this. It uses one of your tries." : "You can’t change them after you hand them in.", confirm: "Hand in" }))) return;
     for (const { t } of Object.values(saving.current)) clearTimeout(t);
     saving.current = {};
     setHanding(true);
@@ -893,14 +928,15 @@ function Questions(p: DetailProps) {
     setFill("");
   }
 
-  async function answer(qid: string, value: AnswerValue) {
+  async function answer(qid: string, value: AnswerValue, more?: { mine?: boolean }) {
     const q = set.find((x) => x.id === qid)!;
     const s = saving.current[qid];
     if (s) { clearTimeout(s.t); delete saving.current[qid]; }
     setPending((x) => ({ ...x, [qid]: value }));
     const payload = q.kind === "short" || isOpen(q) ? { text: value } : q.kind === "multi" ? { multi: value } : q.kind === "order" ? { order: value } : { choice: value };
-    const r = await op<{ ok: boolean; error?: string; dealt?: { id: string; title: string; lesson?: string }[]; groupDealt?: { id: string; title: string; lesson?: string }[] }>(p.courseId, { op: "answer", studentId: p.studentId, moduleId: m.id, qid, ...payload });
+    const r = await op<{ ok: boolean; error?: string; near?: true | string; dealt?: { id: string; title: string; lesson?: string }[]; groupDealt?: { id: string; title: string; lesson?: string }[] }>(p.courseId, { op: "answer", studentId: p.studentId, moduleId: m.id, qid, ...payload, ...more });
     if (!r.ok) toast(r.error ?? "Couldn’t save that answer", { icon: "quiz", tone: "plain" });
+    setNear((x) => { const n = { ...x }; if (r.near) n[qid] = r.near; else delete n[qid]; return n; });
     // Cards this answer dealt are said under it; cards the group's score dealt are said with the group's score.
     announceDealt([...(r.dealt ?? []), ...(r.groupDealt ?? [])], !r.groupDealt?.length || !!own);
     if (r.groupDealt?.length && own) setScoreOpened(r.groupDealt);
@@ -910,17 +946,72 @@ function Questions(p: DetailProps) {
   }
 
   const has = (v: AnswerValue | undefined) => v !== undefined && (Array.isArray(v) ? true : String(v).trim() !== "");
+  // One question at a time (a card with several, not a Google Form's grid): the question, and one button at the bottom
+  // that's always in the same place: Check (Hand in for an open one, Vote for a vote), then Next. Once it's all
+  // answered (or handed in), every question shows again with how it went.
+  const finished = progress?.status === "done" || (atEnd && !left.length);
+  const stepping = set.length > 1 && !m.signupView && !set.some((q) => q.grid) && !finished;
+  const [step, setStep] = useState(() => Math.max(0, set.findIndex((q) => progress?.answers?.[q.id] === undefined)));
+  const at = Math.min(step, Math.max(0, set.length - 1));
+  /** What's on a question now: picked, typed or put in order, not yet checked (or handed in). */
+  const nowValue = (q: Question): AnswerValue | undefined => {
+    if (q.kind === "order") return (drafts[q.id] ?? answers[q.id] ?? (atEnd ? valueOf(q) : undefined) ?? optionOrder(q, p.studentId, !isVote(m, q) && !isFree(m, q)).map((oi) => q.options[oi])) as AnswerValue;
+    if (q.kind === "multi") return (drafts[q.id] ?? (atEnd ? valueOf(q) : answers[q.id]) ?? []) as AnswerValue;
+    const v = q.id in drafts ? drafts[q.id] : atEnd ? valueOf(q) : answers[q.id];
+    return typeof v === "string" ? v.trim() : v ?? undefined;
+  };
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const lockedOf = (q: Question) => (atEnd && (progress?.answers?.[q.id] !== undefined || !left.length)) || (isFree(m, q) && progress?.answers?.[q.id] !== undefined) || handing || results[q.id] === true || (tried && results[q.id] !== undefined && !(q.id in pending));
   const optBtn = (on: boolean, extra = "") => `press flex items-center gap-2.5 rounded-[10px] border px-3 text-left ${p.big ? "py-3.5 text-[16px]" : "py-2.5 text-[14px]"} ${extra || (on ? "border-ink bg-white" : "border-line bg-white hover:border-line-strong hover:bg-[#fafaf9]")}`;
+  // The bar under the one question shown: back, where you are, and the one button (kept drafts are only touched when
+  // something is typed or pressed).
+  /* eslint-disable react-hooks/refs */
+  const stepBar = !stepping ? null : (() => {
+        const q = set[at], v = nowValue(q), lk = lockedOf(q);
+        const sentQ = progress?.answers?.[q.id] !== undefined || q.id in pending;
+        const ready = has(v as AnswerValue) && !(Array.isArray(v) && !v.length);
+        const toCheck = !atEnd && (!sentQ || (!lk && !same(v, answers[q.id])));
+        const last = at === set.length - 1;
+        const word = isOpen(q) ? "Hand in" : isVote(m, q) || isFree(m, q) ? "Vote" : "Check";
+        const r = results[q.id], checked = !atEnd && sentQ && !toCheck && r !== undefined && !(q.id in pending);
+        const empty = left.filter((x) => !x.optional && !given(x));
+        const big = p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4";
+        return (
+          <div style={kb ? { bottom: kb - 12 } : undefined} className="sticky -bottom-3 z-10 -mx-6 -mb-6 flex items-center gap-3 rounded-b-[inherit] border-t border-line bg-white px-6 pb-6 pt-3 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-8">
+            <button onClick={() => setStep(at - 1)} disabled={at === 0} aria-label="Previous question" className="btn btn-quiet press h-9 w-9 flex-none justify-center px-0 disabled:opacity-30"><Icon name="chevron" size={14} className="rotate-90" /></button>
+            <span className="flex items-center gap-1.5">
+              {set.map((x, i) => {
+                const tone = i === at ? "w-5 bg-ink" : results[x.id] === true ? "w-2 bg-ok" : results[x.id] === false ? "w-2 bg-bad" : progress?.answers?.[x.id] !== undefined || (atEnd && given(x)) ? "w-2 bg-ink-3" : "w-2 bg-line-strong";
+                return <button key={x.id} onClick={() => setStep(i)} aria-label={`Question ${i + 1}`} aria-current={i === at ? "step" : undefined} className={`h-2 rounded-full transition-all duration-300 ${tone}`} />;
+              })}
+            </span>
+            <span className="mono text-[12px] text-ink-3">{at + 1} / {set.length}</span>
+            {checked && <span className={`pop flex items-center gap-1 text-[13px] ${r ? "text-ok" : "text-bad"}`}><Icon name={r ? "check" : "x"} size={14} strokeWidth={2.2} />{r ? "Right" : "Not quite"}</span>}
+            {!atEnd && sentQ && r === undefined && !(q.id in pending) && <span className="text-[12.5px] text-ink-3">{isOpen(q) ? "Handed in" : "Your vote is in"}</span>}
+            <span className="flex-1" />
+            {toCheck ? (
+              <button onClick={() => void answer(q.id, v as AnswerValue)} disabled={!ready || q.id in pending} className={`btn btn-dark press ${big}`}><Icon name={isOpen(q) ? "send" : "check"} size={14} /> {q.id in pending ? "Checking…" : word}</button>
+            ) : atEnd && last ? (
+              <button onClick={() => void handIn()} disabled={empty.length > 0 || handing} data-fill={fill || undefined} title={empty.length ? `${empty.length} still to answer` : undefined} className={`btn btn-dark press handin ${handing ? "disabled:opacity-100" : ""} ${big}`}>{fill === "done" ? <><AllSetCheck size={15} delay={0} onGreen /> Handed in</> : "Hand in"}</button>
+            ) : !last ? (
+              <button onClick={() => setStep(at + 1)} className={`btn ${atEnd ? "btn-dark" : sentQ ? "btn-dark" : "btn-ghost"} press ${big}`}>{atEnd || sentQ ? "Next" : "Skip"} <Icon name="arrow" size={13} /></button>
+            ) : null}
+          </div>
+        );
+  })();
+  /* eslint-enable react-hooks/refs */
 
   return (
     <div className="space-y-6">
       {/* eslint-disable-next-line react-hooks/refs -- kept drafts are touched only when something is typed or pressed */}
       {set.map((q, qi) => {
+        if (stepping && qi !== at) return null;
         // (Skipped on a card that's handed in: closed too.)
         const sent = progress?.answers?.[q.id] !== undefined || q.id in pending || (atEnd && !left.length);
         const skipped = sent && progress?.answers?.[q.id] === undefined && !(q.id in pending);
         const picked = atEnd && !sent ? valueOf(q) : answers[q.id];
-        const showResult = !(q.id in pending) && has(picked) && results[q.id] !== undefined;
+        // (Picked again after checking: what's picked now isn't checked yet, so it's not marked.)
+        const showResult = !(q.id in pending) && has(picked) && results[q.id] !== undefined && (!stepping || atEnd || !(q.id in drafts) || same(drafts[q.id], answers[q.id]));
         const right = results[q.id];
         const rv = reveal[q.id];
         // The right answer, shown after the last try of a group with tries.
@@ -983,7 +1074,7 @@ function Questions(p: DetailProps) {
                   : <textarea value={draft} onChange={(e) => keep(q.id, e.target.value)} maxLength={5000} rows={3} disabled={handing} placeholder="Write your answer" aria-label={`Answer to question ${qi + 1}`}
                     className={`field w-full resize-y py-2.5 leading-relaxed [field-sizing:content] min-h-[5rem] ${p.big ? "text-[16px]" : "text-[14px]"}`} />}
                   {/* (Bottom right, where every card's next step is.) */}
-                  {!atEnd && <div className="mt-3 flex justify-end"><button onClick={() => void answer(q.id, draft.trim())} disabled={!draft.trim() || q.id in pending} className={`btn btn-dark press ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>Hand in</button></div>}
+                  {!atEnd && !stepping && <div className="mt-3 flex justify-end"><button onClick={() => void answer(q.id, draft.trim())} disabled={!draft.trim() || q.id in pending} className={`btn btn-dark press ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>Hand in</button></div>}
                 </div>
               );
             })() : q.kind === "short" ? (() => {
@@ -994,7 +1085,7 @@ function Questions(p: DetailProps) {
                     onChange={(e) => (atEnd ? keep(q.id, e.target.value) : setDrafts((d) => ({ ...d, [q.id]: e.target.value })))}
                     placeholder="Type your answer" aria-label={`Answer to question ${qi + 1}`}
                     className={`field ${p.big ? "h-12 text-[16px]" : "h-10"} ${showResult ? (right ? "border-ok/50 bg-ok/[0.04]" : "border-bad/45") : ""}`} />
-                  {!locked && !atEnd && <button className="btn btn-ghost press h-10 flex-none" disabled={!draft.trim()}>Check</button>}
+                  {!locked && !atEnd && !stepping && <button className="btn btn-ghost press h-10 flex-none" disabled={!draft.trim()}>Check</button>}
                   {showResult && <span className={`pop flex items-center ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={16} strokeWidth={2.2} /></span>}
                 </form>
               );
@@ -1019,11 +1110,11 @@ function Questions(p: DetailProps) {
                       );
                     })}
                   </div>
-                  {!locked && !atEnd && (
+                  {!locked && !atEnd && !stepping && (
                     // Where Done comes once it's answered: the bottom right, the same button.
                     <div className="mt-4 flex items-center gap-2">
                       {showResult && <span className={`pop flex items-center gap-1 text-[13px] ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={14} strokeWidth={2.2} />{right ? "Right" : ""}</span>}
-                      <button onClick={() => answer(q.id, cur)} disabled={!cur.length} className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> {free ? "Submit" : "Check"}</button>
+                      <button onClick={() => answer(q.id, cur)} disabled={!cur.length} className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> {free ? "Vote" : "Check"}</button>
                     </div>
                   )}
                   {locked && showResult && (right || keyIn) && <p className={`pop mt-1.5 flex items-center gap-1 text-[13px] ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={14} strokeWidth={2.2} /> {right ? "Right" : "Not right"}</p>}
@@ -1055,7 +1146,7 @@ function Questions(p: DetailProps) {
                       </li>
                     ))}
                   </ol>
-                  {!locked && !atEnd && (
+                  {!locked && !atEnd && !stepping && (
                     <div className="mt-2 flex items-center gap-2">
                       <button onClick={() => answer(q.id, cur)} className="btn btn-ghost press h-8">Check</button>
                       {showResult && <span className={`pop flex items-center gap-1 text-[13px] ${right ? "text-ok" : "text-bad"}`}><Icon name={right ? "check" : "x"} size={14} strokeWidth={2.2} /></span>}
@@ -1102,7 +1193,7 @@ function Questions(p: DetailProps) {
                   const opt = q.options[oi];
                   // A poll: pick (pick it again to clear it), then submit. Once in, the vote can't change.
                   const voted = vote && progress?.answers?.[q.id] !== undefined;
-                  const isPicked = free && !sent ? valueOf(q) === oi : vote ? (voted ? progress!.answers![q.id] === oi : valueOf(q) === oi) : picked === oi;
+                  const isPicked = stepping && !atEnd && !vote && !free ? (q.id in drafts ? drafts[q.id] : picked) === oi : free && !sent ? valueOf(q) === oi : vote ? (voted ? progress!.answers![q.id] === oi : valueOf(q) === oi) : picked === oi;
                   const isKey = keyIn && rv?.answer === oi && !isPicked;
                   let tone = "";
                   if (vote) tone = isPicked ? "border-[#4b56a8]/50 bg-[#eef0fb]" : voted ? "border-line bg-white opacity-60" : "";
@@ -1110,7 +1201,7 @@ function Questions(p: DetailProps) {
                   else if (isKey) tone = "border-dashed border-ok/60 bg-white";
                   return (
                     <button key={`${oi}-${isPicked && showResult && !vote ? (right ? "y" : "n") : ""}`}
-                      onClick={() => (atEnd ? !sent && !unpick(q, oi) && keep(q.id, oi, 0) : free ? setDrafts((d) => ({ ...d, [q.id]: oi })) : vote ? !voted && setDrafts((d) => { const n = { ...d }; if (n[q.id] === oi) delete n[q.id]; else n[q.id] = oi; return n; }) : answer(q.id, oi))}
+                      onClick={() => (atEnd ? !sent && !unpick(q, oi) && keep(q.id, oi, 0) : free ? setDrafts((d) => ({ ...d, [q.id]: oi })) : vote ? !voted && setDrafts((d) => { const n = { ...d }; if (n[q.id] === oi) delete n[q.id]; else n[q.id] = oi; return n; }) : stepping ? !locked && setDrafts((d) => ({ ...d, [q.id]: oi })) : answer(q.id, oi))}
                       disabled={vote ? voted : locked} aria-pressed={isPicked} className={`${optBtn(isPicked, tone)} ${q.scale ? "min-w-11 justify-center" : ""}`}>
                       {!q.scale && <span className={`flex h-4 w-4 flex-none items-center justify-center rounded-full border ${isPicked ? "border-ink bg-ink" : "border-line-strong"}`}>
                         {isPicked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
@@ -1125,19 +1216,25 @@ function Questions(p: DetailProps) {
                 {q.scale?.high && <span className="text-[12.5px] text-ink-3">{q.scale.high}</span>}
               </div>
             )}
-            {vote && !atEnd && !m.signupView && (!q.kind || q.kind === "choice") && progress?.answers?.[q.id] === undefined && (
+            {vote && !atEnd && !stepping && !m.signupView && (!q.kind || q.kind === "choice") && progress?.answers?.[q.id] === undefined && (
               <div className="mt-4 flex items-center gap-3">
-                <span className="text-[12.5px] text-ink-3">{typeof drafts[q.id] === "number" ? "You can't change it once it's in." : "Pick one. Pick it again to clear it."}</span>
+                <span className="text-[12.5px] text-ink-3">{typeof drafts[q.id] === "number" ? "You can't change it once it's in." : "Pick one. Pick it again to clear it."}{m.anonymous ? " Anonymous: no one, your teacher included, sees how you voted." : ""}</span>
                 <button onClick={() => { const v = drafts[q.id]; if (typeof v === "number") answer(q.id, v); }} disabled={typeof drafts[q.id] !== "number" || q.id in pending}
-                  className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> {q.id in pending ? "Sending…" : "Submit vote"}</button>
+                  className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> {q.id in pending ? "Sending…" : "Vote"}</button>
               </div>
             )}
-            {/* Nothing's right or wrong here: it's picked, then submitted. */}
-            {free && !atEnd && q.kind !== "multi" && !sent && <div className="mt-4 flex justify-end"><button onClick={() => { const v = drafts[q.id]; if (typeof v === "number") void answer(q.id, v); }} disabled={typeof drafts[q.id] !== "number"} className={`btn btn-dark press ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Submit</button></div>}
+            {/* (One question at a time, the vote line above isn't shown: that it's anonymous still is.) */}
+            {vote && stepping && m.anonymous && progress?.answers?.[q.id] === undefined && <p className="mt-3 text-[12.5px] text-ink-3">Anonymous: no one, your teacher included, sees how you voted.</p>}
+            {/* Nothing's right or wrong here: it's picked, then voted. */}
+            {free && !atEnd && !stepping && q.kind !== "multi" && !sent && <div className="mt-4 flex justify-end"><button onClick={() => { const v = drafts[q.id]; if (typeof v === "number") void answer(q.id, v); }} disabled={typeof drafts[q.id] !== "number"} className={`btn btn-dark press ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Vote</button></div>}
             {m.signupView && (
               <p className="mt-2 text-[12.5px] text-ink-3">
                 {m.signupView.locked ? "The groups are set." : m.signupView.mine === undefined ? "Pick the group you want to join." : "You can switch until your teacher locks the groups."}
               </p>
+            )}
+            {/* The class's votes held back by the teacher: after the due date, or not shown. */}
+            {vote && !m.signupView && progress?.answers?.[q.id] !== undefined && !tally && m.showResults && (
+              <p className="mt-3 rounded-xl bg-lane px-3 py-2.5 text-[12.5px] text-ink-2">{m.showResults === "due" && m.due ? `How the class voted shows after ${new Date(`${m.due}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}.` : "Your teacher will share how the class voted."}</p>
             )}
             {vote && !m.signupView && progress?.answers?.[q.id] !== undefined && tally && (() => {
               // How the class voted, once you have.
@@ -1172,6 +1269,17 @@ function Questions(p: DetailProps) {
                 <p className="rise mt-1.5 text-[12.5px] text-bad">{p.group || own ? "Not quite. Try again if you like: the score counts your first answer." : "Not quite. Try again if you like: your first answer is the one that counts."}</p>
               )
             )}
+            {q.kind === "short" && near[q.id] && results[q.id] === undefined && !(q.id in pending) && (
+              near[q.id] === true ? (
+                <p className="rise mt-1.5 text-[12.5px] text-warn">Very close. Check your spelling: this one didn’t count.</p>
+              ) : near[q.id] !== "no" && (
+                <div className="rise mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-lane px-3 py-2 text-[13px]">
+                  <span>Is this your word? <span className="font-medium">{near[q.id]}</span></span>
+                  <button onClick={() => { const w = near[q.id] as string; setDrafts((x) => ({ ...x, [q.id]: w })); void answer(q.id, w, { mine: true }); }} className="btn btn-dark press ml-auto h-8 px-3 text-[12.5px]">Yes, that’s my word</button>
+                  <button onClick={() => setNear((x) => ({ ...x, [q.id]: "no" }))} className="btn btn-ghost press h-8 px-3 text-[12.5px]">No</button>
+                </div>
+              )
+            )}
             {skipped && <p className="mt-1.5 text-[12.5px] text-ink-3">Skipped</p>}
             {/* A vote, or a right answer, that dealt cards: say which, so they're easy to find. */}
             {opened[q.id] && (vote || free || (showResult && right)) && <OpenedCards cards={opened[q.id]} course={p.course} caption={opened[q.id].length > 1 ? "Cards just for you" : "A card just for you"} />}
@@ -1186,6 +1294,7 @@ function Questions(p: DetailProps) {
           </fieldset>
         );
       })}
+      {stepBar}
       {/* Answered one at a time, and every question can be skipped: a way to finish without answering (no score). */}
       {!atEnd && !m.poll && set.length > 0 && set.every((q) => q.optional) && progress?.status !== "done" && !Object.keys(progress?.answers ?? {}).length && (
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
@@ -1199,7 +1308,7 @@ function Questions(p: DetailProps) {
           }} className={`btn btn-ghost press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}>Skip and finish</button>
         </div>
       )}
-      {atEnd && left.length > 0 && (() => {
+      {atEnd && left.length > 0 && !stepping && (() => {
         const empty = left.filter((q) => !q.optional && !given(q));
         return (
           <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
@@ -1241,10 +1350,10 @@ function Questions(p: DetailProps) {
           {scoreOpened.length > 0 && <OpenedCards cards={scoreOpened} course={p.course} caption="Your score opened this" />}
           {/* Nothing to try again for once every answer is right. */}
           {/* (No score at all, every question skipped: a try is still theirs to use, once nothing waits for the teacher.) */}
-          {own && own.attempt < own.attempts && (own.score === undefined ? !unchecked(m, progress).length : own.score < 100) && (
+          {own && own.attempt < own.attempts && (own.score === undefined || own.score < 100 || unchecked(m, progress).length > 0) && (
             <span className="mt-2.5 flex flex-wrap items-center gap-2">
               <button disabled={restarting} onClick={() => void retake()} className="btn btn-ghost press h-8"><Icon name="reset" size={13} /> Try again ({own.attempts >= 99 ? "as often as you like" : `${own.attempts - own.attempt} left`})</button>
-              <span className="text-[12.5px] text-ink-3">{own.average ? "The average of your tries counts." : "Your best try counts."}</span>
+              <span className="text-[12.5px] text-ink-3">{own.average ? "The average of your tries counts." : "Your best try counts."}{unchecked(m, progress).length > 0 ? " Trying again now, the answers your teacher hasn’t checked count as not right for this try." : ""}</span>
             </span>
           )}
         </div>
@@ -1278,8 +1387,8 @@ function GroupLine({ course, m, me }: { course: Course; m: Module; me: string })
 function Submitted({ list, courseId, studentId, moduleId, rich, onChanged }: { list: import("@/lib/types").Submission[]; courseId: string; studentId: string; moduleId: string; rich?: boolean; onChanged: () => unknown }) {
   const [openId, setOpenId] = useState<string | null>(null);
   return (
-    <section className="mt-6" aria-label="What you submitted">
-      <h3 className="text-[12.5px] font-medium text-ink-2">Submitted</h3>
+    <section className="mt-6" aria-label="What you handed in">
+      <h3 className="text-[12.5px] font-medium text-ink-2">Handed in</h3>
       <ul className="mt-2 space-y-1.5">
         {[...list].reverse().map((v, i) => {
           const n = list.length - i;
@@ -1293,10 +1402,10 @@ function Submitted({ list, courseId, studentId, moduleId, rich, onChanged }: { l
                 </button>
                 {v.seenAt ? <span className="flex items-center gap-1 text-ink-3"><Icon name="eye" size={12} /> Seen by your teacher</span> : (
                   <button onClick={async () => {
-                    if (!(await ask({ title: list.length > 1 ? `Delete version ${n}?` : "Delete what you submitted?", body: list.length > 1 ? "Your teacher hasn’t opened it yet. It’s gone for good; your other versions stay." : "Your teacher hasn’t opened it yet. It’s gone for good, and the card isn’t submitted any more. What you wrote stays on the page.", confirm: "Delete", danger: true }))) return;
+                    if (!(await ask({ title: list.length > 1 ? `Delete version ${n}?` : "Delete what you handed in?", body: list.length > 1 ? "Your teacher hasn’t opened it yet. It’s gone for good; your other versions stay." : "Your teacher hasn’t opened it yet. It’s gone for good, and the card isn’t handed in any more. What you wrote stays on the page.", confirm: "Delete", danger: true }))) return;
                     const r = await op<{ ok?: boolean; error?: string }>(courseId, { op: "removeSubmission", studentId, moduleId, submissionId: v.id });
                     if (r.ok === false) toast(r.error ?? "Couldn’t delete it", { icon: "x", tone: "plain" });
-                    else toast(list.length > 1 ? `Deleted version ${n}` : "Deleted what you submitted", { icon: "trash", tone: "plain" });
+                    else toast(list.length > 1 ? `Deleted version ${n}` : "Deleted what you handed in", { icon: "trash", tone: "plain" });
                     await onChanged();
                   }} className="btn btn-quiet press h-7 px-2 text-[12px] hover:!text-bad"><Icon name="trash" size={12} /> Delete</button>
                 )}
@@ -1308,4 +1417,20 @@ function Submitted({ list, courseId, studentId, moduleId, rich, onChanged }: { l
       </ul>
     </section>
   );
+}
+
+/** How far a phone's on-screen keyboard covers the page from the bottom (0 when there's none). iOS doesn't shorten the
+ *  page for it (Android does, with the viewport's interactive-widget), so a bar at the bottom is lifted by this much. */
+function useKeyboardInset() {
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    if (!vv) return;
+    // (Pinch-zoomed, the visible part is smaller with no keyboard: only a field being typed in counts.)
+    const typing = () => { const a = document.activeElement as HTMLElement | null; return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA)$/.test(a.tagName)); };
+    const read = () => { const h = Math.round(window.innerHeight - vv.height - vv.offsetTop); setInset(h > 80 && vv.scale < 1.05 && typing() ? h : 0); };
+    vv.addEventListener("resize", read); vv.addEventListener("scroll", read);
+    return () => { vv.removeEventListener("resize", read); vv.removeEventListener("scroll", read); };
+  }, []);
+  return inset;
 }

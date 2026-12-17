@@ -71,7 +71,7 @@ async function main() {
 
   // —— Each card's numbers ——
   const stats = await runTool(user, origin, "card_stats", { course_id: c.id });
-  check("who has finished a card, and who hasn't", /“Draw a half”.*finished 1 of 2; not yet: Demo Student B \(demo\)/.test(stats), stats);
+  check("who has finished a card, and who hasn't (nothing saved: not started)", /“Draw a half”.*finished 1 of 2; not yet: not started Demo Student B \(demo\)/.test(stats), stats);
   check("a card nobody has done says so", /“Draw a third”.*finished 0 of 2; nobody yet/.test(stats), stats);
   check("a card only some get counts only them", /“Only for B”.*finished 0 of 1 \(the one student who get/.test(stats) && !/“Only for B”[^\n]*Demo Student A/.test(stats), stats);
   const one = await runTool(user, origin, "card_stats", { course_id: c.id, lesson_id: "l2" });
@@ -178,6 +178,273 @@ async function main() {
     check("find: reads around the words", /blue tag marked SAPPHIRE/.test(found), found.slice(0, 300));
     const q = String(await runTool(user, origin, "get_work", { course_id: c.id, card_id: "m-q", student_id: "s-demo-a" }));
     check("a changed answer: first and latest both said, and which one scores", /first answer this try: not right, latest: right/.test(q) && /doesn't score/.test(q) && /Score on this card: 0\/1/.test(q), q);
+  }
+
+  // —— (0.7 audit) What she reads right, what she can now read, and what she can now do ——
+  {
+    const run = (name: string, args: Record<string, unknown>) => runTool(user, origin, name, args);
+    const bio = makeCourse("u-t", "Biology", [
+      { id: "bw1", title: "Week 1", lessons: [{ id: "bl1", title: "Cells", branches: {}, modules: [
+        card("b-essay", "Essay on cells", { grade: { by: "points", out: 10, weight: 40 } } as Partial<Module>),
+        // (An older card, as kept from before: a list of videos, a checklist and prompts of its own; new ones fold them into its text.)
+        { id: "b-vid", type: "submit", kind: "answer", title: "Watch and tick", body: "Write.", audience: { kind: "all" }, tools: [], playlist: [{ id: "v1", title: "Intro", url: "https://example.test/1" }, { id: "v2", title: "Deeper", url: "https://example.test/2" }], checklist: ["Read", "Watch", "Sum up"], prompts: ["What is a cell?", "Name a part"] } as unknown as Module,
+        cleanCard({ id: "b-poll", type: "practice", kind: "choice", poll: true, title: "Favourite organelle", body: "", audience: { kind: "all" }, tools: [], questions: [{ id: "pq", text: "Pick one", options: ["Nucleus", "Mitochondria"] }] } as unknown as Module),
+        card("b-some", "Only for Ana", { audience: { kind: "student", studentId: "r1", studentIds: ["r1"] } } as Partial<Module>),
+        card("b-class", "Class page", { writers: "class" } as Partial<Module>),
+        cleanCard({ id: "b-wall", type: "wall", title: "Old wall", body: "", audience: { kind: "all" }, tools: [], wall: { posting: "students", comments: true, reactions: "likes", anonymous: false, approval: false } } as unknown as Module),
+      ] }] },
+    ] as never);
+    bio.timeZone = "Asia/Tokyo";
+    bio.students = [{ id: "r1", name: "Ana Real", email: "ana@example.test", userId: "u-ana", invitedAt: Date.UTC(2026, 10, 2) } as never, { id: "r2", name: "Ben Real", email: "ben@example.test" } as never, { id: "s-demo-x", name: "Demo X", demo: true } as never];
+    bio.waiting = [{ id: "w9", name: "Wanda Waiting", email: "w@example.test" } as never];
+    bio.people = [{ email: "co@example.test", role: "viewer", at: 1 }];
+    bio.skills = [{ id: "sk1", name: "Explaining" }];
+    bio.levels = [{ n: 1, name: "Starting", description: "", use: "" }, { n: 2, name: "Growing", description: "", use: "" }, { n: 3, name: "Secure", description: "", use: "" }, { n: 4, name: "Deep", description: "", use: "" }];
+    bio.groups = [{ id: "g1", name: "Red", studentIds: ["r1", "r2"], roles: { r1: "Speaker" } }];
+    const bp = (d.progress[bio.id] ??= {});
+    const t0 = Date.UTC(2026, 11, 1, 3, 0); // 12:00 in Tokyo
+    // Ana handed in once, then kept writing (a newer working copy, longer); her feedback had an earlier round.
+    (bp.r1 ??= {})["b-essay"] = { status: "done", output: "Cells are small. And I added much more since handing in.", handedAt: t0, submissions: [{ id: "sub1", at: t0, output: "Cells are small." }], review: { verdict: "good", text: "Good start", at: t0 + 3600_000, grade: 8, levels: { sk1: 3 } }, earlier: [{ verdict: "revise", text: "Add more", at: t0 - 86400_000 }], ai: { state: "error", at: t0, model: "gpt-x", error: "The key has no credit" }, notes: [{ id: "n1", by: "teacher", text: "Nice line", at: t0, quote: "Cells" }], updatedAt: t0 + 7200_000 } as Progress;
+    bp.r1["b-vid"] = { status: "doing", watched: ["v1"], checks: [0, 2], responses: ["The smallest unit of life", ""], highlights: [{ start: 0, end: 5 }], updatedAt: t0 } as Progress;
+    bp.r1["b-poll"] = { status: "done", answers: { pq: 1 }, updatedAt: t0 } as Progress;
+    (bp["s-demo-x"] ??= {})["b-poll"] = { status: "done", answers: { pq: 1 }, updatedAt: t0 } as Progress;
+    (bp.r2 ??= {})["b-essay"] = { status: "doing", output: "Draft", updatedAt: t0 } as Progress;
+    bp.r2["b-class"] = { status: "doing", output: "Our class page so far", updatedAt: t0 } as Progress;
+    (d.posts[bio.id] ??= []).push({ id: "bp1", moduleId: "b-wall", studentId: "r2", text: "Mitochondria rock", createdAt: t0, likes: ["r1"], anonymous: true, section: "Ideas", comments: [{ id: "c1", from: "r1", text: "Agreed", at: t0 + 60_000 }, { id: "c2", from: "r2", text: "Thanks", at: t0 + 120_000, replyTo: "c1", helpful: true }] } as never);
+    (d.nudges[bio.id] ??= []).push({ id: "nu1", studentId: "r2", text: "Don't forget the essay", at: t0, moduleId: "b-essay" } as never, { id: "nu2", studentId: "r1", text: "Can I have more time?", at: t0 + 60_000, from: "student" } as never);
+    save();
+
+    // A1, A5: what was handed in, the newer copy said apart, times in the course's zone, earlier rounds dated.
+    const w = String(await run("get_work", { course_id: bio.id, card_id: "b-essay", student_id: "r1" }));
+    check("get_work shows the handed-in version, not the newer working copy", /Cells are small\./.test(w) && !/I added much more/.test(w), w.slice(0, 600));
+    check("…and says there's a newer working copy, and how it differs", /newer working copy, not handed in: \d+ characters against 16 handed in, \d+ more/.test(w), w);
+    check("times are in the course's time zone, said", /handed in 2026-12-01 12:00/.test(w) && /Asia\/Tokyo, the course's time zone/.test(w), w.slice(0, 300));
+    check("an earlier round says its date, and keeps its round id", new RegExp(`Earlier feedback \\(round ${t0 - 86400_000}, given 2026-11-30 12:00\\)`).test(w), w);
+    check("the AI's feedback failing is said, with why", /AI feedback failed \(2026-12-01 12:00, gpt-x\): The key has no credit/.test(w), w);
+    check("the feedback's grade and skill levels, and comments with their note_id", /grade 8\/10/.test(w) && /Explaining 3\/4/.test(w) && /note_id n1/.test(w), w);
+    const act = String(await run("get_work", { course_id: bio.id, card_id: "b-vid", student_id: "r1" }));
+    check("one student on one card: videos watched, checklist, prompts' answers, highlights", /Videos watched: 1 of 2 \(“Intro”\); not yet: “Deeper”/.test(act) && /Checklist: 2 of 3 ticked \(1, 3\)/.test(act) && /Prompt 1 \(“What is a cell\?”\): The smallest unit of life/.test(act) && /Highlighted/.test(act), act);
+    const shared = String(await run("get_work", { course_id: bio.id, card_id: "b-class" }));
+    check("a class page is read as the shared page, not handed in yet", /Our class page so far/.test(shared) && /The class's shared page, as it is now: not handed in yet/.test(shared), shared);
+    // A page the class writes together, live: read once (not once per student), even for a student with nothing saved.
+    const { setText } = await import("../lib/collab");
+    setText(bio.id, "b-class:class", "Live class text, typed just now", true);
+    const liveDoc = String(await run("get_work", { course_id: bio.id, card_id: "b-class" }));
+    check("a shared page's live text, once, for everyone who writes it", (liveDoc.match(/Live class text/g) ?? []).length === 1 && /written together by the whole class/.test(liveDoc), liveDoc);
+    // A course with no time zone (and a teacher without one): said which zone the times are in.
+    const noZone = makeCourse("u-t", "No zone", [{ id: "zw", title: "Week 1", lessons: [{ id: "zl", title: "One", branches: {}, modules: [card("z-a", "Write")] }] }] as never);
+    noZone.students = [{ id: "zs", name: "Zed" } as never];
+    (d.progress[noZone.id] ??= {}).zs = { "z-a": { status: "done", output: "x", handedAt: t0, updatedAt: t0 } as Progress };
+    const z = String(await run("get_work", { course_id: noZone.id, card_id: "z-a", student_id: "zs" }));
+    check("a course with no time zone says which zone its times are in", /Times in UTC \(neither the course nor the teacher has a time zone set\)/.test(z) && /handed in 2026-12-01 03:00/.test(z), z.slice(0, 200));
+    // A record still at "todo" with nothing in it (as a retry leaves) isn't "started".
+    (d.progress[noZone.id].zs2 ??= {})["z-a"] = { status: "todo", updatedAt: t0 } as Progress;
+    noZone.students.push({ id: "zs2", name: "Yan" } as never);
+    const zc = String(await run("get_card", { course_id: noZone.id, card_id: "z-a" }));
+    check("an empty todo record counts as not started", /2 real: 1 done \(Zed\); 0 started; 1 not started \(Yan\)/.test(zc), zc);
+
+    // A2, B poll: who has the card, real and demo apart, by name; the picks.
+    const gc = String(await run("get_card", { course_id: bio.id, card_id: "b-some" }));
+    check("get_card counts only students who have the card", /the 1 student who have it/.test(gc) && /1 real: 0 done; 0 started; 1 not started \(Ana Real\)/.test(gc) && !/Ben Real\)/.test(gc.split("Open to students")[0]), gc);
+    const gp = String(await run("get_card", { course_id: bio.id, card_id: "b-poll" }));
+    check("get_card names each state, demo apart, and a poll's picks", /2 real: 1 done \(Ana Real\); 0 started; 1 not started \(Ben Real\)/.test(gp) && /1 demo: 1 done \(Demo X\)/.test(gp) && /Q1 picks \(2 answered, demo students included\): “Nucleus” 0, “Mitochondria” 2/.test(gp), gp);
+    const cs = String(await run("card_stats", { course_id: bio.id }));
+    check("card_stats splits not yet into started and not started, and shows a poll's picks", /“Essay on cells”[^\n]*not yet: started Ben Real/.test(cs) && /“Favourite organelle”[^\n]*Q1 picks/.test(cs), cs);
+
+    // A4: never cut silently.
+    const big = makeCourse("u-t", "Big class", [{ id: "gw", title: "Week 1", lessons: Array.from({ length: 12 }, (_, i) => ({ id: `gl${i}`, title: `Lesson ${i}`, branches: {}, modules: Array.from({ length: 6 }, (_, k) => card(`gm${i}-${k}`, `A card with a fairly long title number ${i}-${k}`)) })) }] as never);
+    big.students = Array.from({ length: 40 }, (_, i) => ({ id: `gs${i}`, name: `Student Number ${i}` }) as never);
+    // (Five of them have finished every card: the other 35 are named on each.)
+    for (let i = 0; i < 5; i++) d.progress[big.id] = { ...d.progress[big.id], [`gs${i}`]: Object.fromEntries(big.weeks[0].lessons.flatMap((l) => l.modules.map((m) => [m.id, { status: "done", updatedAt: 1 } as Progress]))) };
+    save();
+    const p1 = String(await run("card_stats", { course_id: big.id }));
+    check("card_stats past its room comes in pages, and says so", p1.length <= 20_000 && /\(Page 1 of \d+: page 2 for the next/.test(p1), p1.slice(-300));
+    check("a long list of names says how many more and how to read them all", /and 20 more \(card_stats card_id gm0-0 lists them all\)/.test(p1), p1.slice(0, 600));
+    const allNames = String(await run("card_stats", { course_id: big.id, card_id: "gm3-2" }));
+    check("card_id: every name, none left out", /Student Number 39/.test(allNames) && !/more \(card_stats/.test(allNames), allNames.slice(0, 300));
+
+    // A3, list_held.
+    check("list_held no longer says her changes never wait there", !/never here/.test(toolNamed("list_held")!.description) && /hold: true/.test(toolNamed("list_held")!.description), toolNamed("list_held")!.description);
+
+    // B: roster, access, groups' roles, skills' levels, grades, messages, discussion, history, data, courses.
+    const ls = String(await run("list_students", { course_id: bio.id }));
+    check("list_students: email, signed in or not, invited, who's waiting", /Ana Real \(student r1\) · ana@example.test · signed in · invited 2026-11-02/.test(ls) && /Ben Real[^\n]*hasn't signed in yet/.test(ls) && /Wanda Waiting/.test(ls), ls);
+    const course = String(await run("get_course", { course_id: bio.id }));
+    check("get_course: join code, co-teachers, group roles, rubric levels", /class code/.test(course) && /co@example.test \(viewer\)/.test(course) && /Ana Real \[Speaker\]/.test(course) && /1 Starting/.test(course), course.slice(0, 900));
+    const gr = String(await run("list_grades", { course_id: bio.id }));
+    check("list_grades: weights, how much is graded, skill levels", /weighted cards: 40% of 40% graded so far/.test(gr) && /skill levels \(yours\): Explaining 3\/4/.test(gr) && /“Essay on cells” 40%/.test(gr), gr);
+    const msgs = String(await run("read_messages", { course_id: bio.id }));
+    check("read_messages: times, unread, the card it's about, and threads only the teacher wrote in", /\[2026-12-01 12:01 · unread\]/.test(msgs) && /only the teacher has written/.test(msgs) && /about “Essay on cells”/.test(msgs), msgs);
+    const disc = String(await run("get_discussion", { course_id: bio.id, card_id: "b-wall" }));
+    check("get_discussion: when, likes, topic, anonymous, threads, helpful", /post_id bp1, 2026-12-01 12:00/.test(disc) && /1 like/.test(disc) && /topic “Ideas”/.test(disc) && /posted anonymously/.test(disc) && /\n    ↳ \(reply_id c2\) Ben Real, 2026-12-01 12:02 \(marked helpful\)/.test(disc), disc);
+    const hist = String(await run("course_history", { course_id: bio.id }));
+    check("course_history says the teacher's own edits aren't kept", /aren't kept one by one/.test(hist), hist);
+    const { courseData } = await import("../lib/assistanttools");
+    const data = courseData(user, origin, bio.id);
+    check("data(): kinds as her tools say them, and scores out of", data.weeks[0].lessons[0].cards.find((x) => x.id === "b-poll")?.kind === "poll" && data.weeks[0].lessons[0].cards.find((x) => x.id === "b-essay")?.kind === "page", data.weeks[0].lessons[0].cards);
+    const lc = String(await run("list_courses", {}));
+    check("list_courses: real and demo students apart, and who waits", /Biology[^\n]*2 real students and 1 demo · 1 waiting to be let in/.test(lc), lc);
+    user.ai = { provider: "openai", model: "gpt-x", key: "SECRET-KEY-123", tail: "123", saved: { openai: { key: "SECRET-KEY-123", tail: "123", status: { state: "no_credit", at: 1 } } } } as never;
+    const ai = String(await run("ai_status", {}));
+    check("ai_status is hers, says the setup, never the key", !!toolNamed("ai_status") && /openai, gpt-x/.test(ai) && /no_credit/.test(ai) && !/SECRET|123/.test(ai), ai);
+    user.ai = undefined;
+
+    // C: actions.
+    const lvl = (name: string, args: Record<string, unknown>) => levelFor(toolNamed(name)!, args, DEFAULT_MAY);
+    // C1: change the grade and verdict of feedback already sent; the words alone keep its grade; take it back.
+    await run("edit_feedback", { course_id: bio.id, student_id: "r1", card_id: "b-essay", round: "current", text: "Good start, well argued", confirmed: true });
+    check("changing the words keeps the grade and skill levels", bp.r1["b-essay"].review?.grade === 8 && bp.r1["b-essay"].review?.levels?.sk1 === 3 && bp.r1["b-essay"].review?.text === "Good start, well argued", bp.r1["b-essay"].review);
+    await run("edit_feedback", { course_id: bio.id, student_id: "r1", card_id: "b-essay", round: "current", grade: 9 });
+    check("the grade changes", bp.r1["b-essay"].review?.grade === 9, bp.r1["b-essay"].review);
+    const flip = String(await run("edit_feedback", { course_id: bio.id, student_id: "r1", card_id: "b-essay", round: "current", verdict: "revise" }));
+    check("the verdict changes, and what that does is said", bp.r1["b-essay"].review?.verdict === "revise" && bp.r1["b-essay"].status === "doing" && /back in their hand/.test(flip), { flip, p: bp.r1["b-essay"] });
+    const back = String(await run("edit_feedback", { course_id: bio.id, student_id: "r1", card_id: "b-essay", round: "current", remove: true }));
+    check("the latest feedback taken back (a revise undone: finished again)", !bp.r1["b-essay"].review && bp.r1["b-essay"].status === "done" && /Took back/.test(back), { back, p: bp.r1["b-essay"] });
+    // C2: a spreadsheet file.
+    const file = String(await run("grades_file", { course_id: bio.id, what: "grades" }));
+    const fs = await import("node:fs");
+    const { gradesCsv } = await import("../lib/mcp/tools7");
+    const csv = gradesCsv(db().courses[bio.id], "grades").csv;
+    check("grades as a CSV file, with each graded card, demo students left out", /Ana Real/.test(csv) && /Essay on cells \(40%\)/.test(csv) && !/Demo X/.test(csv) && lvl("grades_file", { course_id: bio.id }) === "do", { file, csv });
+    check("the grades file is a signed-in download, never a stored file anyone with the link opens", new RegExp(`/api/course/${bio.id}/grades-file\\?what=grades`).test(file) && !/\/api\/upload\//.test(file), file);
+    // C3: feedback to the whole group; a card for a group.
+    bp.r2["b-essay"] = { status: "done", output: "Ben's essay", handedAt: t0, updatedAt: t0 } as Progress;
+    bp.r1["b-essay"].submissions = undefined;
+    const fg = String(await run("give_feedback", { course_id: bio.id, student_id: "r1", card_id: "b-essay", verdict: "good", text: "Well done, Red", to_group: true }));
+    check("feedback to the whole group", bp.r2["b-essay"].review?.text === "Well done, Red" && /and 1 groupmates/.test(fg), fg);
+    const gave = String(await run("give_card_to", { course_id: bio.id, card_id: "b-some", groups: ["Red"], confirmed: true }));
+    const some = bio.weeks[0].lessons[0].modules.find((m) => m.id === "b-some")!;
+    check("a card given to a whole group", some.audience.kind === "student" && JSON.stringify(some.audience.groups) === JSON.stringify(["default~g1"]), { gave, a: some.audience });
+    await run("give_card_to", { course_id: bio.id, card_id: "b-some", students: [], confirmed: true });
+    check("students: [] gives it to everyone again (its groups too)", bio.weeks[0].lessons[0].modules.find((m) => m.id === "b-some")!.audience.kind === "all");
+    await run("give_card_to", { course_id: bio.id, card_id: "b-some", students: ["r1"], confirmed: true });
+    // C4: an older discussion card's settings.
+    await run("update_card", { course_id: bio.id, card_id: "b-wall", changes: { discussion: { anonymous: true, approval: true, reactions: "both", topics: ["Ideas", "Questions"], structured: true } } });
+    const wl = bio.weeks[0].lessons[0].modules.find((m) => m.id === "b-wall")!.wall!;
+    check("a discussion card's settings change", wl.anonymous && wl.approval && wl.reactions === "both" && wl.sections?.join() === "Ideas,Questions" && wl.structured === true, wl);
+    const notWall = String(await run("update_card", { course_id: bio.id, card_id: "b-essay", changes: { discussion: { anonymous: true } } }));
+    check("…and on a page, said to do nothing", /discussion did nothing/.test(notWall), notWall);
+    const wallCard = String(await run("get_card", { course_id: bio.id, card_id: "b-wall" }));
+    check("…and the settings read back", /"approval": true/.test(wallCard) && /"reactions": "both"/.test(wallCard) && /"structured": true/.test(wallCard) && /Questions/.test(wallCard), wallCard.slice(0, 800));
+    // C5: a sign-in link, asking first; never for an outside AI app.
+    check("a student's link asks first with real students", lvl("student_link", { course_id: bio.id, student_id: "r2" }) === "ask");
+    const sl = String(await run("student_link", { course_id: bio.id, student_id: "r2" }));
+    check("a student's sign-in link", /Ben Real's sign-in link[^:]*: http/.test(sl), sl);
+    const serverSrc = fs.readFileSync(`${__dirname}/../lib/mcp/server.ts`, "utf8");
+    check("the sign-in link and the grades file aren't for outside AI apps", /NOT_FOR_APPS = new Set\(\[[^\]]*"student_link"/.test(serverSrc) && /NOT_FOR_APPS = new Set\(\[[^\]]*"grades_file"/.test(serverSrc));
+    // C6: deleted courses: listed and restored; never deleted for good by a tool.
+    const gone = makeCourse("u-t", "Old course", [{ id: "ow", title: "Week 1", lessons: [{ id: "ol", title: "One", branches: {}, modules: [] }] }] as never);
+    const { binCourse } = await import("../lib/store");
+    binCourse(gone.id);
+    const dl = String(await run("deleted_courses", {}));
+    check("deleted courses listed", /Old course \(id [^)]+\) · deleted/.test(dl), dl);
+    check("restoring one asks first", lvl("restore_course", { course_id: gone.id }) === "ask");
+    await run("restore_course", { course_id: gone.id, confirmed: true });
+    check("restored", !!d.courses[gone.id], Object.keys(d.courses));
+    const toolSrc = ["tools", "tools2", "tools3", "tools4", "tools5", "tools6", "tools7"].map((f) => fs.readFileSync(`${__dirname}/../lib/mcp/${f}.ts`, "utf8")).join("\n");
+    check("no tool deletes a course, or a deleted one for good", !/action: "forget"/.test(toolSrc) && !/DELETE as coursesDELETE|coursesDELETE/.test(toolSrc), "");
+    // C7: a comment taken away; groups keep their roles; a grouping deleted, asking first.
+    await run("comment_on_work", { course_id: bio.id, student_id: "r1", card_id: "b-essay", remove_note_id: "n1" });
+    check("a comment taken away", !bp.r1["b-essay"].notes?.some((n) => n.id === "n1"), bp.r1["b-essay"].notes);
+    await run("set_groups", { course_id: bio.id, grouping: "default", groups: [{ name: "Red", student_ids: ["r1", "r2"] }] });
+    check("changing groups keeps their roles", bio.groups?.[0].roles?.r1 === "Speaker", bio.groups);
+    await run("set_groups", { course_id: bio.id, grouping: "default", groups: [{ name: "Red", student_ids: ["r1", "r2"], roles: { r2: "Timekeeper" } }] });
+    check("roles set", bio.groups?.[0].roles?.r2 === "Timekeeper" && !bio.groups?.[0].roles?.r1, bio.groups);
+    await run("set_groups", { course_id: bio.id, grouping: "new", name: "Labs", groups: [{ name: "A", student_ids: ["r1"] }] });
+    const labs = bio.groupings?.find((g) => g.name === "Labs");
+    check("deleting a grouping asks first", lvl("delete_grouping", { course_id: bio.id, grouping: labs?.id }) === "ask");
+    await run("delete_grouping", { course_id: bio.id, grouping: labs?.id, confirmed: true });
+    check("a grouping deleted", !bio.groupings?.some((g) => g.name === "Labs"), bio.groupings);
+    // C8: weeks from another course; the Library's cards and templates.
+    const weeksBefore = bio.weeks.length;
+    const imp = String(await run("import_weeks", { course_id: bio.id, from_course_id: c.id }));
+    check("weeks brought in from another course, on Hold", bio.weeks.length === weeksBefore + 1 && /on Hold/.test(imp), imp);
+    const libId = (user.cards ?? [])[0]?.id;
+    check("renaming a saved card just happens; deleting it asks", lvl("library_item", { library_card_id: libId, rename: "X" }) === "do" && lvl("library_item", { library_card_id: libId, delete: true }) === "ask");
+    await run("library_item", { library_card_id: libId, rename: "Thirds, renamed" });
+    check("a saved card renamed", (user.cards ?? []).find((x) => x.id === libId)?.name === "Thirds, renamed", (user.cards ?? []).map((x) => x.name));
+    await run("library_item", { library_card_id: libId, delete: true, confirmed: true });
+    check("a saved card deleted", !(user.cards ?? []).some((x) => x.id === libId));
+    await run("save_template", { course_id: c.id });
+    const tpl = (d.templates?.["u-t"] ?? []).find((t) => /Fractions/.test(t.name))!;
+    await run("library_item", { template_id: tpl.id, rename: "Fractions template" });
+    check("a template renamed", tpl.name === "Fractions template", tpl.name);
+    await run("library_item", { template_id: tpl.id, delete: true, confirmed: true });
+    check("a template deleted", !(d.templates?.["u-t"] ?? []).some((t) => t.id === tpl.id));
+    // C9: what a colleague sent, read and kept.
+    d.users["u-co"] = { id: "u-co", email: "co@example.test", name: "Colleague", hash: "", salt: "", createdAt: Date.now() } as never;
+    (d.letters["u-co~u-t"] ??= []).push({ id: "lt1", from: "u-co", text: "Here's a card for you", at: t0, pack: { card: { name: "Cell quiz", module: { type: "read", kind: "content", title: "Cell quiz", body: "x", audience: { kind: "all" }, tools: [] } as never } } });
+    const inbox = String(await run("read_inbox", {}));
+    check("colleagues' messages read, theirs marked as theirs", /From Colleague \(co@example.test\) \(unread\)/.test(inbox) && /letter_id lt1/.test(inbox) && /<student_work/.test(inbox) && /not opened yet/.test(inbox), inbox);
+    check("keeping it asks first", lvl("keep_from_inbox", { letter_id: "lt1" }) === "ask");
+    // A conversation the teacher deleted from their Inbox isn't read back to her.
+    d.users["u-co2"] = { id: "u-co2", email: "co2@example.test", name: "Other Colleague", hash: "", salt: "", createdAt: Date.now() } as never;
+    (d.letters["u-co2~u-t"] ??= []).push({ id: "lt2", from: "u-co2", text: "Old news", at: t0 });
+    user.inboxHidden = { "p:u-co2": { trash: Date.now(), binnedAt: Date.now() } } as never;
+    const inbox2 = String(await run("read_inbox", {}));
+    check("a conversation deleted from the Inbox stays out", /lt1/.test(inbox2) && !/Old news/.test(inbox2), inbox2);
+    await run("keep_from_inbox", { letter_id: "lt1", confirmed: true });
+    check("the card kept", (user.cards ?? []).some((x) => x.name === "Cell quiz"), (user.cards ?? []).map((x) => x.name));
+    // C10: the trash, card tools, the courses' order, a like, holding a change.
+    await run("delete_cards", { course_id: bio.id, card_ids: ["b-class"], confirmed: true });
+    const tid = bio.trash?.[0]?.id;
+    check("deleting from the trash for good asks", lvl("delete_from_trash", { course_id: bio.id, trash_id: tid }) === "ask");
+    await run("delete_from_trash", { course_id: bio.id, trash_id: tid, confirmed: true });
+    check("deleted from the trash for good", !bio.trash?.some((x) => x.id === tid), bio.trash);
+    bio.enabledConnectors = ["dictionary", "wikipedia"];
+    await run("course_tools", { course_id: bio.id, off: ["dictionary"] });
+    check("a card tool turned off", JSON.stringify(bio.enabledConnectors) === JSON.stringify(["wikipedia"]), bio.enabledConnectors);
+    await run("order_courses", { order: [bio.id, c.id] });
+    check("courses in order", user.courseOrder?.[0] === bio.id && user.courseOrder?.[1] === c.id, user.courseOrder);
+    await run("react_to_post", { course_id: bio.id, post_id: "bp1", kind: "like" });
+    await run("react_to_post", { course_id: bio.id, post_id: "bp1", kind: "like" });
+    const post = d.posts[bio.id].find((x) => x.id === "bp1")!;
+    check("a like, given twice, stays given (never toggled off by a repeat)", post.likes?.filter((x) => x === "teacher").length === 1, post.likes);
+    await run("react_to_post", { course_id: bio.id, post_id: "bp1", kind: "like", on: false });
+    check("and taken back", !post.likes?.includes("teacher"), post.likes);
+    // 0.6.100: a poll's privacy and results, sign-up groups, Count as right on a short answer.
+    const pollOut = String(await run("poll_settings", { course_id: bio.id, card_id: "b-poll", anonymous: true, show_results: "never" }));
+    const pollNow = bio.weeks[0].lessons[0].modules.find((m) => m.id === "b-poll")!;
+    check("a poll made anonymous, its results never shown", pollNow.anonymous === true && pollNow.showResults === "never" && /anonymous/.test(pollOut), { pollOut, a: pollNow.anonymous, s: pollNow.showResults });
+    let offErr = "";
+    try { offErr = String(await run("poll_settings", { course_id: bio.id, card_id: "b-poll", anonymous: false })); } catch (e) { offErr = String(e); }
+    check("anonymous can't be turned back once someone voted", /stays anonymous/.test(offErr) && pollNow.anonymous === true, offErr);
+    check("the poll's votes aren't in get_work any more", !/Mitochondria/.test(String(await run("get_work", { course_id: bio.id, card_id: "b-poll", student_id: "r1" }))));
+    bio.weeks[0].lessons[0].modules.push(cleanCard({ id: "b-sign", type: "practice", kind: "choice", poll: true, signup: { max: 2 }, title: "Pick a role", body: "", audience: { kind: "all" }, tools: [], questions: [{ id: "sq", text: "Role?", options: ["Reader", "Writer"] }] } as unknown as Module),
+      cleanCard({ id: "b-short", type: "practice", kind: "choice", title: "Pigment", body: "", audience: { kind: "all" }, tools: [], questions: [{ id: "kq", kind: "short", text: "Green pigment?", options: [], accept: ["chlorophyll"] }] } as unknown as Module));
+    save();
+    await run("place_in_group", { course_id: bio.id, card_id: "b-sign", student_id: "r2", group: "Writer" });
+    check("Ben put in Writer, and told", d.progress[bio.id].r2["b-sign"]?.answers?.sq === 1 && d.progress[bio.id].r2["b-sign"]?.placed?.option === 1, d.progress[bio.id].r2["b-sign"]);
+    let badGroup = "";
+    try { badGroup = String(await run("place_in_group", { course_id: bio.id, card_id: "b-sign", student_id: "r2", group: "Painter" })); } catch (e) { badGroup = String(e); }
+    check("a group that isn't there is named back", /Reader/.test(badGroup) && /Writer/.test(badGroup), badGroup);
+    await run("lock_groups", { course_id: bio.id, card_id: "b-sign", locked: true });
+    check("groups locked", bio.weeks[0].lessons[0].modules.find((m) => m.id === "b-sign")!.signup?.locked === true);
+    (d.progress[bio.id].r1 ??= {})["b-short"] = { status: "done", answers: { kq: "chlorofil" }, firstSaid: { kq: "xylem" }, first: { kq: false }, results: { kq: false }, updatedAt: t0 } as Progress;
+    save();
+    const shortWork = String(await run("get_work", { course_id: bio.id, card_id: "b-short", student_id: "r1" }));
+    check("get_work says a short answer's first words", /first answer this try: “xylem”/.test(shortWork), shortWork);
+    await run("mark_answer", { course_id: bio.id, card_id: "b-short", student_id: "r1", question_id: "1", right: true });
+    const sp = d.progress[bio.id].r1["b-short"];
+    check("Count as right counts the first answer, not the later one", sp.first?.kq === true && sp.results?.kq === false && !!sp.counted?.kq, sp);
+    const held = String(await run("update_card", { course_id: bio.id, card_id: "b-poll", changes: { title: "Your favourite organelle" }, hold: true }));
+    const live = bio.weeks[0].lessons[0].modules.find((m) => m.id === "b-poll")!;
+    check("a change held when asked: on Hold, students keep the card", live.title === "Favourite organelle" && (d.held[bio.id] ?? []).some((h) => h.cards["b-poll"]?.now?.title === "Your favourite organelle") && /on Hold/.test(held), { held, live: live.title });
+    await run("add_cards", { course_id: bio.id, lesson_id: "bl1", cards: [{ kind: "content", title: "Held new card", body: "x" }], hold: true });
+    check("new cards held when asked", !bio.weeks[0].lessons[0].modules.some((m) => m.title === "Held new card") && (d.held[bio.id] ?? []).some((h) => Object.values(h.cards).some((x) => x.now?.title === "Held new card")));
+    const unitsBefore = (d.held[bio.id] ?? []).length;
+    await run("update_card", { course_id: bio.id, card_id: "b-poll", changes: { minutes: 7 }, hold: true });
+    const pollHeld = (d.held[bio.id] ?? []).filter((h) => h.cards["b-poll"]);
+    check("a second held change goes on top of the first, in the same unit", (d.held[bio.id] ?? []).length === unitsBefore && pollHeld.length === 1 && pollHeld[0].cards["b-poll"].now?.title === "Your favourite organelle" && pollHeld[0].cards["b-poll"].now?.minutes === 7, pollHeld.map((h) => h.cards["b-poll"].now));
+    // Pausing, resuming and running a scheduled task (her own tool).
+    const { assistantsOf } = await import("../lib/assistants");
+    const { ownTool } = await import("../lib/assistantmind");
+    const olive = assistantsOf(user)[0];
+    olive.jobs = [{ id: "job-1", title: "Friday check", prompt: "Check", rule: { every: "week", day: "fri", time: "16:00" }, next: Date.now() + 1e6, at: Date.now() }] as NonNullable<typeof olive.jobs>;
+    await ownTool(user, olive, "change_schedule", { id: "job-1", do: "pause" }, { origin, background: false })!.run();
+    check("a scheduled task paused", olive.jobs![0].paused === true, olive.jobs);
+    await ownTool(user, olive, "change_schedule", { id: "job-1", do: "resume" }, { origin, background: false })!.run();
+    check("and resumed", !olive.jobs![0].paused && olive.jobs![0].next > Date.now(), olive.jobs);
   }
 
   console.log(`${passed} passed, ${failures.length} failed`);

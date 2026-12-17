@@ -3,45 +3,36 @@
 import { InlineText } from "@/components/RichText";
 import { held, pressedOlive } from "@/lib/hold";
 
-import { AnswersList } from "./AnswersList";
 import { ClassPicture } from "./ClassPicture";
 import { marked } from "@/lib/numbers";
 import Link from "next/link";
 import { Stamp } from "../Stamp";
 import { stamp } from "@/lib/time";
 import { useEffect, useRef, useState } from "react";
-import { ChangedSince, EarlierFeedback } from "../FeedbackHistory";
 import { createPortal } from "react-dom";
 import { invokeTool, op } from "@/lib/client";
-import { asked, isOpen as openQ, unchecked, dueAt, fmtSec, isLate, wallProgress, gradedOf, scoredOf, isFree, isVote } from "@/lib/grading";
+import { asked, isOpen as openQ, unchecked, isLate, wallProgress, gradedOf, scoredOf, isFree, isVote } from "@/lib/grading";
 import type { ConnectorInfo } from "@/lib/connectors/types";
 import { visibleModules } from "@/lib/profile";
-import { awaitingFeedback, workState, isNote, faceMeta, faceOf, kindOf, reviewableCard, sharedDoc, openPage, submittedOf, waitsOn, writesOwn } from "@/lib/kinds";
+import { awaitingFeedback, workState, faceMeta, kindOf, reviewableCard, sharedDoc, openPage, submittedOf, waitsOn, writesOwn } from "@/lib/kinds";
 import { FeedThread, PageView } from "../student/PeerWork";
-import { docKey, givesFeedback, groupFor, groupingOf, roleOn, repliesNeeded, joined, version } from "@/lib/shared";
-import { SharedDoc } from "../SharedDoc";
-import { DocReview } from "./DocReview";
+import { givesFeedback, groupFor, groupingOf, roleOn, repliesNeeded, joined, version } from "@/lib/shared";
 import { STATUS_LABEL, TYPE_META, suitOfCard } from "@/lib/ui";
 import type { Attachment, CardGrade, CourseState, Lesson, Level, Module, Review, Skill } from "@/lib/types";
 import { gradeNow, fmtGrade, gradeMax, readGrade } from "@/lib/gradeview";
 import { download, toCsv } from "@/lib/download";
 import { toast } from "@/lib/toast";
 import { ask as confirm } from "../Confirm";
-import { MarkedMedia } from "../Marks";
-import { GoogleWhoseContext } from "../cards/GoogleFrame";
 import { MathText } from "../MathText";
 import { AttachMenu } from "../AttachMenu";
-import { AiNote } from "../AiNote";
-import { WorkText } from "../CodeBlock";
 import { MediaView } from "../cards/Media";
 import { Present } from "../Present";
 import { WallBoard } from "../WallBoard";
 import { RichText } from "../RichText";
 import { Avatar, Icon, StatusIcon } from "../Icon";
-import { FormAnswers, FormFill, FormTable } from "./ActivityForm";
-import { DiscussionThread } from "./DiscussionThread";
-import { averaged, countedOf, groupScore, leavesOf, parentOf, treeView, triedGroup, triesFor, scored } from "@/lib/branching";
-import { AsWas } from "../AsWas";
+import { FormTable } from "./ActivityForm";
+import { averaged, countedOf, groupScore, leavesOf, parentOf, treeView, scored } from "@/lib/branching";
+import { WorkReview } from "./WorkReview";
 
 /** The longest feedback note (the server keeps the same). */
 const FEEDBACK_MAX = 5000;
@@ -73,17 +64,6 @@ export function Classroom({
   const visible = Object.fromEntries(course.students.map((s) => [s.id, new Set(visibleModules(lesson, s.id, state.choices[s.id], treeView(course.weeks, progress[s.id]), course).map((m) => m.id))]));
   // The cards students do: a card group is a frame around its cards, not a card of its own.
   const cards = lesson.modules.filter((m) => m.type !== "group");
-  /** A student's group on a card, for feedback to the group: its name and members, and whether they wrote one worksheet. */
-  const groupOnCard = (m: Module, sid: string) => {
-    const shared = sharedDoc(m) && m.writers === "group";
-    const hasGroups = !!(m.grouping || course.groups?.length || course.groupings?.length);
-    const g = hasGroups ? groupFor(course, m, sid) : undefined;
-    if (!g || g.id === "all" || g.studentIds.length < 2) return undefined;
-    // Feedback to the whole group goes to those who handed it in (the server sends it to them alone): list just them.
-    const ids = shared ? g.studentIds : g.studentIds.filter((id) => id === sid || progress[id]?.[m.id]?.status === "done");
-    if (!shared && ids.length < 2) return undefined;
-    return { name: g.name, members: ids.map((id) => course.students.find((x) => x.id === id)?.name).filter((x): x is string => !!x), shared };
-  };
   // A student's group is worth showing only once the course has a discussion run in groups (or several groups).
   const usesGroups = course.weeks.some((w) => w.lessons.some((l) => l.modules.some((m) => !!m.wall?.byGroup))) || (course.groups?.length ?? 0) > 1;
   const groupName = (sid: string) => (usesGroups ? course.groups?.find((g) => g.studentIds.includes(sid))?.name ?? "" : "");
@@ -320,19 +300,6 @@ export function Classroom({
   // A student's work on one card, in a window over the page: everyone who has the card along the top, the work on the
   // left, and the feedback beside it (below it on a phone).
   const hasReview = !!(selModule && !readOnly && reviewable(selModule));
-  // A discussion is answered under the student's post, in the thread, rather than in a panel beside it.
-  const talk = !!selModule && faceOf(selModule) === "discussion";
-  const reviewParts = (inl: boolean) => sel && selModule && selStudent ? (
-    <>
-              {selProgress?.review && selProgress.output && <ChangedSince review={selProgress.review} now={selProgress.output} />}
-              <AsWas list={selProgress?.asWas} teacher />
-              <EarlierFeedback earlier={selProgress?.earlier} teacher edit={{ courseId, studentId: sel.sid, moduleId: sel.mid }} />
-              {selProgress?.ai && <AiNote ai={selProgress.ai} teacher work={selProgress.work} />}
-              <ReviewBox key={`${sel.sid}-${sel.mid}-${selProgress?.review?.at ?? 0}-${awaitingFeedback(selProgress ?? undefined)}`}
-                fresh={awaitingFeedback(selProgress ?? undefined)} note={isNote(selProgress ?? undefined)} more={waitingOn(selModule) > (awaitingFeedback(selProgress ?? undefined) ? 1 : 0)} group={groupOnCard(selModule, sel.sid)} courseId={courseId} studentId={sel.sid} moduleId={sel.mid} name={selStudent.name} inline={inl} thread={inl && selModule.peers === "comment"} threadAnswers={(id) => answersUnder(selProgress?.peerNotes ?? [], id)} review={selProgress?.review} done={selProgress?.status === "done"}
-                skills={selModule.skills?.length ? (course.skills ?? []).filter((sk) => selModule.skills!.includes(sk.id)) : course.skills ?? []} rateOpen={!!selModule.skills?.length} levels={course.levels ?? []} grading={selModule.grade} onNext={() => (onNext ? onNext({ sid: sel.sid, mid: sel.mid }) : nextWaiting(sel.sid))} />
-    </>
-  ) : null;
   const workView = sel && selModule && selStudent ? (
           <>
             <div className="flex h-14 flex-none items-center gap-2 pl-4 pr-2.5 sm:pl-5">
@@ -381,117 +348,22 @@ export function Classroom({
               </div>
               <button onClick={() => stepStudent(1)} disabled={people.length < 2} aria-label="Next student (→)" title="Next student (→)" className="btn btn-quiet press h-8 w-7 flex-none justify-center px-0 disabled:opacity-30"><Icon name="chevron" size={13} className="-rotate-90" /></button>
             </div>}
-            <div key={`${sel.sid}-${sel.mid}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${hasReview && !talk ? "lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:overflow-hidden lg:grid-rows-[minmax(0,1fr)]" : ""}`}>
-            <div className="p-5 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain" data-work>
-            {inline && !reviewable(selModule) && (
-              // A card with nothing to give feedback on: the class on it, as faces; under it, the one picked.
-              <section aria-label="The class on this card" className="mb-5 border-b border-line pb-5">
-                <h4 className="mb-2 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-3">The class on this card</h4>
-                <ClassPicture m={selModule} who={peopleOn(selModule)} progress={progress} sel={sel.sid} onPick={(sid) => setSel({ sid, mid: selModule.id })} />
-              </section>
-            )}
-            {/* Who this is and where they are: the strip above (or the class list beside it) already says. */}
-            {selProgress?.ratings && Object.keys(selProgress.ratings).length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">{course.skills?.map((sk) => selProgress.ratings![sk.id] && <span key={sk.id} className="chip">{sk.name} · {selProgress.ratings![sk.id]}</span>)}</div>
-            )}
-            {faceOf(selModule) !== "discussion" && selProgress?.work?.length ? <div className="mt-3 space-y-4">{selProgress.work.map((a) => <div key={a.id}><div className="mb-1 text-[12px] text-ink-3">{a.name}</div><GoogleWhoseContext.Provider value="theirs"><MarkedMedia a={a} /></GoogleWhoseContext.Provider></div>)}</div> : null}
-            {!readOnly && selProgress?.status !== "done" && <RemindButton courseId={courseId} ids={[selStudent.id]} names={selStudent.name} moduleId={selModule.id} text={`Reminder: “${selModule.title}”${selModule.due ? " is due soon" : ""}. Open it when you can.`} />}
-            {selModule.due && (
-              <p className={`mt-2 text-[12.5px] ${isLate(selModule, selProgress ?? undefined, now) ? "text-bad" : "text-ink-3"}`}>
-                Due {new Date(dueAt(selModule.due)).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}{isLate(selModule, selProgress ?? undefined, now) ? " · late" : ""}
-                {selProgress?.status === "done" && selProgress.handedAt ? <HandedIn at={selProgress.handedAt} due={dueAt(selModule.due)} /> : null}
-              </p>
-            )}
-            {selModule.checklist?.length ? (
-              <ul className="mt-3 space-y-1 text-[13px]">
-                {selModule.checklist.filter((x) => x.trim()).map((t, i) => {
-                  const on = selProgress?.checks?.includes(i);
-                  return <li key={i} className={`flex items-start gap-2 ${on ? "" : "text-ink-3"}`}><span className={`mt-[3px] flex h-3.5 w-3.5 flex-none items-center justify-center rounded border ${on ? "border-ok bg-ok text-white" : "border-line-strong"}`}>{on && <Icon name="check" size={9} strokeWidth={3} />}</span>{t}</li>;
-                })}
-              </ul>
-            ) : null}
-            {selProgress?.rehearsals?.length ? (
-              <div className="mt-3 flex flex-wrap items-center gap-1 text-[12px] text-ink-3">
-                <Icon name="timer" size={12} /> Timed runs{selModule.timer ? ` (target ${fmtSec(selModule.timer)})` : ""}:
-                {selProgress.rehearsals.map((x, i) => <span key={i} className={`rounded-full px-1.5 font-mono text-[11px] ${selModule.timer && Math.abs(x - selModule.timer) <= selModule.timer * 0.1 ? "bg-ok/10 text-ok" : "bg-lane text-ink-2"}`}>{fmtSec(x)}</span>)}
-              </div>
-            ) : null}
-            {selProgress?.highlights?.length ? (
-              <div className="mt-3 space-y-1.5">
-                <div className="text-[12px] text-ink-3">Highlighted</div>
-                {selProgress.highlights.map((h, i) => (
-                  <p key={i} className="border-l-2 border-[#f0cf62] pl-2.5 text-[13px] leading-snug">
-                    “{selModule.body.slice(h.start, h.end).trim()}”{h.note && <span className="block text-[12.5px] text-ink-3">{h.note}</span>}
-                  </p>
-                ))}
-              </div>
-            ) : null}
-            {sharedDoc(selModule) && (() => {
-              // A shared copy: the live document (the teacher can watch it being written, and write in it too).
-              const key = docKey(course, selModule, sel!.sid);
-              return key ? (
-                <LiveCopy key={key} startOpen={!selProgress?.output} label={selModule.writers === "class" ? "The class’s page, live" : "This group’s page, live"}>
-                  <SharedDoc courseId={courseId} docKey={key} template={selModule.start ?? ""} name="Teacher" readOnly={readOnly} />
-                </LiveCopy>
-              ) : null;
-            })()}
-            {faceOf(selModule) === "discussion" ? (
-              // A discussion: the whole thread, as on the card, at this student's post.
-              <div className="mt-4 first:mt-0"><DiscussionThread m={selModule} courseId={courseId} students={course.students} progress={progress} focus={sel.sid} of={peopleOn(selModule).length} showOpening readOnly={readOnly} onChanged={() => {}} under={hasReview ? reviewParts(true) : undefined} /></div>
-            ) : selProgress?.output && (writesOwn(selModule) || sharedDoc(selModule)) ? (
-              // Their own copy of a Text card: formatted, and open to comments on any passage.
-              readOnly ? <div className="mt-3 rounded-lg bg-lane px-3.5 py-3"><RichText text={selProgress.output} className="text-[13.5px] leading-relaxed" /></div> : <DocReview doc={selProgress.output} notes={selProgress.notes ?? []} courseId={courseId} studentId={sel!.sid} moduleId={selModule.id} onChanged={() => {}} names={Object.fromEntries(course.students.map((x) => [x.id, x.name]))} />
-            ) : selProgress?.output ? (
-              <WorkText text={selProgress.output} className="mt-3 rounded-lg bg-lane px-3.5 py-3 text-[13.5px] leading-relaxed" />
-            ) : (
-              // A shared doc is written in its live copy above; what's said here is about the copy handed in.
-              !selModule.questions && kindOf(selModule) !== "content" && <p className="mt-3 text-[13px] text-ink-3">{sharedDoc(selModule) ? "Not handed in yet. Once it is, you can comment on any passage of the copy they hand in." : "Nothing written yet."}</p>
-            )}
-            {/* Classmates' feedback on this page, and the teacher's among it: any of it can be answered or deleted. */}
-            {faceOf(selModule) !== "discussion" && selModule.peers === "comment" && selModule.writers !== "class" && (!!selProgress?.peerNotes?.length || handedIn(selModule, sel.sid)) && (
-              <FeedThread courseId={courseId} m={selModule} to={sel.sid} name={sharedGroup(selModule, sel.sid)?.name ?? selStudent.name} me="teacher" readOnly={readOnly} canStart={openPage(selModule)} onChanged={() => {}}
-                notes={(selProgress?.peerNotes ?? []).map((n) => ({ ...n, name: course.students.find((x) => x.id === n.by)?.name, stale: (selModule.writers !== "group" && !!n.on && n.on !== version(selProgress?.output ?? "")) || undefined }))} />
-            )}
-            {(() => {
-              // A card in a group with tries: which try the student is on, and the score that counts (best or average).
-              const tg = triedGroup(selModule.id, lesson.modules);
-              const tp = tg ? progress[sel!.sid]?.[tg.id] : undefined;
-              if (!tg || !tp) return null;
-              const counted = countedOf(tp, tg);
-              return <p className="mt-3 text-[12.5px] text-ink-3">“{tg.title}”: try {Math.min(tp.attempt ?? 1, triesFor(tg))} of {triesFor(tg)}{counted !== undefined ? ` · ${averaged(tg) ? "average" : "best"} ${counted}%` : ""}. These are the answers of the try they’re on.</p>;
-            })()}
-            {selModule.questions && (
-              <AnswersList key={`${sel!.sid}-${sel!.mid}`} courseId={courseId} studentId={sel!.sid} m={selModule} p={selProgress ?? undefined} readOnly={readOnly} onChanged={() => {}} />
-            )}
-            {selModule.form?.by === "student" && <FormAnswers m={selModule} progress={selProgress ?? undefined} skills={course.skills ?? []} levels={course.levels ?? []} />}
-            {!readOnly && selModule.form && selModule.form.by !== "student" && (
-              <FormFill key={`${sel.sid}-${sel.mid}-form`} courseId={courseId} studentId={sel.sid} name={selStudent.name} m={selModule} skills={course.skills ?? []} levels={course.levels ?? []}
-                prev={selProgress?.updates?.find((u) => u.id === `form:${selModule.id}`)} onNext={() => stepStudent(1)} />
-            )}
-            {/* Feedback is for work handed in (an open answer, a worksheet). Reading, choices and discussions have none to
-                review; a message says anything else. */}
-            {!reviewable(selModule) && onMessage && (
-              <div className="mt-6 flex items-center gap-3 border-t border-line pt-5 text-[12.5px] text-ink-3">
-                <span className="flex-1">{kindOf(selModule) === "discussion" ? "Reply in the discussion, or write to them yourself." : kindOf(selModule) === "content" ? "Nothing to hand in on this card." : selModule.writers === "class" ? "The whole class writes one copy together, so there’s no copy of their own to give feedback on." : "Checked by the card itself."}</span>
-                <button onClick={() => onMessage(sel.sid)} className="btn btn-ghost press h-8 px-3 text-[12.5px]"><Icon name="message" size={12} /> <span className="max-w-[10rem] truncate">Message {selStudent.name}</span></button>
-              </div>
-            )}
-            {readOnly && reviewable(selModule) && selProgress?.review && (
-              <p className="mt-6 border-t border-line pt-5 text-[13px] text-ink-2"><span className="font-medium">{selProgress.review.verdict === "revise" ? "Asked for a revision" : "Feedback given"}</span>{selProgress.review.text ? `: ${selProgress.review.text}` : ""}</p>
-            )}
-            </div>
-            {hasReview && !talk && (
-              <div className="border-t border-line bg-[#fafaf9] p-5 [--fb:#fafaf9] lg:min-h-0 lg:[&_textarea]:min-h-[10rem] lg:overflow-y-auto lg:overscroll-contain lg:border-l lg:border-t-0 flex flex-col [&>section:last-child]:flex-1 [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0" data-feedback>
-              {reviewParts(false)}
-              </div>
-            )}
-            </div>
+            <WorkReview key={`${sel.sid}-${sel.mid}`} courseId={courseId} course={course} progress={progress} m={selModule} sid={sel.sid} name={selStudent.name} readOnly={readOnly} fill now={now}
+              peopleCount={peopleOn(selModule).length} more={waitingOn(selModule) > (awaitingFeedback(selProgress ?? undefined) ? 1 : 0)}
+              onNext={() => (onNext ? onNext({ sid: sel.sid, mid: sel.mid }) : nextWaiting(sel.sid))} onStep={stepStudent} onMessage={onMessage}
+              top={inline && !reviewable(selModule) ? (
+                // A card with nothing to give feedback on: the class on it, as faces; under it, the one picked.
+                <section aria-label="The class on this card" className="mb-5 border-b border-line pb-5">
+                  <h4 className="mb-2 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-3">The class on this card</h4>
+                  <ClassPicture m={selModule} who={peopleOn(selModule)} progress={progress} sel={sel.sid} onPick={(sid) => setSel({ sid, mid: selModule.id })} />
+                </section>
+              ) : undefined} />
           </>
   ) : null;
   // As a window over the page only from a student's own page; the whole class has it in the page (Feedback).
   const drawer = workView && drawerOnly ? createPortal(
           <div className="fade fixed inset-0 z-40 flex items-center justify-center bg-ink/30 sm:p-6" onMouseDown={(e) => { if (e.target !== e.currentTarget || pressedOlive(e.clientX, e.clientY)) return; if (!held()) setSel(null); }}>
-          <div ref={windowRef} tabIndex={-1} style={{ outline: "none" }} role="dialog" aria-modal="true" id="class-detail" aria-label="Student work"
+          <div ref={windowRef} tabIndex={-1} style={{ outline: "none" }} role="dialog" aria-modal="true" id="class-detail" aria-label="Student work" data-work-student={selStudent?.name} data-work-card={selModule?.title} data-work-waiting={selModule ? waitingOn(selModule) : undefined}
             className={`pop flex h-full w-full flex-col overflow-hidden bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] outline-none sm:h-[min(90vh,900px)] sm:rounded-2xl ${hasReview ? "sm:max-w-[68rem]" : "sm:max-w-[48rem]"}`}>
             {workView}
           </div>
@@ -514,7 +386,7 @@ export function Classroom({
 
   // The work picked, and your feedback on it, sitting in the page.
   if (inline) return workView ? (
-    <div className="card flex min-w-0 flex-col overflow-hidden lg:h-[calc(100dvh-11rem)] lg:min-h-[32rem]" id="class-detail" aria-label="Student work">
+    <div className="card flex min-w-0 flex-col overflow-hidden lg:h-[calc(100dvh-11rem)] lg:min-h-[32rem]" id="class-detail" aria-label="Student work" data-work-student={selStudent?.name} data-work-card={selModule?.title} data-work-waiting={selModule ? waitingOn(selModule) : undefined}>
       {workView}
     </div>
   ) : null;
@@ -549,10 +421,6 @@ export function Classroom({
                   <span className="font-mono text-[18px]">{a.who.length}</span>
                 </div>
                 <p className="mt-1.5 text-[12.5px] text-ink-3">{a.hint}</p>
-                {!readOnly && (a.key === "late" || a.key === "start" || a.key === "stall") && (
-                  <RemindButton courseId={courseId} ids={a.who.map((st) => st.id)} names={a.who.length === 1 ? a.who[0].name : `${a.who.length} students`}
-                    text={a.key === "late" ? "You have a card past its due date. Can you finish it today?" : a.key === "start" ? `Time to start “${lesson.title}”. Open your first card when you can.` : "Pick up where you left off when you have a moment."} />
-                )}
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {/* A big class: the first few names, the rest one click away (not a wall of 200 names). */}
                   {(allOf.has(a.key) ? a.who : a.who.slice(0, MANY)).map((st) => (
@@ -894,7 +762,7 @@ function ExportMenu({ items }: { items: [string, () => void][] }) {
   }, [open]);
   return (
     <div className="relative" ref={box}>
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="btn btn-ghost press h-8"><Icon name="download" size={13} /> Export <Icon name="chevron" size={12} /></button>
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="Export" className="btn btn-ghost press h-8"><Icon name="download" size={13} /> Export <Icon name="chevron" size={12} /></button>
       {open && (
         <div className="pop absolute right-0 top-10 z-20 w-56 rounded-xl border border-line bg-white p-1 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]">
           {items.map(([label, fn]) => (
@@ -909,11 +777,11 @@ function ExportMenu({ items }: { items: [string, () => void][] }) {
 const drafts = new Map<string, { text: string; rubric: Record<string, number>; files: Attachment[]; back: boolean }>();
 
 /**
- * The teacher's feedback on one piece of work. To write: a note, files, and Submit; tick "Ask for a revision" to send the
- * card back. Once sent it's shown as sent, to change (Edit) or delete; work handed in again starts a new, empty note.
+ * The teacher's feedback on one piece of work. To write: a note, files, then Good, or Revise to send the card back to
+ * be handed in again. Once sent it's shown as sent, to change (Edit) or delete; work handed in again starts a new, empty note.
  */
 /** How many answers sit under a note in a thread (answers to answers too). */
-const answersUnder = (notes: { id: string; replyTo?: string }[], id: string) => {
+export const answersUnder = (notes: { id: string; replyTo?: string }[], id: string) => {
   const gone = new Set([id]);
   for (let more = true; more;) { more = false; for (const n of notes) if (n.replyTo && gone.has(n.replyTo) && !gone.has(n.id)) { gone.add(n.id); more = true; } }
   return gone.size - 1;
@@ -974,24 +842,28 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
   // (Asking for a revision in a discussion is between the teacher and the student: ticking it ticks "Only … sees it" too,
   // unless the teacher has set that one themself.)
   const [only, setOnly] = useState(false);
-  const [onlyTouched, setOnlyTouched] = useState(false);
+  const [, setOnlyTouched] = useState(false);
   const posting = thread && done && !sent && !only;
   const whole = !!group && (group.shared || toGroup);
   const who = whole ? group!.name : name;
   // Asking for a revision makes sense once there's work (handed in, or already being revised).
   const canReturn = done || (sent && review.verdict === "revise");
   const empty = !text.trim() && !files.length && !Object.values(rubric).some(Boolean) && !grade.trim();
-  const blocked = busy || badGrade || (back ? !text.trim() && !files.length : !done && !sent && empty) || (!done && sent && empty);
-  async function submit() {
-    if (blocked) return;
+  // Good sends it as it is; Revise sends it back to be handed in again, and needs words (or a file) saying what to change.
+  const blockedGood = busy || badGrade || (!done && !sent && empty) || (!done && sent && empty);
+  const blockedRevise = busy || badGrade || (!text.trim() && !files.length);
+  async function submit(revise = back) {
+    if (revise && blockedRevise && !busy && !badGrade) return toast("Say what to revise first", { icon: "reset", tone: "plain" });
+    if (revise ? blockedRevise : blockedGood) return;
+    setBack(revise);
     setBusy(true);
-    const verdict = back ? "revise" : "good";
+    const verdict = revise ? "revise" : "good";
     const r = await op<{ ok: boolean; error?: string; reviewed?: number }>(courseId, { op: "review", studentId, moduleId, verdict, text, levels: rubric, attachments: files, toGroup: whole || undefined, thread: posting || undefined, ...(grading ? { grade: grade.trim() } : {}), ...(sent ? { edit: review.at } : {}) });
     setBusy(false);
     if (r.ok === false) return toast(r.error ?? "Couldn’t save", { icon: "x", tone: "bad" });
     drafts.delete(draftKey);
     const many = (r.reviewed ?? 1) > 1 ? ` (${r.reviewed} students)` : "";
-    toast(sent ? "Feedback changed" : back ? `Sent back to ${who} for a revision${many}` : posting ? "Posted in the thread" : `Sent to ${who}${many}`, { icon: back ? "reset" : "check" });
+    toast(sent ? "Feedback changed" : revise ? `Sent back to ${who} for a revision${many}` : posting ? "Posted in the thread" : `Sent to ${who}${many}`, { icon: revise ? "reset" : "check" });
     if (sent) { setEditing(false); return; }
     // Marking down a list of work: go straight on to the next one waiting (not a teammate who just got this feedback).
     if (done && !whole) onNext?.();
@@ -1035,6 +907,9 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
   return (
     <section aria-label="Your feedback" className={inline ? "mt-3 flex flex-col" : "mt-6 flex flex-col border-t border-line pt-5"}>
       {!inline && <div className="mb-2 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-3">{whole ? "Feedback to the group" : "Your feedback"}</div>}
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={FEEDBACK_MAX} placeholder={whole ? `What ${who} did well, and one thing to try next` : `What ${name} did well, and one thing to try next`} aria-label={whole ? "Feedback for the group" : "Feedback for the student"} className="field mb-3 resize-y leading-relaxed"
+        onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit(back); } }} />
+      {text.length > FEEDBACK_MAX - 500 && <p className="mt-1 text-right font-mono text-[11px] text-ink-3">{FEEDBACK_MAX - text.length} characters left</p>}
       {skills.length > 0 && levels.length > 0 && !rating && (
         <button onClick={() => setRating(true)} className="btn btn-quiet press mb-2 h-7 px-2 text-[12px]"><Icon name="plus" size={12} /> Rate skills</button>
       )}
@@ -1080,9 +955,6 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
           {badGrade && <span className="text-[12px] text-bad">0 to {gradeMax(grading)}</span>}
         </label>
       )}
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={FEEDBACK_MAX} placeholder={whole ? `What ${who} did well, and one thing to try next` : `What ${name} did well, and one thing to try next`} aria-label={whole ? "Feedback for the group" : "Feedback for the student"} className="field resize-y leading-relaxed"
-        onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit(); } }} />
-      {text.length > FEEDBACK_MAX - 500 && <p className="mt-1 text-right font-mono text-[11px] text-ink-3">{FEEDBACK_MAX - text.length} characters left</p>}
       {files.length > 0 && (
         <div className="mt-2 space-y-2">
           {files.map((a) => (
@@ -1110,25 +982,21 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
               <input type="checkbox" checked={only} onChange={(e) => { setOnly(e.target.checked); setOnlyTouched(true); }} className="h-4 w-4 flex-none accent-ink" /><span className="max-w-[14rem] truncate">Only {who} sees it</span>
             </label>
           )}
-          {canReturn && (
-            <label className="flex min-w-0 cursor-pointer items-center gap-2 text-[13px]">
-              <input type="checkbox" checked={back} onChange={(e) => { setBack(e.target.checked); if (thread && done && !sent && !onlyTouched) setOnly(e.target.checked); }} className="h-4 w-4 flex-none accent-ink" />Ask for a revision
-            </label>
-          )}
           {sent && <button onClick={cancel} disabled={busy} className="btn btn-quiet press h-9 px-3">Cancel</button>}
-          <button onClick={() => void submit()} disabled={blocked} title={back && !text.trim() && !files.length ? "Say what to revise first" : undefined} className="btn btn-dark press h-9 px-4 disabled:opacity-40">{busy ? "Sending…" : sent ? "Save" : "Submit"}</button>
+          {/* (A discussion is answered with a reply: no Good or Revise there.) */}
+          <button onClick={() => void submit(false)} disabled={blockedGood} className="btn btn-dark press h-9 px-4 disabled:opacity-40">{busy ? "Sending…" : sent ? "Save" : "Send"}</button>
         </div>
       ) : (
       <div className="sticky bottom-0 z-[1] mt-auto pt-4">
         <div className="flex items-center gap-2 border-t border-line bg-[var(--fb,#fff)] py-3">
-          {canReturn && (
-            <label className="flex min-w-0 cursor-pointer items-center gap-2 text-[13px]">
-              <input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} className="h-4 w-4 flex-none accent-ink" />Ask for a revision
-            </label>
-          )}
+          {canReturn && <ReviseButton busy={busy} blocked={blockedRevise} onClick={() => void submit(true)} />}
           <span className="flex-1" />
           {sent && <button onClick={cancel} disabled={busy} className="btn btn-quiet press h-9 px-3">Cancel</button>}
-          <button onClick={() => void submit()} disabled={blocked} title={back && !text.trim() && !files.length ? "Say what to revise first" : undefined} className="btn btn-dark press h-9 px-4 disabled:opacity-40">{busy ? "Sending…" : sent ? "Save" : "Submit"}</button>
+          {canReturn ? (
+            <button onClick={() => void submit(false)} disabled={blockedGood} className="btn press h-9 border border-ok/30 bg-ok/10 px-4 font-medium text-ok hover:bg-ok/15 disabled:opacity-40"><Icon name="check" size={13} /> {busy ? "Sending…" : "Good"}</button>
+          ) : (
+            <button onClick={() => void submit(false)} disabled={blockedGood} className="btn btn-dark press h-9 px-4 disabled:opacity-40">{busy ? "Sending…" : sent ? "Save" : "Send"}</button>
+          )}
         </div>
       </div>
       )}
@@ -1136,8 +1004,18 @@ export function ReviewBox({ courseId, studentId, moduleId, name, review, done, s
   );
 }
 
+/** Revise: send the work back to be handed in again. It needs words (or a file) saying what to change. */
+function ReviseButton({ busy, blocked, onClick }: { busy: boolean; blocked: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} disabled={busy} aria-disabled={blocked} title={blocked ? "Say what to revise first" : "Send it back to be handed in again"}
+      className={`btn press h-9 border border-warn/30 bg-warn/10 px-3.5 font-medium text-warn hover:bg-warn/15 ${blocked ? "opacity-60" : ""}`}>
+      <Icon name="reset" size={13} /> Revise
+    </button>
+  );
+}
+
 /** Send an in-app reminder to one or more students (they see it on their page and as a notification). */
-function RemindButton({ courseId, ids, names, moduleId, text }: { courseId: string; ids: string[]; names: string; moduleId?: string; text: string }) {
+export function RemindButton({ courseId, ids, names, moduleId, text }: { courseId: string; ids: string[]; names: string; moduleId?: string; text: string }) {
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState(text);
   if (!ids.length) return null;
@@ -1161,7 +1039,7 @@ function RemindButton({ courseId, ids, names, moduleId, text }: { courseId: stri
  * A group's live document, folded or open. Only open is it connected: students see "Teacher is here" only while the
  * teacher actually has it open, not while it sits folded under a hand-in.
  */
-function LiveCopy({ startOpen, label, children }: { startOpen: boolean; label: string; children: React.ReactNode }) {
+export function LiveCopy({ startOpen, label, children }: { startOpen: boolean; label: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(startOpen);
   return (
     <details className="mt-3 rounded-lg border border-line px-3 py-2" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
@@ -1172,7 +1050,7 @@ function LiveCopy({ startOpen, label, children }: { startOpen: boolean; label: s
 }
 
 /** On a card with a due date: when it was handed in, and how late if it was. */
-function HandedIn({ at, due }: { at: number; due: number }) {
+export function HandedIn({ at, due }: { at: number; due: number }) {
   const late = at > due ? Math.max(1, Math.ceil((at - due) / 86400000)) : 0;
   return <span className={late ? "text-bad" : "text-ink-3"}> · handed in {stamp(at)}{late ? `, ${late} day${late === 1 ? "" : "s"} late` : ", on time"}</span>;
 }

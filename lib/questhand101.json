@@ -95,7 +95,7 @@
       {
        "id": "m-jtj0mn6",
        "title": "What your students see",
-       "body": "Students open a course to **Today**: the one card to play now, big, with today’s lesson under it. Small tags beside it point out what else needs them: a card to revise, one that’s overdue, one due soon.\n\n## Three places, that’s all\n\n- **Today**: what to do now.\n- **All cards**: every week, with the cards they’ve done face up.\n- **My board**: their own work, feedback and grades, in one place.\n\n## Lessons come sealed\n\nA lesson they haven’t opened yet waits on their table as a sealed card pack: its name, its date, how many cards are inside, and a strip of their colours. They tear it along the top and the cards rise out into the row. A pack opens once, so it’s a small moment. (We have watched grown teachers try to tear one twice.)\n\n## On a card\n\nEach card has its buttons at the bottom right: **Later** to set it aside, and **Done**, **Hand in** or **Submit** to finish it. Finish the last card of a lesson and the row does a little hop. Yes, it’s silly. Students love it.\n\nOn the Map, you see every card’s face exactly as students do. Want the full experience? **Student View** at the top of the course; more on that in Week 3.",
+       "body": "Students open a course to **Today**: the one card to play now, big, with today’s lesson under it. Small tags beside it point out what else needs them: a card to revise, one that’s overdue, one due soon.\n\n## Three places, that’s all\n\n- **Today**: what to do now.\n- **All cards**: every week, with the cards they’ve done face up.\n- **My board**: their own work, feedback and grades, in one place.\n\n## Lessons come sealed\n\nA lesson they haven’t opened yet waits on their table as a sealed card pack: its name, its date, how many cards are inside, and a strip of their colours. They tear it along the top and the cards rise out into the row. A pack opens once, so it’s a small moment. (We have watched grown teachers try to tear one twice.)\n\n## On a card\n\nEach card has its buttons at the bottom right: **Later** to set it aside, and **Done** or **Hand in** to finish it. Finish the last card of a lesson and the row does a little hop. Yes, it’s silly. Students love it.\n\nOn the Map, you see every card’s face exactly as students do. Want the full experience? **Student View** at the top of the course; more on that in Week 3.",
        "audience": {
         "kind": "all"
        },
@@ -188,7 +188,7 @@
       {
        "id": "m-tabs",
        "title": "What’s in a card’s window",
-       "body": "Open a card and its window has tabs along the top. A **Content** card has two: **Details** and **Access**. A **Question** card has four:\n\n| Tab | What’s in it |\n| --- | --- |\n| **Details** | the title, the words, pictures, videos and files |\n| **Answers** | how students answer: the questions, or the page they start from |\n| **Grade** | **No grade**, **Points** or **Percentage**, and the work handed in, waiting for you |\n| **Access** | who gets it, when it’s due, who gives feedback, and what it deals next |\n\n## The words\n\nThe words have a toolbar: a **colour**, a **font** and a size (**−** and **+**), alignment, bold, lists, code and **tables**. In a table, press a column’s letter or a row’s number to choose it; **+** adds one, and you can drag a line to resize. Under the words, **Link**, **Upload**, **Draw** and **Record** add media.\n\n## The little card on the right\n\nThat’s the card as students will see it, and you can dress it right there.\n\n- **Its words**: click its title, or the small word above it, and type. A box opens under the card: the **font**, the **size**, where the words sit, **bold** and **italic**, and under them the **colour**. Pick out a few letters first and only those change; pick none and it’s all of them. Click anywhere else and the box goes.\n- **Its look**: point at the card for its corner buttons. **Picture and colour** opens nine colours, then the foils and the live finishes (Night sky, Rain on glass, Ink in water and friends), which move as you point at them. A quiz on tax law in Diamond dust is allowed. It is also a choice you will have to live with.\n- **The star** keeps a copy in **Saved cards**, ready for any course you teach.",
+       "body": "Open a card and its window has tabs along the top. A **Content** card has two: **Details** and **Access**. A **Question** card has three:\n\n| Tab | What’s in it |\n| --- | --- |\n| **Details** | the title, the words, pictures, videos and files, and how students answer: the questions, or the page they start from |\n| **Work** | **No grade**, **Points** or **Percentage**, and what the class did: the work handed in, waiting for you |\n| **Access** | who gets it, when it’s due, who gives feedback, and what it deals next |\n\n## The words\n\nThe words have a toolbar: a **colour**, a **font** and a size (**−** and **+**), alignment, bold, lists, code and **tables**. In a table, press a column’s letter or a row’s number to choose it; **+** adds one, and you can drag a line to resize. Under the words, **Link**, **Upload**, **Draw** and **Record** add media.\n\n## The little card on the right\n\nThat’s the card as students will see it, and you can dress it right there.\n\n- **Its words**: click its title, or the small word above it, and type. A box opens under the card: the **font**, the **size**, where the words sit, **bold** and **italic**, and under them the **colour**. Pick out a few letters first and only those change; pick none and it’s all of them. Click anywhere else and the box goes.\n- **Its look**: point at the card for its corner buttons. **Picture and colour** opens nine colours, then the foils and the live finishes (Night sky, Rain on glass, Ink in water and friends), which move as you point at them. A quiz on tax law in Diamond dust is allowed. It is also a choice you will have to live with.\n- **The star** keeps a copy in **Saved cards**, ready for any course you teach.",
        "audience": {
         "kind": "all"
        },
@@ -329,7 +329,7 @@
       {
        "id": "m-2fen2fw",
        "title": "Ahead of the class: bundles",
-       "body": "Full marks. Show-off. Here’s your reward: the quiz you just took was a **bundle**, several cards students turn through like slides, with one score and one **Done** at the end.\n\n## Make one\n\n- Drag a box around cards on the Map (start on an empty spot) and press **Make a bundle**, or\n- hold a card until the cards wiggle, press its blue button, and drag other cards into the empty place beside it.\n\nAny cards can go in a bundle: a video and its questions, two quizzes, three readings, a page to hand in. (With a page in it, the last button says **Submit**.)\n\n## Change one\n\nOpen it and its cards run down the left, like slides. Press one to change it right there; **Add a card** at the bottom puts in the next. Who gets it and when it’s due sit on **Bundle access**, once for all of them, so no card wanders off on its own.\n\n## What it’s for\n\nUnder the bundle, its score ranges (like 0–66% and 100%) each have a dot, and each dot can deal a card, just like an answer. That’s how this card reached you: full marks dealt it. A lower score deals a short recap instead.\n\nTo take one card back out, hold it and press the arrow at its top right. To undo the whole bundle but keep its cards, open it and press **Unbundle**.",
+       "body": "Full marks. Show-off. Here’s your reward: the quiz you just took was a **bundle**, several cards students turn through like slides, with one score and one **Done** at the end.\n\n## Make one\n\n- Drag a box around cards on the Map (start on an empty spot) and press **Make a bundle**, or\n- hold a card until the cards wiggle, press its blue button, and drag other cards into the empty place beside it.\n\nAny cards can go in a bundle: a video and its questions, two quizzes, three readings, a page to hand in. (With a page in it, the last button says **Hand in**.)\n\n## Change one\n\nOpen it and its cards run down the left, like slides. Press one to change it right there; **Add a card** at the bottom puts in the next. Who gets it and when it’s due sit on **Bundle access**, once for all of them, so no card wanders off on its own.\n\n## What it’s for\n\nUnder the bundle, its score ranges (like 0–66% and 100%) each have a dot, and each dot can deal a card, just like an answer. That’s how this card reached you: full marks dealt it. A lower score deals a short recap instead.\n\nTo take one card back out, hold it and press the arrow at its top right. To undo the whole bundle but keep its cards, open it and press **Unbundle**.",
        "audience": {
         "kind": "all"
        },
@@ -418,7 +418,7 @@
       {
        "id": "m-lh0ndx7",
        "title": "How is it going?",
-       "body": "Honest answers only. Pick one and press **Submit vote**: you’ll see how the class feels, too.",
+       "body": "Honest answers only. Pick one and press **Vote**: you’ll see how the class feels, too.",
        "audience": {
         "kind": "all"
        },
@@ -516,7 +516,7 @@
       {
        "id": "m-an-open-question",
        "title": "An open question",
-       "body": "This is an **Open** question: you write, and your teacher marks it **Right** or **Not right**. Until they do, your score waits.\n\nAs a teacher, you’ll find open answers in the card’s **Grade** tab and in **Students**, with a ✓ and an ✗ beside each one.",
+       "body": "This is an **Open** question: you write, and your teacher marks it **Right** or **Not right**. Until they do, your score waits.\n\nAs a teacher, you’ll find open answers in the card’s **Work** tab and in **Students**, with a ✓ and an ✗ beside each one.",
        "audience": {
         "kind": "all"
        },
@@ -1390,7 +1390,7 @@
       {
        "id": "m-43p896z",
        "title": "Who needs you",
-       "body": "The **Students** tab opens on the newest work waiting for you.\n\n## The class list\n\nUnder each name is the work they’ve handed in that needs you, with a red dot. Students who handed in come first; **Sort** switches to A to Z.\n\n## Reading work\n\nClick a piece of work: it opens beside the list, with your feedback on the right. Press **Submit** and the next one opens. It’s the closest thing to a conveyor belt that teaching allows.\n\n## The bigger picture\n\n**Whole class** is the overview of a lesson: who’s overdue, low scores, who hasn’t started. Click a name for that student’s page: their progress, scores, grades and certificate.",
+       "body": "The **Students** tab opens on the newest work waiting for you.\n\n## The class list\n\nUnder each name is the work they’ve handed in that needs you, with a red dot. Students who handed in come first; **Sort** switches to A to Z.\n\n## Reading work\n\nClick a piece of work: it opens beside the list, with your feedback on the right. Press **Good** or **Revise** and the next one opens. It’s the closest thing to a conveyor belt that teaching allows.\n\n## The bigger picture\n\n**Whole class** is the overview of a lesson: who’s overdue, low scores, who hasn’t started. Click a name for that student’s page: their progress, scores, grades and certificate.",
        "audience": {
         "kind": "all"
        },
@@ -1407,7 +1407,7 @@
       {
        "id": "m-bfxddzc",
        "title": "Give feedback",
-       "body": "Work students hand in waits for you in three places: under their name in **Students**, in the card’s **Grade** tab, and in your **Inbox**.\n\n## Write it\n\nWhat they did well, and one thing to try next. Or press **Record** and say it, with your voice, your camera or your screen. On a graded card, type the grade in the box above.\n\n## Send it\n\nPress **Submit** and the next piece opens. Want another try? Tick **Ask for a revision** first. When the work comes back, you see what you said about the version before, so you don’t have to remember.\n\n## On a discussion\n\nThere your feedback goes right under the student’s post, as a reply the whole class can read, and it still counts as their feedback. To keep it between the two of you, tick **Only Maya sees it** (asking for a revision ticks it for you). Once someone has seen a post, its writer can’t quietly rewrite it. You can edit your own replies any time; they say *(edited)*, because everyone deserves to know.\n\n## Open answers\n\nOpen answers on Choices cards are here too: press ✓ (**Right**) or ✗ (**Not right**).",
+       "body": "Work students hand in waits for you in three places: under their name in **Students**, in the card’s **Work** tab, and in your **Inbox**.\n\n## Write it\n\nWhat they did well, and one thing to try next. Or press **Record** and say it, with your voice, your camera or your screen. On a graded card, type the grade in the box above.\n\n## Send it\n\nPress **Good** and the next piece opens. Want another try? Press **Revise** instead. When the work comes back, you see what you said about the version before, so you don’t have to remember.\n\n## On a discussion\n\nThere your feedback goes right under the student’s post, as a reply the whole class can read, and it still counts as their feedback. To keep it between the two of you, tick **Only Maya sees it**. Once someone has seen a post, its writer can’t quietly rewrite it. You can edit your own replies any time; they say *(edited)*, because everyone deserves to know.\n\n## Open answers\n\nOpen answers on Choices cards are here too: press ✓ (**Right**) or ✗ (**Not right**).",
        "audience": {
         "kind": "all"
        },
@@ -1430,7 +1430,7 @@
       {
        "id": "m-grades",
        "title": "Grades",
-       "body": "Every card is **No grade** until you choose. Open its **Grade** tab and pick **Points** (out of how many) or **Percentage**.\n\n- A **quiz** marks itself: the share of right answers.\n- On a **Page**, you type the grade with your feedback.\n\n## How much it counts\n\nA graded card can count for a share of the course grade: **Counts for** 20 **% of the course grade**, say. The Grade tab adds up your graded cards and says what’s left of 100%. With weights, a student’s course grade is the weighted average of what’s been graded so far. Leave them all empty and every graded card counts the same; once any card has a weight, only cards with one count.\n\n## The overall grade\n\nEach student’s page in **Students** adds it all up into an **Overall grade**. You can set your own over it (A-, 92%…), and students see it on their board.",
+       "body": "Every card is **No grade** until you choose. Open its **Work** tab and pick **Points** (out of how many) or **Percentage**.\n\n- A **quiz** marks itself: the share of right answers.\n- On a **Page**, you type the grade with your feedback.\n\n## How much it counts\n\nA graded card can count for a share of the course grade: **Counts for** 20 **% of the course grade**, say. The Work tab adds up your graded cards and says what’s left of 100%. With weights, a student’s course grade is the weighted average of what’s been graded so far. Leave them all empty and every graded card counts the same; once any card has a weight, only cards with one count.\n\n## The overall grade\n\nEach student’s page in **Students** adds it all up into an **Overall grade**. You can set your own over it (A-, 92%…), and students see it on their board.",
        "audience": {
         "kind": "all"
        },
@@ -1722,7 +1722,7 @@
           "Nowhere until the student finishes the course"
          ],
          "answer": 0,
-         "explain": "Handed-in work waits in Students (and in the card’s Grade tab and the Inbox)."
+         "explain": "Handed-in work waits in Students (and in the card’s Work tab and the Inbox)."
         }
        ],
        "attachments": []
@@ -1755,7 +1755,7 @@
       {
        "id": "m-ib1yyuy",
        "title": "Let's go over it",
-       "body": "No problem: that’s what the second try is for. The five things to remember:\n\n1. **Answers deal cards**: only students who pick an answer get its card.\n2. **A Page is homework or a discussion** depending on who gives feedback, and you can change that any time on **Access**.\n3. **Student View** is a safe test: nothing is graded or sent.\n4. **Handed-in work waits** in Students, in the card’s **Grade** tab, and in your Inbox.\n5. **Feedback**: one thing done well, one thing to try next.\n\nHave another go when you’re ready.",
+       "body": "No problem: that’s what the second try is for. The five things to remember:\n\n1. **Answers deal cards**: only students who pick an answer get its card.\n2. **A Page is homework or a discussion** depending on who gives feedback, and you can change that any time on **Access**.\n3. **Student View** is a safe test: nothing is graded or sent.\n4. **Handed-in work waits** in Students, in the card’s **Work** tab, and in your Inbox.\n5. **Feedback**: one thing done well, one thing to try next.\n\nHave another go when you’re ready.",
        "audience": {
         "kind": "all"
        },

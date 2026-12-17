@@ -139,6 +139,11 @@ function isLinked(session: Session | null, course: Course, studentId?: string): 
   return [...(course.students ?? []), ...(course.waiting ?? [])].some((s) => s.userId === session.userId && (!studentId || s.id === studentId));
 }
 
+/** Is this visitor that student themself (not a teacher looking as them)? */
+export function isThatStudent(session: Session | null, course: Course, studentId: string): boolean {
+  return isLinked(session, course, studentId) || (session?.kind === "student" && session.courseId === course.id && session.studentId === studentId);
+}
+
 /** May this visitor act as this student in this course? */
 export function canBeStudent(session: Session | null, course: Course, studentId: string): boolean {
   if (course.id === DEMO || canTeach(session, course)) return true;
