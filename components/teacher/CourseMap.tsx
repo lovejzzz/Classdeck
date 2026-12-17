@@ -1,7 +1,8 @@
 "use client";
 
 import "./mapjoin.css";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import "./map-cards.css";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { bandLabel, bandRight, bandsOf, branchBelow, scoreCount, snapBands, canBranch, DEFAULT_BANDS, mapSlot, picked, SCORE, sharedOnly, slotOf, targetsOf, wiresOf, type Wire, topOf, holdsGroups, leavesOf, cleanGroups, scored, deals, DONE, leadsTo, type Unit } from "@/lib/branching";
 import { bandTone, cardColor, pathColor, suitOfCard, suitOfKind } from "@/lib/ui";
@@ -554,6 +555,138 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const savedAll = useLibrary(!readOnly && !!menu);
   const [menuLesson, setMenuLesson] = useState<string | null>(null);
   const [hot, setHot] = useState<string | null>(null);
+  // Zoomed out, the card the mouse is on turns over at once to show its kind, title and state, readable. A drag from
+  // its back carries the back and turns over where it's put down.
+  const [flip, setFlip] = useState<string | null>(null);
+  const [flipSnap, setFlipSnap] = useState<string | null>(null);
+  const flipSoon = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Pressed on its back (to drag it, maybe): which card. And one just put down that way, landing on its back.
+  const flipHeld = useRef<string | null>(null);
+  const [landFlip, setLandFlip] = useState<string | null>(null);
+  // How far (in the map's units) a turned card slides in to stay inside the map's view.
+  const [flipShift, setFlipShift] = useState<{ id: string; dx: number; dy: number } | null>(null);
+  // A card turning back is still big for a moment: it stays on top of its neighbours until it has shrunk (about half a second).
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const turnedNow = flip ?? landFlip;
+  const turnedWas = useRef<string | null>(null);
+  useEffect(() => {
+    const was = turnedWas.current;
+    turnedWas.current = turnedNow;
+    if (!was || was === turnedNow) return;
+    setLeaving(was);
+    // (Not cleared when the next card turns: each one that turned back comes down on its own time.)
+    setTimeout(() => setLeaving((x) => (x === was ? null : x)), 500);
+  }, [turnedNow]);
+  // Turning, done frame by frame here rather than by a CSS transition: each turnable card has how far over it is
+  // (0 face, 1 back), moving like a spring toward where it's headed (its tree-flipped class says which). Its angle, size,
+  // slide and which face shows are all set from that one number in the same frame, so the face swap is always exactly at
+  // edge-on, even when the page is busy for a frame or the turn is cut short and picked up again. A tree-snap card
+  // goes straight there.
+  const turnState = useRef(new Map<HTMLElement, { p: number; v: number }>());
+  const turnRaf = useRef(0);
+  useLayoutEffect(() => {
+    const root = inner.current;
+    if (!root) return;
+    cancelAnimationFrame(turnRaf.current);
+    let last = performance.now();
+    const w = (2 * Math.PI) / 0.5;
+    const step = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+      last = now;
+      let busy = false;
+      const live = new Set<HTMLElement>();
+      for (const n of root.querySelectorAll<HTMLElement>(".tree-node.tree-flippable")) {
+        live.add(n);
+        const st = turnState.current.get(n) ?? { p: 0, v: 0 };
+        const target = n.classList.contains("tree-flipped") ? 1 : 0;
+        if (n.classList.contains("tree-snap") || reducedMotion()) { st.p = target; st.v = 0; }
+        else {
+          // (Critically damped: no overshoot past face or back.)
+          st.v += (w * w * (target - st.p) - 2 * w * st.v) * dt;
+          st.p += st.v * dt;
+          if (Math.abs(target - st.p) < 0.002 && Math.abs(st.v) < 0.01) { st.p = target; st.v = 0; }
+          else busy = true;
+        }
+        turnState.current.set(n, st);
+        const k = parseFloat(n.style.getPropertyValue("--flip-k")) || 1.3;
+        const dx = parseFloat(n.style.getPropertyValue("--flip-dx")) || 0, dy = parseFloat(n.style.getPropertyValue("--flip-dy")) || 0;
+        if (st.p === 0) n.style.transform = "";
+        else n.style.transform = `translate(${dx * st.p}px, ${dy * st.p}px) perspective(1400px) rotateY(${180 * st.p}deg) scale(${1 + (k - 1) * st.p})`;
+        const back = st.p > 0.5;
+        if ((n.dataset.face === "back") !== back) {
+          if (back) n.dataset.face = "back"; else delete n.dataset.face;
+          const id = n.dataset.magic?.replace(/^card:/, "");
+          const tag = id ? root.querySelector<HTMLElement>(`[data-hold="${id}"]`) : null;
+          if (tag) tag.style.visibility = back ? "hidden" : "";
+        }
+      }
+      for (const n of turnState.current.keys()) if (!live.has(n)) { turnState.current.delete(n); n.style.transform = ""; delete n.dataset.face; }
+      if (busy) turnRaf.current = requestAnimationFrame(step);
+    };
+    step(performance.now());
+    return () => cancelAnimationFrame(turnRaf.current);
+  }, [flip, landFlip, leaving, flipSnap, moving, zoom]);
+  // Where a turned card is, as it was before it turned and grown to its turned size: while it turns it's edge-on for an
+  // instant (and would seem to leave the pointer), so whether the pointer is still on it is judged by this, not by it.
+  const flipRect = useRef<{ l: number; t: number; r: number; b: number } | null>(null);
+  const inFlipRect = (x: number, y: number) => { const r = flipRect.current; return !!r && x >= r.l && x <= r.r && y >= r.t && y <= r.b; };
+  /** Turn this card over (at once): where it is now is kept as its flipRect. */
+  const armFlip = (el: HTMLElement, id: string) => {
+    if (flipSoon.current) { clearTimeout(flipSoon.current); flipSoon.current = null; }
+    const k = Math.max(1.3, 130 / (W * zoom));
+    // (At once, in one render: the card turning back and this one turning over move in the same frame.)
+    {
+      // (Where it sits, not how big it is now: it may still be shrinking back from a moment ago.)
+      const o = inner.current?.getBoundingClientRect(), z = zoom;
+      const r = o ? { left: o.left + el.offsetLeft * z, top: o.top + el.offsetTop * z, right: o.left + (el.offsetLeft + el.offsetWidth) * z, bottom: o.top + (el.offsetTop + el.offsetHeight) * z, width: el.offsetWidth * z, height: el.offsetHeight * z } : el.getBoundingClientRect();
+      const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, hw = (r.width * k) / 2, hh = (r.height * k) / 2;
+      // Turned, it's bigger: where that would cross the edge of the map's view (which clips it), it slides in as it
+      // turns, just far enough to be whole.
+      let clip: HTMLElement | null = el.parentElement;
+      while (clip && getComputedStyle(clip).overflow === "visible") clip = clip.parentElement;
+      const v = (clip ?? document.documentElement).getBoundingClientRect(), pad = 8;
+      const l = cx - hw, rr = cx + hw, t = cy - hh, b = cy + hh;
+      const dx = l < v.left + pad ? v.left + pad - l : rr > v.right - pad ? v.right - pad - rr : 0;
+      const dy = t < v.top + pad ? v.top + pad - t : b > v.bottom - pad ? v.bottom - pad - b : 0;
+      setFlipShift({ id, dx: dx / zoom, dy: dy / zoom });
+      // (Still on it while the pointer is where it was or where it went.)
+      flipRect.current = { l: Math.min(r.left, l + dx), r: Math.max(r.right, rr + dx), t: Math.min(r.top, t + dy), b: Math.max(r.bottom, b + dy) };
+      setFlipSnap(null); setFlip(id);
+    }
+  };
+  useEffect(() => {
+    if (!flip) return;
+    const off = () => setFlip((f) => (f === flip ? null : f));
+    const move = (ev: PointerEvent) => {
+      // Onto another card's own place (even where the turned card, grown, covers it): that one turns now, this one
+      // turns back from wherever its turn has got to.
+      // (Judged by where each card sits, not how big it is now: one still shrinking back mustn't take the pointer.)
+      const root = inner.current;
+      if (ev.buttons === 0 && root) {
+        const o = root.getBoundingClientRect();
+        const other = [...root.querySelectorAll<HTMLElement>(".tree-node.tree-flippable")].find((n) => {
+          if (n.dataset.magic === `card:${flip}`) return false;
+          const l = o.left + n.offsetLeft * zoom, t = o.top + n.offsetTop * zoom;
+          return ev.clientX >= l && ev.clientX <= l + n.offsetWidth * zoom && ev.clientY >= t && ev.clientY <= t + n.offsetHeight * zoom;
+        });
+        const oid = other?.dataset.magic?.replace(/^card:/, "");
+        if (other && oid) { armFlip(other, oid); return; }
+      }
+      if (inFlipRect(ev.clientX, ev.clientY)) return;
+      off();
+      // Off it and onto a card it was covering: that card never heard the pointer arrive, so it's told now.
+      const next = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>(".tree-node.tree-flippable");
+      const id = next?.dataset.magic?.replace(/^card:/, "");
+      if (next && id && id !== flip && ev.buttons === 0) armFlip(next, id);
+    };
+    const out = (ev: MouseEvent) => { if (!ev.relatedTarget) off(); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("mouseout", out);
+    window.addEventListener("wheel", off, { passive: true });
+    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("mouseout", out); window.removeEventListener("wheel", off); };
+    // (armFlip is this render's: the zoom can't change while a card is turned — the wheel turns it back first.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flip]);
   /** The lesson whose pack cover window is open. */
   const [packFor, setPackFor] = useState<string | null>(null);
   // Wires between cards are elastic bands (components/teacher/ElasticWire.tsx): pointed at, the mini scissors sit on the
@@ -1750,6 +1883,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       window.removeEventListener("pointercancel", up);
       clearTimeout(hold);
       clearTimeout(dwell);
+      // Pressed on its back: moved, it lands on its back and turns over; not moved, it just turns over.
+      if (flipHeld.current === id) {
+        flipHeld.current = null;
+        if (on && ev.type === "pointerup") {
+          setFlip(null); setFlipSnap(id); setLandFlip(id);
+          setTimeout(() => requestAnimationFrame(() => { setFlipSnap(null); setLandFlip(null); }), 60);
+        } else setFlip(null);
+      }
       // Held or moved: letting go doesn't also press what's under the pointer (a card's picture or video).
       if (held || on) { justMoved.current = true; setTimeout(() => { justMoved.current = false; }, 0); }
       if (held && !on) { setMoving(null); setDragged(true); setTimeout(() => setDragged(false), 0); return; }
@@ -1976,6 +2117,28 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     return { d: elbow(pts), mid: { x: (vx + b.x) / 2, y: above } };
   };
   /** "who gets Week 2 ②", on the cards of a lesson or week only some students get. */
+  /** A card's back (zoomed out, when it turns over, and its drag ghost then): its kind, title and state; `fs` sizes type
+   *  so it reads at the zoom. */
+  const backOf = (m: Module, lessonId: string, fs: (px: number) => number, tagged = false) => {
+    const inbound = wires.filter((w) => w.to === m.id);
+    const fromLesson = inbound.length ? lessons.find((l) => l.modules.some((x) => x.id === inbound[0].from)) : undefined;
+    const lessonCards = lessons.find((l) => l.id === lessonId)?.modules ?? [];
+    const tint = suitOfCard(m).tint;
+    return (
+      <>
+        <span className="truncate font-semibold uppercase tracking-[0.05em]" style={{ fontSize: fs(10.5), color: tint, marginRight: tagged ? fs(58) : 0 }}>
+          {m.type === "group" ? (() => { const n = leavesOf(m, lessonCards).length; return `Bundle · ${n} card${n === 1 ? "" : "s"}`; })() : faceLabel(m)}
+        </span>
+        <span className="line-clamp-5 font-semibold text-ink" style={{ fontSize: fs(14), lineHeight: 1.2, marginTop: fs(3) }}>{m.title || "Untitled card"}</span>
+        <span className="mt-auto line-clamp-2" style={{ fontSize: fs(11.5), lineHeight: 1.25, paddingTop: fs(4), color: unfinished(m) ? "#a0561f" : "#4a4a46", fontWeight: unfinished(m) ? 600 : 500 }}>
+          {unfinished(m) ? (blankContent(m) ? "Hidden until it has something in it" : "Hidden until it has a question")
+            : fromLesson && fromLesson.id !== lessonId ? `Dealt in ${fromLesson.title}` : inbound.length ? (inbound.some((w) => w.q !== SCORE) ? "Dealt by an answer" : "Dealt by a score")
+            : m.audience.kind === "student" ? `For ${someOf(m)}` : (() => { const g = gateOf(lessonId); return g ? g[0].toUpperCase() + g.slice(1) : "Everyone"; })()}
+          {m.optional ? " · optional" : ""}
+        </span>
+      </>
+    );
+  };
   const gateOf = (lessonId: string) => { const u = [units.get(lessonId), units.get(weekIds[lessonId])].find((x) => x && (x.off || into(x.id).length > 0)); return u && `who gets ${u.title.split(" · ")[0]}`; };
   /** With students' paths on: how many have finished a lesson or week that leads on. */
   const finishedBy = (id: string) => {
@@ -2511,6 +2674,16 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const bands = scoring ? bandsOf(m) : [];
               const nQ = scoring ? scoreCount(m, lessonCards) : 0;
               const isSel = !!slotted && nodeOf(slotted) === m.id;
+              // (Not while anything's being moved, dragged, picked, typed or shown: then the map is busy with that.)
+              const far8 = zoom < 0.8;
+              // (Between far and 80%: the head's words keep their size on screen.)
+              const shrunk = level !== "far" && zoom < 0.8;
+              // (Very far out: no words on the card at all, just its colour and a big icon.)
+              const iconOnly = level === "far" && zoom < 0.26 && m.type !== "group";
+              const flippable = far8 && !moving && !drag && !jiggle && !picking && !typing && !dragged && !gather && !viewing && settling !== m.id;
+              // (Just put down after a drag from its back: it lands on its back, then turns over.)
+              const flipped = (flippable && flip === m.id) || (far8 && landFlip === m.id);
+              const flipK = Math.max(1.3, 130 / (W * zoom)), fs = (px: number) => px / (zoom * flipK);
               // While its title is being typed, the head isn't a button (a text box can't sit inside one).
               const Head = typing?.id === m.id && typing.field === "title" ? "div" : "button";
               return (
@@ -2530,8 +2703,25 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     if (t.closest("button, a, input, textarea, select, label, [contenteditable=true], [role=button], [role=slider], audio, video")) return;
                     startMove(e, m.id);
                   }}
-                  onPointerEnter={() => setHot(m.id)}
-                  onPointerLeave={() => setHot((h) => (h === m.id ? null : h))}
+                  onPointerEnter={(e) => {
+                    setHot(m.id);
+                    if (flipSoon.current) clearTimeout(flipSoon.current);
+                    // (Under a card that's turned, and still on it: not this one's turn.)
+                    if (flip && flip !== m.id && inFlipRect(e.clientX, e.clientY)) return;
+                    if (flip === m.id) return;
+                    if (e.pointerType === "mouse" && flippable && e.buttons === 0) armFlip(e.currentTarget, m.id);
+                  }}
+                  onPointerLeave={() => {
+                    setHot((h) => (h === m.id ? null : h));
+                    // (Not turned yet: it won't now. Turned: it turns back once the pointer leaves where it is — see flipRect.)
+                    if (flipSoon.current) { clearTimeout(flipSoon.current); flipSoon.current = null; }
+                  }}
+                  // Pressed on its back: a drag carries the back (its ghost is the back) and it turns over where it's put
+                  // down; a press that doesn't move turns it over (and opens it, as ever).
+                  onPointerDownCapture={() => {
+                    if (flipSoon.current) { clearTimeout(flipSoon.current); flipSoon.current = null; }
+                    flipHeld.current = flip === m.id && flippable ? m.id : null;
+                  }}
                   // A click anywhere on the card opens it (the head's button too); its own buttons and boxes keep their clicks.
                   onClick={(e: React.MouseEvent) => {
                     const t = e.target as HTMLElement;
@@ -2549,9 +2739,26 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     }
                     onEdit(nd.lessonId, m.id);
                   }}
-                  className={`tree-node absolute flex cursor-pointer flex-col isolate rounded-[18px] border border-transparent ${moving?.id === m.id ? "opacity-35" : ""} ${settling === m.id ? (fresh === m.id ? "tree-land tree-land-ring" : "tree-land") : fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "" : "tree-target") : isSel || picks.has(m.id) ? "tree-picked" : drag?.over === m.id && targetable ? "tree-target" : drag && !targetable && m.id !== drag.port.from ? "opacity-45" : ""}`}
-                  style={{ left: p.x, top: p.y, width: W, height: nd.h, animationDelay: `${Math.min(i, 14) * 25}ms`, ...(settling === m.id ? { ["--tilt" as string]: `${ghostTilt.current}deg` } : {}), opacity: held?.get(m.id) === false && moving?.id !== m.id ? 0.5 : undefined, ...(moving?.onto === m.id ? { outline: "3px solid #4b56a8", outlineOffset: 6, borderRadius: 20 } : {}) }}
+                  className={`tree-node absolute flex cursor-pointer flex-col isolate rounded-[18px] border border-transparent ${liveOf(m)?.spec.face.dark ? "tree-dark" : ""} ${far8 ? "tree-flippable" : ""} ${flipped ? "tree-flipped" : ""} ${flipSnap === m.id || moving?.id === m.id ? "tree-snap" : ""} ${moving?.id === m.id ? "opacity-35" : ""} ${settling === m.id ? (fresh === m.id ? "tree-land tree-land-ring" : "tree-land") : fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "" : "tree-target") : isSel || picks.has(m.id) ? "tree-picked" : drag?.over === m.id && targetable ? "tree-target" : drag && !targetable && m.id !== drag.port.from ? "opacity-45" : ""}`}
+                  style={{ ...(far8 ? { ["--flip-k" as string]: flipK, ...(flipShift?.id === m.id ? { ["--flip-dx" as string]: `${flipShift.dx}px`, ["--flip-dy" as string]: `${flipShift.dy}px` } : {}) } : {}), left: p.x, top: p.y, width: W, height: nd.h, animationDelay: `${Math.min(i, 14) * 25}ms`, ...(settling === m.id ? { ["--tilt" as string]: `${ghostTilt.current}deg` } : {}), opacity: held?.get(m.id) === false && moving?.id !== m.id ? (flipped ? 0.85 : 0.5) : undefined, ...(leaving === m.id && !flipped && far8 ? { zIndex: 39 } : {}), ...(moving?.onto === m.id ? { outline: "3px solid #4b56a8", outlineOffset: 6, borderRadius: 20 } : {}) }}
                 >
+                  {far8 && (
+                    // Its back, for when it turns over (zoomed out): kind, title and state, sized to be read at this zoom.
+                    <div aria-hidden="true" className="tree-back pointer-events-none absolute inset-0 z-50 flex flex-col overflow-hidden rounded-[18px] border border-[#deded9] bg-white"
+                      style={{ transform: "rotateY(180deg)", borderTop: `${fs(6)}px solid ${suit.tint}`, padding: `${fs(9)}px ${fs(11)}px ${fs(10)}px` }}>
+                      {backOf(m, nd.lessonId, fs, !!held?.has(m.id) && !undecided?.has(m.id))}
+                      {/* Its Hold (or Undealt, Edited) tag, as on the map: the turned card covers the map's own. */}
+                      {held?.has(m.id) && !undecided?.has(m.id) && (() => {
+                        const hold = !held.get(m.id);
+                        return (
+                          <span className={`absolute rounded-full font-semibold ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`}
+                            style={{ right: fs(8), top: fs(7), fontSize: fs(10.5), lineHeight: `${fs(18)}px`, padding: `0 ${fs(8)}px` }}>
+                            {hold ? (undealt?.has(m.id) ? "Undealt" : "Hold") : "Edited"}
+                          </span>
+                        );
+                      })()}
+                    </div>
+                  )}
                   {(() => {
                     // A live finish fills the paper itself, inside its outline, with a darker edge (a light one shows as a white rim).
                     const lv = liveOf(m), sleeve = m.type === "group";
@@ -2561,7 +2768,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     const layer = tops.includes("gradient(") ? tops : `linear-gradient(${tops}, ${tops})`;
                     return (
                       <CardPaper w={W} h={nd.h} right={level === "far" ? [] : nd.notches ?? []} top={inbound.length || joining ? (level === "far" ? 19 : 12) : 0} dashed={moving?.id === m.id}
-                        className={sleeve ? "tree-sleeve" : ""} fill={lv ? lv.spec.base : sleeve ? undefined : `${layer} top / 100% ${artH(m, level) + 2}px no-repeat, #fff`}
+                        className={sleeve ? "tree-sleeve" : ""} fill={lv ? lv.spec.base : sleeve ? undefined : `${layer} top / 100% ${iconOnly ? nd.h : artH(m, level) + 2}px no-repeat, #fff`}
                         edge={moving?.id === m.id ? "#4b56a8" : moving?.into === m.id ? (whyInto(moving.id, m.id) ? "#bf3e39" : "#4b56a8") : isSel || picks.has(m.id) || (drag?.over === m.id && targetable) ? "#4b56a8" : lv ? "rgba(20,20,18,.16)" : hot === m.id && !drag ? "#cfcfca" : "#deded9"}>
                         {lv && <><LiveFinish id={lv.id} host=".tree-node" seed={seedOf(m)} />{lv.spec.face.icon === "huge" && <FinishIcon m={m} spec={lv.spec} size={level === "far" ? 60 : 40} />}{lv.spec.holo !== undefined && level !== "far" && <span aria-hidden="true" data-holo-panel={lv.spec.face.dark ? "dark" : "light"} className="pointer-events-none absolute inset-x-0 bottom-0 backdrop-blur-[6px]" style={{ top: artH(m, level), background: lv.spec.face.dark ? "rgba(12,12,16,.58)" : "rgba(255,255,255,.66)" }} />}</>}
                       </CardPaper>
@@ -2584,7 +2791,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       that line will join it (it comes up as the line reaches it). */}
                   {(inbound.length > 0 || joining) && <span key={joining && !inbound.length ? "joining" : "in"} className={`absolute left-1/2 top-[-1px] z-10 -translate-x-1/2 -translate-y-1/2 ${joining && !inbound.length ? "diamond-up" : ""}`}><Diamond size={level === "far" ? 18 : 10} fill={joining ? colorOf(drag!.port) : colorOf(inbound[0])} edge={joining ? colorOf(drag!.port) : colorOf(inbound[0])} /></span>}
                   {(() => {
-                    const own = cardColor(m), top = artH(m, level);
+                    // Too far out for any words: its colour (or picture) fills the card, its icon big in the middle.
+                    const own = cardColor(m), top = iconOnly ? nd.h : artH(m, level);
                     // A group's colours are its cards'.
                     const blend = m.type === "group" && nd.members?.length && !own ? `linear-gradient(90deg, ${[...nd.members, nd.members[nd.members.length - 1]].map((c) => suitOfCard(c).tint).join(", ")})` : undefined;
                     const live = liveOf(m);
@@ -2593,25 +2801,40 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                         {/* The coloured top, with the card's picture: dragging it moves the card, like its head. */}
                         <div onPointerDown={(e) => { const t = e.target as HTMLElement; const own = t.closest("button, a, input, audio, video, [role=slider]"); if (!own || (own.tagName === "BUTTON" && (own as HTMLElement).dataset.art !== undefined)) startMove(e, m.id); }} className={`relative -mx-px -mt-px flex-none select-none overflow-hidden rounded-t-[18px] ${own?.foil === "holo" ? `holo holo-${own.id}` : ""} ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
                           style={{ height: top, background: live ? "transparent" : own?.foil ? own.cover : blend ?? suit.tint, ...(inbound.length || joining ? { clipPath: (() => { const n = level === "far" ? 19 : 12, x = W / 2; return `path(evenodd, "M0 0H${W}V${top}H0ZM${x - n} -1L${x - 2.5} ${n - 3.5}Q${x} ${n - 1} ${x + 2.5} ${n - 3.5}L${x + n} -1Z")`; })() } : {}) }}>
-                          {live ? (live.spec.face.icon === "plain" && <span className="absolute inset-0 flex items-center justify-center"><FinishIcon m={m} spec={live.spec} size={top <= 60 ? 22 : level === "far" ? 56 : top > 100 ? 44 : 22} /></span>) : <MapArt m={m} tint={suit.tint} h={top <= 60 ? 34 : level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged || justMoved.current) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />}
+                          {live ? (live.spec.face.icon === "plain" && <span className="absolute inset-0 flex items-center justify-center"><FinishIcon m={m} spec={live.spec} size={iconOnly ? 110 : top <= 60 ? 22 : level === "far" ? 56 : top > 100 ? 44 : 22} /></span>) : <MapArt m={m} tint={suit.tint} h={iconOnly ? 160 : top <= 60 ? 34 : level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged || justMoved.current) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />}
                         </div>
                       </>
                     );
                   })()}
-                  <Head onPointerDown={(e: React.PointerEvent) => startMove(e, m.id)} onContextMenu={(e: React.MouseEvent) => { if (!readOnly) e.preventDefault(); }} className={`tree-head block w-full flex-none select-none overflow-hidden text-left [-webkit-touch-callout:none] ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ height: level === "far" ? FAR_H : HEAD }} aria-label={`Edit ${m.title}`} title={readOnly ? undefined : "Click to edit · double-click the title to rename · drag to another lesson"}>
+                  {level === "far" && zoom < 0.4 && unfinished(m) && (
+                    // Too far out for its words: a card students can't see yet still says so, in its corner.
+                    <span aria-label="Hidden until it's finished" className="pointer-events-none absolute z-20 flex items-center justify-center rounded-full bg-[#a0561f] font-bold text-white"
+                      style={{ right: 8 / zoom, ...(iconOnly ? { bottom: 8 / zoom } : { top: 8 / zoom }), width: 16 / zoom, height: 16 / zoom, fontSize: 11 / zoom, boxShadow: `0 0 0 ${2 / zoom}px #fff` }}>!</span>
+                  )}
+                  <Head onPointerDown={(e: React.PointerEvent) => startMove(e, m.id)} onContextMenu={(e: React.MouseEvent) => { if (!readOnly) e.preventDefault(); }} className={`tree-head block w-full flex-none select-none overflow-hidden text-left [-webkit-touch-callout:none] ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ height: iconOnly ? 0 : level === "far" ? (m.type === "group" ? FAR_H : Math.max(FAR_H, nd.h - artH(m, level))) : HEAD }} aria-label={`Edit ${m.title}`} title={readOnly ? undefined : "Click to edit · double-click the title to rename · drag to another lesson"}>
 {level === "far" ? (
-                      <span className="line-clamp-2 px-5 pt-3 text-center text-[26px] font-semibold leading-[1.15] text-ink">{m.title || "Untitled card"}</span>
+                      // Far out, words keep their size on screen (11px kind, 13px title) and the card keeps what fits: kind and
+                      // title, then the kind alone, then (very far) nothing, the colour and picture saying it. Its back says
+                      // all of it, on hover.
+                      zoom >= 0.26 && (
+                        <>
+                          <span className="block truncate px-3 text-center font-semibold uppercase tracking-[0.05em]" style={{ fontSize: 11 / zoom, lineHeight: 1.2, paddingTop: (zoom >= 0.4 ? 5 : 10) / zoom, color: suit.tint }}>
+                            {m.type === "group" ? "Bundle" : faceLabel(m)}
+                          </span>
+                          {zoom >= 0.4 && <span className="line-clamp-2 px-4 text-center font-semibold text-ink" style={{ fontSize: 13 / zoom, lineHeight: 1.15, paddingTop: 2 / zoom, overflowWrap: "anywhere" }}>{m.title || "Untitled card"}</span>}
+                        </>
+                      )
                     ) : (
                       <>
-                        <span className={`flex items-center justify-center gap-1 pt-[10px] text-[10px] font-semibold uppercase tracking-[0.05em] px-4`} style={liveOf(m) ? { ...kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "kind", 13), fontSize: 10 } : { color: suit.tint }}>
-                          <span className="flex-none whitespace-nowrap" style={m.look?.type?.kind ? typed({ fontSize: 10 }, { ...m.look.type.kind, align: undefined }) : undefined}>{m.type === "group" ? (() => { const gs = (nd.members ?? []).filter((c) => c.type === "group").length, n = leavesOf(m, lessonCards).length; const cards = `${n} card${n === 1 ? "" : "s"}`; return gs ? `${gs} group${gs === 1 ? "" : "s"} · ${cards}` : cards; })() : <FaceWords text={faceLabel(m)} t={m.look?.type?.kind} />}</span>
+                        <span className={`flex items-center justify-center gap-1 pt-[10px] text-[10px] font-semibold uppercase tracking-[0.05em] px-4`} style={{ ...(liveOf(m) ? { ...kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "kind", 13), fontSize: 10 } : { color: suit.tint }), ...(shrunk ? { fontSize: 11 / zoom, lineHeight: 1.1, paddingTop: 3 / zoom } : {}) }}>
+                          <span className="flex-none whitespace-nowrap" style={m.look?.type?.kind ? typed({ fontSize: shrunk ? 11 / zoom : 10 }, { ...m.look.type.kind, align: undefined }) : undefined}>{m.type === "group" ? (() => { const gs = (nd.members ?? []).filter((c) => c.type === "group").length, n = leavesOf(m, lessonCards).length; const cards = `${n} card${n === 1 ? "" : "s"}`; return gs ? `${gs} group${gs === 1 ? "" : "s"} · ${cards}` : cards; })() : <FaceWords text={faceLabel(m)} t={m.look?.type?.kind} />}</span>
                           <span className="truncate font-medium normal-case tracking-normal text-ink-3">
                             · {unfinished(m) ? <span className="text-[#a0561f]">{blankContent(m) ? "hidden until it has something in it" : "hidden until it has a question"}</span> : fromElsewhere ? `dealt in ${fromLesson?.title}` : inbound.length ? (inbound.some((w) => w.q !== SCORE) ? "dealt by an answer" : "dealt by a score") : m.audience.kind === "student" ? someOf(m) : gateOf(nd.lessonId) ?? "everyone"}{m.optional ? " · optional" : ""}
                           </span>
                         </span>
                         {typing?.id === m.id && typing.field === "title"
                           ? <span className="block px-5 pt-0.5">{typeBox("h-7 text-center text-[14px] font-semibold")}</span>
-                          : <span data-rename onDoubleClick={startTyping(m.id, "title", m.title)} className={`block px-7 pt-0.5 text-center text-[14px] font-semibold leading-snug text-ink ${liveOf(m) ? "line-clamp-2" : "truncate"}`} style={typed(liveOf(m) ? mapFinishTitle(kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "title", 11), m.title) : { fontSize: 14 }, m.look?.type?.title)}>{m.title ? <FaceWords text={m.title} t={m.look?.type?.title} /> : "Untitled card"}</span>}
+                          : <span data-rename onDoubleClick={startTyping(m.id, "title", m.title)} className={`block px-7 pt-0.5 text-center text-[14px] font-semibold leading-snug text-ink ${liveOf(m) && !shrunk ? "line-clamp-2" : "truncate"}`} style={{ ...typed(liveOf(m) ? mapFinishTitle(kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "title", 11), m.title) : { fontSize: 14 }, m.look?.type?.title), ...(shrunk ? { fontSize: 13 / zoom, lineHeight: 1.1, paddingTop: 1 / zoom, paddingLeft: 12, paddingRight: 12 } : {}) }}>{m.title ? <FaceWords text={m.title} t={m.look?.type?.title} /> : "Untitled card"}</span>}
                       </>
                     )}
                   </Head>
@@ -2756,10 +2979,17 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
             {held && !jiggle && [...nodes.values()].map((nd) => {
               const ids = [nd.m.id, ...(nd.members ?? []).map((c) => c.id)].filter((x) => held.has(x));
               if (!ids.length || ids.every((x) => undecided?.has(x)) || moving?.id === nd.m.id) return null;
-              const p = at(nd.m.id), far = level === "far", hold = ids[0] === nd.m.id ? !held.get(nd.m.id) : false;
+              const p = at(nd.m.id), hold = ids[0] === nd.m.id ? !held.get(nd.m.id) : false;
+              // Its size steps up as the map zooms out, band by band (the same bands as the cards' words), so it never
+              // reads smaller than about 11px: sized for the bottom of its band.
+              // Very far out (just icons), it keeps one small size on screen and sits in the middle of the card's top edge.
+              const tiny = zoom < 0.26;
+              const low = zoom >= 1 ? 0 : zoom >= 0.8 ? 0.8 : zoom >= 0.55 ? 0.55 : zoom >= 0.4 ? 0.4 : 0.26;
+              const f = tiny ? 10.5 / zoom : low ? 11 / low : 11.5, u = f / 11.5;
+              // (Hidden while its card shows its back, which has its own tag: the face is set frame by frame, below.)
               return (
                 <span key={`hold-${nd.m.id}`} data-hold={nd.m.id}
-                  className={`pop pointer-events-none absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)] ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} style={{ left: p.x - 8, top: p.y - (far ? 18 : 10), fontSize: far ? 20 : 11.5, lineHeight: far ? "34px" : "20px", padding: far ? "0 16px" : "0 10px" }}>{hold ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited"}</span>
+                  className={`pop pointer-events-none absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)] ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} style={{ left: tiny ? p.x + W / 2 : p.x - 8 * u, top: p.y - 10 * u, translate: tiny ? "-50% 0" : undefined, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>{hold ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited"}</span>
               );
             })}
             {flying.map((f) => (
@@ -2781,6 +3011,20 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   <div className={`pointer-events-none absolute z-30 max-w-[260px] rounded-full border bg-white px-3 py-1 text-[11.5px] shadow-[0_12px_30px_-14px_rgba(20,20,18,0.5)] ${why ? "border-bad/40 text-bad" : "border-[#4b56a8]/40 text-[#4b56a8]"}`} style={{ left: moving.x + 14, top: moving.y + 16 }}>
                     {why ?? `Let go to add it to ${g?.title || "the bundle"}`}
                   </div>
+                );
+              }
+              // Dragged from its back: the ghost is the back, as big as it was turned over.
+              if (flipHeld.current === moving.id && zoom < 0.8) {
+                const k = Math.max(1.3, 130 / (W * zoom)), gs = (px: number) => px / zoom, lessonId = lessonWith(moving.id)?.id ?? "";
+                const note = moving.join ? (whyNoJoin(moving.id) ? "Can’t go in this bundle" : "Add to the bundle") : moving.onto ? "Make a group" : moving.trash ? "Drop to delete" : moving.to && moving.to !== lessonId ? (bad ? "Can’t go here" : `Move to ${lessons.find((l) => l.id === moving.to)?.title}`) : null;
+                const bad2 = !!moving.trash || (!!moving.join && !!whyNoJoin(moving.id)) || (!!bad && !!moving.to && moving.to !== lessonId);
+                return (
+                  <DragGhost x={moving.x - (W * k) / 2} y={moving.y - gs(16)} width={W * k} onTilt={(t) => { ghostTilt.current = t; }}>
+                    <div className="flex flex-col" style={{ height: CARD_H * k, borderTop: `${gs(6)}px solid ${suitOfCard(m).tint}`, padding: `${gs(9)}px ${gs(11)}px ${gs(10)}px` }}>
+                      {backOf(m, lessonId, gs)}
+                    </div>
+                    {note && <span className={`block border-t border-line ${bad2 ? "text-bad" : "text-[#4b56a8]"}`} style={{ fontSize: gs(11.5), padding: `${gs(6)}px ${gs(11)}px` }}>{note}</span>}
+                  </DragGhost>
                 );
               }
               return (

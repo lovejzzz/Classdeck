@@ -3,6 +3,20 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.99.91",
+    date: "2026-12-17",
+    changes: [
+      "Zoomed out on the map, a card's kind and title stay the same size on screen (until about 55%, then the kind with a two-line title, then the kind alone); zoomed all the way out a card is its icon, centred and bigger. A card the students can't see yet has a small \"!\"",
+      "Zoomed out under 80%, the card under the pointer turns over at once: its back says what it is, its whole title and who has it (Everyone, For a group, Hidden…) in type big enough to read. Moving to the next card turns that one over and this one back in the same moment, picking up from wherever the turn had got to",
+      "A turned card stays inside the map (near an edge it slides in) and above the cards next to it, also while it turns back",
+      "Drag a turned card and you carry its back; put it down and it lands turned, then turns back over",
+      "A card on Hold turned over shows at 85% with Hold on its back; the Hold label on the map grows in steps as you zoom out so it stays readable, and sits centred at the smallest zoom",
+      "Cards with a dark finish have light text on them",
+      "A card put down after a drag no longer blinks out and back a moment later",
+      "Text on the map isn't selected by dragging (boxes you type in on the map still are)",
+    ],
+  },
+  {
     version: "0.6.99.9",
     date: "2026-12-17",
     changes: [

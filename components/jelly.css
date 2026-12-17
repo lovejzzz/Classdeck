@@ -15,10 +15,13 @@
 }
 
 /* A card put down on the map after a drag settles from the tilt it was held at, with a small sway; a card moved to
-   another lesson also gets the blue ring of a fresh card. (Its own stagger delay is for the map's first showing.) */
+   another lesson also gets the blue ring of a fresh card. (Its own stagger delay is for the map's first showing.)
+   tree-in, the card's entrance, stays first in the list: it has long finished, and keeping its name there is what stops
+   the browser from playing it again when the landing class comes off (the card used to blink out and back ~1.6 s after
+   being put down). */
 @keyframes tree-land { from { rotate: var(--tilt, 2deg); scale: 1.03; } to { rotate: 0deg; scale: 1; } }
-.tree-node.tree-land { animation: tree-land 1350ms var(--jelly-land) both; animation-delay: 0s !important; }
-.tree-node.tree-land.tree-land-ring { animation: tree-land 1350ms var(--jelly-land) both, tree-fresh 1.1s 0.2s var(--ease-out) 2; animation-delay: 0s, 0.2s !important; }
+.tree-node.tree-land { animation: tree-in 0.42s var(--ease-out) backwards, tree-land 1350ms var(--jelly-land) both; animation-delay: 0s !important; }
+.tree-node.tree-land.tree-land-ring { animation: tree-in 0.42s var(--ease-out) backwards, tree-land 1350ms var(--jelly-land) both, tree-fresh 1.1s 0.2s var(--ease-out) 2; animation-delay: 0s, 0s, 0.2s !important; }
 
 /* A toast rises on a spring, and is set down: 2 px of squash as it arrives, one rebound. */
 .toast-in { animation: toast-in 483ms var(--jelly-rise) both; }
@@ -31,4 +34,4 @@
 @keyframes deal-in-move { 0% { opacity: 0.2; translate: 30px -110px; } 20% { opacity: 1; } }
 @keyframes deal-in-turn { from { rotate: -18deg; } }
 
-@media (prefers-reduced-motion: reduce) { .tree-node.tree-land, .toast-set, .deal-in { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .toast-set, .deal-in { animation: none; } .tree-node.tree-land, .tree-node.tree-land.tree-land-ring { animation: tree-in 0.42s var(--ease-out) backwards; } }

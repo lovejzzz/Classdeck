@@ -1,0 +1,26 @@
+/* The course map's cards (components/teacher/CourseMap.tsx): turning over when zoomed out, and words on dark skins. */
+/* Zoomed out (under 80%), the card the pointer is on turns over: its back says its kind, title and state in type big
+   enough to read. The turn itself (angle, size, slide, which face shows) is set frame by frame in CourseMap.tsx, from
+   one spring, so the face always swaps at edge-on; here only what a turned card is otherwise: on top, with a deeper
+   shadow, its back showing once data-face says so. */
+.tree-node.tree-flippable { transition: box-shadow 0.25s var(--ease-out), border-color 0.2s, opacity 0.2s; }
+.tree-node.tree-flippable:hover { transform: none; }
+.tree-node.tree-flipped, .tree-node.tree-flipped:hover { z-index: 40; box-shadow: 0 2px 2px rgba(20, 20, 18, 0.05), 0 26px 50px -18px rgba(20, 20, 18, 0.5); }
+.tree-node[data-face="back"] > :not(.tree-back) { visibility: hidden; }
+.tree-back { visibility: hidden; transform: rotateY(180deg); }
+.tree-node[data-face="back"] > .tree-back { visibility: visible; }
+.tree-node.tree-snap, .tree-node.tree-snap > * { transition: none !important; }
+/* A card with a dark skin (a dark live finish or holo board): the words on its face are light, not the ink that's
+   right on white. (Not on its back, which is white.) */
+.tree-node.tree-dark > :not(.tree-back) .text-ink, .tree-node.tree-dark > :not(.tree-back).text-ink { color: #f3efe6; }
+.tree-node.tree-dark > :not(.tree-back) .text-ink-2, .tree-node.tree-dark > :not(.tree-back).text-ink-2 { color: rgba(243, 239, 230, 0.82); }
+.tree-node.tree-dark > :not(.tree-back) .text-ink-3, .tree-node.tree-dark > :not(.tree-back).text-ink-3 { color: rgba(243, 239, 230, 0.62); }
+.tree-node.tree-dark > :not(.tree-back) .border-line { border-color: rgba(243, 239, 230, 0.18); }
+/* (Its little grey chips go see-through, and the green that marks a right answer goes lighter, to show on the dark.) */
+.tree-node.tree-dark > :not(.tree-back) .bg-lane { background-color: rgba(243, 239, 230, 0.16); }
+.tree-node.tree-dark > :not(.tree-back) .text-ok { color: #6fd39a; }
+
+/* On the map, text is for reading, not selecting: dragging a card (or the map) never highlights words. Boxes you type
+   in on the map still select as usual. */
+[data-map-inner] { -webkit-user-select: none; user-select: none; }
+[data-map-inner] :is(input, textarea, [contenteditable="true"], [contenteditable=""]) { -webkit-user-select: text; user-select: text; }
