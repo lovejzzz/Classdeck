@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.99.8",
+    date: "2026-12-16",
+    changes: [
+      "Students tab, Whole class: an anonymous poll shows its votes (it said 0), and a short answer counted as right counts as right in “correct by question” and in the Work tab's average",
+    ],
+  },
+  {
     version: "0.6.99.7",
     date: "2026-12-16",
     changes: [

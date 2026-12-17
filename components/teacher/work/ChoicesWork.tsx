@@ -171,7 +171,8 @@ function QuizWork(p: WorkProps) {
   const handed = people.filter((s) => { const x = progress[s.id]?.[m.id]; return x?.status === "done" || qs.some((q) => x?.answers?.[q.id] !== undefined); });
   const toCheck = people.reduce((n, s) => n + (progress[s.id]?.[m.id] ? unchecked(m, progress[s.id]![m.id]).length : 0), 0);
   // Each student's share right, of what's been marked (an open answer not checked yet counts neither way).
-  const shares = handed.map((s) => { const r = progress[s.id]?.[m.id]?.results ?? {}; const marked = qs.filter((q) => r[q.id] !== undefined && !isVote(m, q)); return marked.length ? marked.filter((q) => r[q.id]).length / marked.length : undefined; }).filter((x): x is number => x !== undefined);
+  // (As the score goes: a short answer by its first words, so a counted one is right here too.)
+  const shares = handed.map((s) => { const x = progress[s.id]?.[m.id]; const marked = qs.filter((q) => scoredAnswer(q, x).r !== undefined && !isVote(m, q)); return marked.length ? marked.filter((q) => scoredAnswer(q, x).r).length / marked.length : undefined; }).filter((x): x is number => x !== undefined);
   const avg = shares.length ? Math.round((100 * shares.reduce((a, b) => a + b, 0)) / shares.length) : undefined;
 
   async function mark(sid: string, q: Question, right: boolean | null) {

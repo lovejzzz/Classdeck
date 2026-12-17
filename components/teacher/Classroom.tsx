@@ -530,7 +530,9 @@ export function Classroom({
               const free = isFree(m, q);
               if (isVote(m, q) || free) {
               // A poll: how many chose each option (nothing is right or wrong).
-              const votes = course.students.flatMap((s) => { const a = progress[s.id]?.[m.id]?.answers?.[q.id]; return Array.isArray(a) ? (a as number[]) : typeof a === "number" ? [a] : []; });
+              // (Anonymous: who voted what isn't sent, only the counts.)
+              const tally = m.anonymous ? state.pollTallies?.[m.id]?.[q.id] : undefined;
+              const votes = tally ? tally.flatMap((n, oi) => Array<number>(n).fill(oi)) : course.students.flatMap((s) => { const a = progress[s.id]?.[m.id]?.answers?.[q.id]; return Array.isArray(a) ? (a as number[]) : typeof a === "number" ? [a] : []; });
               return (
                 <div key={q.id}>
                   {m.questions!.length > 1 && <p className="mb-1.5 text-[13px]"><span className="mono mr-2">{String(i + 1).padStart(2, "0")}</span><MathText text={q.text.trim()} /></p>}
@@ -550,7 +552,8 @@ export function Classroom({
                 </div>
               );
               }
-              const all = course.students.map((s) => progress[s.id]?.[m.id]?.results?.[q.id]).filter((x) => x !== undefined);
+              // (As the score goes: a short answer by its first words, so one the teacher counted is right here too.)
+              const all = course.students.map((s) => { const x = progress[s.id]?.[m.id]; return q.kind === "short" ? x?.first?.[q.id] ?? x?.results?.[q.id] : x?.results?.[q.id]; }).filter((x) => x !== undefined);
               const rate = all.length ? all.filter(Boolean).length / all.length : 0;
               return (
                 <div key={q.id} className="grid items-center gap-3 text-[13px] sm:grid-cols-[1.5rem_1fr_10rem_6rem]">
