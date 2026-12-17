@@ -446,7 +446,7 @@ export interface Module {
   /** Card tree (card groups): deal a card by score band. Teacher only. */
   bands?: ScoreBand[];
   /** Set only for students: this card was dealt to them by one of their answers or scores. */
-  dealtFor?: boolean;
+  dealtFor?: boolean | "vote";
   /**
    * Set only for students: the branches out of this card. A dealt one points at its card and says why; one not dealt
    * is a card back (its title and the answer that deals it show only when the teacher opened the lesson's paths).

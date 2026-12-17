@@ -166,6 +166,8 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
   // (A group with groups in it: when any of their cards is.)
   for (const w of course.weeks) for (const l of w.lessons) for (const g of l.modules) if (g.type === "group" && leavesOf(g, l.modules).some((c) => visible.has(c.id))) visible.add(g.id);
   const prog = db().progress[course.id]?.[studentId] ?? {};
+  // Cards a vote deals (a poll's choice): said "Your vote opened a new card", not "answer".
+  const byVote = new Set(wiresOf(cardsOf(course.weeks).map((c) => c.m)).filter((w) => { const f = findModule(course, w.from)?.mod; return !!f && asked(f).some((q) => q.id === w.q && isVote(f, q)); }).map((w) => w.to));
   const owner = course.ownerId ? db().users[course.ownerId] : undefined;
   const paths = pathsFor(course.weeks, prog, tree, visible, course.openPaths);
   const dates = lessonDates(course), starts = weekStarts(course), gaps = breaks(course);
@@ -227,7 +229,7 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
           ...m,
           ...TEACHERS_ONLY,
           bands: undefined,
-          dealtFor: (tree.dealt.has(m.id) && tree.own?.has(m.id)) || undefined,
+          dealtFor: tree.dealt.has(m.id) && tree.own?.has(m.id) ? (byVote.has(m.id) ? "vote" : true) : undefined,
           // AI feedback is on only while the teacher has AI connected; students learn whether it watches video.
           aiFeedback: (m.aiFeedback && !!owner?.ai) || undefined,
           aiWatches: (m.aiFeedback && !!videoAi(owner)) || undefined,

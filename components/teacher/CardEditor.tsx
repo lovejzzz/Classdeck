@@ -626,7 +626,8 @@ export function CardEditor({
   const partly = groupsOn.filter((g) => { const n = g.studentIds.filter((id) => haveIt.includes(id)).length; return n > 0 && n < g.studentIds.filter((id) => students.some((s) => s.id === id)).length; });
   // The Grade tab: how the card is graded (any card students hand in or answer), and the work handed in to answer.
   // A card group is graded too: its score over its questions (a quiz of several cards).
-  const gradeTab = kind !== "content";
+  // (A text card an anonymous poll deals has a Work tab too: how many got it is all it shows.)
+  const gradeTab = kind !== "content" || (!!course && anonFollowUps(course).has(m.id));
   // A discussion's posts so far (newest first): Details shows who has posted, Answers has the thread.
   const posts = faceOf(m) === "discussion" ? students.map((st) => ({ st, p: progress?.[st.id]?.[m.id] })).filter((x) => x.p?.status === "done").sort((a, b) => (b.p!.handedAt ?? 0) - (a.p!.handedAt ?? 0)) : [];
   const [pickKind, setPickKind] = useState(false);

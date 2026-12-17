@@ -201,7 +201,7 @@ const CARD_PROPS: Record<string, unknown> = {
   checklist: { type: "array", items: { type: "string" }, description: "Steps to follow: they become numbered steps in the card's text" },
   prompts: { type: "array", items: { type: "string" }, description: "page: several questions to answer: they become a numbered list in the card's text" },
   questions: { type: "array", items: QUESTION_SCHEMA, description: "quiz and poll: the questions" },
-  signup: { type: "object", properties: { max_per_option: { type: "integer" }, names: { type: "boolean", description: "students see who signed up for each option (default: only how many)" } }, description: "poll: a sign-up sheet (each option is a group students join; their vote puts them in it)" },
+  signup: { type: "object", properties: { max_per_option: { type: "integer" }, names: { type: "boolean", description: "students see who signed up for each option (default true; false: only how many)" } }, description: "poll: a sign-up sheet (each option is a group students join; their vote puts them in it)" },
   skills: { type: "array", items: { type: "string" }, description: "The course skills this card practises, by id or name (get_course lists them; add one with set_skills first). Replaces the card's list; [] takes them off" },
   show_answers: { type: "string", enum: ["each", "end"], description: "quiz: when students see what's right: after each question (default) or once they hand the whole card in" },
   peers_in: { type: "string", enum: ["everyone", "group", "some"], description: "page with feedback: classmates: which classmates give it: everyone who has the card (default), those in the student's group, or only some students (peers_by)" },
@@ -437,7 +437,7 @@ function toModules(x: CardIn, where: string, had: Question[] = []): Module[] {
     case "content": Object.assign(m, { type: "read", kind: "content" }); break;
     case "page": case "answer": case "worksheet": case "discussion": Object.assign(m, pageFields(x, kind), aiExtras(x, where)); break;
     case "quiz": Object.assign(m, { type: "practice", kind: "choice", questions: questionsOf(x, kind, where, had), ...(x.show_answers === "end" ? { showAt: "end" } : {}) }); break;
-    case "poll": Object.assign(m, { type: "practice", kind: "choice", poll: true, questions: questionsOf(x, kind, where, had), ...(x.signup ? { signup: { ...(Number.isInteger(x.signup.max_per_option) ? { max: Math.max(1, x.signup.max_per_option!) } : {}), ...(x.signup.names ? { names: true } : {}) } } : {}) }); break;
+    case "poll": Object.assign(m, { type: "practice", kind: "choice", poll: true, questions: questionsOf(x, kind, where, had), ...(x.signup ? { signup: { ...(Number.isInteger(x.signup.max_per_option) ? { max: Math.max(1, x.signup.max_per_option!) } : {}), ...(x.signup.names === false ? { names: false } : {}) } } : {}) }); break;
     case "group": {
       const inner = (Array.isArray(x.cards) ? x.cards : []).flatMap((c, i) => {
         if (c?.kind === "group") throw new ToolError(`${where}, card ${i + 1}: a group can't hold another group`);
@@ -681,7 +681,7 @@ export function cardOut(m: Module, w?: ReturnType<typeof wiringOf>, c?: Course) 
     writers: k === "answer" ? (m.writers === "group" ? "each group writes one page together" : m.writers === "class" ? "the whole class writes one page together" : "each student writes their own") : undefined,
     feedback: k === "answer" && m.peers !== "comment" ? { from: m.peers === "see" ? "teachers only (classmates see each other's pages)" : "teachers only" } : m.peers === "comment" ? { from: m.peersIn === "group" ? "teachers and their group" : m.peersIn === "some" ? `teachers and some students${c && m.peersBy?.length ? `: ${m.peersBy.map((id) => studentName(c, id)).join(", ")}` : ""}` : "teachers and classmates", when: m.peersNow ? "right_away" : "after_hand_in", each_to: m.peerReplies, prompts: m.peerPrompts } : undefined,
     discussion: m.wall || m.type === "wall" ? { replies: m.wall?.replies ?? 0, posts_seen: "everyone sees all posts from the start, before posting", anonymous: m.wall?.anonymous || undefined, approval: m.wall?.approval || undefined, reactions: m.wall?.reactions ?? "likes", topics: m.wall?.sections?.length ? m.wall.sections : undefined, by_groups: m.wall?.byGroup || undefined, grouping: m.wall?.byGroup ? m.grouping ?? "default" : undefined, structured: m.wall?.structured || undefined } : undefined,
-    signup: m.signup ? { max_per_option: m.signup.max, names_shown: !!m.signup.names } : undefined,
+    signup: m.signup ? { max_per_option: m.signup.max, names_shown: m.signup.names !== false } : undefined,
     form: m.form ? m.form.title : undefined,
     skills: m.skills?.length ? m.skills : undefined,
     for: audience,
@@ -1317,7 +1317,7 @@ export const TOOLS: Tool[] = [
       if (wall && Number.isInteger(ch.replies)) next.wall = { ...wall, replies: Math.max(0, Math.min(5, ch.replies!)) || undefined };
       // An older discussion card's own settings (its Access → Discussion box): only such a card has them.
       if (ch.discussion !== undefined && wall) next.wall = wallChanges(c, next, { ...wall, ...next.wall }, ch.discussion);
-      if (ch.signup !== undefined) next.signup = ch.signup ? { ...(Number.isInteger(ch.signup.max_per_option) ? { max: ch.signup.max_per_option } : m.signup?.max ? { max: m.signup.max } : {}), ...((ch.signup.names ?? m.signup?.names) ? { names: true } : {}), ...(m.signup?.locked ? { locked: true } : {}) } : undefined;
+      if (ch.signup !== undefined) next.signup = ch.signup ? { ...(Number.isInteger(ch.signup.max_per_option) ? { max: ch.signup.max_per_option } : m.signup?.max ? { max: m.signup.max } : {}), ...((ch.signup.names ?? m.signup?.names) === false ? { names: false } : {}), ...(m.signup?.locked ? { locked: true } : {}) } : undefined;
       if (ch.skills !== undefined) {
         const want = (Array.isArray(ch.skills) ? ch.skills : []).map(String);
         const unknown = want.filter((x) => !c.skills?.some((k) => k.id === x || k.name.trim().toLowerCase() === x.trim().toLowerCase()));

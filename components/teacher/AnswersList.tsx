@@ -50,7 +50,7 @@ export function AnswersList({ courseId, studentId, m, p, readOnly, onChanged }: 
             <span className="mono w-5">{String(i + 1).padStart(2, "0")}</span>
             <span className="flex-1"><MathText text={(q.grid ? `${q.grid}: ` : "") + (q.text.trim() || m.title)} /></span>
             {a === undefined ? <span className="text-ink-3">{q.optional ? "Left out" : "No answer"}</span> : q.input === "file" ? <span className="text-ink-2"><FileLink value={String(a)} /></span> : isVote(m, q) || isFree(m, q) ? <span className="text-ink-2">{answerText(q, a)}</span> : (
-              <span className={`flex items-center gap-1 ${saved ? "text-ok" : "text-bad"}`}><Icon name={saved ? "check" : "x"} size={13} strokeWidth={2.2} />{answerText(q, a)}</span>
+              <span className={`flex items-center gap-1 ${saved ? "text-ok" : "text-bad"}`}><Icon name={saved ? "check" : "x"} size={13} strokeWidth={2.2} />{answerText(q, a)}{saved && p?.first?.[q.id] === false && <span className="text-[11.5px] text-ink-3" title="The score counts the first answer, which wasn’t right">&nbsp;· not on the first try</span>}</span>
             )}
           </li>
         );

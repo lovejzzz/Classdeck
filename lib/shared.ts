@@ -44,7 +44,12 @@ export function writersOf(course: Course, key: string): string[] {
   const [, kind, who] = key.split(":");
   if (kind === "class") return course.students.map((s) => s.id);
   if (who?.startsWith("solo-")) return [who.slice(5)];
-  if (who === "all") return groupingsOf(course).length ? [] : course.students.map((s) => s.id);
+  // (The whole class, when this card has no groups to go by: as docKey and groupFor decide it, from the card's own
+  // grouping, so a sign-up's groups elsewhere in the course don't leave its page with no one to write in it.)
+  if (who === "all") {
+    const m = course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).find((x) => x.id === cardOf(key));
+    return groupingOf(course, m) ? [] : course.students.map((s) => s.id);
+  }
   const [gs, g] = who?.includes("~") ? who.split("~") : [DEFAULT_GROUPING, who];
   const group = groupingsOf(course).find((x) => x.id === gs)?.groups.find((x) => x.id === g);
   return group?.studentIds.filter((id) => course.students.some((s) => s.id === id)) ?? [];

@@ -1284,6 +1284,9 @@ function Questions(p: DetailProps) {
               )
             )}
             {skipped && <p className="mt-1.5 text-[12.5px] text-ink-3">Skipped</p>}
+            {/* Right now, after a first answer that wasn't: the score goes by the first, so it's said here (the total
+                would otherwise read one short of the ticks). */}
+            {showResult && right && !vote && !free && !stepping && progress?.first?.[q.id] === false && <p className="mt-1.5 text-[12.5px] text-ink-3">Right now · your first answer is the one that counts, and it wasn’t</p>}
             {/* A vote, or a right answer, that dealt cards: say which, so they're easy to find. */}
             {opened[q.id] && (vote || free || (showResult && right)) && <OpenedCards cards={opened[q.id]} course={p.course} caption={opened[q.id].length > 1 ? "Cards just for you" : "A card just for you"} />}
             {keyIn && q.kind === "short" && !right && rv?.accept && (

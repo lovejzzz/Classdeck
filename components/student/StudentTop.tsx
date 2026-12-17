@@ -14,8 +14,8 @@ export const STUDENT_SECTIONS = [
   { id: "cards", label: "New cards", hint: "Cards added or dealt to you, and today’s lesson" },
   { id: "reminders", label: "Reminders", hint: "A card due tomorrow, or overdue" },
 ];
-/** A student's note's section, from its id ("d:" a due reminder, "n:" teacher, "r:" feedback, "c:" answers checked, "m:card#reply" discussion, else new cards). */
-export const studentSection = (id: string) => (id.startsWith("d:") ? "reminders" : id.startsWith("n:") ? "teacher" : id.startsWith("r:") || id.startsWith("c:") ? "feedback" : id.startsWith("m:") && id.includes("#") ? "discussion" : "cards");
+/** A student's note's section, from its id ("d:" a due reminder, "n:" teacher, "r:" feedback, "c:" answers checked, "k:" an answer counted as right, "a:" AI feedback, "m:card#reply" discussion, else new cards). */
+export const studentSection = (id: string) => (id.startsWith("d:") ? "reminders" : id.startsWith("n:") ? "teacher" : /^[rcka]:/.test(id) ? "feedback" : id.startsWith("m:") && id.includes("#") ? "discussion" : "cards");
 
 export function StudentTop({ courseId, studentId, title, preview, place, onPlace, children }: {
   courseId: string;

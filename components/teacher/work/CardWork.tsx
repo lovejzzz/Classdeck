@@ -34,9 +34,10 @@ export function CardWork({ course, m, progress, choices, readOnly, onChanged, on
   const [now] = useState(() => Date.now());
   const olive = useOliveDrafts(course.id, m.id);
   const kind = workKind(m);
+  // (A card an anonymous poll deals, text cards too: only how many got it, never who.)
+  if (anonFollowUps(course).has(m.id) && course.students.length) return <AnonWork courseId={course.id} m={m} progress={progress} />;
   if (!kind) return null;
   if (!course.students.length) return <p className="rounded-xl border border-line bg-white px-4 py-6 text-center text-[13px] text-ink-3">No students yet. When they answer or hand this card in, it shows here.</p>;
-  if (anonFollowUps(course).has(m.id)) return <AnonWork courseId={course.id} m={m} progress={progress} />;
   const props: WorkProps = { course, m, state, readOnly, onChanged, onCard, onPick: (sid) => { setPick(sid); setTimeout(() => document.getElementById("work-review")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30); } };
   const people = course.students.filter((s) => !s.demo || course.students.every((x) => x.demo));
   const st = pick ? course.students.find((s) => s.id === pick) : undefined;

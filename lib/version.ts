@@ -12,6 +12,11 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
       "A sign-up's “didn't sign up” note comes for a class of demo students too",
       "Posting in a discussion says Posted, not Handed in",
       "In a bundle, the Next button reads “Next: …” without a gap",
+      "A group page with no groups of its own connects and saves for the whole class once a sign-up has made groups somewhere in the course (it stayed on Connecting…)",
+      "Students hear in the Inbox (under Feedback) when AI feedback on their work is ready, and a card a poll vote deals says “Your vote opened a new card”",
+      "A text card an anonymous poll deals has a Work tab that says how many students got it (text cards had none, so the count never showed)",
+      "A teacher reviewing a quiz sees “not on the first try” by an answer that's right now but wasn't at first (the score counts the first), and the student sees the same under their answer",
+      "Olive's sign-ups show who signed up unless she's asked to hide names, as sign-ups made by hand do",
     ],
   },
   {

@@ -48,7 +48,7 @@ export function useInbox(course: Course | undefined, studentId: string, progress
         .filter((x) => !known.has(x.m.id) && !whole(x.l))
         .map((x) => ({
           id: `m:${x.m.id}`, at: now, group: x.l.id, groupLabel: x.l.title, source: x.l.title,
-          icon: x.m.type, title: x.m.dealtFor ? "Your answer opened a new card" : "Your teacher added a card", text: x.m.title,
+          icon: x.m.type, title: x.m.dealtFor === "vote" ? "Your vote opened a new card" : x.m.dealtFor ? "Your answer opened a new card" : "Your teacher added a card", text: x.m.title,
         }));
       for (const l of lessons) if (whole(l) && l.modules.length && !fresh.some((f) => f.group === l.opened!.id))
         fresh.push({ id: `m:${l.modules[0].id}`, at: now, group: l.opened!.id, groupLabel: l.opened!.title, source: l.opened!.title, icon: "layers", title: `${l.opened!.title.split(" · ")[0]} is open`, text: l.opened!.title.split(" · ").slice(1).join(" · ") || (() => { const n = lessons.filter((x) => x.opened?.id === l.opened!.id).reduce((k, x) => k + x.modules.length, 0); return `${n} card${n === 1 ? "" : "s"}`; })() });
@@ -88,6 +88,9 @@ export function useInbox(course: Course | undefined, studentId: string, progress
       // A group the teacher put them in (a sign-up).
       const pl = progress[m.id]?.placed;
       if (pl && m.signup) reviews.push({ id: `g:${m.id}:${pl.at}`, at: pl.at, group: l.id, groupLabel: l.title, source: l.title, icon: "groups", title: `Your teacher put you in ${m.questions?.[0]?.options[pl.option] ?? "a group"}`, text: m.title });
+      // AI feedback on their work, once it's ready (it comes a little after they hand in, when they've often moved on).
+      const ai = progress[m.id]?.ai;
+      if (ai?.state === "done" && ai.at) reviews.push({ id: `a:${m.id}:${ai.at}`, at: ai.at, group: l.id, groupLabel: l.title, source: l.title, icon: "sparkles", title: ai.by?.name ? `Feedback from ${ai.by.name}` : "AI feedback is ready", text: m.title });
       const r = progress[m.id]?.review;
       if (!r) continue;
       reviews.push({
