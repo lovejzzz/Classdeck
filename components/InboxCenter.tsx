@@ -4,6 +4,7 @@
 import { Fragment, useCallback, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { ago } from "@/lib/time";
+import { toast } from "@/lib/toast";
 import { Avatar, Icon } from "./Icon";
 import { ConversationBody, PeoplePicker, emptyTrash, refOf, type ConversationRef, type InboxData, type Thread } from "./MessageThread";
 import { AllDone, Empty } from "./EmptyDone";
@@ -85,7 +86,9 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
   const notes = allNotes.filter((n) => !n.cat || !muted.has(n.cat)).sort((a, b) => b.at - a.at);
   const threads = data?.threads ?? [];
   const unreadMsgs = threads.reduce((s, t) => s + t.unread, 0);
-  const fresh = notes.filter((n) => !read.has(n.id));
+  // (A note about a card that's been removed, or one that was once, isn't new: it's there, grayed, not counted.)
+  const isNew = (n: Note) => !read.has(n.id) && !n.gone && !n.quiet;
+  const fresh = notes.filter(isNew);
   // What assistants said on their own (a scheduled task's report, something they noticed) counts as new too.
   const helpers = useAssistants(!!assistants);
   // An assistant that answered while they were elsewhere (or reported back from a task of its own): its face, waving,
@@ -316,18 +319,33 @@ export function InboxCenter({ notes: allNotes, sections, muteKey, courseId, cour
                             {r.thread.unread > 0 && <span className="mt-1.5 h-2 w-2 flex-none rounded-full bg-[#4f7cf2]" aria-label={`${r.thread.unread} unread`} />}
                           </button>
                         ) : (
+                          r.note!.gone ? (
+                            // The card it was about was removed: its name crossed out, and what happened. Nothing to open.
+                            <button key={`n:${r.note!.id}`} onClick={() => { markRead(r.note!.id); toast("This card was removed by your teacher", { icon: "x", tone: "plain" }); }} className="press flex w-full items-start gap-3 bg-[#fafaf9] px-4 py-2.5 text-left">
+                              <span className="mt-0.5 flex h-[30px] w-[30px] flex-none items-center justify-center rounded-lg bg-[#f3f3f1] opacity-45" style={{ color: r.note!.tint }}><Icon name={r.note!.icon} size={14} /></span>
+                              <span className="min-w-0 flex-1">
+                                <span className="flex items-baseline gap-2">
+                                  <span className="truncate text-[13.5px] font-medium text-ink-3 line-through decoration-[#b8b6b0]">{plain(r.note!.text)}</span>
+                                  <span className="truncate text-[11.5px] text-ink-3">{r.note!.source}</span>
+                                  <span className="mono ml-auto flex-none text-[11px]">{ago(r.note!.at)}</span>
+                                </span>
+                                <span className="mt-0.5 flex items-center gap-1 truncate text-[12.5px] text-ink-2"><Icon name="reset" size={11} className="flex-none" /> {r.note!.gone}</span>
+                              </span>
+                            </button>
+                          ) : (
                           <button key={`n:${r.note!.id}`} onClick={() => { markRead(r.note!.id); onPick?.(r.note!); close(); }} className="press flex w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-[#fafaf9]">
                             <span className="mt-0.5 flex h-[30px] w-[30px] flex-none items-center justify-center rounded-lg bg-[#f3f3f1]" style={{ color: r.note!.tint }}><Icon name={r.note!.icon} size={14} /></span>
                             <span className="min-w-0 flex-1">
                               <span className="flex items-baseline gap-2">
-                                <span className={`truncate text-[13.5px] ${read.has(r.note!.id) ? "font-medium text-ink-2" : "font-semibold"}`}>{r.note!.title}</span>
+                                <span className={`truncate text-[13.5px] ${isNew(r.note!) ? "font-semibold" : "font-medium text-ink-2"}`}>{r.note!.title}</span>
                                 <span className="truncate text-[11.5px] text-ink-3">{r.note!.source}</span>
                                 <span className="mono ml-auto flex-none text-[11px]">{ago(r.note!.at)}</span>
                               </span>
-                              <span className={`mt-0.5 block truncate text-[12.5px] ${read.has(r.note!.id) ? "text-ink-3" : "text-ink"}`}>{plain(r.note!.text)}</span>
+                              <span className={`mt-0.5 block truncate text-[12.5px] ${isNew(r.note!) ? "text-ink" : "text-ink-3"}`}>{plain(r.note!.text)}</span>
                             </span>
-                            {!read.has(r.note!.id) && <span className="mt-1.5 h-2 w-2 flex-none rounded-full bg-[#4f7cf2]" aria-label="New" />}
+                            {isNew(r.note!) && <span className="mt-1.5 h-2 w-2 flex-none rounded-full bg-[#4f7cf2]" aria-label="New" />}
                           </button>
+                          )
                         ))}
                       </div>
                       {view.kind === "trash" && !!data?.trash?.length && (

@@ -33,6 +33,7 @@ import { CardWork } from "./work/CardWork";
 import { anonFollowUps } from "@/lib/anonpoll";
 import { choicesWaiting } from "./work/ChoicesWork";
 import { RichText } from "@/components/RichText";
+import { StartedNote } from "@/components/cards/StartedNote";
 import { asked, gradedOf, hasKey } from "@/lib/grading";
 import { WordMenu } from "./WordMenu";
 import { cardIconOf, faceOf, openAnswers } from "@/lib/kinds";
@@ -661,6 +662,9 @@ export function CardEditor({
   const noTeacher = m.teacherFeedback === false && !openAnswers(m);
   const teachersLabel = noTeacher ? "no one" : teachers.length <= 1 ? "you" : !reviewers.length ? "all" : reviewers.length === 1 ? mine(reviewers[0]) : `${reviewers.length} of ${teachers.length}`;
   const [mini, setMini] = useKept("editor-card-small"), [wide, setWide] = useKept("editor-wide");
+  // Answers: the starting page as a student first sees it, instead of writing it.
+  const [seeStartOf, setSeeStartOf] = useState<string | null>(null);
+  const seeStart = seeStartOf === m.id;
   // In Saved cards (the star, and Save in the ⋯).
   const savedNow = useLibrary(open), starred = !!m.collected && savedNow.some((c) => c.id === m.collected);
   // The red dot is for the teachers who give feedback on this card.
@@ -1047,8 +1051,25 @@ export function CardEditor({
               {page && faceOf(m) !== "discussion" && (
                 // What's already on the page when students open it. (Who writes it, and who gives feedback, is on Access.)
                 <div>
-                  <p className="mb-1.5 text-[12.5px] font-medium text-ink-2">The page students start from</p>
-                  <RichBodyEditor key={`${m.id}-start`} column={wide} value={m.start ?? ""} onChange={(start) => set({ start: start.trim() || m.start !== undefined ? start : undefined })} placeholder="Leave it blank, or write how it starts: headings, prompts, a table to fill in…" label="The page students start from" />
+                  <div className="mb-1.5 flex items-center gap-2">
+                    <p className="flex-1 text-[12.5px] font-medium text-ink-2">The page students start from</p>
+                    {!!m.start?.trim() && (
+                      <button type="button" onClick={() => setSeeStartOf(seeStart ? null : m.id)} aria-expanded={seeStart}
+                        className="press flex h-6 items-center gap-1.5 rounded-md border border-line bg-white px-2 text-[11.5px] text-ink-2 hover:bg-lane">
+                        <Icon name="eye" size={12} /> {seeStart ? "Back to writing it" : "What students see first"}
+                      </button>
+                    )}
+                  </div>
+                  {seeStart && m.start?.trim() ? (
+                    // As it opens for a student: the line saying you started it, over your words (theirs to change).
+                    <div className="overflow-hidden rounded-xl border border-line bg-white">
+                      <StartedNote />
+                      <div className="px-3 py-2.5"><RichText text={m.start} className="text-[14px] leading-relaxed text-[#353532]" /></div>
+                    </div>
+                  ) : (
+                    <RichBodyEditor key={`${m.id}-start`} column={wide} value={m.start ?? ""} onChange={(start) => set({ start: start.trim() || m.start !== undefined ? start : undefined })} placeholder="Leave it blank, or write how it starts: headings, prompts, a table to fill in…" label="The page students start from" />
+                  )}
+                  {!!m.start?.trim() && <p className="mt-1.5 text-[12px] text-ink-3">Students see a short line saying you started it, until they change something. It’s theirs to change.</p>}
                 </div>
               )}
               {kind === "choice" && <QuestionsEditor m={m} live={live} cards={[...everyCard, ...unitCards]} onTree={onTree} onGo={onGo} onChange={set} anyone={students.some((s) => !s.demo)} />}

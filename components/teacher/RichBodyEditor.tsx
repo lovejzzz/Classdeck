@@ -162,7 +162,7 @@ export type CollabSetup = {
   readOnly?: boolean;
 };
 
-export function RichBodyEditor({ value = "", onChange, placeholder, collab, compact = false, tall = false, label = "Body", onSubmit, column, fit }: {
+export function RichBodyEditor({ value = "", onChange, placeholder, collab, compact = false, tall = false, label = "Body", onSubmit, column, fit, note }: {
   value?: string; onChange?: (md: string) => void; placeholder?: string; collab?: CollabSetup;
   /** A smaller box (a post or a reply). */
   compact?: boolean;
@@ -176,6 +176,8 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
   /** In a window (a student's card): the box takes the room the window leaves, so the window never needs scrolling and
    *  only the box scrolls. Up to a size (true), or as much as there is (full screen). */
   fit?: boolean | "full";
+  /** A line inside the box, between the toolbar and the text (a student's page their teacher started). */
+  note?: React.ReactNode;
 }) {
   const col = column ?? tall === "full";
   // Full screen's text width, remembered in this browser: a column in the middle unless they chose the full width.
@@ -328,6 +330,7 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
           </button>
         )} /> : <div className="h-[37px] border-b border-line" aria-hidden="true" />}
       </div>
+      {note}
       <div ref={scroller} style={fitH ? { height: fitH, maxHeight: fitH, ["--fit" as string]: `${fitH}px` } : undefined} className={`${fitH ? "text-[15px] [&_.rich-editor-content]:min-h-[var(--fit)]!" : tall === "full" ? "max-h-[max(16rem,calc(100dvh-31rem))] text-[15px]" : tall ? "max-h-[max(12rem,calc(min(90vh,900px)-26rem))] text-[15px]" : "max-h-[28rem] text-[13.5px]"} overflow-y-auto leading-relaxed`}>
         <div ref={page} onMouseDown={col && narrow ? (e) => { if (editor && !(e.target as Element).closest(".rich-editor-content, button, [role=toolbar], table")) { e.preventDefault(); editor.commands.focus("end"); } } : undefined} className={`relative ${col && narrow ? "[&_.rich-editor-content]:mx-auto [&_.rich-editor-content]:max-w-[44rem] [&_.rich-editor-content]:outline-none!" : ""}`}><EditorContent editor={editor} />{editor && <TableTools editor={editor} box={page} />}</div>
         {!editor && <div className={compact ? "min-h-[3.25rem]" : tall === "short" ? "min-h-[14rem]" : tall === "full" ? "min-h-[max(16rem,calc(100dvh-31rem))]" : tall ? "min-h-[max(12rem,calc(min(90vh,900px)-26rem))]" : "min-h-[7.5rem]"} aria-hidden="true" />}

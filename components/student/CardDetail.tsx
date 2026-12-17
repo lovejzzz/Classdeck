@@ -14,6 +14,7 @@ import { useShortcuts } from "@/lib/shortcuts";
 import { asked, dueOf, isOpen, optionOrder, gradedOf, scoredOf, isFree, isVote, unchecked } from "@/lib/grading";
 import { toast } from "@/lib/toast";
 import { setLeaveCheck } from "@/lib/leave";
+import { StartedNote } from "@/components/cards/StartedNote";
 import { Corners } from "@/components/teacher/CardLookMenu";
 import { ANY_TRIES, triesFor } from "@/lib/branching";
 import { TYPE_META, suitOfCard } from "@/lib/ui";
@@ -135,6 +136,10 @@ export function CardDetail(p: DetailProps) {
   // A group copy whose groups come from a sign-up poll: that poll (to pick a group on, before writing).
   const pollFor = m.grouping?.startsWith("gs-") ? p.course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).find((x) => `gs-${x.id}` === m.grouping && x.signup) : undefined;
   const [output, setOutput] = useState(p.progress?.output ?? (personal ? start : ""));
+  // A page the teacher started, not changed yet: a line in the box says so, and goes at the first change (then it's
+  // simply theirs).
+  const [openedUntouched] = useState(() => !!start.trim() && (p.progress?.output ?? start).trim() === start.trim());
+  const teacherNote = openedUntouched && output.trim() === start.trim();
   // (Whether the folded question is open; see `folds`.)
   const [unfolded, setUnfolded] = useState(false);
   const prompts = m.prompts?.filter((x) => x.trim()) ?? [];
@@ -684,7 +689,8 @@ export function CardDetail(p: DetailProps) {
           <div className="mt-6">
             {revisingHere && <div className="-mt-1 mb-4">{reviewEl}</div>}
             <div className="eyebrow mb-1.5">Your page</div>
-            <RichBodyEditor value={output} onChange={setOutput} tall={p.full ? "full" : true} fit={p.full ? "full" : true} placeholder="Write here." label={`Your page: ${m.title}`} />
+            <RichBodyEditor value={output} onChange={setOutput} tall={p.full ? "full" : true} fit={p.full ? "full" : true}
+              note={teacherNote && <StartedNote />} placeholder="Write here." label={`Your page: ${m.title}`} />
             {pageCode && <div className="mt-3"><CodeRun code={pageCode} label="Run your code"
               onRan={(r) => void op(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, run: { key: codeKey(pageCode), output: r.output, error: r.error } })} /></div>}
             <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />

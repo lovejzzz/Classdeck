@@ -47,7 +47,7 @@ export function useInbox(course: Course | undefined, studentId: string, progress
       const fresh: Note[] = all
         .filter((x) => !known.has(x.m.id) && !whole(x.l))
         .map((x) => ({
-          id: `m:${x.m.id}`, at: now, group: x.l.id, groupLabel: x.l.title, source: x.l.title,
+          id: `m:${x.m.id}`, card: x.m.id, at: now, group: x.l.id, groupLabel: x.l.title, source: x.l.title,
           icon: x.m.type, title: x.m.dealtFor === "vote" ? "Your vote opened a new card" : x.m.dealtFor ? "Your answer opened a new card" : "Your teacher added a card", text: x.m.title,
         }));
       for (const l of lessons) if (whole(l) && l.modules.length && !fresh.some((f) => f.group === l.opened!.id))
@@ -56,8 +56,20 @@ export function useInbox(course: Course | undefined, studentId: string, progress
         const l = lessons.find((x) => x.id === course.currentLessonId);
         fresh.push({ id: `l:${course.currentLessonId}:${now}`, at: now, group: "lesson", groupLabel: "Course", source: "Course", icon: "layers", title: "Today’s lesson changed", text: l?.title ?? "" });
       }
-      if (fresh.length === 0) return;
-      next = { known: all.map((x) => x.m.id), lesson: course.currentLessonId, notes: [...fresh, ...prev.notes].slice(0, 30), seenAt: prev.seenAt };
+      // A card a note was about that's gone now (the teacher removed it): the note stops counting as unread, for good
+      // (if the card comes back from the Trash, the note is normal again but isn't new news).
+      let hushed = false;
+      const kept = prev.notes.map((n) => {
+        const c = cardOfNote(n);
+        if (!c || ids.has(c) || n.quiet) return n;
+        hushed = true;
+        return { ...n, quiet: true };
+      });
+      if (fresh.length === 0 && !hushed) return;
+      const notes = [...fresh, ...kept].slice(0, 30);
+      // (A removed card a note is about stays known: back from the Trash, it isn't announced as new.)
+      const knownNow = new Set([...all.map((x) => x.m.id), ...notes.map(cardOfNote).filter((c): c is string => !!c)]);
+      next = { known: [...knownNow], lesson: course.currentLessonId, notes, seenAt: prev.seenAt };
     }
     try {
       localStorage.setItem(key, JSON.stringify(next));
@@ -152,7 +164,17 @@ export function useInbox(course: Course | undefined, studentId: string, progress
     reviews.push({ id: `m:${pg.id}#${n.id}`, at: n.at, group: pg.id, groupLabel: cardTitle(pg.id), source: cardTitle(pg.id), icon: "message",
       title: `${n.name ?? "A classmate"} ${toMine ? "answered your feedback" : n.replyTo ? "answered on your page" : "gave feedback on your page"}`, text: gist(n.text) });
   }
-  const unread = [...(saved?.notes ?? []), ...reviews].filter((n) => n.at > (saved?.seenAt ?? 0)).sort((a, b) => b.at - a.at);
+  // A note about a card that's been removed since: shown grayed, saying so (and that their work is kept, if they had any).
+  const cardIds = new Set(course?.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules.map((m) => m.id))) ?? []);
+  const asNow = (n: Note): Note => {
+    const c = cardOfNote(n);
+    if (!c || !course || cardIds.has(c)) return n;
+    const p = progress?.[c];
+    // (Only opening it isn't work.)
+    const worked = !!p && (p.status === "done" || !!p.handedAt || !!p.output?.trim() || !!p.work?.length || !!Object.keys(p.answers ?? {}).length);
+    return { ...n, gone: `Removed by your teacher${worked ? " · your work on it is kept" : ""}` };
+  };
+  const unread = [...(saved?.notes ?? []).map(asNow), ...reviews].filter((n) => n.at > (saved?.seenAt ?? 0)).sort((a, b) => b.at - a.at);
   function clear() {
     if (!saved) return;
     const next = { ...saved, seenAt: Date.now() };
@@ -162,6 +184,13 @@ export function useInbox(course: Course | undefined, studentId: string, progress
     setSaved(next);
   }
   // Cards that appeared since the last visit (added by the teacher, or dealt): marked New on the board until opened.
-  const newCards = new Set(unread.filter((n) => n.id.startsWith("m:") && !n.id.includes("#")).map((n) => n.id.slice(2)));
+  const newCards = new Set(unread.filter((n) => n.id.startsWith("m:") && !n.id.includes("#") && !n.gone && !n.quiet).map((n) => n.id.slice(2)));
   return { notes: unread, clear, newCards };
+}
+
+/** The card a note is about, if it's about one card (notes kept from before say it in their id). A lesson or week that
+ *  opened isn't about its first card, though its id names it. */
+function cardOfNote(n: Note): string | undefined {
+  if (n.card) return n.card;
+  return n.id.startsWith("m:") && !n.id.includes("#") && n.icon !== "layers" ? n.id.slice(2) : undefined;
 }

@@ -7,6 +7,7 @@ import { Avatar, Icon } from "./Icon";
 import { AllDone } from "./EmptyDone";
 import { Stack } from "./Stack";
 import { plainText } from "@/lib/markdown";
+import { toast } from "@/lib/toast";
 
 export interface Note {
   id: string;
@@ -22,7 +23,16 @@ export interface Note {
   text: string;
   /** Which section the note belongs to (one of the center's `sections`). */
   cat?: string;
+  /** The card it's about, when it's about one card. */
+  card?: string;
+  /** What became of it since (the card was removed): shown grayed with this line, not counted, opens nothing. */
+  gone?: string;
+  /** Not counted as unread (it was grayed out once; the card's back now). */
+  quiet?: boolean;
 }
+
+/** Counted on the bell: not grayed out, not quieted. */
+const counts = (n: Note) => !n.gone && !n.quiet;
 
 /** A section of the notifications (Messages, Handed in…): its own tab, and something you can choose not to be told about. */
 export interface Section {
@@ -55,10 +65,10 @@ function NoteCard({ n, onPick, front = true, interactive = true, grouped = false
         onPick?.(n);
       }}
       tabIndex={front && interactive ? 0 : -1}
-      className={`card press flex h-full w-full items-start gap-3 px-3.5 py-2.5 text-left ${front ? "card-hover" : "!bg-[#f7f7f5] !shadow-none"}`}
+      className={`card press flex h-full w-full items-start gap-3 px-3.5 py-2.5 text-left ${front ? (n.gone ? "!bg-[#fafaf9] !shadow-none" : "card-hover") : "!bg-[#f7f7f5] !shadow-none"}`}
     >
       <span className={`flex w-full items-start gap-3 transition-opacity duration-300 ${front ? "opacity-100" : "opacity-0"}`}>
-      <span className="mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-md bg-[#f3f3f1]" style={{ color: n.tint }}>
+      <span className={`mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-md bg-[#f3f3f1] ${n.gone ? "opacity-45" : ""}`} style={{ color: n.tint }}>
         <Icon name={n.icon} size={13} />
       </span>
       <span className="min-w-0 flex-1">
@@ -66,10 +76,20 @@ function NoteCard({ n, onPick, front = true, interactive = true, grouped = false
           <span className="truncate text-[11.5px] text-ink-3">{grouped ? "" : n.source}</span>
           <span className="flex-1" />
           <span className="mono flex-none text-[11px]">{ago(n.at)}</span>
-          <span className="h-1.5 w-1.5 flex-none rounded-full bg-[#4f7cf2]" />
+          {counts(n) && <span className="h-1.5 w-1.5 flex-none rounded-full bg-[#4f7cf2]" />}
         </span>
-        <span className={`block truncate text-[13.5px] font-medium ${grouped ? "-mt-3.5" : "mt-0.5"}`}>{grouped ? n.source : n.title}</span>
-        <span className="block truncate text-[12.5px] text-ink-2">{plainText(n.text, { tables: false }).replace(/\s+/g, " ")}</span>
+        {n.gone ? (
+          // The card it was about is gone: its name, crossed out, and what happened.
+          <>
+            <span className={`block truncate text-[13.5px] font-medium text-ink-3 line-through decoration-[#b8b6b0] ${grouped ? "-mt-3.5" : "mt-0.5"}`}>{plainText(n.text, { tables: false }).replace(/\s+/g, " ")}</span>
+            <span className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-ink-2"><Icon name="reset" size={11} className="flex-none" /> {n.gone}</span>
+          </>
+        ) : (
+          <>
+            <span className={`block truncate text-[13.5px] font-medium ${grouped ? "-mt-3.5" : "mt-0.5"}`}>{grouped ? n.source : n.title}</span>
+            <span className="block truncate text-[12.5px] text-ink-2">{plainText(n.text, { tables: false }).replace(/\s+/g, " ")}</span>
+          </>
+        )}
       </span>
       </span>
     </button>
@@ -107,11 +127,11 @@ export function NotificationCenter({
   const [section, setSection] = useState("all");
   const [settings, setSettings] = useState(false);
   const shown = allNotes.filter((n) => !n.cat || !muted.has(n.cat));
-  const inSection = (id: string) => shown.filter((n) => n.cat === id).length;
+  const inSection = (id: string) => shown.filter((n) => n.cat === id && counts(n)).length;
   const live = sections.filter((x) => !muted.has(x.id));
   const sec = section !== "all" && live.some((x) => x.id === section) ? section : "all";
   const notes = sec === "all" ? shown : shown.filter((n) => n.cat === sec);
-  const count = shown.length;
+  const count = shown.filter(counts).length;
   function toggleMute(id: string) {
     const next = new Set(muted);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -153,6 +173,8 @@ export function NotificationCenter({
   }
   const toggle = (key: string) => setExpanded((e) => ({ ...e, [key]: !e[key] }));
   const pick = (n: Note) => {
+    // (A card that was removed: there's nothing to open.)
+    if (n.gone) { toast("This card was removed by your teacher", { icon: "x", tone: "plain" }); return; }
     onPick?.(n);
     setOpen(false);
   };
@@ -296,7 +318,7 @@ export function NotificationCenter({
           {!current.groupBy && count > 1 && expanded.__all && (
             <button onClick={() => toggle("__all")} className="btn btn-quiet press mr-1 h-7 px-2.5 text-[12px]">Collapse</button>
           )}
-          <button onClick={clear} disabled={count === 0 || leaving} className="btn press h-7 rounded-full bg-lane px-3 text-[12px] text-ink-2 hover:bg-[#e8e8e5] hover:text-ink">
+          <button onClick={clear} disabled={shown.length === 0 || leaving} className="btn press h-7 rounded-full bg-lane px-3 text-[12px] text-ink-2 hover:bg-[#e8e8e5] hover:text-ink">
             Clear all
           </button>
         </div>
