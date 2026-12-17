@@ -1,5 +1,6 @@
-// Student View's "Start over this week" clears only this week's cards (earlier weeks' work and choices stay, as they
-// would for the student); "Start all over", beside a demo student in Students, clears everything. Both ask first.
+// Student View's "Start over <week>" clears only the cards of the week on screen (the one picked on the left, else this
+// week; other weeks' work and choices stay, as they would for the student); "Start all over", beside a demo student in
+// Students, clears everything. Both ask first.
 //   node tests/e2e-start-over.mjs [baseUrl]
 import { chromium } from "playwright-core";
 import { randomBytes } from "node:crypto";
@@ -29,10 +30,11 @@ await api(C, { op: "saveLessons", lessons: [{ ...c.weeks[0].lessons[0], date: da
 const add = await api(C, { op: "addDemoStudent", name: "Demo Dana" });
 const sid = add.studentId;
 ok("a demo student", !!sid, add);
-for (const id of ["m-1", "m-2"]) await api(C, { preview: true, op: "setProgress", studentId: sid, moduleId: id, status: "done" });
+for (const id of ["m-1", "m-2", "m-3"]) await api(C, { preview: true, op: "setProgress", studentId: sid, moduleId: id, status: "done" });
 const prog = async () => (await api(C)).progress?.[sid] ?? {};
 let p0 = await prog();
-ok("work in both weeks", p0["m-1"]?.status === "done" && p0["m-2"]?.status === "done", p0);
+ok("work in all three weeks", ["m-1", "m-2", "m-3"].every((id) => p0[id]?.status === "done"), p0);
+const name = (w) => w.title.split(" · ")[0];
 
 const b = await chromium.launch({ channel: "chrome" });
 const ctx = await b.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
@@ -46,12 +48,24 @@ await p.screenshot({ path: `${SHOTS}/preview-later-week.png` });
 await w3btn.click(); await p.waitForTimeout(1500);
 ok("and shows that week", await p.locator(`[data-row="${w3.lessons[0].id}"]`).count() === 1);
 await p.mouse.move(700, 400); await p.waitForTimeout(800);
-const btn = p.getByRole("button", { name: "Start over this week" });
-ok("Student View says Start over this week", await btn.count() === 1);
+// Looking at Week 3: Start over is for Week 3, and clears only its cards.
+let btn = p.getByRole("button", { name: `Start over ${name(w3)}` });
+ok("the button names the week on screen", await btn.count() === 1, name(w3));
 await btn.click(); await p.waitForTimeout(700);
-ok("it asks first", await p.getByText("Start this week over?").count() === 1);
+ok("it asks first, naming the week", await p.getByText(`Start ${name(w3)} over?`).count() === 1);
 await p.screenshot({ path: `${SHOTS}/startover-ask.png` });
-await p.getByRole("button", { name: "Start over this week" }).last().click(); await p.waitForTimeout(2500);
+await p.getByRole("button", { name: `Start over ${name(w3)}` }).last().click(); await p.waitForTimeout(2500);
+p0 = await prog();
+ok("the week on screen starts over", !p0["m-3"] || p0["m-3"].status !== "done", p0["m-3"]);
+ok("this week's and last week's work stay", p0["m-2"]?.status === "done" && p0["m-1"]?.status === "done", p0);
+
+// Back on this week: the button follows, and clears this week only.
+await p.getByText("Back to this week").first().click(); await p.waitForTimeout(1500);
+await p.mouse.move(700, 400); await p.waitForTimeout(600);
+btn = p.getByRole("button", { name: `Start over ${name(w2)}` });
+ok("back on this week, it names this week", await btn.count() === 1, name(w2));
+await btn.click(); await p.waitForTimeout(700);
+await p.getByRole("button", { name: `Start over ${name(w2)}` }).last().click(); await p.waitForTimeout(2500);
 p0 = await prog();
 ok("this week's card starts over", !p0["m-2"] || p0["m-2"].status !== "done", p0["m-2"]);
 ok("last week's work stays", p0["m-1"]?.status === "done", p0["m-1"]);

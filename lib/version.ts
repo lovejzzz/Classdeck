@@ -7,6 +7,7 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
     date: "2026-12-17",
     changes: [
       "A student's writing box takes the room the window leaves: the card always fits on screen (nothing under it is cut off) and only the box scrolls when the writing is long. The same for a page a group writes together",
+      "Student View's Start over is for the week you're looking at, and says which (Start over Week 3): pick another week on the left and it clears that week's cards only. It was always this week's, whichever week was on screen",
       "Saving is said once, at the bottom of a card, and it says what's happening: Saves as you type, then Saving… and Saved as they write (the label over the box and its placeholder no longer repeat it)",
       "A Page with no starting page is written with the toolbar too (bold, lists, tables…), like one that has a page to start from; a Page of separate prompts keeps its boxes",
       "A card a student opens has a Full screen button by its star: the card fills the window and the writing box with it. It stays that way until they turn it off",

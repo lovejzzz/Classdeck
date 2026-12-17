@@ -447,6 +447,8 @@ export default function LearnPage() {
 
   // The next card to play: something already started, else the first open card today, else the next week's first.
   const currentWeek = course.weeks.find((w) => w.lessons.some((l) => l.id === current.id)) ?? course.weeks[0];
+  // Start over (Student View) is for the week on screen: the one picked on the left, else this week.
+  const resetWeek = (home === "today" && viewWeek ? course.weeks.find((w) => w.id === viewWeek) : undefined) ?? currentWeek;
   const weeksShown = profile.horizon === "week" ? [currentWeek] : state.course.weeks.filter((w) => !w.shelf && w.lessons.length);
   // A discussion you've posted on, with no classmate's post left to reply to yet: you're waiting on others, so it
   // isn't your next card (it would hold up everything after it). It comes back once someone posts.
@@ -607,9 +609,9 @@ export default function LearnPage() {
     const wk = course.weeks.find((w) => w.lessons.includes(l));
     return { eyebrow: wk ? wk.title.split(" · ")[0] : "Lesson", title: l.title, date: l.date ? shortDate(l.date) : undefined, count: cardsOf(l).length, tints: cardsOf(l).map((m) => suitOfCard(m).tint), cover: l.pack };
   };
-  /** After Start over this week: this week's lessons are sealed packs again; earlier weeks stay opened, as they would. */
+  /** After Start over: the week's lessons are sealed packs again; other weeks stay opened, as they would. */
   async function resealAll() {
-    const mine = new Set(currentWeek.lessons.map((l) => l.id));
+    const mine = new Set(resetWeek.lessons.map((l) => l.id));
     const left = new Set([...opened].filter((id) => !mine.has(id)));
     try { if (left.size) localStorage.setItem(packKey, JSON.stringify([...left])); else localStorage.removeItem(packKey); } catch {}
     setOpened(left);
@@ -620,7 +622,7 @@ export default function LearnPage() {
   }
   function startOver() {
     const groups: Repack[] = [], ids = new Set<string>();
-    if (!reducedMotion()) for (const l of currentWeek.lessons) {
+    if (!reducedMotion()) for (const l of resetWeek.lessons) {
       if (isSealed(l)) continue;
       const ms = cardsOf(l), rects = ms.map((m) => els.current.get(m.id)?.getBoundingClientRect() ?? null);
       if (!ms.length || rects.some((r) => !r) || rects[0]!.bottom < 0 || rects[0]!.top > window.innerHeight) continue;
@@ -731,7 +733,7 @@ export default function LearnPage() {
     <MarksContext.Provider value={{ courseId, me: studentId, marks: state.marks ?? [], names: Object.fromEntries(course.students.map((s) => [s.id, s.name])), refresh: synced }}>
     <main data-student-page className="flex-1 overflow-x-hidden">
       {!isPreview && <ConnectionBanner needAuth={needAuth} error={error} signInHref={`/learn/${courseId}`} />}
-      {isPreview && <PreviewBar courseId={courseId} studentId={studentId} students={course.students} onReset={startOver} week={currentWeek.lessons.flatMap((l) => l.modules.map((m) => m.id))} />}
+      {isPreview && <PreviewBar courseId={courseId} studentId={studentId} students={course.students} onReset={startOver} week={resetWeek.lessons.flatMap((l) => l.modules.map((m) => m.id))} weekName={resetWeek.title.split(" · ")[0]} />}
       {resealing && <PackClosing groups={resealing.groups} size={size} onDone={async () => { await resealAll(); requestAnimationFrame(() => setResealing(null)); }} />}
 
       {handMode && (
