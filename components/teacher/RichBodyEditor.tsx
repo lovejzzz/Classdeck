@@ -115,7 +115,7 @@ function Tool({ on, label, title, onClick, children }: { on?: boolean; label: st
   );
 }
 
-function Toolbar({ editor }: { editor: Editor }) {
+function Toolbar({ editor, end }: { editor: Editor; end?: React.ReactNode }) {
   const st = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -139,6 +139,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       <Tool label="Divider" onClick={() => c().setHorizontalRule().run()}><span className="font-mono">—</span></Tool>
       <Tool label="Code" title="Code: Python gets a Run button; a web page (HTML, starting with <) runs right in the card, as a calculator, an animation… Tab indents" on={st.code} onClick={() => c().toggleCodeBlock({ language: "python" }).run()}><span className="font-mono text-[11px]">{"</>"}</span></Tool>
       <Tool label="Table" title="Add a table" on={st.table} onClick={() => (st.table ? undefined : c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}><Icon name="addtable" size={15} /></Tool>
+      {end}
     </div>
   );
 }
@@ -161,16 +162,22 @@ export type CollabSetup = {
   readOnly?: boolean;
 };
 
-export function RichBodyEditor({ value = "", onChange, placeholder, collab, compact = false, tall = false, label = "Body", onSubmit }: {
+export function RichBodyEditor({ value = "", onChange, placeholder, collab, compact = false, tall = false, label = "Body", onSubmit, column }: {
   value?: string; onChange?: (md: string) => void; placeholder?: string; collab?: CollabSetup;
   /** A smaller box (a post or a reply). */
   compact?: boolean;
   /** A tall box (a card's text in its editor window): room to write without the box growing line by line. */
-  tall?: boolean | "short";
+  tall?: boolean | "short" | "full";
   label?: string;
   /** ⌘/Ctrl + Enter. */
   onSubmit?: () => void;
+  /** The text keeps to a column in the middle, with Wider/Narrower on the toolbar (a full-screen window). Full screen has it. */
+  column?: boolean;
 }) {
+  const col = column ?? tall === "full";
+  // Full screen's text width, remembered in this browser: a column in the middle unless they chose the full width.
+  const [narrow, setNarrowState] = useState(() => { try { return typeof window === "undefined" || localStorage.getItem("page-text-wide") !== "1"; } catch { return true; } });
+  const setNarrow = (v: boolean) => { setNarrowState(v); try { localStorage.setItem("page-text-wide", v ? "" : "1"); } catch { /* only for now */ } };
   // What this editor last sent, so a change from outside (undo in the card panel, another card) is told apart.
   const sent = useRef(value);
   // The key pressed last (an address made a link by a space can be undone by the Backspace right after).
@@ -219,7 +226,7 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
     contentType: "markdown",
     immediatelyRender: false,
     editorProps: {
-      attributes: { "aria-label": label, class: `rich-editor-content ${compact ? "min-h-[3.25rem]" : tall === "short" ? "min-h-[14rem]" : tall ? "min-h-[max(12rem,calc(min(90vh,900px)-26rem))]" : "min-h-[7.5rem]"} px-3 py-2.5 outline-none` },
+      attributes: { "aria-label": label, class: `rich-editor-content ${compact ? "min-h-[3.25rem]" : tall === "short" ? "min-h-[14rem]" : tall === "full" ? "min-h-[max(16rem,calc(100dvh-31rem))]" : tall ? "min-h-[max(12rem,calc(min(90vh,900px)-26rem))]" : "min-h-[7.5rem]"} px-3 py-2.5 outline-none` },
       handleKeyDown: (view, e) => {
         // Backspace right after the space that made an address a link: it stays an address, not a link.
         const afterSpace = lastKey.current === " ";
@@ -279,13 +286,27 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, value]);
   return (
-    <div className={`rich-editor overflow-hidden rounded-xl border bg-white transition-colors ${focused ? "border-[#4b56a8]/50 ring-2 ring-[#4b56a8]/15" : "border-line"}`}>
+    <div className={`rich-editor ${tall === "full" ? "overflow-clip" : "overflow-hidden"} rounded-xl border bg-white transition-colors ${focused ? "border-[#4b56a8]/50 ring-2 ring-[#4b56a8]/15" : "border-line"}`}>
       {/* Until the editor is ready (a moment after the panel opens), its toolbar's and text's room is kept, so
           nothing under it jumps down when it arrives. */}
-      {editor ? <Toolbar editor={editor} /> : <div className="h-[37px] border-b border-line" aria-hidden="true" />}
-      <div className={`${tall ? "max-h-[max(12rem,calc(min(90vh,900px)-26rem))] text-[15px]" : "max-h-[28rem] text-[13.5px]"} overflow-y-auto leading-relaxed`}>
-        <div ref={page} className="relative"><EditorContent editor={editor} />{editor && <TableTools editor={editor} box={page} />}</div>
-        {!editor && <div className={compact ? "min-h-[3.25rem]" : tall === "short" ? "min-h-[14rem]" : tall ? "min-h-[max(12rem,calc(min(90vh,900px)-26rem))]" : "min-h-[7.5rem]"} aria-hidden="true" />}
+      {/* Full screen: if the card is taller than the window, the toolbar stays at the top of it while the page scrolls. */}
+      <div className={tall === "full" ? "sticky top-[-2rem] z-[3] rounded-t-xl bg-white" : undefined}>
+        {editor ? <Toolbar editor={editor} end={col && (
+          // Full screen: the text keeps to a column in the middle (easier to read and write), or runs the full width.
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setNarrow(!narrow)} aria-pressed={!narrow}
+            aria-label={narrow ? "Wider text" : "Narrower text"} title={narrow ? "Wider text: lines run across the page" : "Narrower text: a column in the middle"}
+            className="press ml-auto flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] text-ink-3 hover:bg-lane hover:text-ink">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 4v16M20 4v16" />
+              {narrow ? <path d="M8 12h8M10.5 9.5 8 12l2.5 2.5M13.5 9.5 16 12l-2.5 2.5" /> : <path d="M7 12h4M8.5 9.5 11 12l-2.5 2.5M17 12h-4M15.5 9.5 13 12l2.5 2.5" />}
+            </svg>
+            {narrow ? "Wider" : "Narrower"}
+          </button>
+        )} /> : <div className="h-[37px] border-b border-line" aria-hidden="true" />}
+      </div>
+      <div className={`${tall === "full" ? "max-h-[max(16rem,calc(100dvh-31rem))] text-[15px]" : tall ? "max-h-[max(12rem,calc(min(90vh,900px)-26rem))] text-[15px]" : "max-h-[28rem] text-[13.5px]"} overflow-y-auto leading-relaxed`}>
+        <div ref={page} onMouseDown={col && narrow ? (e) => { if (editor && !(e.target as Element).closest(".rich-editor-content, button, [role=toolbar], table")) { e.preventDefault(); editor.commands.focus("end"); } } : undefined} className={`relative ${col && narrow ? "[&_.rich-editor-content]:mx-auto [&_.rich-editor-content]:max-w-[44rem] [&_.rich-editor-content]:outline-none!" : ""}`}><EditorContent editor={editor} />{editor && <TableTools editor={editor} box={page} />}</div>
+        {!editor && <div className={compact ? "min-h-[3.25rem]" : tall === "short" ? "min-h-[14rem]" : tall === "full" ? "min-h-[max(16rem,calc(100dvh-31rem))]" : tall ? "min-h-[max(12rem,calc(min(90vh,900px)-26rem))]" : "min-h-[7.5rem]"} aria-hidden="true" />}
       </div>
       {mq && hits.length > 0 && editor && createPortal(
         // On the page itself: a dialog's transform would move a fixed box inside it.

@@ -12,7 +12,17 @@ import { useWaveform } from "./Waveform";
 const fmt = (s: number) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
 
 /** An audio player whose waveform fills in as it plays and bounces while playing. */
-export function AudioPlayer({ a, onMedia, pins = [] }: { a: Attachment; onMedia?: (el: HTMLMediaElement | null) => void; pins?: { sec: number; color: string; label: string }[] }) {
+/** Download, in the same corner of every picture, video and recording: shown on hover, always on a touch screen. */
+function SaveButton({ a, inline = false }: { a: Attachment; inline?: boolean }) {
+  return (
+    <a href={a.url} download={a.name ?? ""} onClick={(e) => e.stopPropagation()} aria-label={`Download ${a.name ?? "it"}`} title="Download"
+      className={`press grid h-8 w-8 flex-none place-items-center rounded-[9px] text-ink opacity-0 transition-opacity duration-200 focus-visible:opacity-100 group-hover/media:opacity-100 [@media(hover:none)]:opacity-100 ${inline ? "border border-line bg-white hover:bg-lane" : "absolute right-2 top-2 z-[1] bg-white/95 shadow-[0_1px_4px_rgba(20,20,18,0.2)] hover:bg-white"}`}>
+      <Icon name="download" size={15} />
+    </a>
+  );
+}
+
+export function AudioPlayer({ a, onMedia, pins = [], save = false }: { a: Attachment; onMedia?: (el: HTMLMediaElement | null) => void; pins?: { sec: number; color: string; label: string }[]; /** A download button at its end. */ save?: boolean }) {
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     onMedia?.(ref.current);
@@ -58,7 +68,7 @@ export function AudioPlayer({ a, onMedia, pins = [] }: { a: Attachment; onMedia?
   }, []);
 
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-line bg-[#fafaf9] px-3 py-2.5">
+    <div className="group/media flex items-center gap-3 rounded-xl border border-line bg-[#fafaf9] px-3 py-2.5">
       <audio ref={ref} src={a.url} preload="metadata" />
       <button
         onClick={() => (playing ? ref.current?.pause() : ref.current?.play())}
@@ -100,6 +110,7 @@ export function AudioPlayer({ a, onMedia, pins = [] }: { a: Attachment; onMedia?
         ))}
       </div>
       <span className="mono flex-none whitespace-nowrap text-right">{fmt(t)} / {fmt(dur)}</span>
+      {save && <SaveButton a={a} inline />}
     </div>
   );
 }
@@ -191,7 +202,8 @@ function SegmentVideo({ a }: { a: Attachment }) {
 export function MediaView({ a }: { a: Attachment }) {
   if (a.kind === "image") {
     return (
-      <figure>
+      <figure className="group/media relative">
+        <SaveButton a={a} />
         <a href={a.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-line bg-[#fafaf9]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={a.url} alt={a.name ?? ""} className="max-h-[22rem] w-full object-contain" />
@@ -201,9 +213,9 @@ export function MediaView({ a }: { a: Attachment }) {
     );
   }
   if (a.kind === "video") {
-    return <div><SegmentVideo a={a} /><Segment a={a} /></div>;
+    return <div><div className="group/media relative"><SaveButton a={a} /><SegmentVideo a={a} /></div><Segment a={a} /></div>;
   }
-  if (a.kind === "audio") return <AudioPlayer a={a} />;
+  if (a.kind === "audio") return <AudioPlayer a={a} save />;
   if (a.kind === "file") {
     return (
       <a href={a.url} download={a.name} className="card card-hover press flex items-center gap-3 px-3 py-2.5">

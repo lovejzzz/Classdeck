@@ -96,6 +96,10 @@ export default function LearnPage() {
   const inbox = useInbox(state?.course, studentId, state?.progress[studentId], state?.nudges, state?.posts, state?.peerWork);
   const [view, setView] = useState<"hand" | "done">("hand");
   const [lift, setLift] = useState<LiftState | null>(null);
+  // Full screen for an open card: more room to write; remembered in this browser, like the teacher's editor.
+  // (Read on first render: nothing drawn depends on it until a card opens, after the page is up.)
+  const [full, setFullState] = useState(() => { try { return typeof window !== "undefined" && localStorage.getItem("card-full") === "1"; } catch { return false; } });
+  const setFull = (v: boolean) => { setFullState(v); try { localStorage.setItem("card-full", v ? "1" : ""); } catch { /* only for now */ } };
   // What's up next as a card opened: kept until it closes, so answering doesn't swap the card at the top behind it.
   const [nextKept, setNextKept] = useState<{ open: boolean; next: { l: string; m: string } | null } | null>(null);
   const [local, setLocal] = useState<Record<string, Partial<Progress>>>({});
@@ -1081,6 +1085,7 @@ export default function LearnPage() {
           source={lift.el}
           landingSource={() => (lift.completed && !handMode ? els.current.get(lift.id) ?? null : null)}
           label={openModule.title}
+          wide={full ? "lg:max-w-none" : undefined}
           onBackdrop={() => close()}
           landing={() => {
             if (lift.completed && handMode && pileRef.current) return pileRef.current.getBoundingClientRect();
@@ -1129,6 +1134,8 @@ export default function LearnPage() {
             students={course.students}
             connectors={connectors}
             big={big}
+            full={full}
+            onFull={setFull}
             onClose={close}
             onChanged={synced}
             optimistic={(patch) => optimistic(openModule.id, patch)}

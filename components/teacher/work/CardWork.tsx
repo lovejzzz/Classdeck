@@ -7,7 +7,6 @@ import type { Course, CourseState, Module, ProgressMap } from "@/lib/types";
 import { Avatar, Icon } from "../../Icon";
 import { faceOf, kindOf, openPage, submittedOf, waitsOn, workState } from "@/lib/kinds";
 import { plainText } from "@/lib/markdown";
-import { download, toCsv } from "@/lib/download";
 import { groupFor } from "@/lib/shared";
 import { groupScore, leavesOf } from "@/lib/branching";
 import { useOliveDrafts } from "../OliveDrafts";
@@ -64,9 +63,6 @@ export function CardWork({ course, m, progress, choices, readOnly, onChanged, on
 }
 
 const firstWords = (s?: string) => plainText(s ?? "").replace(/\s+/g, " ").trim();
-const csvButton = (onClick: () => void) => (
-  <button onClick={onClick} className="btn btn-ghost press h-8 px-3 text-[12.5px]"><Icon name="download" size={13} /> Export CSV</button>
-);
 const TONE: Record<string, string> = { needs: "bg-[#f8e3df] text-[#b3262c]", revising: "bg-[#fbeedd] text-warn", done: "bg-ok/10 text-ok", started: "bg-lane text-ink-2", none: "bg-lane text-ink-3" };
 
 /** A Page (or worksheet, or a page a group writes): each student, where their work stands, and how it starts. */
@@ -120,12 +116,10 @@ function DiscussionWork({ course, m, state, onPick }: WorkProps) {
   const posts = people.map((s) => ({ s, p: progress[s.id]?.[m.id] })).filter((x) => x.p?.status === "done" || x.p?.handedAt)
     .sort((a, b) => (b.p!.handedAt ?? 0) - (a.p!.handedAt ?? 0));
   const replies = (sid: string) => (progress[sid]?.[m.id]?.peerNotes ?? []).length;
-  const csv = () => download(`${m.title}.csv`, toCsv([["Student", "Posted", "Post", "Replies"], ...posts.map(({ s, p }) => [s.name, p!.handedAt ? new Date(p!.handedAt).toISOString() : "", firstWords(p!.output), replies(s.id)])]), "text/csv");
   return (
     <section className="rounded-2xl border border-line bg-white" aria-label="Posts">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
         <span className="flex-1 text-[12.5px] text-ink-3">{posts.length} of {people.length} posted</span>
-        {csvButton(csv)}
       </div>
       {posts.length ? (
         <ul>
@@ -158,12 +152,10 @@ function BundleWork({ course, m, state }: WorkProps) {
     const sc = lesson ? groupScore(m, lesson.modules, mine) : undefined;
     return { s, done, score: sc?.done ? `${sc.right}/${sc.total}` : "" };
   });
-  const csv = () => download(`${m.title}.csv`, toCsv([["Student", "Cards done", "Of", "Score"], ...rows.map((r) => [r.s.name, r.done, cards.length, r.score])]), "text/csv");
   return (
     <section className="rounded-2xl border border-line bg-white" aria-label="The class on this bundle">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
         <span className="flex-1 text-[12.5px] text-ink-3">{rows.filter((r) => r.done === cards.length && cards.length).length} of {rows.length} through all {cards.length} cards · open a card in the bundle to see its work</span>
-        {csvButton(csv)}
       </div>
       <ul>
         {rows.map((r) => (

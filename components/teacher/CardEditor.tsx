@@ -899,7 +899,7 @@ export function CardEditor({
               </div>
             )}
             <Clearable><input value={m.title} onChange={(e) => set({ title: e.target.value })} placeholder="Title" aria-label="Title" className="field text-[14px] font-medium" /></Clearable>
-            <div className="mt-2"><RichBodyEditor key={m.id} tall={attachments.length || faceOf(m) === "discussion" ? "short" : true} value={m.body} onChange={(body) => set({ body })} placeholder={faceOf(m) === "discussion" ? "The question everyone answers, or how to begin" : "What students should read, watch or do"} /></div>
+            <div className="mt-2"><RichBodyEditor key={m.id} column={wide} tall={attachments.length || faceOf(m) === "discussion" ? "short" : true} value={m.body} onChange={(body) => set({ body })} placeholder={faceOf(m) === "discussion" ? "The question everyone answers, or how to begin" : "What students should read, watch or do"} /></div>
             {(m.sources?.length ?? 0) > 0 && (
               // Olive v0.2 (S5): where this card's statements come from. Only teachers see it.
               <details className="mt-2 rounded-xl bg-[#f6f5f1] px-3 py-2 text-[12px]" data-card-sources>
@@ -1048,7 +1048,7 @@ export function CardEditor({
                 // What's already on the page when students open it. (Who writes it, and who gives feedback, is on Access.)
                 <div>
                   <p className="mb-1.5 text-[12.5px] font-medium text-ink-2">The page students start from</p>
-                  <RichBodyEditor key={`${m.id}-start`} value={m.start ?? ""} onChange={(start) => set({ start: start.trim() || m.start !== undefined ? start : undefined })} placeholder="Leave it blank, or write how it starts: headings, prompts, a table to fill in…" label="The page students start from" />
+                  <RichBodyEditor key={`${m.id}-start`} column={wide} value={m.start ?? ""} onChange={(start) => set({ start: start.trim() || m.start !== undefined ? start : undefined })} placeholder="Leave it blank, or write how it starts: headings, prompts, a table to fill in…" label="The page students start from" />
                 </div>
               )}
               {kind === "choice" && <QuestionsEditor m={m} live={live} cards={[...everyCard, ...unitCards]} onTree={onTree} onGo={onGo} onChange={set} anyone={students.some((s) => !s.demo)} />}

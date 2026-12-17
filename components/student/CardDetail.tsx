@@ -14,6 +14,7 @@ import { useShortcuts } from "@/lib/shortcuts";
 import { asked, dueOf, isOpen, optionOrder, gradedOf, scoredOf, isFree, isVote, unchecked } from "@/lib/grading";
 import { toast } from "@/lib/toast";
 import { setLeaveCheck } from "@/lib/leave";
+import { Corners } from "@/components/teacher/CardLookMenu";
 import { ANY_TRIES, triesFor } from "@/lib/branching";
 import { TYPE_META, suitOfCard } from "@/lib/ui";
 import { isNote, faceLabel, faceMeta, faceOf, familyOf, keepsVersions, kindOf, openPage, sharedDoc, writesOwn } from "@/lib/kinds";
@@ -61,6 +62,9 @@ export interface DetailProps {
   students: Student[];
   connectors: ConnectorInfo[];
   big: boolean;
+  /** The card fills the window (the student pressed Full screen), and its writing box with it. */
+  full?: boolean;
+  onFull?: (v: boolean) => void;
   /** Closes the card; not finished, it saves what's written first and stays open if that fails (force: close anyway). */
   onClose: (completed?: boolean, force?: boolean) => void;
   onChanged: () => void;
@@ -131,6 +135,9 @@ export function CardDetail(p: DetailProps) {
   // A group copy whose groups come from a sign-up poll: that poll (to pick a group on, before writing).
   const pollFor = m.grouping?.startsWith("gs-") ? p.course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).find((x) => `gs-${x.id}` === m.grouping && x.signup) : undefined;
   const [output, setOutput] = useState(p.progress?.output ?? (personal ? start : ""));
+  // Full screen is for writing: what the card says folds to one line over the page (a press opens it again).
+  const [unfolded, setUnfolded] = useState(false);
+  const folds = !!p.full && (personal || shared) && !m.choice;
   const prompts = m.prompts?.filter((x) => x.trim()) ?? [];
   const [responses, setResponses] = useState<string[]>(p.progress?.responses ?? []);
   const checklist = m.checklist?.filter((x) => x.trim()) ?? [];
@@ -468,6 +475,10 @@ export function CardDetail(p: DetailProps) {
               <svg width="17" height="17" viewBox="0 0 24 24" fill={starred ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="M11.5 2.8a.6.6 0 0 1 1 0l2.6 5.3 5.8.8a.6.6 0 0 1 .3 1l-4.2 4.1 1 5.8a.6.6 0 0 1-.8.6L12 17.7l-5.2 2.7a.6.6 0 0 1-.8-.6l1-5.8-4.2-4.1a.6.6 0 0 1 .3-1l5.8-.8z" /></svg>
             </button>
           )}
+          {p.onFull && (
+            <button onClick={() => p.onFull!(!p.full)} aria-pressed={!!p.full} aria-label={p.full ? "Back to its size" : "Full screen"} title={p.full ? "Back to its size" : "Full screen"}
+              className="btn btn-quiet press -mt-1 hidden h-9 w-9 justify-center px-0 lg:inline-flex"><Corners in={!!p.full} size={15} /></button>
+          )}
           <button onClick={() => p.onClose()} aria-label={p.group ? "Close (it waits where you left it)" : "Close"} className="btn btn-quiet press -mr-2 -mt-1 h-9 w-9 justify-center px-0" autoFocus>
             <Icon name="x" size={17} />
           </button>
@@ -544,6 +555,16 @@ export function CardDetail(p: DetailProps) {
         ) : m.body && !m.choice && (
           <>
             {/* data-prompt: words selected here can be quoted in a discussion post or reply. */}
+            {folds && !unfolded ? (
+              <button onClick={() => setUnfolded(true)} aria-expanded={false} title="Show all of it"
+                className="press mt-5 flex w-full items-center gap-3 rounded-[10px] bg-lane px-3.5 py-2 text-left hover:bg-[#ecebe7]">
+                <span className={`min-w-0 flex-1 truncate text-ink-2 ${p.big ? "text-[16px]" : "text-[14px]"}`}>{plainText(m.body).replace(/\s+/g, " ").trim()}</span>
+                <span className="flex flex-none items-center gap-1 text-[12.5px] text-ink-3">Show <Icon name="chevron" size={13} /></span>
+              </button>
+            ) : <>
+            {folds && (
+              <button onClick={() => setUnfolded(false)} aria-expanded className="press mt-4 -mb-2 flex items-center gap-1 text-[12.5px] text-ink-3 hover:text-ink-2">Fold <Icon name="chevron" size={13} className="rotate-180" /></button>
+            )}
             <div className="mt-5" data-prompt>
               {/* Math is typeset; highlighting works on plain text, so a card with math shows it without highlights. */}
               {isRich(m.body) ? <RichText text={m.body} className={`leading-[1.7] text-[#353532] ${body}`} /> : hasMath(m.body) ? <div className={`whitespace-pre-wrap leading-[1.7] text-[#353532] ${body}`}><MathText text={m.body} /></div> : <HighlightableText text={m.body} highlights={highlights} className={`whitespace-pre-wrap leading-[1.7] text-[#353532] ${body}`}
@@ -553,6 +574,7 @@ export function CardDetail(p: DetailProps) {
                   op(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, highlights: h }).then(p.onChanged);
                 }} />}
             </div>
+            </>}
           </>
         )}
         {!m.choice && (m.piece || m.model) && <CardShow m={m} className="mt-5" />}
@@ -621,7 +643,7 @@ export function CardDetail(p: DetailProps) {
           <div className="mt-6">
             {m.writers === "group" && <GroupLine course={p.course} m={m} me={p.studentId} />}
             <div className="eyebrow mb-1.5">{m.writers === "class" || sharedKey.endsWith(":g:all") ? "The class’s page · everyone writes on it" : sharedKey.includes(":g:solo-") ? "Your page · you’re not in a group yet" : "Your group’s page · you write on it together"}</div>
-            <SharedDoc sendNow={sendNow} courseId={p.courseId} docKey={sharedKey} template={start} name={p.course.students.find((x) => x.id === p.studentId)?.name ?? "A student"} />
+            <SharedDoc tall={p.full ? "full" : true} sendNow={sendNow} courseId={p.courseId} docKey={sharedKey} template={start} name={p.course.students.find((x) => x.id === p.studentId)?.name ?? "A student"} />
             <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />
           </div>
         )}
@@ -657,7 +679,7 @@ export function CardDetail(p: DetailProps) {
           <div className="mt-6">
             {revisingHere && <div className="-mt-1 mb-4">{reviewEl}</div>}
             <div className="eyebrow mb-1.5">Your page · it saves as you go</div>
-            <RichBodyEditor value={output} onChange={setOutput} placeholder="Write here." label={`Your page: ${m.title}`} />
+            <RichBodyEditor value={output} onChange={setOutput} tall={p.full ? "full" : true} placeholder="Write here." label={`Your page: ${m.title}`} />
             {pageCode && <div className="mt-3"><CodeRun code={pageCode} label="Run your code"
               onRan={(r) => void op(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, run: { key: codeKey(pageCode), output: r.output, error: r.error } })} /></div>}
             <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />

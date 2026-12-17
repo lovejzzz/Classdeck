@@ -10,7 +10,6 @@ import { asked, isOpen, isVote, nearWord, norm, unchecked } from "@/lib/grading"
 import { op } from "@/lib/client";
 import { toast } from "@/lib/toast";
 import { ask } from "../../Confirm";
-import { download, toCsv } from "@/lib/download";
 import { Avatar, Icon } from "../../Icon";
 import { MathText } from "../../MathText";
 import type { WorkProps } from "./types";
@@ -98,9 +97,6 @@ function PollWork(p: WorkProps) {
     if (v && !(await ask({ title: "Make this poll anonymous?", body: `No one sees who voted what, you included: only how many picked each choice. Votes already in are hidden too.${deals ? " The cards its choices open still go out; you’ll see how many students got each, not who." : ""} Once someone votes, it can’t be turned back.`, confirm: "Make it anonymous" }))) return;
     void saveCard(p, { anonymous: v || undefined });
   };
-  const csv = () => download(`${m.title}.csv`, toCsv(anon
-    ? [["Question", "Choice", "Votes"], ...votes.flatMap((q) => q.options.map((o, i) => [q.text, o, (tallies?.[q.id] ?? [])[i] ?? 0]))]
-    : [["Student", ...votes.map((q) => q.text)], ...people.map((s) => [s.name, ...votes.map((q) => said(q, progress[s.id]?.[m.id]?.answers?.[q.id]))])]), "text/csv");
   return (
     <section className="rounded-2xl border border-line bg-white" aria-label="Votes">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-2.5">
@@ -121,7 +117,6 @@ function PollWork(p: WorkProps) {
             </span>
           </>
         )}
-        <button onClick={csv} className="btn btn-ghost press h-8 px-3 text-[12.5px]"><Icon name="download" size={13} /> Export CSV</button>
       </div>
       <div className="space-y-4 px-4 py-3.5">
         {votes.map((q) => {
@@ -202,16 +197,10 @@ function QuizWork(p: WorkProps) {
     toast(`Counted as right for ${name}. They’ll see it.`, { icon: "check" });
   }
 
-  const csv = () => download(`${m.title}.csv`, toCsv([["Student", ...qs.flatMap((q, i) => [`Q${i + 1} ${q.text}`, `Q${i + 1} right`])], ...people.map((s) => {
-    const x = progress[s.id]?.[m.id];
-    return [s.name, ...qs.flatMap((q) => { const a = scoredAnswer(q, x); return [said(q, a.v), a.r === undefined ? "" : a.r ? "yes" : "no"]; })];
-  })]), "text/csv");
-
   return (
     <section className="rounded-2xl border border-line bg-white" aria-label="Answers">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
         <span className="flex-1 text-[12.5px] text-ink-3">{handed.length} of {people.length} answered{avg !== undefined ? ` · average ${avg}%` : ""}{toCheck ? ` · ${toCheck} open answer${toCheck === 1 ? "" : "s"} to check` : ""}</span>
-        <button onClick={csv} className="btn btn-ghost press h-8 px-3 text-[12.5px]"><Icon name="download" size={13} /> Export CSV</button>
       </div>
       {qs.length > 1 && (
         <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_9rem_11rem] gap-3 px-4 pt-2.5 text-[11px] font-medium tracking-[0.05em] text-ink-3">

@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import { Avatar, Icon } from "../../Icon";
 import { op } from "@/lib/client";
 import { toast } from "@/lib/toast";
-import { download, toCsv } from "@/lib/download";
 import { signupGroupId, signupGroupingId } from "@/lib/shared";
 import { visibleModules } from "@/lib/profile";
 import { treeView } from "@/lib/branching";
@@ -58,7 +57,6 @@ export function SignupWork({ course, m, state, readOnly, onChanged }: WorkProps)
     await onChanged();
     setBusy(false);
   }
-  const csv = () => download(`${m.title} - groups.csv`, toCsv([["Group", "Student"], ...q.options.flatMap((o, i) => members(i).map((s) => [o, s.name])), ...none.map((s) => ["(not signed up)", s.name])]), "text/csv");
 
   // Dragging a name: from anywhere to a group, or back to Not signed up.
   const drag = (sid: string) => ({
@@ -84,7 +82,6 @@ export function SignupWork({ course, m, state, readOnly, onChanged }: WorkProps)
         <span className="text-[13px] text-ink-2">{signedUp} of {people.length} signed up{max ? ` · at most ${max} in a group` : ""}{locked ? " · groups locked" : ""}</span>
         <span className="flex-1" />
         {!readOnly && <button onClick={() => void lock()} disabled={busy} className={`btn press h-8 ${locked ? "btn-ghost" : "btn-dark"}`}><Icon name="lock" size={13} /> {locked ? "Unlock groups" : "Lock groups"}</button>}
-        <button onClick={csv} className="btn btn-ghost press h-8"><Icon name="download" size={13} /> CSV</button>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {q.options.map((o, i) => {
