@@ -24,7 +24,7 @@ const GUIDE = `# Questhand
 
 ## Doing common jobs
 - Add a card: on the map, the + at the end of a lesson row, or a card's ⋯ menu → Duplicate.
-- Edit a card: click it; tabs Details · Work · Access (a bundle: Details · Cards · Work · Bundle access). Changes to a dealt card wait for "Update"; new cards wait on Hold until "Deal".
+- Edit a card: click it; tabs Details · Answers · Work · Access (a text card has no Answers; a bundle: Details · Cards · Work · Bundle access). Changes to a dealt card wait for "Update"; new cards wait on Hold until "Deal".
 - Move a card to another lesson: the card's ⋯ menu → Move to (pick the week, then the lesson), or drag it on the map.
 - See what the class did on a card: its Work tab. A Page lists each student; click one to review. A quiz shows each question's right rate, and open answers are marked there (✓ / ✗). A poll shows its counts. A short answer lists everyone's answer. A sign-up shows its groups.
 - Give feedback: the card's Work tab or the Students tab → pick the work → write → Good or Revise.

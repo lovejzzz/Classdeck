@@ -633,8 +633,8 @@ export function CardEditor({
   const [pickKind, setPickKind] = useState(false);
   // A card in a bundle (opened where cards can be opened): its Access is the bundle's (see GroupRail and `road`).
   const inBundle = !!onOpen && !library && parentOf(lesson.modules).has(m.id);
-  // How students answer is part of Details now (a bundle keeps its Cards): asked for, it's Details.
-  const tab = (tabPicked === "feedback" && !feedbackTab && !gradeTab) || (tabPicked === "answers" && (kind !== "group" || inBundle)) || (tabPicked === "access" && inBundle) ? "details" : tabPicked;
+  // How students answer has its own tab, Answers (a bundle's is its Cards); a text card has none.
+  const tab = (tabPicked === "feedback" && !feedbackTab && !gradeTab) || (tabPicked === "answers" && (kind === "content" || (kind === "group" && inBundle))) || (tabPicked === "access" && inBundle) ? "details" : tabPicked;
   // The course's teachers who can give feedback: its owner, and teachers it's shared with who can edit.
   const teachers = [
     ...(me?.owner ? [{ email: me.owner.email.toLowerCase(), name: me.owner.name }] : []),
@@ -680,15 +680,15 @@ export function CardEditor({
     from: !inBundle, when: !inBundle,
     who: !inBundle || (page && tab === "details"),
     feedback: workCard && (!inBundle || tab === "feedback"),
-    next: hasNext && (!inBundle || tab === "details"),
+    next: hasNext && (!inBundle || tab === "answers"),
   };
-  const roadHere = inBundle ? (tab === "details" && (page || hasNext)) || (tab === "feedback" && workCard) : tab === "access";
+  const roadHere = inBundle ? (tab === "details" && page) || (tab === "feedback" && workCard) || (tab === "answers" && hasNext) : tab === "access";
   // The tabs: a card's own parts; in a bundle, the bundle's (its Cards holds the card being edited, whose own parts are
   // in a row of their own under them).
   type Tab = "details" | "answers" | "feedback" | "access";
-  // Details (what it says, and how students answer) · Work (how it's graded, and what the class handed in) · Access.
+  // Details (what it says) · Answers (how students answer) · Work (how it's graded, and what the class handed in) · Access.
   // A bundle keeps its Cards.
-  const ownTabs: [Tab, string][] = [["details", "Details"], ...(kind === "group" && !inBundle ? [["answers", "Cards"] as [Tab, string]] : []), ...(feedbackTab || gradeTab ? [["feedback", "Work"] as [Tab, string]] : []), ...(inBundle ? [] : [["access", kind === "group" ? "Bundle access" : "Access"] as [Tab, string]])];
+  const ownTabs: [Tab, string][] = [["details", "Details"], ...(kind === "content" || (kind === "group" && inBundle) ? [] : [["answers", kind === "group" ? "Cards" : "Answers"] as [Tab, string]]), ...(feedbackTab || gradeTab ? [["feedback", "Work"] as [Tab, string]] : []), ...(inBundle ? [] : [["access", kind === "group" ? "Bundle access" : "Access"] as [Tab, string]])];
   const bundleTabs: [Tab, string][] = [["details", "Details"], ["answers", "Cards"], ["feedback", "Work"], ["access", "Bundle access"]];
   const topTab: Tab = inBundle ? "answers" : tab;
   const firstPage = railGroup && bundlePages(railGroup, lesson.modules)[0]?.m.id;
@@ -830,7 +830,6 @@ export function CardEditor({
             <button key={id} role="tab" aria-selected={railGroup ? topTab === id : tab === id} onClick={() => (railGroup ? pickBundleTab(id) : setTab(id))} aria-label={id === "feedback" && waiting && !inBundle ? `Work, ${waiting} waiting` : undefined}
               className={`press relative h-7 flex-1 rounded-md text-[12.5px] ${(railGroup ? topTab === id : tab === id) ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>
               {label}
-              {id === "answers" && !railGroup && posts.length > 0 && <span className="ml-1.5 inline-grid h-4 min-w-4 -translate-y-px place-items-center rounded-full bg-[#4b56a8] px-1 align-middle text-[10px] font-semibold text-white">{posts.length}</span>}
               {/* Work handed in that waits for your feedback. */}
               {id === "feedback" && !inBundle && waiting > 0 && <span className="ml-1.5 inline-block h-2 w-2 -translate-y-px rounded-full bg-[#e5484d] align-middle" />}
             </button>
@@ -849,7 +848,6 @@ export function CardEditor({
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} aria-label={id === "feedback" && waiting ? `Work, ${waiting} waiting` : undefined}
               className={`press relative h-9 text-[12.5px] transition-colors after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-full after:transition-colors ${tab === id ? "font-medium text-ink after:bg-ink" : "text-ink-3 after:bg-transparent hover:text-ink"}`}>
               {label}
-              {id === "answers" && posts.length > 0 && <span className="ml-1.5 inline-grid h-4 min-w-4 -translate-y-px place-items-center rounded-full bg-[#4b56a8] px-1 align-middle text-[10px] font-semibold text-white">{posts.length}</span>}
               {id === "feedback" && waiting > 0 && <span className="ml-1.5 inline-block h-2 w-2 -translate-y-px rounded-full bg-[#e5484d] align-middle" />}
             </button>
           ))}
@@ -998,7 +996,7 @@ export function CardEditor({
           </div>}
 
           {tab === "answers" && kind !== "group" && <div className="hidden"><AttachMenu teacher zone={zone} onAdd={addAttachment} /></div>}
-          {(tab === "answers" || (tab === "details" && kind !== "group")) && (kind === "group" ? (firstPage ? null :
+          {tab === "answers" && (kind === "group" ? (firstPage ? null :
           <Panel title="">
             {/* A bundle's cards are edited here, one at a time, from the list down the left (GroupRail). */}
             <div className="grid min-h-[14rem] place-items-center text-center">
