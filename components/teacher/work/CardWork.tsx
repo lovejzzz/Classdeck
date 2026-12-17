@@ -91,12 +91,10 @@ function PageWork({ course, m, state, onPick }: WorkProps) {
     return { s, name: g && g.id !== "all" ? g.name : s.name, ws, inYet, text: inYet ? firstWords(sub.output) : "", files: inYet ? sub.work?.length ?? 0 : 0, waits: waitsOn(m, p), at: inYet ? sub.at : undefined };
   }).sort((a, b) => Number(b.waits) - Number(a.waits) || (a.at ?? Infinity) - (b.at ?? Infinity));
   const handed = rows.filter((r) => r.inYet).length;
-  const csv = () => download(`${m.title}.csv`, toCsv([["Student", "State", "Handed in", "What they handed in", "Files"], ...rows.map((r) => [r.name, r.ws.label, r.at ? new Date(r.at).toISOString() : "", r.text, r.files])]), "text/csv");
   return (
     <section className="rounded-2xl border border-line bg-white" aria-label="The class on this card">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
         <span className="flex-1 text-[12.5px] text-ink-3">{handed} of {rows.length} handed in{rows.some((r) => r.waits) ? ` · ${rows.filter((r) => r.waits).length} waiting for you` : ""}</span>
-        {csvButton(csv)}
       </div>
       <ul>
         {rows.map((r) => (
