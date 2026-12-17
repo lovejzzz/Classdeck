@@ -162,7 +162,7 @@ export type CollabSetup = {
   readOnly?: boolean;
 };
 
-export function RichBodyEditor({ value = "", onChange, placeholder, collab, compact = false, tall = false, label = "Body", onSubmit, column }: {
+export function RichBodyEditor({ value = "", onChange, placeholder, collab, compact = false, tall = false, label = "Body", onSubmit, column, fit }: {
   value?: string; onChange?: (md: string) => void; placeholder?: string; collab?: CollabSetup;
   /** A smaller box (a post or a reply). */
   compact?: boolean;
@@ -173,6 +173,9 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
   onSubmit?: () => void;
   /** The text keeps to a column in the middle, with Wider/Narrower on the toolbar (a full-screen window). Full screen has it. */
   column?: boolean;
+  /** In a window (a student's card): the box takes the room the window leaves, so the window never needs scrolling and
+   *  only the box scrolls. Up to a size (true), or as much as there is (full screen). */
+  fit?: boolean | "full";
 }) {
   const col = column ?? tall === "full";
   // Full screen's text width, remembered in this browser: a column in the middle unless they chose the full width.
@@ -276,6 +279,27 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
     onBlur: () => { setFocused(false); setTimeout(() => setMq(null), 150); },
   });
   const page = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [fitH, setFitH] = useState<number>();
+  useEffect(() => {
+    const box = scroller.current, win = box?.closest<HTMLElement>("[role=dialog]"), room = win?.parentElement;
+    // (The window's own height eases after its contents change, so it's what's in it that's measured.)
+    const inner = win?.firstElementChild as HTMLElement | null | undefined;
+    if (!fit || !box || !win || !room || !inner) { setFitH(undefined); return; }
+    // The window's height over what its room holds comes off the box (or what's spare goes to it): measured again
+    // whenever the window, the room or anything in the window changes size.
+    const measure = () => {
+      const cs = getComputedStyle(room);
+      const avail = room.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const tall = inner.offsetHeight + (win.offsetHeight - win.clientHeight);
+      const next = Math.round(Math.max(120, Math.min(fit === "full" ? Infinity : 520, box.offsetHeight - (tall - avail))));
+      setFitH((h) => (h !== undefined && Math.abs(h - next) <= 1 ? h : next));
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(inner); ro.observe(room);
+    measure();
+    return () => ro.disconnect();
+  }, [fit]);
   const editorRef = useRef<Editor | null>(null);
   useEffect(() => { editorRef.current = editor; }, [editor]);
   useEffect(() => {
@@ -304,7 +328,7 @@ export function RichBodyEditor({ value = "", onChange, placeholder, collab, comp
           </button>
         )} /> : <div className="h-[37px] border-b border-line" aria-hidden="true" />}
       </div>
-      <div className={`${tall === "full" ? "max-h-[max(16rem,calc(100dvh-31rem))] text-[15px]" : tall ? "max-h-[max(12rem,calc(min(90vh,900px)-26rem))] text-[15px]" : "max-h-[28rem] text-[13.5px]"} overflow-y-auto leading-relaxed`}>
+      <div ref={scroller} style={fitH ? { height: fitH, maxHeight: fitH, ["--fit" as string]: `${fitH}px` } : undefined} className={`${fitH ? "text-[15px] [&_.rich-editor-content]:min-h-[var(--fit)]!" : tall === "full" ? "max-h-[max(16rem,calc(100dvh-31rem))] text-[15px]" : tall ? "max-h-[max(12rem,calc(min(90vh,900px)-26rem))] text-[15px]" : "max-h-[28rem] text-[13.5px]"} overflow-y-auto leading-relaxed`}>
         <div ref={page} onMouseDown={col && narrow ? (e) => { if (editor && !(e.target as Element).closest(".rich-editor-content, button, [role=toolbar], table")) { e.preventDefault(); editor.commands.focus("end"); } } : undefined} className={`relative ${col && narrow ? "[&_.rich-editor-content]:mx-auto [&_.rich-editor-content]:max-w-[44rem] [&_.rich-editor-content]:outline-none!" : ""}`}><EditorContent editor={editor} />{editor && <TableTools editor={editor} box={page} />}</div>
         {!editor && <div className={compact ? "min-h-[3.25rem]" : tall === "short" ? "min-h-[14rem]" : tall === "full" ? "min-h-[max(16rem,calc(100dvh-31rem))]" : tall ? "min-h-[max(12rem,calc(min(90vh,900px)-26rem))]" : "min-h-[7.5rem]"} aria-hidden="true" />}
       </div>

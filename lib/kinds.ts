@@ -258,8 +258,9 @@ export function addToGroup<L extends { modules: Module[] }>(lesson: L, groupId: 
   return { lesson: { ...lesson, modules }, card };
 }
 
-/** A Page with words to start from, each student in their own: written (and shown) as formatted text. */
-export const writesOwn = (m: KindFields & Pick<Module, "writers" | "start">) => kindOf(m) === "answer" && m.writers !== "group" && m.writers !== "class" && m.start !== undefined;
+/** A Page each student writes in their own, with or without words to start from: written (and shown) as formatted
+ *  text, with a toolbar. (A Page of separate prompts, one box each, isn't one.) */
+export const writesOwn = (m: KindFields & Pick<Module, "writers" | "start" | "prompts">) => kindOf(m) === "answer" && m.writers !== "group" && m.writers !== "class" && !m.prompts?.some((x) => x.trim());
 
 /** A Page a group (or the whole class) writes together, live. */
 export const sharedDoc = (m: KindFields & Pick<Module, "writers">) => kindOf(m) === "answer" && (m.writers === "group" || m.writers === "class");

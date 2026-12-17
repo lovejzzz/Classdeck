@@ -162,7 +162,7 @@ export function CardDetail(p: DetailProps) {
   const hasOutput = (!!meta.outputLabel && kind === "answer" && !shared && !reviewing) || personal;
   // Python in the answer (found, not marked): the box turns into a code box and gets a Run button.
   const code = hasOutput && !personal ? pythonIn(output) : "";
-  // Writing without a page to start from (a plain box): it gets the same room as a page, in full screen too.
+  // Writing in boxes of its own (a Page of prompts): what the card says folds in full screen too.
   const plainBox = hasOutput && !personal && !discussion && !open && !code;
   // Full screen is for writing: what the card says folds to one line over the page (a press opens it again).
   const folds = !!p.full && (personal || shared || plainBox) && !m.choice;
@@ -646,7 +646,7 @@ export function CardDetail(p: DetailProps) {
           <div className="mt-6">
             {m.writers === "group" && <GroupLine course={p.course} m={m} me={p.studentId} />}
             <div className="eyebrow mb-1.5">{m.writers === "class" || sharedKey.endsWith(":g:all") ? "The class’s page · everyone writes on it" : sharedKey.includes(":g:solo-") ? "Your page · you’re not in a group yet" : "Your group’s page · you write on it together"}</div>
-            <SharedDoc tall={p.full ? "full" : true} sendNow={sendNow} courseId={p.courseId} docKey={sharedKey} template={start} name={p.course.students.find((x) => x.id === p.studentId)?.name ?? "A student"} />
+            <SharedDoc tall={p.full ? "full" : true} fit={p.full ? "full" : true} sendNow={sendNow} courseId={p.courseId} docKey={sharedKey} template={start} name={p.course.students.find((x) => x.id === p.studentId)?.name ?? "A student"} />
             <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />
           </div>
         )}
@@ -682,7 +682,7 @@ export function CardDetail(p: DetailProps) {
           <div className="mt-6">
             {revisingHere && <div className="-mt-1 mb-4">{reviewEl}</div>}
             <div className="eyebrow mb-1.5">Your page · it saves as you go</div>
-            <RichBodyEditor value={output} onChange={setOutput} tall={p.full ? "full" : true} placeholder="Write here." label={`Your page: ${m.title}`} />
+            <RichBodyEditor value={output} onChange={setOutput} tall={p.full ? "full" : true} fit={p.full ? "full" : true} placeholder="Write here." label={`Your page: ${m.title}`} />
             {pageCode && <div className="mt-3"><CodeRun code={pageCode} label="Run your code"
               onRan={(r) => void op(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, run: { key: codeKey(pageCode), output: r.output, error: r.error } })} /></div>}
             <DocNotes notes={p.progress?.notes ?? []} me="student" courseId={p.courseId} studentId={p.studentId} moduleId={m.id} onChanged={p.onChanged} names={Object.fromEntries(p.students.map((x) => [x.id, x.name]))} />
@@ -715,7 +715,7 @@ export function CardDetail(p: DetailProps) {
                   rows={p.big ? 4 : code ? 8 : open ? 3 : 5}
                   placeholder={discussion ? "Write your post. It saves as you go." : "Write here. It saves as you go."}
                   spellCheck={!code}
-                  className={`field resize-y leading-relaxed ${plainBox && !prompts.length ? (p.full ? "min-h-[max(16rem,calc(100dvh-28rem))]" : "min-h-[max(12rem,calc(min(90vh,900px)-24rem))]") : ""} ${code ? "font-mono text-[13px]" : ""} ${nudge && !output.trim() ? "border-warn/60" : ""} ${p.big ? "text-[16px]" : ""}`}
+                  className={`field resize-y leading-relaxed ${code ? "font-mono text-[13px]" : ""} ${nudge && !output.trim() ? "border-warn/60" : ""} ${p.big ? "text-[16px]" : ""}`}
                 />
                 <LengthLeft n={output.length} max={OUTPUT_MAX} />
                 {/* Code in the answer: run it here before handing in. The run is saved, so AI feedback knows what it did. */}

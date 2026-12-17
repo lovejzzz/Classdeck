@@ -82,10 +82,12 @@ type Version = { at: number; md: string; by: string[] };
  * each other's cursors with names. History lists the versions kept as they wrote (every few minutes), with who wrote
  * in each, to look at or go back to.
  */
-export function SharedDoc({ courseId, docKey, template, name, readOnly, onText, sendNow, tall }: {
+export function SharedDoc({ courseId, docKey, template, name, readOnly, onText, sendNow, tall, fit }: {
   courseId: string; docKey: string; template: string; name: string; readOnly?: boolean;
   /** Room to write in: as tall as the window allows (a student's card). */
   tall?: boolean | "full";
+  /** The box takes the room its window leaves (see RichBodyEditor). */
+  fit?: boolean | "full";
   /** The text as Markdown, whenever it changes here. */
   onText?: (md: string) => void;
   /** Set to a function that sends what was just typed at once, and waits until it is in (before handing in). */
@@ -198,7 +200,7 @@ export function SharedDoc({ courseId, docKey, template, name, readOnly, onText, 
           ) : <p className="px-2 py-1.5 text-[12.5px] text-ink-3">No versions yet. One is kept every few minutes while people write.</p>}
         </div>
       )}
-      <RichBodyEditor tall={tall} placeholder="Write here, together." label={readOnly ? "Shared text" : "Shared text, written together"} collab={{
+      <RichBodyEditor tall={tall} fit={fit} placeholder="Write here, together." label={readOnly ? "Shared text" : "Shared text, written together"} collab={{
         doc: setup.doc,
         provider: setup.provider,
         user: { name, color: colorOf(name) },
