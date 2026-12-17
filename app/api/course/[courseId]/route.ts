@@ -506,7 +506,8 @@ function view(request: Request, courseId: string): Response {
     if (anon.length) state.pollTallies = Object.fromEntries(anon.map((m) => [m.id, voteCounts(course, m, all)]));
     // …and the cards its choices dealt: how many have each, and how many finished it.
     if (anonDealt.size) state.anonDealt = Object.fromEntries([...anonDealt].map((id) => {
-      const with_ = course.students.filter((st) => !st.demo && onBoard(course, st.id, id));
+      // (Demo students count only in a course that has no one else, as elsewhere.)
+      const with_ = course.students.filter((st) => (!st.demo || course.students.every((x) => x.demo)) && onBoard(course, st.id, id));
       return [id, { has: with_.length, done: with_.filter((st) => all[st.id]?.[id]?.status === "done").length }];
     }));
     const owner = course.ownerId ? d.users[course.ownerId] : undefined;
