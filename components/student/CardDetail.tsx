@@ -149,6 +149,8 @@ export function CardDetail(p: DetailProps) {
   const lastSent = useRef<Promise<boolean>>(Promise.resolve(true));
   // Saves of this card's writing still on their way to the server.
   const [inFlight, setInFlight] = useState(0);
+  // Something written here has been saved: the line at the bottom says Saved from then on (Saving… while it goes).
+  const [savedOnce, setSavedOnce] = useState(false);
   // Bumped when a save fails, so unsaved writing is tried again a little later without more typing.
   const [retry, setRetry] = useState(0);
   const [finishing, setFinishing] = useState(false);
@@ -332,7 +334,7 @@ export function CardDetail(p: DetailProps) {
     const sent = (opening.get(m.id) ?? Promise.resolve()).then(() => op<{ ok?: boolean; error?: string }>(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, ...patch, status, tab: TAB, seq: ++saveSeq }));
     void sent.finally(() => setInFlight((n) => n - 1));
     if (!status) {
-      void sent.then((r) => { if (r.ok === false) { setSavedText(null); setRetry((n) => n + 1); } else setRetry(0); p.onChanged(); });
+      void sent.then((r) => { if (r.ok === false) { setSavedText(null); setRetry((n) => n + 1); } else { setRetry(0); setSavedOnce(true); } p.onChanged(); });
       lastSent.current = sent.then((r) => r.ok !== false, () => false);
       return lastSent.current;
     }
@@ -681,7 +683,7 @@ export function CardDetail(p: DetailProps) {
         {personal && !m.choice && !posted && (
           <div className="mt-6">
             {revisingHere && <div className="-mt-1 mb-4">{reviewEl}</div>}
-            <div className="eyebrow mb-1.5">Your page · it saves as you go</div>
+            <div className="eyebrow mb-1.5">Your page</div>
             <RichBodyEditor value={output} onChange={setOutput} tall={p.full ? "full" : true} fit={p.full ? "full" : true} placeholder="Write here." label={`Your page: ${m.title}`} />
             {pageCode && <div className="mt-3"><CodeRun code={pageCode} label="Run your code"
               onRan={(r) => void op(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, run: { key: codeKey(pageCode), output: r.output, error: r.error } })} /></div>}
@@ -713,7 +715,7 @@ export function CardDetail(p: DetailProps) {
                     requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = a + 4; });
                   }}
                   rows={p.big ? 4 : code ? 8 : open ? 3 : 5}
-                  placeholder={discussion ? "Write your post. It saves as you go." : "Write here. It saves as you go."}
+                  placeholder={discussion ? "Write your post." : "Write here."}
                   spellCheck={!code}
                   className={`field resize-y leading-relaxed ${code ? "font-mono text-[13px]" : ""} ${nudge && !output.trim() ? "border-warn/60" : ""} ${p.big ? "text-[16px]" : ""}`}
                 />
@@ -782,7 +784,7 @@ export function CardDetail(p: DetailProps) {
                 </span>
               )
             ) : doneOnly ? null : (
-              <span className={`order-1 text-[12.5px] ${retry ? "text-warn" : "text-ink-3 max-sm:hidden"}`} aria-live="polite">{retry ? "Not saved yet. Trying again…" : "Saves as you type"}<span className="[@media(pointer:coarse)]:hidden"> · {typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl"}↵ to finish</span></span>
+              <span className={`order-1 text-[12.5px] ${retry ? "text-warn" : "text-ink-3 max-sm:hidden"}`} aria-live="polite">{retry ? "Not saved yet. Trying again…" : dirty || inFlight > 0 ? "Saving…" : savedOnce ? "Saved" : "Saves as you type"}<span className="[@media(pointer:coarse)]:hidden"> · {typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl"}↵ to finish</span></span>
             )}
           </div>
         )}
