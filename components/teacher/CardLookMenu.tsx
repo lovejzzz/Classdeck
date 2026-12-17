@@ -41,8 +41,12 @@ export function MiniTrigger({ onMini, tint }: { onMini: () => void; tint: string
 }
 /** Over a card that's folded away: the whole of it brings it back. */
 export function MiniCover({ onBig, tint }: { onBig: () => void; tint: string }) {
+  // The pointer that just pressed Minimize is still over the card while it shrinks away (.editor-mini, 0.42s): its
+  // hover (the white wash and the corners) waits till the card has settled, or it flashes white on the way down.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSettled(true), reducedMotion() ? 0 : 450); return () => clearTimeout(t); }, []);
   return (
-    <button onClick={onBig} aria-label="Show the card" title="Show the card" className="absolute inset-0 z-20 hidden place-items-center rounded-[14px] outline-offset-4 hover:bg-white/75 focus-visible:bg-white/75 md:grid [&>span]:opacity-0 hover:[&>span]:opacity-100 focus-visible:[&>span]:opacity-100">
+    <button onClick={onBig} aria-label="Show the card" title="Show the card" className={`absolute inset-0 z-20 hidden place-items-center rounded-[14px] outline-offset-4 focus-visible:bg-white/75 md:grid [&>span]:opacity-0 focus-visible:[&>span]:opacity-100 ${settled ? "hover:bg-white/75 hover:[&>span]:opacity-100" : ""}`}>
       <span className="transition-opacity" style={{ color: tint }}><Corners size={110} weight={3} /></span>
     </button>
   );

@@ -208,6 +208,8 @@ export function asKind(m: Module, k: CardKind, poll?: boolean): Module {
   if (k !== "answer" && kindOf(m) === "answer" && m.start?.trim()) next.body = [m.body, m.start].filter((x) => x?.trim()).join("\n\n");
   if (k !== "answer") for (const f of ["start", "peersNow", "peersIn", "peersBy", "peersAll", "peerPrompts", "peerParts"] as const) delete next[f];
   if (k === "answer" || k === "discussion" || next.submitTo === "studio") next.submitTo = undefined;
+  // A Content card asks nothing: nothing to grade, sign up for or give feedback on.
+  if (k === "content") for (const f of ["grade", "aiFeedback", "peers", "signup", "anonymous", "showResults"] as const) delete next[f];
   return next;
 }
 

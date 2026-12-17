@@ -18,6 +18,9 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
       "A teacher reviewing a quiz sees “not on the first try” by an answer that's right now but wasn't at first (the score counts the first), and the student sees the same under their answer",
       "Olive's sign-ups show who signed up unless she's asked to hide names, as sign-ups made by hand do",
       "A card's editor has its Answers tab back (Details · Answers · Work · Access): how students answer is there again, not inside Details. A text card still has none",
+      "A Question card can be made a Content card again (⋯ → Make it a Content card): with nothing written on its Answers it just changes; otherwise it first says what goes (its questions and choices, the page students start from, its sign-up groups)",
+      "Under the card in the editor, “What students see” comes up while the pointer is on it; pressing anything on the card puts it away until you press somewhere else",
+      "Minimizing the card in the editor no longer flashes it white on the way down",
     ],
   },
   {

@@ -113,6 +113,15 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
   }, [typing]);
   // The pictures for its tile, open under the card (pressing the tile); a press elsewhere or Esc closes them.
   const [icons, setIcons] = useState(false);
+  // "What students see", under the card while the pointer is on it. Pressing anything on the card clears it away
+  // (they're working on it, they know); a press anywhere else brings it back for the next time the pointer comes.
+  const [hushed, setHushed] = useState(false);
+  useEffect(() => {
+    if (!hushed) return;
+    const away = (e: PointerEvent) => { if (!ref.current?.parentElement?.contains(e.target as Node)) setHushed(false); };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [hushed]);
   // (Both open, and the colour menu under the card rather than beside it: the pictures go under the menu.)
   const [belowMenu, setBelowMenu] = useState(0);
   useLayoutEffect(() => {
@@ -165,7 +174,7 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
     <div
       className={`group/look relative z-10 mx-auto [perspective:900px] ${onLook && !mini ? "[&_img[data-art-img]]:cursor-grab [&_img[data-art-img]]:active:cursor-grabbing" : ""}`}
       style={{ width: w, height: h }}
-      onPointerDown={movePicture}
+      onPointerDown={(e) => { if (ref.current?.contains(e.target as Node)) setHushed(true); movePicture(e); }}
       onPointerMove={(e) => {
         // (Not while its words are being typed: the card holds still.)
         if (still || mini || icons || typing || moving.current || ref.current?.contains(document.activeElement)) return;
@@ -207,6 +216,12 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
           }} />
       )}</Lingering>
       {mini && <MiniCover tint={tint} onBig={() => { if (ref.current) ref.current.style.transform = ""; onMini?.(); }} />}
+      {onLook && !mini && (
+        // (Comes up softly with the pointer; pressed away, it sinks and blurs.)
+        <span aria-hidden="true" className={`pointer-events-none absolute left-0 right-0 top-[calc(100%+16px)] text-center text-[10.5px] font-semibold uppercase leading-4 tracking-[0.08em] text-ink-3 ${hushed || menu || icons || typing
+          ? "translate-y-1.5 opacity-0 blur-[4px] transition-[opacity,translate,filter] duration-700 ease-out"
+          : "-translate-y-1 opacity-0 transition-[opacity,translate,filter] duration-[250ms] ease-out group-hover/look:translate-y-0 group-hover/look:opacity-100"}`}>What students see</span>
+      )}
       <Lingering value={onLook && menu && !mini}>{() => onLook && <LookPanel m={m} onLook={onLook} onClose={() => setMenu(false)} />}</Lingering>
       {onLook && icons && !mini && (
         // The card's own picture first (picked until another is), then the others.
@@ -658,10 +673,18 @@ export function CardEditor({
     const losing = (m.questions ?? []).filter((q) => q.text.trim() || q.options.some((o) => o.trim()));
     const deals = losing.reduce((n, q) => n + q.options.reduce((k, _, i) => k + targetsOf(q, i).length, 0), 0);
     const parts: string[] = [];
-    if (k !== "choice" && losing.length) parts.push(`Its question and choices go${deals ? `, and the ${deals === 1 ? "card an answer deals goes" : `${deals} cards its answers deal go`} to everyone` : ""}.`);
+    if (k !== "choice" && losing.length) parts.push(`${losing.length > 1 ? `Its ${losing.length} questions and their choices go` : "Its question and choices go"}${deals ? `, and the ${deals === 1 ? "card an answer deals goes" : `${deals} cards its answers deal go`} to everyone` : ""}.`);
+    // Made a Content card: what was written on Answers goes (nothing written there, nothing to ask; its Access settings
+    // for answering, like who writes it or gives feedback, just go).
+    if (familyOf(k) === "content") {
+      if (kind === "answer" && m.start?.trim()) parts.push("The page students start from moves into its text.");
+      if (m.signup && losing.length) parts.push("Its sign-up groups go.");
+    }
     if (started > 0) parts.push(`${started === 1 ? "1 student has" : `${started} students have`} already worked on this card. What they handed in stays where it is and won’t move.`);
     if (parts.length && !(await ask({ title: familyOf(k) === familyOf(kind) ? `Answer with ${kindMeta(k).name.toLowerCase()} instead?` : `Make it a ${FAMILIES.find((f) => f.id === familyOf(k))!.name} card?`, body: parts.join(" "), confirm: "Change it" }))) return;
-    set(asKind(m, k));
+    // A title still the one it was made with ("New Content card") follows the card to its new kind.
+    const made = FAMILIES.find((f) => m.title === `New ${f.name} card`);
+    set({ ...asKind(m, k), ...(made ? { title: `New ${FAMILIES.find((f) => f.id === familyOf(k))!.name} card` } : {}) });
   }
   const family = familyOf(kind);
   const other = FAMILIES.find((f) => f.id !== family)!;
@@ -810,7 +833,7 @@ export function CardEditor({
                 </button>
               )}
               {onShelf && !library && <button role="menuitem" data-olive={lesson.shelf ? "Take off the Shelf: back into a lesson" : "Put on the Shelf: students keep it all term, under the last lesson"} onClick={() => { setMore(false); onShelf(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="shelf" size={13} /> {lesson.shelf ? "Take off the Shelf" : "Put on the Shelf"}</button>}
-              {kind === "content" && <button role="menuitem" onClick={() => { setMore(false); toKind(other.start); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="swap" size={13} /> Make it a {other.name} card</button>}
+              {kind !== "group" && <button role="menuitem" onClick={() => { setMore(false); void toKind(other.start); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="swap" size={13} /> Make it a {other.name} card</button>}
               <button role="menuitem" onClick={() => { setMore(false); onDelete(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] text-bad hover:bg-bad/[0.06]"><Icon name="trash" size={13} /> Delete</button>
             </div>
           )}
