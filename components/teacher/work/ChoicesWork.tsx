@@ -3,6 +3,7 @@
 // how each question went (right, and the most common wrong answer: for the teacher only); one question opens to
 // everyone's answer to it, where open answers are marked and a short answer's spelling can be counted as right. A poll
 // shows its votes, and who voted what unless it's anonymous (then not even the teacher sees that: only the counts).
+import { callName } from "@/lib/callname";
 import { useEffect, useState } from "react";
 import type { AnswerValue, Course, Module, Progress, ProgressMap, Question } from "@/lib/types";
 import { asked, isOpen, isVote, nearWord, norm, unchecked } from "@/lib/grading";
@@ -140,7 +141,7 @@ function PollWork(p: WorkProps) {
                     </div>
                     {who.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1 pl-[9.75rem]">
-                        {who.map((s) => <button key={s.id} onClick={() => p.onPick(s.id)} className="press inline-flex items-center gap-1 rounded-full bg-lane py-0.5 pl-0.5 pr-2 text-[11.5px] text-ink-2 hover:bg-line"><Avatar name={s.name} size={16} />{s.name.split(" ")[0]}</button>)}
+                        {who.map((s) => <button key={s.id} onClick={() => p.onPick(s.id)} className="press inline-flex items-center gap-1 rounded-full bg-lane py-0.5 pl-0.5 pr-2 text-[11.5px] text-ink-2 hover:bg-line"><Avatar name={s.name} size={16} />{callName(s.name, people)}</button>)}
                       </div>
                     )}
                   </div>
@@ -150,7 +151,7 @@ function PollWork(p: WorkProps) {
           );
         })}
         <p className="text-[12.5px] text-ink-3">
-          {not.length ? <>Not voted: {not.map((s) => s.name.split(" ")[0]).join(", ")}</> : "Everyone has voted."}
+          {not.length ? <>Not voted: {not.map((s) => callName(s.name, people)).join(", ")}</> : "Everyone has voted."}
           {anon && <> · Anonymous: only the counts, for you too.</>}
           {m.showResults === "due" ? ` · Students see the results after ${m.due ?? "the due date"}.` : m.showResults === "never" ? " · Students don’t see the results." : " · Students see the counts (never names) once they’ve voted."}
         </p>
@@ -187,7 +188,7 @@ function QuizWork(p: WorkProps) {
     // (The words the score goes by: the first.)
     const text = String(scoredAnswer(q, progress[sid]?.[m.id]).v ?? "");
     const before = people.some((s) => s.id !== sid && progress[s.id]?.[m.id]?.counted?.[q.id]);
-    const name = course.students.find((s) => s.id === sid)?.name.split(" ")[0] ?? "this student";
+    const who = course.students.find((s) => s.id === sid), name = who ? callName(who.name, course.students) : "this student";
     if (before && (await ask({ title: `Count “${text}” as right for everyone?`, body: "It joins the accepted answers: everyone who wrote it is marked right now (and told), and so is anyone who writes it later.", confirm: "Count it for everyone", cancel: `Only ${name}` }))) {
       setBusy(`${sid}:${q.id}`);
       const r = await op<{ ok?: boolean; error?: string; marked?: number }>(course.id, { op: "acceptAnswer", moduleId: m.id, qid: q.id, text });

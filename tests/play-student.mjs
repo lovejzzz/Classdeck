@@ -102,7 +102,8 @@ async function handle(m, tries = 0) {
   if (m.kind === "answer" || m.type === "submit") {
     const text = say[m.title] ?? `My plan: start the lesson with a short story card, then one question that branches, so students who aren't sure get an extra example.`;
     await d.locator("textarea").first().fill(text);
-    await d.getByRole("button", { name: /^(Hand in|Post)/ }).first().click();
+    // (In a bundle, a page's button is Next: the bundle is handed in on its last page.)
+    await d.getByRole("button", { name: /^(Hand in|Post|Next)/ }).first().click();
     await wait(1500);
     return "handed in";
   }
@@ -124,8 +125,10 @@ for (let guard = 0; guard < 160; guard++) {
   seen.add(title);
   const m = lessons.flatMap((l) => l.modules).find((x) => x.title === title && allowed.has(x.id));
   try {
-    await page.locator(`[aria-label="${title.replace(/"/g, '\\"')}, not started"]`).first().scrollIntoViewIfNeeded();
-    await page.locator(`[aria-label="${title.replace(/"/g, '\\"')}, not started"]`).first().click();
+    // (By its name, as the page says it: a title with & or < in it isn't a CSS selector's to read.)
+    const card = page.getByRole("button", { name: `${title}, not started`, exact: true }).first();
+    await card.scrollIntoViewIfNeeded();
+    await card.click();
     let did = await handle(m);
     await shot(title);
     // Through a card group: "Next: …" until the group is finished.

@@ -7,6 +7,11 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
     date: "2026-12-16",
     changes: [
       "Students tab, Whole class: an anonymous poll shows its votes (it said 0), and a short answer counted as right counts as right in “correct by question” and in the Work tab's average",
+      "Settings → AI: a model menu opens over the page, upward when there's no room below, so a long list of models isn't cut off at the edge of the AI box",
+      "Handing in a group page names the others by first name, or by whole name when two share it (it said “You, Demo …” for demo students); the same in a poll's names",
+      "A sign-up's “didn't sign up” note comes for a class of demo students too",
+      "Posting in a discussion says Posted, not Handed in",
+      "In a bundle, the Next button reads “Next: …” without a gap",
     ],
   },
   {

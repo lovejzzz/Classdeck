@@ -218,7 +218,8 @@ export default function TeachPage() {
     if (openedAt < end || end + 1000 <= seenAt) continue;
     const gs = course.groupings?.find((g) => g.id === signupGroupingId(m.id));
     const tree = (sid: string) => treeView(course.weeks, state.progress[sid] ?? {});
-    const left = course.students.filter((st) => !st.demo && !gs?.groups.some((g) => g.studentIds.includes(st.id)) && visibleModules(l, st.id, state.choices?.[st.id], tree(st.id), course).some((x) => x.id === m.id));
+    // (Demo students count only in a class that has no one else, as elsewhere.)
+    const left = course.students.filter((st) => (!st.demo || course.students.every((x) => x.demo)) && !gs?.groups.some((g) => g.studentIds.includes(st.id)) && visibleModules(l, st.id, state.choices?.[st.id], tree(st.id), course).some((x) => x.id === m.id));
     if (!left.length) continue;
     notes.push({ id: `signup-due:${m.id}`, at: end + 1000, group: m.id, groupLabel: m.title, source: m.title, icon: "groups", cat: "handins", title: "Sign-up closed",
       text: `${left.length} student${left.length === 1 ? "" : "s"} didn’t sign up for “${m.title}”. Put them in a group.` });

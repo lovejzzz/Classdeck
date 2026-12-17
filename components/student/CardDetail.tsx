@@ -1,6 +1,7 @@
 "use client";
 // zoom-safe: swipes only compare pointer distances with a few pixels. (See lib/zoom.ts.)
 
+import { callName } from "@/lib/callname";
 import { OUTPUT_MAX, RESPONSE_MAX } from "@/lib/limits";
 import { Stamp } from "../Stamp";
 import { MathText, hasMath } from "../MathText";
@@ -245,7 +246,7 @@ export function CardDetail(p: DetailProps) {
     if (m.writers === "group") {
       const g = groupFor(p.course, m, p.studentId);
       // (No groups set: the class isn't one group to hand in for.)
-      const others = (g && g.id !== "all" ? g.studentIds : []).filter((id) => id !== p.studentId).map((id) => p.students.find((x) => x.id === id)?.name?.split(" ")[0]).filter((x): x is string => !!x);
+      const others = (g && g.id !== "all" ? g.studentIds : []).filter((id) => id !== p.studentId).map((id) => { const n = p.students.find((x) => x.id === id)?.name; return n ? callName(n, p.students) : undefined; }).filter((x): x is string => !!x);
       if (others.length && !(await ask({ title: `Hand in “${m.title}” for all ${others.length + 1} of you?`, body: `You, ${others.length > 1 ? `${others.slice(0, -1).join(", ")} and ${others.at(-1)}` : others[0]} get it handed in together, as it is now. Your teacher reads this version.`, confirm: "Hand in for all" }))) return;
     }
     setFinishing(true);
@@ -345,7 +346,8 @@ export function CardDetail(p: DetailProps) {
         // Their own work handed in can be taken back until the teacher opens it: no question first, an Undo after.
         if (versioned) { const n = (p.progress?.submissions?.length ?? 0) + 1; toast(`Handed in “${m.title}”`, { icon: "send", action: { label: "Undo", run: () => void undoHandIn(n) } }); }
         // (Otherwise the button already said it.)
-        else if (!filling) toast(m.type === "submit" || personal ? `Handed in “${m.title}”` : open ? `Posted “${m.title}”` : `Finished “${m.title}”`);
+        // (A discussion's post is posted, not handed in: one word for each thing done.)
+        else if (!filling) toast(open ? `Posted “${m.title}”` : m.type === "submit" || personal ? `Handed in “${m.title}”` : `Finished “${m.title}”`);
       };
       if (filling) endFill(go); else go();
     });
@@ -749,7 +751,7 @@ export function CardDetail(p: DetailProps) {
               doneOnly || fill ? null : (
                 <span className="order-1 flex min-w-0 items-center gap-1.5 truncate text-[13px] text-ink-2" aria-live="polite">
                   <StatusIcon status="done" size={14} /> {versioned ? "Handed in" : open ? "Posted" : m.writers === "class" ? "Done" : m.type === "submit" || personal || (shared && m.writers === "group") ? "Handed in" : "Done"}
-                  {shared && m.writers === "group" && p.progress?.handedBy && <span className="text-ink-3">by {p.progress.handedBy === p.studentId ? "you" : p.students.find((x) => x.id === p.progress!.handedBy)?.name?.split(" ")[0] ?? "your group"}</span>}
+                  {shared && m.writers === "group" && p.progress?.handedBy && <span className="text-ink-3">by {p.progress.handedBy === p.studentId ? "you" : (() => { const n = p.students.find((x) => x.id === p.progress!.handedBy)?.name; return n ? callName(n, p.students) : "your group"; })()}</span>}
                   {!spent && <span className="text-ink-3">· {dirty || inFlight > 0 ? "Saving…" : retry ? "Not saved yet. Trying again…" : shared ? "Changes save as you type" : versioned && changedSince ? "Changes saved, not handed in yet" : "Saved"}</span>}
                   {!!p.progress?.peerLeft && <span className="text-[#a0561f]">· give feedback to {p.progress.peerLeft} more to finish</span>}
                 </span>
@@ -796,7 +798,7 @@ export function CardDetail(p: DetailProps) {
               </span>
             )}
             {p.group.next ? (
-              <button onClick={nextPage} className="btn btn-dark press h-9 px-4">Next<span className="hidden sm:inline">: {p.group.next.title}</span> <Icon name="arrow" size={13} /></button>
+              <button onClick={nextPage} className="btn btn-dark press h-9 px-4"><span>Next<span className="hidden sm:inline">: {p.group.next.title}</span></span> <Icon name="arrow" size={13} /></button>
             ) : (
               <button disabled={finishing} onClick={async () => {
                 // This page first, as its own Done would (a page to write on needs something on it).

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "../Icon";
 import { ProviderLogo } from "../ProviderLogo";
 import { AI_PROVIDERS, AUDIO_MODEL, VOICE_MODELS, providerMeta, rankModels, thinkingFor, thinkLevels, thinkName, voiceFor, type AiModel, type AiProvider, type AiSetup, type AiStatus, type JobModels, type PickJob, type Thinking } from "@/lib/aimeta";
@@ -62,6 +63,18 @@ function ModelMenu({ label, now, auto, services, onPick, disabled }: {
   const [open, setOpen] = useState(false);
   const [side, setSide] = useState<AiProvider | "auto">("auto");
   const box = useRef<HTMLSpanElement>(null);
+  const pop = useRef<HTMLSpanElement>(null);
+  // Where the menu opens: under its button, or over it when there's no room below. It's drawn into <body>, so the
+  // section it's in (which hides what overflows it) can't cut it off. zoom-safe: drawn into <body>, outside the
+  // zoomed page, so the button's screen position is where it goes, as it is.
+  const [at, setAt] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0 });
+  const place = () => {
+    const r = box.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = window.innerHeight - r.bottom, up = below < 340 && r.top > below;
+    const left = Math.max(12, Math.min(r.left - 6, window.innerWidth - Math.min(380, window.innerWidth - 48) - 12));
+    setAt(up ? { left, bottom: window.innerHeight - r.top + 6 } : { left, top: r.bottom + 6 });
+  };
   // (Pointing at a service shows its models only once the pointer rests there a moment: on its way across to a model,
   // it brushes past others, which mustn't swap the list under it.)
   const aim = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -70,11 +83,15 @@ function ModelMenu({ label, now, auto, services, onPick, disabled }: {
   useEffect(() => () => clearTimeout(aim.current), []);
   useEffect(() => {
     if (!open) return;
-    const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node) && !pop.current?.contains(e.target as Node)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } };
+    // (The page scrolling under it, or the window changing size: it follows its button. Its own list scrolling doesn't.)
+    const follow = (e: Event) => { if (!pop.current?.contains(e.target as Node)) place(); };
     document.addEventListener("pointerdown", out);
     document.addEventListener("keydown", esc, true);
-    return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("keydown", esc, true); };
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("keydown", esc, true); window.removeEventListener("scroll", follow, true); window.removeEventListener("resize", follow); };
   }, [open]);
   const nameOf = (p: AiProvider, id: string) => services.find((x) => x.p === p)?.models.find((m) => m.id === id)?.name ?? id;
   const shown = now ? { p: now.p, name: nameOf(now.p, now.id) } : auto;
@@ -84,14 +101,14 @@ function ModelMenu({ label, now, auto, services, onPick, disabled }: {
   return (
     <span ref={box} className="relative inline-flex min-w-0">
       <button type="button" disabled={disabled} aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${shown?.name ?? "Auto"}`}
-        onClick={() => { setSide(now?.p ?? "auto"); setOpen((o) => !o); }}
+        onClick={() => { setSide(now?.p ?? "auto"); if (!open) place(); setOpen((o) => !o); }}
         className={`press -ml-1.5 inline-flex min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-[#f2f2ef] ${open ? "bg-[#f2f2ef]" : ""}`}>
         {shown && <ProviderLogo p={shown.p} />}
         <span className="truncate">{shown?.name ?? "Auto"}</span>
         <Icon name="chevron" size={12} className="text-ink-3" strokeWidth={2} />
       </button>
-      {open && (
-        <span role="dialog" aria-label={label} className="absolute left-0 top-full z-30 mt-1.5 grid w-[380px] max-w-[calc(100vw-48px)] grid-cols-[124px_1fr] overflow-hidden rounded-[14px] border border-line bg-white text-ink shadow-[0_18px_40px_-16px_rgba(0,0,0,0.35)]">
+      {open && createPortal(
+        <span ref={pop} role="dialog" aria-label={label} style={{ position: "fixed", ...at }} className="z-[70] grid w-[380px] max-w-[calc(100vw-48px)] grid-cols-[124px_1fr] overflow-hidden rounded-[14px] border border-line bg-white text-ink shadow-[0_18px_40px_-16px_rgba(0,0,0,0.35)]">
           {/* Left: Auto, then each service with a key. */}
           <span className="flex flex-col gap-0.5 border-r border-line bg-[#fafaf8] p-1.5">
             <button type="button" aria-pressed={!now} onPointerEnter={() => rest("auto")} onPointerLeave={leave} onFocus={() => setSide("auto")} onClick={() => pick("auto")}
@@ -129,7 +146,7 @@ function ModelMenu({ label, now, auto, services, onPick, disabled }: {
             </>}
           </span>
         </span>
-      )}
+      , document.body)}
     </span>
   );
 }
