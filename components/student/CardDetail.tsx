@@ -977,7 +977,8 @@ function Questions(p: DetailProps) {
         const empty = left.filter((x) => !x.optional && !given(x));
         const big = p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4";
         return (
-          <div style={kb ? { bottom: kb - 12 } : undefined} className="sticky -bottom-3 z-10 -mx-6 -mb-6 flex items-center gap-3 rounded-b-[inherit] border-t border-line bg-white px-6 pb-6 pt-3 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-8">
+          // (In a bundle the bundle has the bar at the foot: this is a plain row under the question.)
+          <div style={kb && !p.group ? { bottom: kb - 12 } : undefined} className={p.group ? "mt-5 flex items-center gap-3" : "sticky -bottom-3 z-10 -mx-6 -mb-6 flex items-center gap-3 rounded-b-[inherit] border-t border-line bg-white px-6 pb-6 pt-3 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-8"}>
             <button onClick={() => setStep(at - 1)} disabled={at === 0} aria-label="Previous question" className="btn btn-quiet press h-9 w-9 flex-none justify-center px-0 disabled:opacity-30"><Icon name="chevron" size={14} className="rotate-90" /></button>
             <span className="flex items-center gap-1.5">
               {set.map((x, i) => {

@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.99.6",
+    date: "2026-12-16",
+    changes: [
+      "In a bundle, a card's questions one at a time keep their Check and Next under the question, not as a second bar at the foot (the bundle's own bar is there)",
+    ],
+  },
+  {
     version: "0.6.99.5",
     date: "2026-12-16",
     changes: [
