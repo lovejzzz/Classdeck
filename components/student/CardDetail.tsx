@@ -247,7 +247,7 @@ export function CardDetail(p: DetailProps) {
       const g = groupFor(p.course, m, p.studentId);
       // (No groups set: the class isn't one group to hand in for.)
       const others = (g && g.id !== "all" ? g.studentIds : []).filter((id) => id !== p.studentId).map((id) => { const n = p.students.find((x) => x.id === id)?.name; return n ? callName(n, p.students) : undefined; }).filter((x): x is string => !!x);
-      if (others.length && !(await ask({ title: `Hand in “${m.title}” for all ${others.length + 1} of you?`, body: `You, ${others.length > 1 ? `${others.slice(0, -1).join(", ")} and ${others.at(-1)}` : others[0]} get it handed in together, as it is now. Your teacher reads this version.`, confirm: "Hand in for all" }))) return;
+      if (others.length && !(await ask({ title: `Hand in “${m.title}” for all ${others.length + 1} of you?`, body: `${others.length > 1 ? `You, ${others.slice(0, -1).join(", ")} and ${others.at(-1)}` : `You and ${others[0]}`} get it handed in together, as it is now. Your teacher reads this version.`, confirm: "Hand in for all" }))) return;
     }
     setFinishing(true);
     const filling = startFill();
