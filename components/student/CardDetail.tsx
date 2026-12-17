@@ -135,9 +135,8 @@ export function CardDetail(p: DetailProps) {
   // A group copy whose groups come from a sign-up poll: that poll (to pick a group on, before writing).
   const pollFor = m.grouping?.startsWith("gs-") ? p.course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).find((x) => `gs-${x.id}` === m.grouping && x.signup) : undefined;
   const [output, setOutput] = useState(p.progress?.output ?? (personal ? start : ""));
-  // Full screen is for writing: what the card says folds to one line over the page (a press opens it again).
+  // (Whether the folded question is open; see `folds`.)
   const [unfolded, setUnfolded] = useState(false);
-  const folds = !!p.full && (personal || shared) && !m.choice;
   const prompts = m.prompts?.filter((x) => x.trim()) ?? [];
   const [responses, setResponses] = useState<string[]>(p.progress?.responses ?? []);
   const checklist = m.checklist?.filter((x) => x.trim()) ?? [];
@@ -163,6 +162,10 @@ export function CardDetail(p: DetailProps) {
   const hasOutput = (!!meta.outputLabel && kind === "answer" && !shared && !reviewing) || personal;
   // Python in the answer (found, not marked): the box turns into a code box and gets a Run button.
   const code = hasOutput && !personal ? pythonIn(output) : "";
+  // Writing without a page to start from (a plain box): it gets the same room as a page, in full screen too.
+  const plainBox = hasOutput && !personal && !discussion && !open && !code;
+  // Full screen is for writing: what the card says folds to one line over the page (a press opens it again).
+  const folds = !!p.full && (personal || shared || plainBox) && !m.choice;
   // The Python on their own page (a ```python block, or lines that read as Python): run it under the page.
   const pageCode = personal && !m.choice ? pythonIn(output) : "";
   const doneOnly = familyOf(kind) === "content" && !personal && !shared && !reviewing;
@@ -712,7 +715,7 @@ export function CardDetail(p: DetailProps) {
                   rows={p.big ? 4 : code ? 8 : open ? 3 : 5}
                   placeholder={discussion ? "Write your post. It saves as you go." : "Write here. It saves as you go."}
                   spellCheck={!code}
-                  className={`field resize-y leading-relaxed ${code ? "font-mono text-[13px]" : ""} ${nudge && !output.trim() ? "border-warn/60" : ""} ${p.big ? "text-[16px]" : ""}`}
+                  className={`field resize-y leading-relaxed ${plainBox && !prompts.length ? (p.full ? "min-h-[max(16rem,calc(100dvh-28rem))]" : "min-h-[max(12rem,calc(min(90vh,900px)-24rem))]") : ""} ${code ? "font-mono text-[13px]" : ""} ${nudge && !output.trim() ? "border-warn/60" : ""} ${p.big ? "text-[16px]" : ""}`}
                 />
                 <LengthLeft n={output.length} max={OUTPUT_MAX} />
                 {/* Code in the answer: run it here before handing in. The run is saved, so AI feedback knows what it did. */}

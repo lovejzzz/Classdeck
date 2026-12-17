@@ -6,7 +6,7 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
     version: "0.6.99.9",
     date: "2026-12-17",
     changes: [
-      "A student's page has a taller box to write in (it was about five lines), and so does a page a group writes together",
+      "A student's page has a taller box to write in (it was about five lines), and so does a page a group writes together and a Page with no starting page",
       "A card a student opens has a Full screen button by its star: the card fills the window and the writing box with it. It stays that way until they turn it off",
       "In full screen the question folds to one gray line over the page (Show opens it again), so the writing has the room",
       "In full screen, text keeps to a column in the middle that's easy to read, with Wider / Narrower at the end of the toolbar (remembered in your browser). The card editor's full screen has the same",
