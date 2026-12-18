@@ -70,7 +70,10 @@ async function main() {
   r = await runTool(user, "http://x", "update_card", { course_id: c.id, card_id: "m-p", changes: { skills: ["Knots"] } });
   check("a skill the course doesn't have is refused, not dropped quietly", /no skill “Knots”/.test(r), r);
   r = await runTool(user, "http://x", "update_card", { course_id: c.id, card_id: "m-v", changes: { signup: { max_per_option: 2, names: true } } });
-  check("a sign-up that shows names", JSON.stringify(mod(d.courses[c.id], "m-v")!.signup) === '{"max":2,"names":true}', { r, s: mod(d.courses[c.id], "m-v")!.signup });
+  // (Names show by default since 0.6.99.5: only hiding them is kept on the card.)
+  check("a sign-up that shows names", JSON.stringify(mod(d.courses[c.id], "m-v")!.signup) === '{"max":2}', { r, s: mod(d.courses[c.id], "m-v")!.signup });
+  r = await runTool(user, "http://x", "update_card", { course_id: c.id, card_id: "m-v", changes: { signup: { names: false } } });
+  check("…and one that hides them", JSON.stringify(mod(d.courses[c.id], "m-v")!.signup) === '{"max":2,"names":false}', { r, s: mod(d.courses[c.id], "m-v")!.signup });
   r = await runTool(user, "http://x", "update_card", { course_id: c.id, card_id: "m-q", changes: { show_answers: "end" } });
   check("answers shown once they hand it in", mod(d.courses[c.id], "m-q")!.showAt === "end", r);
   // An old put-in-order question stays when another question changes.

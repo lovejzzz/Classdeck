@@ -1081,7 +1081,8 @@ async function main() {
     check("adding them again doesn't double them", (await A.op(dc, { op: "setDemoStudents", on: true })).ok && (await roster()).filter((x) => x.demo).length === 2);
     const od = demos.find((x) => x.name === "Demo Student A");
     const card = courseOf(await A.state(dc)).weeks.flatMap((w) => w.lessons).flatMap((l) => l.modules).find((m) => m.type !== "group" && m.audience.kind === "all");
-    const done = await A.post(`/api/course/${dc}`, { op: "setProgress", preview: true, studentId: od.id, moduleId: card.id, status: "done" });
+    // (With something written: a card a student writes on is only done once they've written something.)
+    const done = await A.post(`/api/course/${dc}`, { op: "setProgress", preview: true, studentId: od.id, moduleId: card.id, status: "done", output: "My first try, as Demo Student A." });
     check("acting as a demo student in Student View", done.ok, done);
     check("…is kept for real (it's in the teacher's view)", (await A.state(dc)).progress?.[od.id]?.[card.id]?.status === "done");
     check("starting over clears a demo student's work", (await A.post(`/api/course/${dc}`, { op: "endPreview", as: od.id })).ok && !(await A.state(dc)).progress?.[od.id]?.[card.id]);
@@ -1090,7 +1091,7 @@ async function main() {
     const auto = await A.op(dc, { op: "addDemoStudent" });
     check("…or without a name: the next letter", auto.ok && (await roster()).find((x) => x.id === auto.studentId)?.name === "Demo Student C");
     check("names stay unique", (await A.op(dc, { op: "addDemoStudent", name: "rowan test" })).ok === false);
-    const act = await A.post(`/api/course/${dc}`, { op: "setProgress", preview: true, studentId: named.studentId, moduleId: card.id, status: "done" });
+    const act = await A.post(`/api/course/${dc}`, { op: "setProgress", preview: true, studentId: named.studentId, moduleId: card.id, status: "done", output: "Rowan's try." });
     check("acting as a teacher-made demo student is kept too", act.ok && (await A.state(dc)).progress?.[named.studentId]?.[card.id]?.status === "done");
     await A.op(dc, { op: "removeStudent", studentId: named.studentId });
     check("removing one demo student takes their work", !(await roster()).some((x) => x.id === named.studentId) && !(await A.state(dc)).progress?.[named.studentId]);
