@@ -3,7 +3,7 @@
 // its last four characters). Pasting a key checks and saves it; picking a model saves it and checks the key has credit.
 import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { AiError, jobModels, listModels, openKey, probe, sealKey } from "@/lib/aifeedback";
-import { isProvider, isThinking, providerMeta, rankModels, thinkingFor, thinkLevels, VOICE_MODELS, WRITE_ORDER, type AiModel, type AiProvider, type AiSetup, type PickJob, type Picks } from "@/lib/aimeta";
+import { isProvider, isThinking, providerMeta, rankModels, thinkingFor, thinkLevels, VOICE_MODELS, voiceModelOf, WRITE_ORDER, type AiModel, type AiProvider, type AiSetup, type PickJob, type Picks } from "@/lib/aimeta";
 const providerName = (p: AiProvider) => providerMeta(p).name;
 import type { User } from "@/lib/store";
 import { save } from "@/lib/store";
@@ -33,6 +33,8 @@ function setupOf(t: User): AiSetup {
 function picksOf(t: User): Picks | undefined {
   const p: Picks = { ...(t.ai?.picks ?? {}) };
   if (!p.voice && t.ai?.voice) p.voice = { provider: t.ai.voice, model: VOICE_MODELS[t.ai.voice] };
+  // (An old ChatGPT voice, picked before gpt-live-1.2: shown as the one it now uses.)
+  if (p.voice && (p.voice.provider === "openai" || p.voice.provider === "gemini")) p.voice = { ...p.voice, model: voiceModelOf(p.voice.provider, p.voice.model) };
   return Object.keys(p).length ? p : undefined;
 }
 /** Put a service in use (its saved key and model), keeping every saved key. */

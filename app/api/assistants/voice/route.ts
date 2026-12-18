@@ -7,7 +7,7 @@ import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { openKey } from "@/lib/aifeedback";
 import { assistantsOf } from "@/lib/assistants";
 import { hasLab } from "@/lib/labs";
-import { VOICE_MODELS, voiceFor, type VoiceProvider } from "@/lib/aimeta";
+import { VOICE_MODELS, voiceFor, voiceModelOf, type VoiceProvider } from "@/lib/aimeta";
 import type { User } from "@/lib/store";
 
 // The voice model: picked in Settings → AI (Custom), else VOICE_MODELS (it's the voice, not the thinking; that stays the
@@ -22,7 +22,7 @@ function voiceKey(t: User): { provider: VoiceProvider; model: string; key: strin
   const picked = pick && (pick.provider === "openai" || pick.provider === "gemini") ? pick : undefined;
   const provider = voiceFor((p) => !!sealedOf(p), picked?.provider as VoiceProvider | undefined ?? t.ai?.voice);
   const key = provider ? openKey(sealedOf(provider)!) : null;
-  return provider && key ? { provider, key, model: picked?.provider === provider ? picked.model : VOICE_MODELS[provider] } : null;
+  return provider && key ? { provider, key, model: picked?.provider === provider ? voiceModelOf(provider, picked.model) : VOICE_MODELS[provider] } : null;
 }
 
 /** What the voice is told: who it is, that it hands the work on, and how to say what comes back. */
@@ -46,6 +46,7 @@ A spoken promise ("On it", "I'll pick something", "I'm checking") does not start
     // (Gemini: delegating is a tool call, and what comes back arrives as messages marked as the working self's.)
     // (Gemini Duplex 1 takes no messages in a call: what comes back is the answer of a tool it keeps calling.)
     gemini ? `To delegate, call hand_on with what the teacher asked, in their words (all of it, with what they added), and then call wait_for_result. wait_for_result returns how it's going: progress (pass it on in a few words, then call wait_for_result again), an answer (say it), or that nothing is being worked on. Keep calling it until it gives the answer; keep talking with the teacher meanwhile if they speak. Until it gives the answer you don't know the result: never guess it (no numbers, names, counts or findings of your own), never make up what's being done ("pulling up your course", "tallying them up"), and don't fill the wait with talk: a few words that it's still going, once, are enough. Only say what wait_for_result told you.${page ? ` The teacher is on ${page}.` : ""}` : "",
+    gemini ? "" : `The teacher may show you their screen during the call (a box on their screen asks them when the backend needs it). While they do, you see it: questions about what's on it you answer yourself from what you see, briefly; asking for something to be done still goes to the backend. Small text can be hard to read: say so rather than guess. When they're not showing it, you can't see it: never pretend to.`,
     `As the teacher speaks you're told which page they're on and what their mouse is on: "this", "here" and "that one" mean it.`,
     `While it works you're told how it's going: pass that on in a few words, in your own way, and keep talking with the teacher meanwhile. Don't go quiet while it works.`,
     `When a result comes back, tell the teacher what was done or found in plain spoken words: no links, no code, no lists read out. If it says something needs their OK, tell them to press Do it on the screen. If it couldn't, say so simply.`,

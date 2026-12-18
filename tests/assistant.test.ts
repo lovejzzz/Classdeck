@@ -368,6 +368,24 @@ async function main() {
   await talk(user, a, "Something odd.", undefined, false, "http://x");
   check("a door to nowhere and a look that isn't one are dropped", !a.chat.at(-1)!.portal && !a.chat.at(-1)!.look, a.chat.at(-1));
 
+  // —— (0.6.99.96) On a call that can be shown their screen: she may ask to see it (only there, and not while she sees it) ——
+  script = [{ reply: "Can I see your screen?", see: "the slides you're working on" }];
+  asked = [];
+  await talk(user, a, "Look at the slides I have open in Keynote.", undefined, false, "http://x", { voice: true, where: { path: "/", canSee: true } });
+  check("on a call that can see: told it may ask", /can show their screen to your voice/.test(asked[0] ?? ""), asked[0]?.slice(-800));
+  check("and the ask is on its line", a.chat.at(-1)!.see === "the slides you're working on", a.chat.at(-1));
+  script = [{ reply: "Can I see your screen?", see: "the slides" }];
+  asked = [];
+  await talk(user, a, "Look at my slides.", undefined, false, "http://x", { voice: true, where: { path: "/" } });
+  check("a call that can't see: nothing said about it, and no ask", !/show their screen/.test(asked[0] ?? "") && !a.chat.at(-1)!.see, a.chat.at(-1));
+  script = [{ reply: "I see them.", see: "the slides" }];
+  asked = [];
+  await talk(user, a, "What do you think of them?", undefined, false, "http://x", { voice: true, where: { path: "/", canSee: true, seeing: true } });
+  check("while it's shown: told so, and no second ask", /showing their screen on this call now/.test(asked[0] ?? "") && !a.chat.at(-1)!.see, a.chat.at(-1));
+  script = [{ reply: "Can I see?", see: "the slides" }];
+  await talk(user, a, "Look at my slides.", undefined, false, "http://x", { where: { path: "/", canSee: true } });
+  check("typed (not on a call): no ask", !a.chat.at(-1)!.see, a.chat.at(-1));
+
   console.log(`${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.log(`  ✗ ${f}`);
   process.exit(failures.length ? 1 : 0);

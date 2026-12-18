@@ -11,7 +11,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { presignGet, r2Ready } from "./blob";
 import { db, save } from "./store";
 import { UPLOAD_DIR, TYPES } from "./uploads";
-import { AUDIO_MODEL, VOICE_MODELS, claudeThinks, thinkingFor, type AiModel, type AiProvider, type AiStatus, type JobModels, type Picks, type Thinking } from "./aimeta";
+import { AUDIO_MODEL, OLD_VOICES, VOICE_MODELS, claudeThinks, thinkingFor, type AiModel, type AiProvider, type AiStatus, type JobModels, type Picks, type Thinking } from "./aimeta";
 import { feedbackPrompt, labelsFor, tidyFeedback, type FeedbackInput } from "./aiprompt";
 import { aiPartsOf } from "./peerparts";
 import { enrich } from "./catalog";
@@ -577,7 +577,7 @@ export async function jobModels(provider: AiProvider, key: string): Promise<JobM
     const r = await fetch("https://api.openai.com/v1/models", { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
     const ids = r?.ok ? (((await r.json()) as { data?: { id: string; created: number }[] }).data ?? []).sort((x, y) => y.created - x.created).map((m) => m.id) : [];
     const astra = ids.filter((id) => /astra/.test(id));
-    const live = ids.filter((id) => /^gpt-live/.test(id));
+    const live = ids.filter((id) => /^gpt-live/.test(id) && !OLD_VOICES.has(id));
     v = {
       voice: (live.length ? live : [VOICE_MODELS.openai]).map(one),
       video: (astra.length ? astra : [AUDIO_MODEL]).map(one),

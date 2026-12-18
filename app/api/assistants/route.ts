@@ -156,6 +156,7 @@ export async function POST(request: Request) {
       const w = body.where && typeof body.where === "object" ? body.where : {};
       const where = { path: typeof w.path === "string" ? w.path.slice(0, 200) : undefined, editor: w.editor === true, tab: typeof w.tab === "string" ? w.tab.slice(0, 20) : undefined,
         page: typeof w.page === "string" && w.page ? w.page.slice(0, 300) : undefined, pointing: typeof w.pointing === "string" && w.pointing ? w.pointing.slice(0, 600) : undefined, slot: slotOf(w.slot), field: fieldOf(w.field), open: openOf(w.open), look: cleanLook(w.look), buttons: buttonsOf(w.buttons), screen: typeof w.screen === "string" && w.screen.trim() ? w.screen.slice(0, 3600) : undefined, query: typeof w.query === "string" && w.query ? w.query.slice(0, 200) : undefined, fields: cleanFields(w.fields),
+        ...(w.canSee === true ? { canSee: true } : {}), ...(w.seeing === true ? { seeing: true } : {}),
         ...(hasLab(t, "olive01") && Array.isArray(w.pressable) ? { pressable: w.pressable.filter((x: unknown): x is string => typeof x === "string" && !!x.trim()).map((x: string) => x.trim().slice(0, 200)).slice(0, 90) } : {}) };
       // It works on its own from here (the page watches what it's doing, and may be closed meanwhile): its answer, or
       // that it couldn't, goes in the conversation.

@@ -27,7 +27,9 @@ type Event = { type: string; delta?: string; delegation?: { id: string }; error?
 type GEvent = { event_type: string; transcript_id?: string; source?: "user" | "model"; text?: string; transcription_type?: "interim" | "final"; call_id?: string; name?: string; arguments?: { request?: string }; error?: { message?: string } };
 export type Call = { state: "off" | "starting" | "on"; id?: string; name?: string; face?: Assistant["face"]; caption?: { who: "me" | "ai"; text: string }; waiting?: boolean;
   /** When she picked up; what she's doing now, while she works; hanging up; and, just after, how long it lasted (ms). */
-  since?: number; step?: string; ending?: boolean; ended?: number; /** Olive v0.2 (C1): a brief on the stage, page by page. */ presenting?: boolean };
+  since?: number; step?: string; ending?: boolean; ended?: number; /** Olive v0.2 (C1): a brief on the stage, page by page. */ presenting?: boolean;
+  /** She'd like to see their screen (why, in a few words): a box under her face asks; and whether they're showing it now. */
+  seeAsk?: string; seeing?: boolean };
 
 // ——— The call: one per page, outside any component, so it outlives the Inbox. ———
 let call: Call = { state: "off" };
@@ -41,6 +43,10 @@ const set = (c: Partial<Call>) => {
 export const useCall = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => call, () => call);
 
 let pc: RTCPeerConnection | null = null, dc: RTCDataChannel | null = null, mic: MediaStream | null = null, out: HTMLAudioElement | null = null;
+/** ChatGPT's voice (gpt-live-1.2) can be shown the teacher's screen: a video line is in every call's offer (nothing is
+ *  sent, or paid for, until they share), and their screen goes on it only when they press Share in the box she asks with. */
+let video: RTCRtpSender | null = null, screen: MediaStream | null = null, seeFor: { id: string | null; words: string } | null = null;
+const canSee = () => vp === "openai" && !!video && !!navigator.mediaDevices?.getDisplayMedia;
 /** Whose voice this call is (they speak different events): ChatGPT's gpt-live, or Gemini Live Duplex 1. */
 let vp: "openai" | "gemini" = "openai";
 /** Gemini: the hand_on calls already answered (each gets one answer). What follows about a request waits in the outbox
@@ -382,6 +388,7 @@ function cleanup() {
     }).catch(() => {});
   closeSummon();
   mic?.getTracks().forEach((t) => t.stop());
+  screen?.getTracks().forEach((t) => t.stop()); screen = null; video = null; seeFor = null;
   pc?.close();
   if (out) { out.srcObject = null; out.remove(); }
   unmeter();
@@ -488,7 +495,7 @@ async function handOn(id: string | null, a: { id: string; name: string }, reques
   if ((okWaiting || Date.now() < okTill) && okAnswer(words) && words.split(/\s+/).length <= 5) return tell(id, okWaiting ? "The page is taking their answer to what waits for their OK: say nothing yet, you'll be told when it's done." : "That was their answer to what waited for their OK, and it's been taken: say nothing more about it.");
   await labsNow();
   const card = document.querySelector("[data-editor-window]");
-  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y(), buttons: buttonsNow(), screen: screenNow(), query: location.search.slice(0, 200), ...(fieldsNow() ? { fields: fieldsNow() } : {}), ...(v01() ? { pressable: pressablesNow() } : {}) };
+  const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y(), buttons: buttonsNow(), screen: screenNow(), query: location.search.slice(0, 200), ...(fieldsNow() ? { fields: fieldsNow() } : {}), ...(v01() ? { pressable: pressablesNow() } : {}), ...(canSee() ? { canSee: true } : {}), ...(call.seeing ? { seeing: true } : {}) };
   // (Words she writes into the open card's boxes are changes that will wait for Update, like the teacher's own.)
   const inCard = field && fieldBox?.closest("[data-editor-window]");
   if (where.open && !where.open.waiting && inCard) where.open = { ...where.open, boxes: "update" as const };
@@ -600,6 +607,12 @@ async function handOn(id: string | null, a: { id: string; name: string }, reques
       }
       return;
     }
+    // She'd like to see their screen: a box under her face asks; she waits for their press.
+    if (last.see && canSee() && !call.seeing) {
+      seeFor = { id, words: text };
+      set({ seeAsk: last.see });
+      return tell(id, `${a.name}'s answer (say this now): ${speakable(last.text)} A box under your face on their screen asks whether they'll show you their screen: wait for them to press Share or Not now, and don't guess what's on it.`);
+    }
     tell(id, `${a.name}'s answer (it's done: skip any progress you haven't said yet, and say this now): ${speakable(last.text)}${ok}${then}`);
     if (waitingIds.length) await heardOk(id, a.id, waitingIds);
     return;
@@ -631,6 +644,16 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
     peer.ontrack = (e) => { if (out) out.srcObject = e.streams[0]; meter(e.streams[0], "ai"); };
     stream.getTracks().forEach((t) => peer.addTrack(t, stream));
     meter(stream, "me");
+    // (ChatGPT's voice: a line for their screen, H.264 first, empty until they share it.)
+    if (vp === "openai") {
+      try {
+        const tr = peer.addTransceiver("video", { direction: "sendonly" });
+        const codecs = RTCRtpSender.getCapabilities?.("video")?.codecs ?? [];
+        const h264 = codecs.filter((c) => /h264/i.test(c.mimeType));
+        if (h264.length) tr.setCodecPreferences([...h264, ...codecs.filter((c) => !/h264/i.test(c.mimeType))]);
+        video = tr.sender;
+      } catch { video = null; }
+    }
     const ch = peer.createDataChannel(vp === "gemini" ? "events" : "oai-events");
     dc = ch;
     startPointing();
@@ -687,6 +710,36 @@ const closing = () => (vp === "gemini" ? { event_type: "interaction.complete" } 
 export function endCall() {
   if (dc?.readyState === "open") { send(closing()); setTimeout(cleanup, 2500); set({ ending: true, caption: undefined }); }
   else cleanup();
+}
+/** Their answer in the box under her face: Share (the browser asks which screen, window or tab) or Not now. */
+export async function answerSee(yes: boolean) {
+  const asked = seeFor; seeFor = null;
+  set({ seeAsk: undefined });
+  // (Said to the whole call, not the request: that one has had its answer.)
+  const id = null;
+  if (!yes) return tell(id, "The teacher chose not to show their screen. Say that's fine, in a few words, and help as well as you can without seeing it.");
+  try {
+    const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 5, max: 10 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false });
+    if (call.state !== "on" || !video) { s.getTracks().forEach((t) => t.stop()); return; }
+    const t = s.getVideoTracks()[0];
+    // (Stopped from the browser's own bar, or the window shared closes: she's told, and the box goes.)
+    t.addEventListener("ended", () => { if (screen === s) stopSeeing(); });
+    await video.replaceTrack(t);
+    screen = s;
+    set({ seeing: true });
+    dlog("olive", "showing their screen");
+    tell(id, `The teacher is showing you their screen now: you can see it. Look at it and help with what they asked${asked?.words ? ` (“${asked.words.slice(0, 300)}”)` : ""}: say what you see that matters, in a few words. Work on Questhand still goes to the backend.`);
+  } catch {
+    tell(id, "Their screen wasn't shared (they closed the browser's question). Say that's fine, in a few words, and help without seeing it.");
+  }
+}
+/** Stop showing their screen (the Stop in the box under her face, or the browser's own). */
+export function stopSeeing() {
+  const was = !!screen;
+  screen?.getTracks().forEach((t) => t.stop()); screen = null;
+  void video?.replaceTrack(null).catch(() => {});
+  set({ seeing: false });
+  if (was && call.state === "on") note("The teacher stopped showing their screen: you can't see it any more. Don't describe it as if you still could.");
 }
 // Leaving the site (or reloading) hangs up too.
 if (typeof window !== "undefined") window.addEventListener("pagehide", () => { if (dc?.readyState === "open") send(closing()); });
@@ -952,6 +1005,26 @@ export function OliveDock() {
           <span className="olive-tag-say"><small>Working at</small><b>{tag.title}</b></span>
           <span className="olive-tag-hang" aria-hidden="true"><span className="olive-tag-card" style={tag.tint ? { ["--tint" as string]: tag.tint } : undefined}><i /><i /></span></span>
         </span>
+      )}
+      {onCall && stage === "on" && (c.seeAsk || c.seeing) && (
+        <div data-see-box className="olive-see absolute right-0 top-[44px] z-50 w-[252px] rounded-2xl border border-line bg-white p-3 text-left text-ink shadow-[0_18px_40px_-16px_rgba(20,20,18,0.55)]" role={c.seeAsk ? "dialog" : "status"} aria-label={c.seeAsk ? `${who.name} would like to see your screen` : "Showing your screen"}>
+          {c.seeAsk ? (
+            <>
+              <p className="flex items-center gap-1.5 text-[13px] font-semibold"><Icon name="screen" size={14} /> Show {who.name} your screen?</p>
+              <p className="mt-1 text-[12px] leading-snug text-ink-3">{c.seeAsk.replace(/^./, (x) => x.toUpperCase())}. Only while you share; you pick what.</p>
+              <div className="mt-2.5 flex justify-end gap-1.5">
+                <button type="button" onClick={() => void answerSee(false)} className="btn btn-ghost press h-8 rounded-full px-3 text-[12.5px]">Not now</button>
+                <button type="button" onClick={() => void answerSee(true)} className="btn btn-dark press h-8 rounded-full px-3 text-[12.5px]">Share screen</button>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center gap-2 text-[12.5px]">
+              <span className="relative flex h-2 w-2 flex-none"><span className="absolute inset-0 animate-ping rounded-full bg-[#c4462f] opacity-60" /><span className="relative h-2 w-2 rounded-full bg-[#c4462f]" /></span>
+              <span className="flex-1">{who.name} can see your screen</span>
+              <button type="button" onClick={stopSeeing} className="btn btn-ghost press h-7 rounded-full px-2.5 text-[12px]">Stop</button>
+            </div>
+          )}
+        </div>
       )}
       {busy && !(tag?.seen) && (
         <span className={`olive-list pointer-events-none absolute right-0 ${tag ? "top-[92px]" : "top-[42px]"} z-40 text-right text-[11.5px] leading-[1.55] whitespace-nowrap`} role="status">

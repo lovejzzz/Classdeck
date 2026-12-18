@@ -5,9 +5,9 @@ import fs from "fs";
 import path from "path";
 import { db } from "../lib/store";
 import { makeCourse } from "../lib/newcourse";
-import { aiFor, audioAi, isLocalCli, listModels, LOCAL_KEY, openKey, sealKey, startAiFeedback, videoAi } from "../lib/aifeedback";
+import { aiFor, audioAi, isLocalCli, jobModels, listModels, LOCAL_KEY, openKey, sealKey, startAiFeedback, videoAi } from "../lib/aifeedback";
 import { cleanCard } from "../lib/cleancard";
-import { claudeThinks, noteOf, rankModels, thinkingFor, thinkLevels, thinkLevelsFor } from "../lib/aimeta";
+import { VOICE_MODELS, claudeThinks, noteOf, rankModels, voiceModelOf, thinkingFor, thinkLevels, thinkLevelsFor } from "../lib/aimeta";
 import { ask, probe } from "../lib/aifeedback";
 import { startSession } from "../lib/auth";
 import { GET as aiGet, POST as aiPost } from "../app/api/ai/route";
@@ -37,9 +37,14 @@ async function main() {
   check("a tampered key doesn't open", openKey(sealed.slice(0, -4) + "AAAA") === null);
 
   // Model lists, newest first, only models that write.
-  reply = () => json({ data: [{ id: "gpt-old", created: 1 }, { id: "gpt-new", created: 9 }, { id: "tts-1", created: 5 }, { id: "gpt-4o-realtime", created: 8 }, { id: "gpt-live-1.1", created: 10 }, { id: "text-embedding-3", created: 7 }] });
+  reply = () => json({ data: [{ id: "gpt-old", created: 1 }, { id: "gpt-new", created: 9 }, { id: "tts-1", created: 5 }, { id: "gpt-4o-realtime", created: 8 }, { id: "gpt-live-1.1", created: 10 }, { id: "gpt-live-1.2", created: 11 }, { id: "text-embedding-3", created: 7 }] });
   const om = await listModels("openai", "sk-x");
   check("OpenAI models: writers only, newest first", om.map((m) => m.id).join() === "gpt-new,gpt-old", om);
+  // (0.6.99.96) gpt-live-1.2 is the voice; an older one isn't offered, and one picked before is moved up to it.
+  const jm = await jobModels("openai", "sk-voices");
+  check("voice menu: gpt-live-1.2, not 1.1", jm.voice?.map((m) => m.id).join() === "gpt-live-1.2", jm.voice);
+  check("the default voice is gpt-live-1.2", VOICE_MODELS.openai === "gpt-live-1.2");
+  check("a voice picked as gpt-live-1.1 uses 1.2; others stay", voiceModelOf("openai", "gpt-live-1.1") === "gpt-live-1.2" && voiceModelOf("openai", "gpt-live-1") === "gpt-live-1.2" && voiceModelOf("openai", "gpt-live-9") === "gpt-live-9" && voiceModelOf("gemini", "gemini-live-duplex-1") === "gemini-live-duplex-1");
   reply = () => json({ models: [{ name: "models/gemini-a", displayName: "Gemini A", supportedGenerationMethods: ["generateContent"] }, { name: "models/text-embedding", supportedGenerationMethods: ["embedContent"] }, { name: "models/gemini-b-tts", supportedGenerationMethods: ["generateContent"] }] });
   const gm = await listModels("gemini", "AIza-x");
   check("Gemini models: ones that write", gm.length === 1 && gm[0].id === "gemini-a", gm);

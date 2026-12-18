@@ -55,7 +55,12 @@ export type Picks = Partial<Record<PickJob, { provider: AiProvider; model: strin
 export type JobModels = Partial<Record<PickJob, { id: string; name: string }[]>>;
 /** The services with a voice for talking out loud with an assistant, and their models. */
 export type VoiceProvider = "openai" | "gemini";
-export const VOICE_MODELS: Record<VoiceProvider, string> = { openai: "gpt-live-1.1", gemini: "gemini-live-duplex-1" };
+export const VOICE_MODELS: Record<VoiceProvider, string> = { openai: "gpt-live-1.2", gemini: "gemini-live-duplex-1" };
+/** ChatGPT voices before the one in use (0.6.99.96: gpt-live-1.2, which also sees a shared screen): a call picked with
+ *  one of these uses the newest instead, and Custom's menu leaves them out. */
+export const OLD_VOICES = new Set(["gpt-live-1", "gpt-live-1.1"]);
+/** The model a voice picked by hand really uses (an old ChatGPT voice is moved up to the newest). */
+export const voiceModelOf = (provider: VoiceProvider, model: string) => (provider === "openai" && OLD_VOICES.has(model) ? VOICE_MODELS.openai : model);
 /** Which voice a call uses: the one picked, if there's a key for it; else ChatGPT's, else Gemini's. */
 export const voiceFor = (has: (p: VoiceProvider) => boolean, picked?: VoiceProvider): VoiceProvider | null =>
   picked && has(picked) ? picked : has("openai") ? "openai" : has("gemini") ? "gemini" : null;
