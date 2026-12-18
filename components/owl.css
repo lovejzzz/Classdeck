@@ -199,3 +199,21 @@
 .olive-seeing:hover { background: rgba(36, 123, 70, .08); }
 .olive-d:has(.olive-seeing:hover) .olive-hangup-x { opacity: 0; transform: scale(.7); }
 @media (prefers-reduced-motion: reduce) { .olive-rec { animation: none; } }
+
+/* (0.6.99.96) Three in her menu (Text, Call, Stop) while she works. */
+.olive-d:not([data-stage="sleep"]) .olive-slot[data-three] { width: 96px; }
+.olive-ghost-stop { color: #c4462f; }
+/* "Keep working?": the ring on Keep going empties over the 8 seconds it waits. */
+.olive-keep-count { transform: rotate(-90deg); flex: none; }
+.olive-keep-count circle { fill: none; stroke: currentColor; stroke-width: 2; stroke-dasharray: 37.7; animation: olive-keep 8s linear forwards; }
+@keyframes olive-keep { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 37.7; } }
+/* Working on alone after a call: her laptop's back (a star on its lid), its screen lighting her face from below. */
+.olive-lap-glow { position: absolute; inset: 2px; border-radius: 50%; pointer-events: none; z-index: 1; background: radial-gradient(circle at 50% 95%, rgba(185, 192, 255, .7), transparent 62%); animation: olive-lap-flick 2.6s ease-in-out infinite; }
+@keyframes olive-lap-flick { 0%, 100% { opacity: .6; } 40% { opacity: 1; } 60% { opacity: .75; } }
+.olive-lap { position: absolute; left: 50%; bottom: -5px; width: 30px; height: 17px; margin-left: -15px; pointer-events: none; z-index: 2; animation: olive-lap-in .45s cubic-bezier(.3, 1.3, .5, 1) both; }
+@keyframes olive-lap-in { from { transform: translateY(6px) scaleY(.4); opacity: 0; } }
+.olive-lap-lid { position: absolute; inset: 0 2px 3px; display: grid; place-items: center; border: 1.5px solid #2c3477; border-radius: 3px 3px 1px 1px; background: linear-gradient(#e9ebf5, #cfd3e6); }
+.olive-lap-lid::after { content: "✦"; font-size: 7px; line-height: 1; color: #5b63c9; animation: olive-lap-star 2s ease-in-out infinite; }
+@keyframes olive-lap-star { 50% { opacity: .3; transform: scale(.7); } }
+.olive-lap-base { position: absolute; left: 0; right: 0; bottom: 0; height: 3.5px; border-radius: 0 0 3px 3px; background: #2c3477; }
+@media (prefers-reduced-motion: reduce) { .olive-lap-glow, .olive-lap, .olive-lap-lid::after { animation: none; } .olive-keep-count circle { animation-duration: 8s; } }

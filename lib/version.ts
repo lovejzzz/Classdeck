@@ -7,6 +7,8 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
     date: "2026-12-18",
     changes: [
       "Talking with Olive on a ChatGPT key now uses gpt-live-1.2 (a voice picked as gpt-live-1.1 moves up to it)",
+      "Hanging up while Olive is working asks whether she keeps going (Keep going by itself after 8 seconds); working on after a call, she's at her laptop instead of the spinning ring, and her step says “after our call”",
+      "While Olive works, pressing her face offers Stop too; it asks first, naming what she's working on",
       "Settings → AI shows what's ready as icons (voice, videos, recordings, writing, pictures), green with a tick, instead of one service's name",
       "On a call, when Olive needs to see something on your screen to help (another app, a file, a website), a box under her face asks to see it (Share screen picks what to show; nothing is shown until you press it); while she sees it, a little green screen with a red dot sits beside her, and a press on it stops",
       "The holding area is now The Zone, a workbench beside the map: cards are put anywhere in it (they settle on its dots), and Tidy up (a crystal ball) glides them back into their tree, their lines with them",

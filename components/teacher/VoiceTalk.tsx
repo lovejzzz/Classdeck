@@ -11,6 +11,7 @@ import { dlog, dlogging } from "@/lib/debuglog";
 import { useRouter } from "next/navigation";
 import type { Assistant } from "@/lib/assistants";
 import { dismiss, toast } from "@/lib/toast";
+import { ask as askSure } from "../Confirm";
 import { isGoodbye, saysHangUp } from "@/lib/hangup";
 import { countOf, okAnswer, wantsNew } from "@/lib/callwords";
 import { Icon } from "../Icon";
@@ -29,7 +30,11 @@ export type Call = { state: "off" | "starting" | "on"; id?: string; name?: strin
   /** When she picked up; what she's doing now, while she works; hanging up; and, just after, how long it lasted (ms). */
   since?: number; step?: string; ending?: boolean; ended?: number; /** Olive v0.2 (C1): a brief on the stage, page by page. */ presenting?: boolean;
   /** She'd like to see their screen (why, in a few words): a box under her face asks; and whether they're showing it now. */
-  seeAsk?: string; seeing?: boolean };
+  seeAsk?: string; seeing?: boolean;
+  /** Hung up while she was working on something (its words): a box under her asks whether she keeps going. */
+  keepAsk?: { id: string; name: string; words: string; at: number };
+  /** She's working on alone after the call (what she was asked): her laptop shows, not the ring. */
+  afterCall?: string };
 
 // ——— The call: one per page, outside any component, so it outlives the Inbox. ———
 let call: Call = { state: "off" };
@@ -378,6 +383,7 @@ function cleanup() {
   // What was said goes in the conversation, as one line she sums up (once).
   const whole = said.filter((l) => l.text.trim()), who = call.id, took = Date.now() - began;
   if (said.length) saidLine(said[said.length - 1]);
+  const still = running?.words.replace(/\s+/g, " ").trim().slice(0, 120) ?? "";
   said = []; slotThen = null; lastNote = ""; running = null; replaced.clear();
   if (who && whole.length) void fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "call", id: who, lines: whole, ms: took }) })
     .then((r) => r.json()).then(async (r) => {
@@ -395,7 +401,9 @@ function cleanup() {
   unpoint?.();
   pc = dc = mic = out = null; unpoint = null;
   heard = pointed = ""; clearTimeout(promiseCheck);
-  call = { state: "off", ended: call.since ? Date.now() - call.since : undefined }; subs.forEach((f) => f());
+  // (Hung up while she was at something: she's asked whether to keep going; the call itself is over either way.)
+  const keepAsk = still && who ? { id: who, name: call.name ?? "Olive", words: still, at: Date.now() } : undefined;
+  call = { state: "off", ended: call.since ? Date.now() - call.since : undefined, ...(keepAsk ? { keepAsk } : {}) }; subs.forEach((f) => f());
   dlog("call", { state: "off", lasted: call.ended ? `${Math.round(call.ended / 1000)}s` : undefined });
 }
 
@@ -733,6 +741,30 @@ export async function answerSee(yes: boolean) {
     tell(id, "Their screen wasn't shared (they closed the browser's question). Say that's fine, in a few words, and help without seeing it.");
   }
 }
+/** Their answer to "Keep working?" after hanging up (Keep going, by itself after 8 seconds, or a press elsewhere). */
+export function answerKeep(keep: boolean) {
+  const k = call.keepAsk;
+  if (!k) return;
+  set({ keepAsk: undefined, afterCall: keep ? k.words : undefined });
+  if (!keep) void stopWork(k.id);
+}
+/** Stop what she's working on (it ends where it is; what's done stays). */
+export async function stopWork(id: string) {
+  set({ afterCall: undefined });
+  await fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "stop", id }) }).catch(() => {});
+}
+/** What she's working on, in a few words: what she was asked after a call, or the teacher's last request. */
+async function workWords(id: string) {
+  if (call.afterCall) return call.afterCall;
+  const { assistantsNow } = await shared();
+  return assistantsNow()?.find((x) => x.id === id)?.chat.findLast((l) => l.from === "me")?.text.replace(/\s+/g, " ").trim().slice(0, 120) ?? "";
+}
+/** Stop, from her menu: asked first, naming what she's at. */
+async function askStop(a: { id: string; name: string }) {
+  const words = await workWords(a.id);
+  const ok = await askSure({ title: `Stop ${a.name}?`, body: <>{a.name} is working on {words ? <b>“{words}”</b> : "something you asked"}. What she's done so far stays.</>, confirm: "Stop", cancel: "Keep going", danger: true });
+  if (ok) await stopWork(a.id);
+}
 /** Stop showing their screen (the Stop in the box under her face, or the browser's own). */
 export function stopSeeing() {
   const was = !!screen;
@@ -817,6 +849,8 @@ export function VoiceBar() {
   );
 }
 
+/** How long "Keep working?" waits before it answers Keep going by itself. */
+const KEEP_MS = 8000;
 const skipSummoned = (el: Element) => el.hasAttribute("data-node") && summoning();
 
 // ——— Olive at the top of every page: asleep until pressed; awake, she offers to write or to talk. ———
@@ -934,6 +968,22 @@ export function OliveDock() {
   }, [busyNow, onNow]);
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
+  // "Keep working?" after hanging up: Keep going by itself after 8 seconds; a press elsewhere, or Esc, is Keep going too.
+  const keepAt = c.keepAsk?.at;
+  useEffect(() => {
+    if (!keepAt) return;
+    const t = setTimeout(() => answerKeep(true), Math.max(0, keepAt + KEEP_MS - Date.now()));
+    const away = (e: PointerEvent) => { if (!(e.target as Element).closest?.("[data-keep-box]")) answerKeep(true); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") answerKeep(true); };
+    window.addEventListener("pointerdown", away, true); window.addEventListener("keydown", esc);
+    return () => { clearTimeout(t); window.removeEventListener("pointerdown", away, true); window.removeEventListener("keydown", esc); };
+  }, [keepAt]);
+  // (Working on alone after the call: once she's done, a few seconds on, she's just herself again.)
+  useEffect(() => {
+    if (!c.afterCall || working) return;
+    const t = setTimeout(() => { if (call.afterCall) set({ afterCall: undefined }); }, 5000);
+    return () => clearTimeout(t);
+  }, [c.afterCall, working]);
   // (Asked again when they come back to the tab: a key added in Settings shows at once.)
   useEffect(() => { loadDock(); const f = () => { if (document.visibilityState === "visible") loadDock(true); }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, []);
   useEffect(() => {
@@ -960,6 +1010,8 @@ export function OliveDock() {
   // and her face turns into the ✕ to hang up); the signal running back as it ends.
   const stage = onCall ? (c.ending ? "hang" : c.state === "starting" ? "dial" : "on") : awake ? "awake" : "sleep";
   const busy = working || (onCall && !!c.waiting);
+  /** At work on her own after a call (not listening any more): her laptop, not the ring. */
+  const alone = !onCall && !!c.afterCall && busy;
   // Her list: the last thing she finished, and what she's at now (never empty while she works).
   const done = [...work.steps].reverse().find((x) => x.done && x.past)?.past;
   const now = [...work.steps].reverse().find((x) => !x.done)?.text ?? (onCall ? c.step : undefined) ?? "Working on it";
@@ -968,11 +1020,12 @@ export function OliveDock() {
   const label = stage === "dial" ? `Calling ${who.name}: press to stop` : stage === "on" ? `Talking with ${who.name}: press to hang up` : stage === "hang" ? `Hanging up` : awake ? `${who.name}: press to let her sleep` : busy ? `${who.name} is working` : `${who.name} is asleep: press to wake her`;
   return (
     <div ref={box} data-olive-dock data-stage={stage} className="olive-d relative flex items-center">
-      <span className="olive-slot relative flex-none" aria-live="polite">
+      <span className="olive-slot relative flex-none" data-three={stage === "awake" && working && d?.voice ? "" : undefined} aria-live="polite">
         {stage === "awake" && (
           <span className="olive-slot-in gap-1.5">
             <button type="button" onClick={() => pick(() => openInboxAt(a!.id, router.push))} aria-label={`Write to ${who.name}`} data-tip="Text" data-tip-below="" className="olive-ghost"><Icon name="message" size={15} /></button>
             {d?.voice && <button type="button" onClick={() => pick(() => void startCall(a!))} aria-label={`Call ${who.name}`} data-tip="Call" data-tip-below="" className="olive-ghost olive-ghost-call"><Icon name="mic" size={15} /></button>}
+            {working && <button type="button" data-stop-work onClick={() => pick(() => void askStop(a!))} aria-label={`Stop ${who.name}'s work`} data-tip="Stop working" data-tip-below="" className="olive-ghost olive-ghost-stop"><Icon name="stop" size={13} /></button>}
           </span>
         )}
         {(stage === "dial" || stage === "hang") && <span className={`olive-slot-in olive-signal ${stage === "hang" ? "olive-signal-back" : ""}`} aria-label={stage === "dial" ? "Calling" : "Hanging up"}>{LINK_DOTS.map((_, i) => <i key={i} style={{ "--c": i % 9 } as React.CSSProperties} />)}</span>}
@@ -990,7 +1043,8 @@ export function OliveDock() {
           <AssistantFace face={who.face} size={32} mood={busy ? "working" : onCall ? (moment === "hello" ? "wave" : moment === "done" ? "done" : stage === "dial" ? (fromSleep ? "wake" : "idle") : stage !== "on" ? "idle" : c.caption?.who === "me" ? "listening" : c.caption?.who === "ai" ? "speaking" : "idle") : awake === "waking" ? "wake" : awake ? "wave" : "sleep"} />
           <span className="olive-quilt" aria-hidden="true" />
         </span>
-        {busy && <span className="olive-voice-ring olive-voice-working" aria-hidden="true" />}
+        {busy && (alone ? <><span className="olive-lap-glow" aria-hidden="true" /><span className="olive-lap" data-after-call aria-hidden="true"><span className="olive-lap-lid" /><span className="olive-lap-base" /></span></>
+          : <span className="olive-voice-ring olive-voice-working" aria-hidden="true" />)}
         {stage === "sleep" && !busy && <span className="olive-star" aria-hidden="true">✦</span>}
         {c.since && stage === "on" && <span key={c.since} className="olive-call-hello" aria-hidden="true" />}
         {(stage === "on" || stage === "dial") && <span className="olive-hangup-x" aria-hidden="true"><Icon name="x" size={15} /></span>}
@@ -1018,6 +1072,18 @@ export function OliveDock() {
           <span className="olive-tag-hang" aria-hidden="true"><span className="olive-tag-card" style={tag.tint ? { ["--tint" as string]: tag.tint } : undefined}><i /><i /></span></span>
         </span>
       )}
+      {!onCall && c.keepAsk && (
+        <div data-keep-box className="olive-see absolute right-0 top-[44px] z-50 w-[252px] rounded-2xl border border-line bg-white p-3 text-left text-ink shadow-[0_18px_40px_-16px_rgba(20,20,18,0.55)]" role="dialog" aria-label="Call ended. Keep working?">
+          <p className="text-[13px] font-semibold">Call ended. Keep working?</p>
+          <p className="mt-1 text-[12px] leading-snug text-ink-3">{c.keepAsk.name} is still on “{c.keepAsk.words}”.</p>
+          <div className="mt-2.5 flex justify-end gap-1.5">
+            <button type="button" onClick={() => answerKeep(false)} className="btn btn-ghost press h-8 rounded-full px-3 text-[12.5px] text-[#c4462f]">Stop</button>
+            <button type="button" onClick={() => answerKeep(true)} className="btn btn-dark press h-8 gap-1.5 rounded-full px-3 text-[12.5px]">
+              <svg key={c.keepAsk.at} className="olive-keep-count" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" /></svg>Keep going
+            </button>
+          </div>
+        </div>
+      )}
       {onCall && stage === "on" && c.seeAsk && (
         <div data-see-box className="olive-see absolute right-0 top-[44px] z-50 w-[252px] rounded-2xl border border-line bg-white p-3 text-left text-ink shadow-[0_18px_40px_-16px_rgba(20,20,18,0.55)]" role="dialog" aria-label={`${who.name} would like to see your screen`}>
           <p className="flex items-center gap-1.5 text-[13px] font-semibold"><Icon name="screen" size={14} /> Show {who.name} your screen?</p>
@@ -1031,7 +1097,7 @@ export function OliveDock() {
       {busy && !(tag?.seen) && (
         <span className={`olive-list pointer-events-none absolute right-0 ${tag ? "top-[92px]" : "top-[42px]"} z-40 text-right text-[11.5px] leading-[1.55] whitespace-nowrap`} role="status">
           {done && <span key={done} className="olive-list-done block max-w-[260px] truncate">{done}</span>}
-          <span key={now} className="olive-step olive-list-now block max-w-[260px] truncate">{now}</span>
+          <span key={now} className="olive-step olive-list-now block max-w-[260px] truncate">{now}{alone && <small className="text-ink-3"> · after our call</small>}</span>
         </span>
       )}
       {hers}
