@@ -12,6 +12,8 @@ const ends = [
 ];
 const stays = [
   "Is that all set?", "Make sure the groups are all set before Monday", "So", "Okay. So",
+  // (0.6.99.96, a real call: "all set" on its own, or hers, "You're all set", answers something; it isn't a goodbye.)
+  "Okay .All set Uh", "Okay. All set.", "It's all done", "Yes, it's updated and saved. You're all set.",
   "Tell the class goodbye.", "Can you write 'see you tomorrow' on the last slide?", "Add a card called Goodbye.",
   "Don't hang up yet.", "Should we talk later?", "Remind me to go over the plan later", "That's all the cards for week two?",
   "That's all the students in the class", "We're done with week one, now week two", "Bye, but first can you rename the lesson",

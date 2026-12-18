@@ -11,7 +11,7 @@ const FAREWELL = new RegExp(
     "ttyl", "catch you later", "later", "gotta go", "got to go", "(?:i )?(?:have|need) to (?:go|run)",
     "i'?m (?:done|off|going|out|heading off)(?: now)?(?: for (?:now|today|tonight|the day))?",
     "that'?s (?:all|it|everything)(?: for (?:now|today|tonight))?", "that will be all", "that'?ll be all",
-    "we'?re (?:done|good|all set)(?: here)?(?: for (?:now|today))?", "(?:that'?s |i'?m |it'?s )?all (?:set|done|good)(?: (?:now|then|here))?", "(?:you can |please |go ahead and )?hang up(?: now)?",
+    "we'?re (?:done|good|all set)(?: here)?(?: for (?:now|today))?", "(?:that'?s|i'?m|we'?re) all (?:set|done|good)(?: (?:now|then|here))?", "(?:you can |please |go ahead and )?hang up(?: now)?",
     "end (?:the )?call", "signing off", "take care", "have a (?:good|nice|great) (?:one|day|night|evening|weekend)",
   ].join("|") + ")$",
 );

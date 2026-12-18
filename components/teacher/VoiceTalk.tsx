@@ -17,7 +17,7 @@ import { countOf, okAnswer, wantsNew } from "@/lib/callwords";
 import { Icon } from "../Icon";
 import { AssistantFace } from "../AssistantFace";
 import { showSpot } from "./AssistantShow";
-import { MagicLayer, PortalDoor, Presence, boxOf, buttonsNow, screenNow, fieldFrom, fieldsNow, goOn, labsNow, namedOn, oliveDoes, oliveStarts, openCardNow, pressablesNow, pressedOf, sendPage, startOn, typeInto, v01, type LiveStep } from "./OliveHand";
+import { MagicLayer, PortalDoor, Presence, pressUpdate, boxOf, buttonsNow, screenNow, fieldFrom, fieldsNow, goOn, labsNow, namedOn, oliveDoes, oliveStarts, openCardNow, pressablesNow, pressedOf, sendPage, startOn, typeInto, v01, type LiveStep } from "./OliveHand";
 import { readA11y } from "@/lib/prefs";
 import { Mirror, followWork, summoning, useWorkTag, beginSummon, closeSummon, slotAt, slotWords, summonAnswered, summonLive, type MapSlot } from "./Mirror";
 // (The assistants' shared list is loaded only once a call needs it: the chip is on every page, the Inbox isn't.)
@@ -308,7 +308,7 @@ function stopLeaving() {
   leaving = null;
 }
 // Her goodbye ("Bye!", "Talk to you later"): the call ends as soon as she's said it (her voice quiet a moment).
-let herWords = "", lastAiAt = 0, herBye: number | null = null;
+let herWords = "", lastAiAt = 0, herBye: number | null = null, theirByeAt = 0;
 /** Words that are more than a goodbye's bits ("bye-bye, you can hang up" isn't; "wait, one more thing" is). */
 const saysMore = (t: string) => t.toLowerCase().replace(/[^a-z' ]+/g, " ").split(/\s+/).filter((w) => w && !/^(bye|byebye|goodbye|good|night|hang|up|you|can|now|ok|okay|thanks|thank|so|uh|um|and|olive|see|ya|later|talk|to|then|alright|all|right|set|that's|it|is|for|today)$/.test(w)).length >= 2;
 function stopHerBye() { if (herBye !== null) { clearInterval(herBye); herBye = null; } }
@@ -330,6 +330,7 @@ function heardWords(from: "me" | "ai", delta: string) {
     lastFrom = "me";
     // (They kept talking: not yet, unless what they say now is a goodbye too, "bye… bye". Looked at afresh.)
     const bye = isGoodbye(turnWords);
+    if (bye) theirByeAt = Date.now();
     // (Words of theirs after her goodbye that aren't one: they're still talking.)
     if (!bye) { stopLeaving(); if (saysMore(turnWords)) stopHerBye(); }
     else if (saysHangUp(turnWords)) { stopLeaving(); void hangUpNow(); }
@@ -340,7 +341,8 @@ function heardWords(from: "me" | "ai", delta: string) {
     if (Date.now() - lastAiAt > 2000) herWords = "";
     lastAiAt = Date.now();
     herWords = (herWords + delta).slice(-300);
-    if (isGoodbye(herWords)) void hangUpAfterHer();
+    // (Hers only after theirs: she never says goodbye first, so "you're all set" alone is just an answer.)
+    if (isGoodbye(herWords) && Date.now() - theirByeAt < 30_000) void hangUpAfterHer();
   }
 }
 /** "Hang up": no goodbye to wait for, a moment to hear it said, then the call ends. */
@@ -422,7 +424,9 @@ function beganSpeaking() {
 }
 let lastNote = "";
 /** The request being worked on now (its words), and ones replaced by newer words while they were being done. */
-let asks = 0, running: { n: number; words: string } | null = null;
+let asks = 0, running: { n: number; words: string; summon?: number } | null = null;
+/** Mirrors a newer request took over from the one it replaced (the card asked for is still on its way: it stays open). */
+const takenSummons = new Set<number>();
 const replaced = new Set<number>();
 
 /** When the voice last handed a request on; and a check, a moment after she stops speaking, that she didn't promise
@@ -478,6 +482,22 @@ async function heardOk_(id: string | null, aid: string, ids: string[]) {
       : "The teacher said no, so it's not done and nothing changed. Say so in a few words.");
   }
 }
+/** "Update it", "update this for me", "okay, deal it", "press Update": nothing more than that. */
+const PRESS_ASK = /^(?:(?:ok(?:ay)?|yes|yeah|yep|sure|great|cool|thanks?|thank you|please|now|so|and|alright|all right|go ahead and|can you|could you|would you|just|then)[\s,.!]*)*(?:press |hit |click |do (?:the )?)?(update|deal)(?: (?:it|this|that|the card|this card|that card|them|now))?(?: (?:for me|now|please|for students|then))*[\s.!]*$/i;
+export const pressAsked = (words: string) => PRESS_ASK.test(words.replace(/\s+/g, " ").trim());
+/** Press the open card's Update (or Deal) for them, as she does, and say so; a question it brings up is asked. */
+async function pressWaiting(id: string | null, what: "update" | "deal") {
+  const word = what === "deal" ? "Deal" : "Update";
+  // (She's still at something, maybe on this very card: its last words go in first.)
+  for (let i = 0; i < 60 && running && call.state === "on"; i++) await new Promise((r) => setTimeout(r, 500));
+  dlog("olive", `pressing ${word} for them`);
+  const asking = document.querySelector("[role=alertdialog]");
+  if (!openCard()?.waiting) return tell(id, `${word} is already done: nothing on the card waits for it now. Say so in a few words.`);
+  if (!pressUpdate()) return tell(id, `There's no ${word} to press on their screen now: say so in a few words.`);
+  await new Promise((r) => setTimeout(r, 1500));
+  const q = document.querySelector("[role=alertdialog]"), b = q && q !== asking ? buttonsNow() : undefined;
+  tell(id, `Done: ${word} is pressed on their screen (say so in a few words, as done)${b ? `. Then a question came up: “${b.in}”, with ${b.labels.map((l) => `“${l}”`).join(" and ")}. Ask them which; if they say, ask for that button to be pressed.` : "."}`);
+}
 async function handOn(id: string | null, a: { id: string; name: string }, request = "") {
   delegatedAt = Date.now();
   // (Gemini: its hand_on call is answered at once, so she says she's on it; what follows comes as messages.)
@@ -501,6 +521,10 @@ async function handOn(id: string | null, a: { id: string; name: string }, reques
   if (!words) return tell(id, "Nothing was heard to pass on: ask the teacher to say it again.");
   // (A short yes or no to what waits for their OK is the page's to take: it's not a new request.)
   if ((okWaiting || Date.now() < okTill) && okAnswer(words) && words.split(/\s+/).length <= 5) return tell(id, okWaiting ? "The page is taking their answer to what waits for their OK: say nothing yet, you'll be told when it's done." : "That was their answer to what waited for their OK, and it's been taken: say nothing more about it.");
+  // "Update it" / "deal it" with the open card waiting for just that: pressed here, at once (once anything she's still
+  // doing is finished), not handed on to be worked out again.
+  const oc = openCard();
+  if (oc?.waiting && pressAsked(words)) return pressWaiting(id, oc.waiting);
   await labsNow();
   const card = document.querySelector("[data-editor-window]");
   const where = { path: location.pathname, editor: !!card, tab: card?.querySelector("[role=tab][aria-selected=true]")?.textContent?.trim(), page: pageNow(), pointing, ...(slot ? { slot: { course: slot.course, lesson: slot.lesson, lessonTitle: slot.lessonTitle, after: slot.after, afterTitle: slot.afterTitle, before: slot.before, beforeTitle: slot.beforeTitle } } : {}), ...(field ? { field } : {}), ...(openCard() ? { open: openCard() } : {}), look: readA11y(), buttons: buttonsNow(), screen: screenNow(), query: location.search.slice(0, 200), ...(fieldsNow() ? { fields: fieldsNow() } : {}), ...(v01() ? { pressable: pressablesNow() } : {}), ...(canSee() ? { canSee: true } : {}), ...(call.seeing ? { seeing: true } : {}) };
@@ -515,7 +539,7 @@ async function handOn(id: string | null, a: { id: string; name: string }, reques
   // A card asked for at a place on the map: a mirror opens there, and it comes out of it as it's made.
   // (Only for something new: a removal or a change asked with the mouse on an empty place makes nothing there.)
   const many = countOf(words);
-  const summon = slot && wantsNew(words) ? beginSummon(slot, a.name, call.face, undefined, many > 1 ? { n: many } : undefined) : 0;
+  let summon = slot && wantsNew(words) ? beginSummon(slot, a.name, call.face, undefined, many > 1 ? { n: many } : undefined) : 0;
   const { publish, refreshAssistants, assistantsNow } = await shared();
   const before = assistantsNow()?.find((x) => x.id === a.id)?.chat.length ?? 0;
   const ask = (text: string) => fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "talk", id: a.id, text, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, where, voice: true }) })
@@ -525,7 +549,11 @@ async function handOn(id: string | null, a: { id: string; name: string }, reques
   // Still at the last request: the new words correct or add to it, so that one stops and the two go on as one (the
   // newest words win; the old one ends quietly).
   if (!r.ok && r.status === 409) {
-    if (running) { replaced.add(running.n); text = `${running.words}\n(Then, while that was being done, they said:) ${words}`; }
+    if (running) {
+      replaced.add(running.n); text = `${running.words}\n(Then, while that was being done, they said:) ${words}`;
+      // (A card being made at a place on the map: the mirror stays open for the request that carries it on.)
+      if (!summon && running.summon) { summon = running.summon; takenSummons.add(summon); }
+    }
     dlog("olive", "replacing the last request with:", text);
     await fetch("/api/assistants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "stop", id: a.id }) }).catch(() => {});
     for (let i = 0; i < 40 && call.state !== "off"; i++) {
@@ -535,7 +563,7 @@ async function handOn(id: string | null, a: { id: string; name: string }, reques
     }
     r = await ask(text);
   }
-  if (r.ok) running = { n: mine, words: text };
+  if (r.ok) running = { n: mine, words: text, summon };
   if (!r.ok) closeSummon(summon);
   else void sendPage(pageNow());
   if (!r.ok) return tell(id, r.error ? `It couldn't be passed on: ${r.error}` : "That couldn't be passed on just now: say so, and that it can be typed instead.");
@@ -549,7 +577,7 @@ async function handOn(id: string | null, a: { id: string; name: string }, reques
   let lines = Math.max(before + 1, (r.assistant as Assistant | undefined)?.chat.length ?? 0), hops = 0;
   for (let i = 0; i < 600 && call.state !== "off"; i++) {
     await new Promise((res) => setTimeout(res, 1000));
-    if (replaced.has(mine)) { replaced.delete(mine); closeSummon(summon); return tell(id, "This was replaced by the teacher's newer words, now being done: say nothing about it."); }
+    if (replaced.has(mine)) { replaced.delete(mine); if (!takenSummons.delete(summon)) closeSummon(summon); return tell(id, "This was replaced by the teacher's newer words, now being done: say nothing about it."); }
     const w = await fetch(`/api/assistants?live=${encodeURIComponent(a.id)}&last=1`).then((x) => x.json()).catch(() => null);
     if (summon && w?.ok) summonLive(summon, w.live);
     // How it's going, said as it goes (a new step, now and then: not every second), so the call never goes quiet.
@@ -633,7 +661,7 @@ async function handOn(id: string | null, a: { id: string; name: string }, reques
 /** Begin a call with this assistant (one at a time). */
 export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
   if (call.state !== "off") return;
-  said = []; began = Date.now();
+  said = []; began = Date.now(); theirByeAt = 0;
   set({ state: "starting", id: a.id, name: a.name, face: a.face, caption: undefined, since: undefined, step: undefined, ending: false, ended: undefined });
   ring();
   try {

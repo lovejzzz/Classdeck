@@ -47,6 +47,8 @@ type Face = { emoji?: string; svg?: string; color: string };
 type Summon = { key: number; slot: MapSlot; known: string[]; phase: Phase; caption?: string; started: number; formed?: number; who?: string; face?: Face; steps: Step[]; /** Several cards at once: follow-ups of a card's answers (from), or side by side in a row. */ fan?: { from?: string; n: number } };
 let now: Summon | null = null;
 const subs = new Set<() => void>();
+// (On a computer trying it out: what's being called up now, to look at.)
+if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") (window as unknown as { qhMirrorNow: unknown }).qhMirrorNow = () => now;
 const put = (s: Summon | null) => { now = s; subs.forEach((f) => f()); if (!s || s.phase === "closing") setFanRoom(null); };
 const useSummon = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => now, () => null);
 let keys = 0;
@@ -73,7 +75,8 @@ export function summonLive(key: number, live: { steps?: Step[] } | null) {
   const step = live?.steps?.at(-1);
   const building = live?.steps?.some((x) => x.kind === "did" || /\b(add|mak|writ|build|draw)/i.test(x.text));
   // (More cards than were asked for at the pointed place: as many holograms, side by side.)
-  const many = Math.max(0, ...(live?.steps ?? []).map((x) => Number(/^Adding (\d+) cards\b/.exec(x.text)?.[1] ?? 0)));
+  // (How many: the cards in the call itself; its words, "Adding 3 cards", only when that isn't sent.)
+  const many = Math.max(0, ...(live?.steps ?? []).map((x) => (x as Worked).on?.from ? 0 : (x as Worked).on?.count ?? Number(/^Adding (\d+) cards\b/.exec(x.text)?.[1] ?? 0)));
   if (many > (now.fan?.n ?? 1) && !now.fan?.from) put({ ...now, fan: { n: Math.min(6, many) } });
   put({ ...now, caption: step?.text ?? now.caption, steps: live?.steps?.length ? live.steps : now.steps, ...(building && now.phase === "open" ? { phase: "forming" as const, formed: Date.now() } : {}) });
 }
@@ -95,7 +98,13 @@ export function closeSummon(key?: number) {
 // ——— Cards she makes without a place pointed at (asked in writing, or out loud without pointing) ———
 type Worked = { text: string; kind?: string; done: boolean; past?: string; on?: { course?: string; lesson?: string; card?: string; from?: string; count?: number } };
 let mine: number | null = null;
+/** A step that makes cards on the map: adding some (however she words it), or drawing some for them to look at. */
+const makes = (x: Worked) => /^(Adding (\d+|a|an|one|two|three|four|five|six|some) (\w+ )?cards?\b|Drawing .+ for you to look at)/i.test(x.text) || (x.kind === "did" && (x.on?.count ?? 0) > 1);
 const begun = new Set<string>();
+/** A step, told apart from another with the same words ("Adding 1 card to Lesson 2", twice): by its place in her work. */
+const stepKey = (steps: Worked[], x: Worked) => `${x.on?.lesson}|${steps.indexOf(x)}|${x.text}`;
+/** Holograms that already have their first card's step (any more for that lesson are extra ones beside it). */
+const covered = new Set<number>();
 // The cards on the map when she started (she often adds one before her step saying so reaches the page).
 let before: Map<string, string[]> | null = null;
 const snapshot = () => { const m = new Map<string, string[]>(); document.querySelectorAll<HTMLElement>("[data-node-lesson]").forEach((n) => { const l = n.dataset.nodeLesson!; m.set(l, [...(m.get(l) ?? []), n.dataset.node!]); }); return m; };
@@ -112,30 +121,46 @@ function slotAtEnd(course: string, lesson: string): MapSlot | null {
   return { course, lesson, lessonTitle: band.dataset.lessonTitle, after: last?.dataset.node, afterTitle: last?.dataset.nodeTitle,
     x: last ? last.offsetLeft + last.offsetWidth + 28 + W / 2 : band.offsetLeft + 24 + W / 2, y: band.offsetTop + TOP };
 }
+/** More cards for the lesson being built while it's still being built (one call each): more holograms beside it. Cards
+ *  made elsewhere, or once it's landed, wait for it to finish and get their own. */
+function growWith(steps: Worked[]) {
+  if (!now || now.phase === "arrived" || now.phase === "closing") return;
+  const fresh = steps.filter((x) => x.on?.lesson === now!.slot.lesson && makes(x) && !begun.has(stepKey(steps, x)));
+  if (!fresh.length) return;
+  fresh.forEach((x) => begun.add(stepKey(steps, x)));
+  // (A hologram called up where they pointed: the first of these is its own card.)
+  const more = fresh.slice(covered.has(now.key) ? 0 : 1).reduce((n, x) => n + (x.on?.count ?? 1), 0);
+  covered.add(now.key);
+  if (more > 0 && !now.fan?.from) put({ ...now, fan: { n: Math.min(6, (now.fan?.n ?? 1) + more) } });
+}
 /** Her work as it goes (any request): when she starts adding a card to a lesson on the map in front of you, the
  *  hologram opens at that lesson's end and builds it as she does, the same as a card called up at a pointed place. */
 export function followWork(who: string, face: Face | undefined, on: boolean, steps: Worked[]) {
   if (mine !== null && (!now || now.key !== mine)) mine = null;
   if (mine !== null) {
-    if (on) return summonLive(mine, { steps });
+    if (on) { growWith(steps); return summonLive(mine, { steps }); }
     // Her answer is in: drawn for you to look at first, it waits for your press; added, it lands.
     summonAnswered(mine, steps.some((x) => x.kind === "ask" && /^(Drawing|Asking you: add)/.test(x.text)));
-    mine = null; begun.clear(); before = null;
+    mine = null; begun.clear(); covered.clear(); before = null;
     return;
   }
-  if (!on) { begun.clear(); before = null; return; }
+  if (!on) { begun.clear(); covered.clear(); before = null; return; }
   before ??= snapshot();
   // (A hologram already making it, called up where they pointed: hers too, so none starts again once it lands.)
-  if (summoning() || now) { for (const x of steps) if (x.on?.lesson && /^(Adding \d+ cards?|Drawing .+ for you to look at)/.test(x.text)) begun.add(`${x.on.lesson}|${x.text}`); return; }
-  const s = steps.find((x) => x.on?.lesson && x.on.course && /^(Adding \d+ cards?|Drawing .+ for you to look at)/.test(x.text) && !begun.has(`${x.on.lesson}|${x.text}`));
+  if (summoning() || now) { growWith(steps); return; }
+  const s = steps.find((x) => x.on?.lesson && x.on.course && makes(x) && !begun.has(stepKey(steps, x)));
   if (!s) return;
-  begun.add(`${s.on!.lesson}|${s.text}`);
+  // (One already done, while another was being built: its card is in, with nothing left to show being made.)
+  if (s.done && covered.size) { begun.add(stepKey(steps, s)); return; }
+  if (covered.size) before = snapshot();
+  begun.add(stepKey(steps, s));
   const slot = slotAtEnd(s.on!.course!, s.on!.lesson!);
   if (!slot) return;
   // (Follow-ups of a card's answers: made together, under it, each wired to its answer.)
-  const many = Number(/^Adding (\d+) cards\b/.exec(s.text)?.[1] ?? 1);
+  const many = s.on!.count ?? Number(/^Adding (\d+) cards\b/.exec(s.text)?.[1] ?? 1);
   const fan = s.on!.from && (s.on!.count ?? 0) > 0 && document.querySelector(`[data-node="${CSS.escape(s.on!.from)}"]`) ? { from: s.on!.from, n: s.on!.count! } : many > 1 ? { n: Math.min(6, many) } : undefined;
   mine = beginSummon(slot, who, face, before?.get(slot.lesson) ?? [], fan);
+  covered.add(mine);
   summonLive(mine, { steps });
 }
 

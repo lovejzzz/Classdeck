@@ -7,6 +7,9 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
     date: "2026-12-18",
     changes: [
       "Talking with Olive on a ChatGPT key now uses gpt-live-1.2 (a voice picked as gpt-live-1.1 moves up to it)",
+      "On a call, “update it” (or “deal it”) with a card open that waits for it is pressed at once, after anything she's still finishing, instead of being worked out again",
+      "Olive's “You're all set” no longer hangs up the call: her goodbye only counts after yours, and a bare “all set” or “it's all done” isn't a goodbye",
+      "A card she's making where you pointed keeps its hologram when you add to what you asked mid-way; several cards made one at a time each get their own hologram",
       "Hanging up while Olive is working asks whether she keeps going (Keep going by itself after 8 seconds); working on after a call, she's at her laptop instead of the spinning ring, and her step says “after our call”",
       "While Olive works, pressing her face offers Stop too; it asks first, naming what she's working on",
       "Settings → AI shows what's ready as icons (voice, videos, recordings, writing, pictures), green with a tick, instead of one service's name",

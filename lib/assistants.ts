@@ -1155,7 +1155,7 @@ export async function talk(user: User, a: Assistant, text: string, card?: CardCo
       // (And their lesson, for when they aren't on the page as cards of their own.)
       const firstCard = several[0] ?? id("card_id") ?? id("bundle_id");
       const lessonOfCards = firstCard && id("course_id") ? db().courses[id("course_id")!]?.weeks.flatMap((w) => w.lessons).find((l) => l.modules.some((m) => m.id === firstCard))?.id : undefined;
-      const on = { course: id("course_id"), lesson: id("lesson_id") ?? lessonOfCards, card: id("card_id") ?? (several.length === 1 ? several[0] : undefined) ?? (several.length ? undefined : id("bundle_id")), ...(several.length > 1 ? { cards: [...new Set([...(id("bundle_id") ? [id("bundle_id")!] : []), ...several])] } : {}), ...dealtFrom(args) };
+      const on = { course: id("course_id"), lesson: id("lesson_id") ?? lessonOfCards, card: id("card_id") ?? (several.length === 1 ? several[0] : undefined) ?? (several.length ? undefined : id("bundle_id")), ...(several.length > 1 ? { cards: [...new Set([...(id("bundle_id") ? [id("bundle_id")!] : []), ...several])] } : {}), ...(name === "add_cards" && Array.isArray(args.cards) && args.cards.length > 1 ? { count: Math.min(args.cards.length, 8) } : {}), ...dealtFrom(args) };
       const s = begin({ text: tools.describeCall(t, args), past: tools.describeCall(t, args, "past"), kind: area === "read" ? "read" : "did", done: false, ...(on.course || on.card ? { on } : {}) });
       // Olive v0.1 (B3): a change to a course joins this request's round there (the course before it, kept first).
       const ch = v01 && area !== "read" && typeof args.course_id === "string" && db().courses[args.course_id] ? await import("./changes") : null;
