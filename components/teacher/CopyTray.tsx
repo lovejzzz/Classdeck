@@ -256,13 +256,15 @@ function ZoneLock({ locked, button }: { locked: boolean; button: React.RefObject
   );
 }
 
-/** A button of The Zone's header: its icon, and its name opening out beside it when it's pointed at (or reached by
- *  the keyboard); map-cards.css, .zone-btn. */
-function ZoneBtn({ icon, label, className = "", ref, ...rest }: { icon: React.ReactNode; label: string; className?: string; ref?: React.Ref<HTMLButtonElement> } & React.ButtonHTMLAttributes<HTMLButtonElement> & { [k: `data-${string}`]: unknown }) {
+/**
+ * A button of The Zone's header: its icon; pointed at (or reached by the keyboard), its name floats just below it, so
+ * no button ever moves or grows under the pointer (map-cards.css, .zone-btn). `danger`: its name in red (Close).
+ */
+function ZoneBtn({ icon, label, danger = false, className = "", ref, ...rest }: { icon: React.ReactNode; label: string; danger?: boolean; className?: string; ref?: React.Ref<HTMLButtonElement> } & React.ButtonHTMLAttributes<HTMLButtonElement> & { [k: `data-${string}`]: unknown }) {
   return (
-    <button ref={ref} type="button" {...rest} className={`zone-btn press relative inline-flex h-7 flex-none items-center rounded-lg px-[6px] transition-colors ${className}`}>
-      <span className="grid w-4 flex-none place-items-center">{icon}</span>
-      <span aria-hidden="true" className="zone-btn-label">{label}</span>
+    <button ref={ref} type="button" {...rest} className={`zone-btn press relative grid h-7 w-7 flex-none place-items-center rounded-lg transition-colors ${className}`}>
+      {icon}
+      <span aria-hidden="true" className={`zone-btn-label ${danger ? "zone-btn-label-bad" : ""}`}>{label}</span>
     </button>
   );
 }
@@ -540,7 +542,7 @@ export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = fals
                   // (The card's own Minimize: one "make it small" across the site.)
                   <ZoneBtn onClick={onMinimize} aria-label="Minimize The Zone" className="text-ink-3 hover:bg-ink/[0.06] hover:text-ink" icon={<Corners in size={14} weight={2.2} />} label="Minimize" />
                 )}
-                <ZoneBtn onClick={onStop} aria-label="Close The Zone" className="zone-close text-ink-3 hover:bg-bad/[0.07] hover:text-bad" icon={<MagicHat />} label="Close The Zone" />
+                <ZoneBtn onClick={onStop} aria-label="Close The Zone" className="zone-close text-ink-3 hover:bg-bad/[0.07] hover:text-bad" icon={<MagicHat />} label="Close The Zone" danger />
               </div>}
         </div>
         {/* (Narrow, it wraps rather than cutting the name off.) */}

@@ -76,16 +76,19 @@ let cards = await zoneCards();
 check("The Zone opens with the card and its tree (a bundle as one)", cards.length === 4 && cards.some((c) => c.text.includes("Light experiments")), cards);
 check("each copy has its green Copy tag", (await page.locator("[data-tray-card] [data-copy-tag]").count()) === 4);
 {
-  // (Icons, each opening out to its name when pointed at.)
-  const lw = async (sel) => page.$eval(`${sel} .zone-btn-label`, (e) => Math.round(e.getBoundingClientRect().width));
-  const shut = [await lw('[data-copy-tray] [aria-label="Keep The Zone open"]'), await lw("[data-copy-tray] .zone-close")];
-  await page.hover('[data-copy-tray] [aria-label="Keep The Zone open"]'); await settle(450);
-  const lockOpen = await lw('[data-copy-tray] [aria-label="Keep The Zone open"]');
-  await page.hover("[data-copy-tray] .zone-close"); await settle(450);
-  const closeOpen = await lw("[data-copy-tray] .zone-close");
-  await page.screenshot({ path: "/private/tmp/claude-501/s/505839987470/scratchpad/zone-btns.png", clip: await page.locator("[data-copy-tray]").boundingBox().then((b) => ({ x: b.x, y: b.y, width: b.width, height: 70 })) });
+  // (Icons; pointed at, each one's name floats below it, and no button moves or grows under the pointer.)
+  const boxes = () => page.$$eval("[data-copy-tray] .zone-btn", (els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; }));
+  const shown = (sel) => page.$eval(`${sel} .zone-btn-label`, (e) => +getComputedStyle(e).opacity);
+  const still = await boxes();
+  const hidden = await shown("[data-copy-tray] .zone-close");
+  await page.hover('[data-copy-tray] [aria-label="Keep The Zone open"]'); await settle(350);
+  const lockShown = await shown('[data-copy-tray] [aria-label="Keep The Zone open"]'), whileLock = await boxes();
+  await page.hover("[data-copy-tray] .zone-close"); await settle(350);
+  const closeShown = await shown("[data-copy-tray] .zone-close"), whileClose = await boxes();
+  const tray = await page.locator("[data-copy-tray]").boundingBox(), pill = await page.locator("[data-copy-tray] .zone-close .zone-btn-label").boundingBox();
+  await page.screenshot({ path: "/private/tmp/claude-501/s/505839987470/scratchpad/zone-btns.png", clip: { x: tray.x, y: tray.y, width: tray.width, height: 90 } });
   await page.mouse.move(5, 5); await settle(400);
-  check("the header's buttons are icons, each opening to its name when pointed at (Close The Zone too)", shut.every((w) => w === 0) && lockOpen > 30 && closeOpen > 60, { shut, lockOpen, closeOpen });
+  check("the header's buttons are icons; pointed at, the name floats below, and no button moves (Close The Zone's stays inside)", hidden === 0 && lockShown === 1 && closeShown === 1 && JSON.stringify(whileLock) === JSON.stringify(still) && JSON.stringify(whileClose) === JSON.stringify(still) && pill.x + pill.width <= tray.x + tray.width, { hidden, lockShown, closeShown, still, whileLock, whileClose });
 }
 check("its header: The Zone, the lock, minimize and Close The Zone", await page.locator("[data-copy-tray]").getByText("The Zone", { exact: true }).count() > 0 && await page.getByRole("button", { name: "Keep The Zone open", exact: true }).count() === 1 && await page.getByRole("button", { name: "Minimize The Zone" }).count() === 1 && await page.getByRole("button", { name: "Close The Zone" }).count() === 1);
 const P = await zoneId("What do plants"), SUN = await zoneId("Right: sunlight"), DARK = await zoneId("Try again");
