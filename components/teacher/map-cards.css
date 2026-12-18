@@ -70,11 +70,14 @@
 .tag-smoke { animation: tag-smoke 0.75s ease-out 0.12s both; }
 .tag-smoke .smoke-ch { display: inline-block; white-space: pre; animation: smoke-ch 0.7s cubic-bezier(0.3, 0.6, 0.4, 1) both; }
 @keyframes tag-smoke { to { background-color: transparent; border-color: transparent; box-shadow: none; filter: blur(3px); } }
-/* The Zone's header buttons: an icon; pointed at, its name floats just below it, right-aligned with it, so nothing moves
-   under the pointer and the far-right one stays inside The Zone (CopyTray's ZoneBtn). */
-.zone-btn-label { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; pointer-events: none; white-space: nowrap; border-radius: 7px; background: var(--color-ink); color: #fff; font-size: 11.5px; font-weight: 500; line-height: 1; padding: 5px 8px; opacity: 0; transform: translateY(-3px) scale(0.96); transform-origin: top right; transition: opacity 0.15s ease, transform 0.2s cubic-bezier(0.3, 1.3, 0.5, 1); }
-.zone-btn-label-bad { background: var(--color-bad); }
-.zone-btn:hover .zone-btn-label, .zone-btn:focus-visible .zone-btn-label { opacity: 1; transform: none; }
+/* The Zone's header buttons: an icon; pointed at, its name floats just below it, in the middle under it, so nothing moves
+   under the pointer. Close The Zone's, the last, lines up with its right edge instead, to stay inside The Zone
+   (CopyTray's ZoneBtn). */
+.zone-btn-label { position: absolute; top: calc(100% + 6px); left: 50%; z-index: 30; pointer-events: none; white-space: nowrap; border-radius: 7px; background: var(--color-ink); color: #fff; font-size: 11.5px; font-weight: 500; line-height: 1; padding: 5px 8px; opacity: 0; transform: translate(-50%, -3px) scale(0.96); transform-origin: top center; transition: opacity 0.15s ease, transform 0.2s cubic-bezier(0.3, 1.3, 0.5, 1); }
+/* (The centring is in the transform itself: a separate translate gets folded away when the CSS is built.) */
+.zone-btn-label-bad { background: var(--color-bad); left: auto; right: 0; transform: translateY(-3px) scale(0.96); transform-origin: top right; }
+.zone-btn:hover .zone-btn-label, .zone-btn:focus-visible .zone-btn-label { opacity: 1; transform: translate(-50%, 0); }
+.zone-btn:hover .zone-btn-label-bad, .zone-btn:focus-visible .zone-btn-label-bad { transform: none; }
 @media (prefers-reduced-motion: reduce) { .zone-btn-label { transition: none; } }
 /* Duplication in progress: a copy being made, the sheet behind sliding out and back (CopyTray). */
 .dup-sign .dup-back { transform-box: fill-box; color: #2f7b56; animation: dup-peel 1.8s cubic-bezier(0.45, 0, 0.25, 1) infinite; }

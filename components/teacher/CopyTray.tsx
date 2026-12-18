@@ -35,9 +35,7 @@ export function trayLayout(items: CopyItem[], cards: Module[] = [], gather: stri
   if (pos && Object.keys(pos).length) return freeLayout(items, cards, gather, pos);
   const byGroup: CopyItem[][][] = [];
   for (const it of items) ((byGroup[it.group ?? 0] ??= [])[it.depth] ??= []).push(it);
-  // (Bundling: an empty place right after the copy being bundled, for the next one to be dragged into, as on the map.)
-  const SLOT = { id: "\u0000gather-slot" } as CopyItem;
-  const groups = byGroup.map((rows, g) => ({ g, rows: rows.filter(Boolean).map((r) => r.flatMap((it) => (it.id === gather ? [it, SLOT] : [it]))) })).filter((x) => x.rows.length);
+  const groups = byGroup.map((rows, g) => ({ g, rows: rows.filter(Boolean) })).filter((x) => x.rows.length);
   const many = groups.length > 1;
   const widest = Math.max(1, ...groups.flatMap((x) => x.rows.map((r) => r.length)));
   const width = PAD * 2 + widest * TRAY_W + (widest - 1) * GAP;
@@ -53,9 +51,16 @@ export function trayLayout(items: CopyItem[], cards: Module[] = [], gather: stri
     });
     y = top + rows.length * TRAY_H + (rows.length - 1) * ROW_GAP + PAD;
   }
-  const slot = at.get(SLOT.id) ?? null;
-  at.delete(SLOT.id);
-  return { at, heads, width, height: Math.max(y, PAD * 2), slot, free: false };
+  // (Bundling: an empty place right after the copy being bundled, for the next one to be dragged into, as on the map.
+  // Laid out as if it weren't there, then the cards right of it in its row move over for it: nothing else moves.)
+  let slot: { x: number; y: number } | null = null, wide = width;
+  const g = gather ? at.get(gather) : undefined;
+  if (g) {
+    slot = { x: g.x + TRAY_W + GAP, y: g.y };
+    for (const [id, p] of at) if (id !== gather && p.y === g.y && p.x > g.x) at.set(id, { x: p.x + TRAY_W + GAP, y: p.y });
+    wide = Math.max(width, ...[...at.values(), slot].map((p) => p.x + TRAY_W + PAD));
+  }
+  return { at, heads, width: wide, height: Math.max(y, PAD * 2), slot, free: false };
 }
 
 /** The dots of The Zone's background, 22 apart: a card let go anywhere sits with its corner on the nearest one. */
@@ -547,8 +552,8 @@ export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = fals
         </div>
         {/* (Narrow, it wraps rather than cutting the name off.) */}
         <div className="mt-0.5 flex items-center gap-1.5 break-words text-[11.5px] leading-snug text-ink-3">
-          {/* (Duplicating: the Duplicate icon beside it, in a ghost button's box; a sign, not a button.) */}
-          {!gather && !jiggle && waiting && <span data-dup-sign aria-hidden="true" className="dup-sign grid h-5 w-5 flex-none place-items-center rounded-md border border-line bg-white text-ink-3">
+          {/* (Duplicating: the Duplicate icon beside it; a sign, not a button.) */}
+          {!gather && !jiggle && waiting && <span data-dup-sign aria-hidden="true" className="dup-sign grid h-4 w-4 flex-none place-items-center text-ink-3">
             {/* (A copy being made: the sheet behind slides out and back, over and over, while copies wait to be placed.) */}
             <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="overflow-visible">
               <path className="dup-back" d="M15.5 8.5V5.5a2.5 2.5 0 0 0-2.5-2.5H5.5A2.5 2.5 0 0 0 3 5.5V13a2.5 2.5 0 0 0 2.5 2.5h3" /><rect x="8.5" y="8.5" width="12.5" height="12.5" rx="2.5" />
@@ -556,7 +561,7 @@ export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = fals
           </span>}
           {/* (A workbench: kept open, nothing waiting. A little bench, still: nothing's waiting.) */}
           {!gather && !jiggle && !waiting && (
-            <span data-bench-sign aria-hidden="true" className="grid h-5 w-5 flex-none place-items-center rounded-md border border-line bg-white text-ink-3">
+            <span data-bench-sign aria-hidden="true" className="grid h-4 w-4 flex-none place-items-center text-ink-3">
               <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="overflow-visible">
                 <path d="M3 11h18" /><path d="M5 11v9M19 11v9" /><path d="M5 15.5h14" opacity=".6" /><rect x="7" y="5.5" width="4" height="5.5" rx=".8" /><rect x="12.5" y="6.5" width="4" height="4.5" rx=".8" />
               </svg>

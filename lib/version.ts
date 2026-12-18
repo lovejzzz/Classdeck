@@ -24,6 +24,7 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
       "The Zone's header: its buttons are icons, their names floating just below when pointed at (nothing moves under the pointer); beside “Duplication in progress” a copy is being made, beside “Workbench in use” a little bench",
       "Close The Zone says you'll lose the duplicated cards not yet in a lesson; its buttons are Cancel, Minimize and Close The Zone, with their icons",
       "Bundling where cards were put freely: the empty place pushes aside the cards in its way, and Done puts them back",
+      "In The Zone, a press anywhere but on the copies ends their wiggle (as on the map); bundling in its tidy tree moves only the cards beside the empty place",
     ],
   },
   {

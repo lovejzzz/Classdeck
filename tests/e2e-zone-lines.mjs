@@ -178,9 +178,14 @@ await settle(1500);
 check("…dealt: solid", (await dashOf(`${TEST}|#score|0>${DARK}`)) === "0", { d: await dashOf(`${TEST}|#score|0>${DARK}`), held: (await server()).held?.some((h) => h.cards[DARK]) });
 
 // —— Bundling in The Zone, as on the map: the bundle button opens an empty place beside the copy; drag copies into it ——
+const spots = () => page.$$eval("[data-tray-card]", (els) => Object.fromEntries(els.map((e) => [e.dataset.trayCard, [e.style.left, e.style.top]])));
+const before0 = await spots();
 await press(card$(TEST));
 await page.locator(`${card$(TEST)} button[aria-label^="Bundle"]`).click({ force: true });
 await settle(600);
+{ const after = await spots(), row = before0[TEST]?.[1];
+  const moved = Object.keys(before0).filter((id) => after[id] && before0[id][1] !== row && JSON.stringify(after[id]) !== JSON.stringify(before0[id]));
+  check("the bundle button in the tidy tree: no card outside its row moves (only the row makes room)", moved.length === 0, { moved, before0, after }); }
 check("the bundle button: an empty place beside the copy", (await page.locator("[data-gather-slot]").count()) === 1 && /Drag a copy here/.test(await page.locator("[data-gather-slot]").innerText()));
 const before = (await zoneCards()).length;
 await drag(mid(await box(card$(SUN)), 0.3), mid(await box("[data-gather-slot]")));

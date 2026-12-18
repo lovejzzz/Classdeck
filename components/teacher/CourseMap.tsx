@@ -1486,8 +1486,15 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   useEffect(() => {
     if (!trayJiggle && !trayGather) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setTrayJiggle(false); setTrayGather(null); } };
+    // A press anywhere but on the copies (their buttons, their fans, the empty place) or an open dialog: done, as on the
+    // map. (Pressing a copy while bundling puts it in the bundle; held, a copy moves.)
+    const away = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.closest("[data-tray-card], [data-tray-slot], [data-fan-card], [data-fan-delete], [data-gather-slot], [data-confirm], [data-copy-tray] .btn")) return;
+      setTrayJiggle(false); setTrayGather(null);
+    };
+    window.addEventListener("pointerdown", away, true);
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    return () => { window.removeEventListener("pointerdown", away, true); window.removeEventListener("keydown", key); };
   }, [trayJiggle, trayGather]);
   /** Where a copy held at this point on the screen would go: a lesson, the card in its row it goes before, and where to
    *  show that (between two cards, on the map). */

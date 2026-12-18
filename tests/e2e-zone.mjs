@@ -83,6 +83,8 @@ check("each copy has its green Copy tag", (await page.locator("[data-tray-card] 
   const hidden = await shown("[data-copy-tray] .zone-close");
   await page.hover('[data-copy-tray] [aria-label="Keep The Zone open"]'); await settle(350);
   const lockShown = await shown('[data-copy-tray] [aria-label="Keep The Zone open"]'), whileLock = await boxes();
+  const mid = await page.evaluate(() => { const b = document.querySelector('[data-copy-tray] [aria-label="Keep The Zone open"]').getBoundingClientRect(), l = document.querySelector('[data-copy-tray] [aria-label="Keep The Zone open"] .zone-btn-label').getBoundingClientRect(); return Math.abs((b.left + b.right) / 2 - (l.left + l.right) / 2); });
+  check("…its name in the middle under it", mid < 1.5, mid);
   await page.hover("[data-copy-tray] .zone-close"); await settle(350);
   const closeShown = await shown("[data-copy-tray] .zone-close"), whileClose = await boxes();
   const tray = await page.locator("[data-copy-tray]").boundingBox(), pill = await page.locator("[data-copy-tray] .zone-close .zone-btn-label").boundingBox();
@@ -250,6 +252,20 @@ check("…Undo: in The Zone again", (await page.locator('[data-tray-card="c-end"
   console.log("LINES", JSON.stringify(blips.slice(0, 12)), "moved at", JSON.stringify(moves), "first", JSON.stringify(lines[0]), "last", JSON.stringify(lines.at(-1)));
   check("Tidy up: the lines don't blink (none vanish or fade on the way or after)", blips.length === 0, blips.slice(0, 6));
 
+}
+
+// —— Held, the copies wiggle; a press anywhere else (an empty spot, over the lines) ends it, as on the map ——
+{
+  const id = (await zoneCards())[0].id;
+  await longPress(`[data-tray-card="${id}"]`);
+  const on = await page.locator('[data-copy-tray] [data-tray-card] button[aria-label^="Delete"]').count();
+  const b = await page.locator("[data-tray-body]").boundingBox(), cards = await page.$$eval("[data-tray-card]", (els) => els.map((e) => e.getBoundingClientRect().toJSON()));
+  // (A spot in The Zone that isn't on a card.)
+  let spot = null;
+  for (let y = b.y + 20; y < b.y + b.height - 20 && !spot; y += 18) for (let x = b.x + 12; x < b.x + b.width - 12 && !spot; x += 18) if (!cards.some((r) => x > r.left - 8 && x < r.right + 8 && y > r.top - 40 && y < r.bottom + 8)) spot = { x, y };
+  await page.mouse.click(spot.x, spot.y);
+  await settle(400);
+  check("held, they wiggle; a press on an empty spot of The Zone ends it", on > 0 && (await page.locator('[data-copy-tray] [data-tray-card] button[aria-label^="Delete"]').count()) === 0, { on, spot });
 }
 
 // —— Lock, minimize, drop on the pocket, bring it back ——
