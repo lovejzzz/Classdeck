@@ -117,7 +117,8 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
       </button>
       {/* Their assistant, asleep by the photo until pressed (and on a call, here from page to page). */}
       {me.kind === "teacher" && <><OliveDock /><OkBoxes /><SiteTools /></>}
-      {(open || leaving) && place(
+      {/* (wasOpen: the frame it's closed in, before leaving is set, it stays drawn: not gone for a frame and back.) */}
+      {(open || leaving || wasOpen.current) && place(
         <div data-account-menu data-mist role="menu" className={`${open ? "pop" : "account-menu-out"} origin-top-right ${over ? "" : "absolute right-0 top-11 z-40"} w-60 rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]`}>
           <div className="flex items-center gap-2.5 px-2.5 py-2">
             {me.kind === "teacher" ? (
