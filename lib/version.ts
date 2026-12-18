@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.99.93",
+    date: "2026-12-17",
+    changes: [
+      "The holding area opens to the width it ends at (it used to open wider and then jump narrower as the map zoomed to fit), and slides shut the same way when the copying is over, instead of vanishing",
+    ],
+  },
+  {
     version: "0.6.99.92",
     date: "2026-12-17",
     changes: [

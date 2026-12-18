@@ -5,6 +5,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { reorderItem, type CopyItem, type CopyLink } from "@/lib/copytree";
 import { MiniFace } from "./MiniCard";
 import { pathColor } from "@/lib/ui";
+import { zoomOf } from "@/lib/zoom";
 import type { Module } from "@/lib/types";
 
 // The map's card size (CourseMap's W and CARD_H) and the room around the cards here.
@@ -76,8 +77,25 @@ export function CopyTray({ arriving = [], slots = [], heads: names = [], focus, 
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    // (As long, and on the same curve, as the copies flying into it: they arrive together. FlyCard.)
-    el.animate([{ width: "0px", opacity: 0.4 }, { width: `${el.offsetWidth}px`, opacity: 1 }], { duration: 620, easing: "cubic-bezier(0.45, 0, 0.18, 1)" });
+    // (As long, and on the same curve, as the copies flying into it: they arrive together. FlyCard. It opens to whatever
+    // width it has as it goes, not the width it had at first: the map zooms to fit the copies meanwhile, and its width
+    // follows the zoom.)
+    el.animate([{ width: "0px", opacity: 0.4 }, { opacity: 1 }], { duration: 620, easing: "cubic-bezier(0.45, 0, 0.18, 1)" });
+    // Closing (every copy placed, or Stop copying): it shuts the same way, a picture of it as it was, as the map moves
+    // back into the room.
+    return () => {
+      const r = el.getBoundingClientRect(), k = zoomOf(el);
+      if (!r.width || !el.isConnected) return;
+      const ghost = el.cloneNode(true) as HTMLElement;
+      ghost.removeAttribute("data-copy-tray");
+      ghost.querySelectorAll("[data-tray-card], [data-tray-slot], [data-tray-body], [data-tray-head], [data-tray-place], [data-tray-port]").forEach((n) => ["data-tray-card", "data-tray-slot", "data-tray-body", "data-tray-head", "data-tray-place", "data-tray-port"].forEach((a) => n.removeAttribute(a)));
+      const inner = ghost.querySelector<HTMLElement>(".tree-canvas"), scroll = el.querySelector<HTMLElement>(".tree-canvas");
+      Object.assign(ghost.style, { position: "fixed", left: `${r.left / k}px`, top: `${r.top / k}px`, width: `${r.width / k}px`, height: `${r.height / k}px`, margin: "0", zIndex: "20", pointerEvents: "none", zoom: String(k) });
+      document.body.append(ghost);
+      if (inner && scroll) { inner.scrollTop = scroll.scrollTop; inner.scrollLeft = scroll.scrollLeft; }
+      ghost.animate([{ width: `${r.width / k}px`, opacity: 1 }, { width: "0px", opacity: 0.4 }], { duration: 620, easing: "cubic-bezier(0.45, 0, 0.18, 1)", fill: "forwards" }).onfinish = () => ghost.remove();
+      setTimeout(() => ghost.remove(), 900);
+    };
   }, []);
   // Cards added while it's open: it scrolls to them (their group's name at the top, if it all fits).
   const body = useRef<HTMLDivElement>(null);
