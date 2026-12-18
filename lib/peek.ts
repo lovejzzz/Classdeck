@@ -15,6 +15,7 @@ let layer: HTMLDivElement | null = null, mx = -1, my = -1, started = false;
 const shown = new Map<Element, { box: HTMLDivElement; html: string }>();
 
 /** Something is over this element where it sits (a backdrop, a window): it isn't the top thing there. */
+export const isCovered = (el: Element) => covered(el);
 function covered(el: Element): boolean {
   const r = el.getBoundingClientRect();
   if (!r.width || !r.height) return false;
@@ -53,7 +54,8 @@ function update() {
   if (!layer) return;
   const keep = new Set<Element>();
   const me = document.querySelector('[aria-label^="Account:"]');
-  if (me && covered(me) && near(me.getBoundingClientRect())) { copyOf(me); keep.add(me); }
+  // (With their menu open over the backdrop, the photo stays in its colours too.)
+  if (me && covered(me) && (near(me.getBoundingClientRect()) || me.getAttribute("aria-expanded") === "true")) { copyOf(me); keep.add(me); }
   const dock = document.querySelector<HTMLElement>("[data-olive-dock]");
   if (dock) {
     const face = dock.querySelector(".olive-face");

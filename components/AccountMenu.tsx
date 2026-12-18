@@ -12,7 +12,9 @@ import { PhotoButton } from "./PhotoPicker";
 import { PackArrivals, rememberName } from "./CardPack";
 import { BoxArrivals } from "./BoxArrivals";
 import { OliveDock, useCall } from "./teacher/VoiceTalk";
-import { startPeek } from "@/lib/peek";
+import { isCovered, startPeek } from "@/lib/peek";
+import { zoomOf } from "@/lib/zoom";
+import { createPortal } from "react-dom";
 
 type Me = { kind: "teacher" | "student" | null; name?: string; email?: string; picture?: string | null; courseId?: string; studentId?: string; courseTitle?: string };
 
@@ -46,6 +48,14 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
   const [inboxOpen, setInboxOpen] = useState(false);
   const loadInbox = useCallback(() => { fetch("/api/inbox").then((r) => (r.ok ? r.json() : null)).then((d) => d && setInbox(d)).catch(() => {}); }, []);
   const box = useRef<HTMLDivElement>(null);
+  // Opened from under a window's dimmed backdrop (pressed there, the press is passed on to the photo): the menu is drawn
+  // over the backdrop, under the photo, and the window stays open.
+  const [over, setOver] = useState(false);
+  const place = (menu: React.ReactElement) => {
+    if (!over || typeof document === "undefined") return menu;
+    const b = box.current?.querySelector('[aria-label^="Account:"]'), r = b?.getBoundingClientRect(), z = zoomOf(b);
+    return createPortal(<div style={{ position: "fixed", zIndex: 2147483001, top: r ? (r.bottom + 8) / z : 56, right: r ? (window.innerWidth - r.right) / z : 16, zoom: z }}>{menu}</div>, document.body);
+  };
   // (Under a window's dimmed backdrop, their photo and Olive come back in their colours with the mouse on them.)
   useEffect(() => { startPeek(); }, []);
   useEffect(() => {
@@ -61,7 +71,7 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
   useEffect(() => {
     if (!open) return;
     // (The photo window is drawn outside the menu: pressing in it isn’t pressing away.)
-    const off = (e: PointerEvent) => !box.current?.contains(e.target as Node) && !(e.target as Element).closest?.("[data-photo-picker]") && setOpen(false);
+    const off = (e: PointerEvent) => !box.current?.contains(e.target as Node) && !(e.target as Element).closest?.("[data-photo-picker], [data-account-menu]") && setOpen(false);
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("pointerdown", off);
     window.addEventListener("keydown", esc);
@@ -87,7 +97,7 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
     <div ref={box} className={`relative flex items-center gap-2 ${className}`}>
       {/* Cards someone sent sealed in a pack open over the page, and are kept into this photo. */}
       {me.kind === "teacher" && <><PackArrivals /><BoxArrivals /></>}
-      <button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`Account: ${me.name}`}
+      <button onClick={(e) => { setOver(isCovered(e.currentTarget)); setOpen((o) => !o); }} aria-haspopup="menu" aria-expanded={open} aria-label={`Account: ${me.name}`}
         className="press relative flex h-9 w-9 items-center justify-center rounded-full ring-1 ring-line hover:ring-line-strong">
         {/* On a call: their photo grows a little with their voice. */}
         {talking ? <span data-level="me" className="olive-speak flex rounded-full">{face(32)}</span> : face(32)}
@@ -95,8 +105,8 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
       </button>
       {/* Their assistant, asleep by the photo until pressed (and on a call, here from page to page). */}
       {me.kind === "teacher" && <><OliveDock /><OkBoxes /><SiteTools /></>}
-      {open && (
-        <div data-mist role="menu" className="pop absolute right-0 top-11 z-40 w-60 rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]">
+      {open && place(
+        <div data-account-menu data-mist role="menu" className={`pop ${over ? "" : "absolute right-0 top-11 z-40"} w-60 rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]`}>
           <div className="flex items-center gap-2.5 px-2.5 py-2">
             {me.kind === "teacher" ? (
               // Press the photo to choose another.
