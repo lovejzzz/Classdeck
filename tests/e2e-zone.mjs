@@ -179,6 +179,14 @@ check("…Undo: in The Zone again", (await page.locator('[data-tray-card="c-end"
   const others = (await page.$$eval("[data-tray-card]", (els) => els.map((e) => [e.dataset.trayCard, e.style.left, e.style.top]))).filter((x) => x[0] !== c.id);
   check("…the others stay where they were", JSON.stringify(others) === JSON.stringify(tree.filter((x) => x[0] !== c.id)), { others, tree });
   check("…and Tidy up shows (the group names go: the cards are free of their rows)", (await page.locator("[data-zone-tidy]").count()) === 1);
+  // (Four buttons now, in a narrow Zone too: Close The Zone whole, inside it; the row wraps if it must.)
+  const fit = async () => page.evaluate(() => { const b = document.querySelector(".zone-close"), t = document.querySelector("[data-copy-tray]").getBoundingClientRect(), r = b.getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && r.right <= t.right + 1 && r.left >= t.left - 1; });
+  const wide = await fit();
+  await page.evaluate(() => { const t = document.querySelector("[data-copy-tray]"); t.style.width = "250px"; t.firstElementChild.style.minWidth = "250px"; t.firstElementChild.style.width = "250px"; });
+  await settle(200);
+  const narrow = await fit();
+  await page.evaluate(() => { const t = document.querySelector("[data-copy-tray]"); t.style.width = ""; t.firstElementChild.style.minWidth = ""; t.firstElementChild.style.width = ""; });
+  check("Close The Zone is never cut off, even in a narrow Zone", wide && narrow, { wide, narrow });
   await page.reload(); await page.waitForSelector("[data-copy-tray]"); await settle(1200);
   check("a reload keeps it where it was put", JSON.stringify(await where(c.id)) === JSON.stringify(now), await where(c.id));
   // Tidy up: frames partway through (the cards and their lines on their way home).

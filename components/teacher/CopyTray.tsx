@@ -483,13 +483,14 @@ export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = fals
           reflows, and a copy flying in finds its place where it will stay.) */}
       <div className="flex min-h-0 flex-1 flex-col" style={{ minWidth: trayWidth }}>
       <div className="flex-none border-b border-line px-3 py-2.5">
-        <div className="flex items-center gap-1">
+        {/* (Narrow, its buttons wrap onto a second line rather than any being cut off.) */}
+        <div className="flex flex-wrap items-center justify-end gap-x-1 gap-y-1.5">
           {/* (Its name is short: kept whole, however narrow it is.) */}
           <div className={`text-[13px] font-semibold leading-snug text-ink ${gather ? "min-w-0 flex-1 truncate" : "flex-none whitespace-nowrap"}`}>{gather ? `Bundling with “${gatherTitle}”` : "The Zone"}</div>
           {!gather && <span className="min-w-0 flex-1" />}
           {jiggle || gather
             ? <button onClick={onDone} className="btn btn-dark press h-7 flex-none px-3.5 text-[12.5px]">Done</button>
-            : <>
+            : <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
                 {/* Cards put about freely: Tidy up puts them back in their tree. */}
                 {free && onTidy && (
                   <button onClick={onTidy} aria-label="Tidy up" data-zone-tidy className="zone-ic zone-tidy press relative grid h-7 w-7 flex-none place-items-center rounded-lg text-ink-3 transition-colors hover:bg-ink/[0.06] hover:text-[#4b56a8]">
@@ -510,8 +511,8 @@ export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = fals
                     <span className="copy-tip pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 whitespace-nowrap rounded-[7px] bg-ink px-2 py-[3px] text-[11.5px] font-medium text-white">Minimize</span>
                   </button>
                 )}
-                <button onClick={onStop} className="zone-close btn btn-ghost press h-7 min-w-0 flex-none gap-1.5 px-2 text-[12.5px] hover:!text-bad"><MagicHat />Close The Zone</button>
-              </>}
+                <button onClick={onStop} className="zone-close btn btn-ghost press h-7 flex-none gap-1.5 whitespace-nowrap px-2 text-[12.5px] hover:!text-bad"><MagicHat />Close The Zone</button>
+              </div>}
         </div>
         {/* (Narrow, it wraps rather than cutting the name off.) */}
         <div className="mt-0.5 break-words text-[11.5px] leading-snug text-ink-3">{gather ? "Drag copies into the empty place (or tap them)" : jiggle ? "Delete, bundle or duplicate a copy" : waiting ? "Duplication in progress" : "Workbench in use"}</div>
