@@ -31,7 +31,7 @@ import { lessonNumbers, marked, numberIn, nextNumber } from "@/lib/numbers";
 import { copiedUnits } from "@/lib/copied";
 import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, keptWire, leavesOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
-import { addGroup, movedIn, bundleItems, cloneCards, copyOne, zoneCut, zoneWire, duplicateItem, copyLinks, copyTree, groupsOf, liveItems, placeIn, removeItem, reorderItem, restoreItem, rewireAll, sayOf, treeOf, whyNotBundle, type CopyItem, type CopyTree } from "@/lib/copytree";
+import { addGroup, movedIn, bundleItems, cloneCards, copyOne, zoneCut, zoneWire, duplicateItem, copyLinks, copyTree, groupsOf, liveItems, placeIn, removeItem, reorderItem, restoreItem, rewireAll, sayOf, treeOf, fanEdit, whyNotBundle, type CopyItem, type CopyTree } from "@/lib/copytree";
 import { trayLayout } from "./CopyTray";
 import { CopyChoice } from "./CopyChoice";
 
@@ -1080,6 +1080,8 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the copies as made: kept once, beside them
     setCopying((t) => (t ? { ...t, orig: { ...Object.fromEntries(t.cards.map((c) => [c.id, sayOf(c)])), ...t.orig } } : t));
   }, [copying]);
+  /** A bundle in The Zone changed from its fan: reordered, a card deleted, or one taken out to be a copy of its own. */
+  const zoneFan = (bundle: string, members: string[], drop?: string, out?: string) => setCopying((t) => (t ? fanEdit(t, bundle, members, drop, out) : t));
   /** Tidy up: the cards back in their tree. */
   const tidyZone = () => setCopying((t) => (t ? { ...t, pos: undefined } : t));
   const removeCopy = (id: string) => setCopying((t) => (t ? removeItem(t, id) : t));
@@ -1122,8 +1124,10 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     const placed = placedCopies(), n = liveItems(t).filter((x) => placed.has(x.id) && !x.moved).length;
     const awayItems = liveItems(t).filter((x) => x.moved && t.away?.includes(x.id)), rest = liveItems(t).filter((x) => !placed.has(x.id) && !x.moved).length;
     const cards = (k: number) => `${k} card${k === 1 ? "" : "s"}`;
-    const away = awayItems.length ? ` ${awayItems.length === 1 ? `“${t.cards.find((c) => c.id === awayItems[0].id)?.title || "The card"}”, which you moved here from the map, is deleted (it goes to the Trash, with students’ work on it kept)` : `The ${awayItems.length} cards you moved here from the map are deleted (they go to the Trash, with students’ work on them kept)`}.` : "";
-    const edits = `Changes you made to them in The Zone go too.${away}`;
+    // Short, with what's lost in red: the cards that go, and those from the map, which go to the Trash.
+    const red = (s: string) => <b className="font-semibold text-bad">{s}</b>;
+    const goes = rest ? <>{red(`The ${cards(rest)} not in a lesson go`)}, with your changes to them. </> : null;
+    const away = awayItems.length ? <>{awayItems.length === 1 ? `“${t.cards.find((c) => c.id === awayItems[0].id)?.title || "The card"}”, from the map, ` : `The ${awayItems.length} cards from the map `}{red(awayItems.length === 1 ? "goes to the Trash" : "go to the Trash")} (students’ work on {awayItems.length === 1 ? "it" : "them"} is kept).</> : null;
     const done = (label: string, record: boolean) => {
       // (Cards moved in from the map go to the Trash, as a delete: Undo brings them, and The Zone, back.)
       if (awayItems.length) { const ids = awayItems.map((x) => x.id); deleteCards(ids); record = false; }
@@ -1133,13 +1137,20 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       reopened.current = null;
       setCopying(null);
     };
+    // (Or put it away for now: Minimize, beside Keep it open.)
+    const later = [{ id: "keep", label: "Keep it open" }, { id: "min", label: "Minimize" }];
     if (!n) {
-      if ((rest || awayItems.length) && !(await ask({ title: "Close The Zone?", body: `${rest ? `Its ${cards(rest)} ${rest === 1 ? "isn’t" : "aren’t"} in a lesson, so ${rest === 1 ? "it goes" : "they go"}. ` : ""}${edits} Undo brings The Zone back.`, confirm: "Close The Zone", cancel: "Keep it open", danger: awayItems.length > 0 }))) return;
+      if (rest || awayItems.length) {
+        const p = await choose({ title: "Close The Zone?", body: <>{goes}{away}</>, options: [...later, { id: "close", label: "Close The Zone", main: true, danger: awayItems.length > 0 }] });
+        if (p === "min") return "min" as const;
+        if (p !== "close") return;
+      }
       done("Closed The Zone", true);
       return;
     }
-    const pick = await choose({ title: "Close The Zone?", body: rest ? `The ${cards(n)} you placed stay${n === 1 ? "s" : ""} where you put ${n === 1 ? "it" : "them"}, on Hold. The ${cards(rest)} still in The Zone go. ${edits} Undo brings The Zone back.` : `The ${cards(n)} you placed stay${n === 1 ? "s" : ""} where you put ${n === 1 ? "it" : "them"}, on Hold. Undo brings The Zone back.`,
-      options: [{ id: "rest", label: `Close, keep the ${n} placed`, main: true }, { id: "all", label: `Close, remove the ${n} placed too`, danger: true }, { id: "keep", label: "Keep it open" }] });
+    const pick = await choose({ title: "Close The Zone?", body: <>The {cards(n)} you placed stay{n === 1 ? "s" : ""}, on Hold. {goes}{away}</>,
+      options: [...later, { id: "all", label: `Close, remove the ${n} placed too`, danger: true }, { id: "rest", label: `Close, keep the ${n} placed`, main: true }] });
+    if (pick === "min") return "min" as const;
     if (pick === "rest") { done("Closed The Zone", true); toast(`Kept the ${cards(n)} you placed, on Hold`, { icon: "layers" }); }
     if (pick === "all") {
       // (Copies only: a card moved in from the map and placed again is the course's own.)
@@ -1588,7 +1599,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
             onInView={(id) => setMapLesson(course.id, id)}
             lessonBar={(lid) => lessonBar(lid)}
             copied={mapCopied}
-            onReorderCopy={reorderCopy} onMoveCopy={moveCopy} onTidyZone={tidyZone}
+            onReorderCopy={reorderCopy} onMoveCopy={moveCopy} onTidyZone={tidyZone} onZoneFan={zoneFan}
             onRemoveCopy={removeCopy}
             onRestoreCopy={restoreCopy}
             onDuplicateCopy={duplicateCopy}
@@ -1607,7 +1618,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
             })() : null}
             onPlaceCopy={placeCopy}
             onCallBack={callBack}
-            onStopCopying={() => void closeZone()} onLockZone={toggleLock} onMinZone={(min) => setCopying((t) => (t ? { ...t, min } : t))} onOpenZoneCard={openZoneCard} onMoveToZone={moveToZone} onZoneWire={(port, to) => setCopying((t) => (t ? zoneWire(t, port, to) : t))} onZoneCut={(port, to) => setCopying((t) => (t ? zoneCut(t, port, to) : t))}
+            onStopCopying={() => closeZone()} onLockZone={toggleLock} onMinZone={(min) => setCopying((t) => (t ? { ...t, min } : t))} onOpenZoneCard={openZoneCard} onMoveToZone={moveToZone} onZoneWire={(port, to) => setCopying((t) => (t ? zoneWire(t, port, to) : t))} onZoneCut={(port, to) => setCopying((t) => (t ? zoneCut(t, port, to) : t))}
             onMoveLesson={readOnly ? undefined : async (id, weekId, before) => {
               const name = mapUnits.get(id)?.title ?? "the lesson";
               const r = await structural<{ ok?: boolean; error?: string }>(`Moved “${name}”`, () => op(course.id, { op: "moveLesson", lessonId: id, weekId, ...(before ? { beforeLessonId: before } : {}) }));

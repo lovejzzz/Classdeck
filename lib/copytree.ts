@@ -401,3 +401,15 @@ export function sayOf(m: Module): string {
   return JSON.stringify({ ...m, id: undefined, members: undefined,
     questions: m.questions?.map((q) => ({ ...q, next: undefined })), bands: m.bands?.map((b) => ({ ...b, next: undefined })) });
 }
+
+/**
+ * A bundle in The Zone with its cards changed from its fan, as on the map: in a new order (`members`), one deleted
+ * (`drop`: it's gone from The Zone), or one taken out (`out`: it's a copy of its own beside the bundle).
+ */
+export function fanEdit<T extends Pick<CopyTree, "items" | "cards">>(t: T, bundle: string, members: string[], drop?: string, out?: string): T {
+  const it = t.items.find((x) => x.id === bundle || x.members.includes(bundle));
+  const cards = t.cards.filter((c) => c.id !== drop).map((c) => (c.id === bundle ? { ...c, members } : c));
+  let items = t.items.map((x) => (x === it ? { ...x, members: x.members.filter((m) => m !== drop && m !== out) } : x));
+  if (out && it) items = [...items, { id: out, depth: it.depth, parent: it.parent, members: [], loose: true, ...(it.group ? { group: it.group } : {}) }];
+  return { ...t, cards, items };
+}

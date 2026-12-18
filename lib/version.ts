@@ -19,6 +19,8 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
       "Fixed: lines stayed put while The Zone bounced at the end of a scroll; a long choice in an Are-you-sure box ran out of it",
       "One card picked on the map: the bar offers Duplicate (it says Duplication in progress while that card's copies wait in The Zone)",
       "A copy changed in The Zone is no longer a copy: its Copy tag goes up in smoke, as every corner tag now does when it goes (Hold once dealt, too)",
+      "Close The Zone asks more briefly, with what's lost in red, and offers Minimize beside Keep it open",
+      "A bundle's fan in The Zone works as on the map: tap a card to open it, drag it along the fan, hold it to delete it or take it out",
     ],
   },
   {

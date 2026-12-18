@@ -432,7 +432,7 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
 /** Presses that already started a card's move (the head's, then the card's around it, hear the same one). */
 const started = new WeakSet<Event>();
 
-export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undealt, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, onAddWeek, onMoveLesson, copied, onDelete, trash = [], onRestore, onForget, lessonBar, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {}, onInView, copying, onPlaceCopy, onCallBack, onStopCopying, onLockZone, onZoneWire, onZoneCut, onOpenZoneCard, onMoveToZone, onMinZone, onReorderCopy, onMoveCopy, onTidyZone, onRemoveCopy, onRestoreCopy, onBundleCopy, onDuplicateCopy, onDuplicate, pulled }: {
+export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undealt, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, onAddWeek, onMoveLesson, copied, onDelete, trash = [], onRestore, onForget, lessonBar, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {}, onInView, copying, onPlaceCopy, onCallBack, onStopCopying, onLockZone, onZoneWire, onZoneCut, onOpenZoneCard, onMoveToZone, onMinZone, onReorderCopy, onMoveCopy, onTidyZone, onZoneFan, onRemoveCopy, onRestoreCopy, onBundleCopy, onDuplicateCopy, onDuplicate, pulled }: {
   /** Finishing a lesson or week opens another (or no longer does). */
   onLink: (from: string, to: string, on: boolean) => void | Promise<void>;
   /** Each week's name as written (without its circled number), for editing. */
@@ -527,7 +527,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   onPlaceCopy?: (id: string, lessonId: string, before: string | null) => void;
   /** A placed copy back into the holding area. */
   onCallBack?: (id: string) => void;
-  onStopCopying?: () => void;
+  /** Close The Zone (it asks first): "min" if Minimize was chosen instead. */
+  onStopCopying?: () => Promise<"min" | void> | void;
   /** Lock The Zone open (or unlock it). */
   onLockZone?: () => void;
   /** A line drawn from an answer to a card in The Zone, or from a card in it to anything. */
@@ -545,6 +546,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   onReorderCopy?: (id: string, before: string | null) => void;
   /** A copy put somewhere in The Zone (free, on its dots); Tidy up: all of them back in their tree. */
   onMoveCopy?: (id: string, p: { x: number; y: number }) => void; onTidyZone?: () => void;
+  /** A bundle in The Zone changed from its fan (as on the map): its cards' order; one deleted (`drop`) or taken out. */
+  onZoneFan?: (bundle: string, members: string[], drop?: string, out?: string) => void;
   onRemoveCopy?: (id: string) => void;
   onRestoreCopy?: (id: string) => void;
   onBundleCopy?: (into: string, add: string) => string | null;
@@ -2955,10 +2958,21 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       </div>
       </>, document.body)}
       {copying && !copying.min && (
-        <CopyTray motion={zoneMoves} onMinimize={readOnly ? undefined : minimizeZone} onLessonOut={readOnly ? undefined : (e, id) => startDrag(e, { from: id, q: DONE, option: 0 })} links={copying.links} onCut={(l) => onZoneCut?.({ from: l.from, q: l.q, option: l.option }, l.to ?? l.b)} locked={!!copying.locked} onLock={() => onLockZone?.()} widthPx={trayW} snapped={snapped} backOver={back?.id ?? null} face={trayFace} jiggle={trayJiggle} gather={trayGather} gatherOver={gatherOver} pos={copying.pos} edited={copying.edited} drop={trayDrop} onTidy={readOnly ? undefined : onTidyZone} order={trayOrder} onto={zoneLine?.over && zoneLine.ok ? zoneLine.over : trayOnto}
+        <CopyTray motion={zoneMoves} onMinimize={readOnly ? undefined : minimizeZone} onLessonOut={readOnly ? undefined : (e, id) => startDrag(e, { from: id, q: DONE, option: 0 })} links={copying.links} onCut={(l) => onZoneCut?.({ from: l.from, q: l.q, option: l.option }, l.to ?? l.b)} locked={!!copying.locked} onLock={() => onLockZone?.()} widthPx={trayW} snapped={snapped} backOver={back?.id ?? null} face={trayFace} jiggle={trayJiggle} gather={trayGather} gatherOver={gatherOver} pos={copying.pos} edited={copying.edited} fanOf={(g, members, p) => (
+            // A bundle's fan in The Zone is the map's: its cards open, move along it, are held to delete or take out.
+            <Fan members={members} x={p.x} y={p.y} open={false} faded={false}
+              act={readOnly || trayJiggle || trayGather || copyDrag ? undefined : {
+                toCanvas: (cx, cy) => { const c = document.querySelector<HTMLElement>("[data-tray-content]"), r = c?.getBoundingClientRect(); const k = r ? r.width / Number(c!.dataset.w || 1) : 1; return { x: (cx - (r?.left ?? 0)) / k, y: (cy - (r?.top ?? 0)) / k }; },
+                onOpen: (id) => onOpenZoneCard?.(id),
+                onReorder: (ids) => onZoneFan?.(g.id, ids),
+                onDelete: (c) => onZoneFan?.(g.id, members.map((x) => x.id).filter((x) => x !== c.id), c.id),
+                onTakeOut: (c) => onZoneFan?.(g.id, members.map((x) => x.id).filter((x) => x !== c.id), undefined, c.id),
+                onHot: () => {},
+              }} />
+          )} drop={trayDrop} onTidy={readOnly ? undefined : onTidyZone} order={trayOrder} onto={zoneLine?.over && zoneLine.ok ? zoneLine.over : trayOnto}
           onRemove={(id) => onRemoveCopy?.(id)} onDuplicate={(id) => onDuplicateCopy?.(id)} onRestore={(id) => onRestoreCopy?.(id)} onGather={(id) => { setTrayGather(id); setTrayJiggle(false); }} onDone={() => { setTrayJiggle(false); setTrayGather(null); }} items={copying.items} cards={copying.cards} placedIn={copyPlaced} where={lessonName} zoom={zoom} title={copying.title} fill={fill}
           heads={copying.names} slots={entering?.slots ? stillFlying : []} focus={entering?.add ? { at: entering.at, ids: entering.from.map((f) => f.id) } : undefined}
-          grabbing={copyDrag && !copyDrag.zone ? copyDrag.id : null} arriving={[...flies.map((f) => f.id), ...stillFlying, ...(returningNow ? [returningNow.id] : [])]} onGrab={grabCopy} onCallBack={(id) => onCallBack?.(id)} onGo={goToCopy} onStop={() => onStopCopying?.()} />
+          grabbing={copyDrag && !copyDrag.zone ? copyDrag.id : null} arriving={[...flies.map((f) => f.id), ...stillFlying, ...(returningNow ? [returningNow.id] : [])]} onGrab={grabCopy} onCallBack={(id) => onCallBack?.(id)} onGo={goToCopy} onStop={() => { void Promise.resolve(onStopCopying?.()).then((r) => { if (r === "min") minimizeZone(); }); }} />
       )}
       {copying && !copying.min && (
         <div role="separator" aria-orientation="vertical" aria-label="Resize The Zone (double-click: reset)" title="Drag to resize · double-click to reset"

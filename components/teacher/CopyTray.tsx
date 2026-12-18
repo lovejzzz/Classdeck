@@ -343,7 +343,7 @@ function BackButton({ label, onClick, fs }: { label: string; onClick: () => void
  * delete and a bundle button, as on the map), bundled and deleted here. A copy put in a lesson, deleted or bundled leaves
  * a dashed place saying so (its lesson's name to go there, or what it's bundled with) and a ↩ button to undo that.
  */
-export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = false, onLock, onMinimize, arriving = [], slots = [], heads: names = [], focus, widthPx, snapped, backOver, face, items, cards, placedIn, where, zoom, fill, grabbing, onGrab, onCallBack, onGo, onStop, jiggle, gather, gatherOver = null, pos = null, edited, drop = null, onTidy, order, onto, onRemove, onRestore, onGather, onDone, onDuplicate }: {
+export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = false, onLock, onMinimize, arriving = [], slots = [], heads: names = [], focus, widthPx, snapped, backOver, face, items, cards, placedIn, where, zoom, fill, grabbing, onGrab, onCallBack, onGo, onStop, jiggle, gather, gatherOver = null, pos = null, edited, fanOf, drop = null, onTidy, order, onto, onRemove, onRestore, onGather, onDone, onDuplicate }: {
   /** How it comes and goes when it's minimized and brought back: `going` "min" as it goes into its pocket, `from` the
    *  pocket it comes out of. */
   motion?: { going: () => "min" | null; from: () => DOMRect | null };
@@ -355,7 +355,9 @@ export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = fals
   /** Where the teacher put the cards (free), and where a dragged one would land; Tidy up (back to the tree). */
   pos?: Record<string, { x: number; y: number }> | null;
   /** Copies changed in The Zone (no longer the same as the card they're copies of): no Copy tag. */
-  edited?: string[]; drop?: { id: string; x: number; y: number; lx: number; ly: number; snap: boolean } | null; onTidy?: () => void;
+  edited?: string[];
+  /** A bundle's fan, drawn by the map (the same fan as there, with what its cards can do). */
+  fanOf?: (bundle: Module, members: Module[], p: { x: number; y: number }) => React.ReactNode; drop?: { id: string; x: number; y: number; lx: number; ly: number; snap: boolean } | null; onTidy?: () => void;
   onRemove: (id: string) => void; onRestore: (id: string) => void; onGather: (id: string) => void; onDone: () => void; onDuplicate: (id: string) => void;
 }) {
   // (While a copy is dragged along its row, the others make room for it where it would go.)
@@ -420,6 +422,9 @@ export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = fals
       if (!r.width || !el.isConnected) return;
       const ghost = el.cloneNode(true) as HTMLElement;
       ghost.removeAttribute("data-copy-tray");
+      // (A picture of it on its way: nothing in it can be pressed or read out.)
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.inert = true;
       ghost.querySelectorAll("[data-tray-card], [data-tray-slot], [data-tray-body], [data-tray-head], [data-tray-place], [data-tray-port]").forEach((n) => ["data-tray-card", "data-tray-slot", "data-tray-body", "data-tray-head", "data-tray-place", "data-tray-port"].forEach((a) => n.removeAttribute(a)));
       const inner = ghost.querySelector<HTMLElement>(".tree-canvas"), scroll = el.querySelector<HTMLElement>(".tree-canvas");
       Object.assign(ghost.style, { position: "fixed", left: `${r.left / k}px`, top: `${r.top / k}px`, width: `${r.width / k}px`, height: `${r.height / k}px`, margin: "0", zIndex: "20", pointerEvents: "none", zoom: String(k) });
@@ -586,7 +591,8 @@ export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = fals
               const hot = onto === it.id || gather === it.id;
               return m ? (
                 <Fragment key={it.id}>
-                {fan.map((c, i) => {
+                {fanOf && m.type === "group" && <Fragment key={`fan-${it.id}`}>{fanOf(m, it.members.map((id) => cards.find((c) => c.id === id)).filter((c): c is Module => !!c && c.type !== "group"), p)}</Fragment>}
+                {!fanOf && fan.map((c, i) => {
                   const turn = (i - (fan.length - 1) / 2) * 8;
                   return <div key={c.id} aria-hidden="true" className={`pointer-events-none absolute origin-bottom overflow-hidden rounded-[18px] shadow-[0_8px_20px_-12px_rgba(20,20,18,0.4)] transition-[left,top,opacity] duration-200 ${grabbing === it.id ? "opacity-30" : ""} ${arriving.includes(it.id) ? "invisible" : ""}`}
                     style={{ left: p.x + TRAY_W * 0.07 + turn * 2.2, top: p.y - FAN, width: TRAY_W * 0.86, height: TRAY_H * 0.86, transform: `rotate(${turn}deg)`, ...still(it.id) }}><div className="origin-top-left" style={{ width: TRAY_W, height: TRAY_H, transform: "scale(0.86)" }}>{face(c)}</div></div>;

@@ -259,10 +259,21 @@ check("…and opened: its edits, its placed copy and its lock are kept", (await 
 check("the pocket opens it again, as it was (still locked)", (await page.locator("[data-copy-tray]").count()) === 1 && (await page.getByRole("button", { name: "Stop keeping The Zone open" }).count()) === 1 && (await page.locator('[data-tray-card="c-l2"]').count()) === 1);
 
 // —— Close The Zone, Undo, Redo ——
-await page.getByRole("button", { name: "Close The Zone" }).click();
+await page.locator("[data-copy-tray] .zone-close").click();
 await settle(500);
 const dlg = await page.locator('[role="dialog"], [role="alertdialog"]').last().innerText();
-check("Close says what goes: the copies, the changes, the cards from the map (to the Trash)", /moved here from the map/.test(dlg) && /Trash/.test(dlg) && /Changes you made/.test(dlg), dlg);
+const reds = await page.locator('[role="alertdialog"] .text-bad').allInnerTexts();
+check("Close says what goes, short, the key words in red: the cards not in a lesson, the ones from the map (to the Trash)", /from the map/.test(dlg) && /Trash/.test(dlg) && /not in a lesson go/.test(dlg) && !/Undo brings/.test(dlg) && reds.some((r) => /not in a lesson go/.test(r)) && reds.some((r) => /Trash/.test(r)), { dlg, reds });
+// Minimize, beside Keep it open: The Zone goes into its pocket instead, as it was.
+const order = await page.locator('[role="alertdialog"] button').allInnerTexts();
+check("…with Minimize right of Keep it open", order.indexOf("Minimize") === order.indexOf("Keep it open") + 1, order);
+await page.getByRole("button", { name: "Minimize", exact: true }).click();
+await settle(900);
+check("Minimize: The Zone is in its pocket, nothing closed", (await page.locator("[data-copy-tray]").count()) === 0 && (await page.locator("[data-zone-pocket]").count()) === 1);
+await page.locator("[data-zone-pocket]").click();
+await settle(900);
+await page.locator("[data-copy-tray] .zone-close").click();
+await settle(500);
 await page.getByRole("button", { name: /^Close, keep the 1 placed$/ }).click();
 await settle(1800);
 let ids = (await lessonIds()).flat();

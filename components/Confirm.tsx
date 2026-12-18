@@ -9,9 +9,9 @@ import { createPortal } from "react-dom";
  *   if (await ask({ title: "Delete this card?", body: "…", confirm: "Delete", danger: true })) { … }
  */
 /** `typeToConfirm`: the confirm button stays off until this is typed exactly (a name, for a delete that can’t be undone). */
-type Ask = { title: string; body?: string; confirm?: string; cancel?: string; danger?: boolean; typeToConfirm?: string };
+type Ask = { title: string; /** Words, or words with what matters picked out (in red, say). */ body?: React.ReactNode; confirm?: string; cancel?: string; danger?: boolean; typeToConfirm?: string };
 /** A question with several answers; null: none of them (closed, Esc). */
-type Choose = { title: string; body?: string; options: { id: string; label: string; main?: boolean; danger?: boolean }[] };
+type Choose = { title: string; body?: React.ReactNode; options: { id: string; label: string; main?: boolean; danger?: boolean }[] };
 type Pending = Ask & { seq: number; resolve: (ok: boolean) => void; options?: Choose["options"]; pick?: (id: string) => void };
 let seq = 0;
 

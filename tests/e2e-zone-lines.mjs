@@ -191,6 +191,27 @@ await page.getByRole("button", { name: "Done", exact: true }).click();
 await settle(500);
 check("Done: the empty place goes", (await page.locator("[data-gather-slot]").count()) === 0);
 
+// —— A bundle's fan in The Zone works as on the map: tap opens a card, holding shows delete / take out ——
+{
+  const fanCard = `${card$(GRP)} ~ * [data-fan-card], [data-copy-tray] [data-fan-card]`;
+  const fc = page.locator("[data-copy-tray] [data-fan-card]").first();
+  await fc.scrollIntoViewIfNeeded().catch(() => {}); await page.evaluate(() => window.scrollTo(0, 0)); await settle(300);
+  check("a bundle in The Zone has the map's fan (its cards can be pressed)", (await page.locator("[data-copy-tray] [data-fan-card]").count()) >= 2);
+  let b = await fc.boundingBox();
+  await page.mouse.click(b.x + b.width / 2, b.y + 24);
+  await settle(900);
+  check("tap a card in the fan: its window opens (with only Hold)", (await page.locator("[data-zone-hold]").count()) === 1);
+  await page.locator("[data-zone-hold]").click();
+  await settle(700);
+  b = await fc.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + 24); await page.mouse.down(); await settle(800); await page.mouse.up(); await settle(400);
+  check("hold a card in the fan: its delete and take-out buttons show", (await page.locator("[data-copy-tray] [data-fan-delete]").count()) >= 2);
+  const n0 = (await zoneCards()).length;
+  await page.locator('[data-copy-tray] [data-fan-delete][aria-label^="Take"]').last().click();
+  await settle(900);
+  check("take one out: it's a copy of its own in The Zone", (await zoneCards()).length === n0 + 1, { n0, now: (await zoneCards()).length });
+}
+
 check("no errors in the page", errors.length === 0, errors);
 await browser.close();
 const failed = results.filter(([, ok]) => !ok).length;
