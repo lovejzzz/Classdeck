@@ -10,8 +10,8 @@ import { CATEGORIES, type ConnectorInfo } from "@/lib/connectors/types";
 import { toast } from "@/lib/toast";
 import { ask } from "@/components/Confirm";
 import { SiteFooter } from "@/components/SiteFooter";
-import { AiSettings } from "@/components/teacher/AiSettings";
-import { providerMeta, type AiProvider } from "@/lib/aimeta";
+import { AiReady, AiSettings } from "@/components/teacher/AiSettings";
+import { type AiProvider, type AiSetup } from "@/lib/aimeta";
 import { McpSettings } from "@/components/teacher/McpSettings";
 import { splitName } from "@/lib/namesplit";
 import { lastPage } from "@/components/LastPage";
@@ -197,7 +197,7 @@ function StudentSettings({ studying, me0 }: { studying: Studying[]; me0: Me }) {
   );
 }
 
-type AiState = { active: AiProvider | null } | null;
+type AiState = { active: AiProvider | null; providers?: AiSetup["providers"] } | null;
 
 /** A teacher's two settings beyond their account, one row each: their AI, and MCP (using Questhand from an AI app of theirs).
  * The site owner also has a row for the tools and APIs. A row opens to change it. */
@@ -208,20 +208,20 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
   // The rows' summaries; read again when a row closes, since it may have changed.
   useEffect(() => {
     if (open === "ai") return;
-    fetch("/api/ai").then((r) => (r.ok ? r.json() : null)).then((j) => setAi(j?.ai ? { active: j.ai.active ?? null } : null)).catch(() => setAi(null));
+    fetch("/api/ai").then((r) => (r.ok ? r.json() : null)).then((j) => setAi(j?.ai ? { active: j.ai.active ?? null, providers: j.ai.providers } : null)).catch(() => setAi(null));
   }, [open]);
   useEffect(() => {
     if (open === "mcp") return;
     fetch("/api/mcp-link").then((r) => (r.ok ? r.json() : null)).then((j) => setMcp(j ? { link: j.link, used: j.used, apps: (j.apps ?? []).map((a: { name: string }) => a.name) } : null)).catch(() => setMcp(null));
   }, [open]);
-  const onAi = useCallback((active: AiProvider | null) => setAi({ active }), []);
-  const aiText = ai === undefined ? "" : ai?.active ? `${providerMeta(ai.active).name} · Ready` : "Not connected";
+  const onAi = useCallback((active: AiProvider | null) => setAi((was) => ({ active, providers: was?.providers })), []);
+  const aiText = ai === undefined ? "" : ai?.active ? "" : "Not connected";
   const mcpText = mcp === undefined ? "" : mcp?.apps.length ? `${[...new Set(mcp.apps)].join(", ")} · Connected` : mcp?.used ? "Personal link · Connected" : "Not connected";
-  const row = (id: Exclude<Open, null>, label: string, value: string, body: React.ReactNode, ok?: boolean) => (
+  const row = (id: Exclude<Open, null>, label: string, value: string, body: React.ReactNode, ok?: boolean, summary?: React.ReactNode) => (
     <div className="border-t border-line first:border-t-0">
       <button onClick={() => onOpen(id)} aria-expanded={open === id} className="press flex w-full items-center gap-4 px-5 py-4 text-left hover:bg-[#fafaf9]">
         <span className="flex-none text-[13.5px] text-ink sm:w-48">{label}</span>
-        <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-[13px] text-ink-2">{ok !== undefined && value && <span className={`h-2 w-2 flex-none rounded-full ${ok ? "bg-ok" : "bg-line-strong"}`} />}<span className="truncate">{value}</span></span>
+        <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-[13px] text-ink-2">{ok !== undefined && value && <span className={`h-2 w-2 flex-none rounded-full ${ok ? "bg-ok" : "bg-line-strong"}`} />}{summary ?? <span className="truncate">{value}</span>}</span>
         <Icon name="chevron" size={12} className={`flex-none text-ink-3 transition-transform duration-300 ${open === id ? "rotate-180" : "-rotate-90"}`} />
       </button>
       {open === id && <div className="rise border-t border-line bg-[#fafaf9] px-5 py-5">{body}</div>}
@@ -229,7 +229,7 @@ function TeachingRows({ open, onOpen }: { open: Open; onOpen: (o: Exclude<Open, 
   );
   return (
     <section className="card rise mt-4 overflow-hidden">
-      {row("ai", "AI", aiText, <AiSettings bare onChange={onAi} />, !!ai?.active)}
+      {row("ai", "AI", aiText, <AiSettings bare onChange={onAi} />, ai?.active ? undefined : false, ai?.active ? <AiReady providers={ai.providers} /> : undefined)}
       {row("mcp", "MCP connector", mcpText, <McpSettings bare />, !!mcp?.used || !!mcp?.apps.length)}
       {canAdd && row("tools", "Tools and APIs · site owner", "", <ToolsList />)}
     </section>

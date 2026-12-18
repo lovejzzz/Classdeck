@@ -33,6 +33,31 @@ const JOBS: { id: Job; word: string; name: string; icon: string }[] = [
 ];
 const CAN: Record<AiProvider, Job[]> = { openai: ["voice", "video", "audio", "write", "image"], anthropic: ["write"], gemini: ["voice", "video", "write", "image"] };
 
+/** What the teacher's keys make ready, job by job (a key the service no longer takes, or that's out of credit, doesn't). */
+export function readyJobs(providers: AiSetup["providers"] | undefined): Set<Job> {
+  const on = new Set<Job>();
+  for (const [p, v] of Object.entries(providers ?? {}) as [AiProvider, AiSetup["providers"][AiProvider]][]) {
+    if (!v || (v.status && v.status.state !== "ready")) continue;
+    CAN[p]?.forEach((j) => on.add(j));
+  }
+  return on;
+}
+/** Settings' AI row, closed: each thing AI does, as its icon, green with a tick when it's ready. */
+export function AiReady({ providers }: { providers: AiSetup["providers"] | undefined }) {
+  const on = readyJobs(providers);
+  return (
+    <span className="flex items-center gap-1.5" aria-label={`Ready: ${JOBS.filter((j) => on.has(j.id)).map((j) => j.name).join(", ") || "nothing yet"}`}>
+      {JOBS.map((j) => (
+        <span key={j.id} data-ai-job={j.id} data-ready={on.has(j.id) || undefined} title={on.has(j.id) ? `${j.name}: ready` : `${j.name}: needs a key that does it`}
+          className={`relative flex h-7 w-7 flex-none items-center justify-center rounded-full ${on.has(j.id) ? "bg-ok/10 text-ok" : "bg-lane text-ink-3/50"}`}>
+          <Icon name={j.icon} size={14} strokeWidth={2} />
+          {on.has(j.id) && <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-ok text-white ring-2 ring-white"><Icon name="check" size={8} strokeWidth={3.2} /></span>}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** One thing it does, as a small chip: green when it can, grey when it can't. */
 function Chip({ job, on, full }: { job: (typeof JOBS)[number]; on: boolean; /** The job's whole name (Custom's rows), not its one word. */ full?: boolean }) {
   return (

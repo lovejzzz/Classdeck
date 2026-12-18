@@ -7,6 +7,7 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
     date: "2026-12-18",
     changes: [
       "Talking with Olive on a ChatGPT key now uses gpt-live-1.2 (a voice picked as gpt-live-1.1 moves up to it)",
+      "Settings → AI shows what's ready as icons (voice, videos, recordings, writing, pictures), green with a tick, instead of one service's name",
       "On a call, when Olive needs to see something on your screen to help (another app, a file, a website), a box under her face asks to see it: Share screen picks what to show, Stop ends it, and nothing is shown until you press Share",
       "The holding area is now The Zone, a workbench beside the map: cards are put anywhere in it (they settle on its dots), and Tidy up (a crystal ball) glides them back into their tree, their lines with them",
       "In The Zone, as on the map: lines are drawn, cut with the scissors and routed the same way, between its cards and to and from the map, lessons and weeks; the diamonds are the map's",
