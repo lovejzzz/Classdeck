@@ -563,26 +563,10 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   // one Undo took off the map (when it comes back). Each lands in its place there, a little after the one before.
   const [flies, setFlies] = useState<{ id: string; x: number; y: number; scale: number; glide: boolean; delay: number; slow: boolean }[]>([]);
   const returning = copying?.returning, entering = copying?.entering;
-  const flight = (from: { id: string; x: number; y: number; w: number }[], stagger: number, slow: boolean) => {
-    setFlies(from.map((f) => ({ id: f.id, x: f.x, y: f.y, scale: f.w / W, glide: false, delay: 0, slow })));
-    const t1 = setTimeout(() => {
-      setFlies(from.map((f, i) => {
-        const slot = document.querySelector(`[data-tray-card="${CSS.escape(f.id)}"]`)?.getBoundingClientRect();
-        return slot ? { id: f.id, x: slot.left, y: slot.top, scale: slot.width / W, glide: true, delay: i * stagger, slow } : { id: f.id, x: f.x, y: f.y, scale: f.w / W, glide: true, delay: 0, slow };
-      }));
-    }, 60);
-    const t2 = setTimeout(() => {
-      setFlies([]);
-      for (const f of from) { setSnapped(f.id); setTimeout(() => setSnapped((x) => (x === f.id ? null : x)), 500); }
-    }, 60 + (slow ? 560 : 300) + from.length * stagger);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
-  };
-  useEffect(() => {
-    if (!returning) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the flight starts as the holding area opens
-    return flight([returning], 0, false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [returning?.at]);
+  // Undo after the holding area closed: it opens again and the card flies back to its place in it (FlyCard: setting off
+  // gently and landing where its place is once the map has zoomed to fit, as the first time).
+  const [backAt, setBackAt] = useState<number | null>(null);
+  const returningNow = returning && backAt !== returning.at ? returning : null;
   // The first time it opens: each copy flies from the Duplicate box's picture to its place (FlyCard), one after another.
   // As it opens, the map zooms (the holding area's cards are the map's size) so the whole copied tree fits in it: no
   // wider than the holding area can be, no taller than it is (and no closer than 100%).
@@ -2657,7 +2641,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
         <CopyTray widthPx={trayW} snapped={snapped} backOver={back?.id ?? null} face={trayFace} jiggle={trayJiggle} gather={trayGather} order={trayOrder} onto={trayOnto}
           onRemove={(id) => onRemoveCopy?.(id)} onDuplicate={(id) => onDuplicateCopy?.(id)} onRestore={(id) => onRestoreCopy?.(id)} onGather={(id) => { setTrayGather(id); setTrayJiggle(false); }} onDone={() => { setTrayJiggle(false); setTrayGather(null); }} items={copying.items} cards={copying.cards} placedIn={copyPlaced} where={lessonName} zoom={zoom} title={copying.title} fill={fill}
           heads={copying.names} slots={entering?.slots ? stillFlying : []} focus={entering?.add ? { at: entering.at, ids: entering.from.map((f) => f.id) } : undefined}
-          grabbing={copyDrag?.id ?? null} arriving={[...flies.map((f) => f.id), ...stillFlying]} onGrab={grabCopy} onCallBack={(id) => onCallBack?.(id)} onGo={goToCopy} onStop={() => onStopCopying?.()} />
+          grabbing={copyDrag?.id ?? null} arriving={[...flies.map((f) => f.id), ...stillFlying, ...(returningNow ? [returningNow.id] : [])]} onGrab={grabCopy} onCallBack={(id) => onCallBack?.(id)} onGo={goToCopy} onStop={() => onStopCopying?.()} />
       )}
       {copying && (
         <div role="separator" aria-orientation="vertical" aria-label="Resize the holding area (double-click: reset)" title="Drag to resize · double-click to reset"
@@ -2677,6 +2661,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           const m = copying.cards.find((c) => c.id === f.id);
           return m && stillFlying.includes(f.id) ? <FlyCard key={`${entering.at}-${f.id}`} m={m} face={trayFace} from={f} to={f.id} mini={entering.mini !== false} arc={!!entering.source} delay={entering.slots ? SCROLL_MS + 80 : entering.add ? SCROLL_MS : 0} onDone={() => flyLanded(f.id)} /> : null;
         })}
+        {returningNow && (() => { const m = copying.cards.find((c) => c.id === returningNow.id); return m ? <FlyCard key={`back-${returningNow.at}`} m={m} face={trayFace} from={returningNow} to={returningNow.id} delay={60} onDone={() => setBackAt(returningNow.at)} /> : null; })()}
         {flies.map((f) => { const m = copying.cards.find((c) => c.id === f.id); return m ? <TrayGhost key={f.id} face={trayFace} m={m} x={f.x} y={f.y} scale={f.scale} glide={f.glide} delay={f.delay} slow={f.slow} /> : null; })}
         {back && (() => { const m = lessons.flatMap((l) => l.modules).find((c) => c.id === back.id); return m ? <TrayGhost face={trayFace} m={m} x={back.x} y={back.y} scale={zoom * pageZoom()} glide={back.snap} /> : null; })()}
       </>, document.body)}

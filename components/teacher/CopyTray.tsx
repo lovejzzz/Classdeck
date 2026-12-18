@@ -131,8 +131,9 @@ export function CopyTray({ arriving = [], slots = [], heads: names = [], focus, 
       style={{ width: widthPx ? widthPx : `clamp(250px, ${Math.round(width * zoom + 2)}px, 42vw)`, height: fill ?? undefined }}>
       <div className="flex flex-none items-center gap-2 border-b border-line px-3 py-2.5">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-semibold text-ink">{gather ? `Bundling with “${gatherTitle}”` : names.length > 1 ? `Copies of ${names.length} cards` : `Copy of “${title || "Untitled card"}”`}</div>
-          <div className="truncate text-[11.5px] text-ink-3">{gather ? "Tap other copies to put them in the bundle" : jiggle ? "Delete, bundle or duplicate a copy" : `${left} of ${live.length} to place · drag them into a lesson`}</div>
+          {/* (Narrow, it wraps rather than cutting the name off.) */}
+          <div className="line-clamp-2 break-words text-[13px] font-semibold leading-snug text-ink">{gather ? `Bundling with “${gatherTitle}”` : names.length > 1 ? `Copies of ${names.length} cards` : `Copy of “${title || "Untitled card"}”`}</div>
+          <div className="text-[11.5px] leading-snug text-ink-3">{gather ? "Tap other copies to put them in the bundle" : jiggle ? "Delete, bundle or duplicate a copy" : `${left} of ${live.length} to place · drag them into a lesson`}</div>
         </div>
         {jiggle || gather
           ? <button onClick={onDone} className="btn btn-dark press h-8 flex-none px-4 text-[12.5px]">Done</button>

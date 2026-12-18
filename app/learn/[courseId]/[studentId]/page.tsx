@@ -621,6 +621,10 @@ export default function LearnPage() {
     await refresh();
   }
   function startOver() {
+    // What's on screen comes from the server again at once, not after the packs close: until then Today's Play and
+    // "Next" still offered cards the test had been dealt (and opening one put it back on the board).
+    setLocal({});
+    void refresh();
     const groups: Repack[] = [], ids = new Set<string>();
     if (!reducedMotion()) for (const l of resetWeek.lessons) {
       if (isSealed(l)) continue;

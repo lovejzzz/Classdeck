@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.99.94",
+    date: "2026-12-17",
+    changes: [
+      "Student View: after Start over, Today and Play no longer offer a card the test had dealt (opening it used to put it back on the board): what's on screen is the student's again at once, while the packs close",
+      "Undo after the holding area closed: the card flies back to its place setting off gently, and lands where its place is once the map has zoomed to fit",
+      "The holding area's name and count wrap onto a second line when it's narrow, rather than being cut off",
+    ],
+  },
+  {
     version: "0.6.99.93",
     date: "2026-12-17",
     changes: [
