@@ -37,17 +37,21 @@ export const forgetMe = () => { try { sessionStorage.removeItem("qh-dock"); } ca
 /** The signed-in person's photo (or initial) with a small menu: who they are, and Sign out. Shows nothing when signed out. */
 export function AccountMenu({ className = "", inboxElsewhere = false }: { className?: string; /** The page has its own Inbox button: no count on the photo, no Inbox in the menu. */ inboxElsewhere?: boolean }) {
   const me = useSyncExternalStore((f) => { knownSubs.add(f); return () => knownSubs.delete(f); }, knownNow, () => null);
-  const [open, setOpen] = useState(false);
-  // (Closing: drawn a moment longer, going back into the photo.)
-  const [leaving, setLeaving] = useState(false), wasOpen = useRef(false);
-  useEffect(() => {
-    if (open) { wasOpen.current = true; setLeaving(false); return; }
-    if (!wasOpen.current) return;
-    wasOpen.current = false;
-    setLeaving(true);
-    const t = setTimeout(() => setLeaving(false), 260);
-    return () => clearTimeout(t);
-  }, [open]);
+  // (Not data-mist: it has a closing of its own, and the page's mist would play a second one after it.)
+  // The menu: closed, open, or closing (drawn a moment longer, going back into the photo). One state, changed only by
+  // the presses themselves, so it's never drawn, gone and drawn again as it closes.
+  const [menu, setMenu] = useState<"closed" | "open" | "closing">("closed");
+  const menuNow = useRef(menu), closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const to = (m: "closed" | "open" | "closing") => { menuNow.current = m; setMenu(m); };
+  const open = menu === "open";
+  const setOpen = useCallback((v: boolean | ((o: boolean) => boolean)) => {
+    const next = typeof v === "function" ? v(menuNow.current === "open") : v;
+    clearTimeout(closing.current);
+    if (next) return to("open");
+    if (menuNow.current !== "open") return;
+    to("closing");
+    closing.current = setTimeout(() => { if (menuNow.current === "closing") to("closed"); }, 260);
+  }, []);
   const callNow = useCall(), talking = callNow.state === "on";
   const onBoard = usePathname()?.startsWith("/learn/") ?? false;
   // (Only drawn in the open menu, after the page has loaded, so reading it here is safe.)
@@ -60,6 +64,7 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
   const box = useRef<HTMLDivElement>(null);
   // Opened from under a window's dimmed backdrop (pressed there, the press is passed on to the photo): the menu is drawn
   // over the backdrop, under the photo, and the window stays open.
+  // (Decided as it opens, and kept till it's closed: drawn somewhere else as it closes, it would start closing again.)
   const [over, setOver] = useState(false);
   const place = (menu: React.ReactElement) => {
     if (!over || typeof document === "undefined") return menu;
@@ -109,7 +114,7 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
     <div ref={box} className={`relative flex items-center gap-2 ${className}`}>
       {/* Cards someone sent sealed in a pack open over the page, and are kept into this photo. */}
       {me.kind === "teacher" && <><PackArrivals /><BoxArrivals /></>}
-      <button onClick={(e) => { setOver(isCovered(e.currentTarget)); setOpen((o) => !o); }} aria-haspopup="menu" aria-expanded={open} aria-label={`Account: ${me.name}`}
+      <button onClick={(e) => { if (menuNow.current !== "open") setOver(isCovered(e.currentTarget)); setOpen((o) => !o); }} aria-haspopup="menu" aria-expanded={open} aria-label={`Account: ${me.name}`}
         className="press relative flex h-9 w-9 items-center justify-center rounded-full ring-1 ring-line hover:ring-line-strong">
         {/* On a call: their photo grows a little with their voice. */}
         {talking ? <span data-level="me" className="olive-speak flex rounded-full">{face(32)}</span> : face(32)}
@@ -117,9 +122,8 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
       </button>
       {/* Their assistant, asleep by the photo until pressed (and on a call, here from page to page). */}
       {me.kind === "teacher" && <><OliveDock /><OkBoxes /><SiteTools /></>}
-      {/* (wasOpen: the frame it's closed in, before leaving is set, it stays drawn: not gone for a frame and back.) */}
-      {(open || leaving || wasOpen.current) && place(
-        <div data-account-menu data-mist role="menu" className={`${open ? "pop" : "account-menu-out"} origin-top-right ${over ? "" : "absolute right-0 top-11 z-40"} w-60 rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]`}>
+      {menu !== "closed" && place(
+        <div data-account-menu role="menu" className={`${open ? "pop" : "account-menu-out"} origin-top-right ${over ? "" : "absolute right-0 top-11 z-40"} w-60 rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]`}>
           <div className="flex items-center gap-2.5 px-2.5 py-2">
             {me.kind === "teacher" ? (
               // Press the photo to choose another.
