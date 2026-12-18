@@ -1047,7 +1047,7 @@ export function OliveDock() {
   const press = () => { if (onCall) endCall(); else setAwake((x) => (x ? false : "waking")); };
   const label = stage === "dial" ? `Calling ${who.name}: press to stop` : stage === "on" ? `Talking with ${who.name}: press to hang up` : stage === "hang" ? `Hanging up` : awake ? `${who.name}: press to let her sleep` : busy ? `${who.name} is working` : `${who.name} is asleep: press to wake her`;
   return (
-    <div ref={box} data-olive-dock data-stage={stage} className="olive-d relative flex items-center">
+    <div ref={box} data-olive-dock data-stage={stage} data-busy={busy || undefined} className="olive-d relative flex items-center">
       <span className="olive-slot relative flex-none" data-three={stage === "awake" && working && d?.voice ? "" : undefined} aria-live="polite">
         {stage === "awake" && (
           <span className="olive-slot-in gap-1.5">

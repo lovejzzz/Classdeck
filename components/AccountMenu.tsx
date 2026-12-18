@@ -12,6 +12,7 @@ import { PhotoButton } from "./PhotoPicker";
 import { PackArrivals, rememberName } from "./CardPack";
 import { BoxArrivals } from "./BoxArrivals";
 import { OliveDock, useCall } from "./teacher/VoiceTalk";
+import { startPeek } from "@/lib/peek";
 
 type Me = { kind: "teacher" | "student" | null; name?: string; email?: string; picture?: string | null; courseId?: string; studentId?: string; courseTitle?: string };
 
@@ -45,6 +46,8 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
   const [inboxOpen, setInboxOpen] = useState(false);
   const loadInbox = useCallback(() => { fetch("/api/inbox").then((r) => (r.ok ? r.json() : null)).then((d) => d && setInbox(d)).catch(() => {}); }, []);
   const box = useRef<HTMLDivElement>(null);
+  // (Under a window's dimmed backdrop, their photo and Olive come back in their colours with the mouse on them.)
+  useEffect(() => { startPeek(); }, []);
   useEffect(() => {
     fetch("/api/auth").then((r) => r.json()).then((j) => { rememberName(j?.name); if (JSON.stringify(j) !== JSON.stringify(known)) setKnown(j); }).catch(() => {});
   }, []);
