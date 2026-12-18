@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.99.95",
+    date: "2026-12-17",
+    changes: [
+      "The holding area keeps its layout while it opens and closes (it shows more or less of itself, nothing in it moves), so a card flying back to it after Undo lands exactly in its place",
+    ],
+  },
+  {
     version: "0.6.99.94",
     date: "2026-12-17",
     changes: [

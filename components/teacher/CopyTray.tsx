@@ -72,6 +72,7 @@ export function CopyTray({ arriving = [], slots = [], heads: names = [], focus, 
   const live = items.filter((x) => !x.gone);
   const left = live.filter((x) => !placedIn.has(x.id)).length;
   const fs = (px: number) => px / zoom;
+  const trayWidth = widthPx ? widthPx : `clamp(250px, ${Math.round(width * zoom + 2)}px, 42vw)`;
   // It opens like a drawer from the map's left, pushing the map aside (and again when Undo brings it back).
   const box = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -128,7 +129,10 @@ export function CopyTray({ arriving = [], slots = [], heads: names = [], focus, 
   return (
     <aside ref={box} aria-label="Copies to place" data-copy-tray
       className="copy-tray relative flex flex-none select-none flex-col overflow-hidden rounded-2xl border border-line bg-white h-[calc(100dvh-11.75rem)] sm:h-[calc(100dvh-9.5rem)] min-h-[30rem]"
-      style={{ width: widthPx ? widthPx : `clamp(250px, ${Math.round(width * zoom + 2)}px, 42vw)`, height: fill ?? undefined }}>
+      style={{ width: trayWidth, height: fill ?? undefined }}>
+      {/* (Laid out at its full width while it opens and closes, which only shows more or less of it: nothing in it
+          reflows, and a copy flying in finds its place where it will stay.) */}
+      <div className="flex min-h-0 flex-1 flex-col" style={{ minWidth: trayWidth }}>
       <div className="flex flex-none items-center gap-2 border-b border-line px-3 py-2.5">
         <div className="min-w-0 flex-1">
           {/* (Narrow, it wraps rather than cutting the name off.) */}
@@ -215,6 +219,7 @@ export function CopyTray({ arriving = [], slots = [], heads: names = [], focus, 
             })}
           </div>
         </div>
+      </div>
       </div>
     </aside>
   );
