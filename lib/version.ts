@@ -21,6 +21,9 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
       "A copy changed in The Zone is no longer a copy: its Copy tag goes up in smoke, as every corner tag now does when it goes (Hold once dealt, too)",
       "Close The Zone asks more briefly, with what's lost in red, and offers Minimize beside Keep it open",
       "A bundle's fan in The Zone works as on the map: tap a card to open it, drag it along the fan, hold it to delete it or take it out",
+      "The Zone's header: its buttons are icons that open to their name when pointed at; beside “Duplication in progress” a copy is being made, beside “Workbench in use” a little bench",
+      "Close The Zone says you'll lose the duplicated cards not yet in a lesson; its buttons are Cancel, Minimize and Close The Zone, with their icons",
+      "Bundling where cards were put freely: the empty place pushes aside the cards in its way, and Done puts them back",
     ],
   },
   {

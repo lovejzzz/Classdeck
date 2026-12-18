@@ -70,3 +70,11 @@
 .tag-smoke { animation: tag-smoke 0.75s ease-out 0.12s both; }
 .tag-smoke .smoke-ch { display: inline-block; white-space: pre; animation: smoke-ch 0.7s cubic-bezier(0.3, 0.6, 0.4, 1) both; }
 @keyframes tag-smoke { to { background-color: transparent; border-color: transparent; box-shadow: none; filter: blur(3px); } }
+/* The Zone's header buttons: an icon, its name opening out beside it when pointed at (CopyTray's ZoneBtn). */
+.zone-btn-label { max-width: 0; opacity: 0; margin-left: 0; overflow: hidden; white-space: nowrap; font-size: 12.5px; font-weight: 500; transition: max-width 0.3s cubic-bezier(0.3, 1, 0.4, 1), opacity 0.2s ease, margin-left 0.3s cubic-bezier(0.3, 1, 0.4, 1); }
+.zone-btn:hover .zone-btn-label, .zone-btn:focus-visible .zone-btn-label { max-width: 160px; opacity: 1; margin-left: 6px; }
+@media (prefers-reduced-motion: reduce) { .zone-btn-label { transition: none; } }
+/* Duplication in progress: a copy being made, the sheet behind sliding out and back (CopyTray). */
+.dup-sign .dup-back { transform-box: fill-box; color: #2f7b56; animation: dup-peel 1.8s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
+@keyframes dup-peel { 0%, 15% { transform: none; } 50%, 65% { transform: translate(-2.2px, -2.2px); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dup-sign .dup-back { animation: none; } }

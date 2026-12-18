@@ -32,7 +32,8 @@ import { copiedUnits } from "@/lib/copied";
 import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, keptWire, leavesOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
 import { addGroup, movedIn, bundleItems, cloneCards, copyOne, zoneCut, zoneWire, duplicateItem, copyLinks, copyTree, groupsOf, liveItems, placeIn, removeItem, reorderItem, restoreItem, rewireAll, sayOf, treeOf, fanEdit, whyNotBundle, type CopyItem, type CopyTree } from "@/lib/copytree";
-import { trayLayout } from "./CopyTray";
+import { MagicHat, trayLayout } from "./CopyTray";
+import { Corners } from "./CardLookMenu";
 import { CopyChoice } from "./CopyChoice";
 
 /** The time, for grouping quick edits into one undo step (only ever called from event handlers). */
@@ -1126,7 +1127,8 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     const cards = (k: number) => `${k} card${k === 1 ? "" : "s"}`;
     // Short, with what's lost in red: the cards that go, and those from the map, which go to the Trash.
     const red = (s: string) => <b className="font-semibold text-bad">{s}</b>;
-    const goes = rest ? <>{red(`The ${cards(rest)} not in a lesson go`)}, with your changes to them. </> : null;
+    // ("Duplicated": they're copies, the cards they're copies of stay as they are.)
+    const goes = rest ? <>{red(rest === 1 ? "You’ll lose the duplicated card" : `You’ll lose the ${rest} duplicated cards`)} that {rest === 1 ? "isn’t" : "aren’t"} in a lesson yet. </> : null;
     const away = awayItems.length ? <>{awayItems.length === 1 ? `“${t.cards.find((c) => c.id === awayItems[0].id)?.title || "The card"}”, from the map, ` : `The ${awayItems.length} cards from the map `}{red(awayItems.length === 1 ? "goes to the Trash" : "go to the Trash")} (students’ work on {awayItems.length === 1 ? "it" : "them"} is kept).</> : null;
     const done = (label: string, record: boolean) => {
       // (Cards moved in from the map go to the Trash, as a delete: Undo brings them, and The Zone, back.)
@@ -1138,10 +1140,11 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       setCopying(null);
     };
     // (Or put it away for now: Minimize, beside Keep it open.)
-    const later = [{ id: "keep", label: "Keep it open" }, { id: "min", label: "Minimize" }];
+    // (With the icons their buttons have in The Zone's header.)
+    const later = [{ id: "keep", label: "Cancel" }, { id: "min", label: "Minimize", icon: <Corners in size={13} weight={2.2} /> }];
     if (!n) {
       if (rest || awayItems.length) {
-        const p = await choose({ title: "Close The Zone?", body: <>{goes}{away}</>, options: [...later, { id: "close", label: "Close The Zone", main: true, danger: awayItems.length > 0 }] });
+        const p = await choose({ title: "Close The Zone?", body: <>{goes}{away}</>, options: [...later, { id: "close", label: "Close The Zone", main: true, danger: awayItems.length > 0, icon: <MagicHat /> }] });
         if (p === "min") return "min" as const;
         if (p !== "close") return;
       }

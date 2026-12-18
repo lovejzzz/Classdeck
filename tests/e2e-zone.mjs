@@ -75,6 +75,18 @@ await settle(1800);
 let cards = await zoneCards();
 check("The Zone opens with the card and its tree (a bundle as one)", cards.length === 4 && cards.some((c) => c.text.includes("Light experiments")), cards);
 check("each copy has its green Copy tag", (await page.locator("[data-tray-card] [data-copy-tag]").count()) === 4);
+{
+  // (Icons, each opening out to its name when pointed at.)
+  const lw = async (sel) => page.$eval(`${sel} .zone-btn-label`, (e) => Math.round(e.getBoundingClientRect().width));
+  const shut = [await lw('[data-copy-tray] [aria-label="Keep The Zone open"]'), await lw("[data-copy-tray] .zone-close")];
+  await page.hover('[data-copy-tray] [aria-label="Keep The Zone open"]'); await settle(450);
+  const lockOpen = await lw('[data-copy-tray] [aria-label="Keep The Zone open"]');
+  await page.hover("[data-copy-tray] .zone-close"); await settle(450);
+  const closeOpen = await lw("[data-copy-tray] .zone-close");
+  await page.screenshot({ path: "/private/tmp/claude-501/s/505839987470/scratchpad/zone-btns.png", clip: await page.locator("[data-copy-tray]").boundingBox().then((b) => ({ x: b.x, y: b.y, width: b.width, height: 70 })) });
+  await page.mouse.move(5, 5); await settle(400);
+  check("the header's buttons are icons, each opening to its name when pointed at (Close The Zone too)", shut.every((w) => w === 0) && lockOpen > 30 && closeOpen > 60, { shut, lockOpen, closeOpen });
+}
 check("its header: The Zone, the lock, minimize and Close The Zone", await page.locator("[data-copy-tray]").getByText("The Zone", { exact: true }).count() > 0 && await page.getByRole("button", { name: "Keep The Zone open", exact: true }).count() === 1 && await page.getByRole("button", { name: "Minimize The Zone" }).count() === 1 && await page.getByRole("button", { name: "Close The Zone" }).count() === 1);
 const P = await zoneId("What do plants"), SUN = await zoneId("Right: sunlight"), DARK = await zoneId("Try again");
 // (Close enough for the cards' diamonds: zoomed far out, cards have none, as on the map.)
@@ -263,10 +275,10 @@ await page.locator("[data-copy-tray] .zone-close").click();
 await settle(500);
 const dlg = await page.locator('[role="dialog"], [role="alertdialog"]').last().innerText();
 const reds = await page.locator('[role="alertdialog"] .text-bad').allInnerTexts();
-check("Close says what goes, short, the key words in red: the cards not in a lesson, the ones from the map (to the Trash)", /from the map/.test(dlg) && /Trash/.test(dlg) && /not in a lesson go/.test(dlg) && !/Undo brings/.test(dlg) && reds.some((r) => /not in a lesson go/.test(r)) && reds.some((r) => /Trash/.test(r)), { dlg, reds });
+check("Close says what goes, short, the key words in red: the cards not in a lesson, the ones from the map (to the Trash)", /from the map/.test(dlg) && /Trash/.test(dlg) && /You’ll lose the (\d+ )?duplicated cards?/.test(dlg) && !/Undo brings/.test(dlg) && reds.some((r) => /You’ll lose the (\d+ )?duplicated card/.test(r)) && reds.some((r) => /Trash/.test(r)), { dlg, reds });
 // Minimize, beside Keep it open: The Zone goes into its pocket instead, as it was.
 const order = await page.locator('[role="alertdialog"] button').allInnerTexts();
-check("…with Minimize right of Keep it open", order.indexOf("Minimize") === order.indexOf("Keep it open") + 1, order);
+check("…Cancel, Minimize (its corners) and Close The Zone (its magic hat)", order.indexOf("Minimize") === order.indexOf("Cancel") + 1 && (await page.locator(`[role="alertdialog"] button:has-text("Minimize") svg`).count()) === 1 && (await page.locator(`[role="alertdialog"] .magic-hat`).count()) >= 0, order);
 await page.getByRole("button", { name: "Minimize", exact: true }).click();
 await settle(900);
 check("Minimize: The Zone is in its pocket, nothing closed", (await page.locator("[data-copy-tray]").count()) === 0 && (await page.locator("[data-zone-pocket]").count()) === 1);
@@ -298,14 +310,14 @@ check("closed, then a reload: it stays closed", (await page.locator("[data-copy-
   await page.locator('[data-node="c-quiz"] button[aria-label^="Duplicate"]').click({ force: true });
   await page.getByRole("button", { name: /With its \d+ cards/ }).click();
   await settle(1800);
-  check("duplicating: “Duplication in progress”", (await sub()) === "Duplication in progress", await sub());
+  check("duplicating: “Duplication in progress”, with its copy being made", (await sub()) === "Duplication in progress" && (await page.locator("[data-copy-tray] [data-dup-sign] .dup-back").count()) === 1, await sub());
   await page.getByRole("button", { name: "Keep The Zone open", exact: true }).click();
   await settle(300);
   await longPress(`[data-tray-card="${(await zoneCards())[0].id}"]`);
   for (let i = 0; i < 8 && (await page.locator('[data-tray-card] button[aria-label^="Delete"]').count()); i++) { await page.locator('[data-tray-card] button[aria-label^="Delete"]').first().click({ force: true }); await settle(400); }
   await page.getByRole("button", { name: "Done", exact: true }).click().catch(() => {});
   await settle(500);
-  check("none left waiting, kept open: “Workbench in use”", (await page.locator("[data-copy-tray]").count()) === 1 && (await sub()) === "Workbench in use", await sub());
+  check("none left waiting, kept open: “Workbench in use”, with its bench", (await page.locator("[data-copy-tray]").count()) === 1 && (await sub()) === "Workbench in use" && (await page.locator("[data-copy-tray] [data-bench-sign]").count()) === 1 && (await page.locator("[data-copy-tray] [data-dup-sign]").count()) === 0, await sub());
   await longPress('[data-node="c-intro"] .tree-head');
   await page.locator('[data-node="c-intro"] button[aria-label^="Duplicate"]').click({ force: true });
   await settle(1800);

@@ -212,6 +212,27 @@ check("Done: the empty place goes", (await page.locator("[data-gather-slot]").co
   check("take one out: it's a copy of its own in The Zone", (await zoneCards()).length === n0 + 1, { n0, now: (await zoneCards()).length });
 }
 
+// —— Put freely, then bundling: the empty place pushes aside the card in its way, and Done puts it back ——
+{
+  const ids = (await zoneCards()).map((c) => c.id);
+  const A = ids[0], B = ids.find((x) => x !== A);
+  const pos = async (id) => page.$eval(`[data-tray-card="${id}"]`, (e) => [parseFloat(e.style.left), parseFloat(e.style.top)]);
+  const ra = await (await page.$(`[data-tray-card="${A}"]`)).boundingBox(), rb = await (await page.$(`[data-tray-card="${B}"]`)).boundingBox();
+  // B dragged to just right of A, where A's empty place will go.
+  const from = { x: rb.x + rb.width / 2, y: rb.y + 20 }, to = { x: from.x + (ra.x + ra.width * 1.15 - rb.x), y: from.y + (ra.y - rb.y) };
+  await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x + 8, from.y + 8, { steps: 3 }); await page.mouse.move(to.x, to.y, { steps: 16 }); await settle(200); await page.mouse.up(); await settle(800);
+  const put = await pos(B);
+  await press(card$(A));
+  await page.locator(`${card$(A)} button[aria-label^="Bundle"], ${card$(A)} button[aria-label^="Add to"]`).first().click({ force: true });
+  await settle(900);
+  const slot = await page.$eval("[data-gather-slot]", (e) => e.getBoundingClientRect().toJSON()), bNow = await page.$eval(`[data-tray-card="${B}"]`, (e) => e.getBoundingClientRect().toJSON());
+  const overlap = slot.left < bNow.right && bNow.left < slot.right && slot.top < bNow.bottom && bNow.top < slot.bottom;
+  check("bundling: the empty place pushes aside the card in its way", !overlap && (await pos(B))[0] > put[0], { put, now: await pos(B), slot, bNow });
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await settle(900);
+  check("…Done: it's back where it was put", JSON.stringify(await pos(B)) === JSON.stringify(put), { put, now: await pos(B) });
+}
+
 check("no errors in the page", errors.length === 0, errors);
 await browser.close();
 const failed = results.filter(([, ok]) => !ok).length;

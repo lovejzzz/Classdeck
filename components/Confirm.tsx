@@ -11,7 +11,7 @@ import { createPortal } from "react-dom";
 /** `typeToConfirm`: the confirm button stays off until this is typed exactly (a name, for a delete that can’t be undone). */
 type Ask = { title: string; /** Words, or words with what matters picked out (in red, say). */ body?: React.ReactNode; confirm?: string; cancel?: string; danger?: boolean; typeToConfirm?: string };
 /** A question with several answers; null: none of them (closed, Esc). */
-type Choose = { title: string; body?: React.ReactNode; options: { id: string; label: string; main?: boolean; danger?: boolean }[] };
+type Choose = { title: string; body?: React.ReactNode; options: { id: string; label: string; main?: boolean; danger?: boolean; /** Before its words, as its button elsewhere has it. */ icon?: React.ReactNode }[] };
 type Pending = Ask & { seq: number; resolve: (ok: boolean) => void; options?: Choose["options"]; pick?: (id: string) => void };
 let seq = 0;
 
@@ -115,7 +115,7 @@ function Box({ q }: { q: Pending }) {
         {q.options ? (
           <div className="mt-5 flex flex-wrap justify-end gap-2" /* (long choices wrap rather than run out of the box) */>
             {q.options.map((o) => (
-              <button key={o.id} ref={o.main ? yes : undefined} onClick={() => pick(o.id)} className={`btn press h-9 px-4 ${o.main ? "btn-dark" : "btn-ghost"} ${o.danger ? "!text-bad" : ""}`}>{o.label}</button>
+              <button key={o.id} ref={o.main ? yes : undefined} onClick={() => pick(o.id)} className={`btn press h-9 px-4 ${o.main ? "btn-dark" : "btn-ghost"} ${o.danger ? "!text-bad" : ""} ${o.icon ? "gap-1.5" : ""}`}>{o.icon}{o.label}</button>
             ))}
           </div>
         ) : <div className="mt-5 flex justify-end gap-2">

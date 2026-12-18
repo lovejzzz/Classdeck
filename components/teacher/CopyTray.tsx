@@ -78,9 +78,27 @@ function freeLayout(items: CopyItem[], cards: Module[], gather: string | null, p
     const dy = placed.length ? bottom + ROW_GAP + FAN - top : 0;
     for (const [id, p] of t.at) at.set(id, { x: onDot(p.x), y: onDot(p.y + dy) });
   }
-  // (Bundling: the empty place right of the copy being bundled.)
+  // (Bundling: the empty place right of the copy being bundled. Cards it would land on are pushed aside, to its right,
+  // and any they'd then land on after them, while it's there; Done and they're back where they were put.)
   const g = gather ? at.get(gather) : undefined;
   const slot = g ? { x: g.x + TRAY_W + GAP, y: g.y } : null;
+  if (g && slot) {
+    const fanOf = (id: string) => (cards.find((c) => c.id === id)?.type === "group" ? FAN : 0);
+    const box = (id: string, p: { x: number; y: number }) => ({ l: p.x, t: p.y - fanOf(id), r: p.x + TRAY_W, b: p.y + TRAY_H });
+    const hit = (a: ReturnType<typeof box>, b: ReturnType<typeof box>) => a.l < b.r + GAP / 2 && b.l < a.r + GAP / 2 && a.t < b.b + GAP / 2 && b.t < a.b + GAP / 2;
+    const taken = [box(gather!, g), box("", slot)];
+    for (const id of [...at.keys()].filter((id) => id !== gather).sort((a, b) => at.get(a)!.x - at.get(b)!.x)) {
+      // (Only what's in the way moves: cards the teacher put over each other elsewhere stay as they are.)
+      let p = at.get(id)!, moved = false;
+      for (let guard = 0; guard < 40; guard++) {
+        const over = taken.find((o) => hit(box(id, p), o));
+        if (!over) break;
+        p = { x: onDot(over.r + GAP), y: p.y };
+        moved = true;
+      }
+      if (moved) { at.set(id, p); taken.push(box(id, p)); }
+    }
+  }
   const all = [...at.values(), ...(slot ? [slot] : [])];
   const width = Math.max(PAD * 2 + TRAY_W, ...all.map((p) => p.x + TRAY_W + PAD));
   const height = Math.max(PAD * 2 + TRAY_H, ...all.map((p) => p.y + TRAY_H + PAD));
@@ -238,6 +256,17 @@ function ZoneLock({ locked, button }: { locked: boolean; button: React.RefObject
   );
 }
 
+/** A button of The Zone's header: its icon, and its name opening out beside it when it's pointed at (or reached by
+ *  the keyboard); map-cards.css, .zone-btn. */
+function ZoneBtn({ icon, label, className = "", ref, ...rest }: { icon: React.ReactNode; label: string; className?: string; ref?: React.Ref<HTMLButtonElement> } & React.ButtonHTMLAttributes<HTMLButtonElement> & { [k: `data-${string}`]: unknown }) {
+  return (
+    <button ref={ref} type="button" {...rest} className={`zone-btn press relative inline-flex h-7 flex-none items-center rounded-lg px-[6px] transition-colors ${className}`}>
+      <span className="grid w-4 flex-none place-items-center">{icon}</span>
+      <span aria-hidden="true" className="zone-btn-label">{label}</span>
+    </button>
+  );
+}
+
 /** Tidy up's icon: a crystal ball; pointed at, a tidy little tree forms in it (map-cards.css, .zone-tidy). */
 function TidyIcon() {
   return (
@@ -256,7 +285,7 @@ function TidyIcon() {
  * sparkle: empty, as The Zone will be (map-cards.css, .zone-close:hover). The card is cut off at the hat's rim, so it
  * really goes in.
  */
-function MagicHat() {
+export function MagicHat() {
   return (
     <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="magic-hat flex-none overflow-visible">
       <defs><clipPath id="magic-hat-in"><rect x="0" y="-12" width="24" height="25" /></clipPath></defs>
@@ -498,31 +527,41 @@ export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = fals
           {jiggle || gather
             ? <button onClick={onDone} className="btn btn-dark press h-7 flex-none px-3.5 text-[12.5px]">Done</button>
             : <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
+                {/* Icons, each opening out to its name when pointed at. */}
                 {/* Cards put about freely: Tidy up puts them back in their tree. */}
                 {free && onTidy && (
-                  <button onClick={onTidy} aria-label="Tidy up" data-zone-tidy className="zone-ic zone-tidy press relative grid h-7 w-7 flex-none place-items-center rounded-lg text-ink-3 transition-colors hover:bg-ink/[0.06] hover:text-[#4b56a8]">
-                    <TidyIcon />
-                    <span className="copy-tip pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 whitespace-nowrap rounded-[7px] bg-ink px-2 py-[3px] text-[11.5px] font-medium text-white">Tidy up</span>
-                  </button>
+                  <ZoneBtn onClick={onTidy} aria-label="Tidy up" data-zone-tidy className="zone-tidy text-ink-3 hover:bg-ink/[0.06] hover:text-[#4b56a8]" icon={<TidyIcon />} label="Tidy up" />
                 )}
                 {/* Locked, it stays open when every card in it is placed, or when it's empty. */}
-                <button ref={lockBtn} onClick={onLock} aria-pressed={locked} aria-label={locked ? "Stop keeping The Zone open" : "Keep The Zone open"}
-                  className={`zone-ic press relative grid h-7 w-7 flex-none place-items-center rounded-lg transition-colors ${locked ? "bg-[#faf3e3] text-[#b8862b] shadow-[0_0_0_1.5px_rgba(184,134,43,0.3)] hover:bg-[#f6ecd5]" : "text-ink-3 hover:bg-ink/[0.06] hover:text-ink"}`}>
-                  <ZoneLock locked={locked} button={lockBtn} />
-                  <span className="copy-tip pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 whitespace-nowrap rounded-[7px] bg-ink px-2 py-[3px] text-[11.5px] font-medium text-white">{locked ? "Keeping The Zone open, even empty · click to let it close" : "Keep The Zone open, even when it’s empty"}</span>
-                </button>
+                <ZoneBtn ref={lockBtn} onClick={onLock} aria-pressed={locked} aria-label={locked ? "Stop keeping The Zone open" : "Keep The Zone open"}
+                  className={locked ? "bg-[#faf3e3] text-[#b8862b] shadow-[0_0_0_1.5px_rgba(184,134,43,0.3)] hover:bg-[#f6ecd5]" : "text-ink-3 hover:bg-ink/[0.06] hover:text-ink"}
+                  icon={<ZoneLock locked={locked} button={lockBtn} />} label={locked ? "Kept open" : "Keep open"} />
                 {onMinimize && (
-                  <button onClick={onMinimize} aria-label="Minimize The Zone" className="zone-ic press relative grid h-7 w-7 flex-none place-items-center rounded-lg text-ink-3 transition-colors hover:bg-ink/[0.06] hover:text-ink">
-                    {/* (The card's own Minimize: one "make it small" across the site.) */}
-                    <Corners in size={14} weight={2.2} />
-                    <span className="copy-tip pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 whitespace-nowrap rounded-[7px] bg-ink px-2 py-[3px] text-[11.5px] font-medium text-white">Minimize</span>
-                  </button>
+                  // (The card's own Minimize: one "make it small" across the site.)
+                  <ZoneBtn onClick={onMinimize} aria-label="Minimize The Zone" className="text-ink-3 hover:bg-ink/[0.06] hover:text-ink" icon={<Corners in size={14} weight={2.2} />} label="Minimize" />
                 )}
-                <button onClick={onStop} className="zone-close btn btn-ghost press h-7 flex-none gap-1.5 whitespace-nowrap px-2 text-[12.5px] hover:!text-bad"><MagicHat />Close The Zone</button>
+                <ZoneBtn onClick={onStop} aria-label="Close The Zone" className="zone-close text-ink-3 hover:bg-bad/[0.07] hover:text-bad" icon={<MagicHat />} label="Close The Zone" />
               </div>}
         </div>
         {/* (Narrow, it wraps rather than cutting the name off.) */}
-        <div className="mt-0.5 break-words text-[11.5px] leading-snug text-ink-3">{gather ? "Drag copies into the empty place (or tap them)" : jiggle ? "Delete, bundle or duplicate a copy" : waiting ? "Duplication in progress" : "Workbench in use"}</div>
+        <div className="mt-0.5 flex items-center gap-1.5 break-words text-[11.5px] leading-snug text-ink-3">
+          {/* (Duplicating: the Duplicate icon beside it, in a ghost button's box; a sign, not a button.) */}
+          {!gather && !jiggle && waiting && <span data-dup-sign aria-hidden="true" className="dup-sign grid h-5 w-5 flex-none place-items-center rounded-md border border-line bg-white text-ink-3">
+            {/* (A copy being made: the sheet behind slides out and back, over and over, while copies wait to be placed.) */}
+            <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="overflow-visible">
+              <path className="dup-back" d="M15.5 8.5V5.5a2.5 2.5 0 0 0-2.5-2.5H5.5A2.5 2.5 0 0 0 3 5.5V13a2.5 2.5 0 0 0 2.5 2.5h3" /><rect x="8.5" y="8.5" width="12.5" height="12.5" rx="2.5" />
+            </svg>
+          </span>}
+          {/* (A workbench: kept open, nothing waiting. A little bench, still: nothing's waiting.) */}
+          {!gather && !jiggle && !waiting && (
+            <span data-bench-sign aria-hidden="true" className="grid h-5 w-5 flex-none place-items-center rounded-md border border-line bg-white text-ink-3">
+              <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="overflow-visible">
+                <path d="M3 11h18" /><path d="M5 11v9M19 11v9" /><path d="M5 15.5h14" opacity=".6" /><rect x="7" y="5.5" width="4" height="5.5" rx=".8" /><rect x="12.5" y="6.5" width="4" height="4.5" rx=".8" />
+              </svg>
+            </span>
+          )}
+          <span>{gather ? "Drag copies into the empty place (or tap them)" : jiggle ? "Delete, bundle or duplicate a copy" : waiting ? "Duplication in progress" : "Workbench in use"}</span>
+        </div>
       </div>
       {/* (Its dots scroll with the cards: a card let go sits on them.) */}
       <div ref={body} data-tray-body className="tree-canvas relative min-h-0 flex-1 overflow-auto overscroll-none bg-canvas" style={{ backgroundSize: `${DOT * zoom}px ${DOT * zoom}px`, backgroundAttachment: "local" }}
