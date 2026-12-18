@@ -307,7 +307,7 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, live, students, open, onChange, onClose, onDeal, onAround, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, dupOff = false, onShelf, onMoveTo, onSaveToLibrary, onPrev, onNext, started = 0, progress, choices, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave, dirty = false, onUpdate,
+  inZone = false, lesson, module: m, live, students, open, onChange, onClose, onDeal, onAround, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, dupOff = false, onShelf, onMoveTo, onSaveToLibrary, onPrev, onNext, started = 0, progress, choices, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave, dirty = false, onUpdate,
 }: {
   /** A saved card, opened in the Library: no Hold or Deal (its changes are kept when it closes), and Share on the card. */
   library?: boolean;
@@ -375,6 +375,8 @@ export function CardEditor({
   onClose: () => void;
   /** What's held reaches students. */
   onDeal: () => void;
+  /** A card in The Zone (not in any lesson yet): its only button is Hold (keep the changes there and close); no Work. */
+  inZone?: boolean;
   /** Deal was pressed but a right answer isn't marked: when, so Answers shows. */
   unkeyed?: number;
   /** Cards a Google file brought (Make it a card), put next to this one in a bundle; or taken away again. */
@@ -747,7 +749,7 @@ export function CardEditor({
   type Tab = "details" | "answers" | "feedback" | "access";
   // Details (what it says) · Answers (how students answer) · Work (how it's graded, and what the class handed in) · Access.
   // A bundle keeps its Cards.
-  const ownTabs: [Tab, string][] = [["details", "Details"], ...(kind === "content" || (kind === "group" && inBundle) ? [] : [["answers", kind === "group" ? "Cards" : "Answers"] as [Tab, string]]), ...(feedbackTab || gradeTab ? [["feedback", "Work"] as [Tab, string]] : []), ...(inBundle ? [] : [["access", kind === "group" ? "Bundle access" : "Access"] as [Tab, string]])];
+  const ownTabs: [Tab, string][] = [["details", "Details"], ...(kind === "content" || (kind === "group" && inBundle) ? [] : [["answers", kind === "group" ? "Cards" : "Answers"] as [Tab, string]]), ...((feedbackTab || gradeTab) && !inZone ? [["feedback", "Work"] as [Tab, string]] : []), ...(inBundle ? [] : [["access", kind === "group" ? "Bundle access" : "Access"] as [Tab, string]])];
   const bundleTabs: [Tab, string][] = [["details", "Details"], ["answers", "Cards"], ["feedback", "Work"], ["access", "Bundle access"]];
   const topTab: Tab = inBundle ? "answers" : tab;
   const firstPage = railGroup && bundlePages(railGroup, lesson.modules)[0]?.m.id;
@@ -861,7 +863,7 @@ export function CardEditor({
           )}
           {more && !(moving && onMoveTo && course) && (
             <div data-mist role="menu" className="pop absolute right-0 top-9 z-10 w-52 rounded-xl border border-line bg-white p-1 shadow-[0_12px_32px_-12px_rgba(20,20,18,0.3)]">
-              <button role="menuitem" aria-disabled={dupOff || undefined} title={dupOff ? "Duplication in progress: place its copies, or stop copying, first" : undefined} onClick={() => { setMore(false); onDuplicate(); }} className={`press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane ${dupOff ? "cursor-not-allowed text-ink-3" : ""}`}><Icon name="layers" size={13} /> {dupOff ? "Duplication in progress" : "Duplicate"}</button>
+              <button role="menuitem" aria-disabled={dupOff || undefined} title={dupOff ? "Duplication in progress: place its copies, or close The Zone, first" : undefined} onClick={() => { setMore(false); onDuplicate(); }} className={`press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane ${dupOff ? "cursor-not-allowed text-ink-3" : ""}`}><Icon name="layers" size={13} /> {dupOff ? "Duplication in progress" : "Duplicate"}</button>
               {onMoveTo && course && !library && <button role="menuitem" aria-haspopup="menu" onClick={() => setMoving(true)} data-olive="Move to: the card to another lesson (a list of the lessons opens)" className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="move-to" size={13} /> Move to<Icon name="chevron" size={12} className="-rotate-90 ml-auto text-ink-3" /></button>}
               {onSaveToLibrary && (
                 <button role="menuitemcheckbox" aria-checked={starred} onClick={() => { setMore(false); void onSaveToLibrary(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane">
@@ -1565,7 +1567,10 @@ export function CardEditor({
             className="press flex h-9 items-center gap-1.5 rounded-lg px-2 text-[12.5px] text-bad hover:bg-bad/[0.06]"><Icon name="trash" size={13} /> Delete this version</button>
           <span className="flex-1" />
         </>}
-        {library ? <>
+        {inZone ? <>
+          <span className="min-w-0 flex-1 truncate text-[12px] text-ink-3">In The Zone: changes stay here until it’s placed</span>
+          <button onClick={onClose} data-zone-hold className="btn press h-9 min-w-[5.5rem] justify-center bg-[#a0561f] px-5 font-medium text-white hover:bg-[#8a4818]">Hold</button>
+        </> : library ? <>
           <span className="min-w-0 flex-1 truncate text-[12px] text-ink-3">{dirty ? "Not kept yet" : ""}</span>
           {dirty ? <button onClick={() => void onUpdate?.()} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5">Update</button>
             : <button onClick={onClose} className="btn btn-dark press h-9 min-w-[5rem] justify-center px-5">Done</button>}

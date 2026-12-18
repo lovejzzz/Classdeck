@@ -13,19 +13,34 @@ import type { Lesson, Module } from "./types";
  *  remembers what was in its place before (`was`) and the wires it took over (`took`), to be undone. */
 export interface CopyItem {
   id: string; depth: number; parent: string | null; members: string[];
-  gone?: { why: "removed" } | { why: "bundled"; into: string };
+  gone?: { why: "removed" } | { why: "bundled"; into: string } | { why: "home" };
   /** A duplicate made in the holding area: it sits in a row of its own under the tree, dealt by nothing there. */
   loose?: boolean;
   /** Which group in the holding area (a card duplicated while it's open adds a group of its own, under the others). */
   group?: number;
+  /** A card of the course dragged into The Zone (not a copy): it has no Copy tag, and placing it moves it. */
+  moved?: boolean;
   was?: CopyItem; took?: { from: string; q: string; option: number; to: string }[];
 }
 
 /** What the holding area holds: the copies (with wires to each other), in the order they sit there. */
-export interface CopyTree { root: string; from: string; cards: Module[]; items: CopyItem[]; groups?: { root: string; from: string }[] }
+export interface CopyTree {
+  root: string; from: string; cards: Module[]; items: CopyItem[]; groups?: { root: string; from: string; moved?: boolean }[];
+  /** Cards of the course dragged into The Zone and not placed again: still in their lesson on the server (students keep
+   *  them), shown there as a place saying they're in The Zone. Close The Zone deletes them (to the Trash). */
+  away?: string[];
+  /** Where the teacher put each card in The Zone (its own units), once one's been moved: free, not in rows. None: the
+   *  tidy tree (Tidy up goes back to it). */
+  pos?: Record<string, { x: number; y: number }>;
+  /** Lines from a card in the course to a card in The Zone. Kept here, not on the card: written onto it only once the
+   *  card it deals is placed (a line to a card that isn't in the course would be dropped when it's saved). */
+  pending?: Pending[];
+}
+/** A line from an answer (or score range) of a card in the course to a card in The Zone. */
+export interface Pending { from: string; q: string; option: number; to: string }
 
 /** The groups in the holding area, in order: each a copied card (its copy `root`, and the card it's copied `from`). */
-export const groupsOf = (t: Pick<CopyTree, "root" | "from" | "groups">) => t.groups ?? [{ root: t.root, from: t.from }];
+export const groupsOf = (t: Pick<CopyTree, "root" | "from" | "groups">): { root: string; from: string; moved?: boolean }[] => t.groups ?? [{ root: t.root, from: t.from }];
 
 /** Just a card (a bundle with its cards) copied for the holding area, without what it leads to. */
 export function copyOne(lessons: Lesson[], id: string): CopyTree | null {
@@ -38,9 +53,18 @@ export function copyOne(lessons: Lesson[], id: string): CopyTree | null {
 }
 
 /** Another copied card (and its tree) added to the holding area, as a group of its own under the others. */
-export function addGroup<T extends CopyTree>(t: T, more: CopyTree): T {
+export function addGroup<T extends CopyTree>(t: T, more: CopyTree, moved = false): T {
   const groups = groupsOf(t), n = groups.length;
-  return { ...t, cards: [...t.cards, ...more.cards], items: [...t.items, ...more.items.map((x) => ({ ...x, group: n }))], groups: [...groups, { root: more.root, from: more.from }] };
+  return { ...t, cards: [...t.cards, ...more.cards], items: [...t.items, ...more.items.map((x) => ({ ...x, group: n }))], groups: [...groups, { root: more.root, from: more.from, ...(moved ? { moved: true } : {}) }] };
+}
+
+/** A card of the course (a bundle with its cards) as it goes into The Zone: the card itself, not a copy. */
+export function movedIn(lessons: Lesson[], id: string): CopyTree | null {
+  const all = lessons.flatMap((l) => l.modules), byId = new Map(all.map((m) => [m.id, m]));
+  const m = byId.get(id);
+  if (!m) return null;
+  const members = membersOf(id, byId);
+  return { root: id, from: id, cards: [m, ...members.map((x) => byId.get(x)!).filter(Boolean)], items: [{ id, depth: 0, parent: null, members, moved: true }] };
 }
 
 /** A bundle's cards (and its bundles' cards), not the bundle itself. */
@@ -90,24 +114,87 @@ export function copyTree(lessons: Lesson[], id: string): CopyTree | null {
   };
 }
 
-/** A line between copies: from item `a` to item `b` (a bundle's cards deal from the bundle), by answer `option` of
- *  question `q` on card `from` (a card in `a`). */
-export interface CopyLink { a: string; b: string; from: string; q: string; option: number }
+/**
+ * A line between copies: from item `a` to item `b` (a bundle's cards deal from the bundle), by answer `option` of
+ * question `q` on card `from` (a card in `a`). `out`: from The Zone to a card (or lesson, week) of the course, `b` being
+ * that id; `pending`: from a card of the course (`a`, `from`) into The Zone.
+ */
+export interface CopyLink { a: string; b: string; from: string; q: string; option: number; to?: string; out?: boolean; pending?: boolean }
 
-/** The lines in the holding area: each answer (or score range) on a copy that deals another copy. */
-export function copyLinks(t: Pick<CopyTree, "items" | "cards">): CopyLink[] {
+/** The item each card in The Zone is (a bundle's cards are their bundle). */
+function itemsOf(t: Pick<CopyTree, "items">) {
   const live = t.items.filter((x) => !x.gone);
-  const itemOf = new Map([...t.items.filter((x) => x.gone?.why === "removed").map((x) => [x.id, x.id] as [string, string]), ...live.flatMap((x) => [[x.id, x.id] as [string, string], ...x.members.map((m) => [m, x.id] as [string, string])])]);
+  return new Map([...t.items.filter((x) => x.gone?.why === "removed").map((x) => [x.id, x.id] as [string, string]), ...live.flatMap((x) => [[x.id, x.id] as [string, string], ...x.members.map((m) => [m, x.id] as [string, string])])]);
+}
+
+/** The lines in The Zone: each answer (or score range) on a copy that deals another copy, or a card or lesson of the
+ *  course (`out`); and the lines into it from the course (`pending`). */
+export function copyLinks(t: Pick<CopyTree, "items" | "cards" | "pending">): CopyLink[] {
+  const itemOf = itemsOf(t), mine = new Set(t.cards.map((c) => c.id));
   const out: CopyLink[] = [];
-  for (const w of wiresOf(t.cards)) { const a = itemOf.get(w.from), b = itemOf.get(w.to); if (a && b && a !== b) out.push({ a, b, from: w.from, q: w.q, option: w.option }); }
+  for (const w of wiresOf(t.cards)) {
+    const a = itemOf.get(w.from), b = itemOf.get(w.to);
+    if (a && b && a !== b) out.push({ a, b, from: w.from, q: w.q, option: w.option, to: w.to });
+    else if (a && !mine.has(w.to)) out.push({ a, b: w.to, from: w.from, q: w.q, option: w.option, to: w.to, out: true });
+  }
+  for (const p of t.pending ?? []) { const b = itemOf.get(p.to); if (b) out.push({ a: p.from, b, from: p.from, q: p.q, option: p.option, to: p.to, pending: true }); }
   return out;
+}
+
+/** A card of The Zone with a line added from one of its answers (or score ranges) to `to`; or taken off (`drop`). An
+ *  answer deals several cards; a score range deals one (it's replaced). */
+function cardWire(m: Module, p: Omit<Pending, "to">, to: string, drop: boolean): Module {
+  if (p.q === "#score") return { ...m, bands: (m.bands ?? []).map((b, i) => (i !== p.option ? b : { ...b, next: drop ? (b.next === to ? null : b.next) : to })) };
+  return {
+    ...m,
+    questions: m.questions?.map((q) => {
+      if (q.id !== p.q) return q;
+      const next = [...(q.next ?? [])];
+      while (next.length < q.options.length) next.push(null);
+      const had = idsIn(next[p.option]);
+      next[p.option] = slotOf(drop ? had.filter((x) => x !== to) : [...had, to]);
+      return { ...q, next: next.some(Boolean) ? next : undefined };
+    }),
+  };
+}
+
+/**
+ * A line drawn in or into The Zone: from a card in it (kept on that card, wherever it goes), or from a card of the
+ * course to one in it (pending until that one is placed). Nothing else changes.
+ */
+export function zoneWire<T extends Pick<CopyTree, "cards" | "pending">>(t: T, p: Omit<Pending, "to">, to: string): T {
+  if (t.cards.some((c) => c.id === p.from)) return { ...t, cards: t.cards.map((c) => (c.id === p.from ? cardWire(c, p, to, false) : c)) };
+  if (!t.cards.some((c) => c.id === to)) return t;
+  const ps = t.pending ?? [];
+  if (ps.some((x) => x.from === p.from && x.q === p.q && x.option === p.option && x.to === to)) return t;
+  return { ...t, pending: [...ps, { ...p, to }] };
+}
+
+/** A line of The Zone cut (one from a card in it, or one into it from the course). */
+export function zoneCut<T extends Pick<CopyTree, "cards" | "pending">>(t: T, p: Omit<Pending, "to">, to: string): T {
+  if (t.cards.some((c) => c.id === p.from)) return { ...t, cards: t.cards.map((c) => (c.id === p.from ? cardWire(c, p, to, true) : c)) };
+  return { ...t, pending: (t.pending ?? []).filter((x) => !(x.from === p.from && x.q === p.q && x.option === p.option && x.to === to)) };
+}
+
+/** What deals a card of The Zone and what it deals, read from the lines as they are now (drawn or cut there). */
+export function dealersOf(t: Pick<CopyTree, "items" | "cards" | "pending">, id: string): { in: string[]; out: string[] } {
+  const item = t.items.find((x) => x.id === id);
+  if (!item) return { in: [], out: [] };
+  const mine = new Set([item.id, ...item.members]), itemOf = itemsOf(t);
+  const ins = new Set<string>(), outs = new Set<string>();
+  for (const w of wiresOf(t.cards)) {
+    if (mine.has(w.to) && !mine.has(w.from)) ins.add(itemOf.get(w.from) ?? w.from);
+    if (mine.has(w.from) && !mine.has(w.to)) outs.add(itemOf.get(w.to) ?? w.to);
+  }
+  for (const p of t.pending ?? []) if (mine.has(p.to)) ins.add(p.from);
+  return { in: [...ins], out: [...outs] };
 }
 
 /**
  * The lessons with a copy (and its bundle's cards) put into lesson `to`, before card `before` (null: at its end), and
  * every placed copy rewired: under its dealer if that's in the same lesson, before what it deals if some of that is.
  */
-export function placeIn(lessons: Lesson[], t: Pick<CopyTree, "items" | "cards">, id: string, to: string, before: string | null): Lesson[] {
+export function placeIn(lessons: Lesson[], t: Pick<CopyTree, "items" | "cards" | "pending">, id: string, to: string, before: string | null): Lesson[] {
   const item = t.items.find((x) => x.id === id);
   if (!item) return lessons;
   const ids = [item.id, ...item.members];
@@ -119,12 +206,14 @@ export function placeIn(lessons: Lesson[], t: Pick<CopyTree, "items" | "cards">,
     if (l.id !== to) return mods.length === l.modules.length ? l : { ...l, modules: mods };
     let at = before ? mods.findIndex((m) => m.id === before) : mods.length;
     if (at < 0) at = mods.length;
-    const dealer = t.items.find((x) => x.id === item.parent);
-    if (dealer && mods.some((m) => m.id === dealer.id)) {
+    // (What deals it and what it deals, as the lines are now: drawn or cut in The Zone since it was copied.)
+    const lines = dealersOf(t, id);
+    const dealer = lines.in.map((x) => t.items.find((i) => i.id === x) ?? { id: x, members: [] as string[] }).find((d) => mods.some((m) => m.id === d.id));
+    if (dealer) {
       const below = new Set([dealer.id, ...dealer.members, ...branchBelow(mods, dealer.id)]);
       at = Math.max(...mods.map((m, k) => (below.has(m.id) ? k : -1))) + 1;
     }
-    const kids = new Set(t.items.filter((x) => x.parent === item.id).flatMap((x) => [x.id, ...x.members]));
+    const kids = new Set(lines.out.flatMap((x) => { const k = t.items.find((i) => i.id === x); return k ? [k.id, ...k.members] : [x]; }));
     const first = mods.findIndex((m) => kids.has(m.id));
     if (first >= 0 && first < at) at = first;
     mods.splice(at, 0, ...block);
@@ -134,10 +223,21 @@ export function placeIn(lessons: Lesson[], t: Pick<CopyTree, "items" | "cards">,
 }
 
 /** Every placed copy rewired for what's placed now (a lesson that doesn't change stays the same object). */
-export function rewireAll(lessons: Lesson[], t: Pick<CopyTree, "cards">, placed: Set<string>): Lesson[] {
+export function rewireAll(lessons: Lesson[], t: Pick<CopyTree, "cards" | "pending">, placed: Set<string>): Lesson[] {
   const raw = new Map(t.cards.map((c) => [c.id, c])), isCopy = (x: string) => raw.has(x);
+  const pending = t.pending ?? [];
   return lessons.map((l) => {
-    const mods = l.modules.map((m) => (isCopy(m.id) ? rewired(m, raw.get(m.id), isCopy, (x) => placed.has(x)) : m));
+    const mods = l.modules.map((m) => {
+      if (isCopy(m.id)) return rewired(m, raw.get(m.id), isCopy, (x) => placed.has(x));
+      // A card of the course with a line into The Zone: it's written on once the card it deals is in a lesson.
+      let out = m;
+      for (const p of pending.filter((x) => x.from === m.id)) {
+        const has = p.q === "#score" ? out.bands?.[p.option]?.next === p.to : idsIn(out.questions?.find((q) => q.id === p.q)?.next?.[p.option]).includes(p.to);
+        if (placed.has(p.to) && !has) out = cardWire(out, p, p.to, false);
+        if (!placed.has(p.to) && has) out = cardWire(out, p, p.to, true);
+      }
+      return out;
+    });
     return mods.some((m, k) => m !== l.modules[k]) ? { ...l, modules: mods } : l;
   });
 }

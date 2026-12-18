@@ -38,7 +38,7 @@ import { useFanRoom } from "./Mirror";
 import { KindPick, copyOfSaved } from "./KindPick";
 import { dealIntoMenu } from "@/lib/pileDeal";
 import { MiniFace, OliveDot } from "./MiniCard";
-import { CopyTray, CopyWires, FlyCard, SCROLL_MS, TrayGhost, trayLayout } from "./CopyTray";
+import { CopyTray, CopyWires, DOT, FlyCard, SCROLL_MS, TRAY_FAN as FAN_ROOM, TrayGhost, ZONE_EASE, ZONE_MS, ZonePocket, onDot, trayLayout } from "./CopyTray";
 import { placeIn, type CopyItem, type CopyLink } from "@/lib/copytree";
 import type { SavedCard } from "@/lib/store";
 import { daysLeft } from "@/lib/trash";
@@ -55,7 +55,11 @@ const FLIP_Z = 0.35;
 /** How much bigger a held card's delete, bundle and duplicate buttons are drawn zoomed out: big enough to press. */
 const jigK = (zoom: number) => Math.min(3.5, Math.max(1, 0.9 / zoom));
 const tabK = (zoom: number) => Math.min(4.5, Math.max(1, 1 / zoom));
+/** A card's diamonds grow as the map zooms out, staying as big on screen as they are at 100% (easy to pull a line from). */
+const portK = (zoom: number) => Math.min(2.4, Math.max(1, 1 / zoom));
 const tabR = (zoom: number, cardH: number, gap = HGAP) => { const k = tabK(zoom), out = Math.min(16 * k, gap), long = Math.min(40 * k * 1.6, Math.max(40, cardH - 24 - 16)); return { style: { width: out, right: -out, height: long }, icon: Math.min(11 * k, out * 0.75) }; };
+/** How much of a card's right edge its tab may take: far out, it stops above the card's diamonds. */
+const tabRoom = (nd: { h: number; ports: Map<string, number> }) => (nd.ports.size ? Math.min(nd.h, Math.min(...nd.ports.values()) - 18) : nd.h);
 const tabB = (zoom: number) => { const k = tabK(zoom), out = Math.min(16 * k, VGAP - 8), long = Math.min(40 * k * 1.6, W - 40); return { style: { height: out, bottom: -out, width: long }, icon: Math.min(11 * k, out * 0.75) }; };
 const CARD_H = Math.round((W * 7) / 5);
 const HEAD = 60; // its kind and title
@@ -78,6 +82,7 @@ const FAN = 70; // room above a card group for its cards, fanned out of its slee
 const HGAP = 64; // gap between cards side by side (room for the wires leaving their right edge)
 const VGAP = 84; // gap between a card and the cards it deals below it
 const REGION_GAP = 44; // gap between lessons
+const END_ROOM = 110; // room past a lesson's last card while copies are being placed, to drop one at its end
 const WEEK_GAP = 36; // and that much more between weeks
 const TOP = 78; // room for each lesson's header: its signpost, with air above and below
 const WEEK_H = 66; // a week's signpost, above its first lesson
@@ -113,10 +118,59 @@ const artH = (m: Module, level: Level) => ((level === "far" && m.type !== "group
 const mediaStrip = (m: Module) => m.type !== "group" && !!m.attachments?.length && hasBody(m);
 const letter = (i: number) => String.fromCharCode(65 + i);
 
+/**
+ * Every diamond a card has, in order down the card: each answer that can deal a card (a bundle's, by its cards), then
+ * the score's ranges. `key` as rowsOf's ports; `from` the card it's on.
+ */
+function portsOf(m: Module, members: Module[] = [], cards: Module[] = members): { key: string; from: string; q: string; option: number; color: string; wired: boolean; label: string }[] {
+  const out: ReturnType<typeof portsOf> = [];
+  const answers = (c: Module, pre: string) => { for (const q of branchQs(c)) for (const i of shownOptions(q)) { const n = targetsOf(q, i).length; out.push({ key: `${pre}${q.id}:${i}`, from: c.id, q: q.id, option: i, color: pathColor(i), wired: n > 0, label: n ? `Answer ${letter(i)} deals ${n} card${n === 1 ? "" : "s"}. Add or change` : `Deal a card for answer ${letter(i)}` }); } };
+  const score = (g: Module, pre: string) => { const bs = bandsOf(g); bs.forEach((b, i) => out.push({ key: `${pre}${SCORE}:${i}`, from: g.id, q: SCORE, option: i, color: bandTone(i, bs.length), wired: !!b.next, label: b.next ? `Score ${bandLabel(b)} deals a card. Change it` : `Deal a card for score ${bandLabel(b)}` })); };
+  if (m.type === "group") {
+    for (const c of members) {
+      if (c.type !== "group") { answers(c, `${c.id}|`); if (c.bands?.length && isQuiz(c)) score(c, `${c.id}|`); continue; }
+      for (const id of c.members ?? []) { const x = cards.find((y) => y.id === id); if (x) answers(x, `${x.id}|`); }
+      if (isQuiz(c, cards)) score(c, `${c.id}|`);
+    }
+    if (isQuiz(m, cards)) score(m, "");
+  } else {
+    answers(m, "");
+    if (isQuiz(m)) score(m, "");
+  }
+  return out;
+}
+/** Zoomed far out, a card's diamonds sit down the bottom of its right edge (its rows aren't shown): how far apart. */
+const FAR_GAP = 52;
+/** A far-out card's diamonds, where rowsOf put them, each starting a line as on a card zoomed in (`k`: their size, kept
+ *  from overlapping). */
+function FarPorts({ m, members, cards, ports, k, readOnly, lit, onDown }: { m: Module; members: Module[]; cards: Module[]; ports: Map<string, number>; k: number; readOnly?: boolean; lit?: (from: string, q: string, option: number) => boolean; onDown: (e: React.PointerEvent, port: { from: string; q: string; option: number }) => void }) {
+  const list = portsOf(m, members, cards);
+  if (!list.length) return null;
+  const ys = list.map((x) => ports.get(x.key) ?? 0), gap = list.length > 1 ? ys[1] - ys[0] : FAR_GAP;
+  // (Each one drawn as big as fits between them, its button stopping short of the next one's: every one can be pressed.)
+  const size = Math.min(k, (gap * 0.8) / 17);
+  return (
+    <>
+      {list.map((x, i) => (
+        <div key={x.key} data-tray-port={`${x.from}|${x.q}|${x.option}`} className="absolute right-0 z-10" style={{ top: ys[i], width: 0, height: 0 }}>
+          <PortDot k={size} box={gap * 0.95} color={x.color} wired={x.wired || !!lit?.(x.from, x.q, x.option)} readOnly={readOnly} label={x.label} onPointerDown={(e) => onDown(e, { from: x.from, q: x.q, option: x.option })} />
+        </div>
+      ))}
+    </>
+  );
+}
+
 /** The rows on a card at a zoom level: its head, (zoomed in) a preview, then each question's answers and the score bands. */
 function rowsOf(m: Module, level: Level, readOnly: boolean, members: Module[] = [], cards: Module[] = members, open = false): { h: number; ports: Map<string, number>; clip?: number; more?: boolean; pin?: boolean; trim?: number; notches?: number[] } {
   const ports = new Map<string, number>();
-  if (level === "far") return { h: Math.max(CARD_H, m.type === "group" ? artH(m, level) + FAR_H + members.length * 26 + PAD : 0), ports };
+  if (level === "far") {
+    const h = Math.max(CARD_H, m.type === "group" ? artH(m, level) + FAR_H + members.length * 26 + PAD : 0);
+    // (Its rows aren't shown, but its diamonds are: down its right edge, so a line can be pulled from each.)
+    // (At the bottom of the edge, below the tab that folds its follow-ups away, which stops above them.)
+    const keys = portsOf(m, members, cards).map((x) => x.key), gap = Math.min(FAR_GAP, (h - 120) / Math.max(1, keys.length));
+    keys.forEach((k, i) => ports.set(k, h - 26 - (keys.length - 1 - i) * gap));
+    return { h, ports };
+  }
   const head = artH(m, level) + HEAD;
   let y = head;
   const scoreRows = (g: Module, key: (i: number) => string) => {
@@ -377,7 +431,7 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
 /** Presses that already started a card's move (the head's, then the card's around it, hear the same one). */
 const started = new WeakSet<Event>();
 
-export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undealt, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, onAddWeek, onMoveLesson, copied, onDelete, trash = [], onRestore, onForget, lessonBar, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {}, onInView, copying, onPlaceCopy, onCallBack, onStopCopying, onReorderCopy, onRemoveCopy, onRestoreCopy, onBundleCopy, onDuplicateCopy, onDuplicate, pulled }: {
+export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undealt, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, onAddWeek, onMoveLesson, copied, onDelete, trash = [], onRestore, onForget, lessonBar, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {}, onInView, copying, onPlaceCopy, onCallBack, onStopCopying, onLockZone, onZoneWire, onZoneCut, onOpenZoneCard, onMoveToZone, onMinZone, onReorderCopy, onMoveCopy, onTidyZone, onRemoveCopy, onRestoreCopy, onBundleCopy, onDuplicateCopy, onDuplicate, pulled }: {
   /** Finishing a lesson or week opens another (or no longer does). */
   onLink: (from: string, to: string, on: boolean) => void | Promise<void>;
   /** Each week's name as written (without its circled number), for editing. */
@@ -456,7 +510,11 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   copying?: {
     from?: string; items: CopyItem[]; cards: Module[]; links: CopyLink[]; root: string; title: string;
     /** Every card being copied (`froms`), its copy (`roots`) and its name (`names`), a group each in the holding area. */
-    froms: string[]; roots: string[]; names: string[];
+    froms: string[]; roots: string[]; names: string[]; locked?: boolean; away?: string[];
+    /** Where the teacher put the cards in The Zone (free); none: its tidy tree. */
+    pos?: Record<string, { x: number; y: number }>;
+    /** Minimized: in its pocket over the map, not open on its left. */
+    min?: boolean;
     returning?: { id: string; x: number; y: number; w: number; at: number };
     /** Copies flying in: as it opens, or (`add`) into it while it's open, with `slots` for them shown first, or flying
      *  in an arc off the map card they're copied from (`source`), which gives a little squeeze as they come out. */
@@ -467,9 +525,23 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   /** A placed copy back into the holding area. */
   onCallBack?: (id: string) => void;
   onStopCopying?: () => void;
+  /** Lock The Zone open (or unlock it). */
+  onLockZone?: () => void;
+  /** A line drawn from an answer to a card in The Zone, or from a card in it to anything. */
+  onZoneWire?: (port: { from: string; q: string; option: number }, to: string) => void;
+  /** Minimize The Zone into its pocket (true), or bring it back (false). */
+  onMinZone?: (min: boolean) => void;
+  /** A card of the map let go over The Zone: it goes into it (moved, not copied). */
+  onMoveToZone?: (id: string) => void;
+  /** A card in The Zone tapped: its window opens. */
+  onOpenZoneCard?: (id: string) => void;
+  /** A line of The Zone cut. */
+  onZoneCut?: (port: { from: string; q: string; option: number }, to: string) => void;
   /** In the holding area: a copy moved along its row (before another; null: to the end), deleted, brought back, or
    *  bundled with another (returns the bundle's id). */
   onReorderCopy?: (id: string, before: string | null) => void;
+  /** A copy put somewhere in The Zone (free, on its dots); Tidy up: all of them back in their tree. */
+  onMoveCopy?: (id: string, p: { x: number; y: number }) => void; onTidyZone?: () => void;
   onRemoveCopy?: (id: string) => void;
   onRestoreCopy?: (id: string) => void;
   onBundleCopy?: (into: string, add: string) => string | null;
@@ -552,7 +624,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   // A card being dragged: where the pointer is, the lesson under it and the card it would go before (null: the end),
   // or the trash bin.
   // A copy being dragged out of the holding area (CopyTray): where the pointer is, and where it would land.
-  const [copyDrag, setCopyDrag] = useState<{ id: string; x: number; y: number; dx: number; dy: number; to?: string; before?: string | null } | null>(null);
+  // (`zone`: still over The Zone, where the card itself moves with the pointer: no picture of it, no faded card left.)
+  const [copyDrag, setCopyDrag] = useState<{ id: string; x: number; y: number; dx: number; dy: number; to?: string; before?: string | null; zone?: boolean } | null>(null);
   // A placed copy dragged back over the holding area: its face, gliding into its place there; and the one just put back.
   const [back, setBack] = useState<{ id: string; x: number; y: number; snap: boolean } | null>(null);
   const backTo = useRef<string | null>(null);
@@ -908,8 +981,19 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const hasCards = (id: string) => !!lessons.find((l) => l.id === id)?.modules.length;
   /** The canvas ends a little past the rows. */
   const canvasW = width - (level === "far" ? 0 : 20);
-  /** How wide a lesson's band is: as wide as the longest lesson, and at least the map (zoomed far out, its column). */
-  const bandW = (r: Region) => (level === "far" ? r.w + 40 : Math.max(canvasW - r.x + 20 - 10, view / zoom - 40));
+  /**
+   * How wide a lesson's band is: as wide as the longest lesson, and at least the map (zoomed far out, its column).
+   * While copies are being placed, a little room past each lesson's last card, to drop one at its end (zoomed far out,
+   * no further than the next week's column allows).
+   */
+  const endRoom = (r: Region) => {
+    if (!copying || copying.min) return 0;
+    if (level !== "far") return END_ROOM;
+    const right = r.x - 20 + r.w + 40;
+    const next = Math.min(...base.regions.filter((o) => o !== r && o.x > r.x && o.y < r.y + r.h && o.y + o.h > r.y).map((o) => o.x - 20));
+    return Math.max(0, Math.min(END_ROOM, next - right - 24));
+  };
+  const bandW = (r: Region) => (level === "far" ? r.w + 40 : Math.max(canvasW - r.x + 20 - 10, view / zoom - 40)) + endRoom(r);
   useEffect(() => {
     const measure = () => {
       const el = scroller.current;
@@ -1189,7 +1273,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   }, []);
 
   // The holding area zooms the map too (its cards are the map's size), with the same pinch or ctrl/⌘ + scroll.
-  const trayOpen = !!copying;
+  const trayOpen = !!copying && !copying.min;
   useEffect(() => {
     const el = trayOpen ? document.querySelector<HTMLElement>("[data-copy-tray]") : null;
     if (!el) return;
@@ -1255,8 +1339,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   // Duplicating a card with the cards it leads to (lib/copytree.ts): the copies wait in a holding area (CopyTray) on
   // the map's left, and are dragged from there into lessons. Where each one is now is read from the lessons.
   const copyIds = new Set(copying?.cards.map((c) => c.id) ?? []);
+  /** A line from this answer of a card on the map into The Zone (its diamond is lit, as for any line). */
+  // (And from a copy already placed, to one still in The Zone: the line is written once that one is placed too.)
+  const zoneOut = (from: string, q: string, option: number) => !!copying?.links.some((l) => l.from === from && l.q === q && l.option === option && (l.pending || (!l.out && copyPlaced.has(l.a) && !copyPlaced.has(l.b))));
   const copyPlaced = new Map<string, string>();
-  if (copying) for (const l of lessons) for (const m of l.modules) if (copyIds.has(m.id)) copyPlaced.set(m.id, l.id);
+  // (A card moved in from the map is still in its lesson, but it's in The Zone till it's placed.)
+  if (copying) for (const l of lessons) for (const m of l.modules) if (copyIds.has(m.id) && !copying.away?.includes(m.id)) copyPlaced.set(m.id, l.id);
   const [copyNav, setCopyNav] = useState(false);
   // In the holding area, as on the map: held, the copies wiggle with their delete and bundle buttons; bundling, a tap
   // on another copy puts it in; dragged along its row, a copy reorders; held over another copy, it bundles with it.
@@ -1275,8 +1363,118 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
   }
   const [trayGather, setTrayGather] = useState<string | null>(null);
+  // While bundling in The Zone, a copy held over its empty place: "" (it can go in), or why it can't; null: not over it.
+  const [gatherOver, setGatherOver] = useState<string | null>(null);
+  // A copy dragged about inside The Zone: where it would land (on the dots), in The Zone's own units.
+  // (`lx`, `ly`: where the card is right now, under the pointer; `x`, `y`: the dots it would land on, if `snap`.)
+  const [trayDrop, setTrayDrop] = useState<{ id: string; x: number; y: number; lx: number; ly: number; snap: boolean } | null>(null);
   const [trayOrder, setTrayOrder] = useState<{ id: string; before: string | null } | null>(null);
   const [trayOnto, setTrayOnto] = useState<string | null>(null);
+  /**
+   * A line being pulled across The Zone and the map, in the window's own pixels (it crosses from one to the other):
+   * from its answer's diamond to the pointer, `over` what it would join (`ok`: it can).
+   */
+  // The Zone minimized into its pocket and back: how it goes and comes (CopyTray, ZonePocket), and a card held over the pocket.
+  const zoneMotion = useRef<{ going: "min" | null; from: DOMRect | null; sink: number; mapLeft: number | null }>({ going: null, from: null, sink: 0, mapLeft: null });
+  /** Where the map is now (as the press that minimizes or brings back The Zone happens): it glides from there. */
+  const markMap = () => { zoneMotion.current.mapLeft = scroller.current?.getBoundingClientRect().left ?? null; };
+  const [pocketHot, setPocketHot] = useState(false);
+  const pocketHotNow = useRef(false);
+  // (Each handed over once: CopyTray takes them as it goes or comes.)
+  const zoneMoves = useRef({
+    // (Kept a moment, not cleared at once: an effect run twice in a row, as React may, gets it both times.)
+    going: () => { const g = zoneMotion.current.going; setTimeout(() => { zoneMotion.current.going = null; }, 80); return g; },
+    from: () => { const f = zoneMotion.current.from; setTimeout(() => { zoneMotion.current.from = null; }, 80); return f; },
+  }).current;
+  /** A card's place on the map pressed while it's in The Zone: The Zone shows it (out of its pocket first). */
+  const showInZone = (id: string) => {
+    const go = () => { document.querySelector(`[data-tray-card="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center", inline: "center", behavior: reducedMotion() ? "auto" : "smooth" }); setTrayOnto(id); setTimeout(() => setTrayOnto((x) => (x === id ? null : x)), 1200); };
+    if (copying?.min) { const p = document.querySelector("[data-zone-pocket]")?.getBoundingClientRect(); markMap(); zoneMotion.current.from = p ?? null; onMinZone?.(false); setTimeout(go, ZONE_MS + 60); }
+    else go();
+  };
+  const minimizeZone = () => { markMap(); zoneMotion.current.going = "min"; zoneMotion.current.sink = ZONE_MS - 120; onMinZone?.(true); };
+  // As it goes into its pocket or comes out, the map glides over into the room it leaves, or makes room for it, on the
+  // same curve (its contents moved from where they were to where they are now).
+  const minWas = useRef<boolean | null>(copying ? !!copying.min : null);
+  useLayoutEffect(() => {
+    const el = scroller.current, box = inner.current, was = zoneMotion.current.mapLeft;
+    if (el && box && copying && minWas.current !== null && minWas.current !== !!copying.min && was != null && !reducedMotion()) {
+      zoneMotion.current.mapLeft = null;
+      const dx = (was - el.getBoundingClientRect().left) / pageZoom();
+      if (Math.abs(dx) > 1) box.animate([{ transform: `translateX(${dx}px) scale(${zoom})` }, { transform: `scale(${zoom})` }], { duration: ZONE_MS, easing: ZONE_EASE });
+    }
+    minWas.current = copying ? !!copying.min : null;
+  });
+  const [zoneLine, setZoneLine] = useState<{ from: { x: number; y: number }; x: number; y: number; color: string; over?: string; ok?: boolean } | null>(null);
+  /** What a line let go at `ev` joins: a card in The Zone, or a card, lesson or week of the map. */
+  const lineTarget = (ev: { clientX: number; clientY: number }) => {
+    const el = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+    const z = el?.closest<HTMLElement>("[data-tray-card]");
+    if (z) return { id: z.dataset.trayCard!, zone: true };
+    const n = el?.closest<HTMLElement>("[data-node], [data-unit]");
+    return n ? { id: (n.dataset.node ?? n.dataset.unit)!, zone: false } : null;
+  };
+  /** Whether a line from this answer can join `id` from The Zone's side: not its own card, and no loop. */
+  const zoneCanJoin = (port: Port, id: string) => {
+    if (!copying) return false;
+    const itemOf = (x: string) => copying.items.find((i) => i.id === x || i.members.includes(x))?.id ?? x;
+    const from = itemOf(port.from), to = itemOf(id);
+    if (from === to) return false;
+    // (A loop: what it would deal already deals, step by step, the card the line comes from.)
+    const seen = new Set([to]);
+    for (let grew = true; grew; ) { grew = false; for (const l of copying.links) if (seen.has(l.a) && !seen.has(l.b)) { seen.add(l.b); grew = true; } }
+    return !seen.has(from);
+  };
+  /**
+   * While something is pulled over The Zone, near its top or bottom edge it scrolls that way (faster nearer the edge),
+   * as the map does at its edges. `track` with each move; `stop` when it's let go.
+   */
+  const zoneEdge = (redraw: (ev: PointerEvent) => void) => {
+    let last: PointerEvent | null = null, timer = 0;
+    const tick = () => {
+      const body = document.querySelector<HTMLElement>("[data-tray-body]"), ev = last;
+      if (!body || !ev) return;
+      const r = body.getBoundingClientRect(), E = 48;
+      if (ev.clientX < r.left || ev.clientX > r.right) return;
+      const d = ev.clientY < r.top + E ? -(r.top + E - ev.clientY) : ev.clientY > r.bottom - E ? ev.clientY - (r.bottom - E) : 0;
+      if (!d) return;
+      const before = body.scrollTop;
+      body.scrollTop += Math.sign(d) * Math.min(18, 3 + Math.abs(d) / 3);
+      if (body.scrollTop !== before) redraw(ev);
+    };
+    return { track: (ev: PointerEvent) => { last = ev; if (!timer) timer = window.setInterval(tick, 16); }, stop: () => { clearInterval(timer); timer = 0; last = null; } };
+  };
+  /** Pull a line from a diamond of a card in The Zone: into another card there, or out onto the map. */
+  function startZoneDrag(e: React.PointerEvent, port: Port) {
+    if (readOnly || !copying) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const dot = e.currentTarget as HTMLElement, start = { x: e.clientX, y: e.clientY };
+    const color = port.q === SCORE ? "#4b56a8" : pathColor(port.option);
+    let moved = false;
+    const fromNow = () => { const r = dot.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    const show = (ev: PointerEvent) => { const t = lineTarget(ev); setZoneLine({ from: fromNow(), x: ev.clientX, y: ev.clientY, color, over: t?.id, ok: !!t && zoneCanJoin(port, t.id) }); };
+    const scroll = zoneEdge(show);
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
+      moved = true;
+      scroll.track(ev);
+      show(ev);
+    };
+    const up = (ev: PointerEvent) => {
+      scroll.stop();
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      setZoneLine(null);
+      if (!moved || ev.type !== "pointerup") return;
+      const t = lineTarget(ev);
+      if (t && zoneCanJoin(port, t.id)) onZoneWire?.(port, t.id);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
   useEffect(() => {
     if (!trayJiggle && !trayGather) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setTrayJiggle(false); setTrayGather(null); } };
@@ -1308,11 +1506,19 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     e.preventDefault();
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const dx = e.clientX - r.left, dy = e.clientY - r.top, start = { x: e.clientX, y: e.clientY };
-    const depth = copying.items.find((x) => x.id === id)?.depth ?? 0, group = copying.items.find((x) => x.id === id)?.group ?? 0;
     let on = false, held = false, aim: ReturnType<typeof aimCopy> = null, order: { id: string; before: string | null } | null = null, onto: string | null = null, dwell = 0, near: string | null = null;
-    const hold = window.setTimeout(() => { held = true; setTrayJiggle(true); navigator.vibrate?.(10); }, 520);
+    let drop: { id: string; x: number; y: number; lx: number; ly: number; snap: boolean } | null = null;
+    const hold = trayGather ? 0 : window.setTimeout(() => { held = true; setTrayJiggle(true); navigator.vibrate?.(10); }, 520);
+    // (Bundling: over the empty place beside the copy being bundled, letting go puts it in.)
+    let slotOver: string | null = null;
+    const overSlot = (ev: PointerEvent) => { const b = document.querySelector("[data-gather-slot]")?.getBoundingClientRect(); return !!b && ev.clientX >= b.left - 12 && ev.clientX <= b.right + 12 && ev.clientY >= b.top - 12 && ev.clientY <= b.bottom + 12; };
     const inTray = (ev: PointerEvent) => !!(document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest("[data-copy-tray]");
     const show = (ev: PointerEvent) => {
+      if (trayGather && trayGather !== id) {
+        const o = overSlot(ev) ? (copyPlaced.has(id) ? "Only copies still here can go in." : "") : null;
+        if (o !== slotOver) { slotOver = o; setGatherOver(o); }
+        if (o !== null) { aim = null; if (order) { order = null; setTrayOrder(null); } setCopyDrag({ id, x: ev.clientX, y: ev.clientY, dx, dy }); return; }
+      }
       if (inTray(ev)) {
         aim = null;
         // Over another copy's middle, held there a moment: they'll bundle. Otherwise: its place along its row.
@@ -1326,18 +1532,22 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           if (onto) { onto = null; setTrayOnto(null); }
           if (over) dwell = window.setTimeout(() => { onto = over; setTrayOnto(over); navigator.vibrate?.(10); }, 550);
         }
-        if (!onto) {
-          const row = [...document.querySelectorAll<HTMLElement>(`[data-tray-slot][data-depth="${group}:${depth}"]`)].filter((el) => el.dataset.traySlot !== id).sort((x, y) => x.getBoundingClientRect().left - y.getBoundingClientRect().left);
-          const next = row.find((el) => { const b = el.getBoundingClientRect(); return ev.clientX < b.left + b.width / 2; });
-          const o = { id, before: next?.dataset.traySlot ?? null };
-          if (!order || order.before !== o.before) { order = o; setTrayOrder(o); }
+        // Anywhere in The Zone: the card moves with the pointer (its lines with it), and goes where it's let go, its
+        // corner on the nearest dot (a dashed place shows where). Held over another card, to bundle: no place to land.
+        const c = document.querySelector<HTMLElement>("[data-tray-content]"), r = c?.getBoundingClientRect();
+        if (c && r) {
+          const k = r.width / Number(c.dataset.w || 1), fan = copying.cards.find((x) => x.id === id)?.type === "group" ? FAN_ROOM : 0;
+          const lx = (ev.clientX - dx - r.left) / k, ly = (ev.clientY - dy - r.top) / k;
+          drop = { id, x: Math.max(DOT / 2, onDot(lx)), y: Math.max(DOT / 2 + fan, onDot(ly)), lx, ly, snap: !onto };
+          setTrayDrop(drop);
         }
       } else {
         if (order) { order = null; setTrayOrder(null); }
+        if (drop) { drop = null; setTrayDrop(null); }
         if (near) { near = null; clearTimeout(dwell); onto = null; setTrayOnto(null); }
         aim = aimCopy(ev);
       }
-      setCopyDrag({ id, x: ev.clientX, y: ev.clientY, dx, dy, to: aim?.to, before: aim?.before });
+      setCopyDrag({ id, x: ev.clientX, y: ev.clientY, dx, dy, to: aim?.to, before: aim?.before, zone: !!drop });
     };
     const edge = edgeScroll((ev) => { if (on && !inTray(ev)) show(ev); });
     const move = (ev: PointerEvent) => {
@@ -1351,16 +1561,22 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const up = (ev: PointerEvent) => {
       clearTimeout(hold); clearTimeout(dwell); edge.stop();
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
-      setCopyDrag(null); setTrayOrder(null); setTrayOnto(null);
+      setCopyDrag(null); setTrayOrder(null); setTrayOnto(null); setGatherOver(null); setTrayDrop(null);
       if (ev.type !== "pointerup") return;
+      // Let go over the empty place: into the bundle (the first one makes it), and bundling goes on with it.
+      if (on && trayGather && slotOver === "") { const g = onBundleCopy?.(trayGather, id); if (g) setTrayGather(g); return; }
       if (!on) {
         // A tap while bundling: into the bundle.
-        if (!held && trayGather && trayGather !== id) { const g = onBundleCopy?.(trayGather, id); if (g) setTrayGather(g); }
+        if (!held && trayGather && trayGather !== id) { const g = onBundleCopy?.(trayGather, id); if (g) setTrayGather(g); return; }
+        // A tap: its window opens, as a card's on the map.
+        if (!held && !trayGather && !trayJiggle) onOpenZoneCard?.(id);
         return;
       }
       const a = aim as ReturnType<typeof aimCopy>, o = order as { id: string; before: string | null } | null, to = onto as string | null;
       if (to) { onBundleCopy?.(to, id); return; }
       if (o) { onReorderCopy?.(o.id, o.before); return; }
+      const dr = drop as { id: string; x: number; y: number; snap: boolean } | null;
+      if (dr?.snap) { onMoveCopy?.(dr.id, { x: dr.x, y: dr.y }); return; }
       if (a) onPlaceCopy?.(id, a.to, a.before);
     };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
@@ -1387,36 +1603,92 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   }
   /** A copy's face in the holding area, as the map draws a card close in: its coloured top with its picture, its kind,
    *  its title, and its questions' answers (or a bundle's cards). */
+  /**
+   * A card as The Zone shows it (and as a card dragged on the map is carried): the map's own card, its paper with the
+   * notches where its answers are, the same diamonds in them, and its own diamond on top when something deals it. A
+   * copy's diamonds start a line as on the map (startZoneDrag); the face is drawn at the map's zoom level.
+   */
   const trayFace = (m: Module) => {
-    const suit = suitOfCard(m), own = cardColor(m), live = liveOf(m), icon = zoom < 0.26, top = icon ? CARD_H : artH(m, zoom < 0.55 ? "far" : "mid");
-    const qs = m.type === "group" ? [] : (m.questions ?? []);
-    const inBundle = m.type === "group" ? (m.members ?? []).map((id) => copying?.cards.find((c) => c.id === id)).filter((c): c is Module => !!c) : [];
-    const deals = (q: string, oi: number) => copying?.links.some((l) => l.from === m.id && l.q === q && l.option === oi);
-    const into = copying?.links.find((l) => l.b === m.id);
+    const lv = levelOf(zoom), far = lv === "far";
+    const suit = suitOfCard(m), own = cardColor(m), live = liveOf(m), icon = zoom < 0.26, top = icon ? CARD_H : artH(m, lv);
+    const inBundle = m.type === "group" ? (m.members ?? []).map((id) => copying?.cards.find((c) => c.id === id) ?? all.find((x) => x.m.id === id)?.m).filter((c): c is Module => !!c) : [];
+    const rows = rowsOf(m, lv, false, inBundle, copying?.cards ?? inBundle);
+    const zoneCard = !!copying?.cards.some((c) => c.id === m.id);
+    const into = copying?.links.find((l) => !l.out && (l.b === m.id || l.to === m.id)) ?? (zoneCard ? undefined : wires.find((w) => w.to === m.id));
+    const tops = own?.foil ? own.cover : suit.tint;
+    const port = (from: Module, q: string, oi: number, wired: boolean, color: string, label: string) => (
+      <span data-tray-port={`${from.id}|${q}|${oi}`} className="contents">
+        <PortDot k={portK(zoom)} color={color} wired={wired} readOnly={!zoneCard} label={label} onPointerDown={(e) => { if (zoneCard) startZoneDrag(e, { from: from.id, q, option: oi }); }} />
+      </span>
+    );
+    const optionRows = (c: Module) => branchQs(c).map((q) => (
+      <Fragment key={q.id}>
+        <div className="truncate px-[18px] text-[11.5px] leading-[28px] text-ink-3" style={{ height: SEC }}>{q.text.trim()}</div>
+        {shownOptions(q).map((oi) => {
+          const to = targetsOf(q, oi).length > 0;
+          return (
+            <div key={oi} className="relative flex items-center gap-2 px-[18px]" style={{ height: ROW }}>
+              <span className={`flex h-5 w-5 flex-none items-center justify-center rounded-md text-[10.5px] font-semibold ${to ? "text-white" : isRight(q, oi) && !q.poll ? "bg-ok/15 text-ok" : "bg-lane text-ink-3"} ${q.kind === "multi" ? "!rounded-[4px]" : ""}`} style={to ? { background: pathColor(oi) } : undefined}>{letter(oi)}</span>
+              <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2">{q.options[oi]?.trim() || `Option ${oi + 1}`}</span>
+              {port(c, q.id, oi, to, pathColor(oi), to ? `Answer ${letter(oi)} deals ${targetsOf(q, oi).length} card${targetsOf(q, oi).length === 1 ? "" : "s"}. Add or change` : `Deal a card for answer ${letter(oi)}`)}
+            </div>
+          );
+        })}
+      </Fragment>
+    ));
+    const scoreRows = (g: Module) => {
+      const bands = bandsOf(g);
+      return (
+        <>
+          <div className="px-[18px] text-[11.5px] leading-[28px] text-ink-3" style={{ height: SEC }}>Score</div>
+          {bands.map((b, bi) => (
+            <div key={bi} className="relative flex items-center gap-2 px-[18px]" style={{ height: bandH(b) }}>
+              <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2">{bandLabel(b)}</span>
+              {port(g, SCORE, bi, !!b.next, bandTone(bi, bands.length), b.next ? `Score ${bandLabel(b)} deals a card. Change it` : `Deal a card for score ${bandLabel(b)}`)}
+            </div>
+          ))}
+        </>
+      );
+    };
     return (
-      <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[18px] bg-white">
+      <div className="relative isolate flex h-full w-full flex-col">
+        <CardPaper w={W} h={CARD_H} right={far ? [] : rows.notches ?? []} top={into ? (far ? 19 : 12) : 0} edge="#deded9"
+          fill={live ? live.spec.base : `linear-gradient(${tops}, ${tops}) top / 100% ${top + 2}px no-repeat, #fff`} />
         {/* Its diamond, as on the map: what deals it comes in here. */}
-        {into && <span className="absolute left-1/2 top-[3px] z-10 -translate-x-1/2"><Diamond size={10} fill={pathColor(into.option)} edge={pathColor(into.option)} /></span>}
-        <div className="relative flex-none overflow-hidden rounded-t-[18px]" style={{ height: top, background: live ? live.spec.base : own?.foil ? own.cover : suit.tint }}>
+        {into && <span className="absolute left-1/2 top-[-1px] z-10 -translate-x-1/2 -translate-y-1/2"><Diamond size={far ? 18 : 10} fill={pathColor(into.option)} edge={pathColor(into.option)} style={far ? undefined : { scale: portK(zoom) }} /></span>}
+        <div className="relative flex-none overflow-hidden rounded-t-[18px]" style={{ height: top }}>
           {live ? (live.spec.face.icon === "plain" && <span className="absolute inset-0 flex items-center justify-center"><FinishIcon m={m} spec={live.spec} size={icon ? 110 : top > 100 ? 44 : 22} /></span>) : <MapArt m={m} tint={suit.tint} h={icon ? 160 : top > 100 ? 92 : 34} cover={suit.cover} />}
         </div>
-        {/* (Under 80%, its kind and title keep their size on screen, as the map's cards do; far out, as the map's far
-            cards: the kind and title, then the kind alone, then just the picture.) */}
-        {zoom >= 0.26 && <span className="block truncate px-4 pt-[10px] text-center text-[10px] font-semibold uppercase tracking-[0.05em]" style={{ color: suit.tint, ...(zoom < 0.8 ? { fontSize: 11 / zoom, lineHeight: 1.1, paddingTop: 4 / zoom } : {}) }}>{m.type === "group" ? `Bundle · ${inBundle.length} card${inBundle.length === 1 ? "" : "s"}` : faceLabel(m)}</span>}
-        {zoom >= 0.4 && <span className={`block px-5 pt-0.5 text-center text-[14px] font-semibold leading-snug text-ink ${zoom < 0.8 ? "line-clamp-2" : "truncate"}`} style={zoom < 0.8 ? { fontSize: 13 / zoom, lineHeight: 1.1, paddingTop: 2 / zoom } : undefined}>{m.title || "Untitled card"}</span>}
-        {zoom >= 0.55 && qs.map((q) => (
-          <Fragment key={q.id}>
-            <div className="truncate px-[18px] text-[11.5px] leading-[28px] text-ink-3">{q.text.trim()}</div>
-            {q.options.map((o, oi) => (
-              <div key={oi} className="relative flex items-center gap-2 px-3.5" style={{ height: ROW }}>
-                <span className={`flex h-5 w-5 flex-none items-center justify-center rounded-md text-[10.5px] font-semibold ${deals(q.id, oi) ? "text-white" : "bg-lane text-ink-3"}`} style={deals(q.id, oi) ? { background: pathColor(oi) } : undefined}>{letter(oi)}</span>
-                <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2">{o.trim() || `Option ${oi + 1}`}</span>
-                {deals(q.id, oi) && <span data-tray-port={`${m.id}|${q.id}|${oi}`} className="mr-0.5 flex-none"><Diamond size={10} fill={pathColor(oi)} edge={pathColor(oi)} /></span>}
+        {/* (Its kind and title in a head as tall as the map's, so the answers below sit where the map's do; far out, the
+            words keep their size on screen, as the map's far cards.) */}
+        <div className="flex-none overflow-hidden" style={far ? undefined : { height: HEAD }}>
+          {zoom >= 0.26 && <span className="block truncate px-4 pt-[10px] text-center text-[10px] font-semibold uppercase tracking-[0.05em]" style={{ color: suit.tint, ...(zoom < 0.8 ? { fontSize: 11 / zoom, lineHeight: 1.1, paddingTop: 4 / zoom } : {}) }}>{m.type === "group" ? `Bundle · ${inBundle.length} card${inBundle.length === 1 ? "" : "s"}` : faceLabel(m)}</span>}
+          {zoom >= 0.4 && <span className={`block px-5 pt-0.5 text-center text-[14px] font-semibold leading-snug text-ink ${zoom < 0.8 ? "line-clamp-2" : "truncate"}`} style={zoom < 0.8 ? { fontSize: 13 / zoom, lineHeight: 1.1, paddingTop: 2 / zoom } : undefined}>{m.title || "Untitled card"}</span>}
+        </div>
+        {!far && (() => {
+          // As the map lays a card out (rowsOf): rows that don't fit are cut off where a row ends, and a score's ranges
+          // stay pinned under them (a bundle's always do); its diamonds are where the map puts them.
+          const scoring = isQuiz(m, copying?.cards ?? inBundle), pinned = scoring && (m.type === "group" || rows.clip === undefined || !!rows.pin);
+          return (
+            <>
+              <div data-row-clip={rows.clip !== undefined ? "" : undefined} className="relative flex-none" style={rows.clip !== undefined ? { height: rows.clip, clipPath: `inset(0 -16px ${rows.trim ?? 0}px)` } : undefined}>
+                {m.type === "group"
+                  ? inBundle.map((c) => (
+                    <Fragment key={c.id}>
+                      <div className="flex items-center gap-2 px-3.5" style={{ height: SEC }}><span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">{c.title || "Untitled card"}</span></div>
+                      {optionRows(c)}
+                    </Fragment>
+                  ))
+                  : optionRows(m)}
+                {scoring && !pinned && scoreRows(m)}
+                {rows.clip !== undefined && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white to-white/0" />}
               </div>
-            ))}
-          </Fragment>
-        ))}
-        {zoom >= 0.55 && inBundle.length > 0 && <div className="px-[18px] pt-2">{inBundle.map((c) => <div key={c.id} className="truncate text-[17px] leading-[26px] text-ink-2">{c.title || "Untitled card"}</div>)}</div>}
+              {pinned && scoreRows(m)}
+            </>
+          );
+        })()}
+        {far && <FarPorts m={m} members={inBundle} cards={copying?.cards ?? inBundle} ports={rows.ports} k={portK(zoom)} readOnly={!zoneCard} onDown={(e, port) => { if (zoneCard) startZoneDrag(e, port); }} />}
+        {far && inBundle.length > 0 && <div className="mx-8 border-t border-line pb-1.5 pt-1">{inBundle.map((c) => <div key={c.id} className="truncate text-[17px] leading-[26px] text-ink-2">{c.title || "Untitled card"}</div>)}</div>}
       </div>
     );
   };
@@ -1918,13 +2190,13 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                           </button>
                           {branchQs(c).map((q) => shownOptions(q).map((oi) => {
                             const o = q.options[oi];
-                            const to = targetsOf(q, oi).length > 0;
+                            const to = targetsOf(q, oi).length > 0 || zoneOut(c.id, q.id, oi);
                             return (
                               <div key={`${q.id}-${oi}`} className="relative flex items-center gap-2 pl-9 pr-3.5" style={{ height: ROW }}>
                                 <span className={`flex h-5 w-5 flex-none items-center justify-center rounded-md text-[10.5px] font-semibold transition-colors ${to ? "text-white" : isRight(q, oi) ? "bg-ok/15 text-ok" : "bg-lane text-ink-3"}`} style={to ? { background: pathColor(oi) } : undefined}>{letter(oi)}</span>
                                 <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2">{o.trim() ? <MathText text={o.trim()} /> : `Option ${oi + 1}`}</span>
                                 {wentBadge(c.id, q.id, oi)}
-                                <PortDot color={pathColor(oi)} wired={!!to} readOnly={readOnly} label={to ? `${c.title}: answer ${letter(oi)} deals ${dealsSaid(targetsOf(q, oi))}. Add or change` : `${c.title}: deal a card for answer ${letter(oi)}`} onPointerDown={(e) => startDrag(e, { from: c.id, q: q.id, option: oi })} />
+                                <PortDot k={portK(zoom)} color={pathColor(oi)} wired={!!to} readOnly={readOnly} label={to ? `${c.title}: answer ${letter(oi)} deals ${dealsSaid(targetsOf(q, oi))}. Add or change` : `${c.title}: deal a card for answer ${letter(oi)}`} onPointerDown={(e) => startDrag(e, { from: c.id, q: q.id, option: oi })} />
                               </div>
                             );
                           }))}
@@ -1973,7 +2245,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                               </span>
                               {nQ > 0 && (() => { const r = bandRight(b, nQ); return <span className={`mono mr-2 flex-none whitespace-nowrap text-[10.5px] ${r ? "" : "text-bad"}`} title={r ?? "No score falls in this range"}>{r ? r.replace(/ of \d+ right$/, " right") : "never"}</span>; })()}
                               {wentBadge(g.id, SCORE, bi)}
-                              <PortDot color={bandTone(bi, bands.length)} wired={!!b.next} readOnly={readOnly} label={b.next ? `Score ${bandLabel(b)} deals a card. Change it` : `Deal a card for score ${bandLabel(b)}`} onPointerDown={(e) => startDrag(e, { from: g.id, q: SCORE, option: bi })} />
+                              <PortDot k={portK(zoom)} color={bandTone(bi, bands.length)} wired={!!b.next} readOnly={readOnly} label={b.next ? `Score ${bandLabel(b)} deals a card. Change it` : `Deal a card for score ${bandLabel(b)}`} onPointerDown={(e) => startDrag(e, { from: g.id, q: SCORE, option: bi })} />
                             </div>
                           ))}
                           {!bands.length && !readOnly && (
@@ -2211,10 +2483,20 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const hold = onDelete && !gather ? window.setTimeout(() => { held = true; setJiggle(true); navigator.vibrate?.(10); }, 520) : 0;
     const show = (ev: PointerEvent) => {
       const p = toCanvas(ev.clientX, ev.clientY);
-      // A copy brought back over the holding area: it goes to its own place there, and settles in on release.
-      if (copying && copyIds.has(id) && (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest("[data-copy-tray]")) {
+      // A copy brought back over The Zone: it goes to its own place there, and settles in on release. Any other card:
+      // carried in under the pointer, and let go there it goes into The Zone (moved, not copied).
+      const overPocket = !!copying?.min && !!(document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest("[data-zone-pocket]");
+      if (overPocket !== pocketHotNow.current) { pocketHotNow.current = overPocket; setPocketHot(overPocket); }
+      if (copying && !readOnly && (overPocket || (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest("[data-copy-tray]"))) {
         last = {};
         setMoving({ id, x: p.x, y: p.y });
+        const own = copyIds.has(id) && !!document.querySelector(`[data-tray-place="${CSS.escape(id)}"]`);
+        if (!own) {
+          const sc = zoom * pageZoom();
+          backTo.current = id;
+          setBack({ id, x: ev.clientX - (W * sc) / 2, y: ev.clientY - 40 * sc, snap: false });
+          return;
+        }
         if (backTo.current !== id) {
           backTo.current = id;
           const slot = document.querySelector(`[data-tray-place="${CSS.escape(id)}"]`)?.getBoundingClientRect();
@@ -2266,7 +2548,11 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
         setMoving(null);
         setDragged(true);
         setTimeout(() => setDragged(false), 0);
-        if (ev.type === "pointerup") { onCallBack?.(id); setSnapped(id); setTimeout(() => setSnapped((x) => (x === id ? null : x)), 500); }
+        if (pocketHotNow.current) { pocketHotNow.current = false; setPocketHot(false); }
+        if (ev.type === "pointerup") {
+          if (copyIds.has(id) && document.querySelector(`[data-tray-place="${CSS.escape(id)}"]`)) { onCallBack?.(id); setSnapped(id); setTimeout(() => setSnapped((x) => (x === id ? null : x)), 500); }
+          else onMoveToZone?.(id);
+        }
         setTimeout(() => setBack(null), 40);
         return;
       }
@@ -2316,9 +2602,22 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     let moved = false;
     const overAt = (ev: PointerEvent) => (document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-node], [data-unit]") as HTMLElement | null);
     const overId = (ev: PointerEvent) => { const el = overAt(ev); return el?.dataset.node ?? el?.dataset.unit; };
+    // (Over The Zone, the line is drawn over the page, from the answer's diamond to the pointer.)
+    const inZone = (ev: PointerEvent) => !!(document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest("[data-copy-tray]");
+    const zScroll = zoneEdge((ev) => { const a = mapPort.current(port.from, port.q, port.option); if (a) setZoneLine((z) => (z ? { ...z, from: a, x: ev.clientX, y: ev.clientY } : z)); });
     const move = (ev: PointerEvent) => {
       if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
       moved = true;
+      if (copying && inZone(ev)) {
+        zScroll.track(ev);
+        const z = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-tray-card]")?.dataset.trayCard;
+        const a = mapPort.current(port.from, port.q, port.option);
+        setDrag(null);
+        if (a) setZoneLine({ from: a, x: ev.clientX, y: ev.clientY, color: colorOf(port as Wire), over: z, ok: !!z && port.q !== DONE && zoneCanJoin(port, z) });
+        return;
+      }
+      setZoneLine(null);
+      zScroll.stop();
       edge.track(ev);
       const p = toCanvas(ev.clientX, ev.clientY);
       setDrag({ port, x: p.x, y: p.y, over: overId(ev) });
@@ -2330,6 +2629,19 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       setDrag(null);
+      setZoneLine(null);
+      zScroll.stop();
+      // Let go on a card in The Zone: the line waits there until that card is placed.
+      if (moved && copying && inZone(ev)) {
+        const el = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+        const z = el?.closest<HTMLElement>("[data-tray-card]")?.dataset.trayCard, unit = el?.closest<HTMLElement>("[data-unit]")?.dataset.unit;
+        if (ev.type !== "pointerup") return;
+        // (Not into a loop: what's in The Zone that it would deal mustn't already deal, step by step, this card.)
+        if (z && port.q !== DONE) { if (zoneCanJoin(port, z)) onZoneWire?.(port, z); }
+        // (A placed copy's place names its lesson on a signpost whose points are that lesson's.)
+        else if (unit && canTarget(port, unit)) void wire(port, unit);
+        return;
+      }
       setMenuLesson(lessonWith(port.from)?.id ?? null);
       if (!moved) return setMenu({ port, ...portPos(port), mode: "port" });
       const over = overId(ev);
@@ -2602,7 +2914,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       {portalReady && tip && createPortal(
         <span role="tooltip" className="map-tip pointer-events-none fixed z-[80] whitespace-nowrap rounded-[7px] bg-ink px-2 py-1 text-[11.5px] font-medium leading-[1.3] text-white"
           style={{ left: tip.x, top: tip.y, translate: tip.side === "right" ? "0 -50%" : "-50% 0" }}>{tip.text}</span>, document.body)}
-      {portalReady && !copying && createPortal(<>
+      {portalReady && (!copying || copying.min) && createPortal(<>
       {/* Fixed to the window's left edge (not the map's), under the page header: hidden until the pointer reaches the
           edge, then it slides out over the page. The pointer that opened it is already inside it, so it doesn't open
           and close over and over. */}
@@ -2637,14 +2949,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       </nav>
       </div>
       </>, document.body)}
-      {copying && (
-        <CopyTray widthPx={trayW} snapped={snapped} backOver={back?.id ?? null} face={trayFace} jiggle={trayJiggle} gather={trayGather} order={trayOrder} onto={trayOnto}
+      {copying && !copying.min && (
+        <CopyTray motion={zoneMoves} onMinimize={readOnly ? undefined : minimizeZone} onLessonOut={readOnly ? undefined : (e, id) => startDrag(e, { from: id, q: DONE, option: 0 })} links={copying.links} onCut={(l) => onZoneCut?.({ from: l.from, q: l.q, option: l.option }, l.to ?? l.b)} locked={!!copying.locked} onLock={() => onLockZone?.()} widthPx={trayW} snapped={snapped} backOver={back?.id ?? null} face={trayFace} jiggle={trayJiggle} gather={trayGather} gatherOver={gatherOver} pos={copying.pos} drop={trayDrop} onTidy={readOnly ? undefined : onTidyZone} order={trayOrder} onto={zoneLine?.over && zoneLine.ok ? zoneLine.over : trayOnto}
           onRemove={(id) => onRemoveCopy?.(id)} onDuplicate={(id) => onDuplicateCopy?.(id)} onRestore={(id) => onRestoreCopy?.(id)} onGather={(id) => { setTrayGather(id); setTrayJiggle(false); }} onDone={() => { setTrayJiggle(false); setTrayGather(null); }} items={copying.items} cards={copying.cards} placedIn={copyPlaced} where={lessonName} zoom={zoom} title={copying.title} fill={fill}
           heads={copying.names} slots={entering?.slots ? stillFlying : []} focus={entering?.add ? { at: entering.at, ids: entering.from.map((f) => f.id) } : undefined}
-          grabbing={copyDrag?.id ?? null} arriving={[...flies.map((f) => f.id), ...stillFlying, ...(returningNow ? [returningNow.id] : [])]} onGrab={grabCopy} onCallBack={(id) => onCallBack?.(id)} onGo={goToCopy} onStop={() => onStopCopying?.()} />
+          grabbing={copyDrag && !copyDrag.zone ? copyDrag.id : null} arriving={[...flies.map((f) => f.id), ...stillFlying, ...(returningNow ? [returningNow.id] : [])]} onGrab={grabCopy} onCallBack={(id) => onCallBack?.(id)} onGo={goToCopy} onStop={() => onStopCopying?.()} />
       )}
-      {copying && (
-        <div role="separator" aria-orientation="vertical" aria-label="Resize the holding area (double-click: reset)" title="Drag to resize · double-click to reset"
+      {copying && !copying.min && (
+        <div role="separator" aria-orientation="vertical" aria-label="Resize The Zone (double-click: reset)" title="Drag to resize · double-click to reset"
           onPointerDown={resizeTray} onDoubleClick={() => setTrayW(null)}
           className="group/handle relative -mx-2.5 flex w-4 flex-none cursor-col-resize touch-none items-center justify-center self-stretch">
           {/* Two short lines, ‖: longer and darker on hover, and while it's dragged. */}
@@ -2655,8 +2967,13 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
         </div>
       )}
       {copying && portalReady && createPortal(<>
-        <CopyWires links={copying.links} placed={copyPlaced} zoom={zoom} mapPort={(f, q, o) => mapPort.current(f, q, o)} />
-        {copyDrag && (() => { const m = copying.cards.find((c) => c.id === copyDrag.id); return m ? <TrayGhost face={trayFace} m={m} x={copyDrag.x - copyDrag.dx} y={copyDrag.y - copyDrag.dy} scale={zoom * pageZoom()} /> : null; })()}
+        {!copying.min && <CopyWires links={copying.links} placed={copyPlaced} zoom={zoom} mapPort={(f, q, o) => mapPort.current(f, q, o)} onCut={readOnly ? undefined : (l) => onZoneCut?.({ from: l.from, q: l.q, option: l.option }, l.to ?? l.b)} onHold={(id) => !!held?.has(id)} />}
+        {zoneLine && (
+          <svg aria-hidden="true" className="pointer-events-none fixed inset-0 z-[76] h-full w-full overflow-visible">
+            <PulledBand pts={[zoneLine.from, { x: zoneLine.x, y: zoneLine.y }]} color={zoneLine.over && !zoneLine.ok ? "#bf3e39" : zoneLine.color} k={Math.max(0.5, zoom * pageZoom())} />
+          </svg>
+        )}
+        {copyDrag && !copyDrag.zone && (() => { const m = copying.cards.find((c) => c.id === copyDrag.id); return m ? <TrayGhost face={trayFace} m={m} x={copyDrag.x - copyDrag.dx} y={copyDrag.y - copyDrag.dy} scale={zoom * pageZoom()} /> : null; })()}
         {entering && entering.from.map((f) => {
           const m = copying.cards.find((c) => c.id === f.id);
           return m && stillFlying.includes(f.id) ? <FlyCard key={`${entering.at}-${f.id}`} m={m} face={trayFace} from={f} to={f.id} mini={entering.mini !== false} arc={!!entering.source} delay={entering.slots ? SCROLL_MS + 80 : entering.add ? SCROLL_MS : 0} onDone={() => flyLanded(f.id)} /> : null;
@@ -2666,6 +2983,11 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
         {back && (() => { const m = lessons.flatMap((l) => l.modules).find((c) => c.id === back.id); return m ? <TrayGhost face={trayFace} m={m} x={back.x} y={back.y} scale={zoom * pageZoom()} glide={back.snap} /> : null; })()}
       </>, document.body)}
       <div className="relative min-w-0 flex-1">
+      {copying?.min && (() => {
+        const waiting = copying.items.filter((x) => !x.gone && !copyPlaced.has(x.id));
+        const tints = waiting.slice(0, 3).map((x) => { const c = copying.cards.find((m) => m.id === x.id); return c ? (cardColor(c)?.foil ? cardColor(c)!.cover : suitOfCard(c).tint) : "#cfcfca"; });
+        return <ZonePocket tints={tints} count={waiting.length} delay={zoneMotion.current.sink} hot={pocketHot} onOpen={(r) => { markMap(); zoneMotion.current.from = r; onMinZone?.(false); }} />;
+      })()}
       {viewing && (
         <MediaLift a={viewing.a} title={viewing.title} from={viewing.from} open={viewing.open}
           onClose={() => setViewing((v) => (v ? { ...v, open: false } : v))} onGone={() => setViewing(null)} />
@@ -2710,7 +3032,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           around cards, or by holding a card; students' paths is the course's setting. */}
       <div className="pointer-events-none absolute bottom-3 right-3 z-20">
         <div className="pointer-events-auto relative flex items-center gap-0.5 rounded-xl border border-line bg-white/95 p-0.5 shadow-[0_1px_2px_rgba(20,20,18,0.05),0_8px_20px_-12px_rgba(20,20,18,0.3)] backdrop-blur">
-          {copying && (
+          {copying && !copying.min && (
             // While the holding area is open, the course's contents are here: the lesson before or after, or the whole list.
             <>
               <button onClick={() => stepLesson(-1)} className="btn btn-quiet press h-7 w-7 justify-center px-0" aria-label="Lesson before" data-tip="Lesson before"><Icon name="chevron" size={13} className="rotate-90" /></button>
@@ -3104,6 +3426,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const qs = branchQs(m);
               const scoreHere = (pinned: boolean) => scoring && (m.type === "group" || nd.clip === undefined || !!nd.pin) === pinned && scoreRows(m, nQ);
               const inbound = wires.filter((w) => w.to === m.id);
+              // (A line into it from a card in The Zone: its diamond is lit too.)
+              const zoneIn = copying?.links.find((l) => l.out && l.b === m.id && !copyPlaced.has(l.a));
               const fromLesson = inbound.length ? lessons.find((l) => l.modules.some((x) => x.id === inbound[0].from)) : undefined;
               const fromElsewhere = !!fromLesson && fromLesson.id !== nd.lessonId;
               const targetable = drag ? canTarget(drag.port, m.id) : false;
@@ -3215,7 +3539,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     const own = cardColor(m), tops = m.type === "group" && nd.members?.length && !own ? `linear-gradient(90deg, ${[...nd.members, nd.members[nd.members.length - 1]].map((c) => suitOfCard(c).tint).join(", ")})` : own?.foil ? own.cover : suit.tint;
                     const layer = tops.includes("gradient(") ? tops : `linear-gradient(${tops}, ${tops})`;
                     return (
-                      <CardPaper w={W} h={nd.h} right={level === "far" ? [] : nd.notches ?? []} top={inbound.length || joining ? (level === "far" ? 19 : 12) : 0} dashed={moving?.id === m.id}
+                      <CardPaper w={W} h={nd.h} right={level === "far" ? [] : nd.notches ?? []} top={inbound.length || joining || zoneIn ? (level === "far" ? 19 : 12) : 0} dashed={moving?.id === m.id}
                         className={sleeve ? "tree-sleeve" : ""} fill={lv ? lv.spec.base : sleeve ? undefined : `${layer} top / 100% ${iconOnly ? nd.h : artH(m, level) + 2}px no-repeat, #fff`}
                         edge={moving?.id === m.id ? "#4b56a8" : moving?.into === m.id ? (whyInto(moving.id, m.id) ? "#bf3e39" : "#4b56a8") : isSel || picks.has(m.id) || (drag?.over === m.id && targetable) ? "#4b56a8" : lv ? "rgba(20,20,18,.16)" : hot === m.id && !drag ? "#cfcfca" : "#deded9"}>
                         {lv && <><LiveFinish id={lv.id} host=".tree-node" seed={seedOf(m)} />{lv.spec.face.icon === "huge" && <FinishIcon m={m} spec={lv.spec} size={level === "far" ? 60 : 40} />}{lv.spec.holo !== undefined && level !== "far" && <span aria-hidden="true" data-holo-panel={lv.spec.face.dark ? "dark" : "light"} className="pointer-events-none absolute inset-x-0 bottom-0 backdrop-blur-[6px]" style={{ top: artH(m, level), background: lv.spec.face.dark ? "rgba(12,12,16,.58)" : "rgba(255,255,255,.66)" }} />}</>}
@@ -3230,8 +3554,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   )}
                   {jiggle && onDuplicate && !groupOf.has(m.id) && (
                     // (Greyed while its copies wait in the holding area: one copy of it at a time.)
-                    <button onClick={(e) => { e.stopPropagation(); if (copying?.froms.includes(m.id)) toast("Its copies are waiting in the holding area. Place them, or stop copying, first.", { icon: "copy", tone: "plain" }); else { setJiggle(false); onDuplicate(m); } }} onPointerDown={(e) => e.stopPropagation()}
-                      aria-label={`Duplicate ${m.title || "this card"}`} aria-disabled={copying?.froms.includes(m.id) || undefined} title={copying?.froms.includes(m.id) ? "Duplication in progress: place its copies, or stop copying, first" : "Duplicate"}
+                    <button onClick={(e) => { e.stopPropagation(); if (copying?.froms.includes(m.id)) toast("Its copies are waiting in The Zone. Place them, or close The Zone, first.", { icon: "copy", tone: "plain" }); else { setJiggle(false); onDuplicate(m); } }} onPointerDown={(e) => e.stopPropagation()}
+                      aria-label={`Duplicate ${m.title || "this card"}`} aria-disabled={copying?.froms.includes(m.id) || undefined} title={copying?.froms.includes(m.id) ? "Duplication in progress: place its copies, or close The Zone, first" : "Duplicate"}
                       className={`pop absolute -bottom-2.5 -right-2.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white text-white shadow-md ${copying?.froms.includes(m.id) ? "cursor-not-allowed bg-[#b9b7b0]" : "bg-[#2f7b78] hover:bg-[#256663]"}`} style={{ scale: jigK(zoom) }}>
                       <Icon name="copy" size={13} strokeWidth={2.2} />
                     </button>
@@ -3245,7 +3569,30 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   )}
                   {/* Its diamond: lit by the lines into it; and, while a line pulled out of an answer is over the card, where
                       that line will join it (it comes up as the line reaches it). */}
-                  {(inbound.length > 0 || joining) && <span key={joining && !inbound.length ? "joining" : "in"} className={`absolute left-1/2 top-[-1px] z-10 -translate-x-1/2 -translate-y-1/2 ${joining && !inbound.length ? "diamond-up" : ""}`}><Diamond size={level === "far" ? 18 : 10} fill={joining ? colorOf(drag!.port) : colorOf(inbound[0])} edge={joining ? colorOf(drag!.port) : colorOf(inbound[0])} /></span>}
+                  {level === "far" && !readOnly && <FarPorts m={m} members={nd.members ?? []} cards={lessons.find((l) => l.id === nd.lessonId)?.modules ?? []} ports={nd.ports} k={portK(zoom)} lit={zoneOut} onDown={(e, port) => startDrag(e, port)} />}
+                  {/* Moved into The Zone: still here for students until it's placed, a dashed place on the map. */}
+                  {copying?.away?.includes(m.id) && (
+                    // (It takes the pointer: the card under it is The Zone's now, opened and moved from there. A press goes
+                    // to it in The Zone, opening that from its pocket first.)
+                    <span data-away={m.id} role="button" tabIndex={0} title="Show it in The Zone"
+                      onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+                      onClick={(e) => { e.stopPropagation(); showInZone(m.id); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); showInZone(m.id); } }}
+                      className="absolute -inset-px z-20 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[18px] border-2 border-dashed border-[#b9b6ad] bg-[#f3f2ee]/95 text-center text-ink-3 transition-colors hover:border-[#4b56a8]/60" style={{ fontSize: level === "far" ? 22 : 12.5 }}>
+                      <span className="font-semibold text-ink-2">In The Zone</span>
+                      <span className="line-clamp-2 px-4" style={{ fontSize: level === "far" ? 18 : 11.5 }}>“{m.title || "Untitled card"}”</span>
+                      {/* Call back: out of The Zone, back in its place here (as if placed here; Undo takes it back). */}
+                      {!readOnly && (
+                        <button type="button" data-call-back={m.id} aria-label={`Call back “${m.title || "Untitled card"}” from The Zone`}
+                          onClick={(e) => { e.stopPropagation(); const l = lessons.find((x) => x.id === nd.lessonId); const i = l?.modules.findIndex((x) => x.id === m.id) ?? -1; onPlaceCopy?.(m.id, nd.lessonId, l?.modules[i + 1]?.id ?? null); }}
+                          className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-[3px] font-medium text-ink-2 shadow-[0_1px_2px_rgba(20,20,18,0.08)] transition-colors hover:border-[#4b56a8]/50 hover:text-[#4b56a8]"
+                          style={{ fontSize: level === "far" ? 18 : 11.5 }}>
+                          <svg width={level === "far" ? 16 : 11} height={level === "far" ? 16 : 11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg> Call back
+                        </button>
+                      )}
+                    </span>
+                  )}
+                  {!inbound.length && !joining && zoneIn && <span className="absolute left-1/2 top-[-1px] z-10 -translate-x-1/2 -translate-y-1/2"><Diamond size={level === "far" ? 18 : 10} fill={pathColor(zoneIn.option)} edge={pathColor(zoneIn.option)} style={level === "far" ? undefined : { scale: portK(zoom) }} /></span>}
+                  {(inbound.length > 0 || joining) && <span key={joining && !inbound.length ? "joining" : "in"} className={`absolute left-1/2 top-[-1px] z-10 -translate-x-1/2 -translate-y-1/2 ${joining && !inbound.length ? "diamond-up" : ""}`}><Diamond size={level === "far" ? 18 : 10} fill={joining ? colorOf(drag!.port) : colorOf(inbound[0])} edge={joining ? colorOf(drag!.port) : colorOf(inbound[0])} style={level === "far" ? undefined : { scale: portK(zoom) }} /></span>}
                   {(() => {
                     // Too far out for any words: its colour (or picture) fills the card, its icon big in the middle.
                     const own = cardColor(m), top = iconOnly ? nd.h : artH(m, level);
@@ -3326,7 +3673,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                             : <div data-rename onDoubleClick={startTyping(m.id, `q:${q.id}`, q.text)} className="truncate px-[18px] text-[11.5px] leading-[28px] text-ink-3" style={{ height: SEC }} title={readOnly ? undefined : "Double-click to edit"}><MathText text={q.text.trim() || ((m.questions?.length ?? 0) > 1 ? "Question" : "")} /></div>}
                           {shownOptions(q).map((oi) => {
                             const o = q.options[oi];
-                            const to = targetsOf(q, oi).length > 0;
+                            const to = targetsOf(q, oi).length > 0 || zoneOut(m.id, q.id, oi);
                             return (
                               <div key={oi} className="relative flex items-center gap-2 px-[18px]" style={{ height: ROW }}>
                                 <span className={`flex h-5 w-5 flex-none items-center justify-center rounded-md text-[10.5px] font-semibold transition-colors ${to ? "text-white" : isRight(q, oi) && !q.poll ? "bg-ok/15 text-ok" : "bg-lane text-ink-3"} ${q.kind === "multi" ? "!rounded-[4px]" : ""}`} style={to ? { background: pathColor(oi) } : undefined} title={isRight(q, oi) && !isVote(m, q) ? "A right answer" : undefined}>{letter(oi)}</span>
@@ -3334,7 +3681,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                                   ? <span className="min-w-0 flex-1 pr-3">{typeBox("h-6 text-[12.5px]")}</span>
                                   : <span data-rename onDoubleClick={startTyping(m.id, `o:${q.id}:${oi}`, o)} className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2" title={readOnly ? undefined : "Double-click to edit"}>{o.trim() ? <MathText text={o.trim()} /> : `Option ${oi + 1}`}</span>}
                                 {wentBadge(m.id, q.id, oi)}
-                                <PortDot color={pathColor(oi)} wired={!!to} readOnly={readOnly} label={to ? `Answer ${letter(oi)} deals ${dealsSaid(targetsOf(q, oi))}. Add or change` : `Deal a card for answer ${letter(oi)}`} onPointerDown={(e) => startDrag(e, { from: m.id, q: q.id, option: oi })} />
+                                <PortDot k={portK(zoom)} color={pathColor(oi)} wired={!!to} readOnly={readOnly} label={to ? `Answer ${letter(oi)} deals ${dealsSaid(targetsOf(q, oi))}. Add or change` : `Deal a card for answer ${letter(oi)}`} onPointerDown={(e) => startDrag(e, { from: m.id, q: q.id, option: oi })} />
                               </div>
                             );
                           })}
@@ -3387,8 +3734,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     return (
                       <button onClick={(e) => { e.stopPropagation(); setTip(null); fold(m.id, !shut); }} onPointerDown={(e) => e.stopPropagation()}
                         aria-pressed={shut} aria-label={say} {...tipOn(say, "right")}
-                        className={`paper-tab tab-r border-line ${shut ? "" : "is-open"}`} style={zoom < 1 ? tabR(zoom, nd.h, gapRight(nd)).style : undefined}>
-                        <Icon name="chevron" size={zoom < 1 ? tabR(zoom, nd.h, gapRight(nd)).icon : level === "far" ? 16 : 11} className={shut ? "-rotate-90" : "rotate-90"} />
+                        className={`paper-tab tab-r border-line ${shut ? "" : "is-open"}`} style={zoom < 1 ? tabR(zoom, level === "far" ? tabRoom(nd) : nd.h, gapRight(nd)).style : undefined}>
+                        <Icon name="chevron" size={zoom < 1 ? tabR(zoom, level === "far" ? tabRoom(nd) : nd.h, gapRight(nd)).icon : level === "far" ? 16 : 11} className={shut ? "-rotate-90" : "rotate-90"} />
                       </button>
                     );
                   })()}
@@ -3491,7 +3838,11 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               return (
                 <>
                   <DragGhost bare x={moving.x - g.x} y={moving.y - g.y} width={W} origin={`${g.x}px ${g.y}px`} onTilt={(t) => { ghostTilt.current = t; }}>
-                    <div style={{ width: W, height: CARD_H }}>{trayFace(m)}</div>
+                    {/* A bundle comes whole: its cards fanned out of the top of its sleeve, as on the map. */}
+                    <div className="relative" style={{ width: W, height: CARD_H }}>
+                      {m.type === "group" && <Fan members={nodes.get(m.id)?.members ?? []} x={0} y={0} open={false} faded={false} />}
+                      <div className="relative" style={{ width: W, height: CARD_H }}>{trayFace(m)}</div>
+                    </div>
                   </DragGhost>
                   {what && (
                     <div className={`pointer-events-none absolute z-30 whitespace-nowrap rounded-full border bg-white font-medium shadow-[0_12px_30px_-14px_rgba(20,20,18,0.5)] ${sad ? "border-bad/40 text-bad" : "border-[#4b56a8]/40 text-[#4b56a8]"}`}
@@ -3660,16 +4011,22 @@ function textW(t: string, size: number) {
   return w;
 }
 
-function PortDot({ wired, readOnly, label, color = "#4b56a8", onPointerDown }: { wired: boolean; readOnly?: boolean; label: string; color?: string; onPointerDown: (e: React.PointerEvent) => void }) {
+/**
+ * A diamond to pull a line from. `k`: how much bigger it's drawn (zoomed out it grows); `box`: the most its button may
+ * take, so it never reaches over the next answer's diamond (the answers' rows are 30 apart).
+ */
+function PortDot({ wired, readOnly, label, color = "#4b56a8", k = 1, box = 28, onPointerDown }: { wired: boolean; readOnly?: boolean; label: string; color?: string; k?: number; box?: number; onPointerDown: (e: React.PointerEvent) => void }) {
+  const size = Math.min(20 * k, Math.max(20, box));
   return (
     <button
       onPointerDown={onPointerDown}
       disabled={readOnly}
       aria-label={label}
-      className={`tree-port absolute -right-[11px] top-1/2 z-10 flex h-[20px] w-[20px] -translate-y-1/2 touch-none items-center justify-center ${wired ? "" : "is-free"} ${readOnly ? "cursor-default" : "cursor-crosshair"}`}
-      style={{ ["--port" as string]: color }}
+      className={`tree-port absolute top-1/2 z-10 flex -translate-y-1/2 touch-none items-center justify-center ${wired ? "" : "is-free"} ${readOnly ? "cursor-default" : "cursor-crosshair"}`}
+      style={{ ["--port" as string]: color, width: size, height: size, right: -size / 2 - 1 }}
     >
-      <Diamond size={12} fill={wired ? color : "#fff"} edge={wired ? color : "#b9bbc6"} className="transition-colors" />
+      {/* (Drawn as big as fits in its button: turned, a diamond 12 across takes 17.) */}
+      <Diamond size={12} fill={wired ? color : "#fff"} edge={wired ? color : "#b9bbc6"} className="transition-colors" style={{ scale: Math.min(k, size / 17) }} />
     </button>
   );
 }
@@ -4065,7 +4422,7 @@ function DragGhost({ x, y, width, onTilt, children, origin = "50% 20px", bare = 
   }, [x, y]);
   useEffect(() => () => { const s = st.current; s?.off?.(); if (s) s.off = null; }, []);
   return (
-    <div ref={el} className={`pointer-events-none absolute left-0 top-0 z-30 overflow-hidden rounded-[18px] bg-white ${bare ? "shadow-[0_2px_4px_rgba(20,20,18,0.06),0_30px_56px_-18px_rgba(20,20,18,0.55)]" : "border border-[#4b56a8] shadow-[0_24px_50px_-18px_rgba(20,20,18,0.55)]"}`}
+    <div ref={el} className={`pointer-events-none absolute left-0 top-0 z-30 rounded-[18px] ${bare ? "overflow-visible shadow-[0_2px_4px_rgba(20,20,18,0.06),0_30px_56px_-18px_rgba(20,20,18,0.55)]" : "overflow-hidden bg-white border border-[#4b56a8] shadow-[0_24px_50px_-18px_rgba(20,20,18,0.55)]"}`}
       style={{ width, transform: startAt, transformOrigin: origin }}>
       {children}
     </div>

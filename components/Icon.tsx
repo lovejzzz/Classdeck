@@ -62,6 +62,7 @@ const P: Record<string, React.ReactNode> = {
   discuss: <><path d="M14.5 8.5a2 2 0 0 1-2 2H6l-4 3.5v-10a2 2 0 0 1 2-2h8.5a2 2 0 0 1 2 2z" /><path d="M18 8h2a2 2 0 0 1 2 2v11.5l-4-3.5h-6.5a2 2 0 0 1-2-2v-1.5" /></>,
   reflect: <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z" />,
   lock: <><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7.5a4 4 0 0 1 8 0V11" /></>,
+  unlock: <><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7.5a4 4 0 0 1 7.6-1.7" /></>,
   check: <path d="M20 6 9 17l-5-5" />,
   x: <><path d="M18 6 6 18" /><path d="m6 6 12 12" /></>,
   plus: <><path d="M5 12h14" /><path d="M12 5v14" /></>,

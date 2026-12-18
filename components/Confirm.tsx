@@ -113,7 +113,7 @@ function Box({ q }: { q: Pending }) {
           </label>
         )}
         {q.options ? (
-          <div className="mt-5 flex justify-end gap-2">
+          <div className="mt-5 flex flex-wrap justify-end gap-2" /* (long choices wrap rather than run out of the box) */>
             {q.options.map((o) => (
               <button key={o.id} ref={o.main ? yes : undefined} onClick={() => pick(o.id)} className={`btn press h-9 px-4 ${o.main ? "btn-dark" : "btn-ghost"} ${o.danger ? "!text-bad" : ""}`}>{o.label}</button>
             ))}

@@ -27,7 +27,7 @@
 
 /* The holding area's Call back button: an icon only, its name under it on hover. (CopyTray.tsx) */
 .copy-tip { opacity: 0; transform: translate(-50%, -3px); transition: opacity 0.15s, transform 0.15s; }
-.copy-callback:hover .copy-tip, .copy-callback:focus-visible .copy-tip { opacity: 1; transform: translate(-50%, 0); }
+.copy-callback:hover .copy-tip, .copy-callback:focus-visible .copy-tip, .zone-ic:hover .copy-tip, .zone-ic:focus-visible .copy-tip { opacity: 1; transform: translate(-50%, 0); }
 /* A copy just put back into the holding area: it settles into its place. */
 @keyframes tray-snap { 0% { transform: scale(1.05); } 55% { transform: scale(0.985); } 100% { transform: none; } }
 .tray-snap { animation: tray-snap 0.34s cubic-bezier(0.3, 1.2, 0.5, 1); }
@@ -39,3 +39,30 @@
 @keyframes tray-head-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .tray-head-in { animation: tray-head-in 0.26s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .tray-slot-in, .tray-head-in { animation: none; } }
+
+/* Close The Zone's magic hat: pointed at, the card drops into the hat, a shake, a sparkle (CopyTray's MagicHat). */
+.magic-hat .hat-card, .magic-hat .hat-body, .magic-hat .hat-spark { transform-box: fill-box; }
+.magic-hat .hat-body { transform-origin: 50% 100%; }
+.magic-hat .hat-spark { transform-origin: 50% 50%; opacity: 0; }
+.zone-close:hover .magic-hat .hat-card { animation: hat-card 0.9s cubic-bezier(0.45, 0, 0.25, 1) both; }
+.zone-close:hover .magic-hat .hat-body { animation: hat-shake 0.9s ease-out both; }
+.zone-close:hover .magic-hat .hat-spark { animation: hat-spark 0.9s ease-out both; }
+@keyframes hat-card { 0%, 8% { transform: translateY(0); } 55%, 100% { transform: translateY(11px); } }
+@keyframes hat-shake { 0%, 50% { transform: rotate(0); } 60% { transform: rotate(-9deg); } 70% { transform: rotate(7deg); } 80%, 100% { transform: rotate(0); } }
+@keyframes hat-spark { 0%, 62% { opacity: 0; transform: scale(0.2); } 78% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1.25); } }
+@media (prefers-reduced-motion: reduce) { .zone-close:hover .magic-hat * { animation: none !important; } }
+
+/* The Zone's Tidy up: a crystal ball; pointed at, a tidy little tree forms in it (CopyTray's TidyIcon). */
+.tidy-icon .tidy-tree { transform-box: fill-box; transform-origin: 50% 50%; opacity: 0.35; transform: scale(0.75); transition: opacity 0.2s, transform 0.2s; }
+.zone-tidy:hover .tidy-icon .tidy-tree { animation: tidy-tree 0.75s cubic-bezier(0.3, 1.25, 0.5, 1) both; }
+@keyframes tidy-tree { 0% { opacity: 0; transform: scale(0.4); } 60%, 100% { opacity: 1; transform: none; } }
+/* Tidied up: the cards glide back into their tree, one after another (CopyTray's GLIDE_MS), the lines following them. */
+.zone-gliding .absolute { transition-property: left, top, opacity !important; transition-duration: 720ms !important; transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important; }
+@media (prefers-reduced-motion: reduce) { .zone-tidy:hover .tidy-icon * { animation: none !important; } .zone-gliding .absolute { transition: none !important; } }
+/* The Zone's group names: back after Tidy up as the cards arrive; gone like smoke the moment a card is moved. */
+.tray-head-back { animation: tray-head-in 0.4s ease-out 0.45s both; }
+.head-smoke .smoke-ch { display: inline-block; white-space: pre; animation: smoke-ch 0.8s cubic-bezier(0.3, 0.6, 0.4, 1) both; }
+.head-smoke .smoke-rule { transform-origin: 0 50%; animation: smoke-rule 0.6s ease-out both; }
+@keyframes smoke-ch { 0% { opacity: 1; filter: blur(0); transform: none; } 100% { opacity: 0; filter: blur(5px); transform: translate(var(--dx, 0px), -14px) scale(1.25); } }
+@keyframes smoke-rule { to { opacity: 0; filter: blur(3px); transform: scaleX(0.6); } }
+@media (prefers-reduced-motion: reduce) { .tray-head-back { animation: none; } .head-smoke { display: none; } }

@@ -1,5 +1,5 @@
 // Duplicating a card with the cards it leads to (lib/copytree.ts), checked without a server: npx tsx tests/copytree.test.ts
-import { addGroup, bundleItems, copyLinks, copyOne, copyTree, groupsOf, duplicateItem, liveItems, placeIn, removeItem, reorderItem, restoreItem, rewired, treeOf, whyNotBundle } from "../lib/copytree";
+import { addGroup, bundleItems, copyLinks, copyOne, copyTree, dealersOf, groupsOf, zoneCut, zoneWire, duplicateItem, liveItems, placeIn, removeItem, reorderItem, restoreItem, rewired, treeOf, whyNotBundle } from "../lib/copytree";
 import { idsIn, wiresOf } from "../lib/branching";
 import type { Lesson, Module } from "../lib/types";
 
@@ -34,7 +34,7 @@ const byTitle = (title: string) => t.cards.find((c) => c.title === title)!.id;
 check("wires between copies point at the copies", idsIn(next[0])[0] === byTitle("x") && idsIn(next[1])[0] === byTitle("g") && idsIn(next[2])[0] === byTitle("y"));
 check("a wire to a lesson still points at that lesson", idsIn(next[3])[0] === "l3");
 check("a copied bundle holds the copies of its cards", t.cards.find((c) => c.id === byTitle("g"))!.members!.join() === [byTitle("g1"), byTitle("g2")].join());
-const links = copyLinks(t).map(({ a, b }) => `${t.cards.find((c) => c.id === a)!.title.replace(" (copy)", "")}>${t.cards.find((c) => c.id === b)!.title}`).sort().join();
+const links = copyLinks(t).filter((l) => !l.out && !l.pending).map(({ a, b }) => `${t.cards.find((c) => c.id === a)!.title.replace(" (copy)", "")}>${t.cards.find((c) => c.id === b)!.title}`).sort().join();
 check("lines in the holding area: card to card, a bundle's from the bundle", links === "g>w,src>g,src>x,src>y,y>z");
 
 // Placed: only the copies that are placed are dealt; the rest stay as they are, edits included.
@@ -88,6 +88,28 @@ check("a row is a row of its own group: reorder stays in it", reorderItem(two, y
 const d2 = duplicateItem(two, y2[1].id), dup2 = d2.items[d2.items.length - 1];
 check("a duplicate in an added group: a row under that group", dup2.group === 2 && dup2.depth === 2 && dup2.loose === true);
 check("wires inside an added group are drawn", copyLinks(two).some((l) => l.a === y2[0].id && l.b === y2[1].id));
+
+// Lines drawn and cut in The Zone, and into it from the course.
+{
+  const z = copyTree(course, "y")!; // y (copy) deals z (copy)
+  const Yc = z.root, Zc = z.items.find((x) => x.id !== Yc)!.id;
+  const toMap = zoneWire(z, { from: Yc, q: "qy", option: 1 }, "other");
+  check("zone → course: kept on the zone card", idsIn(toMap.cards.find((c) => c.id === Yc)!.questions![0].next![1]).join() === "other");
+  check("zone → course: drawn as an out line", copyLinks(toMap).some((l) => l.out && l.a === Yc && l.b === "other"));
+  const cutIn = zoneCut(toMap, { from: Yc, q: "qy", option: 0 }, Zc);
+  check("cut in the zone: the line goes", !copyLinks(cutIn).some((l) => l.a === Yc && l.b === Zc));
+  check("cut: what deals it is read from the lines now", dealersOf(cutIn, Zc).in.length === 0 && dealersOf(z, Zc).in.join() === Yc);
+  const pend = zoneWire(z, { from: "a", q: "qa", option: 0 }, Zc);
+  check("course → zone: pending, the course card untouched", pend.pending?.length === 1 && !pend.cards.some((c) => c.id === "a"));
+  check("course → zone: drawn as a pending line, and it deals the card", copyLinks(pend).some((l) => l.pending && l.a === "a" && l.b === Zc) && dealersOf(pend, Zc).in.includes("a"));
+  check("course → zone: the same line twice is one", zoneWire(pend, { from: "a", q: "qa", option: 0 }, Zc).pending!.length === 1);
+  const A = card("a", { type: "practice", questions: [ask("qa", [null, null])] });
+  const placedLs = placeIn([lesson("l1", [A, card("x")]), L2, L3], pend, Zc, "l2", null);
+  const aNow = placedLs[0].modules.find((m) => m.id === "a")!;
+  check("course → zone: written on the course card once its card is placed", idsIn(aNow.questions![0].next![0]).join() === Zc);
+  check("…and the card it deals goes after it (a later lesson is fine)", placedLs[1].modules.some((m) => m.id === Zc));
+  check("cut a pending line: gone", (zoneCut(pend, { from: "a", q: "qa", option: 0 }, Zc).pending ?? []).length === 0);
+}
 
 const bad = rows.filter(([, ok]) => !ok);
 for (const [name, ok] of rows) console.log(ok ? "  ✓" : "  ✗", name);

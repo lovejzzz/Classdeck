@@ -3,6 +3,23 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.99.96",
+    date: "2026-12-18",
+    changes: [
+      "The holding area is now The Zone, a workbench beside the map: cards are put anywhere in it (they settle on its dots), and Tidy up (a crystal ball) glides them back into their tree, their lines with them",
+      "In The Zone, as on the map: lines are drawn, cut with the scissors and routed the same way, between its cards and to and from the map, lessons and weeks; the diamonds are the map's",
+      "A card in The Zone opens in its window as on the map; its changes stay in The Zone (Hold) until it's placed",
+      "Map cards can be dragged into The Zone, and back, or called back from their place on the map; Close The Zone says what goes (cards brought from the map go to the Trash, Undo brings it all back)",
+      "The Zone can be kept open (the star lock), minimized into a pocket on the map's top edge, and is kept over a reload",
+      "Bundling in The Zone works as on the map: an empty place beside the card to drag others into",
+      "A little more room at the end of each lesson while placing copies; each copy wears a green Copy tag until it's placed",
+      "Lines from The Zone are solid once the card they deal is on the map and dealt, dashed until then",
+      "Zoomed out, the map's diamonds grow to stay easy to reach, and stay on the cards even far out",
+      "A dragged bundle carries its fanned cards with it",
+      "Fixed: lines stayed put while The Zone bounced at the end of a scroll; a long choice in an Are-you-sure box ran out of it",
+    ],
+  },
+  {
     version: "0.6.99.95",
     date: "2026-12-17",
     changes: [

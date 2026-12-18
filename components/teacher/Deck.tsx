@@ -31,7 +31,8 @@ import { lessonNumbers, marked, numberIn, nextNumber } from "@/lib/numbers";
 import { copiedUnits } from "@/lib/copied";
 import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, keptWire, leavesOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
-import { addGroup, bundleItems, cloneCards, copyOne, duplicateItem, copyLinks, copyTree, groupsOf, liveItems, placeIn, removeItem, reorderItem, restoreItem, rewireAll, treeOf, whyNotBundle, type CopyItem, type CopyTree } from "@/lib/copytree";
+import { addGroup, movedIn, bundleItems, cloneCards, copyOne, zoneCut, zoneWire, duplicateItem, copyLinks, copyTree, groupsOf, liveItems, placeIn, removeItem, reorderItem, restoreItem, rewireAll, treeOf, whyNotBundle, type CopyItem, type CopyTree } from "@/lib/copytree";
+import { trayLayout } from "./CopyTray";
 import { CopyChoice } from "./CopyChoice";
 
 /** The time, for grouping quick edits into one undo step (only ever called from event handlers). */
@@ -43,7 +44,7 @@ const mark = (h: Held) => JSON.stringify([h.kept ?? false, h.cards]);
 /** Changes made on the map before 0.3.79 to cards students have, still waiting: updated from the card's window. */
 const isMapUnit = (h: Held) => h.id.startsWith("w-");
 /** An undo step: lessons as they were, which of their cards were held then, and the window it was made in. */
-type Step = { lessons: Lesson[]; at: number; label: string; when: number; held: Record<string, string>; unit?: string; /** A deal of several: these go back on Hold. */ back?: Held[]; /** A change to the weeks and lessons themselves: the course before and after it. */ shape?: { from: Shape; to: Shape };
+type Step = { lessons: Lesson[]; at: number; label: string; when: number; held: Record<string, string>; unit?: string; /** Cards moved in from the map that this step placed (Undo puts them back in The Zone). */ away?: string[]; /** A deal of several: these go back on Hold. */ back?: Held[]; /** A change to the weeks and lessons themselves: the course before and after it. */ shape?: { from: Shape; to: Shape };
   /** Follow-ups this deal put on Hold (it cut their last wire): Undo takes them off Hold as it puts them back. */ loose?: Held[] };
 type Shape = { weeks: Course["weeks"]; current: string; held: Held[] };
 
@@ -499,7 +500,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   // Each step holds every lesson it changed: an edit that spans lessons (a card and its follow-ups) undoes as one.
   // Each step also says what it was and when, for the history list beside Undo.
   const undoStack = useRef<Step[]>([]);
-  const redoStack = useRef<{ lessons: Lesson[]; held: Record<string, string>; unit?: string; deal?: string[]; shape?: Step; loose?: Held[] }[]>([]);
+  const redoStack = useRef<{ lessons: Lesson[]; held: Record<string, string>; unit?: string; deal?: string[]; shape?: Step; loose?: Held[]; away?: string[] }[]>([]);
   const [counts, setCounts] = useState({ undo: 0, redo: 0 });
   // The steps as state (for the history list), mirrored from the stack whenever it changes.
   const [steps, setSteps] = useState<{ label: string; when: number }[]>([]);
@@ -647,16 +648,27 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   // copy flying back into its place there. Redo puts it down again, and the holding area goes again.
   const undo = () => inOrder(async () => {
     const c = closedTray.current, depth = undoStack.current.length;
-    const from = c && depth === c.depth ? document.querySelector(`[data-node="${CSS.escape(c.last)}"]`)?.getBoundingClientRect() : undefined;
+    const from = c && c.last && depth === c.depth ? document.querySelector(`[data-node="${CSS.escape(c.last)}"]`)?.getBoundingClientRect() : undefined;
     await undoOne();
-    if (c && depth === c.depth) { closedTray.current = null; setCopying({ ...c.t, returning: from ? { id: c.last, x: from.left, y: from.top, w: from.width, at: Date.now() } : undefined }); }
+    if (c && depth === c.depth) {
+      closedTray.current = null;
+      reopened.current = c.closed ? undoStack.current.length : null;
+      setCopying({ ...c.t, min: false, returning: from && c.last ? { id: c.last, x: from.left, y: from.top, w: from.width, at: Date.now() } : undefined });
+    }
   });
   const redo = () => inOrder(async () => {
     await redoOne();
     // (Once the page has the redone lessons.)
     await new Promise((r) => setTimeout(r, 60));
     const t = copyingNow.current;
-    if (t) {
+    // Redo of Close The Zone: it closes again.
+    if (t && reopened.current != null && undoStack.current.length === reopened.current + 1) {
+      reopened.current = null;
+      closedTray.current = { t, depth: undoStack.current.length, closed: true };
+      setCopying(null);
+      return;
+    }
+    if (t && !t.locked) {
       const here = new Set(lessonsNow.current().flatMap((l) => l.modules.map((m) => m.id)));
       if (liveItems(t).every((x) => here.has(x.id))) { closedTray.current = { t, depth: undoStack.current.length, last: t.items.find((x) => x.id === lastPlaced.current)?.id ?? t.root }; setCopying(null); }
     }
@@ -671,8 +683,9 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     }
     // (Follow-ups it put on Hold come off it first: they go back where they were, not into what's held.)
     if (u.loose) setUnits(unitsNow.current.filter((h) => !u.loose!.some((x) => x.id === h.id)));
-    redoStack.current.push({ lessons: u.lessons.map((l) => lessonNow(l.id) ?? l), held: heldCards(), unit: u.unit, loose: u.loose });
+    redoStack.current.push({ lessons: u.lessons.map((l) => lessonNow(l.id) ?? l), held: heldCards(), unit: u.unit, loose: u.loose, away: u.away });
     restore(u.lessons, u.held);
+    if (u.away?.length) setCopying((t) => (t ? { ...t, away: [...new Set([...(t.away ?? []), ...u.away!])], items: t.items.map((x) => (x.gone?.why === "home" && u.away!.includes(x.id) ? { ...x, gone: undefined } : x)) } : t));
     syncCounts();
   }
   async function redoOne() {
@@ -684,8 +697,9 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       return syncCounts();
     }
     const now = r.lessons.map((l) => lessonNow(l.id) ?? l);
-    undoStack.current.push({ lessons: now, at: 0, label: describeChange(now, r.lessons), when: Date.now(), held: heldCards(), unit: r.unit, loose: r.loose });
+    undoStack.current.push({ lessons: now, at: 0, label: describeChange(now, r.lessons), when: Date.now(), held: heldCards(), unit: r.unit, loose: r.loose, away: r.away });
     restore(r.lessons, r.held);
+    if (r.away?.length) setCopying((t) => (t ? { ...t, away: (t.away ?? []).filter((x) => !r.away!.includes(x)), items: t.items.map((x) => (x.moved && r.away!.includes(x.id) ? { ...x, gone: { why: "home" as const } } : x)) } : t));
     if (r.loose) { r.loose.forEach((h) => sentHeld.current.delete(h.id)); setUnits([...unitsNow.current, ...r.loose]); }
     syncCounts();
   }
@@ -844,7 +858,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     const l = allLessons().find((x) => x.modules.some((m) => m.id === id)), m = l?.modules.find((x) => x.id === id);
     if (!l || !m) return;
     // One copy of a card at a time: while its copies wait in the holding area, it isn't copied again.
-    if (copying && groupsOf(copying).some((g) => g.from === id)) return void toast("Its copies are waiting in the holding area. Place them, or stop copying, first.", { icon: "copy", tone: "plain" });
+    if (copying && groupsOf(copying).some((g) => g.from === id)) return void toast("Its copies are waiting in The Zone. Place them, or close The Zone, first.", { icon: "copy", tone: "plain" });
     if (!alone) { const tree = treeOf(allLessons(), id); if (tree.length > 1) { setCopyAsk({ id, tree, open }); return; } }
     // While the holding area is open, a copy goes there too (under what's there), flying in off the card on the map.
     if (copying) {
@@ -873,11 +887,47 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   // holding area until each is dragged into a lesson, on Hold there (one unit for the lot).
   const [pulled, setPulled] = useState<{ from: string; to: string; at: number } | null>(null);
   const [copyAsk, setCopyAsk] = useState<{ id: string; tree: CopyItem[]; open?: boolean } | null>(null);
-  const [copying, setCopying] = useState<(CopyTree & { unit: string; returning?: { id: string; x: number; y: number; w: number; at: number }; entering?: { at: number; from: { id: string; x: number; y: number; w: number }[]; add?: boolean; mini?: boolean; slots?: boolean; source?: string } }) | null>(null);
+  const [copying, setCopying] = useState<(CopyTree & { unit: string; /** Locked: it stays open when every card in it is placed (or it's empty). */ locked?: boolean; /** Folded away into its small self over the map. */ min?: boolean; returning?: { id: string; x: number; y: number; w: number; at: number }; entering?: { at: number; from: { id: string; x: number; y: number; w: number }[]; add?: boolean; mini?: boolean; slots?: boolean; source?: string } }) | null>(null);
   const copyingNow = useRef(copying);
   useEffect(() => { copyingNow.current = copying; });
+  // The Zone outlives a reload: kept in this browser, for this course, as it is (not its animations). Read back once
+  // the page is up (the server's page has none), against the course as it is then: a card brought in from the map
+  // that's gone since, and a waiting line from a card that's gone, are let go.
+  const zoneKey = `qh-zone:${course.id}`;
+  const zoneRead = useRef(false);
+  useEffect(() => {
+    let kept: typeof copying = null;
+    try { kept = JSON.parse(localStorage.getItem(zoneKey) ?? "null"); } catch {}
+    if (!kept?.items || !kept.cards) return;
+    const here = new Set(allLessons().flatMap((l) => l.modules.map((m) => m.id)));
+    const gone = new Set(kept.items.filter((x) => x.moved && !here.has(x.id)).flatMap((x) => [x.id, ...x.members]));
+    const z = { ...kept, entering: undefined, returning: undefined,
+      items: kept.items.filter((x) => !gone.has(x.id)), cards: kept.cards.filter((c) => !gone.has(c.id)),
+      away: kept.away?.filter((x) => here.has(x)), pending: kept.pending?.filter((p) => here.has(p.from)) };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read from the browser once the page is up
+    if (z.items.length || z.locked) setCopying(z);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    // (Not on the first run, as the page comes up: The Zone kept from before hasn't been read back into it yet.)
+    if (!zoneRead.current) { zoneRead.current = true; return; }
+    try {
+      if (copying) localStorage.setItem(zoneKey, JSON.stringify({ ...copying, entering: undefined, returning: undefined }));
+      else localStorage.removeItem(zoneKey);
+    } catch {}
+  }, [copying, zoneKey]);
   /** The holding area as it was when its last copy was put down (and it closed), to come back on Undo. */
-  const closedTray = useRef<{ t: CopyTree & { unit: string }; depth: number; last: string } | null>(null);
+  const closedTray = useRef<{ t: CopyTree & { unit: string; locked?: boolean; min?: boolean }; depth: number; last?: string; closed?: boolean } | null>(null);
+  /** A card in The Zone being edited (its window open): its changes stay in The Zone, kept until it's placed. */
+  const [zoneEdit, setZoneEdit] = useState<{ id: string; open: boolean } | null>(null);
+  const openZoneCard = (id: string) => {
+    if (editorOpen) closeEditor();
+    setZoneEdit({ id, open: false });
+    requestAnimationFrame(() => requestAnimationFrame(() => setZoneEdit((z) => (z?.id === id ? { id, open: true } : z))));
+  };
+  const closeZoneEdit = () => { setZoneEdit((z) => (z ? { ...z, open: false } : z)); setTimeout(() => setZoneEdit((z) => (z && !z.open ? null : z)), 320); };
+  /** The Zone brought back by Undo after Close The Zone: Redo of that step closes it again. */
+  const reopened = useRef<number | null>(null);
   const lastPlaced = useRef<string | null>(null);
   /** `from`: where the Duplicate box's picture showed each card (in the tree's order), for them to fly from. */
   function startCopying(id: string, from?: { x: number; y: number; w: number }[]) {
@@ -902,10 +952,31 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     if (editorOpen) closeEditor();
     const many = more.items.length > 1;
     const entering = { at: Date.now(), add: true, mini, slots: many, source: mini ? undefined : id, from: more.items.map((it, i) => ({ id: it.id, ...(from?.[i] ?? { x: 0, y: 0, w: 0 }) })).filter((f) => f.w > 0) };
-    setCopying((t) => (t ? { ...addGroup(t, more), entering } : t));
+    setCopying((t) => (t ? { ...addGroup(t, more), entering, min: false } : t));
   }
   /** Where the copies are now (in a lesson, or still waiting): read from the lessons, so Undo and Redo keep it right. */
-  const placedCopies = () => new Set(allLessons().flatMap((l) => l.modules.map((m) => m.id)).filter((id) => copying?.cards.some((c) => c.id === id)));
+  const placedCopies = () => new Set(allLessons().flatMap((l) => l.modules.map((m) => m.id)).filter((id) => copying?.cards.some((c) => c.id === id) && !copying?.away?.includes(id)));
+  /**
+   * A card of the course dragged into The Zone: it stays where it is on the server (students keep it) until it's placed
+   * from there (an ordinary move) or The Zone is closed (then it's deleted, to the Trash). A card in a bundle goes with
+   * its bundle.
+   */
+  function moveToZone(id: string) {
+    const t = copying;
+    if (!t) return;
+    const ls = allLessons(), all = ls.flatMap((l) => l.modules);
+    const bundle = all.find((g) => g.type === "group" && g.members?.includes(id));
+    const top = bundle?.id ?? id;
+    if (t.cards.some((c) => c.id === top) && t.away?.includes(top)) return;
+    if (ls.find((l) => l.modules.some((m) => m.id === top))?.shelf) return void toast("Cards on the Shelf stay there. Move it into a lesson first.", { icon: "layers", tone: "plain" });
+    const more = movedIn(ls, top);
+    if (!more) return;
+    const ids = [top, ...more.items[0].members];
+    // (Placed from The Zone before and dragged in again: its place there comes back.)
+    if (t.cards.some((c) => c.id === top)) { setCopying({ ...t, away: [...(t.away ?? []), ...ids], items: t.items.map((x) => (x.id === top && x.gone?.why === "home" ? { ...x, gone: undefined } : x)) }); return; }
+    setCopying({ ...addGroup(t, more, true), away: [...(t.away ?? []), ...ids], entering: { at: Date.now(), add: true, from: [] } });
+    toast(`“${all.find((m) => m.id === top)?.title || "The card"}” is in The Zone. Students keep it where it was until you place it.`, { icon: "layers", tone: "plain" });
+  }
   /** Why a copy can't go to that lesson: answers deal forward only, as for a card dragged on the map. */
   function whyNotPlace(t: CopyTree, item: CopyItem, to: string): string | null {
     const ls = allLessons(), at = (lid?: string) => ls.findIndex((l) => l.id === lid), ti = at(to);
@@ -926,6 +997,26 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
         if (h && at(h.id) > ti) return `It’s dealt by “${titleOf(w.from)}” in ${name(h.id)}, so it can’t come before that lesson.`;
       }
     }
+    // (A card moved in from the map: the lines into it and out of it that are on the course's cards, as a move on the map.)
+    if (item.moved) {
+      const zone = new Set(t.cards.map((c) => c.id));
+      for (const w of wiresOf(ls.flatMap((l) => l.modules))) {
+        if (block.has(w.to) && !block.has(w.from) && !zone.has(w.from)) {
+          const h = home(w.from);
+          if (h && at(h.id) > ti) return `It’s dealt by “${titleOf(w.from)}” in ${name(h.id)}, so it can’t come before that lesson.`;
+        }
+        if (block.has(w.from) && !block.has(w.to) && !zone.has(w.to) && !mapUnits.get(w.to)) {
+          const h = home(w.to);
+          if (h && at(h.id) < ti) return `It deals “${titleOf(w.to)}” in ${name(h.id)}, so it can’t come after that lesson.`;
+        }
+      }
+    }
+    // (A line drawn into it from a card of the course.)
+    for (const p of t.pending ?? []) {
+      if (!block.has(p.to)) continue;
+      const h = home(p.from);
+      if (h && at(h.id) > ti) return `It’s dealt by “${titleOf(p.from)}” in ${name(h.id)}, so it can’t come before that lesson.`;
+    }
     return null;
   }
   /** Only the lessons that changed. */
@@ -937,12 +1028,22 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     const why = whyNotPlace(t, item, to);
     if (why) return void toast(`Can’t put it there. ${why}`, { icon: "split", tone: "plain" });
     const ls = allLessons();
-    void changeMany(changedOnly(placeIn(ls, t, id, to, before), ls), true, {}, false, t.unit);
+    // (A card moved in from the map is moved back into the course as any card is: students keep it as it was. A copy
+    // goes on Hold, with The Zone's other copies.)
+    const lastStep = undoStack.current[undoStack.current.length - 1];
+    void changeMany(changedOnly(placeIn(ls, t, id, to, before), ls), true, {}, false, item.moved ? null : t.unit);
+    // (The step just recorded, if there is one: undone, a card moved in from the map goes back into The Zone.)
+    const newStep = undoStack.current[undoStack.current.length - 1];
+    if (item.moved && newStep && newStep !== lastStep) newStep.away = [item.id, ...item.members];
     lastPlaced.current = id;
     const placed = placedCopies();
     [item.id, ...item.members].forEach((x) => placed.add(x));
-    // All of them in lessons (but what was deleted there): the holding area goes.
-    if (liveItems(t).every((x) => placed.has(x.id))) {
+    // Lines into it from the course are on those cards now: no longer waiting. A card moved in from the map is back in a
+    // lesson (where it was put).
+    // (A card from the map, back on the map: The Zone keeps no place for it; Undo puts it back in The Zone.)
+    if (t.pending?.some((p) => placed.has(p.to)) || t.away?.some((x) => placed.has(x)) || item.moved) setCopying((c) => (c ? { ...c, pending: (c.pending ?? []).filter((p) => !placed.has(p.to)), away: c.away?.filter((x) => !placed.has(x)), items: item.moved ? c.items.map((x) => (x.id === item.id ? { ...x, gone: { why: "home" as const } } : x)) : c.items } : c));
+    // All of them in lessons (but what was deleted there): the holding area goes (unless it's locked).
+    if (!t.locked && liveItems(t).every((x) => placed.has(x.id))) {
       closedTray.current = { t: { ...t }, depth: undoStack.current.length, last: id };
       setCopying(null);
       const n = liveItems(t).length;
@@ -953,13 +1054,28 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   function callBack(id: string) {
     const t = copying, item = t?.items.find((x) => x.id === id);
     if (!t || !item) return;
+    if (item.moved) { setCopying({ ...t, away: [...(t.away ?? []), item.id, ...item.members] }); return; }
     const ls = allLessons(), placed = placedCopies(), ids = new Set([item.id, ...item.members]);
     ids.forEach((x) => placed.delete(x));
+    // Lines into it from cards of the course wait again (taken off those cards meanwhile, put back if it's placed again).
+    const mine = new Set(t.cards.map((c) => c.id));
+    const back = wiresOf(ls.flatMap((l) => l.modules)).filter((w) => ids.has(w.to) && !mine.has(w.from)).map((w) => ({ from: w.from, q: w.q, option: w.option, to: w.to }));
+    const t2 = back.length ? { ...t, pending: [...(t.pending ?? []), ...back] } : t;
+    if (back.length) setCopying(t2);
     const next = ls.map((l) => (l.modules.some((m) => ids.has(m.id)) ? { ...l, modules: l.modules.filter((m) => !ids.has(m.id)) } : l));
-    void changeMany(changedOnly(rewireAll(next, t, placed), ls), true, {}, false, t.unit);
+    void changeMany(changedOnly(rewireAll(next, t2, placed), ls), true, {}, false, t.unit);
   }
   /** In the holding area: one moved along its row, deleted, bundled with another, or brought back. */
   const reorderCopy = (id: string, before: string | null) => setCopying((t) => (t ? reorderItem(t, id, before) : t));
+  /** A copy put somewhere in The Zone. The first time, every card's place is kept as it is (so only this one moves). */
+  const moveCopy = (id: string, p: { x: number; y: number }) => setCopying((t) => {
+    if (!t) return t;
+    const shown = t.items.filter((x) => x.gone?.why !== "home");
+    const was = t.pos && Object.keys(t.pos).length ? t.pos : Object.fromEntries(trayLayout(shown, t.cards).at);
+    return { ...t, pos: { ...was, [id]: p } };
+  });
+  /** Tidy up: the cards back in their tree. */
+  const tidyZone = () => setCopying((t) => (t ? { ...t, pos: undefined } : t));
   const removeCopy = (id: string) => setCopying((t) => (t ? removeItem(t, id) : t));
   const duplicateCopy = (id: string) => setCopying((t) => (t ? duplicateItem(t, id) : t));
   const restoreCopy = (id: string) => setCopying((t) => (t ? restoreItem(t, id) : t));
@@ -975,26 +1091,57 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     setCopying(next);
     return next.items.find((x) => x.gone?.why !== "bundled" && x.members.includes(add))?.id ?? null;
   }
-  /** Stop copying: the copies still waiting are let go; the placed ones stay (or go too, with Discard all). */
-  async function stopCopying() {
+  /** Lock The Zone open, or unlock it: unlocked with nothing left to place, it closes as it would have (Undo brings it back). */
+  function toggleLock() {
     const t = copying;
     if (!t) return;
-    const placed = placedCopies(), n = liveItems(t).filter((x) => placed.has(x.id)).length, rest = liveItems(t).length - n;
-    const cards = (k: number) => `${k} card${k === 1 ? "" : "s"}`;
-    if (!n) {
-      const many = groupsOf(t).length > 1;
-      if (await ask({ title: many ? "Discard these copies?" : "Discard this copy?", body: many ? "None of them are in a lesson yet, so nothing will be copied." : "None of its cards are in a lesson yet, so nothing will be copied.", confirm: "Discard", cancel: "Keep placing" })) setCopying(null);
+    if (!t.locked) return setCopying({ ...t, locked: true });
+    const placed = placedCopies();
+    if (liveItems(t).every((x) => placed.has(x.id))) {
+      undoStack.current = [...undoStack.current, { lessons: [], at: 0, label: "Closed The Zone", when: Date.now(), held: heldCards() }].slice(-100);
+      redoStack.current = []; syncCounts();
+      closedTray.current = { t: { ...t, locked: false, min: false }, depth: undoStack.current.length, closed: true };
+      setCopying(null);
       return;
     }
-    const pick = await choose({ title: `Discard the ${cards(rest)} you haven’t placed?`, body: `The ${cards(n)} you placed ${n === 1 ? "stays" : "stay"} where you put ${n === 1 ? "it" : "them"}, on Hold. Or discard all, and it’s as if you never copied.`,
-      options: [{ id: "rest", label: `Discard ${rest}, keep ${n}`, main: true }, { id: "all", label: "Discard all", danger: true }, { id: "keep", label: "Keep placing" }] });
-    if (pick === "rest") { setCopying(null); toast(`Kept the ${cards(n)} you placed, on Hold`, { icon: "layers" }); }
-    if (pick === "all") {
-      const ls = allLessons(), gone = new Set(t.cards.map((c) => c.id));
-      const list = ls.filter((l) => l.modules.some((m) => gone.has(m.id))).map((l) => ({ ...l, modules: l.modules.filter((m) => !gone.has(m.id)) }));
+    setCopying({ ...t, locked: false });
+  }
+  /**
+   * Close The Zone: what's still in it goes, and any changes made to it there with it; the cards already placed stay
+   * where they were put (or go too, if the teacher says so). Undo brings The Zone back as it was.
+   */
+  async function closeZone() {
+    const t = copying;
+    if (!t) return;
+    const placed = placedCopies(), n = liveItems(t).filter((x) => placed.has(x.id) && !x.moved).length;
+    const awayItems = liveItems(t).filter((x) => x.moved && t.away?.includes(x.id)), rest = liveItems(t).filter((x) => !placed.has(x.id) && !x.moved).length;
+    const cards = (k: number) => `${k} card${k === 1 ? "" : "s"}`;
+    const away = awayItems.length ? ` ${awayItems.length === 1 ? `“${t.cards.find((c) => c.id === awayItems[0].id)?.title || "The card"}”, which you moved here from the map, is deleted (it goes to the Trash, with students’ work on it kept)` : `The ${awayItems.length} cards you moved here from the map are deleted (they go to the Trash, with students’ work on them kept)`}.` : "";
+    const edits = `Changes you made to them in The Zone go too.${away}`;
+    const done = (label: string, record: boolean) => {
+      // (Cards moved in from the map go to the Trash, as a delete: Undo brings them, and The Zone, back.)
+      if (awayItems.length) { const ids = awayItems.map((x) => x.id); deleteCards(ids); record = false; }
+      // (An empty step when no lesson changed, so Undo has one to bring The Zone back with.)
+      if (record) { undoStack.current = [...undoStack.current, { lessons: [], at: 0, label, when: Date.now(), held: heldCards() }].slice(-100); redoStack.current = []; syncCounts(); }
+      closedTray.current = { t: { ...t, min: false }, depth: undoStack.current.length, closed: true };
+      reopened.current = null;
       setCopying(null);
+    };
+    if (!n) {
+      if ((rest || awayItems.length) && !(await ask({ title: "Close The Zone?", body: `${rest ? `Its ${cards(rest)} ${rest === 1 ? "isn’t" : "aren’t"} in a lesson, so ${rest === 1 ? "it goes" : "they go"}. ` : ""}${edits} Undo brings The Zone back.`, confirm: "Close The Zone", cancel: "Keep it open", danger: awayItems.length > 0 }))) return;
+      done("Closed The Zone", true);
+      return;
+    }
+    const pick = await choose({ title: "Close The Zone?", body: rest ? `The ${cards(n)} you placed stay${n === 1 ? "s" : ""} where you put ${n === 1 ? "it" : "them"}, on Hold. The ${cards(rest)} still in The Zone go. ${edits} Undo brings The Zone back.` : `The ${cards(n)} you placed stay${n === 1 ? "s" : ""} where you put ${n === 1 ? "it" : "them"}, on Hold. Undo brings The Zone back.`,
+      options: [{ id: "rest", label: `Close, keep the ${n} placed`, main: true }, { id: "all", label: `Close, remove the ${n} placed too`, danger: true }, { id: "keep", label: "Keep it open" }] });
+    if (pick === "rest") { done("Closed The Zone", true); toast(`Kept the ${cards(n)} you placed, on Hold`, { icon: "layers" }); }
+    if (pick === "all") {
+      // (Copies only: a card moved in from the map and placed again is the course's own.)
+      const ls = allLessons(), gone = new Set(t.cards.filter((c) => !t.items.some((x) => x.moved && (x.id === c.id || x.members.includes(c.id)))).map((c) => c.id));
+      const list = ls.filter((l) => l.modules.some((m) => gone.has(m.id))).map((l) => ({ ...l, modules: l.modules.filter((m) => !gone.has(m.id)) }));
       void changeMany(list, true, {}, false, t.unit);
-      toast(groupsOf(t).length > 1 ? "Discarded the copies" : "Discarded the copy", { icon: "trash", tone: "plain" });
+      done("", false);
+      toast("Closed The Zone, and took out the cards placed from it", { icon: "trash", tone: "plain", action: { label: "Undo", run: undo } });
     }
   }
   /**
@@ -1435,7 +1582,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
             onInView={(id) => setMapLesson(course.id, id)}
             lessonBar={(lid) => lessonBar(lid)}
             copied={mapCopied}
-            onReorderCopy={reorderCopy}
+            onReorderCopy={reorderCopy} onMoveCopy={moveCopy} onTidyZone={tidyZone}
             onRemoveCopy={removeCopy}
             onRestoreCopy={restoreCopy}
             onDuplicateCopy={duplicateCopy}
@@ -1444,11 +1591,17 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
             onBundleCopy={bundleCopy}
             copying={copying ? (() => {
               const titleOf = (id: string) => allLessons().flatMap((l) => l.modules).find((m) => m.id === id)?.title ?? "", gs = groupsOf(copying);
-              return { from: copying.from, froms: gs.map((g) => g.from), roots: gs.map((g) => g.root), names: gs.map((g) => titleOf(g.from)), returning: copying.returning, entering: copying.entering, items: copying.items, cards: copying.cards, links: copyLinks(copying), root: copying.root, title: titleOf(copying.from) };
+              return { from: copying.from, froms: gs.map((g) => g.from), roots: gs.map((g) => g.root), names: gs.map((g) => {
+                const t = `“${titleOf(g.from) || "Untitled card"}”`;
+                if (!g.moved) return `Copy of ${t}`;
+                // (A card brought in from the map: the lesson it's from, then its name.)
+                const l = allLessons().find((x) => x.modules.some((m) => m.id === g.from || m.members?.includes(g.from)));
+                return l ? `From the map: ${l.title} · ${t}` : `From the map: ${t}`;
+              }), away: copying.away, pos: copying.pos, locked: copying.locked, min: copying.min, returning: copying.returning, entering: copying.entering, items: copying.items.filter((x) => x.gone?.why !== "home"), cards: copying.cards, links: copyLinks(copying), root: copying.root, title: titleOf(copying.from) };
             })() : null}
             onPlaceCopy={placeCopy}
             onCallBack={callBack}
-            onStopCopying={() => void stopCopying()}
+            onStopCopying={() => void closeZone()} onLockZone={toggleLock} onMinZone={(min) => setCopying((t) => (t ? { ...t, min } : t))} onOpenZoneCard={openZoneCard} onMoveToZone={moveToZone} onZoneWire={(port, to) => setCopying((t) => (t ? zoneWire(t, port, to) : t))} onZoneCut={(port, to) => setCopying((t) => (t ? zoneCut(t, port, to) : t))}
             onMoveLesson={readOnly ? undefined : async (id, weekId, before) => {
               const name = mapUnits.get(id)?.title ?? "the lesson";
               const r = await structural<{ ok?: boolean; error?: string }>(`Moved “${name}”`, () => op(course.id, { op: "moveLesson", lessonId: id, weekId, ...(before ? { beforeLessonId: before } : {}) }));
@@ -1486,6 +1639,20 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
           const tree = copyAsk.tree.map((x) => ({ m: card(x.id)!, depth: x.depth, parent: x.parent, members: x.members.map(card).filter((c): c is Module => !!c) })).filter((x) => !!x.m);
           return tree.length ? <CopyChoice tree={tree} onOne={() => { setCopyAsk(null); duplicateCard(copyAsk.id, true, copyAsk.open !== false); }} onTree={(from) => startCopying(copyAsk.id, from)} onClose={() => setCopyAsk(null)} /> : null;
         })()}
+      {zoneEdit && copying && (() => {
+        const m = copying.cards.find((c) => c.id === zoneEdit.id);
+        if (!m) return null;
+        // (The Zone's cards as a lesson of their own, for the window: what's changed in it goes back into The Zone.)
+        const zl = { id: "the-zone", title: "The Zone", modules: copying.cards } as Lesson;
+        return (
+          <CardEditor key={`zone-${m.id}`} inZone lesson={zl} module={m} students={course.students} skills={course.skills} course={course} onCourseChanged={onRefresh}
+            progress={progress} choices={choices} me={me} started={0} open={zoneEdit.open}
+            onChange={(l) => setCopying((t) => (t ? { ...t, cards: l.modules } : t))}
+            onClose={closeZoneEdit} onDeal={() => {}} onKeep={closeZoneEdit} heldNow fresh={false} holding={false}
+            position={{ index: 0, total: 1, lesson: "The Zone" }} onDuplicate={() => { closeZoneEdit(); duplicateCopy(m.id); }} onDelete={() => { closeZoneEdit(); removeCopy(m.id); }}
+            onSaveToLibrary={() => saveToLibrary(m)} />
+        );
+      })()}
       {cur && curModule && (
         <CardEditor
           key={curModule.id}
