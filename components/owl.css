@@ -217,3 +217,8 @@
 @keyframes olive-lap-star { 50% { opacity: .3; transform: scale(.7); } }
 .olive-lap-base { position: absolute; left: 0; right: 0; bottom: 0; height: 3.5px; border-radius: 0 0 3px 3px; background: #2c3477; }
 @media (prefers-reduced-motion: reduce) { .olive-lap-glow, .olive-lap, .olive-lap-lid::after { animation: none; } .olive-keep-count circle { animation-duration: 8s; } }
+
+/* (0.6.99.96) The account menu closing: back into the photo that opened it. */
+.account-menu-out { animation: account-menu-out .18s cubic-bezier(.4, 0, 1, 1) both; pointer-events: none; }
+@keyframes account-menu-out { to { opacity: 0; transform: translateY(-6px) scale(.94); } }
+@media (prefers-reduced-motion: reduce) { .account-menu-out { animation: none; opacity: 0; } }

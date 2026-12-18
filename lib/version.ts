@@ -7,7 +7,7 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
     date: "2026-12-18",
     changes: [
       "Talking with Olive on a ChatGPT key now uses gpt-live-1.2 (a voice picked as gpt-live-1.1 moves up to it)",
-      "With a window open over the page, your photo and Olive come back in their own colours when the mouse is on them (Olive stays in colour while she works); pressing your photo there opens your menu over the window, which stays open",
+      "With a window open over the page, your photo and Olive come back in their own colours when the mouse is on them (Olive stays in colour while she works); pressing your photo there opens your menu over the window, which stays open; pressing it again closes the menu, which fades back into the photo",
       "On a call, “update it” (or “deal it”) with a card open that waits for it is pressed at once, after anything she's still finishing, instead of being worked out again",
       "Olive's “You're all set” no longer hangs up the call: her goodbye only counts after yours, and a bare “all set” or “it's all done” isn't a goodbye",
       "A card she's making where you pointed keeps its hologram when you add to what you asked mid-way; several cards made one at a time each get their own hologram",

@@ -38,6 +38,16 @@ export const forgetMe = () => { try { sessionStorage.removeItem("qh-dock"); } ca
 export function AccountMenu({ className = "", inboxElsewhere = false }: { className?: string; /** The page has its own Inbox button: no count on the photo, no Inbox in the menu. */ inboxElsewhere?: boolean }) {
   const me = useSyncExternalStore((f) => { knownSubs.add(f); return () => knownSubs.delete(f); }, knownNow, () => null);
   const [open, setOpen] = useState(false);
+  // (Closing: drawn a moment longer, going back into the photo.)
+  const [leaving, setLeaving] = useState(false), wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) { wasOpen.current = true; setLeaving(false); return; }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    setLeaving(true);
+    const t = setTimeout(() => setLeaving(false), 260);
+    return () => clearTimeout(t);
+  }, [open]);
   const callNow = useCall(), talking = callNow.state === "on";
   const onBoard = usePathname()?.startsWith("/learn/") ?? false;
   // (Only drawn in the open menu, after the page has loaded, so reading it here is safe.)
@@ -71,7 +81,9 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
   useEffect(() => {
     if (!open) return;
     // (The photo window is drawn outside the menu: pressing in it isn’t pressing away.)
-    const off = (e: PointerEvent) => !box.current?.contains(e.target as Node) && !(e.target as Element).closest?.("[data-photo-picker], [data-account-menu]") && setOpen(false);
+    // (Pressed on the photo itself, even through a window's backdrop: that press toggles it, so it isn't pressing away.)
+    const onPhoto = (e: PointerEvent) => { const r = box.current?.querySelector('[aria-label^="Account:"]')?.getBoundingClientRect(); return !!r && e.clientX >= r.left - 4 && e.clientX <= r.right + 4 && e.clientY >= r.top - 4 && e.clientY <= r.bottom + 4; };
+    const off = (e: PointerEvent) => !box.current?.contains(e.target as Node) && !onPhoto(e) && !(e.target as Element).closest?.("[data-photo-picker], [data-account-menu]") && setOpen(false);
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("pointerdown", off);
     window.addEventListener("keydown", esc);
@@ -105,8 +117,8 @@ export function AccountMenu({ className = "", inboxElsewhere = false }: { classN
       </button>
       {/* Their assistant, asleep by the photo until pressed (and on a call, here from page to page). */}
       {me.kind === "teacher" && <><OliveDock /><OkBoxes /><SiteTools /></>}
-      {open && place(
-        <div data-account-menu data-mist role="menu" className={`pop ${over ? "" : "absolute right-0 top-11 z-40"} w-60 rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]`}>
+      {(open || leaving) && place(
+        <div data-account-menu data-mist role="menu" className={`${open ? "pop" : "account-menu-out"} origin-top-right ${over ? "" : "absolute right-0 top-11 z-40"} w-60 rounded-xl border border-line bg-white p-1.5 shadow-[0_16px_40px_-16px_rgba(20,20,18,0.35)]`}>
           <div className="flex items-center gap-2.5 px-2.5 py-2">
             {me.kind === "teacher" ? (
               // Press the photo to choose another.
