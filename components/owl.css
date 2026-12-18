@@ -192,3 +192,10 @@
 .olive-tag-go[data-dir="left"] svg { transform: rotate(180deg); }
 .olive-tag-go:not([data-dir]) svg { transform: none; }
 @media (prefers-reduced-motion: reduce) { .olive-tag, .olive-tag-card { animation: none !important; } }
+
+/* (0.6.99.96) She sees their screen: the red dot breathes like a recording light; the hang-up ✕ stays off her face while the mouse is on it. */
+.olive-rec { animation: olive-rec 1.6s ease-in-out infinite; }
+@keyframes olive-rec { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.olive-seeing:hover { background: rgba(36, 123, 70, .08); }
+.olive-d:has(.olive-seeing:hover) .olive-hangup-x { opacity: 0; transform: scale(.7); }
+@media (prefers-reduced-motion: reduce) { .olive-rec { animation: none; } }

@@ -995,6 +995,18 @@ export function OliveDock() {
         {c.since && stage === "on" && <span key={c.since} className="olive-call-hello" aria-hidden="true" />}
         {(stage === "on" || stage === "dial") && <span className="olive-hangup-x" aria-hidden="true"><Icon name="x" size={15} /></span>}
       </button>
+      {/* She sees their screen: a little green screen beside her, a red dot recording on its left; a press stops it. */}
+      {onCall && stage === "on" && c.seeing && (
+        <button type="button" data-seeing onClick={stopSeeing} aria-label={`${who.name} can see your screen: press to stop`} data-tip="Seeing your screen · press to stop" data-tip-below=""
+          className="olive-seeing press ml-1.5 flex h-9 flex-none items-center gap-[3px] rounded-full px-1">
+          <span className="olive-rec h-[6px] w-[6px] flex-none rounded-full bg-[#d23f2a]" aria-hidden="true" />
+          <svg width="20" height="17" viewBox="0 0 20 17" aria-hidden="true" className="flex-none">
+            <rect x="1" y="1" width="18" height="12" rx="2.5" fill="#e3f3e8" stroke="var(--color-ok)" strokeWidth="1.6" />
+            <rect x="3.5" y="3.5" width="13" height="7" rx="1" fill="var(--color-ok)" opacity=".28" />
+            <path d="M7 16h6M10 13v3" stroke="var(--color-ok)" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
       {tag && (
         <span className="olive-tag absolute right-0 top-[38px] z-40 flex items-start gap-2" role="status">
           {!tag.seen && tag.go && (
@@ -1006,24 +1018,14 @@ export function OliveDock() {
           <span className="olive-tag-hang" aria-hidden="true"><span className="olive-tag-card" style={tag.tint ? { ["--tint" as string]: tag.tint } : undefined}><i /><i /></span></span>
         </span>
       )}
-      {onCall && stage === "on" && (c.seeAsk || c.seeing) && (
-        <div data-see-box className="olive-see absolute right-0 top-[44px] z-50 w-[252px] rounded-2xl border border-line bg-white p-3 text-left text-ink shadow-[0_18px_40px_-16px_rgba(20,20,18,0.55)]" role={c.seeAsk ? "dialog" : "status"} aria-label={c.seeAsk ? `${who.name} would like to see your screen` : "Showing your screen"}>
-          {c.seeAsk ? (
-            <>
-              <p className="flex items-center gap-1.5 text-[13px] font-semibold"><Icon name="screen" size={14} /> Show {who.name} your screen?</p>
-              <p className="mt-1 text-[12px] leading-snug text-ink-3">{c.seeAsk.replace(/^./, (x) => x.toUpperCase())}. Only while you share; you pick what.</p>
-              <div className="mt-2.5 flex justify-end gap-1.5">
-                <button type="button" onClick={() => void answerSee(false)} className="btn btn-ghost press h-8 rounded-full px-3 text-[12.5px]">Not now</button>
-                <button type="button" onClick={() => void answerSee(true)} className="btn btn-dark press h-8 rounded-full px-3 text-[12.5px]">Share screen</button>
-              </div>
-            </>
-          ) : (
-            <div className="flex items-center gap-2 text-[12.5px]">
-              <span className="relative flex h-2 w-2 flex-none"><span className="absolute inset-0 animate-ping rounded-full bg-[#c4462f] opacity-60" /><span className="relative h-2 w-2 rounded-full bg-[#c4462f]" /></span>
-              <span className="flex-1">{who.name} can see your screen</span>
-              <button type="button" onClick={stopSeeing} className="btn btn-ghost press h-7 rounded-full px-2.5 text-[12px]">Stop</button>
-            </div>
-          )}
+      {onCall && stage === "on" && c.seeAsk && (
+        <div data-see-box className="olive-see absolute right-0 top-[44px] z-50 w-[252px] rounded-2xl border border-line bg-white p-3 text-left text-ink shadow-[0_18px_40px_-16px_rgba(20,20,18,0.55)]" role="dialog" aria-label={`${who.name} would like to see your screen`}>
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold"><Icon name="screen" size={14} /> Show {who.name} your screen?</p>
+          <p className="mt-1 text-[12px] leading-snug text-ink-3">{c.seeAsk.replace(/^./, (x) => x.toUpperCase())}. Only while you share; you pick what.</p>
+          <div className="mt-2.5 flex justify-end gap-1.5">
+            <button type="button" onClick={() => void answerSee(false)} className="btn btn-ghost press h-8 rounded-full px-3 text-[12.5px]">Not now</button>
+            <button type="button" onClick={() => void answerSee(true)} className="btn btn-dark press h-8 rounded-full px-3 text-[12.5px]">Share screen</button>
+          </div>
         </div>
       )}
       {busy && !(tag?.seen) && (
