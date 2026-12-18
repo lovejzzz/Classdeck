@@ -32,6 +32,8 @@ export interface CopyTree {
   /** Where the teacher put each card in The Zone (its own units), once one's been moved: free, not in rows. None: the
    *  tidy tree (Tidy up goes back to it). */
   pos?: Record<string, { x: number; y: number }>;
+  /** Each copy as it was made (what it says, not where its answers lead), to tell when it's been changed in The Zone. */
+  orig?: Record<string, string>;
   /** Lines from a card in the course to a card in The Zone. Kept here, not on the card: written onto it only once the
    *  card it deals is placed (a line to a card that isn't in the course would be dropped when it's saved). */
   pending?: Pending[];
@@ -391,4 +393,11 @@ export function duplicateItem<T extends Pick<CopyTree, "items" | "cards">>(t: T,
   const g = it.group ?? 0, depth = Math.max(0, ...t.items.filter((x) => !x.loose && (x.group ?? 0) === g).map((x) => x.depth)) + 1;
   const item: CopyItem = { id: ids.get(it.id)!, depth, parent: null, members: it.members.map((m) => ids.get(m)!), loose: true, ...(g ? { group: g } : {}) };
   return { ...t, cards: [...t.cards, ...copies], items: [...t.items, item] };
+}
+
+/** What a card says, for telling a copy from its changed self: not its id, nor where its answers and scores lead (lines
+ *  drawn in The Zone aren't changes to the card), nor the cards in it. */
+export function sayOf(m: Module): string {
+  return JSON.stringify({ ...m, id: undefined, members: undefined,
+    questions: m.questions?.map((q) => ({ ...q, next: undefined })), bands: m.bands?.map((b) => ({ ...b, next: undefined })) });
 }

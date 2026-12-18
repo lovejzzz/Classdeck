@@ -66,3 +66,7 @@
 @keyframes smoke-ch { 0% { opacity: 1; filter: blur(0); transform: none; } 100% { opacity: 0; filter: blur(5px); transform: translate(var(--dx, 0px), -14px) scale(1.25); } }
 @keyframes smoke-rule { to { opacity: 0; filter: blur(3px); transform: scaleX(0.6); } }
 @media (prefers-reduced-motion: reduce) { .tray-head-back { animation: none; } .head-smoke { display: none; } }
+/* A corner label (Copy, Hold, Undealt) that goes away: up in smoke (lib/smoke.ts). The letters use .smoke-ch above. */
+.tag-smoke { animation: tag-smoke 0.75s ease-out 0.12s both; }
+.tag-smoke .smoke-ch { display: inline-block; white-space: pre; animation: smoke-ch 0.7s cubic-bezier(0.3, 0.6, 0.4, 1) both; }
+@keyframes tag-smoke { to { background-color: transparent; border-color: transparent; box-shadow: none; filter: blur(3px); } }

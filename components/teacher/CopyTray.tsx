@@ -277,7 +277,7 @@ function CopyTag({ zoom }: { zoom: number }) {
   const low = zoom >= 1 ? 0 : zoom >= 0.8 ? 0.8 : zoom >= 0.55 ? 0.55 : zoom >= 0.4 ? 0.4 : 0.26;
   const f = tiny ? 10.5 / zoom : low ? 11 / low : 11.5, u = f / 11.5;
   return (
-    <span data-copy-tag className="pointer-events-none absolute z-20 rounded-full bg-[#2f7b56] font-semibold text-white shadow-[0_2px_6px_rgba(20,20,18,0.2)]"
+    <span data-copy-tag data-smoke-tag className="pointer-events-none absolute z-20 rounded-full bg-[#2f7b56] font-semibold text-white shadow-[0_2px_6px_rgba(20,20,18,0.2)]"
       style={{ left: tiny ? TRAY_W / 2 : -8 * u, top: -10 * u, translate: tiny ? "-50% 0" : undefined, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>Copy</span>
   );
 }
@@ -343,7 +343,7 @@ function BackButton({ label, onClick, fs }: { label: string; onClick: () => void
  * delete and a bundle button, as on the map), bundled and deleted here. A copy put in a lesson, deleted or bundled leaves
  * a dashed place saying so (its lesson's name to go there, or what it's bundled with) and a ↩ button to undo that.
  */
-export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = false, onLock, onMinimize, arriving = [], slots = [], heads: names = [], focus, widthPx, snapped, backOver, face, items, cards, placedIn, where, zoom, fill, grabbing, onGrab, onCallBack, onGo, onStop, jiggle, gather, gatherOver = null, pos = null, drop = null, onTidy, order, onto, onRemove, onRestore, onGather, onDone, onDuplicate }: {
+export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = false, onLock, onMinimize, arriving = [], slots = [], heads: names = [], focus, widthPx, snapped, backOver, face, items, cards, placedIn, where, zoom, fill, grabbing, onGrab, onCallBack, onGo, onStop, jiggle, gather, gatherOver = null, pos = null, edited, drop = null, onTidy, order, onto, onRemove, onRestore, onGather, onDone, onDuplicate }: {
   /** How it comes and goes when it's minimized and brought back: `going` "min" as it goes into its pocket, `from` the
    *  pocket it comes out of. */
   motion?: { going: () => "min" | null; from: () => DOMRect | null };
@@ -353,7 +353,9 @@ export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = fals
   /** While bundling, a copy held over the empty place: "" (it can go in), or why it can't. */
   gatherOver?: string | null;
   /** Where the teacher put the cards (free), and where a dragged one would land; Tidy up (back to the tree). */
-  pos?: Record<string, { x: number; y: number }> | null; drop?: { id: string; x: number; y: number; lx: number; ly: number; snap: boolean } | null; onTidy?: () => void;
+  pos?: Record<string, { x: number; y: number }> | null;
+  /** Copies changed in The Zone (no longer the same as the card they're copies of): no Copy tag. */
+  edited?: string[]; drop?: { id: string; x: number; y: number; lx: number; ly: number; snap: boolean } | null; onTidy?: () => void;
   onRemove: (id: string) => void; onRestore: (id: string) => void; onGather: (id: string) => void; onDone: () => void; onDuplicate: (id: string) => void;
 }) {
   // (While a copy is dragged along its row, the others make room for it where it would go.)
@@ -595,7 +597,7 @@ export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = fals
                   {face(m)}
                   {/* A copy waiting to be placed says so, as a held card says Hold (the same size steps as the map zooms
                       out), in green; it goes once the copy is put in a lesson. */}
-                  {!jiggle && !it.moved && <CopyTag zoom={zoom} />}
+                  {!jiggle && !it.moved && !edited?.includes(it.id) && <CopyTag zoom={zoom} />}
                   {jiggle && (
                     <>
                       <button onClick={(e) => { e.stopPropagation(); onRemove(it.id); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Delete ${m.title || "this copy"}`}

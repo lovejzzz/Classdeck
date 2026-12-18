@@ -97,6 +97,8 @@ check("from a map card into The Zone: drawn across", (await crossLines()).includ
 check("…and not on the map card yet (the copy isn't in the course)", !JSON.stringify((await server()).course.weeks[0].lessons[0].modules.find((m) => m.id === "c-quiz").questions[0].next).includes(SUN));
 
 // —— Edit a copy there: only Hold ——
+const hadTag = (await page.locator(`[data-tray-card="${SUN}"] [data-copy-tag]`).count()) === 1;
+await page.evaluate(() => { window.__smoke = 0; new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => { if (n.classList?.contains("tag-smoke")) window.__smoke++; }))).observe(document.body, { childList: true, subtree: true }); });
 await page.locator(`[data-tray-card="${SUN}"]`).click({ position: { x: 60, y: 40 } });
 await settle(900);
 check("its window opens, with only Hold", (await page.locator("[data-zone-hold]").count()) === 1 && (await page.getByRole("button", { name: /^(Deal|Update)$/ }).count()) === 0);
@@ -104,6 +106,7 @@ await page.locator('[aria-label="Edit card"] input[aria-label="Title"]').fill("S
 await page.locator("[data-zone-hold]").click();
 await settle(800);
 check("Hold: the change is in The Zone", (await zoneCards()).some((c) => c.text.includes("Sunlight, edited in The Zone")));
+check("…and changed, it's no longer a copy: its Copy tag goes up in smoke", hadTag && (await page.locator(`[data-tray-card="${SUN}"] [data-copy-tag]`).count()) === 0 && (await page.evaluate(() => window.__smoke)) >= 1 && (await page.locator(`[data-tray-card] [data-copy-tag]`).count()) > 0, { hadTag, smoke: await page.evaluate(() => window.__smoke) });
 check("…and not saved to the course", !JSON.stringify(await server()).includes("Sunlight, edited in The Zone"));
 
 // —— Place it ——
@@ -296,6 +299,25 @@ check("closed, then a reload: it stays closed", (await page.locator("[data-copy-
   await page.locator('[data-node="c-intro"] button[aria-label^="Duplicate"]').click({ force: true });
   await settle(1800);
   check("duplicating again: back to “Duplication in progress”", (await sub()) === "Duplication in progress", { sub: await sub(), cards: await zoneCards() });
+}
+// —— One card picked: Duplicate in the bar does what the card's own Duplicate does ——
+{
+  // (Welcome to plants's copy waits in The Zone already: picked, its button says so and does nothing.)
+  await page.locator('[data-node="c-intro"] button[aria-label^="Edit"]').first().click({ modifiers: ["Shift"] });
+  await settle(300);
+  const waitingText = await page.locator("[data-pick-duplicate]").innerText().catch(() => null);
+  check("one picked whose copy waits in The Zone: the button says “Duplication in progress”", /Duplication in progress/.test(waitingText ?? "") && (await page.locator("[data-pick-duplicate]").getAttribute("aria-disabled")) === "true", waitingText);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await settle(300);
+  if (await unfold.count()) { await unfold.click(); await settle(500); }
+  const before = (await zoneCards()).length;
+  await page.locator('[data-node="c-sun"] button[aria-label^="Edit"]').first().click({ modifiers: ["Shift"] });
+  await settle(300);
+  const label = await page.locator("[data-pick-duplicate]").innerText().catch(() => null);
+  await page.locator("[data-pick-duplicate]").click();
+  await settle(1800);
+  const after = (await zoneCards()).length;
+  check("one card picked, Duplicate: it's duplicated (into The Zone, as it's open)", /Duplicate/.test(label ?? "") && after === before + 1 && (await zoneCards()).some((c) => /Right: sunlight/.test(c.text)), { label, before, after });
 }
 check("no errors in the page", errors.length === 0, errors);
 await browser.close();

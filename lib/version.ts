@@ -17,6 +17,8 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
       "Zoomed out, the map's diamonds grow to stay easy to reach, and stay on the cards even far out",
       "A dragged bundle carries its fanned cards with it",
       "Fixed: lines stayed put while The Zone bounced at the end of a scroll; a long choice in an Are-you-sure box ran out of it",
+      "One card picked on the map: the bar offers Duplicate (it says Duplication in progress while that card's copies wait in The Zone)",
+      "A copy changed in The Zone is no longer a copy: its Copy tag goes up in smoke, as every corner tag now does when it goes (Hold once dealt, too)",
     ],
   },
   {

@@ -31,7 +31,7 @@ import { lessonNumbers, marked, numberIn, nextNumber } from "@/lib/numbers";
 import { copiedUnits } from "@/lib/copied";
 import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, keptWire, leavesOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
-import { addGroup, movedIn, bundleItems, cloneCards, copyOne, zoneCut, zoneWire, duplicateItem, copyLinks, copyTree, groupsOf, liveItems, placeIn, removeItem, reorderItem, restoreItem, rewireAll, treeOf, whyNotBundle, type CopyItem, type CopyTree } from "@/lib/copytree";
+import { addGroup, movedIn, bundleItems, cloneCards, copyOne, zoneCut, zoneWire, duplicateItem, copyLinks, copyTree, groupsOf, liveItems, placeIn, removeItem, reorderItem, restoreItem, rewireAll, sayOf, treeOf, whyNotBundle, type CopyItem, type CopyTree } from "@/lib/copytree";
 import { trayLayout } from "./CopyTray";
 import { CopyChoice } from "./CopyChoice";
 
@@ -1074,6 +1074,12 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     const was = t.pos && Object.keys(t.pos).length ? t.pos : Object.fromEntries(trayLayout(shown, t.cards).at);
     return { ...t, pos: { ...was, [id]: p } };
   });
+  // Each copy as it was made, kept the first time it's seen, so a change made in The Zone shows (its Copy tag goes).
+  useEffect(() => {
+    if (!copying || copying.cards.every((c) => copying.orig?.[c.id])) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the copies as made: kept once, beside them
+    setCopying((t) => (t ? { ...t, orig: { ...Object.fromEntries(t.cards.map((c) => [c.id, sayOf(c)])), ...t.orig } } : t));
+  }, [copying]);
   /** Tidy up: the cards back in their tree. */
   const tidyZone = () => setCopying((t) => (t ? { ...t, pos: undefined } : t));
   const removeCopy = (id: string) => setCopying((t) => (t ? removeItem(t, id) : t));
@@ -1597,7 +1603,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
                 // (A card brought in from the map: the lesson it's from, then its name.)
                 const l = allLessons().find((x) => x.modules.some((m) => m.id === g.from || m.members?.includes(g.from)));
                 return l ? `From the map: ${l.title} · ${t}` : `From the map: ${t}`;
-              }), away: copying.away, pos: copying.pos, locked: copying.locked, min: copying.min, returning: copying.returning, entering: copying.entering, items: copying.items.filter((x) => x.gone?.why !== "home"), cards: copying.cards, links: copyLinks(copying), root: copying.root, title: titleOf(copying.from) };
+              }), away: copying.away, pos: copying.pos, edited: copying.cards.filter((c) => copying.orig?.[c.id] && copying.orig[c.id] !== sayOf(c)).map((c) => c.id), locked: copying.locked, min: copying.min, returning: copying.returning, entering: copying.entering, items: copying.items.filter((x) => x.gone?.why !== "home"), cards: copying.cards, links: copyLinks(copying), root: copying.root, title: titleOf(copying.from) };
             })() : null}
             onPlaceCopy={placeCopy}
             onCallBack={callBack}

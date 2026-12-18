@@ -242,7 +242,9 @@ check("map: the refusal says why", await page.getByText(/Can’t move it there/)
 // 6) Card groups: shift-click two cards on the map, make a group, then ungroup.
 const head = (id) => page.locator(`[data-node="${id}"] button[aria-label^="Edit"]`).first();
 await head("m-all1").click({ modifiers: ["Shift"] });
+check("one card picked: the bar offers Duplicate, not Make a bundle", (await page.locator("[data-pick-duplicate]").count()) === 1 && (await page.getByRole("button", { name: "Make a bundle" }).count()) === 0);
 await head("m-all2").click({ modifiers: ["Shift"] });
+check("two picked: Make a bundle again", (await page.locator("[data-pick-duplicate]").count()) === 0 && (await page.getByRole("button", { name: "Make a bundle" }).count()) === 1);
 await page.getByRole("button", { name: "Make a bundle" }).click();
 await settle();
 await page.locator("[data-editor-window]").getByRole("button", { name: /^(Deal|Update)$/ }).click();

@@ -42,6 +42,7 @@ import { CopyTray, CopyWires, DOT, FlyCard, SCROLL_MS, TRAY_FAN as FAN_ROOM, Tra
 import { placeIn, type CopyItem, type CopyLink } from "@/lib/copytree";
 import type { SavedCard } from "@/lib/store";
 import { daysLeft } from "@/lib/trash";
+import { watchSmoke } from "@/lib/smoke";
 import { PackCoverWindow, PackPeek, packInfoOf } from "./PackCover";
 
 // Fixed sizes, so ports and wires are placed from numbers, not by measuring the page.
@@ -513,6 +514,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     froms: string[]; roots: string[]; names: string[]; locked?: boolean; away?: string[];
     /** Where the teacher put the cards in The Zone (free); none: its tidy tree. */
     pos?: Record<string, { x: number; y: number }>;
+    /** Copies changed in The Zone since they were made. */
+    edited?: string[];
     /** Minimized: in its pocket over the map, not open on its left. */
     min?: boolean;
     returning?: { id: string; x: number; y: number; w: number; at: number };
@@ -888,6 +891,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const justMoved = useRef(false);
   // Cards picked to put in a card group: shift-click a card, or shift-drag a box around several.
   const [picks, setPicks] = useState<Set<string>>(new Set());
+  // A card's corner label that goes away (Hold once dealt, Copy once changed…) goes up in smoke.
+  useEffect(() => watchSmoke(document.body), []);
   // "Group cards" from the toolbar: tapping a card picks it (shift-click does the same at any time).
   const [picking, setPicking] = useState(false);
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
@@ -2950,7 +2955,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       </div>
       </>, document.body)}
       {copying && !copying.min && (
-        <CopyTray motion={zoneMoves} onMinimize={readOnly ? undefined : minimizeZone} onLessonOut={readOnly ? undefined : (e, id) => startDrag(e, { from: id, q: DONE, option: 0 })} links={copying.links} onCut={(l) => onZoneCut?.({ from: l.from, q: l.q, option: l.option }, l.to ?? l.b)} locked={!!copying.locked} onLock={() => onLockZone?.()} widthPx={trayW} snapped={snapped} backOver={back?.id ?? null} face={trayFace} jiggle={trayJiggle} gather={trayGather} gatherOver={gatherOver} pos={copying.pos} drop={trayDrop} onTidy={readOnly ? undefined : onTidyZone} order={trayOrder} onto={zoneLine?.over && zoneLine.ok ? zoneLine.over : trayOnto}
+        <CopyTray motion={zoneMoves} onMinimize={readOnly ? undefined : minimizeZone} onLessonOut={readOnly ? undefined : (e, id) => startDrag(e, { from: id, q: DONE, option: 0 })} links={copying.links} onCut={(l) => onZoneCut?.({ from: l.from, q: l.q, option: l.option }, l.to ?? l.b)} locked={!!copying.locked} onLock={() => onLockZone?.()} widthPx={trayW} snapped={snapped} backOver={back?.id ?? null} face={trayFace} jiggle={trayJiggle} gather={trayGather} gatherOver={gatherOver} pos={copying.pos} edited={copying.edited} drop={trayDrop} onTidy={readOnly ? undefined : onTidyZone} order={trayOrder} onto={zoneLine?.over && zoneLine.ok ? zoneLine.over : trayOnto}
           onRemove={(id) => onRemoveCopy?.(id)} onDuplicate={(id) => onDuplicateCopy?.(id)} onRestore={(id) => onRestoreCopy?.(id)} onGather={(id) => { setTrayGather(id); setTrayJiggle(false); }} onDone={() => { setTrayJiggle(false); setTrayGather(null); }} items={copying.items} cards={copying.cards} placedIn={copyPlaced} where={lessonName} zoom={zoom} title={copying.title} fill={fill}
           heads={copying.names} slots={entering?.slots ? stillFlying : []} focus={entering?.add ? { at: entering.at, ids: entering.from.map((f) => f.id) } : undefined}
           grabbing={copyDrag && !copyDrag.zone ? copyDrag.id : null} arriving={[...flies.map((f) => f.id), ...stillFlying, ...(returningNow ? [returningNow.id] : [])]} onGrab={grabCopy} onCallBack={(id) => onCallBack?.(id)} onGo={goToCopy} onStop={() => onStopCopying?.()} />
@@ -3020,7 +3025,17 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
             const n = onDealMany ? (heldAmong?.(pickedCards()) ?? 0) : 0;
             return n > 0 && <button onClick={() => { const ids = pickedCards(); setPicks(new Set()); setPicking(false); onDealMany!(ids); }} title="Give these to students. Cards that need each other (an answer and what it deals) go together." className="btn btn-dark press h-8 px-4 text-[12.5px]">Deal {n}</button>;
           })()}
-          <button onClick={() => makeGroup()} disabled={!!whyNoGroup([...picks])} title={whyNoGroup([...picks]) ?? "Put these cards in a bundle"} className="btn btn-ghost press h-8 px-3 text-[12.5px] disabled:opacity-40">Make a bundle</button>
+          {(() => {
+            // One card picked: there's nothing to bundle it with, so it's Duplicate (as its own Duplicate button does).
+            const one = picks.size === 1 ? all.find((x) => x.m.id === [...picks][0])?.m : undefined;
+            if (one && onDuplicate && !groupOf.has(one.id)) {
+              // (Its copies already waiting in The Zone, or the card itself there: it says so, and does nothing more.)
+              const waiting = !!copying?.froms.includes(one.id) || !!copying?.away?.includes(one.id);
+              return <button data-pick-duplicate onClick={() => { if (waiting) { toast("Its copies are waiting in The Zone. Place them, or close The Zone, first.", { icon: "copy", tone: "plain" }); return; } setPicks(new Set()); setPicking(false); onDuplicate(one); }}
+                title={waiting ? "Place its copies waiting in The Zone, or close The Zone, first" : "Duplicate this card"} aria-disabled={waiting || undefined} className={`btn btn-ghost press h-8 px-3 text-[12.5px] ${waiting ? "cursor-not-allowed text-ink-3" : ""}`}><Icon name="copy" size={13} /> {waiting ? "Duplication in progress" : "Duplicate"}</button>;
+            }
+            return <button onClick={() => makeGroup()} disabled={!!whyNoGroup([...picks])} title={whyNoGroup([...picks]) ?? "Put these cards in a bundle"} className="btn btn-ghost press h-8 px-3 text-[12.5px] disabled:opacity-40">Make a bundle</button>;
+          })()}
           {picks.size > 0 && onDeleteMany && (
             <button onClick={() => { const ms = [...picks].map((id) => all.find((x) => x.m.id === id)?.m).filter((m): m is Module => !!m); setPicks(new Set()); setPicking(false); onDeleteMany(ms); }}
               className="btn btn-ghost press h-8 px-3 text-[12.5px] hover:!text-bad"><Icon name="trash" size={13} /> Delete</button>
@@ -3791,7 +3806,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const f = tiny ? 10.5 / zoom : low ? 11 / low : 11.5, u = f / 11.5;
               // (Hidden while its card shows its back, which has its own tag: the face is set frame by frame, below.)
               return (
-                <span key={`hold-${nd.m.id}`} data-hold={nd.m.id}
+                <span key={`hold-${nd.m.id}`} data-hold={nd.m.id} data-smoke-tag
                   className={`pop pointer-events-none absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)] ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} style={{ left: tiny ? p.x + W / 2 : p.x - 8 * u, top: p.y - 10 * u, translate: tiny ? "-50% 0" : undefined, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>{hold ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited"}</span>
               );
             })}
