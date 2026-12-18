@@ -38,6 +38,8 @@ import { useFanRoom } from "./Mirror";
 import { KindPick, copyOfSaved } from "./KindPick";
 import { dealIntoMenu } from "@/lib/pileDeal";
 import { MiniFace, OliveDot } from "./MiniCard";
+import { CopyTray, CopyWires, FlyCard, SCROLL_MS, TrayGhost, trayLayout } from "./CopyTray";
+import { placeIn, type CopyItem, type CopyLink } from "@/lib/copytree";
 import type { SavedCard } from "@/lib/store";
 import { daysLeft } from "@/lib/trash";
 import { PackCoverWindow, PackPeek, packInfoOf } from "./PackCover";
@@ -45,6 +47,16 @@ import { PackCoverWindow, PackPeek, packInfoOf } from "./PackCover";
 // Fixed sizes, so ports and wires are placed from numbers, not by measuring the page.
 // A card on the map is a playing card: 5 wide by 7 tall. Only a card group (a stack) can grow taller.
 const W = 230;
+/** Zoomed out below this, the card under the pointer turns over to show its back (kind, title, who has it). */
+const FLIP_Z = 0.35;
+/** How much bigger a card's paper tabs (fold, expand) are drawn zoomed out: about their size on screen at 100%, so
+ *  they stay easy to press. They grow along the card's edge more than out from it, and never out past the gap to the
+ *  next card (they just reach it). */
+/** How much bigger a held card's delete, bundle and duplicate buttons are drawn zoomed out: big enough to press. */
+const jigK = (zoom: number) => Math.min(3.5, Math.max(1, 0.9 / zoom));
+const tabK = (zoom: number) => Math.min(4.5, Math.max(1, 1 / zoom));
+const tabR = (zoom: number, cardH: number, gap = HGAP) => { const k = tabK(zoom), out = Math.min(16 * k, gap), long = Math.min(40 * k * 1.6, Math.max(40, cardH - 24 - 16)); return { style: { width: out, right: -out, height: long }, icon: Math.min(11 * k, out * 0.75) }; };
+const tabB = (zoom: number) => { const k = tabK(zoom), out = Math.min(16 * k, VGAP - 8), long = Math.min(40 * k * 1.6, W - 40); return { style: { height: out, bottom: -out, width: long }, icon: Math.min(11 * k, out * 0.75) }; };
 const CARD_H = Math.round((W * 7) / 5);
 const HEAD = 60; // its kind and title
 /** A finish's title in the map card's head: its type, set so two lines fit under the kind (a long one smaller), not
@@ -365,7 +377,7 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
 /** Presses that already started a card's move (the head's, then the card's around it, hear the same one). */
 const started = new WeakSet<Event>();
 
-export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undealt, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, onAddWeek, onMoveLesson, copied, onDelete, trash = [], onRestore, onForget, lessonBar, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {}, onInView }: {
+export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undealt, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, onAddWeek, onMoveLesson, copied, onDelete, trash = [], onRestore, onForget, lessonBar, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {}, onInView, copying, onPlaceCopy, onCallBack, onStopCopying, onReorderCopy, onRemoveCopy, onRestoreCopy, onBundleCopy, onDuplicateCopy, onDuplicate, pulled }: {
   /** Finishing a lesson or week opens another (or no longer does). */
   onLink: (from: string, to: string, on: boolean) => void | Promise<void>;
   /** Each week's name as written (without its circled number), for editing. */
@@ -439,6 +451,34 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   copied?: Map<string, string>;
   /** Delete a card (it asks first, and offers Undo). Hold a card to show the delete buttons. */
   onDelete?: (m: Module) => void;
+  /** A card being duplicated with the cards it leads to: the copies wait in a holding area on the map's left
+   *  (lib/copytree.ts). `links`: which copy deals which, `root`: the copy of the card itself. */
+  copying?: {
+    from?: string; items: CopyItem[]; cards: Module[]; links: CopyLink[]; root: string; title: string;
+    /** Every card being copied (`froms`), its copy (`roots`) and its name (`names`), a group each in the holding area. */
+    froms: string[]; roots: string[]; names: string[];
+    returning?: { id: string; x: number; y: number; w: number; at: number };
+    /** Copies flying in: as it opens, or (`add`) into it while it's open, with `slots` for them shown first, or flying
+     *  in an arc off the map card they're copied from (`source`), which gives a little squeeze as they come out. */
+    entering?: { at: number; from: { id: string; x: number; y: number; w: number }[]; add?: boolean; mini?: boolean; slots?: boolean; source?: string };
+  } | null;
+  /** A copy dragged from the holding area into a lesson (before that card; null: at its end). */
+  onPlaceCopy?: (id: string, lessonId: string, before: string | null) => void;
+  /** A placed copy back into the holding area. */
+  onCallBack?: (id: string) => void;
+  onStopCopying?: () => void;
+  /** In the holding area: a copy moved along its row (before another; null: to the end), deleted, brought back, or
+   *  bundled with another (returns the bundle's id). */
+  onReorderCopy?: (id: string, before: string | null) => void;
+  onRemoveCopy?: (id: string) => void;
+  onRestoreCopy?: (id: string) => void;
+  onBundleCopy?: (into: string, add: string) => string | null;
+  /** A copy in the holding area duplicated there (into a row under the tree). */
+  onDuplicateCopy?: (id: string) => void;
+  /** A card held on the map duplicated (beside it, on Hold; one that leads to other cards asks first). */
+  onDuplicate?: (m: Module) => void;
+  /** A card just duplicated (`to`, the copy, from `from`): the copy is pulled out of it, as from a sleeve. */
+  pulled?: { from: string; to: string; at: number } | null;
 }) {
   const all = useMemo(() => lessons.flatMap((l, i) => l.modules.map((m) => ({ m, lessonId: l.id, at: i }))), [lessons]);
   const wires = useMemo(() => wiresOf(all.map((x) => x.m)), [all]);
@@ -511,6 +551,75 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const shownLessons = useMemo(() => (hidden.size ? lessons.map((l) => ({ ...l, modules: l.modules.filter((m) => !hidden.has(m.id) && !hidden.has(topOf(m.id, groupOf))) })) : lessons), [lessons, hidden]);
   // A card being dragged: where the pointer is, the lesson under it and the card it would go before (null: the end),
   // or the trash bin.
+  // A copy being dragged out of the holding area (CopyTray): where the pointer is, and where it would land.
+  const [copyDrag, setCopyDrag] = useState<{ id: string; x: number; y: number; dx: number; dy: number; to?: string; before?: string | null } | null>(null);
+  // A placed copy dragged back over the holding area: its face, gliding into its place there; and the one just put back.
+  const [back, setBack] = useState<{ id: string; x: number; y: number; snap: boolean } | null>(null);
+  const backTo = useRef<string | null>(null);
+  /** Where on a card being dragged on the map it was grabbed, in the map's units. */
+  const grabOff = useRef({ x: W / 2, y: 20 });
+  const [snapped, setSnapped] = useState<string | null>(null);
+  // Copies flying into the holding area as it opens: from the pictures in the Duplicate box (the first time), or the
+  // one Undo took off the map (when it comes back). Each lands in its place there, a little after the one before.
+  const [flies, setFlies] = useState<{ id: string; x: number; y: number; scale: number; glide: boolean; delay: number; slow: boolean }[]>([]);
+  const returning = copying?.returning, entering = copying?.entering;
+  const flight = (from: { id: string; x: number; y: number; w: number }[], stagger: number, slow: boolean) => {
+    setFlies(from.map((f) => ({ id: f.id, x: f.x, y: f.y, scale: f.w / W, glide: false, delay: 0, slow })));
+    const t1 = setTimeout(() => {
+      setFlies(from.map((f, i) => {
+        const slot = document.querySelector(`[data-tray-card="${CSS.escape(f.id)}"]`)?.getBoundingClientRect();
+        return slot ? { id: f.id, x: slot.left, y: slot.top, scale: slot.width / W, glide: true, delay: i * stagger, slow } : { id: f.id, x: f.x, y: f.y, scale: f.w / W, glide: true, delay: 0, slow };
+      }));
+    }, 60);
+    const t2 = setTimeout(() => {
+      setFlies([]);
+      for (const f of from) { setSnapped(f.id); setTimeout(() => setSnapped((x) => (x === f.id ? null : x)), 500); }
+    }, 60 + (slow ? 560 : 300) + from.length * stagger);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  };
+  useEffect(() => {
+    if (!returning) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the flight starts as the holding area opens
+    return flight([returning], 0, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returning?.at]);
+  // The first time it opens: each copy flies from the Duplicate box's picture to its place (FlyCard), one after another.
+  // As it opens, the map zooms (the holding area's cards are the map's size) so the whole copied tree fits in it: no
+  // wider than the holding area can be, no taller than it is (and no closer than 100%).
+  useEffect(() => {
+    if (!entering || !copying || entering.add) return;
+    const { width: tw, height: th } = trayLayout(copying.items, copying.cards);
+    const el = scroller.current;
+    const room = { w: window.innerWidth * 0.42 - 12, h: (el?.clientHeight ?? window.innerHeight * 0.7) - 72 };
+    const fit = Math.max(0.15, Math.min(1, room.w / tw, room.h / th));
+    const z = Math.floor(fit * 100) / 100;
+    // (The zoom it had: it goes back to it once the copying is over.) Copied from the card's window, the map is about to
+    // go back to how it was before the window opened: that's the zoom to go back to, and it goes to this one instead.
+    if (was.current) { zoomBefore.current ??= was.current.zoom; was.current.zoom = z; return; }
+    zoomBefore.current ??= zoom;
+    if (Math.abs(z - zoom) > 0.01) glideZoom(z);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entering?.at]);
+  // A card added while it's open, from the map: it gives a little squeeze as its copy comes out of it (as Duplicate does).
+  useEffect(() => {
+    const id = entering?.source, el = id ? document.querySelector<HTMLElement>(`[data-node="${CSS.escape(id)}"]`) : null;
+    if (!el || reducedMotion()) return;
+    el.animate([{ scale: "1 1" }, { scale: "0.92 1", offset: 0.4 }, { scale: "1 1" }], { duration: 380, easing: "cubic-bezier(0.45, 0, 0.18, 1)" });
+  }, [entering?.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  const zoomBefore = useRef<number | null>(null);
+  const copyingNow = !!copying;
+  useEffect(() => {
+    if (copyingNow || zoomBefore.current == null) return;
+    const z = zoomBefore.current;
+    zoomBefore.current = null;
+    if (Math.abs(z - zoom) > 0.01) glideZoom(z);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [copyingNow]);
+  // (Which have landed, for this opening; the rest are still flying, and their places wait empty from the very first
+  // frame, so no card shows twice.)
+  const [landedIn, setLandedIn] = useState<{ at: number; ids: Set<string> } | null>(null);
+  const stillFlying = entering ? entering.from.map((f) => f.id).filter((id) => !(landedIn?.at === entering.at && landedIn.ids.has(id))) : [];
+  const flyLanded = (id: string) => setLandedIn((l) => (entering ? { at: entering.at, ids: new Set([...(l?.at === entering.at ? l.ids : []), id]) } : l));
   const [moving, setMoving] = useState<{ id: string; x: number; y: number; to?: string; before?: string | null; trash?: boolean; join?: boolean; into?: string; onto?: string } | null>(null);
   // Grouping by hand: the card (or card group) with an empty place beside it, where other cards are dragged in.
   const [gather, setGather] = useState<string | null>(null);
@@ -524,6 +633,10 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const base = useMemo(() => layout(shownLessons, wires, level, !!readOnly, weeksOf, gather, opened, gutter, readOnly ? null : fanRoom), [shownLessons, wires, level, readOnly, weeksOf, gather, opened, gutter, fanRoom]);
   // While a card is dragged, the map shows it where it would land: the other cards slide aside to make room.
   const preview = useMemo(() => {
+    if (copying && copyDrag?.to && copyDrag.before !== undefined) {
+      const next = placeIn(shownLessons, copying, copyDrag.id, copyDrag.to, copyDrag.before);
+      return layout(next, wiresOf(next.flatMap((l) => l.modules)), level, !!readOnly, weeksOf, gather, opened, gutter);
+    }
     if (!moving?.to || moving.trash || moving.before === undefined) return null;
     const changed = applyMove(shownLessons, moving.id, moving.to, moving.before);
     if (!changed.length) return null;
@@ -532,7 +645,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     // Cards from one answer sit in their lesson order, so a reorder among them shows in the wires' order too.
     return layout(next, wiresOf(next.flatMap((l) => l.modules)), level, !!readOnly, weeksOf, gather, opened, gutter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moving?.id, moving?.to, moving?.before, moving?.trash, shownLessons, wires, level, readOnly]);
+  }, [moving?.id, moving?.to, moving?.before, moving?.trash, copyDrag?.id, copyDrag?.to, copyDrag?.before, shownLessons, wires, level, readOnly]);
   const { nodes, regions, heads, foots, width, height } = preview ?? base;
   const ghostSpots = (preview ?? base).ghosts;
   /** Whether a card deals anything (so it can fold its follow-ups away). */
@@ -629,6 +742,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   // Where a turned card is, as it was before it turned and grown to its turned size: while it turns it's edge-on for an
   // instant (and would seem to leave the pointer), so whether the pointer is still on it is judged by this, not by it.
   const flipRect = useRef<{ l: number; t: number; r: number; b: number } | null>(null);
+  const flipTabs = useRef<DOMRect[]>([]);
   const inFlipRect = (x: number, y: number) => { const r = flipRect.current; return !!r && x >= r.l && x <= r.r && y >= r.t && y <= r.b; };
   /** Turn this card over (at once): where it is now is kept as its flipRect. */
   const armFlip = (el: HTMLElement, id: string) => {
@@ -651,6 +765,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       setFlipShift({ id, dx: dx / zoom, dy: dy / zoom });
       // (Still on it while the pointer is where it was or where it went.)
       flipRect.current = { l: Math.min(r.left, l + dx), r: Math.max(r.right, rr + dx), t: Math.min(r.top, t + dy), b: Math.max(r.bottom, b + dy) };
+      // Its paper tabs, where they are before it turns (turned, it hides them): the pointer going there turns it back.
+      flipTabs.current = [...el.querySelectorAll<HTMLElement>(".paper-tab")].map((t) => t.getBoundingClientRect());
       setFlipSnap(null); setFlip(id);
     }
   };
@@ -658,6 +774,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     if (!flip) return;
     const off = () => setFlip((f) => (f === flip ? null : f));
     const move = (ev: PointerEvent) => {
+      // Onto one of its paper tabs: it turns back, so the tab can be pressed.
+      if (flipTabs.current.some((r) => ev.clientX >= r.left - 2 && ev.clientX <= r.right + 2 && ev.clientY >= r.top - 2 && ev.clientY <= r.bottom + 2)) { off(); return; }
       // Onto another card's own place (even where the turned card, grown, covers it): that one turns now, this one
       // turns back from wherever its turn has got to.
       // (Judged by where each card sits, not how big it is now: one still shrinking back mustn't take the pointer.)
@@ -753,6 +871,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   const pos = useGlide(targets, (id, now) => born.get(id) ?? (wasIn.current.has(id) ? now.get(topOf(id, wasIn.current)) : undefined) ?? (nodes.get(id)?.parent ? drop(targets.get(id)) : undefined));
   useEffect(() => { wasIn.current = groupOf; }, [groupOf]);
   const at = (id: string) => pos.get(id) ?? targets.get(id)!;
+  /** The room on a card's right before the next card in its row (its paper tab reaches that far, no further). */
+  const gapRight = (nd: { m: Module; x: number; y: number; lessonId: string }) => {
+    let gap = HGAP;
+    for (const n of nodes.values()) if (n.lessonId === nd.lessonId && n.m.id !== nd.m.id && Math.abs(n.y - nd.y) < 1 && n.x > nd.x) gap = Math.min(gap, n.x - nd.x - W);
+    return Math.max(16, gap);
+  };
   const lessonIndex = (lid: string) => lessons.findIndex((l) => l.id === lid);
 
   // How many students each answer or score band sent down its wire.
@@ -834,7 +958,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
    * and the canvas is then drawn from where it was to where it is: nothing is laid out on the way, so it can't stutter,
    * and it ends exactly where it belongs. A move that comes during another carries on from where that one is.
    */
-  function glideTo(apply: (el: HTMLElement) => void) {
+  function glideTo(apply: (el: HTMLElement) => void, after?: () => void) {
     const el = scroller.current, box = inner.current;
     if (!el || !box) return;
     // (In the map's own pixels: with a bigger text size the page is zoomed, and the transform is drawn zoomed too.)
@@ -843,6 +967,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     gliding.current?.cancel();
     apply(el);
     const b = box.getBoundingClientRect(), to = b.width / box.offsetWidth / k;
+    // (Where things will be once the glide is over: the map is there now, before it's drawn gliding.)
+    after?.();
     if (reducedMotion() || (Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1 && Math.abs(from - to) < 0.005)) return;
     gliding.current = box.animate([{ transform: `translate(${(a.left - b.left) / k}px, ${(a.top - b.top) / k}px) scale(${from})` }, { transform: `scale(${to})` }], { duration: EDITOR_MS, easing: EDITOR_EASE });
   }
@@ -878,7 +1004,13 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     }
     const back = was.current, id = lastSlot.current;
     was.current = null;
-    if (!back || editorLeft(window.innerWidth) == null) { if (roomy) requestAnimationFrame(() => setRoomy(null)); return; }
+    // Where the card that was open will be: its window shrinks back into it there (CardEditor), as the map glides.
+    const home = () => {
+      const r = id ? document.querySelector(`[data-node="${CSS.escape(nodeOf(id))}"]`)?.getBoundingClientRect() : undefined;
+      if (r) window.dispatchEvent(new CustomEvent("qh-card-home", { detail: { x: r.left, y: r.top, w: r.width, h: r.height } }));
+    };
+    // (A moment later: the window hears it once it's listening.)
+    if (!back || editorLeft(window.innerWidth) == null) { setTimeout(home, 0); if (roomy) requestAnimationFrame(() => setRoomy(null)); return; }
     const raf = requestAnimationFrame(() => glideTo((x) => {
       flushSync(() => { setRoomy(null); setZoom(back.zoom); });
       // Back where it was, but with the card that was open in sight.
@@ -887,7 +1019,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       const w = n ? W * z : 0, h = n ? Math.min(n.h * z, x.clientHeight - 60) : 0, fan = n?.m.type === "group" ? FAN * z : 0;
       x.scrollLeft = n ? see(n.x * z, w + 24, x.clientWidth, back.left, 24) : back.left;
       x.scrollTop = n ? see(n.y * z - fan, h + fan + 24, x.clientHeight, back.top, 24) : back.top;
-    }));
+    }, home));
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slotted]);
@@ -1072,6 +1204,41 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     return () => { el.removeEventListener("wheel", wheel); el.removeEventListener("gesturestart", gStart); el.removeEventListener("gesturechange", gChange); };
   }, []);
 
+  // The holding area zooms the map too (its cards are the map's size), with the same pinch or ctrl/⌘ + scroll.
+  const trayOpen = !!copying;
+  useEffect(() => {
+    const el = trayOpen ? document.querySelector<HTMLElement>("[data-copy-tray]") : null;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      zoomer.current.zoomTo(zoomer.current.zoom * Math.exp(-Math.max(-30, Math.min(30, e.deltaY)) * 0.008));
+    };
+    let start = 1;
+    const gStart = (e: Event) => { e.preventDefault(); start = zoomer.current.zoom; };
+    const gChange = (e: Event) => { e.preventDefault(); const k = (e as Event & { scale?: number }).scale; if (k) zoomer.current.zoomTo(start * k); };
+    el.addEventListener("wheel", wheel, { passive: false });
+    el.addEventListener("gesturestart", gStart, { passive: false } as AddEventListenerOptions);
+    el.addEventListener("gesturechange", gChange, { passive: false } as AddEventListenerOptions);
+    return () => { el.removeEventListener("wheel", wheel); el.removeEventListener("gesturestart", gStart); el.removeEventListener("gesturechange", gChange); };
+  }, [trayOpen]);
+  /** Zoom, keeping the middle of the view still, gliding there (as the map does around the card's window) rather than
+   *  jumping: for the zooms the map makes by itself. */
+  function glideZoom(z: number) {
+    const el = scroller.current;
+    const nz = Math.min(1.6, Math.max(0.15, +z.toFixed(2)));
+    if (!el) return setZoom(nz);
+    const cx = (el.scrollLeft + el.clientWidth / 2) / zoom, cy = (el.scrollTop + el.clientHeight / 2) / zoom;
+    // (Just after the effect that asks for it: flushSync can't draw the new zoom from inside one, and the glide would
+    // only move, then jump to the new size at the end.)
+    queueMicrotask(() =>
+      glideTo((x) => {
+        flushSync(() => setZoom(nz));
+        x.scrollLeft = cx * nz - x.clientWidth / 2;
+        x.scrollTop = cy * nz - x.clientHeight / 2;
+      }),
+    );
+  }
   /** Zoom keeping the middle of the view still. */
   function zoomTo(z: number) {
     const el = scroller.current;
@@ -1101,6 +1268,207 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const r = scroller.current!.getBoundingClientRect(), k = pageZoom();
     return { x: ((cx - r.left) / k + scroller.current!.scrollLeft) / zoom, y: ((cy - r.top) / k + scroller.current!.scrollTop) / zoom };
   };
+  // Duplicating a card with the cards it leads to (lib/copytree.ts): the copies wait in a holding area (CopyTray) on
+  // the map's left, and are dragged from there into lessons. Where each one is now is read from the lessons.
+  const copyIds = new Set(copying?.cards.map((c) => c.id) ?? []);
+  const copyPlaced = new Map<string, string>();
+  if (copying) for (const l of lessons) for (const m of l.modules) if (copyIds.has(m.id)) copyPlaced.set(m.id, l.id);
+  const [copyNav, setCopyNav] = useState(false);
+  // In the holding area, as on the map: held, the copies wiggle with their delete and bundle buttons; bundling, a tap
+  // on another copy puts it in; dragged along its row, a copy reorders; held over another copy, it bundles with it.
+  const [trayJiggle, setTrayJiggle] = useState(false);
+  // The holding area's width, set by dragging the handle between it and the map (double-click: back to its own width).
+  const [trayW, setTrayW] = useState<number | null>(null);
+  function resizeTray(e: React.PointerEvent) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const tray = document.querySelector<HTMLElement>("[data-copy-tray]"), row = tray?.parentElement;
+    if (!tray || !row) return;
+    const k = zoomOf(tray), x0 = e.clientX, w0 = tray.offsetWidth, max = row.offsetWidth * 0.72;
+    document.body.style.cursor = "col-resize";
+    const move = (ev: PointerEvent) => setTrayW(Math.round(Math.max(220, Math.min(max, w0 + (ev.clientX - x0) / k))));
+    const up = () => { document.body.style.cursor = ""; window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  }
+  const [trayGather, setTrayGather] = useState<string | null>(null);
+  const [trayOrder, setTrayOrder] = useState<{ id: string; before: string | null } | null>(null);
+  const [trayOnto, setTrayOnto] = useState<string | null>(null);
+  useEffect(() => {
+    if (!trayJiggle && !trayGather) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setTrayJiggle(false); setTrayGather(null); } };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [trayJiggle, trayGather]);
+  /** Where a copy held at this point on the screen would go: a lesson, the card in its row it goes before, and where to
+   *  show that (between two cards, on the map). */
+  function aimCopy(ev: { clientX: number; clientY: number }) {
+    const el = scroller.current;
+    if (!el) return null;
+    const b = el.getBoundingClientRect();
+    if (ev.clientX < b.left || ev.clientX > b.right || ev.clientY < b.top || ev.clientY > b.bottom) return null;
+    const p = toCanvas(ev.clientX, ev.clientY);
+    const reg = base.regions.find((r) => p.x >= r.x - REGION_GAP / 2 && p.x <= r.x - 20 + bandW(r) + REGION_GAP / 2 && p.y >= r.y - REGION_GAP / 2 && p.y <= r.y + r.h + REGION_GAP / 2);
+    if (!reg) return null;
+    const row = [...base.nodes.values()].filter((n) => n.lessonId === reg.lesson.id && !n.parent && !copyIds.has(n.m.id)).sort((a, c) => a.x - c.x);
+    // (Read from the map as it is without the copy, so the cards sliding aside don't move the target.)
+    const next = row.find((n) => p.x < n.x + W / 2);
+    return { to: reg.lesson.id, before: next ? next.m.id : null };
+  }
+  /**
+   * Press on a copy in the holding area: drag it into a lesson; or along its row there (to reorder), or onto another
+   * copy and hold it there a moment (to bundle them). Held still, the copies wiggle with their buttons. While bundling,
+   * a tap puts it in the bundle.
+   */
+  function grabCopy(e: React.PointerEvent, id: string) {
+    if (readOnly || e.button !== 0 || !copying) return;
+    e.preventDefault();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const dx = e.clientX - r.left, dy = e.clientY - r.top, start = { x: e.clientX, y: e.clientY };
+    const depth = copying.items.find((x) => x.id === id)?.depth ?? 0, group = copying.items.find((x) => x.id === id)?.group ?? 0;
+    let on = false, held = false, aim: ReturnType<typeof aimCopy> = null, order: { id: string; before: string | null } | null = null, onto: string | null = null, dwell = 0, near: string | null = null;
+    const hold = window.setTimeout(() => { held = true; setTrayJiggle(true); navigator.vibrate?.(10); }, 520);
+    const inTray = (ev: PointerEvent) => !!(document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest("[data-copy-tray]");
+    const show = (ev: PointerEvent) => {
+      if (inTray(ev)) {
+        aim = null;
+        // Over another copy's middle, held there a moment: they'll bundle. Otherwise: its place along its row.
+        const over = [...document.querySelectorAll<HTMLElement>("[data-tray-card]")].find((el) => {
+          if (el.dataset.trayCard === id) return false;
+          const b = el.getBoundingClientRect();
+          return ev.clientX > b.left + b.width * 0.22 && ev.clientX < b.right - b.width * 0.22 && ev.clientY > b.top + b.height * 0.15 && ev.clientY < b.bottom - b.height * 0.15;
+        })?.dataset.trayCard ?? null;
+        if (over !== near) {
+          near = over; clearTimeout(dwell);
+          if (onto) { onto = null; setTrayOnto(null); }
+          if (over) dwell = window.setTimeout(() => { onto = over; setTrayOnto(over); navigator.vibrate?.(10); }, 550);
+        }
+        if (!onto) {
+          const row = [...document.querySelectorAll<HTMLElement>(`[data-tray-slot][data-depth="${group}:${depth}"]`)].filter((el) => el.dataset.traySlot !== id).sort((x, y) => x.getBoundingClientRect().left - y.getBoundingClientRect().left);
+          const next = row.find((el) => { const b = el.getBoundingClientRect(); return ev.clientX < b.left + b.width / 2; });
+          const o = { id, before: next?.dataset.traySlot ?? null };
+          if (!order || order.before !== o.before) { order = o; setTrayOrder(o); }
+        }
+      } else {
+        if (order) { order = null; setTrayOrder(null); }
+        if (near) { near = null; clearTimeout(dwell); onto = null; setTrayOnto(null); }
+        aim = aimCopy(ev);
+      }
+      setCopyDrag({ id, x: ev.clientX, y: ev.clientY, dx, dy, to: aim?.to, before: aim?.before });
+    };
+    const edge = edgeScroll((ev) => { if (on && !inTray(ev)) show(ev); });
+    const move = (ev: PointerEvent) => {
+      if (!on && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return;
+      if (!on && held) return;
+      clearTimeout(hold);
+      on = true;
+      if (!inTray(ev)) edge.track(ev);
+      show(ev);
+    };
+    const up = (ev: PointerEvent) => {
+      clearTimeout(hold); clearTimeout(dwell); edge.stop();
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+      setCopyDrag(null); setTrayOrder(null); setTrayOnto(null);
+      if (ev.type !== "pointerup") return;
+      if (!on) {
+        // A tap while bundling: into the bundle.
+        if (!held && trayGather && trayGather !== id) { const g = onBundleCopy?.(trayGather, id); if (g) setTrayGather(g); }
+        return;
+      }
+      const a = aim as ReturnType<typeof aimCopy>, o = order as { id: string; before: string | null } | null, to = onto as string | null;
+      if (to) { onBundleCopy?.(to, id); return; }
+      if (o) { onReorderCopy?.(o.id, o.before); return; }
+      if (a) onPlaceCopy?.(id, a.to, a.before);
+    };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  }
+  /** ◀ ▶ beside the zoom, while the holding area is open: the lesson before or after (from where the last press was
+   *  going, while the map is still on its way there). */
+  const stepTo = useRef<{ id: string; at: number } | null>(null);
+  function stepLesson(d: number) {
+    const ids = lessons.filter((l) => !l.shelf).map((l) => l.id);
+    const from = stepTo.current && performance.now() - stepTo.current.at < 900 ? stepTo.current.id : (inView ?? ids[0]);
+    const to = ids[Math.max(0, Math.min(ids.length - 1, ids.indexOf(from) + d))];
+    if (!to) return;
+    stepTo.current = { id: to, at: performance.now() };
+    goTo(to);
+  }
+  /** A placed copy's lesson name, pressed in the holding area: the map goes to the card, which glows a moment. */
+  function goToCopy(lessonId: string, id: string) {
+    if (zoom < 0.55) goTo(lessonId); else bringIntoView(id);
+    setTimeout(() => {
+      const el = document.querySelector(`[data-node="${CSS.escape(id)}"]`);
+      el?.classList.add("dealt-glow");
+      setTimeout(() => el?.classList.remove("dealt-glow"), 2600);
+    }, 500);
+  }
+  /** A copy's face in the holding area, as the map draws a card close in: its coloured top with its picture, its kind,
+   *  its title, and its questions' answers (or a bundle's cards). */
+  const trayFace = (m: Module) => {
+    const suit = suitOfCard(m), own = cardColor(m), live = liveOf(m), icon = zoom < 0.26, top = icon ? CARD_H : artH(m, zoom < 0.55 ? "far" : "mid");
+    const qs = m.type === "group" ? [] : (m.questions ?? []);
+    const inBundle = m.type === "group" ? (m.members ?? []).map((id) => copying?.cards.find((c) => c.id === id)).filter((c): c is Module => !!c) : [];
+    const deals = (q: string, oi: number) => copying?.links.some((l) => l.from === m.id && l.q === q && l.option === oi);
+    const into = copying?.links.find((l) => l.b === m.id);
+    return (
+      <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[18px] bg-white">
+        {/* Its diamond, as on the map: what deals it comes in here. */}
+        {into && <span className="absolute left-1/2 top-[3px] z-10 -translate-x-1/2"><Diamond size={10} fill={pathColor(into.option)} edge={pathColor(into.option)} /></span>}
+        <div className="relative flex-none overflow-hidden rounded-t-[18px]" style={{ height: top, background: live ? live.spec.base : own?.foil ? own.cover : suit.tint }}>
+          {live ? (live.spec.face.icon === "plain" && <span className="absolute inset-0 flex items-center justify-center"><FinishIcon m={m} spec={live.spec} size={icon ? 110 : top > 100 ? 44 : 22} /></span>) : <MapArt m={m} tint={suit.tint} h={icon ? 160 : top > 100 ? 92 : 34} cover={suit.cover} />}
+        </div>
+        {/* (Under 80%, its kind and title keep their size on screen, as the map's cards do; far out, as the map's far
+            cards: the kind and title, then the kind alone, then just the picture.) */}
+        {zoom >= 0.26 && <span className="block truncate px-4 pt-[10px] text-center text-[10px] font-semibold uppercase tracking-[0.05em]" style={{ color: suit.tint, ...(zoom < 0.8 ? { fontSize: 11 / zoom, lineHeight: 1.1, paddingTop: 4 / zoom } : {}) }}>{m.type === "group" ? `Bundle · ${inBundle.length} card${inBundle.length === 1 ? "" : "s"}` : faceLabel(m)}</span>}
+        {zoom >= 0.4 && <span className={`block px-5 pt-0.5 text-center text-[14px] font-semibold leading-snug text-ink ${zoom < 0.8 ? "line-clamp-2" : "truncate"}`} style={zoom < 0.8 ? { fontSize: 13 / zoom, lineHeight: 1.1, paddingTop: 2 / zoom } : undefined}>{m.title || "Untitled card"}</span>}
+        {zoom >= 0.55 && qs.map((q) => (
+          <Fragment key={q.id}>
+            <div className="truncate px-[18px] text-[11.5px] leading-[28px] text-ink-3">{q.text.trim()}</div>
+            {q.options.map((o, oi) => (
+              <div key={oi} className="relative flex items-center gap-2 px-3.5" style={{ height: ROW }}>
+                <span className={`flex h-5 w-5 flex-none items-center justify-center rounded-md text-[10.5px] font-semibold ${deals(q.id, oi) ? "text-white" : "bg-lane text-ink-3"}`} style={deals(q.id, oi) ? { background: pathColor(oi) } : undefined}>{letter(oi)}</span>
+                <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2">{o.trim() || `Option ${oi + 1}`}</span>
+                {deals(q.id, oi) && <span data-tray-port={`${m.id}|${q.id}|${oi}`} className="mr-0.5 flex-none"><Diamond size={10} fill={pathColor(oi)} edge={pathColor(oi)} /></span>}
+              </div>
+            ))}
+          </Fragment>
+        ))}
+        {zoom >= 0.55 && inBundle.length > 0 && <div className="px-[18px] pt-2">{inBundle.map((c) => <div key={c.id} className="truncate text-[17px] leading-[26px] text-ink-2">{c.title || "Untitled card"}</div>)}</div>}
+      </div>
+    );
+  };
+  const mapPort = useRef<(from: string, q: string, option: number) => { x: number; y: number } | null>(() => null);
+  useEffect(() => {
+    mapPort.current = (from, q, option) => {
+      const el = scroller.current;
+      if (!el || !nodes.has(nodeOf(from))) return null;
+      const p = portPos({ from, q, option }), r = el.getBoundingClientRect(), k = pageZoom();
+      return { x: r.left + (p.x * zoom - el.scrollLeft) * k, y: r.top + (p.y * zoom - el.scrollTop) * k };
+    };
+  });
+  // A card duplicated: the card is squeezed, and its copy is drawn out from behind its right edge, like a card out of a
+  // sleeve, and slides to its own place (the cards after it make room); the card gives a little as it comes free.
+  useEffect(() => {
+    if (!pulled) return;
+    const t = setTimeout(() => {
+      const mom = document.querySelector<HTMLElement>(`[data-node="${CSS.escape(pulled.from)}"]`), kid = document.querySelector<HTMLElement>(`[data-node="${CSS.escape(pulled.to)}"]`);
+      if (!mom || !kid || reducedMotion()) return;
+      const k = zoom * pageZoom(), a = mom.getBoundingClientRect(), b = kid.getBoundingClientRect();
+      const dx = (a.left - b.left) / k, dy = (a.top - b.top) / k, D = 900;
+      // (Not the fade-in a new card has: it's whole, coming out from behind the card.)
+      kid.getAnimations().forEach((x) => { if ((x as CSSAnimation).animationName === "tree-in") x.finish(); });
+      mom.animate([{ transform: "none", zIndex: 6 }, { transform: "scale(1.04, 0.94)", offset: 0.2, zIndex: 6 }, { transform: "translateX(-6px) scale(0.97, 1.03)", offset: 0.55, zIndex: 6 }, { transform: "none", zIndex: 6 }], { duration: D * 0.9, easing: "ease-in-out" });
+      // (Cut on its left side only: its held buttons, out past its other corners, stay whole.)
+      const room = `${Math.ceil(60 / zoom)}px`;
+      kid.animate([
+        { transform: `translate(${dx}px, ${dy}px)`, clipPath: `inset(-${room} -${room} -${room} 70%)`, zIndex: 5 },
+        { transform: `translate(${dx + 60}px, ${dy}px)`, clipPath: `inset(-${room} -${room} -${room} -${room})`, offset: 0.55, zIndex: 5 },
+        { transform: "translate(0px, 0px)", clipPath: `inset(-${room} -${room} -${room} -${room})`, zIndex: 5 },
+      ], { duration: D, easing: "cubic-bezier(0.45, 0, 0.2, 1)" });
+    }, 30);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pulled?.at]);
+  const lessonName = (id: string) => `${weekOf[id] ? `${weekOf[id]} · ` : ""}${units.get(id)?.title ?? lessons.find((l) => l.id === id)?.title ?? ""}`;
   // A card inside a group has its ports on the group's node.
   const portPos = (port: Port) => {
     if (port.q === DONE) return outPos(port.from) ?? { x: 0, y: 0 };
@@ -1842,6 +2210,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     // A name being typed (a new group's, say) is kept, and the drag goes ahead.
     if (typing) commitTyping();
     const start = { x: e.clientX, y: e.clientY };
+    // Where on the card it was grabbed: the dragged card stays under the pointer at that spot.
+    { const p0 = toCanvas(e.clientX, e.clientY), n0 = at(nodeOf(id)); if (n0) grabOff.current = { x: clamp(p0.x - n0.x, 8, W - 8), y: clamp(p0.y - n0.y, 8, CARD_H - 8) }; }
     let on = false;
     let last: ReturnType<typeof dropAt> = {};
     // Dragged over the middle of another card and kept there a moment: let go, and the two make a group.
@@ -1857,6 +2227,21 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     const hold = onDelete && !gather ? window.setTimeout(() => { held = true; setJiggle(true); navigator.vibrate?.(10); }, 520) : 0;
     const show = (ev: PointerEvent) => {
       const p = toCanvas(ev.clientX, ev.clientY);
+      // A copy brought back over the holding area: it goes to its own place there, and settles in on release.
+      if (copying && copyIds.has(id) && (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest("[data-copy-tray]")) {
+        last = {};
+        setMoving({ id, x: p.x, y: p.y });
+        if (backTo.current !== id) {
+          backTo.current = id;
+          const slot = document.querySelector(`[data-tray-place="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+          const sc = zoom * pageZoom();
+          setBack({ id, x: ev.clientX - (W * sc) / 2, y: ev.clientY - 40 * sc, snap: false });
+          // (After a moment, so it starts where the pointer is and glides from there.)
+          if (slot) setTimeout(() => setBack((b) => (b?.id === id ? { id, x: slot.left, y: slot.top, snap: true } : b)), 30);
+        }
+        return;
+      }
+      if (backTo.current) { backTo.current = null; setBack(null); }
       last = dropAt(id, p, ev);
       const now = last.trash || last.into ? null : onto(p);
       if (now !== over) {
@@ -1890,6 +2275,16 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           setFlip(null); setFlipSnap(id); setLandFlip(id);
           setTimeout(() => requestAnimationFrame(() => { setFlipSnap(null); setLandFlip(null); }), 60);
         } else setFlip(null);
+      }
+      // Let go over the holding area: back into it (CopyTray's place for it).
+      if (backTo.current === id) {
+        backTo.current = null;
+        setMoving(null);
+        setDragged(true);
+        setTimeout(() => setDragged(false), 0);
+        if (ev.type === "pointerup") { onCallBack?.(id); setSnapped(id); setTimeout(() => setSnapped((x) => (x === id ? null : x)), 500); }
+        setTimeout(() => setBack(null), 40);
+        return;
       }
       // Held or moved: letting go doesn't also press what's under the pointer (a card's picture or video).
       if (held || on) { justMoved.current = true; setTimeout(() => { justMoved.current = false; }, 0); }
@@ -2223,7 +2618,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       {portalReady && tip && createPortal(
         <span role="tooltip" className="map-tip pointer-events-none fixed z-[80] whitespace-nowrap rounded-[7px] bg-ink px-2 py-1 text-[11.5px] font-medium leading-[1.3] text-white"
           style={{ left: tip.x, top: tip.y, translate: tip.side === "right" ? "0 -50%" : "-50% 0" }}>{tip.text}</span>, document.body)}
-      {portalReady && createPortal(<>
+      {portalReady && !copying && createPortal(<>
       {/* Fixed to the window's left edge (not the map's), under the page header: hidden until the pointer reaches the
           edge, then it slides out over the page. The pointer that opened it is already inside it, so it doesn't open
           and close over and over. */}
@@ -2258,6 +2653,33 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       </nav>
       </div>
       </>, document.body)}
+      {copying && (
+        <CopyTray widthPx={trayW} snapped={snapped} backOver={back?.id ?? null} face={trayFace} jiggle={trayJiggle} gather={trayGather} order={trayOrder} onto={trayOnto}
+          onRemove={(id) => onRemoveCopy?.(id)} onDuplicate={(id) => onDuplicateCopy?.(id)} onRestore={(id) => onRestoreCopy?.(id)} onGather={(id) => { setTrayGather(id); setTrayJiggle(false); }} onDone={() => { setTrayJiggle(false); setTrayGather(null); }} items={copying.items} cards={copying.cards} placedIn={copyPlaced} where={lessonName} zoom={zoom} title={copying.title} fill={fill}
+          heads={copying.names} slots={entering?.slots ? stillFlying : []} focus={entering?.add ? { at: entering.at, ids: entering.from.map((f) => f.id) } : undefined}
+          grabbing={copyDrag?.id ?? null} arriving={[...flies.map((f) => f.id), ...stillFlying]} onGrab={grabCopy} onCallBack={(id) => onCallBack?.(id)} onGo={goToCopy} onStop={() => onStopCopying?.()} />
+      )}
+      {copying && (
+        <div role="separator" aria-orientation="vertical" aria-label="Resize the holding area (double-click: reset)" title="Drag to resize · double-click to reset"
+          onPointerDown={resizeTray} onDoubleClick={() => setTrayW(null)}
+          className="group/handle relative -mx-2.5 flex w-4 flex-none cursor-col-resize touch-none items-center justify-center self-stretch">
+          {/* Two short lines, ‖: longer and darker on hover, and while it's dragged. */}
+          <span className="flex items-center gap-[3px]">
+            <span className="h-[18px] w-[1.5px] rounded-full bg-[#cfcdc5] transition-[height,background-color] duration-150 group-hover/handle:h-7 group-hover/handle:bg-ink-3 group-active/handle:h-7 group-active/handle:bg-ink-2" />
+            <span className="h-[18px] w-[1.5px] rounded-full bg-[#cfcdc5] transition-[height,background-color] duration-150 group-hover/handle:h-7 group-hover/handle:bg-ink-3 group-active/handle:h-7 group-active/handle:bg-ink-2" />
+          </span>
+        </div>
+      )}
+      {copying && portalReady && createPortal(<>
+        <CopyWires links={copying.links} placed={copyPlaced} zoom={zoom} mapPort={(f, q, o) => mapPort.current(f, q, o)} />
+        {copyDrag && (() => { const m = copying.cards.find((c) => c.id === copyDrag.id); return m ? <TrayGhost face={trayFace} m={m} x={copyDrag.x - copyDrag.dx} y={copyDrag.y - copyDrag.dy} scale={zoom * pageZoom()} /> : null; })()}
+        {entering && entering.from.map((f) => {
+          const m = copying.cards.find((c) => c.id === f.id);
+          return m && stillFlying.includes(f.id) ? <FlyCard key={`${entering.at}-${f.id}`} m={m} face={trayFace} from={f} to={f.id} mini={entering.mini !== false} arc={!!entering.source} delay={entering.slots ? SCROLL_MS + 80 : entering.add ? SCROLL_MS : 0} onDone={() => flyLanded(f.id)} /> : null;
+        })}
+        {flies.map((f) => { const m = copying.cards.find((c) => c.id === f.id); return m ? <TrayGhost key={f.id} face={trayFace} m={m} x={f.x} y={f.y} scale={f.scale} glide={f.glide} delay={f.delay} slow={f.slow} /> : null; })}
+        {back && (() => { const m = lessons.flatMap((l) => l.modules).find((c) => c.id === back.id); return m ? <TrayGhost face={trayFace} m={m} x={back.x} y={back.y} scale={zoom * pageZoom()} glide={back.snap} /> : null; })()}
+      </>, document.body)}
       <div className="relative min-w-0 flex-1">
       {viewing && (
         <MediaLift a={viewing.a} title={viewing.title} from={viewing.from} open={viewing.open}
@@ -2272,7 +2694,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       {jiggle && (
         // In the map's top-right corner, where it stays while the map scrolls under it.
         <div className="pop absolute top-2.5 z-30 flex items-center gap-3 rounded-2xl border border-line bg-white py-1.5 pl-4 pr-1.5 text-[13px] shadow-[0_16px_40px_-16px_rgba(20,20,18,0.4)]" style={{ right: 10 }}>
-          <span className="text-ink-2">Tap <span className="inline-flex h-4 w-4 -translate-y-[1px] align-middle items-center justify-center rounded-full bg-[#6f6f6c]"><span className="block h-[2px] w-2 rounded-full bg-white" /></span> to delete a card, <span className="inline-flex h-4 w-4 -translate-y-[1px] align-middle items-center justify-center rounded-full bg-[#4b56a8] text-white"><Icon name="layers" size={9} /></span> to group it with others</span>
+          <span className="text-ink-2">Tap <span className="inline-flex h-4 w-4 -translate-y-[1px] align-middle items-center justify-center rounded-full bg-[#6f6f6c]"><span className="block h-[2px] w-2 rounded-full bg-white" /></span> to delete a card, <span className="inline-flex h-4 w-4 -translate-y-[1px] align-middle items-center justify-center rounded-full bg-[#4b56a8] text-white"><Icon name="layers" size={9} /></span> to group it with others{onDuplicate ? <>, <span className="inline-flex h-4 w-4 -translate-y-[1px] align-middle items-center justify-center rounded-full bg-[#2f7b78] text-white"><Icon name="copy" size={9} /></span> to duplicate it</> : null}</span>
           <button onClick={() => setJiggle(false)} className="btn btn-dark press h-8 px-4 text-[12.5px]">Done</button>
         </div>
       )}
@@ -2302,7 +2724,40 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       {/* The map's tools, as one small bar of icons (each says its name on hover). Grouping is done by dragging a box
           around cards, or by holding a card; students' paths is the course's setting. */}
       <div className="pointer-events-none absolute bottom-3 right-3 z-20">
-        <div className="pointer-events-auto flex items-center gap-0.5 rounded-xl border border-line bg-white/95 p-0.5 shadow-[0_1px_2px_rgba(20,20,18,0.05),0_8px_20px_-12px_rgba(20,20,18,0.3)] backdrop-blur">
+        <div className="pointer-events-auto relative flex items-center gap-0.5 rounded-xl border border-line bg-white/95 p-0.5 shadow-[0_1px_2px_rgba(20,20,18,0.05),0_8px_20px_-12px_rgba(20,20,18,0.3)] backdrop-blur">
+          {copying && (
+            // While the holding area is open, the course's contents are here: the lesson before or after, or the whole list.
+            <>
+              <button onClick={() => stepLesson(-1)} className="btn btn-quiet press h-7 w-7 justify-center px-0" aria-label="Lesson before" data-tip="Lesson before"><Icon name="chevron" size={13} className="rotate-90" /></button>
+              <button onClick={() => setCopyNav((v) => !v)} aria-expanded={copyNav} className="press h-7 max-w-[220px] truncate rounded-lg px-2 text-[12.5px] font-medium text-ink hover:bg-lane">{inView ? lessonName(inView) : "Contents"}</button>
+              <button onClick={() => stepLesson(1)} className="btn btn-quiet press h-7 w-7 justify-center px-0" aria-label="Lesson after" data-tip="Lesson after"><Icon name="chevron" size={13} className="-rotate-90" /></button>
+              <span className="mx-0.5 h-4 w-px bg-line" />
+              {copyNav && (
+                <nav aria-label="Course contents" className="pop absolute bottom-full right-0 mb-2 max-h-[min(380px,60vh)] w-[300px] overflow-y-auto rounded-2xl border border-line bg-white p-2 shadow-[0_20px_44px_-18px_rgba(20,20,18,0.45)]">
+                  {contents.map((c, ci) => (
+                    <div key={ci} className="pb-1">
+                      {c.week && <div className="truncate px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">{c.week}</div>}
+                      {c.lessons.map((l) => (
+                        <button key={l.id} onClick={() => { setCopyNav(false); goTo(l.id); }} aria-current={inView === l.id ? "location" : undefined}
+                          className={`press flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-[13px] ${inView === l.id ? "bg-[#eef0fb] font-medium text-[#4b56a8]" : "text-ink-2 hover:bg-lane"}`}>
+                          <span className="w-[72px] flex-none truncate">{units.get(l.id)?.title ?? l.title}</span>
+                          <span className="flex min-w-0 flex-1 flex-wrap gap-[3px]" aria-hidden="true">
+                            {l.modules.filter((m) => m.type !== "group").map((m) => {
+                              const copy = copyIds.has(m.id), gold = copying.roots.includes(m.id);
+                              return <span key={m.id} className="relative h-[15px] w-[11px] flex-none overflow-hidden rounded-[3px] border"
+                                style={copy ? { background: gold ? "#d9a21b" : "#3a9a61", borderColor: gold ? "#d9a21b" : "#3a9a61" } : { background: "#fff", borderColor: "#d9d7cf" }}>
+                                {!copy && <span className="absolute inset-x-0 top-0 h-[5px] opacity-75" style={{ background: suitOfCard(m).tint }} />}
+                              </span>;
+                            })}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </nav>
+              )}
+            </>
+          )}
           <button onClick={() => zoomTo(zoom - 0.15)} className="btn btn-quiet press h-7 w-7 justify-center px-0" aria-label="Zoom out" data-tip="Zoom out">−</button>
           <button onClick={fitAll} className="mono h-7 w-11 rounded-lg text-center text-[12px] text-ink-2 hover:bg-lane" aria-label="Fit the map" data-tip="Fit the map">{Math.round(zoom * 100)}%</button>
           <button onClick={() => zoomTo(zoom + 0.15)} className="btn btn-quiet press h-7 w-7 justify-center px-0" aria-label="Zoom in" data-tip="Zoom in">+</button>
@@ -2429,7 +2884,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               // The lesson as it really is (the drawn one leaves out folded-away cards).
               const full = lessons.find((l) => l.id === r.lesson.id) ?? r.lesson;
               return (
-                <div key={r.lesson.id} data-canvas="1" data-lesson-band={r.lesson.id} data-lesson-title={full.title} className={`absolute rounded-[24px] transition-[background-color,box-shadow] duration-200 ${moving && moving.to === r.lesson.id && lessonWith(moving.id)?.id !== r.lesson.id ? (whyNot(moving.id, r.lesson.id) ? "bg-bad/[0.06] ring-2 ring-bad/30" : "bg-[#4b56a8]/[0.07] ring-2 ring-[#4b56a8]/40") : today ? "tree-lesson-today" : "tree-lesson"}`} style={{ left: r.x - 20, top: r.y, width: bandW(r), height: r.h }}>
+                <div key={r.lesson.id} data-canvas="1" data-lesson-band={r.lesson.id} data-lesson-title={full.title} className={`absolute rounded-[24px] transition-[background-color,box-shadow] duration-200 ${moving && moving.to === r.lesson.id && lessonWith(moving.id)?.id !== r.lesson.id ? (whyNot(moving.id, r.lesson.id) ? "bg-bad/[0.06] ring-2 ring-bad/30" : "bg-[#4b56a8]/[0.07] ring-2 ring-[#4b56a8]/40") : copyDrag?.to === r.lesson.id ? "bg-[#4b56a8]/[0.07] ring-2 ring-[#4b56a8]/40" : today ? "tree-lesson-today" : "tree-lesson"}`} style={{ left: r.x - 20, top: r.y, width: bandW(r), height: r.h }}>
                   <div data-unit={r.lesson.id} data-canvas="1" onPointerEnter={() => { if (into(r.lesson.id).length) setHot(r.lesson.id); }} onPointerLeave={() => setHot((h) => (h === r.lesson.id ? null : h))}
                     className={`relative z-[4] flex min-w-0 items-center gap-2 rounded-t-[24px] transition-colors ${level === "far" ? "pr-5" : "pr-28"}`}
                     style={{ height: level === "far" ? 66 : TOP - 14, paddingLeft: (sign(r.lesson.id)?.w ?? 0) + SIGN_X + 20 + 24, fontSize: level === "far" ? 22 : 13 }}>
@@ -2675,12 +3130,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const nQ = scoring ? scoreCount(m, lessonCards) : 0;
               const isSel = !!slotted && nodeOf(slotted) === m.id;
               // (Not while anything's being moved, dragged, picked, typed or shown: then the map is busy with that.)
-              const far8 = zoom < 0.8;
+              const far8 = zoom < FLIP_Z;
               // (Between far and 80%: the head's words keep their size on screen.)
               const shrunk = level !== "far" && zoom < 0.8;
               // (Very far out: no words on the card at all, just its colour and a big icon.)
               const iconOnly = level === "far" && zoom < 0.26 && m.type !== "group";
-              const flippable = far8 && !moving && !drag && !jiggle && !picking && !typing && !dragged && !gather && !viewing && settling !== m.id;
+              const flippable = far8 && !moving && !copyDrag && !drag && !jiggle && !picking && !typing && !dragged && !gather && !viewing && settling !== m.id;
               // (Just put down after a drag from its back: it lands on its back, then turns over.)
               const flipped = (flippable && flip === m.id) || (far8 && landFlip === m.id);
               const flipK = Math.max(1.3, 130 / (W * zoom)), fs = (px: number) => px / (zoom * flipK);
@@ -2709,7 +3164,15 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     // (Under a card that's turned, and still on it: not this one's turn.)
                     if (flip && flip !== m.id && inFlipRect(e.clientX, e.clientY)) return;
                     if (flip === m.id) return;
+                    // (Not from its paper tabs: they're buttons to press, and a turned card hides them.)
+                    if ((e.target as HTMLElement).closest(".paper-tab")) return;
                     if (e.pointerType === "mouse" && flippable && e.buttons === 0) armFlip(e.currentTarget, m.id);
+                  }}
+                  // In from a paper tab onto the card itself: now it turns.
+                  onPointerMove={(e) => {
+                    if (flip === m.id || !flippable || e.pointerType !== "mouse" || e.buttons !== 0 || (e.target as HTMLElement).closest(".paper-tab")) return;
+                    if (flip && inFlipRect(e.clientX, e.clientY)) return;
+                    armFlip(e.currentTarget, m.id);
                   }}
                   onPointerLeave={() => {
                     setHot((h) => (h === m.id ? null : h));
@@ -2739,7 +3202,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     }
                     onEdit(nd.lessonId, m.id);
                   }}
-                  className={`tree-node absolute flex cursor-pointer flex-col isolate rounded-[18px] border border-transparent ${liveOf(m)?.spec.face.dark ? "tree-dark" : ""} ${far8 ? "tree-flippable" : ""} ${flipped ? "tree-flipped" : ""} ${flipSnap === m.id || moving?.id === m.id ? "tree-snap" : ""} ${moving?.id === m.id ? "opacity-35" : ""} ${settling === m.id ? (fresh === m.id ? "tree-land tree-land-ring" : "tree-land") : fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "" : "tree-target") : isSel || picks.has(m.id) ? "tree-picked" : drag?.over === m.id && targetable ? "tree-target" : drag && !targetable && m.id !== drag.port.from ? "opacity-45" : ""}`}
+                  className={`tree-node absolute flex cursor-pointer flex-col isolate rounded-[18px] border border-transparent ${liveOf(m)?.spec.face.dark ? "tree-dark" : ""} ${far8 ? "tree-flippable" : ""} ${flipped ? "tree-flipped" : ""} ${flipSnap === m.id || moving?.id === m.id ? "tree-snap" : ""} ${moving?.id === m.id || (copyDrag && copyDrag.id === nd.m.id) ? "opacity-35" : ""} ${settling === m.id ? (fresh === m.id ? "tree-land tree-land-ring" : "tree-land") : fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "" : "tree-target") : isSel || picks.has(m.id) ? "tree-picked" : drag?.over === m.id && targetable ? "tree-target" : drag && !targetable && m.id !== drag.port.from ? "opacity-45" : ""}`}
                   style={{ ...(far8 ? { ["--flip-k" as string]: flipK, ...(flipShift?.id === m.id ? { ["--flip-dx" as string]: `${flipShift.dx}px`, ["--flip-dy" as string]: `${flipShift.dy}px` } : {}) } : {}), left: p.x, top: p.y, width: W, height: nd.h, animationDelay: `${Math.min(i, 14) * 25}ms`, ...(settling === m.id ? { ["--tilt" as string]: `${ghostTilt.current}deg` } : {}), opacity: held?.get(m.id) === false && moving?.id !== m.id ? (flipped ? 0.85 : 0.5) : undefined, ...(leaving === m.id && !flipped && far8 ? { zIndex: 39 } : {}), ...(moving?.onto === m.id ? { outline: "3px solid #4b56a8", outlineOffset: 6, borderRadius: 20 } : {}) }}
                 >
                   {far8 && (
@@ -2776,14 +3239,22 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   })()}
                   {jiggle && onDelete && (
                     <button onClick={(e) => { e.stopPropagation(); onDelete(m); }} onPointerDown={(e) => e.stopPropagation()} aria-label={`Delete ${m.title || "this card"}`}
-                      className="pop absolute -left-2.5 -top-2.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#6f6f6c] text-white shadow-md hover:bg-bad">
+                      className="pop absolute -left-2.5 -top-2.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#6f6f6c] text-white shadow-md hover:bg-bad" style={{ scale: jigK(zoom) }}>
                       <span className="block h-[2.5px] w-3 rounded-full bg-white" />
+                    </button>
+                  )}
+                  {jiggle && onDuplicate && !groupOf.has(m.id) && (
+                    // (Greyed while its copies wait in the holding area: one copy of it at a time.)
+                    <button onClick={(e) => { e.stopPropagation(); if (copying?.froms.includes(m.id)) toast("Its copies are waiting in the holding area. Place them, or stop copying, first.", { icon: "copy", tone: "plain" }); else { setJiggle(false); onDuplicate(m); } }} onPointerDown={(e) => e.stopPropagation()}
+                      aria-label={`Duplicate ${m.title || "this card"}`} aria-disabled={copying?.froms.includes(m.id) || undefined} title={copying?.froms.includes(m.id) ? "Duplication in progress: place its copies, or stop copying, first" : "Duplicate"}
+                      className={`pop absolute -bottom-2.5 -right-2.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white text-white shadow-md ${copying?.froms.includes(m.id) ? "cursor-not-allowed bg-[#b9b7b0]" : "bg-[#2f7b78] hover:bg-[#256663]"}`} style={{ scale: jigK(zoom) }}>
+                      <Icon name="copy" size={13} strokeWidth={2.2} />
                     </button>
                   )}
                   {jiggle && !readOnly && !groupOf.has(m.id) && (
                     <button onClick={(e) => { e.stopPropagation(); startGather(m); }} onPointerDown={(e) => e.stopPropagation()} aria-label={m.type === "group" ? `Add to ${m.title || "this bundle"}` : `Bundle ${m.title || "this card"} with other cards`}
                       title={m.type === "group" ? "Add cards or bundles to this bundle" : "Bundle with other cards"}
-                      className="pop absolute -right-2.5 -top-2.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#4b56a8] text-white shadow-md hover:bg-[#3c4690]">
+                      className="pop absolute -right-2.5 -top-2.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#4b56a8] text-white shadow-md hover:bg-[#3c4690]" style={{ scale: jigK(zoom) }}>
                       <Icon name="layers" size={12} />
                     </button>
                   )}
@@ -2931,8 +3402,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     return (
                       <button onClick={(e) => { e.stopPropagation(); setTip(null); fold(m.id, !shut); }} onPointerDown={(e) => e.stopPropagation()}
                         aria-pressed={shut} aria-label={say} {...tipOn(say, "right")}
-                        className={`paper-tab tab-r border-line ${shut ? "" : "is-open"}`}>
-                        <Icon name="chevron" size={level === "far" ? 16 : 11} className={shut ? "-rotate-90" : "rotate-90"} />
+                        className={`paper-tab tab-r border-line ${shut ? "" : "is-open"}`} style={zoom < 1 ? tabR(zoom, nd.h, gapRight(nd)).style : undefined}>
+                        <Icon name="chevron" size={zoom < 1 ? tabR(zoom, nd.h, gapRight(nd)).icon : level === "far" ? 16 : 11} className={shut ? "-rotate-90" : "rotate-90"} />
                       </button>
                     );
                   })()}
@@ -2943,8 +3414,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     return (
                       <button onClick={(e) => { e.stopPropagation(); setTip(null); setOpened((o) => { const k = new Set(o); if (k.has(m.id)) k.delete(m.id); else k.add(m.id); return k; }); }}
                         onPointerDown={(e) => e.stopPropagation()} aria-expanded={!shut} aria-label={say} {...tipOn(say, "below")}
-                        className={`paper-tab tab-b border-line ${shut ? "" : "is-open"}`}>
-                        <Icon name="chevron" size={11} className={shut ? "" : "rotate-180"} />
+                        className={`paper-tab tab-b border-line ${shut ? "" : "is-open"}`} style={zoom < 1 ? tabB(zoom).style : undefined}>
+                        <Icon name="chevron" size={zoom < 1 ? tabB(zoom).icon : 11} className={shut ? "" : "rotate-180"} />
                       </button>
                     );
                   })()}
@@ -3014,7 +3485,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 );
               }
               // Dragged from its back: the ghost is the back, as big as it was turned over.
-              if (flipHeld.current === moving.id && zoom < 0.8) {
+              if (flipHeld.current === moving.id && zoom < FLIP_Z) {
                 const k = Math.max(1.3, 130 / (W * zoom)), gs = (px: number) => px / zoom, lessonId = lessonWith(moving.id)?.id ?? "";
                 const note = moving.join ? (whyNoJoin(moving.id) ? "Can’t go in this bundle" : "Add to the bundle") : moving.onto ? "Make a group" : moving.trash ? "Drop to delete" : moving.to && moving.to !== lessonId ? (bad ? "Can’t go here" : `Move to ${lessons.find((l) => l.id === moving.to)?.title}`) : null;
                 const bad2 = !!moving.trash || (!!moving.join && !!whyNoJoin(moving.id)) || (!!bad && !!moving.to && moving.to !== lessonId);
@@ -3027,20 +3498,21 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   </DragGhost>
                 );
               }
+              // The card itself, at the map's size, held where it was grabbed (as a copy is from the holding area); what
+              // letting go would do, in a tag by the pointer.
+              const what = moving.join ? (whyNoJoin(moving.id) ? "Can’t go in this bundle" : "Add to the bundle") : moving.onto ? "Make a group" : moving.trash ? "Drop to delete" : moving.to && moving.to !== lessonWith(moving.id)?.id ? (bad ? "Can’t go here" : `Move to ${lessons.find((l) => l.id === moving.to)?.title}`) : null;
+              const sad = !!moving.trash || (!!moving.join && !!whyNoJoin(moving.id)) || (!!bad && !!moving.to && moving.to !== lessonWith(moving.id)?.id);
+              const g = grabOff.current;
               return (
-                <DragGhost x={moving.x - W / 2} y={moving.y - 20} width={W} onTilt={(t) => { ghostTilt.current = t; }}>
-                  <span className="absolute inset-y-0 left-3.5 flex h-[38px] items-center" style={{ color: suitOfCard(m).tint }}><CardIcon m={m} size={15} /></span>
-                  <span className="block truncate py-[9px] pl-9 pr-3.5 text-[14px] font-semibold text-ink">{m.title || "Untitled card"}</span>
-                  {moving.join ? (
-                    <span className={`block border-t border-line px-3.5 py-1.5 text-[11.5px] ${whyNoJoin(moving.id) ? "text-bad" : "text-[#4b56a8]"}`}>{whyNoJoin(moving.id) ? "Can’t go in this bundle" : "Add to the bundle"}</span>
-                  ) : moving.onto ? (
-                    <span className="block border-t border-line px-3.5 py-1.5 text-[11.5px] text-[#4b56a8]">Make a group</span>
-                  ) : moving.trash ? (
-                    <span className="block border-t border-line px-3.5 py-1.5 text-[11.5px] text-bad">Drop to delete</span>
-                  ) : moving.to && moving.to !== lessonWith(moving.id)?.id && (
-                    <span className={`block border-t border-line px-3.5 py-1.5 text-[11.5px] ${bad ? "text-bad" : "text-[#4b56a8]"}`}>{bad ? "Can’t go here" : `Move to ${lessons.find((l) => l.id === moving.to)?.title}`}</span>
+                <>
+                  <DragGhost bare x={moving.x - g.x} y={moving.y - g.y} width={W} origin={`${g.x}px ${g.y}px`} onTilt={(t) => { ghostTilt.current = t; }}>
+                    <div style={{ width: W, height: CARD_H }}>{trayFace(m)}</div>
+                  </DragGhost>
+                  {what && (
+                    <div className={`pointer-events-none absolute z-30 whitespace-nowrap rounded-full border bg-white font-medium shadow-[0_12px_30px_-14px_rgba(20,20,18,0.5)] ${sad ? "border-bad/40 text-bad" : "border-[#4b56a8]/40 text-[#4b56a8]"}`}
+                      style={{ left: moving.x + 16 / zoom, top: moving.y + 18 / zoom, fontSize: 12 / zoom, padding: `${3 / zoom}px ${11 / zoom}px` }}>{what}</div>
                   )}
-                </DragGhost>
+                </>
               );
             })()}
             <MapPop id={menu ? ("add" in menu ? `add-${menu.add}` : "into" in menu ? `into-${menu.into}` : `port-${menu.port.from}-${menu.port.q}-${menu.port.option}`) : null} anchor={menuAnchor} lift={menu && "port" in menu ? 24 : 0} over={!!menu && "add" in menu && !lessons.find((l) => l.id === menu.add)?.modules.length} tuck={!!menu && "add" in menu} onClose={() => setMenu(null)}
@@ -3579,7 +4051,7 @@ function PortPicker({ into, intos, onInto, onKind, saved, existing, lessons, who
  * with the hand's acceleration, tipping back as the hand starts and forward as it stops. It only turns, never skews, so
  * its words keep their shape. Its last tilt is handed on, so the card it lands as settles from it.
  */
-function DragGhost({ x, y, width, onTilt, children }: { x: number; y: number; width: number; onTilt: (deg: number) => void; children: React.ReactNode }) {
+function DragGhost({ x, y, width, onTilt, children, origin = "50% 20px", bare = false }: { x: number; y: number; width: number; onTilt: (deg: number) => void; children: React.ReactNode; origin?: string; bare?: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   const st = useRef<{ x: Spring; y: Spring; lean: Spring; lift: Spring; off: (() => void) | null } | null>(null);
   st.current ??= { x: new Spring(x, JELLY.follow.k, JELLY.follow.c), y: new Spring(y, JELLY.follow.k, JELLY.follow.c), lean: new Spring(0, JELLY.lean.k, JELLY.lean.c), lift: new Spring(0, 500, 2 * 0.6 * Math.sqrt(500)), off: null };
@@ -3608,8 +4080,8 @@ function DragGhost({ x, y, width, onTilt, children }: { x: number; y: number; wi
   }, [x, y]);
   useEffect(() => () => { const s = st.current; s?.off?.(); if (s) s.off = null; }, []);
   return (
-    <div ref={el} className="pointer-events-none absolute left-0 top-0 z-30 overflow-hidden rounded-[18px] border border-[#4b56a8] bg-white shadow-[0_24px_50px_-18px_rgba(20,20,18,0.55)]"
-      style={{ width, transform: startAt, transformOrigin: `50% 20px` }}>
+    <div ref={el} className={`pointer-events-none absolute left-0 top-0 z-30 overflow-hidden rounded-[18px] bg-white ${bare ? "shadow-[0_2px_4px_rgba(20,20,18,0.06),0_30px_56px_-18px_rgba(20,20,18,0.55)]" : "border border-[#4b56a8] shadow-[0_24px_50px_-18px_rgba(20,20,18,0.55)]"}`}
+      style={{ width, transform: startAt, transformOrigin: origin }}>
       {children}
     </div>
   );

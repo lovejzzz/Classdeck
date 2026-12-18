@@ -1,6 +1,7 @@
 "use client";
 // zoom-safe: drawn into <body> (not zoomed); the card's tilt and picture drag use the pointer as a fraction of the card. (See lib/zoom.ts.)
 
+import { EDITOR_EASE, EDITOR_MS } from "@/lib/editorslot";
 import { CardTypeDrawer } from "./CardTypeDrawer";
 import { Lingering } from "../Lingering";
 import { cleanTypes } from "@/lib/cardtype";
@@ -306,7 +307,7 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 export function CardEditor({
-  lesson, module: m, live, students, open, onChange, onClose, onDeal, onAround, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, onShelf, onMoveTo, onSaveToLibrary, onPrev, onNext, started = 0, progress, choices, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave, dirty = false, onUpdate,
+  lesson, module: m, live, students, open, onChange, onClose, onDeal, onAround, unkeyed, onKeep, heldNow, holding, fresh, onDelete, onDeleteCard, onDuplicate, dupOff = false, onShelf, onMoveTo, onSaveToLibrary, onPrev, onNext, started = 0, progress, choices, me, onTree, onOpen, allCards, undoBar, onGo, initialView, onView, onBackCard, onForwardCard, backTitle, forwardTitle, course, onCourseChanged, library = false, onShare, onUnsave, dirty = false, onUpdate,
 }: {
   /** A saved card, opened in the Library: no Hold or Deal (its changes are kept when it closes), and Share on the card. */
   library?: boolean;
@@ -345,6 +346,8 @@ export function CardEditor({
   /** Open another card in this editor (a card of the same bundle, say), on a tab of its own if `view` says so. */
   onOpen?: (id: string, view?: EditorView) => void;
   onDuplicate: () => void;
+  /** Its copies are in the map's holding area: Duplicate is greyed (pressed, it says why). */
+  dupOff?: boolean;
   /** Onto the Shelf, or off it (back to its lesson). Unset: not offered (a card in a bundle, or on Hold). */
   onShelf?: () => void;
   /** Move to (the ⋯ menu): to the end of another lesson, without dragging it on the map. */
@@ -513,6 +516,35 @@ export function CardEditor({
   };
   // Files dropped anywhere on the window go on the card (from Details, or from Answers).
   const [zone, setZone] = useState<HTMLElement | null>(null);
+  // Closing: the window shrinks back into its card on the map, landing where the card will be as the map glides there
+  // (CourseMap says where, "qh-card-home"), in the same time and curve, and fades only as it gets there. Without that
+  // word (no card on the map to go to), it closes as it always did.
+  const winEl = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = winEl.current;
+    if (!el) return;
+    if (open) { el.getAnimations().forEach((x) => { if (x.id === "card-home") x.cancel(); }); el.style.transition = ""; el.style.transformOrigin = ""; return; }
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const r0 = el.getBoundingClientRect();
+    if (!r0.width) return;
+    const go = (e: Event) => {
+      const h = (e as CustomEvent<{ x: number; y: number; w: number; h: number }>).detail;
+      // (Its own transition would fight this: from here the animation alone draws it, from its top-left corner.)
+      el.style.transition = "none";
+      el.style.transformOrigin = "0 0";
+      // As wide as the card, its top on the card's top.
+      const k = h.w / r0.width, dx = h.x - r0.left, dy = h.y - r0.top;
+      const a = el.animate([
+        { transform: "none", opacity: 1, borderRadius: "16px" },
+        { opacity: 1, offset: 0.45 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${k})`, opacity: 0, borderRadius: `${18 / k}px` },
+      ], { duration: EDITOR_MS, easing: EDITOR_EASE, fill: "forwards" });
+      a.id = "card-home";
+    };
+    window.addEventListener("qh-card-home", go, { once: true });
+    const t = setTimeout(() => window.removeEventListener("qh-card-home", go), 250);
+    return () => { clearTimeout(t); window.removeEventListener("qh-card-home", go); };
+  }, [open, zone]);
   const a = m.audience;
   const chosen = studentsOf(a);
   const chosenGroups = groupsOf(a).filter((ref) => !course || groupByRef(course, ref));
@@ -779,7 +811,7 @@ export function CardEditor({
     <div className={`fixed inset-0 z-40 flex items-center justify-center sm:p-6 lg:justify-start editor-frame ${wide ? "is-wide" : ""} ${open ? "" : "pointer-events-none"}`}
       onMouseDown={(e) => { if (e.target !== e.currentTarget || pressedOlive(e.clientX, e.clientY)) return; if (!held()) onClose(); }} aria-hidden={!open} inert={!open}>
     <div aria-hidden="true" className={`editor-shade pointer-events-none absolute inset-0 bg-ink/25 ${open ? "editor-on" : ""}`} />
-    <div ref={setZone} role="dialog" aria-modal="true" data-editor-window
+    <div ref={(n) => { setZone(n); winEl.current = n; }} role="dialog" aria-modal="true" data-editor-window
       className={`editor-window relative flex h-full w-full flex-col overflow-hidden bg-white shadow-[0_30px_80px_-24px_rgba(20,20,18,0.45)] sm:h-[min(90vh,900px)] sm:rounded-2xl ${open ? "editor-on" : ""}`}
       aria-label="Edit card"
     >
@@ -829,7 +861,7 @@ export function CardEditor({
           )}
           {more && !(moving && onMoveTo && course) && (
             <div data-mist role="menu" className="pop absolute right-0 top-9 z-10 w-52 rounded-xl border border-line bg-white p-1 shadow-[0_12px_32px_-12px_rgba(20,20,18,0.3)]">
-              <button role="menuitem" onClick={() => { setMore(false); onDuplicate(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="layers" size={13} /> Duplicate</button>
+              <button role="menuitem" aria-disabled={dupOff || undefined} title={dupOff ? "Duplication in progress: place its copies, or stop copying, first" : undefined} onClick={() => { setMore(false); onDuplicate(); }} className={`press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane ${dupOff ? "cursor-not-allowed text-ink-3" : ""}`}><Icon name="layers" size={13} /> {dupOff ? "Duplication in progress" : "Duplicate"}</button>
               {onMoveTo && course && !library && <button role="menuitem" aria-haspopup="menu" onClick={() => setMoving(true)} data-olive="Move to: the card to another lesson (a list of the lessons opens)" className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane"><Icon name="move-to" size={13} /> Move to<Icon name="chevron" size={12} className="-rotate-90 ml-auto text-ink-3" /></button>}
               {onSaveToLibrary && (
                 <button role="menuitemcheckbox" aria-checked={starred} onClick={() => { setMore(false); void onSaveToLibrary(); }} className="press flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-lane">

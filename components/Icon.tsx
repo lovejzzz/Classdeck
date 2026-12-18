@@ -114,6 +114,7 @@ const P: Record<string, React.ReactNode> = {
   // Layers, struck through: a bundle undone (Unbundle).
   "layers-off": <><path d="m12.8 2.2a2 2 0 0 0-1.6 0L2.6 6.1a1 1 0 0 0 0 1.8l8.6 3.9a2 2 0 0 0 1.6 0l8.6-3.9a1 1 0 0 0 0-1.8z" /><path d="m2 12 9.2 4.2a2 2 0 0 0 1.6 0L22 12" /><path d="m2 17 9.2 4.2a2 2 0 0 0 1.6 0L22 17" /><path d="M3 3l18 18" /></>,
   shelf: <><path d="M3 3h18v17.5H3z" /><path d="M3 11.8h18" /><path d="M6.5 11.8V6.5M9.5 11.8V5.5M12.5 11.8V7.3M6.5 20.5v-5.2M9.8 20.5v-6M15 20.5v-4.6" /></>,
+  copy: <><rect x="8.5" y="8.5" width="12.5" height="12.5" rx="2.5" /><path d="M15.5 8.5V5.5a2.5 2.5 0 0 0-2.5-2.5H5.5A2.5 2.5 0 0 0 3 5.5V13a2.5 2.5 0 0 0 2.5 2.5h3" /></>,
   layers: <><path d="m12.8 2.2a2 2 0 0 0-1.6 0L2.6 6.1a1 1 0 0 0 0 1.8l8.6 3.9a2 2 0 0 0 1.6 0l8.6-3.9a1 1 0 0 0 0-1.8z" /><path d="m2 12 9.2 4.2a2 2 0 0 0 1.6 0L22 12" /><path d="m2 17 9.2 4.2a2 2 0 0 0 1.6 0L22 17" /></>,
 };
 

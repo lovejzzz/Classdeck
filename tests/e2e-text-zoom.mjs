@@ -58,16 +58,20 @@ for (const text of ["2", "3"]) {
   await page.keyboard.press("Escape");
   await new Promise((r) => setTimeout(r, 1200));
 
-  // A card dragged by its head: the card that follows the pointer is centred under it (not off by the zoom).
+  // A card dragged by its head: the card that follows the pointer is the card itself, held where it was grabbed (not off
+  // by the zoom): the pointer stays at that spot on it.
   const hb = await page.locator('[data-node="c5"] button[aria-label^="Edit"]').first().boundingBox();
+  const nb = await page.locator('[data-node="c5"]').first().boundingBox();
   const p0 = { x: hb.x + hb.width / 2, y: hb.y + 10 }, p1 = { x: p0.x - 260, y: p0.y + 60 };
   await page.mouse.move(p0.x, p0.y);
   await page.mouse.down();
   for (let i = 1; i <= 15; i++) { await page.mouse.move(p0.x + ((p1.x - p0.x) * i) / 15, p0.y + ((p1.y - p0.y) * i) / 15); await new Promise((r) => setTimeout(r, 20)); }
   await new Promise((r) => setTimeout(r, 200));
-  const ghost = await page.evaluate(() => { const g = [...document.querySelectorAll("[data-map-inner] .pointer-events-none.absolute.z-30")].find((x) => x.textContent?.includes("Fifth")); if (!g) return null; const r = g.getBoundingClientRect(); return { cx: r.left + r.width / 2, top: r.top }; });
+  const ghost = await page.evaluate(() => { const g = [...document.querySelectorAll("[data-map-inner] .pointer-events-none.absolute.z-30")].find((x) => x.textContent?.includes("Fifth")); if (!g) return null; const r = g.getBoundingClientRect(); return { cx: r.left + r.width / 2, top: r.top, w: r.width }; });
   await page.mouse.up();
-  check(`text ${text}: a dragged card follows right under the pointer`, ghost && Math.abs(ghost.cx - p1.x) < 8 && ghost.top < p1.y && p1.y - ghost.top < 40, { ghost, p1 });
+  // (Grabbed in the middle of its head: the same distance down from its top, and centred, give or take its tilt.)
+  const grab = p0.y - nb.y;
+  check(`text ${text}: a dragged card follows right under the pointer`, ghost && Math.abs(ghost.cx - p1.x) < 14 && Math.abs((p1.y - ghost.top) - grab) < 16, { ghost, p1, grab });
   await new Promise((r) => setTimeout(r, 1500));
 
   // As a student (Student View's demo student): a card opens from where it is, not off by the zoom.

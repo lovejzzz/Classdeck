@@ -31,6 +31,8 @@ import { lessonNumbers, marked, numberIn, nextNumber } from "@/lib/numbers";
 import { copiedUnits } from "@/lib/copied";
 import { DONE, flowsOf, unitsIn, branchBelow, deleteCardIn, hasBegun, keptWire, leavesOf, wiresOf } from "@/lib/branching";
 import { loadLibrary } from "./NewCardFan";
+import { addGroup, bundleItems, cloneCards, copyOne, duplicateItem, copyLinks, copyTree, groupsOf, liveItems, placeIn, removeItem, reorderItem, restoreItem, rewireAll, treeOf, whyNotBundle, type CopyItem, type CopyTree } from "@/lib/copytree";
+import { CopyChoice } from "./CopyChoice";
 
 /** The time, for grouping quick edits into one undo step (only ever called from event handlers). */
 const clock = () => Date.now();
@@ -512,9 +514,9 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     redoStack.current = [];
     syncCounts();
   }
-  function rememberAll(list: Lesson[]) {
+  function rememberAll(list: Lesson[], unit = win.current?.unit) {
     const before = list.map((l) => lessonOf(l.id));
-    undoStack.current = [...undoStack.current, { lessons: before, at: 0, label: describeChange(before, list), when: Date.now(), held: heldCards(), unit: win.current?.unit }].slice(-100);
+    undoStack.current = [...undoStack.current, { lessons: before, at: 0, label: describeChange(before, list), when: Date.now(), held: heldCards(), unit }].slice(-100);
     redoStack.current = [];
     syncCounts();
   }
@@ -537,12 +539,12 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
    * undoing that, or a new card in one lesson wired from another). Saved separately, the server could see a wire to
    * a card that isn't there yet and drop it.
    */
-  async function changeMany(all: Lesson[], record = true, keep: Record<string, string> = {}, raw = false) {
+  async function changeMany(all: Lesson[], record = true, keep: Record<string, string> = {}, raw = false, into = win.current?.unit ?? null) {
     if (!all.length) return;
     all.forEach((l) => startFrom(l.id));
-    if (record) rememberAll(all);
-    // (`raw`: the lessons as students have them, not as the map shows them.)
-    const list = raw ? all : takeIn(all, win.current?.unit ?? null, keep);
+    if (record) rememberAll(all, into ?? undefined);
+    // (`raw`: the lessons as students have them, not as the map shows them. `into`: the unit new cards are held in.)
+    const list = raw ? all : takeIn(all, into, keep);
     if (!list.length) return;
     for (const l of list) latest.current[l.id] = l;
     setDrafts((d) => ({ ...d, ...Object.fromEntries(list.map((l) => [l.id, l])) }));
@@ -641,8 +643,24 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     if (back.length) { back.forEach((h) => sentHeld.current.delete(h.id)); setUnits([...unitsNow.current, ...back]); await sendHeld(); }
     return true;
   }
-  const undo = () => inOrder(undoOne);
-  const redo = () => inOrder(redoOne);
+  // Undo right after the last copy was put down (the holding area closed with it): the holding area comes back, that
+  // copy flying back into its place there. Redo puts it down again, and the holding area goes again.
+  const undo = () => inOrder(async () => {
+    const c = closedTray.current, depth = undoStack.current.length;
+    const from = c && depth === c.depth ? document.querySelector(`[data-node="${CSS.escape(c.last)}"]`)?.getBoundingClientRect() : undefined;
+    await undoOne();
+    if (c && depth === c.depth) { closedTray.current = null; setCopying({ ...c.t, returning: from ? { id: c.last, x: from.left, y: from.top, w: from.width, at: Date.now() } : undefined }); }
+  });
+  const redo = () => inOrder(async () => {
+    await redoOne();
+    // (Once the page has the redone lessons.)
+    await new Promise((r) => setTimeout(r, 60));
+    const t = copyingNow.current;
+    if (t) {
+      const here = new Set(lessonsNow.current().flatMap((l) => l.modules.map((m) => m.id)));
+      if (liveItems(t).every((x) => here.has(x.id))) { closedTray.current = { t, depth: undoStack.current.length, last: t.items.find((x) => x.id === lastPlaced.current)?.id ?? t.root }; setCopying(null); }
+    }
+  });
   async function undoOne() {
     const u = undoStack.current.pop();
     if (!u) return;
@@ -818,19 +836,166 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     // (What came back differently: another lesson, a wire that couldn't be made, a date that had passed.)
     toast([`“${e.title}” is back, Undealt. Deal it when it’s ready.`, ...(r.notes ?? [])].join(" "), { icon: "reset" });
   }
-  /** A copy of a card, held, opened in its place. */
-  function duplicateCard(id: string) {
+  /**
+   * A copy of a card (a bundle with copies of its cards), held, right after it; opened in its place unless `open` is
+   * false (Duplicate on a card held on the map). A card that leads to others asks first: just it, or it with them.
+   */
+  function duplicateCard(id: string, alone = false, open = true) {
     const l = allLessons().find((x) => x.modules.some((m) => m.id === id)), m = l?.modules.find((x) => x.id === id);
     if (!l || !m) return;
-    const copy: Module = { ...structuredClone(m), id: uid("m-"), title: `${m.title} (copy)` };
-    const next = [...l.modules];
-    next.splice(next.indexOf(m) + 1, 0, copy);
+    // One copy of a card at a time: while its copies wait in the holding area, it isn't copied again.
+    if (copying && groupsOf(copying).some((g) => g.from === id)) return void toast("Its copies are waiting in the holding area. Place them, or stop copying, first.", { icon: "copy", tone: "plain" });
+    if (!alone) { const tree = treeOf(allLessons(), id); if (tree.length > 1) { setCopyAsk({ id, tree, open }); return; } }
+    // While the holding area is open, a copy goes there too (under what's there), flying in off the card on the map.
+    if (copying) {
+      const r = document.querySelector(`[data-node="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+      return addCopies(id, true, r ? [{ x: r.left, y: r.top, w: r.width }] : undefined, false);
+    }
+    const block = withCards(m), ids = new Set(block.map((x) => x.id));
+    const { copies } = cloneCards(l.modules.filter((x) => ids.has(x.id)));
+    const next = [...l.modules], last = Math.max(...next.map((x, k) => (ids.has(x.id) ? k : -1)));
+    next.splice(last + 1, 0, ...copies);
+    // On the map, the copy is pulled out of the card it's copied from (CourseMap).
+    setPulled({ from: m.id, to: copies[0].id, at: Date.now() });
+    if (!open) {
+      change({ ...l, modules: next }, true, {}, uid("h-"));
+      toast(`Duplicated “${m.title || "the card"}”, on Hold`, { icon: "copy", action: { label: "Undo", run: undo } });
+      return;
+    }
     win.current = { unit: uid("h-") };
     openedWith.current = null;
     setAdding(win.current.unit);
     change({ ...l, modules: next });
-    setEditing({ lessonId: l.id, moduleId: copy.id });
+    setEditing({ lessonId: l.id, moduleId: copies[0].id });
     toast("Duplicated. You’re now editing the copy.", { icon: "layers" });
+  }
+  // Duplicating a card with the cards it leads to (lib/copytree.ts): asked first, then the copies wait in the map's
+  // holding area until each is dragged into a lesson, on Hold there (one unit for the lot).
+  const [pulled, setPulled] = useState<{ from: string; to: string; at: number } | null>(null);
+  const [copyAsk, setCopyAsk] = useState<{ id: string; tree: CopyItem[]; open?: boolean } | null>(null);
+  const [copying, setCopying] = useState<(CopyTree & { unit: string; returning?: { id: string; x: number; y: number; w: number; at: number }; entering?: { at: number; from: { id: string; x: number; y: number; w: number }[]; add?: boolean; mini?: boolean; slots?: boolean; source?: string } }) | null>(null);
+  const copyingNow = useRef(copying);
+  useEffect(() => { copyingNow.current = copying; });
+  /** The holding area as it was when its last copy was put down (and it closed), to come back on Undo. */
+  const closedTray = useRef<{ t: CopyTree & { unit: string }; depth: number; last: string } | null>(null);
+  const lastPlaced = useRef<string | null>(null);
+  /** `from`: where the Duplicate box's picture showed each card (in the tree's order), for them to fly from. */
+  function startCopying(id: string, from?: { x: number; y: number; w: number }[]) {
+    // (The box fades out as its cards fly off.)
+    setTimeout(() => setCopyAsk(null), 230);
+    if (copying) return addCopies(id, false, from, true);
+    const t = copyTree(allLessons(), id);
+    if (!t) return;
+    if (editorOpen) closeEditor();
+    const entering = from ? { at: Date.now(), from: t.items.map((it, i) => ({ id: it.id, ...(from[i] ?? { x: 0, y: 0, w: 0 }) })).filter((f) => f.w > 0) } : undefined;
+    setCopying({ ...t, unit: uid("h-"), entering });
+  }
+  /**
+   * A card (`one`: just it; else with the cards it leads to) copied into the holding area while it's open: a group of
+   * its own under what's there, which it scrolls to. One copy flies in off the card (`mini`: from the Duplicate box's
+   * picture); several get their places first, then fly into them.
+   */
+  function addCopies(id: string, one: boolean, from?: { x: number; y: number; w: number }[], mini = true) {
+    const more = one ? copyOne(allLessons(), id) : copyTree(allLessons(), id);
+    if (!more) return;
+    setTimeout(() => setCopyAsk(null), 230);
+    if (editorOpen) closeEditor();
+    const many = more.items.length > 1;
+    const entering = { at: Date.now(), add: true, mini, slots: many, source: mini ? undefined : id, from: more.items.map((it, i) => ({ id: it.id, ...(from?.[i] ?? { x: 0, y: 0, w: 0 }) })).filter((f) => f.w > 0) };
+    setCopying((t) => (t ? { ...addGroup(t, more), entering } : t));
+  }
+  /** Where the copies are now (in a lesson, or still waiting): read from the lessons, so Undo and Redo keep it right. */
+  const placedCopies = () => new Set(allLessons().flatMap((l) => l.modules.map((m) => m.id)).filter((id) => copying?.cards.some((c) => c.id === id)));
+  /** Why a copy can't go to that lesson: answers deal forward only, as for a card dragged on the map. */
+  function whyNotPlace(t: CopyTree, item: CopyItem, to: string): string | null {
+    const ls = allLessons(), at = (lid?: string) => ls.findIndex((l) => l.id === lid), ti = at(to);
+    if (ls[ti]?.shelf) return "Copies go into a lesson, not the Shelf.";
+    const block = new Set([item.id, ...item.members]);
+    const home = (cid: string) => ls.find((l) => l.modules.some((x) => x.id === cid));
+    const name = (lid: string) => mapUnits.get(lid)?.title ?? ls.find((l) => l.id === lid)?.title ?? "that lesson";
+    const titleOf = (cid: string) => (t.cards.find((c) => c.id === cid) ?? ls.flatMap((l) => l.modules).find((x) => x.id === cid))?.title || "a card";
+    for (const w of wiresOf(t.cards)) {
+      if (block.has(w.from) && !block.has(w.to)) {
+        const u = mapUnits.get(w.to);
+        if (u) { const first = at(u.lessons[0]); if (first >= 0 && first <= ti) return `It deals “${u.title}”, so it has to come before that ${u.kind}.`; continue; }
+        const h = home(w.to);
+        if (h && at(h.id) < ti) return `It deals “${titleOf(w.to)}” in ${name(h.id)}, so it can’t come after that lesson.`;
+      }
+      if (block.has(w.to) && !block.has(w.from)) {
+        const h = home(w.from);
+        if (h && at(h.id) > ti) return `It’s dealt by “${titleOf(w.from)}” in ${name(h.id)}, so it can’t come before that lesson.`;
+      }
+    }
+    return null;
+  }
+  /** Only the lessons that changed. */
+  const changedOnly = (list: Lesson[], before: Lesson[]) => list.filter((l, i) => l !== before[i]);
+  /** A copy dragged from the holding area into a lesson (before that card; null: at the end), on Hold there. */
+  function placeCopy(id: string, to: string, before: string | null) {
+    const t = copying, item = t?.items.find((x) => x.id === id);
+    if (!t || !item) return;
+    const why = whyNotPlace(t, item, to);
+    if (why) return void toast(`Can’t put it there. ${why}`, { icon: "split", tone: "plain" });
+    const ls = allLessons();
+    void changeMany(changedOnly(placeIn(ls, t, id, to, before), ls), true, {}, false, t.unit);
+    lastPlaced.current = id;
+    const placed = placedCopies();
+    [item.id, ...item.members].forEach((x) => placed.add(x));
+    // All of them in lessons (but what was deleted there): the holding area goes.
+    if (liveItems(t).every((x) => placed.has(x.id))) {
+      closedTray.current = { t: { ...t }, depth: undoStack.current.length, last: id };
+      setCopying(null);
+      const n = liveItems(t).length;
+      toast(`Copied ${n} card${n === 1 ? "" : "s"}, on Hold. Deal them when they’re ready.`, { icon: "layers" });
+    }
+  }
+  /** A placed copy back into the holding area. */
+  function callBack(id: string) {
+    const t = copying, item = t?.items.find((x) => x.id === id);
+    if (!t || !item) return;
+    const ls = allLessons(), placed = placedCopies(), ids = new Set([item.id, ...item.members]);
+    ids.forEach((x) => placed.delete(x));
+    const next = ls.map((l) => (l.modules.some((m) => ids.has(m.id)) ? { ...l, modules: l.modules.filter((m) => !ids.has(m.id)) } : l));
+    void changeMany(changedOnly(rewireAll(next, t, placed), ls), true, {}, false, t.unit);
+  }
+  /** In the holding area: one moved along its row, deleted, bundled with another, or brought back. */
+  const reorderCopy = (id: string, before: string | null) => setCopying((t) => (t ? reorderItem(t, id, before) : t));
+  const removeCopy = (id: string) => setCopying((t) => (t ? removeItem(t, id) : t));
+  const duplicateCopy = (id: string) => setCopying((t) => (t ? duplicateItem(t, id) : t));
+  const restoreCopy = (id: string) => setCopying((t) => (t ? restoreItem(t, id) : t));
+  /** `add` into a bundle with `into` (a new bundle in its place, if it isn't one). Returns the bundle's id. */
+  function bundleCopy(into: string, add: string): string | null {
+    const t = copying;
+    if (!t) return null;
+    const placed = placedCopies();
+    const why = placed.has(into) || placed.has(add) ? "Only cards still here can be bundled here." : whyNotBundle(t, into, add);
+    if (why) { toast(why, { icon: "layers", tone: "plain" }); return null; }
+    const group: Module = { ...newCard("content", "Bundle"), type: "group", kind: "group", suit: "question" } as Module;
+    const next = bundleItems(t, into, add, group);
+    setCopying(next);
+    return next.items.find((x) => x.gone?.why !== "bundled" && x.members.includes(add))?.id ?? null;
+  }
+  /** Stop copying: the copies still waiting are let go; the placed ones stay (or go too, with Discard all). */
+  async function stopCopying() {
+    const t = copying;
+    if (!t) return;
+    const placed = placedCopies(), n = liveItems(t).filter((x) => placed.has(x.id)).length, rest = liveItems(t).length - n;
+    const cards = (k: number) => `${k} card${k === 1 ? "" : "s"}`;
+    if (!n) {
+      const many = groupsOf(t).length > 1;
+      if (await ask({ title: many ? "Discard these copies?" : "Discard this copy?", body: many ? "None of them are in a lesson yet, so nothing will be copied." : "None of its cards are in a lesson yet, so nothing will be copied.", confirm: "Discard", cancel: "Keep placing" })) setCopying(null);
+      return;
+    }
+    const pick = await choose({ title: `Discard the ${cards(rest)} you haven’t placed?`, body: `The ${cards(n)} you placed ${n === 1 ? "stays" : "stay"} where you put ${n === 1 ? "it" : "them"}, on Hold. Or discard all, and it’s as if you never copied.`,
+      options: [{ id: "rest", label: `Discard ${rest}, keep ${n}`, main: true }, { id: "all", label: "Discard all", danger: true }, { id: "keep", label: "Keep placing" }] });
+    if (pick === "rest") { setCopying(null); toast(`Kept the ${cards(n)} you placed, on Hold`, { icon: "layers" }); }
+    if (pick === "all") {
+      const ls = allLessons(), gone = new Set(t.cards.map((c) => c.id));
+      const list = ls.filter((l) => l.modules.some((m) => gone.has(m.id))).map((l) => ({ ...l, modules: l.modules.filter((m) => !gone.has(m.id)) }));
+      setCopying(null);
+      void changeMany(list, true, {}, false, t.unit);
+      toast(groupsOf(t).length > 1 ? "Discarded the copies" : "Discarded the copy", { icon: "trash", tone: "plain" });
+    }
   }
   /**
    * Cards a Google file brought (Make it a card: Slides, a Form's sections) put right after the card being edited, in
@@ -1270,6 +1435,20 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
             onInView={(id) => setMapLesson(course.id, id)}
             lessonBar={(lid) => lessonBar(lid)}
             copied={mapCopied}
+            onReorderCopy={reorderCopy}
+            onRemoveCopy={removeCopy}
+            onRestoreCopy={restoreCopy}
+            onDuplicateCopy={duplicateCopy}
+            pulled={pulled}
+            onDuplicate={readOnly ? undefined : (m) => duplicateCard(m.id, false, false)}
+            onBundleCopy={bundleCopy}
+            copying={copying ? (() => {
+              const titleOf = (id: string) => allLessons().flatMap((l) => l.modules).find((m) => m.id === id)?.title ?? "", gs = groupsOf(copying);
+              return { from: copying.from, froms: gs.map((g) => g.from), roots: gs.map((g) => g.root), names: gs.map((g) => titleOf(g.from)), returning: copying.returning, entering: copying.entering, items: copying.items, cards: copying.cards, links: copyLinks(copying), root: copying.root, title: titleOf(copying.from) };
+            })() : null}
+            onPlaceCopy={placeCopy}
+            onCallBack={callBack}
+            onStopCopying={() => void stopCopying()}
             onMoveLesson={readOnly ? undefined : async (id, weekId, before) => {
               const name = mapUnits.get(id)?.title ?? "the lesson";
               const r = await structural<{ ok?: boolean; error?: string }>(`Moved “${name}”`, () => op(course.id, { op: "moveLesson", lessonId: id, weekId, ...(before ? { beforeLessonId: before } : {}) }));
@@ -1302,6 +1481,11 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
           />
         </div>
       ) : null}
+      {copyAsk && (() => {
+          const cards = allLessons().flatMap((l) => l.modules), card = (id: string) => cards.find((m) => m.id === id);
+          const tree = copyAsk.tree.map((x) => ({ m: card(x.id)!, depth: x.depth, parent: x.parent, members: x.members.map(card).filter((c): c is Module => !!c) })).filter((x) => !!x.m);
+          return tree.length ? <CopyChoice tree={tree} onOne={() => { setCopyAsk(null); duplicateCard(copyAsk.id, true, copyAsk.open !== false); }} onTree={(from) => startCopying(copyAsk.id, from)} onClose={() => setCopyAsk(null)} /> : null;
+        })()}
       {cur && curModule && (
         <CardEditor
           key={curModule.id}
@@ -1359,6 +1543,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
           })()}
           allCards={courseCards}
           onDuplicate={() => void leaveFor(() => dup.current(curModule.id))}
+          dupOff={!!copying && groupsOf(copying).some((g) => g.from === curModule.id)}
           onShelf={readOnly || !liveIds.has(curModule.id) || cur.modules.some((g) => g.type === "group" && (g.members ?? []).includes(curModule.id)) ? undefined : () => void shelve(curModule)}
           onMoveTo={readOnly || !liveIds.has(curModule.id) || cur.shelf || cur.modules.some((g) => g.type === "group" && (g.members ?? []).includes(curModule.id)) ? undefined : (to) => void moveTo(curModule, to)}
           onAround={(add, remove, name, card) => aroundRef.current(curModule.id, add, remove, name, card)}

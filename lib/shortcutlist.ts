@@ -32,7 +32,7 @@ export const TEACHER_KEYS: KeyGroup[] = [
     { keys: "shift+mod+z", label: "Redo" },
   ] },
   { title: "Card editor", rows: [ // components/teacher/CardEditor, RichBodyEditor, TableTools, BundlePreview
-    { keys: "mod+d", label: "Duplicate the card" },
+    { keys: "mod+d", label: "Duplicate the card (one that leads to other cards asks: just it, or with them)" },
     { keys: ["[", "]"], label: "Previous or next card" },
     { keys: "mod+\\", label: "Clear the formatting of what’s picked" },
     { keys: "delete", label: "Delete the picked table rows or columns" },

@@ -1134,7 +1134,7 @@ function Questions(p: DetailProps) {
               };
               return (
                 <div className="mt-2.5">
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid gap-2">
                     {order.map((oi) => {
                       const on = cur.includes(oi);
                       const tone = keyIn && key.length ? (key.includes(oi) ? (on ? "border-ok/50 bg-ok/[0.06]" : "border-dashed border-ok/60 bg-white") : on ? "border-bad/45 bg-bad/[0.05]" : "") : on && locked && showResult ? (right ? "border-ok/50 bg-ok/[0.06]" : "border-bad/45 bg-bad/[0.05]") : "";
@@ -1194,7 +1194,7 @@ function Questions(p: DetailProps) {
               );
             })() : m.signupView ? (
               // A sign-up: each option is a group. Pick one to join it (and pick another to move, until the groups are locked).
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+              <div className="mt-2.5 grid gap-2">
                 {q.options.map((opt, oi) => {
                   const v = m.signupView!;
                   const mine = v.mine === oi;
@@ -1223,7 +1223,7 @@ function Questions(p: DetailProps) {
                 })}
               </div>
             ) : (
-              <div className={q.scale ? "mt-2.5 flex flex-wrap items-center gap-2" : "mt-2.5 grid gap-2 sm:grid-cols-2"}>
+              <div className={q.scale ? "mt-2.5 flex flex-wrap items-center gap-2" : "mt-2.5 grid gap-2"}>
                 {q.scale?.low && <span className="text-[12.5px] text-ink-3">{q.scale.low}</span>}
                 {order.map((oi) => {
                   const opt = q.options[oi];
@@ -1369,6 +1369,21 @@ function Questions(p: DetailProps) {
           <button onClick={() => p.onClose(true)} className={`btn btn-dark press ml-auto ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Done</button>
         </div>
       )}
+      {/* Not answered yet: Done is there from the start, greyed out; pressed, it says what's left. It lights up (the rows
+          below) once everything is answered. */}
+      {(() => {
+        if (atEnd || p.group || !set.length || set.every((q) => q.optional)) return null;
+        const voted = m.signupView ? m.signupView.mine !== undefined : set.every((q) => progress?.answers?.[q.id] !== undefined);
+        if (m.poll ? voted : progress?.status === "done") return null;
+        const left = set.filter((q) => !q.optional && progress?.answers?.[q.id] === undefined).length;
+        const say = m.poll ? (m.signupView ? "Pick a group first" : left > 1 ? `Vote on the ${left} questions first` : "Vote first") : left > 1 ? `Answer the ${left} questions first` : left === 1 && set.length > 1 ? "Answer the last question first" : "Answer the question first";
+        return (
+          <div className="flex items-center gap-3">
+            <button aria-disabled="true" onClick={() => toast(say, { icon: "quiz", tone: "plain" })} title={say}
+              className={`btn btn-dark press ml-auto cursor-not-allowed opacity-35 ${p.big ? "h-11 px-5 text-[15px]" : "h-9 px-4"}`}><Icon name="check" size={14} /> Done</button>
+          </div>
+        );
+      })()}
       {/* Answered: what happened on the left, and Done (it closes the card) at the bottom right. */}
       {!graded && !m.poll && progress?.status === "done" && (
         <div className="flex items-center gap-3">

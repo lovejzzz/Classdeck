@@ -24,3 +24,18 @@
    in on the map still select as usual. */
 [data-map-inner] { -webkit-user-select: none; user-select: none; }
 [data-map-inner] :is(input, textarea, [contenteditable="true"], [contenteditable=""]) { -webkit-user-select: text; user-select: text; }
+
+/* The holding area's Call back button: an icon only, its name under it on hover. (CopyTray.tsx) */
+.copy-tip { opacity: 0; transform: translate(-50%, -3px); transition: opacity 0.15s, transform 0.15s; }
+.copy-callback:hover .copy-tip, .copy-callback:focus-visible .copy-tip { opacity: 1; transform: translate(-50%, 0); }
+/* A copy just put back into the holding area: it settles into its place. */
+@keyframes tray-snap { 0% { transform: scale(1.05); } 55% { transform: scale(0.985); } 100% { transform: none; } }
+.tray-snap { animation: tray-snap 0.34s cubic-bezier(0.3, 1.2, 0.5, 1); }
+@media (prefers-reduced-motion: reduce) { .tray-snap { animation: none; } }
+
+/* The holding area, a card added while it's open: its group's name and the dashed places come first (CopyTray). */
+@keyframes tray-slot-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+.tray-slot-in { animation: tray-slot-in 0.28s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
+@keyframes tray-head-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.tray-head-in { animation: tray-head-in 0.26s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .tray-slot-in, .tray-head-in { animation: none; } }

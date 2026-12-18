@@ -3,6 +3,25 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.99.92",
+    date: "2026-12-17",
+    changes: [
+      "Duplicate a card whose answers deal other cards and you're asked first, with pictures of the real cards: Just this card, or With its N cards (the whole tree under it, bundles with their cards)",
+      "With its cards, the copies fly from the picture into a holding area that slides open on the Map's left, all landing together: the card on top, what it deals in rows below, wired in each answer's colour as on the map. The map zooms so the whole tree fits, and goes back to its zoom when the copying is over",
+      "Drag a copy into any lesson: the cards there slide aside to show where it lands, and it goes on Hold. Its place in the holding area says which lesson it's in (press the name to go there), with a ↩ to call it back; drag it back over the holding area and it slips into its place. A copy can't go before the card that deals it",
+      "In the holding area, drag a copy along its row to reorder; hold it and they wiggle with delete, bundle and duplicate buttons; drag one onto another and hold to bundle. Deleted or bundled copies leave a place saying so, with ↩ to undo",
+      "Duplicate another card while the holding area is open and it joins it, in a group of its own with its name over it: one card flies in off the map, several get their places first and then fly into them, and the holding area scrolls to them",
+      "When every copy is placed the holding area closes; Undo brings it back, with the card flying back in. Stop copying asks whether to keep the copies you've placed. While it's open, the course's lessons are in the zoom bar (◀ name ▶, each lesson with a row of small cards: the copied card gold, the copies green), and a handle between it and the map resizes it (double-click to reset)",
+      "A card whose copies are waiting can't be duplicated again (Duplication in progress), on the map and in its window's ⋯ menu",
+      "Hold a card on the map: a duplicate button (bottom right) joins delete and bundle; the buttons grow as you zoom out. A copy slides out from behind the card it's copied from",
+      "Duplicating a bundle copies its cards too (a copied bundle used to share the original's cards)",
+      "Dragging a card on the map carries the card itself, held where you grabbed it, with a tag saying what letting go will do",
+      "Closing a card's window shrinks it back into its card on the map, in step with the map moving back",
+      "Zoomed out, a card turns over only under 35%; the tabs on its right and below it grow so they stay easy to press, and pointing at a tab never turns the card",
+      "A student's question card lists the answers one under another, and Done is there from the start, gray until they've answered (pressing it says what's left)",
+    ],
+  },
+  {
     version: "0.6.99.91",
     date: "2026-12-17",
     changes: [
