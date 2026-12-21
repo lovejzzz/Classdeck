@@ -458,7 +458,10 @@ export function CopyTray({ motion, onLessonOut, links = [], onCut, locked = fals
   const content = useRef<HTMLDivElement>(null), lockBtn = useRef<HTMLButtonElement>(null);
   // (The lines between two cards still here; ones to or from the map, or a placed card, are drawn over the page.)
   const inner = links.filter((l) => !l.out && !l.pending && !placedIn.has(l.a) && !placedIn.has(l.b));
-  const trayWidth = widthPx ? widthPx : `clamp(250px, ${Math.round(width * zoom + 2)}px, 42vw)`;
+  // (The Zone's own edge never moves while a card is dragged about in it: only what's inside grows, to scroll to;
+  // otherwise its edge would follow the card out and it could never be dragged out of it.)
+  const frameW = Math.max(w0, gliding?.w ?? 0);
+  const trayWidth = widthPx ? widthPx : `clamp(250px, ${Math.round(frameW * zoom + 2)}px, 42vw)`;
   // It opens like a drawer from the map's left, pushing the map aside (and again when Undo brings it back).
   const box = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
