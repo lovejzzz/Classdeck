@@ -929,8 +929,21 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   useEffect(() => {
     if (!jiggle || reducedMotion()) return;
     const els = [...(scroller.current?.querySelectorAll<HTMLElement>(".tree-node") ?? [])];
-    const runs = els.map((el, i) => el.animate([{ rotate: "-0.9deg" }, { rotate: "0.9deg" }], { duration: 260, iterations: Infinity, direction: "alternate", easing: "ease-in-out", delay: -(i % 5) * 70 }));
-    return () => runs.forEach((a) => a.cancel());
+    const wiggle = (i: number): KeyframeAnimationOptions => ({ duration: 260, iterations: Infinity, direction: "alternate", easing: "ease-in-out", delay: -(i % 5) * 70 });
+    const runs = els.map((el, i) => el.animate([{ rotate: "-0.9deg" }, { rotate: "0.9deg" }], wiggle(i)));
+    // Its tags (Hold, Copy) wiggle with it, as if stuck on it: the same turn, in step, about the card's own middle. (Read
+    // from where they're going, their style, not where they are: they may still be sliding to the top edge.)
+    const px = (v: string) => parseFloat(v) || 0;
+    const tagRuns = els.flatMap((el, i) => {
+      const id = el.dataset.node;
+      if (!id) return [];
+      const cx = px(el.style.left) + el.offsetWidth / 2, cy = px(el.style.top) + el.offsetHeight / 2;
+      return [...(scroller.current?.querySelectorAll<HTMLElement>(`[data-hold="${CSS.escape(id)}"], [data-map-copy="${CSS.escape(id)}"]`) ?? [])].map((t) => {
+        t.style.transformOrigin = `${cx - px(t.style.left) - px(t.style.marginLeft)}px ${cy - px(t.style.top)}px`;
+        return t.animate([{ rotate: "-0.9deg" }, { rotate: "0.9deg" }], wiggle(i));
+      });
+    });
+    return () => [...runs, ...tagRuns].forEach((a) => a.cancel());
   }, [jiggle, nodes.size]);
   // A card's video or picture, opened big from its thumbnail.
   const [viewing, setViewing] = useState<{ a: Attachment; title: string; from: DOMRect; open: boolean } | null>(null);
@@ -3934,6 +3947,21 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     <div className="relative" style={{ width: W, height: CARD_H }}>
                       {m.type === "group" && <Fan members={nodes.get(m.id)?.members ?? []} x={0} y={0} open={false} faded={false} />}
                       <div className="relative" style={{ width: W, height: CARD_H }}>{trayFace(m)}</div>
+                      {/* Its tags go with it, on it as on the map: Hold (or Undealt, Edited), then Copy. */}
+                      {(() => {
+                        const ids = held ? [m.id, ...(nodes.get(m.id)?.members ?? []).map((c) => c.id)].filter((x) => held.has(x)) : [];
+                        const word = !held || !ids.length || ids.every((x) => undecided?.has(x)) ? "" : ids[0] === m.id && !held.get(m.id) ? (undealt?.has(m.id) ? "Undealt" : "Hold") : "Edited";
+                        const copy = freshCopy(m);
+                        if (!word && !copy) return null;
+                        const low = zoom >= 1 ? 0 : zoom >= 0.8 ? 0.8 : zoom >= 0.55 ? 0.55 : zoom >= 0.4 ? 0.4 : 0.26;
+                        const f = low ? 11 / low : 11.5, u = f / 11.5;
+                        const tag = "absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)]";
+                        const at = { top: -10 * u, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` };
+                        return <>
+                          {word && <span data-ghost-tag="hold" className={`${tag} ${word === "Edited" ? "border border-[#a0561f] bg-white text-[#8a4818]" : "bg-[#a0561f] text-white"}`} style={{ ...at, left: -8 * u }}>{word}</span>}
+                          {copy && <span data-ghost-tag="copy" className={`${tag} bg-[#2f7b56] text-white`} style={{ ...at, left: -8 * u + (word ? tagW(word, u) + 4 * u : 0) }}>Copy</span>}
+                        </>;
+                      })()}
                     </div>
                   </DragGhost>
                   {what && (

@@ -93,10 +93,28 @@ await press(`[data-node="${c1.id}"] .tree-head`); await settle(700);
   check("wiggling: its Hold and Copy tags stay", !!h && !!c, { h, c });
   check("…centred together on its top edge", Math.abs(mid - (n.x + n.width / 2)) < 12 && c.x > h.x + h.width - 1, { mid, centre: n.x + n.width / 2 });
   check("…clear of its buttons", btns.length > 0 && !btns.some((b) => over(h, b) || over(c, b)), btns);
-  await page.screenshot({ path: (process.env.SHOT ?? "/dev/null").replace(".png", "-wiggle.png") }).catch(() => {}); }
+  await page.screenshot({ path: (process.env.SHOT ?? "/dev/null").replace(".png", "-wiggle.png") }).catch(() => {});
+  // Stuck on it: frame by frame its tags turn as the card does, and stay at the same place on it.
+  const frames = await page.evaluate(async (id) => { const out = []; for (let k = 0; k < 12; k++) { await new Promise((r) => requestAnimationFrame(r));
+    const n = document.querySelector(`[data-node="${id}"]`), h = document.querySelector(`[data-hold="${id}"]`);
+    const a = n.getBoundingClientRect(), b = h.getBoundingClientRect();
+    out.push({ card: getComputedStyle(n).rotate, tag: getComputedStyle(h).rotate, dx: Math.round((b.left - a.left) * 10) / 10, dy: Math.round((b.top - a.top) * 10) / 10 }); } return out; }, c1.id);
+  check("…they wiggle with the card, in step (as if stuck on it)", frames.every((f) => f.card === f.tag) && new Set(frames.map((f) => f.card)).size > 3, frames.slice(0, 4));
+  const ys = frames.map((f) => f.dy);
+  check("…keeping their place on it while it turns", Math.max(...ys) - Math.min(...ys) < 2.5, ys); }
 await page.getByRole("button", { name: "Done", exact: true }).click(); await settle(900);
 { const h = await page.locator(`[data-hold="${c1.id}"]`).boundingBox(), n = await page.locator(`[data-node="${c1.id}"]`).boundingBox();
   check("done: back at its top-left corner", Math.abs(h.x - n.x) < 16, { h: h.x, n: n.x }); }
+// Dragged: the card under the pointer has its tags on it (Hold, then Copy), not left behind or gone.
+{ const n = await page.locator(`[data-node="${c1.id}"] .tree-head`).boundingBox(), a = { x: n.x + n.width / 2, y: n.y + n.height / 2 };
+  await page.mouse.move(a.x, a.y); await page.mouse.down();
+  for (let k = 1; k <= 12; k++) { await page.mouse.move(a.x + k * 6, a.y + k * 9); await settle(16); }
+  await settle(300);
+  const tags = await page.$$eval("[data-ghost-tag]", (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { k: e.dataset.ghostTag, x: r.x, y: r.y, w: r.width, text: e.textContent }; }));
+  check("dragged: its Hold and Copy tags are on the card under the pointer", tags.map((t) => t.text).join() === "Hold,Copy" && tags[1].x > tags[0].x + tags[0].w - 2, tags);
+  await page.screenshot({ path: (process.env.SHOT ?? "/dev/null").replace(".png", "-drag.png") }).catch(() => {});
+  for (let k = 11; k >= 0; k--) { await page.mouse.move(a.x + k * 6, a.y + k * 9); await settle(16); }
+  await page.mouse.up(); await settle(900); }
 // Duplicated on Hold, as it says: opened, its window doesn't count it a card still being made; the map shows its Hold
 // tag beside it, with the Copy tag after it.
 const sample = () => page.evaluate((id) => { const xs = (window.__copyXs = []); const t0 = performance.now(); const f = () => { const el = document.querySelector(`[data-map-copy="${id}"]`); if (el) xs.push(Math.round(parseFloat(getComputedStyle(el).marginLeft))); if (performance.now() - t0 < 1800) requestAnimationFrame(f); }; requestAnimationFrame(f); }, c1.id);
