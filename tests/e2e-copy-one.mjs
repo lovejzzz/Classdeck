@@ -52,7 +52,7 @@ const dup = async (open) => {
   await page.getByRole("button", { name: /Just this card/ }).click();
   await settle(1800);
 };
-const copyOf = (st) => [...(st.held ?? []).flatMap((h) => Object.values(h.cards ?? {}).map((c) => c.now)), ...st.course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules))].find((m) => m && m.id !== "c-quiz" && m.title === "What do plants need? (copy)");
+const copyOf = (st) => [...(st.held ?? []).flatMap((h) => Object.values(h.cards ?? {}).map((c) => c.now)), ...st.course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules))].find((m) => m && m.id !== "c-quiz" && m.title === "What do plants need?");
 await dup();
 s = await T.get(`/api/course/${cid}`);
 const c1 = copyOf(s);
@@ -61,6 +61,37 @@ check("…with no lines to the cards the original deals", c1 && !(c1.questions?.
 const orig = s.course.weeks[0].lessons[0].modules.find((m) => m.id === "c-quiz");
 check("…the original keeps its lines", orig.questions[0].next.join() === "c-sun,c-dark");
 await page.screenshot({ path: process.env.SHOT ?? "/dev/null" }).catch(() => {});
+// The Copy tag: its name kept (no "(copy)"), a green Copy tag after its Hold tag; kept over a reload; gone, for good,
+// once it's changed.
+check("its name is the card's own (no “(copy)”), marked a copy", c1?.title === "What do plants need?" && !!c1?.copied);
+const tag = () => page.locator(`[data-map-copy="${c1.id}"]`);
+check("a green Copy tag on it, after its Hold tag", await (async () => {
+  const t = await tag().boundingBox(), h = await page.locator(`[data-hold="${c1.id}"]`).boundingBox();
+  return !!t && !!h && t.x >= h.x + h.width - 1 && Math.abs(t.y - h.y) < 3;
+})());
+check("the original has no Copy tag", (await page.locator('[data-map-copy="c-quiz"]').count()) === 0);
+await page.reload(); await page.waitForSelector('[data-node="c-quiz"]'); await settle(800);
+check("…kept over a reload", await tag().isVisible());
+// The Copy tag sits in the Hold tag's place when there's none: it slides there and back, eased, never jumps. (While
+// its window is open the Hold tag is hidden, so: open it, close it, and the tag slides back out after the Hold tag.)
+const sample = () => page.evaluate((id) => { const xs = (window.__copyXs = []); const t0 = performance.now(); const f = () => { const el = document.querySelector(`[data-map-copy="${id}"]`); if (el) xs.push(Math.round(parseFloat(getComputedStyle(el).marginLeft))); if (performance.now() - t0 < 1800) requestAnimationFrame(f); }; requestAnimationFrame(f); }, c1.id);
+await page.locator(`[data-node="${c1.id}"] .tree-head`).click(); await settle(1200);
+check("window open: no Hold tag, the Copy tag in its place", (await page.locator(`[data-hold="${c1.id}"]`).count()) === 0 && (await page.evaluate((id) => getComputedStyle(document.querySelector(`[data-map-copy="${id}"]`)).marginLeft, c1.id)) === "0px");
+await sample(); await page.keyboard.press("Escape"); await settle(2000);
+{ const xs = await page.evaluate(() => window.__copyXs);
+  check("closed: the Hold tag back, the Copy tag slides out after it (eased, several steps)", xs[0] === 0 && xs.at(-1) > 20 && new Set(xs.filter((x) => x > 0 && x < xs.at(-1))).size >= 3, { xs: [...new Set(xs)] }); }
+// Dealt from its window: the Hold tag goes for good, and the Copy tag stays in its place.
+await page.locator(`[data-node="${c1.id}"] .tree-head`).click(); await settle(1200);
+await page.locator("[data-card-update]").click(); await settle(2500);
+check("dealt: the Hold tag is gone", (await page.locator(`[data-hold="${c1.id}"]`).count()) === 0);
+check("…the Copy tag is in its place", (await page.evaluate((id) => getComputedStyle(document.querySelector(`[data-map-copy="${id}"]`)).marginLeft, c1.id)) === "0px");
+await page.goto(`${B}/teach/${cid}?card=${c1.id}`); await settle(1200);
+await page.getByRole("tab", { name: "Answers", exact: true }).first().click(); await settle(600);
+await page.locator("[data-question]").first().fill("What does a plant need most?"); await settle(400);
+await page.keyboard.press("Escape"); await settle(1500);
+check("changed: the Copy tag is gone", (await tag().count()) === 0);
+s = await T.get(`/api/course/${cid}`);
+check("…for good (the server dropped its mark)", !copyOf(s)?.copied && copyOf(s)?.questions?.[0]?.text === "What does a plant need most?", copyOf(s));
 check("no page errors", errors.length === 0, errors);
 await browser.close();
 const bad = results.filter(([, ok]) => !ok).length;

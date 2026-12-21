@@ -1,5 +1,6 @@
 "use client";
 
+import { freshCopy } from "@/lib/copymark";
 import "./mapjoin.css";
 import "./map-cards.css";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -794,8 +795,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
         if ((n.dataset.face === "back") !== back) {
           if (back) n.dataset.face = "back"; else delete n.dataset.face;
           const id = n.dataset.magic?.replace(/^card:/, "");
-          const tag = id ? root.querySelector<HTMLElement>(`[data-hold="${id}"]`) : null;
-          if (tag) tag.style.visibility = back ? "hidden" : "";
+          for (const tag of id ? root.querySelectorAll<HTMLElement>(`[data-hold="${id}"], [data-map-copy="${id}"]`) : []) tag.style.visibility = back ? "hidden" : "";
         }
       }
       for (const n of turnState.current.keys()) if (!live.has(n)) { turnState.current.delete(n); n.style.transform = ""; delete n.dataset.face; }
@@ -3847,6 +3847,26 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               return (
                 <span key={`hold-${nd.m.id}`} data-hold={nd.m.id} data-smoke-tag data-smoke-of={nd.m.id}
                   className={`pop pointer-events-none absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)] ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} style={{ left: tiny ? p.x + W / 2 : p.x - 8 * u, top: p.y - 10 * u, translate: tiny ? "-50% 0" : undefined, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>{hold ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited"}</span>
+              );
+            })}
+            {/* A copy not changed since it was made (lib/copymark.ts): the green Copy tag, as in The Zone, right after its Hold
+                tag (any change to it and it goes up in smoke). */}
+            {!jiggle && [...nodes.values()].map((nd) => {
+              if (!freshCopy(nd.m) || moving?.id === nd.m.id) return null;
+              const p = at(nd.m.id);
+              const tiny = zoom < 0.26;
+              const low = zoom >= 1 ? 0 : zoom >= 0.8 ? 0.8 : zoom >= 0.55 ? 0.55 : zoom >= 0.4 ? 0.4 : 0.26;
+              const f = tiny ? 10.5 / zoom : low ? 11 / low : 11.5, u = f / 11.5;
+              // (After the Hold tag, when it has one: its width from its word.)
+              const ids = held ? [nd.m.id, ...(nd.members ?? []).map((c) => c.id)].filter((x) => held.has(x)) : [];
+              const hasHold = !!held && ids.length > 0 && !ids.every((x) => undecided?.has(x));
+              const word = !hasHold ? "" : ids[0] === nd.m.id && !held!.get(nd.m.id) ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited";
+              const after = hasHold ? (word.length * 6.3 + 20 + 4) * u : 0;
+              return (
+                <span key={`copy-${nd.m.id}`} data-map-copy={nd.m.id} data-smoke-tag data-smoke-of={nd.m.id}
+                  className="pop pointer-events-none absolute z-20 rounded-full bg-[#2f7b56] font-semibold text-white shadow-[0_2px_6px_rgba(20,20,18,0.2)]"
+                  // (Its place after the Hold tag is a margin, eased: when the Hold tag goes (dealt), it slides into its place.)
+                  style={{ left: tiny ? p.x + W / 2 : p.x - 8 * u, marginLeft: tiny ? (hasHold ? after / 2 : 0) : after, top: p.y - 10 * u, translate: tiny ? (hasHold ? "0 0" : "-50% 0") : undefined, transition: "margin-left 320ms cubic-bezier(0.22, 1, 0.36, 1) 80ms", fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>Copy</span>
               );
             })}
             {flying.map((f) => (

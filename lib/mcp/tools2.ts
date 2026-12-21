@@ -2,6 +2,7 @@
 // teacher's own AI key); find and make videos; set up and test the tools on cards; and test a course with demo
 // students (acting as them, seeing what they see, a check of the whole course). Nothing here deletes, touches the
 // class list or groups, messages students, or sets keys.
+import { markCopy } from "../copymark";
 import { unstyled } from "@/lib/fonts";
 import { asked as askedOf } from "../grading";
 import { aiOf, openKey } from "../aifeedback";
@@ -306,7 +307,9 @@ export const MORE_TOOLS: Tool[] = [
       const { l: from, m } = cardFor(c, a.card_id);
       const to = a.to_lesson_id ? lessonOf(c, a.to_lesson_id).l : from;
       const fresh = () => `m-${Math.random().toString(36).slice(2, 9)}`;
-      const top: Module = { ...structuredClone(m), id: fresh(), title: typeof a.title === "string" && a.title.trim() ? clip(a.title.trim(), 120) : `${m.title} (copy)` };
+      // (Its own name, if one is given; else it keeps the card's, with the Copy tag until it's changed: lib/copymark.ts.)
+      const named = typeof a.title === "string" && a.title.trim() ? clip(a.title.trim(), 120) : "";
+      const top: Module = { ...structuredClone(m), id: fresh(), title: named || m.title, copied: undefined };
       // (Answers that deal cards point at cards of their own lesson: a copy elsewhere deals nothing until it's wired.)
       if (to.id !== from.id) { top.questions = top.questions?.map((q) => ({ ...q, next: undefined })); top.bands = undefined; }
       delete (top as Partial<Module>).fromBundle;
@@ -324,10 +327,10 @@ export const MORE_TOOLS: Tool[] = [
         const end = (x: Module) => Math.max(next.modules.indexOf(x), ...(x.members ?? []).map((id) => next.modules.findIndex((y) => y.id === id)));
         at = end(inBundle ?? g) + 1;
       }
-      next.modules.splice(at, 0, top, ...inner);
+      next.modules.splice(at, 0, ...(named ? [top, ...inner] : [markCopy(top), ...inner.map(markCopy)]));
       cleanGroups([{ lessons: [next] }]);
       await saveLesson(ctx, c, next, to);
-      return `Duplicated “${m.title}” as “${top.title}” (card_id ${top.id})${inner.length ? ` with copies of its ${inner.length} cards` : ""}, in “${to.title}”${typeof a.after_card_id === "string" && a.after_card_id ? `, right after “${to.modules.find((x) => x.id === a.after_card_id)?.title ?? a.after_card_id}”` : ""}. ${link(ctx, c, to.id)}`;
+      return `Duplicated “${m.title}”${named ? ` as “${top.title}”` : " (same name, with a Copy tag until it’s changed)"} (card_id ${top.id})${inner.length ? ` with copies of its ${inner.length} cards` : ""}, in “${to.title}”${typeof a.after_card_id === "string" && a.after_card_id ? `, right after “${to.modules.find((x) => x.id === a.after_card_id)?.title ?? a.after_card_id}”` : ""}. ${link(ctx, c, to.id)}`;
     },
   },
   {

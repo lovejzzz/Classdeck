@@ -123,7 +123,7 @@ async function main() {
     const l1 = () => c.weeks[0].lessons[0];
     const dup = await runTool(user, origin, "copy_card", { course_id: c.id, card_id: "m-q" });
     const copy = l1().modules[1];
-    check("a card duplicated right after itself, with its questions", copy.title === "Which is bigger? (copy)" && copy.id !== "m-q" && copy.questions?.[0].text === "1/2 or 1/3?" && /Duplicated/.test(dup), { dup, ids: l1().modules.map((m) => m.title) });
+    check("a card duplicated right after itself, with its questions (its name, marked a copy)", copy.title === "Which is bigger?" && !!copy.copied && copy.id !== "m-q" && copy.questions?.[0].text === "1/2 or 1/3?" && /Duplicated/.test(dup), { dup, ids: l1().modules.map((m) => m.title) });
     await runTool(user, origin, "copy_card", { course_id: c.id, card_id: "m-a", to_lesson_id: "l2", title: "Draw a half again" });
     check("a copy into another lesson, at its end, named", c.weeks[0].lessons[1].modules.at(-1)?.title === "Draw a half again", c.weeks[0].lessons[1].modules.map((m) => m.title));
     await runTool(user, origin, "rename_student", { course_id: c.id, student_id: "s-demo-a", name: "Ada" });

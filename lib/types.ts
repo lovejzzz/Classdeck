@@ -341,6 +341,9 @@ export interface Module {
   /** A Poll card: one question with no right answer; students see how the class voted. */
   poll?: boolean;
   /** A poll answered anonymously: no one, the teacher included, sees who voted what (only the counts). */
+  /** A duplicate not changed since it was made: the fingerprint of what it said then (lib/copymark.ts). It shows a
+   *  Copy tag; any change drops it. */
+  copied?: string;
   anonymous?: boolean;
   /** A poll's results for students: unset, once they've voted; "due", after the card's due date; "never", not at all. */
   showResults?: "due" | "never";

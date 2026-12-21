@@ -1,6 +1,7 @@
 // Duplicating a card with the cards it leads to (lib/copytree.ts), checked without a server: npx tsx tests/copytree.test.ts
 import { addGroup, bundleItems, copyLinks, copyOne, copyTree, dealersOf, groupsOf, zoneCut, zoneWire, duplicateItem, liveItems, placeIn, removeItem, reorderItem, restoreItem, rewired, treeOf, whyNotBundle } from "../lib/copytree";
 import { idsIn, wiresOf } from "../lib/branching";
+import { freshCopy } from "../lib/copymark";
 import type { Lesson, Module } from "../lib/types";
 
 const card = (id: string, extra: Partial<Module> = {}): Module => ({ id, type: "read", title: id, body: "", audience: { kind: "all" }, tools: [], attachments: [], ...extra });
@@ -27,10 +28,11 @@ check("a card that deals nothing is a tree of one", treeOf(course, "other").leng
 const t = copyTree(course, "src")!;
 const orig = new Set(course.flatMap((l) => l.modules.map((m) => m.id)));
 check("every copy has a new id", t.cards.length === 8 && t.cards.every((c) => !orig.has(c.id)));
-check("only the card itself says (copy)", t.cards.filter((c) => c.title.endsWith("(copy)")).map((c) => c.title).join() === "src (copy)");
+check("copies keep their names, each marked a copy (the Copy tag)", t.cards.every((c) => !c.title.includes("(copy)") && freshCopy(c)));
+check("…a changed copy isn't one any more", !freshCopy({ ...t.cards[0], body: "changed" }) && freshCopy({ ...t.cards[0], audience: { kind: "student", studentId: "", studentIds: [], groups: ["x"] } }));
 const src = t.cards.find((c) => c.id === t.root)!;
 const next = src.questions![0].next!;
-const byTitle = (title: string) => t.cards.find((c) => c.title === title)!.id;
+const byTitle = (title: string) => t.cards.find((c) => c.title === title.replace(" (copy)", ""))!.id;
 check("wires between copies point at the copies", idsIn(next[0])[0] === byTitle("x") && idsIn(next[1])[0] === byTitle("g") && idsIn(next[2])[0] === byTitle("y"));
 check("a wire to a lesson still points at that lesson", idsIn(next[3])[0] === "l3");
 check("a copied bundle holds the copies of its cards", t.cards.find((c) => c.id === byTitle("g"))!.members!.join() === [byTitle("g1"), byTitle("g2")].join());
@@ -72,12 +74,12 @@ check("a bundle made here is placed with its cards", placedB.includes("g-new") &
 const d1 = duplicateItem(t, byTitle("g"));
 const dup = d1.items[d1.items.length - 1];
 check("duplicate: a row of its own under the tree, a bundle with copies of its cards", dup.loose === true && dup.depth === 3 && dup.members.length === 2 && dup.members.every((m) => !t.cards.some((c) => c.id === m)));
-check("duplicate: it says (copy)", d1.cards.find((c) => c.id === dup.id)!.title === "g (copy)");
+check("duplicate: its name, marked a copy", d1.cards.find((c) => c.id === dup.id)!.title === "g" && freshCopy(d1.cards.find((c) => c.id === dup.id)!));
 check("a second duplicate joins that row", duplicateItem(d1, X).items.slice(-1)[0].depth === 3);
 
 // A card copied while the holding area is open: a group of its own under the others.
 const one = copyOne(course, "other")!;
-check("just a card: one copy, says (copy), new id", one.items.length === 1 && one.cards.length === 1 && one.cards[0].title === "other (copy)" && !orig.has(one.root) && one.from === "other");
+check("just a card: one copy, its name, marked, new id", one.items.length === 1 && one.cards.length === 1 && one.cards[0].title === "other" && freshCopy(one.cards[0]) && !orig.has(one.root) && one.from === "other");
 const oneG = copyOne(course, "g")!;
 // (Just this card: its lines to the cards the original deals aren't copied, nor to a lesson; inside a bundle copied
 // with it, they're kept, on the copies.)
@@ -87,7 +89,7 @@ const oneG1 = copyOne(course, "g")!, g1c = oneG1.cards.find((c) => c.title === "
 check("just a bundle: its cards' lines out of it aren't copied either", !g1c.questions![0].next);
 check("just this card: the original keeps its lines", (course[0].modules.find((m) => m.id === "src")!.questions![0].next ?? []).length === 4);
 const dX = duplicateItem(t, t.root), dXc = dX.cards[dX.cards.length - 1];
-check("duplicated in The Zone: the duplicate has no lines (its tree stays with the card it came from)", dXc.title === "src (copy) (copy)" && !dXc.questions![0].next);
+check("duplicated in The Zone: the duplicate has no lines (its tree stays with the card it came from)", dXc.title === "src" && !dXc.questions![0].next);
 check("just a bundle: with copies of its cards", oneG.items[0].members.length === 2 && oneG.cards.length === 3 && oneG.cards[0].id === oneG.root);
 const two = addGroup(addGroup({ ...t }, one), copyTree(course, "y")!);
 check("added groups: numbered, after the others, their cards with them", groupsOf(two).map((g) => g.from).join() === "src,other,y" && two.items.filter((x) => x.group === 1).length === 1 && two.items.filter((x) => x.group === 2).length === 2 && two.cards.length === t.cards.length + 1 + 2);

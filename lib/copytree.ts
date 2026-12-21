@@ -5,6 +5,7 @@
 // copies that are placed too: a wire to a card that isn't in the course would be dropped when it's saved. Placing (or
 // calling back) a copy rewires the placed copies around it (`rewired`).
 import { cloneLesson } from "./clone";
+import { markCopy } from "./copymark";
 import { branchBelow, idsIn, mapSlot, slotOf, wiresOf } from "./branching";
 import type { Lesson, Module } from "./types";
 
@@ -100,7 +101,8 @@ export function treeOf(lessons: Lesson[], id: string): CopyItem[] {
   return items;
 }
 
-/** Copies of a card and its tree, with fresh ids; wires between them point at the copies. The card itself says "(copy)". */
+/** Copies of a card and its tree, with fresh ids; wires between them point at the copies. Each keeps its name and is
+ *  marked a copy (the Copy tag, lib/copymark.ts). */
 export function copyTree(lessons: Lesson[], id: string): CopyTree | null {
   const items = treeOf(lessons, id);
   if (!items.length) return null;
@@ -108,7 +110,7 @@ export function copyTree(lessons: Lesson[], id: string): CopyTree | null {
   const cards = lessons.flatMap((l) => l.modules).filter((m) => want.has(m.id));
   const ids = new Map<string, string>();
   const made = cloneLesson({ id: "copy-tree", title: "", modules: cards } as unknown as Lesson, undefined, ids);
-  const copies = made.modules.map((m) => (m.id === ids.get(items[0].id) ? { ...m, title: m.title ? `${m.title} (copy)` : m.title } : m));
+  const copies = made.modules.map(markCopy);
   const to = (x: string) => ids.get(x)!;
   return {
     root: to(items[0].id), from: items[0].id, cards: copies,
@@ -376,20 +378,20 @@ export const restoreItem = <T extends Pick<CopyTree, "items" | "cards">>(t: T, i
 /**
  * Copies of some cards (a card with its bundle's cards) with fresh ids: wires among them point at the copies. The rest
  * stay as they are, unless `alone` (Just this card): then the copy leads nowhere outside what was copied (its lines
- * to the cards the original deals aren't copied; those stay dealt by the original only). The first says "(copy)".
+ * to the cards the original deals aren't copied; those stay dealt by the original only). Each keeps its name and is
+ * marked a copy (the Copy tag, lib/copymark.ts).
  * Returns the copies and the id each was copied from.
  */
 export function cloneCards(cards: Module[], alone = false): { copies: Module[]; ids: Map<string, string> } {
   const ids = new Map<string, string>();
   const made = cloneLesson({ id: "copy-block", title: "", modules: cards } as unknown as Lesson, undefined, ids);
-  const first = cards[0] && ids.get(cards[0].id);
   const mine = new Set(ids.values()), keep = (x: string | null) => (x && mine.has(x) ? x : null);
   const cut = (m: Module): Module => (!alone ? m : {
     ...m,
     questions: m.questions?.map((q) => { if (!q.next) return q; const next = q.next.map((s) => mapSlot(s, keep)); return { ...q, next: next.some((x) => idsIn(x).length) ? next : undefined }; }),
     bands: m.bands?.map((b) => ({ ...b, next: keep(b.next ?? null) })),
   });
-  return { copies: made.modules.map(cut).map((m) => (m.id === first && m.title ? { ...m, title: `${m.title} (copy)` } : m)), ids };
+  return { copies: made.modules.map(cut).map(markCopy), ids };
 }
 
 /** A copy in the holding area duplicated there: the duplicate goes in a row under the tree. */

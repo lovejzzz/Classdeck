@@ -17,6 +17,7 @@ import { randomCode, safeUrl } from "@/lib/uploads";
 import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
 import { pinOf } from "@/lib/docnotes";
+import { settleCopy } from "@/lib/copymark";
 import { anonFollowUps, anonymousCards, hideVotes, resultsOpen, voteCounts } from "@/lib/anonpoll";
 import { hasOpen, isCorrect, isFree, isOpen, asked, gradedOf, nearWord, norm, rightOf, isVote, unchecked, mixedOrder, wallProgress } from "@/lib/grading";
 import { lessonNumbers, marked, nextNumber, numberIn } from "@/lib/numbers";
@@ -2733,6 +2734,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
     // Groups changed, whatever changed them: nobody loses a card or a page they'd begun.
     groupsChanged(course, groupsWere);
     for (const id of anonVoted) { const m = findModule(course, id)?.mod; if (m && !m.anonymous) m.anonymous = true; }
+    // A copy that's been changed isn't one any more: its Copy tag goes for good (lib/copymark.ts), on the map and on Hold.
+    if (!STUDENT_OPS.has(body.op)) {
+      for (const w of course.weeks) for (const l of w.lessons) l.modules = l.modules.map(settleCopy);
+      for (const h of d.held[courseId] ?? []) for (const c of Object.values(h.cards ?? {})) if (c?.now) c.now = settleCopy(c.now);
+    }
     // After anything that adds or moves lessons, placeholder names follow position: Lesson 1, 2, 3 across the course.
     if (STRUCTURAL.has(body.op)) {
       // A week put in or taken out doesn't move the days of the weeks after it: the first that would have moved keeps its own.
