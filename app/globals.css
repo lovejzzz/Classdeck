@@ -41,12 +41,18 @@ body {
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes shimmer { to { background-position: -200% 0; } }
 /* Cards waiting to be deleted wobble, like icons on a phone home screen. */
+@keyframes tag-bubble { 0% { opacity: 0; transform: scale(0); filter: blur(4px); } 60% { opacity: 1; transform: scale(1.12); filter: blur(0); } 100% { opacity: 1; transform: none; filter: none; } }
+@keyframes tag-ring { 0% { opacity: 0.7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.6, 2.2); } }
 @keyframes wiggle { from { transform: rotate(-1.1deg); } to { transform: rotate(1.1deg); } }
 @media (prefers-reduced-motion: reduce) { [class*="animate-[wiggle"] { animation: none !important; } }
 
 @layer components {
   .rise { animation: rise 0.42s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 35ms); }
   .pop { animation: pop 0.3s var(--ease-spring) both; animation-delay: calc(var(--i, 0) * 35ms); }
+  /* A card's tag on the map (Hold, Copy) as it first appears: blown up out of nothing, a little blurred, with one thin
+     ring rippling out from it (its colour: --ring). */
+  .tag-bubble { animation: tag-bubble 0.52s var(--ease-spring) both; animation-delay: calc(var(--i, 0) * 35ms); }
+  .tag-bubble::after { content: ""; position: absolute; inset: 0; border-radius: 9999px; border: 2px solid var(--ring, currentColor); pointer-events: none; animation: tag-ring 0.6s ease-out both; animation-delay: inherit; }
   .fade { animation: fade 0.2s ease both; }
 
   /* 白卡片：极细的边框加很浅的阴影 */
@@ -155,7 +161,8 @@ button:disabled { cursor: not-allowed; }
   .no-print, [aria-live="polite"] { display: none !important; }
   body, html { background: #fff; }
   .card { box-shadow: none; break-inside: avoid; }
-  .rise, .pop { animation: none !important; }
+  .rise, .pop, .tag-bubble { animation: none !important; }
+  .tag-bubble::after { display: none; }
 }
 
 @keyframes burst {

@@ -1746,10 +1746,11 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   useEffect(() => {
     if (!pulled) return;
     const at = pulled.at;
-    const done = setTimeout(() => setPullDone(at), reducedMotion() ? 0 : 30 + 900 + 40);
+    // (When its pull is over, or a little after it should have been, if it never started.)
+    const done = setTimeout(() => setPullDone(at), reducedMotion() ? 0 : 1600);
     const t = setTimeout(() => {
       const mom = document.querySelector<HTMLElement>(`[data-node="${CSS.escape(pulled.from)}"]`), kid = document.querySelector<HTMLElement>(`[data-node="${CSS.escape(pulled.to)}"]`);
-      if (!mom || !kid || reducedMotion()) return;
+      if (!mom || !kid || reducedMotion()) return void setPullDone(at);
       const k = zoom * pageZoom(), a = mom.getBoundingClientRect(), b = kid.getBoundingClientRect();
       const dx = (a.left - b.left) / k, dy = (a.top - b.top) / k, D = 900;
       // (Not the fade-in a new card has: it's whole, coming out from behind the card.)
@@ -1757,11 +1758,12 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
       mom.animate([{ transform: "none", zIndex: 6 }, { transform: "scale(1.04, 0.94)", offset: 0.2, zIndex: 6 }, { transform: "translateX(-6px) scale(0.97, 1.03)", offset: 0.55, zIndex: 6 }, { transform: "none", zIndex: 6 }], { duration: D * 0.9, easing: "ease-in-out" });
       // (Cut on its left side only: its held buttons, out past its other corners, stay whole.)
       const room = `${Math.ceil(60 / zoom)}px`;
-      kid.animate([
+      const run = kid.animate([
         { transform: `translate(${dx}px, ${dy}px)`, clipPath: `inset(-${room} -${room} -${room} 70%)`, zIndex: 5 },
         { transform: `translate(${dx + 60}px, ${dy}px)`, clipPath: `inset(-${room} -${room} -${room} -${room})`, offset: 0.55, zIndex: 5 },
         { transform: "translate(0px, 0px)", clipPath: `inset(-${room} -${room} -${room} -${room})`, zIndex: 5 },
       ], { duration: D, easing: "cubic-bezier(0.45, 0, 0.2, 1)" });
+      run.finished.then(() => setPullDone(at), () => setPullDone(at));
     }, 30);
     return () => { clearTimeout(t); clearTimeout(done); setPullDone(at); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3875,7 +3877,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const mid = jiggle && !tiny ? tagRow(word, freshCopy(nd.m) && !pulling(nd.m.id), u) : null;
               return (
                 <span key={`hold-${nd.m.id}`} data-hold={nd.m.id} data-smoke-tag data-smoke-of={nd.m.id}
-                  className={`pop pointer-events-none absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)] ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} style={{ left: tiny ? p.x + W / 2 : mid ? p.x + W / 2 - mid.all / 2 : p.x - 8 * u, top: p.y - 10 * u, translate: tiny ? "-50% 0" : undefined, transition: TAG_SLIDE, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>{word}</span>
+                  className={`tag-bubble pointer-events-none absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)] ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} style={{ ["--ring" as string]: "#a0561f", left: tiny ? p.x + W / 2 : mid ? p.x + W / 2 - mid.all / 2 : p.x - 8 * u, top: p.y - 10 * u, translate: tiny ? "-50% 0" : undefined, transition: TAG_SLIDE, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>{word}</span>
               );
             })}
             {/* A copy not changed since it was made (lib/copymark.ts): the green Copy tag, as in The Zone, right after its Hold
@@ -3895,9 +3897,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const mid = jiggle && !tiny ? (hasHold ? tagRow(word, true, u) : { all: tagW("Copy", u) }) : null;
               return (
                 <span key={`copy-${nd.m.id}`} data-map-copy={nd.m.id} data-smoke-tag data-smoke-of={nd.m.id}
-                  className="pop pointer-events-none absolute z-20 rounded-full bg-[#2f7b56] font-semibold text-white shadow-[0_2px_6px_rgba(20,20,18,0.2)]"
+                  className="tag-bubble pointer-events-none absolute z-20 rounded-full bg-[#2f7b56] font-semibold text-white shadow-[0_2px_6px_rgba(20,20,18,0.2)]"
                   // (Its place after the Hold tag is a margin, eased: when the Hold tag goes (dealt), it slides into its place.)
-                  style={{ left: tiny ? p.x + W / 2 : mid ? p.x + W / 2 - mid.all / 2 : p.x - 8 * u, marginLeft: tiny ? (hasHold ? after / 2 : 0) : after, top: p.y - 10 * u, translate: tiny ? (hasHold ? "0 0" : "-50% 0") : undefined, transition: `${TAG_SLIDE}, margin-left 320ms cubic-bezier(0.22, 1, 0.36, 1) 80ms`, ["--i" as string]: hasHold ? 2 : 0, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>Copy</span>
+                  style={{ left: tiny ? p.x + W / 2 : mid ? p.x + W / 2 - mid.all / 2 : p.x - 8 * u, marginLeft: tiny ? (hasHold ? after / 2 : 0) : after, top: p.y - 10 * u, translate: tiny ? (hasHold ? "0 0" : "-50% 0") : undefined, transition: `${TAG_SLIDE}, margin-left 320ms cubic-bezier(0.22, 1, 0.36, 1) 80ms`, ["--i" as string]: hasHold ? 3 : 0, ["--ring" as string]: "#2f7b56", fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>Copy</span>
               );
             })}
             {flying.map((f) => (

@@ -60,7 +60,13 @@ const dup = async (open) => {
   await settle(2400);
 };
 const copyOf = (st) => [...(st.held ?? []).flatMap((h) => Object.values(h.cards ?? {}).map((c) => c.now)), ...st.course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules))].find((m) => m && m.id !== "c-quiz" && m.title === "What do plants need?");
+// (FRAMES=dir: the duplicate filmed frame by frame there, to look at.)
+let film = null;
+if (process.env.FRAMES) { const fs = await import("node:fs"); film = await ctx.newCDPSession(page); let n = 0;
+  film.on("Page.screencastFrame", async (f) => { fs.writeFileSync(`${process.env.FRAMES}/f${String(n++).padStart(4, "0")}.jpg`, Buffer.from(f.data, "base64")); await film.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); });
+  await film.send("Page.startScreencast", { format: "jpeg", quality: 85 }); }
 await dup();
+if (film) await film.send("Page.stopScreencast");
 s = await T.get(`/api/course/${cid}`);
 const c1 = copyOf(s);
 { const seen = await page.evaluate(() => window.__tags), first = seen.find((x) => x.hold || x.copy);
@@ -75,6 +81,7 @@ await page.screenshot({ path: process.env.SHOT ?? "/dev/null" }).catch(() => {})
 // once it's changed.
 check("its name is the card's own (no “(copy)”), marked a copy", c1?.title === "What do plants need?" && !!c1?.copied);
 const tag = () => page.locator(`[data-map-copy="${c1.id}"]`);
+check("its tags appear as bubbles with a ring", (await page.$eval(`[data-map-copy="${c1.id}"]`, (e) => getComputedStyle(e).animationName + "|" + getComputedStyle(e, "::after").animationName)) === "tag-bubble|tag-ring" && (await page.$eval(`[data-hold="${c1.id}"]`, (e) => getComputedStyle(e).animationName)) === "tag-bubble");
 check("a green Copy tag on it, after its Hold tag", await (async () => {
   const t = await tag().boundingBox(), h = await page.locator(`[data-hold="${c1.id}"]`).boundingBox();
   return !!t && !!h && t.x >= h.x + h.width - 1 && Math.abs(t.y - h.y) < 3;

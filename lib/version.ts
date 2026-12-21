@@ -9,6 +9,8 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
       "A vote is made anonymous in the card's Answers tab: an Anonymous box beside Can skip, under the vote's options (it asks first). On a dealt card it takes effect at once, without Update; once anyone has voted it stays anonymous (greyed out). A card of several questions can have anonymous votes too",
       "Anonymous and Make groups from the answers no longer go together (the groups would show who picked what): with one ticked, the other is greyed out",
       "A poll's Work tab no longer has the Show who / Anonymous switch: an anonymous poll shows an Anonymous tag beside how many voted, which opens Answers; when students see the results is still set there",
+      "A card's Hold and Copy tags on the map appear as little bubbles, blown up out of nothing with one thin ring rippling out (Hold, then Copy just after)",
+      "A card dragged on the map keeps its tags on it (Hold, Copy) under the pointer, instead of losing them until it's let go",
       "A long press on the map (the cards wiggle, with buttons at their corners) no longer hides the Hold and Copy tags: they slide up to the middle of the card's top edge, clear of the buttons, wiggle with the card as if stuck on it, and go back to its corner after",
       "A card just duplicated: its Hold and Copy tags wait until it has come out of the card and landed in its place, then pop up on it (before, they were there first, waiting for it)",
       "A card duplicated on Hold is on Hold from the start: opening it shows its Hold tag on the map (beside the Copy tag) and Holding in its window, instead of treating it as a card still being made",
