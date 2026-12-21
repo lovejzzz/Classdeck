@@ -433,6 +433,13 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
 /** Presses that already started a card's move (the head's, then the card's around it, hear the same one). */
 const started = new WeakSet<Event>();
 
+/** A map tag's width (Hold, Undealt, Edited, Copy) at the tag size `u`: its word, and its padding. */
+const tagW = (word: string, u: number) => (word.length * 6.3 + 20) * u;
+/** A card's tags in a row: how wide all of them are (to centre them on its top edge while the cards wiggle). */
+const tagRow = (word: string, copy: boolean, u: number) => ({ all: tagW(word, u) + (copy ? 4 * u + tagW("Copy", u) : 0) });
+/** How a map tag eases to the middle of its card's top edge (the cards wiggling) and back. */
+const TAG_SLIDE = "left 300ms cubic-bezier(0.22, 1, 0.36, 1)";
+
 export function CourseMap({ lessons, weekOf, todayId, students, live = true, progress, readOnly, busy, selected, onDeselect, focus, onAdding, held, undealt, undecided, heldAmong, onDealMany, onChange, onChangeCard, onChangeMany, onEdit, onAddLesson, onAddWeek, onMoveLesson, copied, onDelete, trash = [], onRestore, onForget, lessonBar, weekNames = {}, onDeleteMany, weekIds, units, weekBar, onRenameWeek, onAddUnit, onGive, onLink, weekTitles = {}, onInView, copying, onPlaceCopy, onCallBack, onStopCopying, onLockZone, onZoneWire, onZoneCut, onOpenZoneCard, onMoveToZone, onMinZone, onReorderCopy, onMoveCopy, onTidyZone, onZoneFan, onRemoveCopy, onRestoreCopy, onBundleCopy, onDuplicateCopy, onDuplicate, pulled }: {
   /** Finishing a lesson or week opens another (or no longer does). */
   onLink: (from: string, to: string, on: boolean) => void | Promise<void>;
@@ -3838,7 +3845,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
             })()}
             {/* A held card is half see-through, with a Hold label (which isn't; Undealt for one back from the trash). One students have, with changes not updated
                 yet, is solid: it's in their hands. */}
-            {held && !jiggle && [...nodes.values()].map((nd) => {
+            {held && [...nodes.values()].map((nd) => {
               const ids = [nd.m.id, ...(nd.members ?? []).map((c) => c.id)].filter((x) => held.has(x));
               if (!ids.length || ids.every((x) => undecided?.has(x)) || moving?.id === nd.m.id || pulling(nd.m.id)) return null;
               const p = at(nd.m.id), hold = ids[0] === nd.m.id ? !held.get(nd.m.id) : false;
@@ -3849,14 +3856,18 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const low = zoom >= 1 ? 0 : zoom >= 0.8 ? 0.8 : zoom >= 0.55 ? 0.55 : zoom >= 0.4 ? 0.4 : 0.26;
               const f = tiny ? 10.5 / zoom : low ? 11 / low : 11.5, u = f / 11.5;
               // (Hidden while its card shows its back, which has its own tag: the face is set frame by frame, below.)
+              // While the cards wiggle (a long press), its tags move up to the middle of the card's top edge, clear of the
+              // buttons at its corners: Hold, and its Copy tag after it, centred together.
+              const word = hold ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited";
+              const mid = jiggle && !tiny ? tagRow(word, freshCopy(nd.m) && !pulling(nd.m.id), u) : null;
               return (
                 <span key={`hold-${nd.m.id}`} data-hold={nd.m.id} data-smoke-tag data-smoke-of={nd.m.id}
-                  className={`pop pointer-events-none absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)] ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} style={{ left: tiny ? p.x + W / 2 : p.x - 8 * u, top: p.y - 10 * u, translate: tiny ? "-50% 0" : undefined, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>{hold ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited"}</span>
+                  className={`pop pointer-events-none absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)] ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} style={{ left: tiny ? p.x + W / 2 : mid ? p.x + W / 2 - mid.all / 2 : p.x - 8 * u, top: p.y - 10 * u, translate: tiny ? "-50% 0" : undefined, transition: TAG_SLIDE, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>{word}</span>
               );
             })}
             {/* A copy not changed since it was made (lib/copymark.ts): the green Copy tag, as in The Zone, right after its Hold
                 tag (any change to it and it goes up in smoke). */}
-            {!jiggle && [...nodes.values()].map((nd) => {
+            {[...nodes.values()].map((nd) => {
               if (!freshCopy(nd.m) || moving?.id === nd.m.id || pulling(nd.m.id)) return null;
               const p = at(nd.m.id);
               const tiny = zoom < 0.26;
@@ -3866,12 +3877,14 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const ids = held ? [nd.m.id, ...(nd.members ?? []).map((c) => c.id)].filter((x) => held.has(x)) : [];
               const hasHold = !!held && ids.length > 0 && !ids.every((x) => undecided?.has(x));
               const word = !hasHold ? "" : ids[0] === nd.m.id && !held!.get(nd.m.id) ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited";
-              const after = hasHold ? (word.length * 6.3 + 20 + 4) * u : 0;
+              const after = hasHold ? tagW(word, u) + 4 * u : 0;
+              // (While the cards wiggle: centred on the top edge, with its Hold tag: see the Hold tag.)
+              const mid = jiggle && !tiny ? (hasHold ? tagRow(word, true, u) : { all: tagW("Copy", u) }) : null;
               return (
                 <span key={`copy-${nd.m.id}`} data-map-copy={nd.m.id} data-smoke-tag data-smoke-of={nd.m.id}
                   className="pop pointer-events-none absolute z-20 rounded-full bg-[#2f7b56] font-semibold text-white shadow-[0_2px_6px_rgba(20,20,18,0.2)]"
                   // (Its place after the Hold tag is a margin, eased: when the Hold tag goes (dealt), it slides into its place.)
-                  style={{ left: tiny ? p.x + W / 2 : p.x - 8 * u, marginLeft: tiny ? (hasHold ? after / 2 : 0) : after, top: p.y - 10 * u, translate: tiny ? (hasHold ? "0 0" : "-50% 0") : undefined, transition: "margin-left 320ms cubic-bezier(0.22, 1, 0.36, 1) 80ms", ["--i" as string]: hasHold ? 2 : 0, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>Copy</span>
+                  style={{ left: tiny ? p.x + W / 2 : mid ? p.x + W / 2 - mid.all / 2 : p.x - 8 * u, marginLeft: tiny ? (hasHold ? after / 2 : 0) : after, top: p.y - 10 * u, translate: tiny ? (hasHold ? "0 0" : "-50% 0") : undefined, transition: `${TAG_SLIDE}, margin-left 320ms cubic-bezier(0.22, 1, 0.36, 1) 80ms`, ["--i" as string]: hasHold ? 2 : 0, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>Copy</span>
               );
             })}
             {flying.map((f) => (

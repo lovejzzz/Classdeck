@@ -82,6 +82,21 @@ check("a green Copy tag on it, after its Hold tag", await (async () => {
 check("the original has no Copy tag", (await page.locator('[data-map-copy="c-quiz"]').count()) === 0);
 await page.reload(); await page.waitForSelector('[data-node="c-quiz"]'); await settle(800);
 check("…kept over a reload", await tag().isVisible());
+// A long press (the cards wiggle, with buttons at their corners): its tags stay, moved up to the middle of its top
+// edge, clear of the buttons.
+await press(`[data-node="${c1.id}"] .tree-head`); await settle(700);
+{ const box = (sel) => page.locator(sel).first().boundingBox();
+  const h = await box(`[data-hold="${c1.id}"]`), c = await box(`[data-map-copy="${c1.id}"]`), n = await box(`[data-node="${c1.id}"]`);
+  const btns = await page.locator(`[data-node="${c1.id}"] button`).evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect()).filter((r) => r.width && r.top < r.bottom).map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height })));
+  const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.width && a.y < b.y + b.h && b.y < a.y + a.height;
+  const mid = h && c ? (h.x + c.x + c.width) / 2 : NaN;
+  check("wiggling: its Hold and Copy tags stay", !!h && !!c, { h, c });
+  check("…centred together on its top edge", Math.abs(mid - (n.x + n.width / 2)) < 12 && c.x > h.x + h.width - 1, { mid, centre: n.x + n.width / 2 });
+  check("…clear of its buttons", btns.length > 0 && !btns.some((b) => over(h, b) || over(c, b)), btns);
+  await page.screenshot({ path: (process.env.SHOT ?? "/dev/null").replace(".png", "-wiggle.png") }).catch(() => {}); }
+await page.getByRole("button", { name: "Done", exact: true }).click(); await settle(900);
+{ const h = await page.locator(`[data-hold="${c1.id}"]`).boundingBox(), n = await page.locator(`[data-node="${c1.id}"]`).boundingBox();
+  check("done: back at its top-left corner", Math.abs(h.x - n.x) < 16, { h: h.x, n: n.x }); }
 // Duplicated on Hold, as it says: opened, its window doesn't count it a card still being made; the map shows its Hold
 // tag beside it, with the Copy tag after it.
 const sample = () => page.evaluate((id) => { const xs = (window.__copyXs = []); const t0 = performance.now(); const f = () => { const el = document.querySelector(`[data-map-copy="${id}"]`); if (el) xs.push(Math.round(parseFloat(getComputedStyle(el).marginLeft))); if (performance.now() - t0 < 1800) requestAnimationFrame(f); }; requestAnimationFrame(f); }, c1.id);
