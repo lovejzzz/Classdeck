@@ -2,6 +2,10 @@
 // zoom-safe: the tray is placed in its own page pixels; CopyWires and TrayGhost are drawn into <body> (not zoomed), where
 // screen rects are right as they are. (See lib/zoom.ts.)
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+/** Drawn before this frame is shown: once what's running now is done (React may be drawing something else this very
+ *  moment, and can't be asked to draw at once in the middle of that), still before the page is painted. */
+const drawSoon = (f: () => void) => queueMicrotask(() => flushSync(f));
 import { reorderItem, type CopyItem, type CopyLink } from "@/lib/copytree";
 import { MiniFace } from "./MiniCard";
 import { SignPoint, SignPost } from "./MapShapes";
@@ -124,7 +128,19 @@ function route(a: P, b: P, c: Box, lane: number, together: boolean, k = 1): P[] 
   if (!together && !crosses(a, b, c)) return [a, b];
   const STEP = 14 * k, gx = c.r + 16 * k + lane * STEP;
   const midY = b.y > a.y ? Math.max(c.b + 18 * k + lane * STEP, Math.min(b.y - 24 * k, c.b + 30 * k + lane * STEP)) : Math.min(c.t - 18 * k - lane * STEP, b.y - 24 * k);
-  return [a, { x: gx, y: a.y }, { x: gx, y: midY }, { x: b.x, y: midY }, b];
+  return straightIn([a, { x: gx, y: a.y }, { x: gx, y: midY }, { x: b.x, y: midY }, b], c.r + 6 * k, 10 * k);
+}
+/**
+ * A way round a card whose last stretch across is only a few pixels (the card it deals sits almost under its lane): a
+ * little step there, two corners in a few pixels, looks like a kink. Instead its lane runs straight down at the card's
+ * own diamond: out, down, in. (Only past the card it leaves, `right`; `tol`: how small a step that is.) The map's lines
+ * do the same (CourseMap's roundCard).
+ */
+export function straightIn(pts: P[], right: number, tol: number): P[] {
+  if (pts.length !== 5) return pts;
+  const [a, , , , b] = pts;
+  if (Math.abs(pts[1].x - b.x) > tol || b.x < right) return pts;
+  return [a, { x: b.x, y: a.y }, b];
 }
 /** Each line's lane among the lines from its card: in the order of their answers down the card. */
 function lanesOf<T>(ends: { key: string; card: string; a: P; b: P; c: Box; t: T }[]) {
@@ -176,7 +192,8 @@ function ZoneLines({ content, links, width, zoom, onCut }: { content: React.RefO
       const { lane, round } = lanesOf(ends), out: Record<string, P[]> = {};
       for (const e of ends) out[e.key] = route(e.a, e.b, e.c, lane.get(e.key) ?? 0, round.has(e.card));
       const key = JSON.stringify(out);
-      if (key !== last) { last = key; setPts(out); }
+      // (Drawn in the same frame it's measured in: a frame later, a line scrolling or zooming with the cards trails them.)
+      if (key !== last) { last = key; drawSoon(() => setPts(out)); }
     };
     measure();
     return () => cancelAnimationFrame(raf);
@@ -779,15 +796,21 @@ export function CopyWires({ links, placed, zoom, mapPort, onCut, onHold }: { lin
     if (l.out) return !placed.has(l.a);
     return placed.has(l.a) !== placed.has(l.b);
   };
+  // (Measured and drawn: each frame; as anything scrolls; and as the map is drawn afresh, a zoom say, before it's shown.)
+  const measureNow = useRef<(sync: boolean) => void>(() => {});
+  useLayoutEffect(() => { measureNow.current(false); });
   useEffect(() => {
     let raf = 0, last = "";
-    const draw = () => {
-      raf = requestAnimationFrame(draw);
+    const frame = () => { raf = requestAnimationFrame(frame); measure(true); };
+    const onScroll = () => measure(true);
+    const measure = (sync: boolean) => {
       const tray = document.querySelector("[data-copy-tray]"), map = document.querySelector<HTMLElement>('[aria-label="Course map"]');
       if (!tray || !map) return;
       const { links, placed, mapPort, zoom } = now.current;
       const t = tray.getBoundingClientRect(), m = map.getBoundingClientRect();
       const ends: { key: string; card: string; a: P; b: P; c: Box; t: null }[] = [];
+      // (Lines from The Zone that end on the map, and of those, the ones into a lesson's or week's point.)
+      const trunked = new Set<string>(), units = new Set<string>();
       const box = (r?: DOMRect | null): Box | null => (r ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null);
       const zoneCard = (id: string) => tray.querySelector(`[data-tray-card="${CSS.escape(id)}"]`)?.getBoundingClientRect();
       const zonePort = (l: CopyLink) => {
@@ -808,7 +831,8 @@ export function CopyWires({ links, placed, zoom, mapPort, onCut, onHold }: { lin
         else {
           const n = map.querySelector(`[data-node="${CSS.escape(l.b)}"]`)?.getBoundingClientRect();
           if (n) b = { x: n.left + n.width / 2, y: n.top + Math.max(2, 4 * zoom) };
-          else { const u = map.querySelector(`[data-unit="${CSS.escape(l.b)}"]`)?.getBoundingClientRect(); if (u) b = { x: u.left, y: u.top + u.height / 2 }; }
+          else { const u = map.querySelector(`[data-unit="${CSS.escape(l.b)}"]`)?.getBoundingClientRect(); if (u) { b = { x: u.left, y: u.top + u.height / 2 }; units.add(keyOf(l)); } }
+          if (fromZone) trunked.add(keyOf(l));
         }
         // (The card it leaves, to go round, as the map's lines do.)
         const c = fromZone ? box(zoneCard(l.a)) : box(map.querySelector(`[data-node="${CSS.escape(l.from)}"]`)?.getBoundingClientRect());
@@ -816,16 +840,31 @@ export function CopyWires({ links, placed, zoom, mapPort, onCut, onHold }: { lin
       }
       const { lane, round } = lanesOf(ends), out: Record<string, P[]> = {};
       for (const e of ends) out[e.key] = route(e.a, e.b, e.c, lane.get(e.key) ?? 0, round.has(e.card), zoom);
+      // From The Zone onto the map: as the map's own lines between lessons run, down one trunk just inside the map's left
+      // edge (each line in its own lane, 7 apart), across the strip just above its card's row (or level with a lesson's
+      // or week's point), and down into it: square turns, never across the map's middle. The lanes go in the order of
+      // where the lines end, top to bottom, so they don't cross on the trunk.
+      const onMap = ends.filter((e) => trunked.has(e.key)).sort((x, y) => x.b.y - y.b.y || x.b.x - y.b.x);
+      onMap.forEach((e, i) => {
+        const x = m.left + (12 + i * 7) * zoom, toUnit = units.has(e.key);
+        if (e.b.x < x + 12 * zoom) return;
+        out[e.key] = toUnit
+          ? [e.a, { x, y: e.a.y }, { x, y: e.b.y }, e.b]
+          : [e.a, { x, y: e.a.y }, { x, y: e.b.y - (22 + i * 4) * zoom }, { x: e.b.x, y: e.b.y - (22 + i * 4) * zoom }, e.b];
+      });
       // (Over The Zone's cards, not its header; and over the map.)
       const z = tray.querySelector("[data-tray-body]")?.getBoundingClientRect() ?? t;
       // (And the gap between them, where the lines cross over.)
       const gap = { left: z.right, top: Math.max(z.top, m.top), width: Math.max(0, m.left - z.right), height: Math.max(0, Math.min(z.bottom, m.bottom) - Math.max(z.top, m.top)) };
       const c = [z, m, gap].map((r) => ({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }));
       const key = JSON.stringify([out, c]);
-      if (key !== last) { last = key; setPts(out); setClip(c); }
+      // (Drawn in the same frame it's measured in: a frame later, a line trails the map as it scrolls or zooms.)
+      if (key !== last) { last = key; if (sync) drawSoon(() => { setPts(out); setClip(c); }); else { setPts(out); setClip(c); } }
     };
-    draw();
-    return () => cancelAnimationFrame(raf);
+    measureNow.current = measure;
+    frame();
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("scroll", onScroll, { capture: true }); measureNow.current = () => {}; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const k = Math.max(0.6, zoom);

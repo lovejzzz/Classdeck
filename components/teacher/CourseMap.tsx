@@ -38,7 +38,7 @@ import { useFanRoom } from "./Mirror";
 import { KindPick, copyOfSaved } from "./KindPick";
 import { dealIntoMenu } from "@/lib/pileDeal";
 import { MiniFace, OliveDot } from "./MiniCard";
-import { CopyTray, CopyWires, DOT, FlyCard, SCROLL_MS, TRAY_FAN as FAN_ROOM, TrayGhost, ZONE_EASE, ZONE_MS, ZonePocket, onDot, trayLayout } from "./CopyTray";
+import { CopyTray, CopyWires, DOT, FlyCard, SCROLL_MS, TRAY_FAN as FAN_ROOM, TrayGhost, ZONE_EASE, ZONE_MS, ZonePocket, onDot, straightIn, trayLayout } from "./CopyTray";
 import { placeIn, type CopyItem, type CopyLink } from "@/lib/copytree";
 import type { SavedCard } from "@/lib/store";
 import { daysLeft } from "@/lib/trash";
@@ -2758,7 +2758,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     // Under the card (for a card below), or over it (for one above, or earlier in the same row); the last stretch comes
     // down into the card it deals.
     const midY = b.y > a.y ? Math.max(bottom + 18 + lane * STEP, Math.min(b.y - 24 - (2 - Math.min(lane, 2)) * 0, bottom + 30 + lane * STEP)) : Math.min(p.y - 18 - lane * STEP, b.y - 24);
-    return [a, { x: gx, y: a.y }, { x: gx, y: midY }, { x: b.x, y: midY }, b];
+    // (Its card almost under its lane: straight down into it, not a little step just above it.)
+    return straightIn([a, { x: gx, y: a.y }, { x: gx, y: midY }, { x: b.x, y: midY }, b], p.x + W + 6, 10);
   };
   const straightEnds = (w: Wire) => { const p0 = portPos(w); return { a: { x: p0.x + (level === "far" ? 0 : 9), y: p0.y }, b: inPos(w.to) }; };
   /** The cards some of whose lines (to other cards) have to go round them. */
