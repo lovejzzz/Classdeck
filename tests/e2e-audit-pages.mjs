@@ -27,6 +27,7 @@ const base = { audience: { kind: "all" }, tools: [], attachments: [] };
 const page = (id, title) => ({ ...base, id, title, body: "Write here.", type: "submit", kind: "answer" });
 await api(T, C, { op: "saveLesson", lesson: { ...l, modules: [
   page("m-p", "Your plan"), page("m-two", "Two devices"),
+  { ...base, id: "m-wall", title: "Talk", body: "Say something.", type: "wall", kind: "discussion", wall: { posting: "students", comments: true, reactions: "likes", anonymous: false, approval: false } },
   { ...base, id: "g-b", title: "A bundle", body: "", type: "group", kind: "group", members: ["g-1", "g-2"] }, page("g-1", "Bundle page one"), page("g-2", "Bundle page two"),
 ] } });
 await api(T, C, { op: "setAccess", access: { joinOpen: true, selfJoin: "open" } });
@@ -63,6 +64,15 @@ const watchToasts = (ctx) => ctx.addInitScript(() => {
   await pg.unroute("**/api/courses"); await pg.unroute("**/api/auth");
   await pg.getByRole("button", { name: "Try again" }).click(); await settle(2500);
   check("20: Try again, reached: the courses show", (await pg.evaluate(() => document.body.innerText)).includes(`Audit pages ${run}`));
+  await ctx.close();
+}
+
+// —— Recheck C. The course list not reached, but who's signed in is: still said, not two grey boxes for good ——
+{
+  const { ctx, pg } = await as(T);
+  await pg.route("**/api/courses", (r) => r.abort());
+  await pg.goto(B); await settle(3000);
+  check("C: the course list not reached (signed in all right): still says so, with Try again", /Couldn’t reach Questhand/.test(await pg.evaluate(() => document.body.innerText)) && (await pg.getByRole("button", { name: "Try again" }).count()) === 1);
   await ctx.close();
 }
 
@@ -136,6 +146,19 @@ const boxText = () => box().evaluate((e) => e.innerText.trim()).catch(() => "");
   const kept = (await mine("m-two"))?.output;
   check("10: the laptop's older copy isn't saved over the phone's writing", kept === "Laptop draft, then a long new paragraph written on the phone.", kept);
   check("10: …the laptop shows the newer writing, and says why", (await boxText()) === kept && /another device/.test(await toastText(pg)), { now: await boxText(), toast: await toastText(pg) });
+  // Recheck E. Typing on while the save that clashes is on its way: Use mine brings back all of it, and waits for a press.
+  await api(S, C, { op: "setProgress", studentId: sid, moduleId: "m-two", output: "Newest from the phone.", was: kept, tab: "phone", seq: 2 });
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await pg.route("**/api/course/**", async (r) => { if (r.request().method() === "POST" && /"setProgress"/.test(r.request().postData() ?? "")) await held; await r.continue(); });
+  await box().focus(); await pg.keyboard.press("End"); await pg.keyboard.type(" ONE"); await settle(1900);
+  await pg.keyboard.type(" TWO"); await settle(200);
+  release(); await settle(1500); await pg.unroute("**/api/course/**");
+  await settle(8000);
+  const use = pg.getByRole("button", { name: "Use mine" });
+  check("E: the clash's Use mine is still there after 8 seconds", (await use.count()) >= 1);
+  await use.first().click(); await settle(500);
+  check("E: …Use mine brings back everything typed, the words typed while it was saving too", /ONE TWO$/.test(await boxText()), await boxText());
 }
 
 // —— 7. A bundle handed in with no connection: it stays open, the last page's writing kept ——
@@ -155,6 +178,17 @@ const boxText = () => box().evaluate((e) => e.innerText.trim()).catch(() => "");
   check("7: …the last page not shown as handed in, its last line still there to write on", (await box().count()) === 1 && /And one more line\./.test(await boxText()), await boxText());
   await sctx.setOffline(false); await settle(16000);
   check("7: back online: the last line is saved", /And one more line\./.test((await mine("g-2"))?.output ?? ""), (await mine("g-2"))?.output);
+}
+
+// —— Recheck G. A post not sent yet: reloading the page asks first ——
+{
+  await open("m-wall");
+  const writing = pg.locator("[contenteditable=true], textarea").last();
+  await writing.click(); await pg.keyboard.type("Half a post, not sent"); await settle(300);
+  let asked = false;
+  pg.once("dialog", async (dlg) => { asked = dlg.type() === "beforeunload"; await dlg.dismiss(); });
+  await pg.reload({ timeout: 4000 }).catch(() => {}); await settle(800);
+  check("G: a post not sent yet: reloading asks first", asked);
 }
 
 // —— 11. Signed out: Sign in opens a new tab, and the page (with what's on it) stays ——

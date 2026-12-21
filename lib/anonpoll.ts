@@ -14,9 +14,16 @@ export const anonymousCards = (course: Course) => course.weeks.flatMap((w) => w.
  * voted, so the teacher sees only how many have it. A lesson or week a choice opens counts with all its cards.
  */
 export function anonFollowUps(course: Course): Set<string> {
-  const out = new Set<string>();
   const anon = anonymousCards(course);
-  if (!anon.length) return out;
+  if (!anon.length) return new Set();
+  const wires = wiresOf(course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)));
+  return spread(course, anon.flatMap((m) => wires.filter((w) => w.from === m.id && asked(m).some((q) => q.id === w.q && isVote(m, q))).map((w) => w.to)));
+}
+
+/** These cards (a lesson or week counts with all its cards, a bundle with its cards) and what they deal in turn. */
+function spread(course: Course, starts: string[]): Set<string> {
+  const out = new Set<string>();
+  if (!starts.length) return out;
   const all = course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules));
   const byId = new Map(all.map((m) => [m.id, m]));
   const inUnit = new Map<string, string[]>();
@@ -33,8 +40,20 @@ export function anonFollowUps(course: Course): Set<string> {
       for (const w of wires) if (w.from === x) add(w.to);
     }
   };
-  for (const m of anon) for (const w of wires) if (w.from === m.id && asked(m).some((q) => q.id === w.q && isVote(m, q))) add(w.to);
+  for (const id of starts) add(id);
   return out;
+}
+
+/** The cards a student's vote on this poll dealt, as it's wired now (their chosen options' lines, and onward). */
+function dealtBy(course: Course, m: Module, p: Progress): string[] {
+  const wires = wiresOf(course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules))).filter((w) => w.from === m.id);
+  const starts: string[] = [];
+  for (const q of asked(m).filter((q) => isVote(m, q))) {
+    const v = p.answers?.[q.id];
+    const picked = Array.isArray(v) ? (v as number[]) : typeof v === "number" ? [v] : [];
+    for (const w of wires) if (w.q === q.id && picked.includes(w.option)) starts.push(w.to);
+  }
+  return [...spread(course, starts)];
 }
 
 /**
@@ -45,18 +64,28 @@ export function anonFollowUps(course: Course): Set<string> {
  */
 export function markAnon(course: Course, all: ProgressMap): boolean {
   const cards = anonymousCards(course);
-  if (!cards.length) return false;
   let changed = false;
-  const dealt = anonFollowUps(course);
   for (const row of Object.values(all)) {
+    // The cards each of this student's anonymous votes dealt (kept as wired when they voted: lines drawn or cut later
+    // don't change it), and so the cards whose work on them stays hidden.
+    const secret = new Map<string, string>();
     for (const m of cards) {
       const p = row[m.id];
       if (!p) continue;
       const voted = asked(m).filter((q) => isVote(m, q) && (p.answers?.[q.id] !== undefined || p.drafts?.[q.id] !== undefined)).map((q) => q.id);
       const fresh = voted.filter((q) => !p.anonQ?.includes(q));
       if (fresh.length) { p.anonQ = [...(p.anonQ ?? []), ...fresh]; changed = true; }
+      if (!p.anonTo && asked(m).some((q) => isVote(m, q) && p.answers?.[q.id] !== undefined)) { p.anonTo = dealtBy(course, m, p); changed = true; }
     }
-    for (const mid of dealt) { const p = row[mid]; if (p && !p.anonCard) { p.anonCard = true; changed = true; } }
+    for (const [mid, p] of Object.entries(row)) for (const x of p.anonTo ?? []) if (!secret.has(x)) secret.set(x, mid);
+    for (const [mid, p] of Object.entries(row)) {
+      const by = secret.get(mid);
+      // (Work handed in before the vote isn't the vote's: it stays the teacher's to see.)
+      const before = !!by && !!p.handedAt && !!row[by]?.handedAt && p.handedAt < row[by].handedAt!;
+      if (by && !before) { if (p.anonCard !== by) { p.anonCard = by; changed = true; } }
+      // A mark this student's votes don't account for (an earlier version marked every card a poll was wired to): off.
+      else if (p.anonCard === true) { delete p.anonCard; changed = true; }
+    }
   }
   return changed;
 }

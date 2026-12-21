@@ -496,15 +496,18 @@ function view(request: Request, courseId: string): Response {
     : allPosts;
   // Cards an anonymous poll dealt: to the teacher, nothing that says who has them (no activity, tool use or name on a post).
   const anonDealt = as ? new Set<string>() : anonFollowUps(course);
-  const hush = <T extends { moduleId: string },>(list: T[], who: (x: T) => T) => (anonDealt.size ? list.map((x) => (anonDealt.has(x.moduleId) ? who(x) : x)) : list);
+  // (And, for good, the cards a student's own anonymous vote dealt them: lib/anonpoll markAnon.)
+  const secret = (sid: string | undefined, mid: string | undefined) => !as && !!mid && (anonDealt.has(mid) || (!!sid && !!all[sid]?.[mid]?.anonCard));
+  const anySecret = anonDealt.size > 0 || (!as && Object.values(all).some((row) => Object.values(row).some((p) => p.anonCard)));
+  const hush = <T extends { moduleId: string; studentId?: string },>(list: T[], who: (x: T) => T) => (anySecret ? list.map((x) => (secret(x.studentId, x.moduleId) ? who(x) : x)) : list);
   // The open demo shows no one's address, and no one waiting (its class list is made up).
   const shown = course.id === DEMO && !as ? { ...course, waiting: undefined, students: course.students.map(({ email: _e, ...x }) => x) } : course;
   const state: CourseState = {
     course: as ? forStudent(course, as, choices[as] ?? {}) : shown,
     progress,
     posts: hush(posts, (p) => ({ ...p, studentId: p.studentId === "teacher" ? p.studentId : "", anonymous: true })),
-    toolUse: anonDealt.size ? Object.fromEntries(Object.entries(toolUse).map(([sid, row]) => [sid, Object.fromEntries(Object.entries(row).filter(([mid]) => !anonDealt.has(mid)))])) : toolUse,
-    events: as ? [] : (d.events[courseId] ?? []).filter((e) => !e.moduleId || !anonDealt.has(e.moduleId)).slice(-80),
+    toolUse: anySecret ? Object.fromEntries(Object.entries(toolUse).map(([sid, row]) => [sid, Object.fromEntries(Object.entries(row).filter(([mid]) => !secret(sid, mid)))])) : toolUse,
+    events: as ? [] : (d.events[courseId] ?? []).filter((e) => !e.moduleId || !secret(e.studentId, e.moduleId)).slice(-80),
     choices: as ? { [as]: choices[as] ?? {} } : choices,
     marks: as ? (d.marks[courseId] ?? []).filter((mk) => visibleWork(course, as).has(mk.attachmentId)) : (d.marks[courseId] ?? []),
     uptake: as ? { [as]: d.uptake[courseId]?.[as] ?? {} } : (d.uptake[courseId] ?? {}),
@@ -2508,13 +2511,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (post.studentId !== body.studentId) return fail("You can only change your own posts");
       if (body.remove) {
         d.posts[courseId] = list.filter((p) => p.id !== post.id);
-        // Their only post gone (or the replies under it that finished someone's card): the card isn't done any more.
+        // Their only post gone: the card isn't done any more, for them. (Not for classmates who replied to it: what they
+        // did stays done, whatever someone else deletes.)
         const wm = findModule(course, post.moduleId)?.mod;
-        if (wm) for (const sid of new Set([post.studentId, ...(post.comments ?? []).map((c) => c.from)])) {
-          if (!course.students.some((st) => st.id === sid)) continue;
-          const q = d.progress[courseId]?.[sid]?.[post.moduleId];
-          if (q?.status === "done" && !wallProgress(d.posts[courseId], post.moduleId, sid, needed(course, wm, sid)).done) { q.status = "doing"; q.updatedAt = Date.now(); }
-        }
+        const q = wm && course.students.some((st) => st.id === post.studentId) ? d.progress[courseId]?.[post.studentId]?.[post.moduleId] : undefined;
+        if (wm && q?.status === "done" && !wallProgress(d.posts[courseId], post.moduleId, post.studentId, needed(course, wm, post.studentId)).done) { q.status = "doing"; q.updatedAt = Date.now(); }
         break;
       }
       const text = String(body.text ?? "").trim();

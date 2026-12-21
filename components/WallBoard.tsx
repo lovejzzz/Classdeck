@@ -72,10 +72,6 @@ export function Composer({ placeholder, onSend, compact, topics, onCancel, autoF
   const [zone, setZone] = useState<HTMLElement | null>(null);
   const [text, setText] = useState(initial ?? "");
   const [work, setWork] = useState<Draft[]>([]);
-  // Not sent yet: closing the card asks first (lib/leave), instead of the words just going.
-  const unsentRef = useRef<() => string | null>(() => null);
-  unsentRef.current = () => ((structured ? Object.values(parts).some((x) => x.trim()) : text.trim() !== (initial ?? "").trim()) || work.length ? "What you wrote here isn’t posted yet. Close the card anyway, and lose it?" : null);
-  useEffect(() => holdUnsent(() => unsentRef.current()), []);
   const [topic, setTopic] = useState(topics?.[0]);
   const [busy, setBusy] = useState(false);
   const [quote, setQuote] = usePromptSelection();
@@ -83,6 +79,10 @@ export function Composer({ placeholder, onSend, compact, topics, onCancel, autoF
   const structured = !!guide?.length;
   // Each part is written in before it's sent.
   const empty = structured ? guide!.some((_, i) => !parts[i]?.trim()) : !text.trim() && !work.length;
+  // Not sent yet: closing the card asks first (lib/leave), instead of the words just going.
+  const unsentRef = useRef<() => string | null>(() => null);
+  useEffect(() => { unsentRef.current = () => ((structured ? Object.values(parts).some((x) => x.trim()) : text.trim() !== (initial ?? "").trim()) || work.length ? "What you wrote here isn’t posted yet. Close the card anyway, and lose it?" : null); });
+  useEffect(() => holdUnsent(() => unsentRef.current()), []);
   async function send() {
     if (empty || busy) return;
     setBusy(true);

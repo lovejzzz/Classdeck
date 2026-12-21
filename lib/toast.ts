@@ -9,6 +9,8 @@ export interface Toast {
   tone: "ok" | "bad" | "plain";
   leaving?: boolean;
   action?: { label: string; run: () => void };
+  /** Stays until it's pressed or closed (a choice not to miss), instead of going after a few seconds. */
+  stay?: boolean;
 }
 
 let items: Toast[] = [];
@@ -16,8 +18,8 @@ let seq = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-export function toast(text: string, opts: { icon?: string; tone?: Toast["tone"]; action?: Toast["action"] } = {}) {
-  const t: Toast = { id: ++seq, text, icon: opts.icon ?? "check", tone: opts.tone ?? "ok", action: opts.action };
+export function toast(text: string, opts: { icon?: string; tone?: Toast["tone"]; action?: Toast["action"]; stay?: boolean } = {}) {
+  const t: Toast = { id: ++seq, text, icon: opts.icon ?? "check", tone: opts.tone ?? "ok", action: opts.action, ...(opts.stay ? { stay: true } : {}) };
   items = [t, ...items].slice(0, 6);
   emit();
   return t.id;

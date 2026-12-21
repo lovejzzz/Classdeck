@@ -1,7 +1,7 @@
 // A file for an assistant to read (a rubric, a model answer, notes): its words are taken out and kept with the
 // assistant; the file itself isn't kept. PDFs, Word documents, Markdown and plain text.
 import crypto from "crypto";
-import { getSession, teacherOf, unauthorized } from "@/lib/auth";
+import { getSession, teacherOf, throttled, unauthorized } from "@/lib/auth";
 import { assistantsOf } from "@/lib/assistants";
 import { aiOf, ask, AiError, type Media } from "@/lib/aifeedback";
 import { readOutline } from "@/lib/docimport";
@@ -36,6 +36,8 @@ async function wordsOf(buf: Buffer, name: string): Promise<{ text: string; pages
 export async function POST(request: Request) {
   const t = teacherOf(getSession(request));
   if (!t) return unauthorized("teacher", "Sign in first");
+  // (Reading a file is work for the server: not too many at once from one account.)
+  if (throttled(`readfile:${t.id}`, 40)) return Response.json({ ok: false, error: "That’s a lot of files at once. Try again in a few minutes." }, { status: 429 });
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");
   const id = String(form?.get("id") ?? "");

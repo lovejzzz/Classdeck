@@ -34,6 +34,16 @@ rows.push(["…quickly, without unpacking it all", ms < 1500 && grew < 120, { ms
 let all = "";
 try { unzip(bomb); } catch (e) { all = (e as Error).message; }
 rows.push(["unzip of everything is capped too", /unpacks to far more/.test(all), all]);
+// A small file of paragraphs that never close (or runs that never close): read in a blink, not seconds.
+for (const [name, body] of [["unclosed paragraphs", "<w:p ".repeat(200_000)], ["a paragraph of unclosed runs", "<w:p>" + "<w:t".repeat(200_000) + "</w:p>"], ["runs with no end", "<w:p>" + "<w:t>x".repeat(150_000) + "</w:p>"]] as const) {
+  const f = zip({ "word/document.xml": doc(body) });
+  const t = performance.now();
+  try { readOutline(f, "plan.docx"); } catch { /* fine: it just has to be quick */ }
+  const ms = performance.now() - t;
+  rows.push([`${Math.round(body.length / 1024)} KB of ${name} (a ${f.length} byte file) read in under 300 ms`, ms < 300, Math.round(ms)]);
+}
+const runs = zip({ "word/document.xml": doc(`<w:p><w:r><w:t xml:space="preserve">Plants </w:t></w:r><w:r><w:tab/><w:t>need</w:t><w:t/></w:r><w:r><w:t> light.</w:t></w:r></w:p>`) });
+rows.push(["its words are read as before (runs joined, tabs and empty runs skipped)", readOutline(runs, "plan.docx")[0]?.text === "Plants need light.", readOutline(runs, "plan.docx")]);
 let failed = 0;
 for (const [name, ok, detail] of rows) { console.log(ok ? "  ✓" : "  ✗", name, ok || detail === undefined ? "" : JSON.stringify(detail)); if (!ok) failed++; }
 console.log(`${rows.length - failed} passed, ${failed} failed`);

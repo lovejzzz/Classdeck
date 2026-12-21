@@ -131,6 +131,50 @@ async function joined(name) {
   check("13: …saving into a lesson that's there still works", ok.ok !== false && courseOf(await T.state(cid)).weeks[0].lessons[0].modules.some((m) => m.id === "still-1"), ok);
 }
 
+// —— Recheck B. An anonymous vote hides only the work it dealt: a card wired to a poll and unwired again stays seen ——
+{
+  const st = courseOf(await T.state(cid)), L = st.weeks[0].lessons[0];
+  const card = (id, title, extra = {}) => ({ id, type: "submit", kind: "page", suit: "do", title, body: "", audience: { kind: "all" }, tools: [], attachments: [], ...extra });
+  const poll = (next) => ({ ...card("rb-poll", "Pick one"), type: "practice", kind: "choice", poll: true, anonymous: true, questions: [{ id: "v", text: "Which?", options: ["Red", "Blue"], ...(next ? { next } : {}) }] });
+  await T.op(cid, { op: "saveLesson", lesson: { ...L, modules: [...L.modules, card("rb-work", "Ordinary work"), card("rb-red", "Red follow-up"), poll(["rb-red", null])] } });
+  const Wk = await joined("Willa Work"), Vo = await joined("Vic Vote");
+  // Willa hands in the ordinary card; Vic votes Red (dealt the red follow-up) and hands that in.
+  await Wk.op(cid, { op: "setProgress", studentId: Wk.sid, moduleId: "rb-work", output: "My ordinary work", status: "done" });
+  await Vo.op(cid, { op: "answer", studentId: Vo.sid, moduleId: "rb-poll", qid: "v", choice: 0 });
+  await Vo.op(cid, { op: "setProgress", studentId: Vo.sid, moduleId: "rb-red", output: "Work the vote dealt me", status: "done" });
+  const seenWork = async () => (await T.state(cid)).progress?.[Wk.sid]?.["rb-work"]?.output;
+  check("B: set up: the teacher sees the ordinary work", (await seenWork()) === "My ordinary work");
+  // The teacher wires Blue to the ordinary card (by mistake), then takes the line off again.
+  const wire = async (next) => { const l = courseOf(await T.state(cid)).weeks[0].lessons[0]; await T.op(cid, { op: "saveLesson", lesson: { ...l, modules: l.modules.map((m) => (m.id === "rb-poll" ? poll(next) : m)) } }); };
+  await wire(["rb-red", "rb-work"]);
+  await wire(["rb-red", null]);
+  check("B: wired to an anonymous poll and unwired: the ordinary work is seen again", (await seenWork()) === "My ordinary work", await seenWork());
+  await Wk.op(cid, { op: "setProgress", studentId: Wk.sid, moduleId: "rb-work", output: "My ordinary work, again" });
+  check("B: …and what they write on it after, seen too", (await seenWork()) === "My ordinary work, again", await seenWork());
+  // The work Vic's own vote dealt stays hidden, the poll unwired or not.
+  await wire([null, null]);
+  const vic = (await T.state(cid)).progress?.[Vo.sid]?.["rb-red"];
+  check("B: the work a student's own anonymous vote dealt stays hidden, the line cut or not", !vic || vic.output === undefined, vic);
+}
+
+// —— Recheck D. Someone deleting their post doesn't undo a classmate's finished discussion card ——
+{
+  const st = courseOf(await T.state(cid)), L = st.weeks[0].lessons[0];
+  const wall = { id: "rd-wall", type: "wall", kind: "discussion", title: "Talk", body: "Post, then reply to one classmate.", audience: { kind: "all" }, tools: [], attachments: [], wall: { posting: "students", comments: true, reactions: "likes", anonymous: false, approval: false, replies: 1 } };
+  await T.op(cid, { op: "saveLesson", lesson: { ...L, modules: [...L.modules, wall] } });
+  const Ann = await joined("Ann Poster"), Ben = await joined("Ben Replier");
+  const pa = await Ann.op(cid, { op: "addPost", studentId: Ann.sid, moduleId: "rd-wall", text: "Ann's post" });
+  await Ben.op(cid, { op: "addPost", studentId: Ben.sid, moduleId: "rd-wall", text: "Ben's post" });
+  const posts = (await T.state(cid)).posts.filter((x) => x.moduleId === "rd-wall");
+  const annPost = posts.find((x) => x.studentId === Ann.sid);
+  await Ben.op(cid, { op: "comment", postId: annPost.id, who: Ben.sid, text: "Nice point, Ann." });
+  const status = async (S) => (await T.state(cid)).progress?.[S.sid]?.["rd-wall"]?.status;
+  check("D: set up: Ben posted and replied: done", (await status(Ben)) === "done", { pa, ben: await status(Ben) });
+  await Ann.op(cid, { op: "editPost", studentId: Ann.sid, postId: annPost.id, remove: true });
+  check("D: Ann deletes her post: Ben's card stays done", (await status(Ben)) === "done", await status(Ben));
+  check("D: …Ann's own isn't done any more", (await status(Ann)) !== "done", await status(Ann));
+}
+
 const bad = rows.filter(([, ok]) => !ok).length;
 console.log(`\n${rows.length - bad}/${rows.length} passed`);
 process.exit(bad ? 1 : 0);

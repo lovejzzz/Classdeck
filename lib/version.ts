@@ -7,6 +7,13 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
     date: "2026-12-21",
     changes: [
       "A week's name with unusual characters in it is shown as written on a lesson's cover, never read as part of the page",
+      "Reading a Word file is quick whatever is in it, and importing files is limited to a sensible number at a time",
+      "An anonymous vote hides only the work it dealt that student: a card wired to an anonymous poll by mistake, then unwired, shows its work to the teacher again",
+      "The home page says it can't reach Questhand whenever the course list doesn't load, even if signing in did",
+      "Someone deleting their discussion post no longer undoes a classmate's finished card",
+      "After a clash between two devices, Use mine brings back everything typed (words typed while saving too), and stays until it's pressed or closed",
+      "Students see why there's no AI feedback when it's for them to know: it stopped midway (hand in again), or it's Student View",
+      "Reloading or closing the tab with a post or form answers not sent yet asks first",
       "Students (and guest links) no longer receive details of students the teacher took out of the class, nor the class code",
       "Making an account on an address someone left unconfirmed: the code only works for the person who asked for it",
       "A place in a class, with its work, is only given back by email to an account whose address is confirmed; sending invitations needs a confirmed address too",

@@ -694,7 +694,7 @@ export function resumeAiFeedback(): number {
       if (p.ai?.state !== "working") continue;
       touched = true;
       const m = course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).find((x) => x.id === mid);
-      if (!m || Date.now() - p.ai.at > 6 * 3600_000) { p.ai = { ...p.ai, state: "error", error: "The AI feedback stopped before it finished (the server restarted). Hand it in again to retry." }; continue; }
+      if (!m || Date.now() - p.ai.at > 6 * 3600_000) { p.ai = { ...p.ai, state: "error", error: "The AI feedback stopped before it finished. Hand it in again to get it.", forStudent: true }; continue; }
       p.ai = undefined;
       startAiFeedback(course, m, studentId, p);
       n++;
@@ -710,7 +710,7 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
   // Student View is a try-out that isn't kept: feedback would be written on the teacher's key and paid for, then have
   // nowhere to go. Said instead.
   if (inPreview()) {
-    p.ai = { state: "error", at: Date.now(), model: setup.model, error: "AI feedback isn’t given in Student View (it would be on your key, and isn’t kept). Your students get it when they hand in.", input: "" };
+    p.ai = { state: "error", at: Date.now(), model: setup.model, error: "AI feedback isn’t given in Student View (it would be on your key, and isn’t kept). Your students get it when they hand in.", input: "", forStudent: true };
     return;
   }
   // In the voice of the card's assistant: its persona, what it's been told to remember, and the card's own note.

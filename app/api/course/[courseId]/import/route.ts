@@ -1,4 +1,5 @@
-import { canTeach, getSession, teacherOf, unauthorized } from "@/lib/auth";
+import { canTeach, getSession, teacherOf, throttled, unauthorized } from "@/lib/auth";
+import { clientIp } from "@/lib/origin";
 import { complete } from "@/lib/connectors/ai";
 import { aiOf } from "@/lib/aifeedback";
 import { IMPORT_PROMPT, outlineToWeeks, readOutline, weeksFromAI } from "@/lib/docimport";
@@ -14,6 +15,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
   if (!course) return Response.json({ ok: false, error: "No such course" }, { status: 404 });
   const session = getSession(request);
   if (!canTeach(session, course)) return unauthorized("teacher");
+  // (Reading a plan is work for the server, and the sample course lets anyone in: not too many from one address.)
+  if (throttled(`import:${clientIp(request)}`, 20)) return Response.json({ ok: false, error: "That’s a lot of files at once. Try again in a few minutes." }, { status: 429 });
   // Read by the teacher's own AI only (a signed-in account with a key in Settings → AI), never the site's: the sample
   // course lets anyone in, even without an account.
   const mine = aiOf(teacherOf(session) ?? undefined);

@@ -58,14 +58,49 @@ export function unzip(buf: Buffer, { only, max = UNZIP_MAX }: { only?: (name: st
 
 const xmlText = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 
+/**
+ * A document's paragraphs (<w:p …>…</w:p>), found by a plain scan from start to end: never a pattern that can go back
+ * over the document again and again (a small file made of unclosed paragraphs held the whole server up for seconds).
+ */
+function paragraphs(xml: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while ((i = xml.indexOf("<w:p", i)) !== -1) {
+    const c = xml[i + 4];
+    if (c !== " " && c !== ">") { i += 4; continue; } // <w:pPr>, <w:pStyle …>: not a paragraph
+    const end = xml.indexOf("</w:p>", i);
+    if (end === -1) break;
+    out.push(xml.slice(i, end + 6));
+    i = end + 6;
+  }
+  return out;
+}
+
+/** A paragraph's words: what's in its <w:t> runs, in order (a plain scan too). */
+function runsText(p: string): string {
+  let out = "", i = 0;
+  while ((i = p.indexOf("<w:t", i)) !== -1) {
+    const c = p[i + 4];
+    const open = p.indexOf(">", i);
+    if (open === -1) break;
+    if (c !== " " && c !== ">" && c !== "/") { i = open + 1; continue; } // <w:tab/>, <w:tbl>…: not a run of text
+    if (p[open - 1] === "/") { i = open + 1; continue; } // <w:t/>: empty
+    const close = p.indexOf("</w:t>", open);
+    if (close === -1) break;
+    out += p.slice(open + 1, close).replace(/<[^>]*>/g, "");
+    i = close + 6;
+  }
+  return out;
+}
+
 function docxOutline(buf: Buffer): Line[] {
   // (Only its body is unpacked, and no more than a plan could be.)
   const doc = unzip(buf, { only: (n) => n === "word/document.xml", max: 24 * 1024 * 1024 }).get("word/document.xml");
   if (!doc) throw new Error("This .docx has no document body");
   const xml = doc.toString("utf8");
   const lines: Line[] = [];
-  for (const p of xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? []) {
-    const text = xmlText((p.match(/<w:t[^>]*>[^<]*<\/w:t>/g) ?? []).map((t) => t.replace(/<[^>]+>/g, "")).join("")).replace(/\s+/g, " ").trim();
+  for (const p of paragraphs(xml)) {
+    const text = xmlText(runsText(p)).replace(/\s+/g, " ").trim();
     if (!text) continue;
     const style = p.match(/<w:pStyle w:val="([^"]+)"/)?.[1] ?? "";
     const h = style.match(/^Heading(\d)$/i);

@@ -15,8 +15,12 @@ export function setLeaveCheck(f: () => Promise<boolean>) {
  * closing the card asks first. Each box adds what it would lose ("" or null when there's nothing); returns the way off.
  */
 const unsent = new Set<() => string | null>();
+// (Reloading or closing the tab with such writing on the page: the browser asks first, too.)
+let watching = false;
+const beforeUnload = (e: BeforeUnloadEvent) => { if ([...unsent].some((f) => f())) { e.preventDefault(); e.returnValue = ""; } };
 export function holdUnsent(f: () => string | null) {
   unsent.add(f);
+  if (!watching && typeof window !== "undefined") { window.addEventListener("beforeunload", beforeUnload); watching = true; }
   return () => { unsent.delete(f); };
 }
 

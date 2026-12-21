@@ -667,8 +667,11 @@ export interface Progress {
   /** Vote questions this student answered while the poll was anonymous: hidden from the teacher for good, whatever the
    *  card becomes later (deleted, made a plain question, made not anonymous). lib/anonpoll.ts */
   anonQ?: string[];
-  /** A card an anonymous poll dealt this student: who has it, and their work on it, stays hidden for good. */
-  anonCard?: true;
+  /** A card this student's own anonymous vote dealt them (the poll's id): who has it, and their work on it, stays hidden
+   *  for good. (`true`: marked before 0.6.99.97's recheck, looked at again.) */
+  anonCard?: true | string;
+  /** On an anonymous poll: the cards this student's vote dealt, as the poll was wired when they voted. */
+  anonTo?: string[];
   /** Answers the teacher counted as right that weren't (a short answer's spelling): when, and what it was marked before,
    *  so it can be undone. The student is told. */
   counted?: Record<string, { at: number; was?: { result?: boolean; first?: boolean } }>;
@@ -716,7 +719,7 @@ export interface Progress {
   /** The teacher's feedback on this work. */
   review?: Review;
   /** AI feedback on the latest hand-in (cards with AI feedback on): working on it, the feedback, or why it failed. */
-  ai?: { state: "working" | "done" | "error"; at: number; model?: string; text?: string; error?: string; watched?: boolean; /** The video it watched, so the moments it names can show as stills. */ video?: string; /** The recording it listened to (GPT-6.3 Astra), so the moments it names can play from there. */ heard?: string; /** What it looked at (a fingerprint): the same work handed in again keeps its feedback. */ input?: string; /** A guided card's part names, as they were (the page shows them in bold). */ labels?: string[]; /** A ready picture with it (lib/viz), of the student's own work: kept apart from the words. */ viz?: import("./viz").Viz; /** The assistant who wrote it, as it looked then. */ by?: { name: string; face: { emoji?: string; svg?: string; color: string } }; /** Why it failed (lib/aitrouble), and on which service. */ why?: import("./aiwhy").AiWhy; provider?: string };
+  ai?: { state: "working" | "done" | "error"; at: number; model?: string; text?: string; error?: string; watched?: boolean; /** The video it watched, so the moments it names can show as stills. */ video?: string; /** The recording it listened to (GPT-6.3 Astra), so the moments it names can play from there. */ heard?: string; /** What it looked at (a fingerprint): the same work handed in again keeps its feedback. */ input?: string; /** A guided card's part names, as they were (the page shows them in bold). */ labels?: string[]; /** A ready picture with it (lib/viz), of the student's own work: kept apart from the words. */ viz?: import("./viz").Viz; /** The assistant who wrote it, as it looked then. */ by?: { name: string; face: { emoji?: string; svg?: string; color: string } }; /** Why it failed (lib/aitrouble), and on which service. */ why?: import("./aiwhy").AiWhy; provider?: string; /** Said to the student too (an error they can do something about, or that isn't a fault: Student View). */ forStudent?: boolean };
   /** Answers begun and not handed in yet, by question: an open answer, or every answer on a card handed in all at once. */
   drafts?: Record<string, AnswerValue>;
   /** The last save of their writing each open page sent (by page, in order): an older one arriving late is ignored. */

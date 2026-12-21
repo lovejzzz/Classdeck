@@ -305,6 +305,9 @@ export function CardDetail(p: DetailProps) {
     else toast(`Taken back. “${m.title}” isn’t handed in now.`, { icon: "reset", tone: "plain" });
     await p.onChanged();
   }
+  // What's typed in the box this moment (for Use mine, after a clash with another device).
+  const typedNow = useRef({ output, responses });
+  useEffect(() => { typedNow.current = { output, responses }; });
   function save(status?: "done", stay = false) {
     // A file still uploading into this work: handed in now, it would be left out. Wait for it.
     if (status === "done" && attaching() > 0) {
@@ -355,12 +358,13 @@ export function CardDetail(p: DetailProps) {
     // Newer writing from another device: shown here now, and what was typed here can be put back (Use mine).
     const conflict = (r: { conflict?: boolean; output?: string; responses?: string[] }) => {
       if (!r.conflict || typeof r.output !== "string") return false;
-      const mine = { output, responses };
+      // (What's in the box now, words typed while the save was on its way included.)
+      const mine = { ...typedNow.current };
       setOutput(r.output);
       if (r.responses) setResponses(r.responses);
       setSavedText(r.output);
       setRetry(0);
-      toast("This was changed on another device. Its newer writing is here now.", { icon: "reset", tone: "plain", action: { label: "Use mine", run: () => { setOutput(mine.output); setResponses(mine.responses); } } });
+      toast("This was changed on another device. Its newer writing is here now.", { icon: "reset", tone: "plain", stay: true, action: { label: "Use mine", run: () => { setOutput(mine.output); setResponses(mine.responses); } } });
       return true;
     };
     if (!status) {

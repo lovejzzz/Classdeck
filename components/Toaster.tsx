@@ -21,7 +21,7 @@ export function Toaster() {
       return;
     }
     for (const t of toasts) {
-      if (t.leaving || map.has(t.id)) continue;
+      if (t.leaving || t.stay || map.has(t.id)) continue;
       map.set(t.id, setTimeout(() => {
         map.delete(t.id);
         dismiss(t.id);

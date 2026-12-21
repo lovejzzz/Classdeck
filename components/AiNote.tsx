@@ -192,9 +192,10 @@ export function AiNote({ ai: given, teacher = false, work, again }: { ai: NonNul
   // Still "working" after 15 minutes means it stopped (the server restarted midway, say): say so rather than wait forever.
   const [now] = useState(() => Date.now());
   const ai: typeof given = given.state === "working" && now - given.at > 15 * 60_000
-    ? { ...given, state: "error", error: "The AI feedback stopped before it finished. Hand it in again to retry." } : given;
+    ? { ...given, state: "error", error: "The AI feedback stopped before it finished. Hand it in again to get it.", forStudent: true } : given;
   // It didn't work: the student sees no AI feedback at all (as on a card without it); the teacher hears why in a line.
-  if (ai.state === "error" && !teacher) return null;
+  // (Except what's for them too: it stopped midway, hand in again; or this is Student View, where it isn't given.)
+  if (ai.state === "error" && !teacher && !ai.forStudent) return null;
   return (
     <section aria-label="AI feedback" className="mt-6 rounded-2xl border border-[#d9dcf1] bg-[#f6f7fd] px-4 py-3.5">
       <div className="flex items-center gap-2 text-[12px] font-medium uppercase tracking-[0.08em] text-[#4b56a8]">
@@ -216,9 +217,10 @@ export function AiNote({ ai: given, teacher = false, work, again }: { ai: NonNul
         </>
       ) : (
         <div className="mt-2 text-[13px] text-ink-2">
-          {whyLine(ai.why ?? aiWhy(ai.error ?? ""), ai.provider)}
+          {/* (A word meant for the student too is said as it is: plain, nothing to unfold.) */}
+          {ai.forStudent && ai.error ? ai.error : whyLine(ai.why ?? aiWhy(ai.error ?? ""), ai.provider)}
           {teacher && teacherFixes(ai.why ?? aiWhy(ai.error ?? "")) && <span className="text-ink-3"> Olive has emailed you, and will offer to redo it once it works.</span>}
-          {ai.error && <details className="mt-1.5 text-[12px] text-ink-3"><summary className="cursor-pointer select-none">Details</summary><p className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px]">{ai.error.replace(/\u001b\[[0-9;]*m|\[[0-9;]*m/g, "")}</p></details>}
+          {ai.error && !ai.forStudent && <details className="mt-1.5 text-[12px] text-ink-3"><summary className="cursor-pointer select-none">Details</summary><p className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px]">{ai.error.replace(/\u001b\[[0-9;]*m|\[[0-9;]*m/g, "")}</p></details>}
         </div>
       )}
       {again && <button onClick={again} className="btn btn-ghost press mt-2.5 h-8 px-3 text-[12.5px]"><Icon name="sparkles" size={12} /> Get feedback on this version</button>}

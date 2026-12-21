@@ -23,7 +23,7 @@ export function CardForm({ courseId, studentId, m, progress, skills, levels, big
   const [editing, setEditing] = useState(!sent);
   // Answers typed but not sent: closing the card asks first (lib/leave).
   const unsentRef = useRef<() => string | null>(() => null);
-  unsentRef.current = () => (editing && (qs.some((q) => (answers[q.id] ?? "").trim() !== (sent?.answers[q.id] ?? "").trim()) || links.trim()) ? "Your answers here aren’t sent yet. Close the card anyway, and lose them?" : null);
+  useEffect(() => { unsentRef.current = () => (editing && (qs.some((q) => (answers[q.id] ?? "").trim() !== (sent?.answers[q.id] ?? "").trim()) || links.trim()) ? "Your answers here aren’t sent yet. Close the card anyway, and lose them?" : null); });
   useEffect(() => holdUnsent(() => unsentRef.current()), []);
   const text = big ? "text-[16px]" : "text-[14px]";
 

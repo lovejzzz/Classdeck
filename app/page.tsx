@@ -69,11 +69,14 @@ export default function Home() {
   const inOrder = <T extends { id: string }>(ids: string[], l: T[]) => ids.flatMap((id) => l.find((c) => c.id === id) ?? []);
   // Not reached (no connection, the server had a problem): said, with Try again, never shown as signed out or as no
   // courses at all.
-  const [loadFailed, setLoadFailed] = useState(false);
+  // (Each of the two asks for itself: one answered can't hide that the other wasn't.)
+  const [failedCourses, setFailedCourses] = useState(false);
+  const [failedMe, setFailedMe] = useState(false);
+  const loadFailed = failedCourses || failedMe;
   const load = () => {
     const ok = (r: Response) => { if (!r.ok && r.status !== 401) throw new Error(String(r.status)); return r.json(); };
-    fetch("/api/courses").then(ok).then((d) => { knowCourses((d.courses ?? []).map((c: CourseTile) => c.id)); setCourses(d.courses ?? []); setStudying(d.studying ?? []); setFirstRole(d.firstRole ?? null); setUnclaimed(d.unclaimed ?? []); setLoadFailed(false); }).catch(() => setLoadFailed(true));
-    fetch("/api/auth").then(ok).then((m) => { setMe(m); setLoadFailed(false); }).catch(() => setLoadFailed(true));
+    fetch("/api/courses").then(ok).then((d) => { knowCourses((d.courses ?? []).map((c: CourseTile) => c.id)); setCourses(d.courses ?? []); setStudying(d.studying ?? []); setFirstRole(d.firstRole ?? null); setUnclaimed(d.unclaimed ?? []); setFailedCourses(false); }).catch(() => setFailedCourses(true));
+    fetch("/api/auth").then(ok).then((m) => { setMe(m); setFailedMe(false); }).catch(() => setFailedMe(true));
   };
   useEffect(load, []);
   // A course made meanwhile (by an assistant, say): it's here at once, marked New.
@@ -101,7 +104,7 @@ export default function Home() {
   const failed = loadFailed && (
     <div role="alert" className="mx-auto mt-6 flex max-w-md items-center gap-3 rounded-xl bg-white px-4 py-3 text-[13.5px] text-ink-2 shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
       <span className="flex-1">Couldn’t reach Questhand just now. Check your connection.</span>
-      <button onClick={() => { setLoadFailed(false); load(); }} className="btn btn-dark press h-8 px-3 text-[12.5px]">Try again</button>
+      <button onClick={() => { setFailedCourses(false); setFailedMe(false); load(); }} className="btn btn-dark press h-8 px-3 text-[12.5px]">Try again</button>
     </div>
   );
   // Until we know who's here, show nothing: otherwise a signed-in person sees the sign-in page flash past.
