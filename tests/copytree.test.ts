@@ -79,6 +79,15 @@ check("a second duplicate joins that row", duplicateItem(d1, X).items.slice(-1)[
 const one = copyOne(course, "other")!;
 check("just a card: one copy, says (copy), new id", one.items.length === 1 && one.cards.length === 1 && one.cards[0].title === "other (copy)" && !orig.has(one.root) && one.from === "other");
 const oneG = copyOne(course, "g")!;
+// (Just this card: its lines to the cards the original deals aren't copied, nor to a lesson; inside a bundle copied
+// with it, they're kept, on the copies.)
+const oneSrc = copyOne(course, "src")!;
+check("just this card: no lines to the cards the original deals (nor a lesson)", !oneSrc.cards[0].questions![0].next);
+const oneG1 = copyOne(course, "g")!, g1c = oneG1.cards.find((c) => c.title === "g1")!;
+check("just a bundle: its cards' lines out of it aren't copied either", !g1c.questions![0].next);
+check("just this card: the original keeps its lines", (course[0].modules.find((m) => m.id === "src")!.questions![0].next ?? []).length === 4);
+const dX = duplicateItem(t, t.root), dXc = dX.cards[dX.cards.length - 1];
+check("duplicated in The Zone: the duplicate has no lines (its tree stays with the card it came from)", dXc.title === "src (copy) (copy)" && !dXc.questions![0].next);
 check("just a bundle: with copies of its cards", oneG.items[0].members.length === 2 && oneG.cards.length === 3 && oneG.cards[0].id === oneG.root);
 const two = addGroup(addGroup({ ...t }, one), copyTree(course, "y")!);
 check("added groups: numbered, after the others, their cards with them", groupsOf(two).map((g) => g.from).join() === "src,other,y" && two.items.filter((x) => x.group === 1).length === 1 && two.items.filter((x) => x.group === 2).length === 2 && two.cards.length === t.cards.length + 1 + 2);

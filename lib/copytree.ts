@@ -5,7 +5,7 @@
 // copies that are placed too: a wire to a card that isn't in the course would be dropped when it's saved. Placing (or
 // calling back) a copy rewires the placed copies around it (`rewired`).
 import { cloneLesson } from "./clone";
-import { branchBelow, idsIn, slotOf, wiresOf } from "./branching";
+import { branchBelow, idsIn, mapSlot, slotOf, wiresOf } from "./branching";
 import type { Lesson, Module } from "./types";
 
 /** One thing in the holding area: a card (with its bundle's cards, for a bundle), how deep in the tree, and what deals it.
@@ -49,7 +49,7 @@ export function copyOne(lessons: Lesson[], id: string): CopyTree | null {
   const all = lessons.flatMap((l) => l.modules), byId = new Map(all.map((m) => [m.id, m]));
   if (!byId.has(id)) return null;
   const members = membersOf(id, byId), want = new Set([id, ...members]);
-  const { copies, ids } = cloneCards(all.filter((m) => want.has(m.id)).sort((a, b) => (a.id === id ? -1 : b.id === id ? 1 : 0)));
+  const { copies, ids } = cloneCards(all.filter((m) => want.has(m.id)).sort((a, b) => (a.id === id ? -1 : b.id === id ? 1 : 0)), true);
   const root = ids.get(id)!;
   return { root, from: id, cards: copies, items: [{ id: root, depth: 0, parent: null, members: members.map((m) => ids.get(m)!) }] };
 }
@@ -374,14 +374,22 @@ export const restoreItem = <T extends Pick<CopyTree, "items" | "cards">>(t: T, i
 };
 
 /**
- * Copies of some cards (a card with its bundle's cards) with fresh ids: wires among them point at the copies, the rest
- * stay as they are. The first says "(copy)". Returns the copies and the id each was copied from.
+ * Copies of some cards (a card with its bundle's cards) with fresh ids: wires among them point at the copies. The rest
+ * stay as they are, unless `alone` (Just this card): then the copy leads nowhere outside what was copied (its lines
+ * to the cards the original deals aren't copied; those stay dealt by the original only). The first says "(copy)".
+ * Returns the copies and the id each was copied from.
  */
-export function cloneCards(cards: Module[]): { copies: Module[]; ids: Map<string, string> } {
+export function cloneCards(cards: Module[], alone = false): { copies: Module[]; ids: Map<string, string> } {
   const ids = new Map<string, string>();
   const made = cloneLesson({ id: "copy-block", title: "", modules: cards } as unknown as Lesson, undefined, ids);
   const first = cards[0] && ids.get(cards[0].id);
-  return { copies: made.modules.map((m) => (m.id === first && m.title ? { ...m, title: `${m.title} (copy)` } : m)), ids };
+  const mine = new Set(ids.values()), keep = (x: string | null) => (x && mine.has(x) ? x : null);
+  const cut = (m: Module): Module => (!alone ? m : {
+    ...m,
+    questions: m.questions?.map((q) => { if (!q.next) return q; const next = q.next.map((s) => mapSlot(s, keep)); return { ...q, next: next.some((x) => idsIn(x).length) ? next : undefined }; }),
+    bands: m.bands?.map((b) => ({ ...b, next: keep(b.next ?? null) })),
+  });
+  return { copies: made.modules.map(cut).map((m) => (m.id === first && m.title ? { ...m, title: `${m.title} (copy)` } : m)), ids };
 }
 
 /** A copy in the holding area duplicated there: the duplicate goes in a row under the tree. */
@@ -389,7 +397,7 @@ export function duplicateItem<T extends Pick<CopyTree, "items" | "cards">>(t: T,
   const it = t.items.find((x) => x.id === id);
   if (!it || it.gone) return t;
   const want = new Set([it.id, ...it.members]);
-  const { copies, ids } = cloneCards(t.cards.filter((c) => want.has(c.id)));
+  const { copies, ids } = cloneCards(t.cards.filter((c) => want.has(c.id)), true);
   const g = it.group ?? 0, depth = Math.max(0, ...t.items.filter((x) => !x.loose && (x.group ?? 0) === g).map((x) => x.depth)) + 1;
   const item: CopyItem = { id: ids.get(it.id)!, depth, parent: null, members: it.members.map((m) => ids.get(m)!), loose: true, ...(g ? { group: g } : {}) };
   return { ...t, cards: [...t.cards, ...copies], items: [...t.items, item] };

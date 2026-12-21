@@ -872,7 +872,8 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
       return addCopies(id, true, r ? [{ x: r.left, y: r.top, w: r.width }] : undefined, false);
     }
     const block = withCards(m), ids = new Set(block.map((x) => x.id));
-    const { copies } = cloneCards(l.modules.filter((x) => ids.has(x.id)));
+    // (Just this card: its lines to the cards it deals aren't copied.)
+    const { copies } = cloneCards(l.modules.filter((x) => ids.has(x.id)), true);
     const next = [...l.modules], last = Math.max(...next.map((x, k) => (ids.has(x.id) ? k : -1)));
     next.splice(last + 1, 0, ...copies);
     // On the map, the copy is pulled out of the card it's copied from (CourseMap).

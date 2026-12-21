@@ -9,6 +9,7 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
       "A vote is made anonymous in the card's Answers tab: an Anonymous box beside Can skip, under the vote's options (it asks first). On a dealt card it takes effect at once, without Update; once anyone has voted it stays anonymous (greyed out). A card of several questions can have anonymous votes too",
       "Anonymous and Make groups from the answers no longer go together (the groups would show who picked what): with one ticked, the other is greyed out",
       "A poll's Work tab no longer has the Show who / Anonymous switch: an anonymous poll shows an Anonymous tag beside how many voted, which opens Answers; when students see the results is still set there",
+      "Duplicate → Just this card on a card whose answers deal others: the copy no longer has lines to the cards the original deals (they stay dealt by the original only); the same with The Zone open, and for a card duplicated in The Zone",
     ],
   },
   {
