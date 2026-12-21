@@ -67,9 +67,13 @@ export default function Home() {
       .catch(() => toast("Couldn’t save the order. Check your connection.", { icon: "x", tone: "bad" })));
   };
   const inOrder = <T extends { id: string }>(ids: string[], l: T[]) => ids.flatMap((id) => l.find((c) => c.id === id) ?? []);
+  // Not reached (no connection, the server had a problem): said, with Try again, never shown as signed out or as no
+  // courses at all.
+  const [loadFailed, setLoadFailed] = useState(false);
   const load = () => {
-    fetch("/api/courses").then((r) => r.json()).then((d) => { knowCourses((d.courses ?? []).map((c: CourseTile) => c.id)); setCourses(d.courses ?? []); setStudying(d.studying ?? []); setFirstRole(d.firstRole ?? null); setUnclaimed(d.unclaimed ?? []); }).catch(() => setCourses([]));
-    fetch("/api/auth").then((r) => r.json()).then(setMe).catch(() => setMe({ kind: null }));
+    const ok = (r: Response) => { if (!r.ok && r.status !== 401) throw new Error(String(r.status)); return r.json(); };
+    fetch("/api/courses").then(ok).then((d) => { knowCourses((d.courses ?? []).map((c: CourseTile) => c.id)); setCourses(d.courses ?? []); setStudying(d.studying ?? []); setFirstRole(d.firstRole ?? null); setUnclaimed(d.unclaimed ?? []); setLoadFailed(false); }).catch(() => setLoadFailed(true));
+    fetch("/api/auth").then(ok).then((m) => { setMe(m); setLoadFailed(false); }).catch(() => setLoadFailed(true));
   };
   useEffect(load, []);
   // A course made meanwhile (by an assistant, say): it's here at once, marked New.
@@ -94,8 +98,14 @@ export default function Home() {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", back); };
   }, [waitingNow, studying]);
 
+  const failed = loadFailed && (
+    <div role="alert" className="mx-auto mt-6 flex max-w-md items-center gap-3 rounded-xl bg-white px-4 py-3 text-[13.5px] text-ink-2 shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+      <span className="flex-1">Couldn’t reach Questhand just now. Check your connection.</span>
+      <button onClick={() => { setLoadFailed(false); load(); }} className="btn btn-dark press h-8 px-3 text-[12.5px]">Try again</button>
+    </div>
+  );
   // Until we know who's here, show nothing: otherwise a signed-in person sees the sign-in page flash past.
-  if (me === null) return <main className="flex-1" aria-busy="true" />;
+  if (me === null) return <main className="flex-1 px-4" aria-busy={!loadFailed}>{failed}</main>;
 
   // Everyone signs in. Signed out, the home page is the way in: the name, one line, and signing in or making an account.
   if (me.kind !== "teacher") {
@@ -157,6 +167,7 @@ export default function Home() {
   return (
     <>
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-8">
+      {failed}
       <header className="flex items-center gap-3">
         <span className="flex items-center gap-2 text-[13px] font-medium text-ink-2"><LogoMark size={20} />Questhand</span>
         <span className="flex-1" />

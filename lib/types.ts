@@ -664,6 +664,11 @@ export interface Course {
 export type Status = "todo" | "doing" | "done";
 
 export interface Progress {
+  /** Vote questions this student answered while the poll was anonymous: hidden from the teacher for good, whatever the
+   *  card becomes later (deleted, made a plain question, made not anonymous). lib/anonpoll.ts */
+  anonQ?: string[];
+  /** A card an anonymous poll dealt this student: who has it, and their work on it, stays hidden for good. */
+  anonCard?: true;
   /** Answers the teacher counted as right that weren't (a short answer's spelling): when, and what it was marked before,
    *  so it can be undone. The student is told. */
   counted?: Record<string, { at: number; was?: { result?: boolean; first?: boolean } }>;
@@ -716,6 +721,9 @@ export interface Progress {
   drafts?: Record<string, AnswerValue>;
   /** The last save of their writing each open page sent (by page, in order): an older one arriving late is ignored. */
   savedSeq?: Record<string, number>;
+  /** The page (a tab, on some device) that saved its writing last: a copy from another one, started from older
+   *  writing, isn't saved over it. */
+  savedTab?: string;
   /** The same, for answers kept as they're given (a page's tab and the question): an older change arriving late is left out. */
   draftSeq?: Record<string, number>;
   /** When the teacher had checked the last of its open answers. */

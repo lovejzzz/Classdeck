@@ -13,8 +13,16 @@ export interface Line { level: number; text: string; bullet?: boolean; /** A bul
 
 // —— reading files ——
 
-/** The files inside a .zip (a .docx is one), by name. Handles stored and deflated entries. */
-export function unzip(buf: Buffer): Map<string, Buffer> {
+/** What a zip may unpack to, in all: a small file that unpacks to gigabytes (a "zip bomb") stops here, with this said. */
+export const UNZIP_MAX = 64 * 1024 * 1024;
+const TOO_BIG = "That file unpacks to far more than a course plan would. Save it again (or as .txt) and try once more.";
+
+/**
+ * The files inside a .zip (a .docx is one), by name. Handles stored and deflated entries. Only the files `only` wants
+ * are unpacked (all of them when it's not given), and never more than `max` bytes in all.
+ */
+export function unzip(buf: Buffer, { only, max = UNZIP_MAX }: { only?: (name: string) => boolean; max?: number } = {}): Map<string, Buffer> {
+  let left = max;
   const out = new Map<string, Buffer>();
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
@@ -31,8 +39,18 @@ export function unzip(buf: Buffer): Map<string, Buffer> {
     const name = buf.toString("utf8", p + 46, p + 46 + nameLen);
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     const raw = buf.subarray(start, start + size);
-    if (method === 0) out.set(name, raw);
-    else if (method === 8) out.set(name, zlib.inflateRawSync(raw));
+    if (only && !only(name)) { p += 46 + nameLen + extraLen + commentLen; continue; }
+    let file: Buffer | undefined;
+    if (method === 0) file = raw;
+    else if (method === 8) {
+      try { file = zlib.inflateRawSync(raw, { maxOutputLength: Math.max(1, left) }); }
+      catch (e) { if (e instanceof RangeError || (e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE") throw new Error(TOO_BIG); throw e; }
+    }
+    if (file) {
+      left -= file.length;
+      if (left < 0) throw new Error(TOO_BIG);
+      out.set(name, file);
+    }
     p += 46 + nameLen + extraLen + commentLen;
   }
   return out;
@@ -41,7 +59,8 @@ export function unzip(buf: Buffer): Map<string, Buffer> {
 const xmlText = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 
 function docxOutline(buf: Buffer): Line[] {
-  const doc = unzip(buf).get("word/document.xml");
+  // (Only its body is unpacked, and no more than a plan could be.)
+  const doc = unzip(buf, { only: (n) => n === "word/document.xml", max: 24 * 1024 * 1024 }).get("word/document.xml");
   if (!doc) throw new Error("This .docx has no document body");
   const xml = doc.toString("utf8");
   const lines: Line[] = [];

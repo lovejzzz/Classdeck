@@ -111,7 +111,14 @@ async function main() {
   p.output += " Version four.";
   startAiFeedback(course, card, "s1", p);
   await until(() => d.progress[course.id].s1["m-ai"].ai?.state !== "working");
-  check("a failed call says why", d.progress[course.id].s1["m-ai"].ai?.state === "error" && /limit|credit/.test(d.progress[course.id].s1["m-ai"].ai?.error ?? ""), d.progress[course.id].s1["m-ai"].ai);
+  // (A bare 429 is a rate limit, gone in a minute: busy, not out of credit, so the teacher isn't warned about credit.)
+  check("a failed call says why (busy for a moment, not out of credit)", d.progress[course.id].s1["m-ai"].ai?.state === "error" && /busy|too many/.test(d.progress[course.id].s1["m-ai"].ai?.error ?? "") && d.progress[course.id].s1["m-ai"].ai?.why !== "credit", d.progress[course.id].s1["m-ai"].ai);
+  // Out of credit says so in its body: that one is credit.
+  reply = () => new Response(JSON.stringify({ error: { message: "You exceeded your current quota, please check your plan and billing details." } }), { status: 429 });
+  p.output += " Version five.";
+  startAiFeedback(course, card, "s1", p);
+  await until(() => d.progress[course.id].s1["m-ai"].ai?.state !== "working");
+  check("…out of credit (said in the answer) is out of credit", d.progress[course.id].s1["m-ai"].ai?.why === "credit" && /credit/.test(d.progress[course.id].s1["m-ai"].ai?.error ?? ""), d.progress[course.id].s1["m-ai"].ai);
 
   // Gemini watches the video, closer when the student asked, and deletes it after.
   d.users["u-ai"].ai = { provider: "gemini", model: "gemini-a", key: sealKey("AIza-teacher"), tail: "cher" };

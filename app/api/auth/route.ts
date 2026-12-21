@@ -8,7 +8,7 @@ import { findInvite } from "@/lib/hooks";
 import { db, save } from "@/lib/store";
 import { giveStarterCourse } from "@/lib/newcourse";
 import { fullName, namePart, needsName, setAccountName, splitName } from "@/lib/names";
-import { checkCode, issueCode, verified, verifyOn } from "@/lib/verify";
+import { checkCode, claimTicket, issueCode, ticketMatches, verified, verifyOn } from "@/lib/verify";
 import { deliverPending } from "@/lib/pending";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -72,10 +72,11 @@ export async function POST(request: Request) {
       if (taken) {
         // Someone signed up with this address but never confirmed it: whoever can read its email may take it over.
         if (!first || !last) return fail("Enter your first and last name");
-        const sent = await issueCode(taken, { ...hashSecret(password), first, last });
+        const t = claimTicket();
+        const sent = await issueCode(taken, { ...hashSecret(password), first, last, ticket: t.hash });
         save();
         if (!sent.ok) return fail(sent.error, 429);
-        return Response.json({ ok: false, needCode: true, email, devCode: sent.devCode, error: "This email already has an account that was never confirmed. We sent a code to it: type it here to make the account yours." }, { status: 409 });
+        return Response.json({ ok: false, needCode: true, email, ticket: t.ticket, devCode: sent.devCode, error: "This email already has an account that was never confirmed. We sent a code to it: type it here to make the account yours." }, { status: 409 });
       }
       const id = uid("u-");
       d.users[id] = { id, email, name: fullName(first, last), ...(first ? { firstName: first } : {}), ...(last ? { lastName: last } : {}), ...hashSecret(password), firstRole: body.as === "student" ? "student" : "teacher", createdAt: Date.now() };
@@ -98,6 +99,8 @@ export async function POST(request: Request) {
       if (throttled(`claim:${ip}`, 30)) return fail("Too many attempts. Try again in a few minutes.", 429);
       const u = Object.values(d.users).find((x) => x.email === email);
       if (!u || verified(u) || !u.verify?.claim) return fail("Start again: make the account once more.", 400);
+      // (Only the sign-up the code was sent for: another one since, on this address, has its own.)
+      if (!ticketMatches(u.verify.claim.ticket, body.ticket)) return fail("Start again: make the account once more.", 400);
       const ok = checkCode(u, String(body.code ?? ""));
       if (!ok.ok) { save(); return fail(ok.error); }
       const c = u.verify.claim;
@@ -219,7 +222,9 @@ export async function POST(request: Request) {
       const taken = nameTaken(course, name);
       if (taken) return taken;
       // (Someone the teacher removed, coming back with the code: their old place, once they're in.)
-      const back = mode === "approve" ? undefined : takeBackSeat(course, { userId: u.id, email: u.email });
+      // (By email only for an address that's been confirmed: else anyone could sign up with a removed student's address,
+      // unconfirmed, and step into their place, their work and their teacher's messages.)
+      const back = mode === "approve" ? undefined : takeBackSeat(course, { userId: u.id, email: verified(u) ? u.email : undefined });
       const st = { id: back?.id ?? uid("s-"), name, email: u.email, userId: u.id, joinedAt: Date.now() };
       if (mode === "approve") (course.waiting ??= []).push(st);
       else {

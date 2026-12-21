@@ -32,8 +32,10 @@ export async function issueCode(u: Holder, extra?: NonNullable<User["verify"]>["
   const day = new Date().toISOString().slice(0, 10);
   const v = u.verify;
   if (v && now - v.sent < COOLDOWN) {
-    // A sign-up taking over the address: the code that just went to it works for them too (it's the same inbox).
-    if (extra && now < v.exp) { v.claim = extra; return { ok: true }; }
+    // A sign-up taking over the address: the code that just went to it works for them too (it's the same inbox). Only
+    // when no other sign-up is waiting on that code: else a second sign-up could swap in its own password, and the code
+    // the first typed in would make the account the second's.
+    if (extra && now < v.exp && !v.claim) { v.claim = extra; return { ok: true }; }
     return { ok: false, error: "A code was just sent. Check your email (and its spam folder), or try again in a minute." };
   }
   const n = v?.day === day ? v.n : 0;
@@ -47,6 +49,17 @@ export async function issueCode(u: Holder, extra?: NonNullable<User["verify"]>["
   if (!sent) { u.verify = { hash: "", exp: 0, sent: now, tries: TRIES, day, n: n + 1 }; return { ok: false, error: "We couldn’t send a code to that address. Check it, or sign in with Google." }; }
   return { ok: true };
 }
+
+/**
+ * A sign-up's own ticket for the code it asked for: the code is only good with it, so a later sign-up on the same address
+ * (with a new code and its own password) can't have the first person's typing make the account its own.
+ */
+export function claimTicket(): { ticket: string; hash: string } {
+  const ticket = crypto.randomBytes(18).toString("base64url");
+  return { ticket, hash: crypto.createHash("sha256").update(ticket).digest("hex") };
+}
+export const ticketMatches = (hash: string | undefined, ticket: unknown) =>
+  !!hash && typeof ticket === "string" && ticket.length > 0 && crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(crypto.createHash("sha256").update(ticket).digest("hex")));
 
 /** Check a typed code. A few wrong tries and the code stops working (send a new one). */
 export function checkCode(u: Holder, code: string): { ok: true } | { ok: false; error: string } {

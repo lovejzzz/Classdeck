@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { uploadFile } from "@/lib/client";
+import { beginAttach } from "@/lib/attaching";
 import { useFileDrop } from "@/lib/filedrop";
 import { toast } from "@/lib/toast";
 import type { Attachment } from "@/lib/types";
@@ -46,10 +47,14 @@ export function AttachMenu({ onAdd, label, accept = "audio/*,video/*,image/*,.pd
   async function upload(f: File, name?: string, transcript?: string, duration?: number, fps?: number, dropped = false) {
     setBusy(true);
     setProgress(0);
-    const r = await uploadFile(f, setProgress);
-    setBusy(false);
-    if (!r.ok) return toast(r.error, { icon: "x", tone: "bad" });
-    await onAdd({ kind: r.kind, url: r.url, name: name ?? r.name, size: r.size, transcript, duration, fps });
+    // (Until it's added, handing the card in waits: lib/attaching.)
+    const done = beginAttach();
+    try {
+      const r = await uploadFile(f, setProgress);
+      setBusy(false);
+      if (!r.ok) return toast(r.error, { icon: "x", tone: "bad" });
+      await onAdd({ kind: r.kind, url: r.url, name: name ?? r.name, size: r.size, transcript, duration, fps });
+    } finally { setBusy(false); done(); }
     // A dropped file leaves what else is open here (a recording, a link being typed) as it was.
     if (!dropped) setMode(null);
   }

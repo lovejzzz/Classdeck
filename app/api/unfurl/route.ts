@@ -2,23 +2,10 @@ import { fetchHtml, fetchJson } from "@/lib/connectors/safety";
 import { ConnectorError } from "@/lib/connectors/types";
 import { getSession, throttled } from "@/lib/auth";
 import { clientIp } from "@/lib/origin";
+import { meta, metaTags, titleOf } from "@/lib/unfurlmeta";
 
 // Link previews: title, description, image, and site name from a page's meta tags. Cached in memory.
 const cache = new Map<string, { at: number; data: Record<string, string> }>();
-
-function decode(s: string) {
-  return s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
-}
-
-function meta(html: string, keys: string[]) {
-  for (const k of keys) {
-    const re = new RegExp(`<meta[^>]+(?:property|name)=["']${k}["'][^>]*>`, "i");
-    const tag = html.match(re)?.[0];
-    const content = tag?.match(/content=["']([^"']*)["']/i)?.[1];
-    if (content) return decode(content);
-  }
-  return "";
-}
 
 /** Kept, oldest out first past 2000 (both kinds of preview). */
 function keep(url: string, data: Record<string, string>) {
@@ -51,15 +38,16 @@ export async function GET(request: Request) {
   }
   try {
     const { url: final, html } = await fetchHtml(url);
-    const title = meta(html, ["og:title", "twitter:title"]) || decode(html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? "");
-    const description = meta(html, ["og:description", "twitter:description", "description"]);
-    let image = meta(html, ["og:image", "og:image:url", "twitter:image"]);
+    const tags = metaTags(html);
+    const title = meta(tags, ["og:title", "twitter:title"]) || titleOf(html);
+    const description = meta(tags, ["og:description", "twitter:description", "description"]);
+    let image = meta(tags, ["og:image", "og:image:url", "twitter:image"]);
     if (image) image = new URL(image, final).toString();
     const data = {
       title: title.slice(0, 200),
       description: description.slice(0, 300),
       image: image.startsWith("https://") ? image : "",
-      site: meta(html, ["og:site_name"]) || new URL(final).hostname.replace(/^www\./, ""),
+      site: meta(tags, ["og:site_name"]) || new URL(final).hostname.replace(/^www\./, ""),
     };
     keep(url, data);
     return Response.json({ ok: true, ...data });

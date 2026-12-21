@@ -9,7 +9,7 @@ import os from "os";
 import path from "path";
 import Anthropic from "@anthropic-ai/sdk";
 import { presignGet, r2Ready } from "./blob";
-import { db, save } from "./store";
+import { db, inPreview, save } from "./store";
 import { UPLOAD_DIR, TYPES } from "./uploads";
 import { AUDIO_MODEL, OLD_VOICES, VOICE_MODELS, claudeThinks, thinkingFor, type AiModel, type AiProvider, type AiStatus, type JobModels, type Picks, type Thinking } from "./aimeta";
 import { feedbackPrompt, labelsFor, tidyFeedback, type FeedbackInput } from "./aiprompt";
@@ -55,7 +55,9 @@ export class AiError extends Error {
 }
 const why = (status: number, provider: string) =>
   status === 401 || status === 403 ? `${provider} didn’t accept the key. Check it in Settings → AI.`
-  : status === 429 ? `${provider} says the key is over its limit or out of credit.`
+  // (A plain 429 is a rate limit: too many requests at once, gone in a minute. Out of credit says so in its body, and is
+  // sorted out before this: refusal.)
+  : status === 429 || status === 529 ? `${provider} is busy with this key’s requests right now (too many at once). Try again in a minute.`
   : status === 404 ? `${provider} doesn’t have that model. Pick another in Settings → AI.`
   : `${provider} had an error (${status}).`;
 
@@ -352,7 +354,12 @@ export async function ask(provider: AiProvider, key: string, model: string, syst
       return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
     } catch (e) {
       if (e instanceof AiError) throw e;
-      if (e instanceof Anthropic.APIError) throw e.status === 429 || e.status === 402 ? new AiError(`Anthropic says the key is out of credit or over its limit.`, "credit") : new AiError(why(e.status ?? 0, "Anthropic"));
+      if (e instanceof Anthropic.APIError) {
+        // Out of credit is a 402, or a 400 that says so; a 429 is a rate limit (and 529, Anthropic overloaded): busy for
+        // a moment, not out of credit (so no warning in the teacher's Settings, nor an email about it).
+        if (e.status === 402 || (e.status === 400 && /credit balance|billing|purchase credits/i.test(e.message))) throw new AiError("Anthropic says the key is out of credit.", "credit");
+        throw new AiError(why(e.status ?? 0, "Anthropic"));
+      }
       throw new AiError("Couldn’t reach Anthropic.");
     }
   }
@@ -671,9 +678,41 @@ export function feedbackWait(courseId: string, studentId: string, cardId: string
   return null;
 }
 
+/**
+ * When the server starts: AI feedback that was being written when it stopped is started again (what was being written
+ * is gone, and the student would otherwise wait on it for nothing). Long ago (over 6 hours), it's said to have stopped
+ * instead: handing in again gets it.
+ */
+export function resumeAiFeedback(): number {
+  const d = db();
+  let n = 0;
+  for (const [courseId, all] of Object.entries(d.progress)) {
+    const course = d.courses[courseId];
+    if (!course) continue;
+    let touched = false;
+    for (const [studentId, row] of Object.entries(all)) for (const [mid, p] of Object.entries(row)) {
+      if (p.ai?.state !== "working") continue;
+      touched = true;
+      const m = course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules)).find((x) => x.id === mid);
+      if (!m || Date.now() - p.ai.at > 6 * 3600_000) { p.ai = { ...p.ai, state: "error", error: "The AI feedback stopped before it finished (the server restarted). Hand it in again to retry." }; continue; }
+      p.ai = undefined;
+      startAiFeedback(course, m, studentId, p);
+      n++;
+    }
+    if (touched) save(courseId);
+  }
+  return n;
+}
+
 export function startAiFeedback(course: Course, m: Module, studentId: string, p: Progress): void {
   const setup = aiFor(course, m);
   if (!setup) return;
+  // Student View is a try-out that isn't kept: feedback would be written on the teacher's key and paid for, then have
+  // nowhere to go. Said instead.
+  if (inPreview()) {
+    p.ai = { state: "error", at: Date.now(), model: setup.model, error: "AI feedback isn’t given in Student View (it would be on your key, and isn’t kept). Your students get it when they hand in.", input: "" };
+    return;
+  }
   // In the voice of the card's assistant: its persona, what it's been told to remember, and the card's own note.
   const owner = course.ownerId ? db().users[course.ownerId] : undefined;
   // A video goes to the one that watches (Gemini, else ChatGPT's Astra), even when another AI does the everyday work.
@@ -699,7 +738,9 @@ export function startAiFeedback(course: Course, m: Module, studentId: string, p:
   // and for the course. Past that, feedback they already have stays; otherwise they're told when to try again.
   const wait = feedbackWait(course.id, studentId, m.id, p, course.students?.length ?? 0);
   if (wait) {
-    if (p.ai?.state !== "done") p.ai = { state: "error", at: Date.now(), model: use.model, error: wait, input: "" };
+    // (Feedback still being written is left to finish: put over it, what's being written, and paid for, would be
+    // thrown away when it came, and they'd have none.)
+    if (p.ai?.state !== "done" && p.ai?.state !== "working") p.ai = { state: "error", at: Date.now(), model: use.model, error: wait, input: "" };
     return;
   }
   const at = Date.now();

@@ -26,14 +26,17 @@ export default function WelcomePage() {
   const started = useRef(false);
 
   async function use(token: string, name?: string) {
+    // (A moment's trouble, not the link's: no connection, or the server busy. Then the link stays in the address, so
+    // reloading tries it again.)
     const r = await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "invite", courseId, token, name }) })
-      .then((x) => x.json()).catch(() => ({ ok: false, error: "Couldn’t reach Questhand. Check your connection and reload." }));
+      .then(async (x) => ({ ...(await x.json().catch(() => ({ ok: false, error: "Questhand had a problem. Reload to try again." }))), passing: x.status >= 500 || x.status === 429 }))
+      .catch(() => ({ ok: false, passing: true, error: "Couldn’t reach Questhand. Check your connection and reload." }));
     if (r.ok) {
       history.replaceState(null, "", window.location.pathname);
       router.replace(`/learn/${courseId}/${r.studentId}`);
     } else if (r.needAccount) setInvite(r);
     else if (r.needName) setRename({ name: name ?? r.name ?? "", why: r.error });
-    else { history.replaceState(null, "", window.location.pathname); setError(r.error ?? "This link doesn’t work"); }
+    else { if (!r.passing) history.replaceState(null, "", window.location.pathname); setError(r.error ?? "This link doesn’t work"); }
   }
 
   useEffect(() => {

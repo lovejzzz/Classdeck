@@ -14,6 +14,7 @@ import { useShortcuts } from "@/lib/shortcuts";
 import { asked, dueOf, isOpen, optionOrder, gradedOf, scoredOf, isFree, isVote, unchecked } from "@/lib/grading";
 import { toast } from "@/lib/toast";
 import { setLeaveCheck } from "@/lib/leave";
+import { attaching } from "@/lib/attaching";
 import { StartedNote } from "@/components/cards/StartedNote";
 import { Corners } from "@/components/teacher/CardLookMenu";
 import { ANY_TRIES, triesFor } from "@/lib/branching";
@@ -259,6 +260,7 @@ export function CardDetail(p: DetailProps) {
   }
 
   async function handInShared() {
+    if (attaching() > 0) return void toast("A file is still uploading. Hand it in once it’s added.", { icon: "upload", tone: "plain" });
     // Handed in for the whole group: said first, by name (it can't be taken back by one of them alone).
     if (m.writers === "group") {
       const g = groupFor(p.course, m, p.studentId);
@@ -304,6 +306,11 @@ export function CardDetail(p: DetailProps) {
     await p.onChanged();
   }
   function save(status?: "done", stay = false) {
+    // A file still uploading into this work: handed in now, it would be left out. Wait for it.
+    if (status === "done" && attaching() > 0) {
+      toast("A file is still uploading. Hand it in once it’s added.", { icon: "upload", tone: "plain" });
+      return;
+    }
     if (status === "done" && mustWatch.some((x) => !watched.includes(x.id))) {
       toast(`Watch the ${mustWatch.filter((x) => !watched.includes(x.id)).length} remaining video${mustWatch.filter((x) => !watched.includes(x.id)).length === 1 ? "" : "s"} first`, { icon: "video", tone: "plain" });
       const el = document.getElementById("playlist");
@@ -333,23 +340,45 @@ export function CardDetail(p: DetailProps) {
       return Promise.resolve(false);
     }
     const patch = prompts.length ? { output: text, responses } : { output: text };
+    // (What this page last had from the server: if another device or tab has saved newer writing since, the server
+    // says so rather than this older copy being saved over it.)
+    const was = savedText ?? p.progress?.output ?? "";
+    const statusWas = p.progress?.status, responsesWas = p.progress?.responses;
+    // Not saved: the page goes back to knowing only what the server has, so what's written here counts as not saved yet
+    // (and is saved again, a little later, once it can be).
+    const notSaved = (status?: "done") => p.optimistic({ output: was, ...(prompts.length ? { responses: responsesWas } : {}), ...(status ? { status: statusWas ?? "doing" } : {}) });
     p.optimistic(status ? { ...patch, status } : patch);
     setSavedText(text);
     setInFlight((n) => n + 1);
-    const sent = (opening.get(m.id) ?? Promise.resolve()).then(() => op<{ ok?: boolean; error?: string }>(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, ...patch, status, tab: TAB, seq: ++saveSeq }));
+    const sent = (opening.get(m.id) ?? Promise.resolve()).then(() => op<{ ok?: boolean; error?: string; conflict?: boolean; output?: string; responses?: string[] }>(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, ...patch, status, was, tab: TAB, seq: ++saveSeq }));
     void sent.finally(() => setInFlight((n) => n - 1));
+    // Newer writing from another device: shown here now, and what was typed here can be put back (Use mine).
+    const conflict = (r: { conflict?: boolean; output?: string; responses?: string[] }) => {
+      if (!r.conflict || typeof r.output !== "string") return false;
+      const mine = { output, responses };
+      setOutput(r.output);
+      if (r.responses) setResponses(r.responses);
+      setSavedText(r.output);
+      setRetry(0);
+      toast("This was changed on another device. Its newer writing is here now.", { icon: "reset", tone: "plain", action: { label: "Use mine", run: () => { setOutput(mine.output); setResponses(mine.responses); } } });
+      return true;
+    };
     if (!status) {
-      void sent.then((r) => { if (r.ok === false) { setSavedText(null); setRetry((n) => n + 1); } else { setRetry(0); setSavedOnce(true); } p.onChanged(); });
+      void sent.then((r) => { if (conflict(r)) return void p.onChanged(); if (r.ok === false) { notSaved(); setSavedText(null); setRetry((n) => n + 1); } else { setRetry(0); setSavedOnce(true); } p.onChanged(); });
       lastSent.current = sent.then((r) => r.ok !== false, () => false);
       return lastSent.current;
     }
     // Finishing waits for the server: if the save fails the card stays open with the work in it.
     setFinishing(true);
     const filling = !stay && startFill();
+    const went = sent.then((r) => r.ok !== false, () => false);
     void sent.then((r) => {
       setFinishing(false);
       p.onChanged();
+      if (conflict(r)) { setFill(""); return; }
       if (r.ok === false) {
+        // (Not in: it doesn't show as handed in, and stays to write on.)
+        notSaved("done");
         setFill("");
         setSavedText(null);
         setRetry((n) => n + 1);
@@ -368,6 +397,7 @@ export function CardDetail(p: DetailProps) {
       };
       if (filling) endFill(go); else go();
     });
+    return went;
   }
 
   // Save while typing (a moment after the last keystroke), and warn before leaving with unsaved writing.
@@ -834,6 +864,7 @@ export function CardDetail(p: DetailProps) {
               <button onClick={nextPage} className="btn btn-dark press h-9 px-4"><span>Next<span className="hidden sm:inline">: {p.group.next.title}</span></span> <Icon name="arrow" size={13} /></button>
             ) : (
               <button disabled={finishing} onClick={async () => {
+                if (attaching() > 0) return void toast("A file is still uploading. Hand it in once it’s added.", { icon: "upload", tone: "plain" });
                 // This page first, as its own Done would (a page to write on needs something on it).
                 if (hasOutput && needsAnswer && !written && !p.progress?.work?.length && !shared) return void save("done");
                 const sub = p.group?.submits;
@@ -841,7 +872,14 @@ export function CardDetail(p: DetailProps) {
                   ? { title: `Hand in “${p.group!.title}” again?`, body: "Pages you changed go to your teacher as new versions; the earlier ones stay. You can delete a version until your teacher opens it.", confirm: "Hand in again" }
                   : { title: `Hand in “${p.group!.title}”?`, body: "Your teacher will see your work in it. You can hand it in again later, and delete what you handed in until your teacher opens it.", confirm: "Hand in" }))) return;
                 const handled = turnsDone || (hasOutput && !shared);
-                if (turnsDone) read(); else if (hasOutput && !shared) save("done", true);
+                // (This page's own writing has to be in first: offline, the card stays open with it, rather than
+                // closing and leaving it behind.)
+                if (turnsDone) read();
+                else if (hasOutput && !shared) {
+                  // (Not saved: said why, by save itself when it's something to fix on the page.)
+                  const went = await save("done", true);
+                  if (went !== true) { if (went === false) toast("This page isn’t saved yet. Check your connection, then hand it in again.", { icon: "x", tone: "plain" }); return; }
+                }
                 if (!p.group?.finish || (await p.group.finish(handled ? m.id : undefined))) p.onClose(true);
               }} className="btn btn-dark press h-9 px-4"><Icon name={p.group.submits ? "send" : "check"} size={14} /> {p.group.submits ?? "Done"}</button>
             )}

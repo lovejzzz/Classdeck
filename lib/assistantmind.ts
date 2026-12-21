@@ -683,8 +683,22 @@ export function startAssistants() {
   const g = globalThis as unknown as { __qhAssistants?: boolean };
   if (g.__qhAssistants) return;
   g.__qhAssistants = true;
-  // Nothing is being worked on when the server starts: what was (before it stopped) is let go, so it can run again.
-  for (const u of Object.values(db().users)) for (const a of u.assistants ?? []) { a.live = undefined; for (const j of a.jobs ?? []) { j.running = false; j.live = undefined; } }
+  // Nothing is being worked on when the server starts: what was (before it stopped) is let go. Not done again by itself
+  // (it may have done part of it, a message sent, say): she says it stopped, and a task that repeats goes on at its next
+  // time; one that was to run once waits, paused, for the teacher to ask again.
+  for (const u of Object.values(db().users)) for (const a of u.assistants ?? []) {
+    a.live = undefined;
+    for (const j of a.jobs ?? []) {
+      if (j.running) {
+        const once = j.rule.every === "once";
+        a.chat.push({ from: "ai", text: `The server restarted while I was doing “${j.title}”, so I stopped partway. ${once ? "I’ve paused it: ask me to do it again if you still want it." : "I’ll do it again at its next time."}`, at: clock(), job: j.title });
+        a.unread = (a.unread ?? 0) + 1;
+        if (once) j.paused = true;
+        else { const next = nextRun(j.rule, a.tz, clock()); if (next) j.next = next; }
+      }
+      j.running = false; j.live = undefined;
+    }
+  }
   // Olive v0.1: her laptop's jobs go on from where they got to (and copies left behind are cleared away).
   void import("./laptop").then((l) => l.resumeLaptop()).catch((e) => console.error("[laptop] resume", e));
   const tick = () => {

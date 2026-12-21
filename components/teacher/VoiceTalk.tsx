@@ -375,7 +375,11 @@ async function armLeaving(expectAi: boolean) {
   }, 100);
 }
 
+/** Which call is being made: hung up (cleanup), the one still dialling is no longer it, and stops where it is. */
+let callGen = 0;
+
 function cleanup() {
+  callGen++;
   clearInterval(quietTimer);
   if (waitCall) clearTimeout(waitCall.timer);
   waitCall = null; outbox = [];
@@ -661,16 +665,23 @@ async function handOn(id: string | null, a: { id: string; name: string }, reques
 /** Begin a call with this assistant (one at a time). */
 export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
   if (call.state !== "off") return;
+  // Hung up while it's still dialling (End, or pressing her again): from there on this attempt lets go of whatever it
+  // has got (the microphone, the connection) instead of going on into a call nobody's in, with the microphone on.
+  const gen = ++callGen;
+  const gone = () => gen !== callGen;
   said = []; began = Date.now(); theirByeAt = 0;
   set({ state: "starting", id: a.id, name: a.name, face: a.face, caption: undefined, since: undefined, step: undefined, ending: false, ended: undefined });
   ring();
   try {
     // Which voice (ChatGPT's or Gemini's), before the microphone: each speaks its own events.
     const w = await fetch("/api/assistants/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: a.id, which: true }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+    if (gone()) return;
     if (!w.ok) { toast(w.error ?? "The voice couldn’t start", { icon: "x", tone: "bad" }); return cleanup(); }
     vp = w.provider === "gemini" ? "gemini" : "openai";
     answeredCalls.clear(); sources.clear(); outbox = []; waitCall = null;
-    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    if (gone()) { got.getTracks().forEach((t) => t.stop()); return; }
+    mic = got;
     const stream = mic;
     const peer = new RTCPeerConnection();
     pc = peer;
@@ -729,12 +740,15 @@ export async function startCall(a: Pick<Assistant, "id" | "name" | "face">) {
     };
     peer.onconnectionstatechange = () => { if (peer.connectionState === "failed") { toast("The voice connection dropped", { icon: "x", tone: "bad" }); cleanup(); } };
     await peer.setLocalDescription(await peer.createOffer());
+    if (gone()) { peer.close(); stream.getTracks().forEach((t) => t.stop()); return; }
     // The whole offer, with its network candidates (a moment at most).
     await new Promise<void>((done) => { if (peer.iceGatheringState === "complete") return done(); const t = setTimeout(done, 2500); peer.addEventListener("icegatheringstatechange", () => { if (peer.iceGatheringState === "complete") { clearTimeout(t); done(); } }); });
     const r = await fetch("/api/assistants/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: a.id, sdp: peer.localDescription?.sdp, page: pageNow() }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+    if (gone()) { peer.close(); stream.getTracks().forEach((t) => t.stop()); return; }
     if (!r.ok) { toast(r.error ?? "The voice couldn’t start", { icon: "x", tone: "bad" }); return cleanup(); }
     await peer.setRemoteDescription({ type: "answer", sdp: r.sdp });
   } catch (err) {
+    if (gone()) return;
     toast(err instanceof DOMException && err.name === "NotAllowedError" ? "Allow the microphone to talk out loud" : "The voice couldn’t start", { icon: "x", tone: "bad" });
     cleanup();
   }

@@ -1,4 +1,5 @@
 import { canTeach, getSession, teacherOf, throttled } from "@/lib/auth";
+import { trimTalk } from "@/lib/talk";
 import { uid } from "@/lib/profile";
 import { db, save, type Letter, type SavedCard, type User } from "@/lib/store";
 import { verified } from "@/lib/verify";
@@ -76,7 +77,7 @@ function writeCourse(c: Course, seat: string, other: string, text: string) {
   if (seat === "teacher" || other === "teacher") {
     const list = (d.nudges[c.id] ??= []);
     list.push({ id: uid("n-"), studentId: seat === "teacher" ? other : seat, text, at: Date.now(), ...(seat === "teacher" ? {} : { from: "student" as const }) });
-    if (list.length > 3000) list.splice(0, list.length - 3000);
+    trimTalk(list);
   } else {
     const list = (d.dms[c.id] ??= []);
     list.push({ id: uid("dm-"), from: seat, to: other, text, at: Date.now() } satisfies DirectMessage);

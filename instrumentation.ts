@@ -2,11 +2,15 @@
 export async function register() {
   // Only on the Node.js server, where the database and storage are.
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // Due dates by each request's own course time zone (lib/duezone), from the start, wherever they're worked out.
+    await import("./lib/duezone");
     const { startSweeps } = await import("./lib/sweep");
     startSweeps();
     // Assistants' scheduled tasks, and looking back at the teacher's feedback to learn from it.
     const { startAssistants } = await import("./lib/assistantmind");
     startAssistants();
+    // AI feedback that was being written when the server stopped: started again (lib/aifeedback).
+    setTimeout(() => { void import("./lib/aifeedback").then((f) => { const n = f.resumeAiFeedback(); if (n) console.log(`[ai] restarted ${n} interrupted feedback`); }).catch((e) => console.error("[ai] resume", e)); }, 5000).unref?.();
     // A deploy stops the server: save and go at once (it used to hang until systemd killed it 10s later, while every
     // page waited on it).
     const { save } = await import("./lib/store");

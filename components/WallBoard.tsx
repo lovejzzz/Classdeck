@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { holdUnsent } from "@/lib/leave";
+import { useEffect, useRef, useState } from "react";
 import { op } from "@/lib/client";
 import { wallOf } from "@/lib/profile";
 import { wallProgress } from "@/lib/grading";
@@ -71,6 +72,10 @@ export function Composer({ placeholder, onSend, compact, topics, onCancel, autoF
   const [zone, setZone] = useState<HTMLElement | null>(null);
   const [text, setText] = useState(initial ?? "");
   const [work, setWork] = useState<Draft[]>([]);
+  // Not sent yet: closing the card asks first (lib/leave), instead of the words just going.
+  const unsentRef = useRef<() => string | null>(() => null);
+  unsentRef.current = () => ((structured ? Object.values(parts).some((x) => x.trim()) : text.trim() !== (initial ?? "").trim()) || work.length ? "What you wrote here isn’t posted yet. Close the card anyway, and lose it?" : null);
+  useEffect(() => holdUnsent(() => unsentRef.current()), []);
   const [topic, setTopic] = useState(topics?.[0]);
   const [busy, setBusy] = useState(false);
   const [quote, setQuote] = usePromptSelection();

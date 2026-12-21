@@ -1,7 +1,7 @@
 // The grades: per student over the whole course (used by the Students tab's student view, and its CSV export).
 import { marked } from "./numbers";
 import { download, toCsv } from "./download";
-import { isFinished, isLate, rightOf, scoredOf, unchecked } from "./grading";
+import { isFinished, isLate, rightOf, scoredOf, setDueZone, unchecked } from "./grading";
 import { gradeNow, fmtGrade, gradeShare } from "./gradeview";
 import { visibleModules } from "./profile";
 import type { CourseState, Module } from "./types";
@@ -10,6 +10,8 @@ import { waitsOn } from "./kinds";
 
 /** Per student over the whole course: cards done, late, card-group scores, reviews given, work waiting, skill levels. */
 export function gradeRows(state: CourseState, now: number) {
+  // Late or not, by this course's own time zone (not whatever course was asked about last).
+  setDueZone(state.course.timeZone);
   const { course, progress } = state;
   const all = marked(course.weeks).flatMap((w) => w.lessons.map((l) => ({ w, l })));
   return course.students.map((st) => {

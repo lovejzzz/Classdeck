@@ -155,7 +155,15 @@ const DAY = 86400000;
 // teacher, the students and the server agree on what's late. Set where a course is shown or worked on (setDueZone);
 // unset, the computer's own.
 let zone: string | undefined;
-export function setDueZone(tz: string | undefined) { zone = tz && validZone(tz) ? tz : undefined; }
+/** The server keeps the zone with each request (lib/duezone): in the browser, there's one course on the page. */
+type ZoneStore = { getStore(): { zone?: string } | undefined; enterWith(s: { zone?: string }): void };
+const serverZones = () => (globalThis as { __qhZoneStore?: ZoneStore }).__qhZoneStore;
+export function setDueZone(tz: string | undefined) {
+  const z = tz && validZone(tz) ? tz : undefined;
+  const st = serverZones();
+  if (st) st.enterWith({ zone: z }); else zone = z;
+}
+const zoneNow = () => { const st = serverZones(); return st ? st.getStore()?.zone : zone; };
 const validZone = (tz: string) => { try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch { return false; } };
 /** How far a time zone is ahead of UTC at a moment (ms). */
 function offsetAt(t: number, tz: string): number {
@@ -167,6 +175,7 @@ function offsetAt(t: number, tz: string): number {
 /** Midnight at the end of the due date, in the course's time zone (or local time). */
 export function dueAt(due: string): number {
   const [y, m, d] = due.split("-").map(Number);
+  const zone = zoneNow();
   if (!zone) return new Date(y, (m ?? 1) - 1, d ?? 1, 23, 59, 59).getTime();
   const guess = Date.UTC(y, (m ?? 1) - 1, d ?? 1, 23, 59, 59);
   return guess - offsetAt(guess - offsetAt(guess, zone), zone);
@@ -192,15 +201,25 @@ export function dueInfo(due: string | undefined, now: number): { label: string; 
 /** A card with a meeting link (Zoom, Meet, Teams…): its date is when the meeting is, not a deadline. */
 export const isMeeting = (m: Pick<Module, "attachments">) => (m.attachments ?? []).some((a) => a.kind === "link" && !!meetingOf(a.url));
 
+/** A wall-clock time on a day, in the course's time zone (or local time, with none set), as a moment. */
+function inCourseZone(y: number, mo: number, d: number, h: number, mi: number): number {
+  const zone = zoneNow();
+  if (!zone) return new Date(y, mo - 1, d, h, mi).getTime();
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  return guess - offsetAt(guess - offsetAt(guess, zone), zone);
+}
+
 /** A card's date as students see it: a due date, or, on a card with a meeting link, when the meeting is (with its time). */
 export function dueOf(m: Pick<Module, "due" | "dueTime" | "attachments">, now: number): { label: string; tone: "late" | "soon" | "later" } | undefined {
   const service = (m.attachments ?? []).map((a) => (a.kind === "link" ? meetingOf(a.url) : undefined)).find(Boolean);
   if (!service || !m.due || !/^\d{4}-\d{2}-\d{2}$/.test(m.due)) return dueInfo(m.due, now);
   const [y, mo, d] = m.due.split("-").map(Number);
   const [h, mi] = (m.dueTime ?? "").split(":").map(Number);
-  const at = new Date(y, mo - 1, d, m.dueTime ? h : 23, m.dueTime ? mi : 59).getTime();
+  // The meeting's time is the course's (its teacher's clock): the moment it is, shown in the student's own time.
+  const at = inCourseZone(y, mo, d, m.dueTime ? h : 23, m.dueTime ? mi : 59);
   const time = m.dueTime ? ` ${new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "";
-  const days = Math.floor((new Date(y, mo - 1, d).getTime() - new Date(now).setHours(0, 0, 0, 0)) / DAY);
+  const there = new Date(at);
+  const days = Math.floor((new Date(there.getFullYear(), there.getMonth(), there.getDate()).getTime() - new Date(now).setHours(0, 0, 0, 0)) / DAY);
   if (at < now - 2 * 3600 * 1000) return { label: `Met ${new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`, tone: "later" };
   if (days <= 0) return { label: `Meeting today${time}`, tone: "soon" };
   if (days === 1) return { label: `Meeting tomorrow${time}`, tone: "soon" };

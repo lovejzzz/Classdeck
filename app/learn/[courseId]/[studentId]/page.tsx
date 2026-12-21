@@ -591,8 +591,10 @@ export default function LearnPage() {
         return false;
       }
       mark.forEach((id) => optimistic(id, { status: "done" }));
-      await Promise.all(mark.map((id) => op(courseId, { op: "setProgress", studentId, moduleId: id, status: "done" })));
+      const went = await Promise.all(mark.map((id) => op<{ ok?: boolean }>(courseId, { op: "setProgress", studentId, moduleId: id, status: "done" })));
       void synced();
+      // (Offline, say: it stays open, with nothing lost, rather than closing as if it had gone in.)
+      if (went.some((r) => r.ok === false)) { toast("It isn’t all handed in yet. Check your connection, then try again.", { icon: "x", tone: "plain" }); return false; }
       return true;
     };
     // With pages to hand in, the group's last button submits them (and asks first): Submit, then Re-submit.

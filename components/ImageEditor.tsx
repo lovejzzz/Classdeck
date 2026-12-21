@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
+import { ask } from "./Confirm";
 
 /**
  * Draw, or edit a picture, in a large panel of its own. Everything is in layers: drawing layers, pictures (dropped in,
@@ -309,11 +310,25 @@ export function ImageEditor({ source, title, onKeep, onCancel }: {
     } catch { setError("This picture comes from another site, so it can’t be saved after editing. Upload a copy of it instead."); }
   }
 
+  // Closing (Esc, the ×, a press outside) after drawing asks first: a drawing is easily lost by a stray key or press.
+  const asking = useRef(false);
+  async function close() {
+    const drawn = undo.current.length > 0 || !!typing?.text.trim();
+    if (!drawn) return onCancel();
+    if (asking.current) return;
+    asking.current = true;
+    const go = await ask({ title: source ? "Discard your changes to this picture?" : "Discard this drawing?", body: "What you did here isn’t kept.", confirm: "Discard", cancel: "Keep editing", danger: true });
+    asking.current = false;
+    if (go) onCancel();
+  }
+
   // Esc closes only this; ⌘Z undoes; Delete removes the selected layer.
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const inField = e.target instanceof Element && e.target.closest("input, textarea");
-      if (e.key === "Escape") { e.stopImmediatePropagation(); e.preventDefault(); if (typing) setTyping(null); else if (crop) setCrop(null); else onCancel(); return; }
+      // (While its Are-you-sure is up, Esc is that box's: it keeps editing.)
+      if (e.key === "Escape" && asking.current) return;
+      if (e.key === "Escape") { e.stopImmediatePropagation(); e.preventDefault(); if (typing) setTyping(null); else if (crop) setCrop(null); else void close(); return; }
       if (inField) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); e.stopImmediatePropagation(); back(); }
       else if ((e.key === "Delete" || e.key === "Backspace") && sel) { e.preventDefault(); removeLayer(sel); }
@@ -331,12 +346,12 @@ export function ImageEditor({ source, title, onKeep, onCancel }: {
   );
 
   return createPortal(
-    <div className="fixed inset-0 z-[95] flex items-center justify-center bg-ink/40 p-3 backdrop-blur-[2px] sm:p-6" onPointerDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
+    <div className="fixed inset-0 z-[95] flex items-center justify-center bg-ink/40 p-3 backdrop-blur-[2px] sm:p-6" onPointerDown={(e) => { if (e.target === e.currentTarget) void close(); }}>
       <div role="dialog" aria-modal="true" aria-label={title} className="pop flex h-full max-h-[56rem] w-full max-w-[80rem] flex-col overflow-hidden rounded-2xl bg-white shadow-[0_40px_100px_-30px_rgba(0,0,0,0.5)]">
         <div className="flex flex-none items-center gap-3 border-b border-line px-4 py-2.5">
           <Icon name={source ? "image" : "practice"} size={15} className="text-ink-2" />
           <span className="flex-1 text-[14px] font-semibold">{title}</span>
-          <button onClick={onCancel} aria-label="Close" className="btn btn-quiet press h-9 w-9 justify-center px-0"><Icon name="x" size={17} /></button>
+          <button onClick={() => void close()} aria-label="Close" className="btn btn-quiet press h-9 w-9 justify-center px-0"><Icon name="x" size={17} /></button>
         </div>
 
         {/* Tools: what the pointer does, then its colour and size, then adding a picture and undoing. */}
@@ -446,7 +461,7 @@ export function ImageEditor({ source, title, onKeep, onCancel }: {
 
         <div className="flex flex-none items-center gap-2 border-t border-line px-4 py-3">
           <button onClick={keep} disabled={!size} className="btn btn-dark press"><Icon name="check" size={13} /> {source ? "Save picture" : "Use drawing"}</button>
-          <button onClick={onCancel} className="btn btn-quiet press">Cancel</button>
+          <button onClick={() => void close()} className="btn btn-quiet press">Cancel</button>
           <span className="flex-1" />
           {size && <span className="mono text-[11px]">{size.w} × {size.h}</span>}
         </div>

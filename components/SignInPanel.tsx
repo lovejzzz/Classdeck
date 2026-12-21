@@ -29,7 +29,7 @@ export function SignInPanel({ onDone, as, email: startEmail = "", startMode = "l
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // Signing up on an address whose account was never confirmed: the code sent to it makes the account theirs.
-  const [claim, setClaim] = useState<{ email: string; note: string } | null>(null);
+  const [claim, setClaim] = useState<{ email: string; note: string; ticket?: string } | null>(null);
   const [code, setCode] = useState("");
 
   async function send(body: { action: string } & Record<string, unknown>) {
@@ -47,14 +47,14 @@ export function SignInPanel({ onDone, as, email: startEmail = "", startMode = "l
     }
     setBusy(false);
     if (r.sentReset) { setReset("code"); return; }
-    if (r.needCode) { setClaim({ email: r.email, note: r.error }); setError(""); return; }
+    if (r.needCode) { setClaim({ email: r.email, note: r.error, ticket: r.ticket }); setError(""); return; }
     setError(r.error ?? "That didn’t work. Try again.");
   }
 
   if (claim) return (
     <div>
       {note}
-      <form onSubmit={(e) => { e.preventDefault(); void send({ action: "claim", email: claim.email, code }); }} className="mt-5 space-y-2.5">
+      <form onSubmit={(e) => { e.preventDefault(); void send({ action: "claim", email: claim.email, code, ticket: claim.ticket }); }} className="mt-5 space-y-2.5">
         <p className="text-[13.5px] text-ink-2">{claim.note}</p>
         <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit code" aria-label="Code from your email" autoFocus className="field h-11 text-center font-mono text-[18px] tracking-[0.3em]" />
         {error && <p className="rise text-[13px] text-bad" role="alert">{error}</p>}

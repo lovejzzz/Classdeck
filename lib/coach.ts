@@ -1,4 +1,4 @@
-import { dueInfo, dueOf, isLate, isMeeting } from "./grading";
+import { dueInfo, dueOf, isLate, isMeeting, setDueZone } from "./grading";
 import type { Course, CourseState, Lesson, Module, Progress } from "./types";
 
 // Rule-based coaching: what a student should do next, what's on their list, and every piece of
@@ -112,6 +112,7 @@ export function feedbackFor(state: CourseState, studentId: string): FeedbackItem
 /** What to do next, from the student's own data. Most useful first, at most five. */
 export function recommend(state: CourseState, studentId: string, now: number): Rec[] {
   const { course } = state;
+  setDueZone(course.timeZone);
   const mine = state.progress[studentId] ?? {};
   const levels = course.levels ?? [];
   const skills = course.skills ?? [];

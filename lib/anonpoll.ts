@@ -37,21 +37,47 @@ export function anonFollowUps(course: Course): Set<string> {
   return out;
 }
 
+/**
+ * Mark, on the students' own progress, what was given anonymously: the vote questions answered on an anonymous poll
+ * (anonQ), and the cards such a poll dealt them (anonCard). The mark stays whatever the card becomes later (deleted,
+ * changed into a plain question), so what they were told (no one sees how they voted) stays true. Returns whether
+ * anything was marked (to save).
+ */
+export function markAnon(course: Course, all: ProgressMap): boolean {
+  const cards = anonymousCards(course);
+  if (!cards.length) return false;
+  let changed = false;
+  const dealt = anonFollowUps(course);
+  for (const row of Object.values(all)) {
+    for (const m of cards) {
+      const p = row[m.id];
+      if (!p) continue;
+      const voted = asked(m).filter((q) => isVote(m, q) && (p.answers?.[q.id] !== undefined || p.drafts?.[q.id] !== undefined)).map((q) => q.id);
+      const fresh = voted.filter((q) => !p.anonQ?.includes(q));
+      if (fresh.length) { p.anonQ = [...(p.anonQ ?? []), ...fresh]; changed = true; }
+    }
+    for (const mid of dealt) { const p = row[mid]; if (p && !p.anonCard) { p.anonCard = true; changed = true; } }
+  }
+  return changed;
+}
+
 /** Progress as a teacher may see it: on an anonymous poll, that a student voted (done), not what; and nothing of the
- *  cards its choices dealt (anonFollowUps: the teacher sees how many have each, not who). */
+ *  cards its choices dealt (anonFollowUps: the teacher sees how many have each, not who). What was given anonymously
+ *  (markAnon) stays hidden even once the card is no longer an anonymous poll, or is gone. */
 export function hideVotes(course: Course, all: ProgressMap): ProgressMap {
   const cards = anonymousCards(course);
-  if (!cards.length) return all;
+  const marked = Object.values(all).some((row) => Object.values(row).some((p) => p.anonQ?.length || p.anonCard));
+  if (!cards.length && !marked) return all;
   const dealt = anonFollowUps(course);
   const out: ProgressMap = {};
   for (const [sid, row] of Object.entries(all)) {
-    const mine: Record<string, Progress> = Object.fromEntries(Object.entries(row).filter(([mid]) => !dealt.has(mid)));
-    for (const m of cards) {
-      const p = mine[m.id];
-      if (!p) continue;
-      const votes = new Set(asked(m).filter((q) => isVote(m, q)).map((q) => q.id));
+    const mine: Record<string, Progress> = Object.fromEntries(Object.entries(row).filter(([mid, p]) => !dealt.has(mid) && !p.anonCard));
+    for (const [mid, p] of Object.entries(mine)) {
+      const m = cards.find((c) => c.id === mid);
+      const votes = new Set([...(m ? asked(m).filter((q) => isVote(m, q)).map((q) => q.id) : []), ...(p.anonQ ?? [])]);
+      if (!votes.size) continue;
       const drop = <T,>(o?: Record<string, T>) => (o ? Object.fromEntries(Object.entries(o).filter(([k]) => !votes.has(k))) : o);
-      mine[m.id] = { ...p, answers: drop(p.answers), drafts: drop(p.drafts), results: drop(p.results), first: drop(p.first), dealt: drop(p.dealt) };
+      mine[mid] = { ...p, answers: drop(p.answers), drafts: drop(p.drafts), results: drop(p.results), first: drop(p.first), dealt: drop(p.dealt) };
     }
     out[sid] = mine;
   }

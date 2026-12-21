@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { holdUnsent } from "@/lib/leave";
+import { useEffect, useRef, useState } from "react";
 import { op } from "@/lib/client";
 import { toast } from "@/lib/toast";
 import type { Level, Module, Progress, Skill } from "@/lib/types";
@@ -20,6 +21,10 @@ export function CardForm({ courseId, studentId, m, progress, skills, levels, big
   const [links, setLinks] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(!sent);
+  // Answers typed but not sent: closing the card asks first (lib/leave).
+  const unsentRef = useRef<() => string | null>(() => null);
+  unsentRef.current = () => (editing && (qs.some((q) => (answers[q.id] ?? "").trim() !== (sent?.answers[q.id] ?? "").trim()) || links.trim()) ? "Your answers here aren’t sent yet. Close the card anyway, and lose them?" : null);
+  useEffect(() => holdUnsent(() => unsentRef.current()), []);
   const text = big ? "text-[16px]" : "text-[14px]";
 
   async function send() {

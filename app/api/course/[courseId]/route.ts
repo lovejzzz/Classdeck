@@ -18,7 +18,9 @@ import { isCoverColor, isMotif } from "@/lib/coverlib";
 import { CoverError, drawCover, suggestCovers } from "@/lib/covers";
 import { pinOf } from "@/lib/docnotes";
 import { settleCopy } from "@/lib/copymark";
-import { anonFollowUps, anonymousCards, hideVotes, resultsOpen, voteCounts } from "@/lib/anonpoll";
+import { trimTalk } from "@/lib/talk";
+import { zoneStore } from "@/lib/duezone";
+import { anonFollowUps, anonymousCards, hideVotes, markAnon, resultsOpen, voteCounts } from "@/lib/anonpoll";
 import { hasOpen, isCorrect, isFree, isOpen, asked, gradedOf, nearWord, norm, rightOf, isVote, unchecked, mixedOrder, wallProgress } from "@/lib/grading";
 import { lessonNumbers, marked, nextNumber, numberIn } from "@/lib/numbers";
 import { addDays, breaks, daysBetween, lessonDates, weekStarts } from "@/lib/dates";
@@ -174,9 +176,12 @@ function boardOf(course: Course, studentId: string, chosen: Record<string, strin
   const dates = lessonDates(course), starts = weekStarts(course), gaps = breaks(course);
   return {
     ...course,
-    // Students never receive the class passcode, the tools key, classmates' emails, or the co-teachers.
+    // Students never receive the class passcode, the tools key, classmates' emails, or the co-teachers; nor the students
+    // the teacher took out of the class (their emails and grades), nor the class code (that's the teacher's to give).
     access: undefined,
     people: undefined,
+    removed: undefined,
+    joinCode: "",
     ownerId: undefined,
     trash: undefined,
     waiting: undefined,
@@ -324,7 +329,9 @@ function wiresLostBy(before: Week[], after: Week[], held: Held[]): string | null
   return "That would put a card before the answer or score that opens it, and it would go to everyone. Move the card that opens it too, or take that path off first.";
 }
 
-export async function GET(request: Request, { params }: Ctx) {
+// (Each request in its own place for its course's time zone: lib/duezone.)
+export function GET(request: Request, ctx: Ctx) { return zoneStore.run({}, () => getCourse(request, ctx)); }
+async function getCourse(request: Request, { params }: Ctx) {
   const { courseId } = await params;
   const query = new URL(request.url).searchParams;
   const as = query.get("as");
@@ -347,6 +354,8 @@ function view(request: Request, courseId: string): Response {
   const d = db();
   const course = d.courses[courseId];
   if (!course) return Response.json({ error: "No such course" }, { status: 404 });
+  // (Anything given anonymously since, marked before it's shown: lib/anonpoll markAnon.)
+  if (markAnon(course, d.progress[courseId] ?? {})) save(courseId);
   // Due dates end at midnight in the course's time zone (lib/grading).
   setDueZone(course.timeZone);
   // Demo students added in 0.1.71 had made-up names: they're Demo Student A and B now.
@@ -359,7 +368,7 @@ function view(request: Request, courseId: string): Response {
     if (!course.access?.guestToken || guest !== course.access.guestToken) return Response.json({ error: "This guest link has been turned off" }, { status: 403 });
     const view: CourseState = {
       course: {
-        ...course, students: [], groups: [], groupings: undefined, joinCode: "", access: undefined, waiting: undefined, people: undefined, ownerId: undefined, trash: undefined,
+        ...course, students: [], groups: [], groupings: undefined, joinCode: "", access: undefined, waiting: undefined, people: undefined, ownerId: undefined, trash: undefined, removed: undefined,
         // Cards made for one student stay private; shared and path cards are shown without who they're for.
         weeks: marked(course.weeks).filter((w) => !w.off).map((w) => ({ ...w, lessons: w.lessons.filter((l) => !l.off).map((l) => ({ ...l, branches: {}, modules: l.modules.filter((m) => m.audience?.kind !== "student" && !unfinished(m)).map((m) => ({ ...m, ...TEACHERS_ONLY, attachments: shownFiles(m), bands: undefined, peersBy: undefined, audience: m.audience?.kind === "branch" ? m.audience : { kind: "all" as const }, questions: asked(m).length ? asked(m).map(publicQuestion) : undefined })) })) })),
       },
@@ -534,7 +543,8 @@ function visibleWork(course: Course, studentId: string): Set<string> {
 /** Keys that would reach an object's prototype; dropped from every request body. */
 const UNSAFE_KEY = /^(__proto__|constructor|prototype)$/;
 
-export async function POST(request: Request, { params }: Ctx) {
+export function POST(request: Request, ctx: Ctx) { return zoneStore.run({}, () => postCourse(request, ctx)); }
+async function postCourse(request: Request, { params }: Ctx) {
   const { courseId } = await params;
   let body: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   try {
@@ -788,7 +798,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
           const taken = (n: string) => course.students.some((x) => x.name.trim().toLowerCase() === n.trim().toLowerCase());
           if (taken(st.name)) { let k = 2; while (taken(`${st.name} ${k}`)) k++; st.name = `${st.name} ${k}`; }
           // (Someone removed before, coming back: their old place, with their work.)
-          const back = takeBackSeat(course, { userId: st.userId, email: st.email });
+          // (By email only for a confirmed address: an unconfirmed one could be anyone's.)
+          const back = takeBackSeat(course, { userId: st.userId, email: acct && verified(acct) ? st.email : undefined });
           if (back) st.id = back.id;
           course.students.push(st);
           placeInGroups(course, st.id);
@@ -801,6 +812,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // Email students on this course's list their own sign-in link, in Questhand's name. Fixed wording only.
       const me = session?.kind === "teacher" && session.userId ? d.users[session.userId] : undefined;
       if (!me || course.id === DEMO) return fail("Sign in as a teacher to send invitations", 403);
+      // (Mail in Questhand's name goes out only from an account whose own address is confirmed.)
+      if (!verified(me)) return fail("Confirm your email address first (Settings), then send invitations", 403);
       if (!mailReady()) return fail("Sending email isn’t set up on this site yet");
       const want = new Set((Array.isArray(body.studentIds) ? body.studentIds : []).map(String));
       const to = course.students.filter((st) => want.has(st.id) && st.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(st.email));
@@ -1231,6 +1244,10 @@ async function change(request: Request, courseId: string, body: Record<string, a
           if (fresh.length) return fail(`“${nowCards.find((m) => m.id === fresh[0])?.title || "That card"}” is opened by an answer: it can't go into a bundle. Take that path off first, or point it at the bundle instead.`);
         }
       }
+      // A lesson deleted meanwhile (in another tab, by a co-teacher): saving into it would keep nothing, so it's said,
+      // not answered as saved.
+      const gone = list.filter((l) => !course.weeks.some((w) => w.lessons.some((x) => x.id === l.id)));
+      if (gone.length) return Response.json({ ok: false, gone: gone.map((l) => l.id), error: `“${gone[0].title || "This lesson"}” was deleted (in another tab, or by a co-teacher), so this change wasn’t saved. Copy anything you need from it, then reload.` }, { status: 409 });
       // What the page started from: changes made meanwhile elsewhere (another tab, a co-teacher) are kept.
       const bases = (body.op === "saveLessons" ? body.bases : body.lesson ? { [body.lesson.id]: body.base } : {}) as Record<string, LessonBase | undefined> | undefined;
       for (let k = 0; k < list.length; k++) {
@@ -1540,6 +1557,12 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // Writing past the limit is turned away, never cut (what the student sees handed in is what the teacher gets).
       if (typeof body.output === "string" && body.output.length > OUTPUT_MAX) return fail(`That’s ${(body.output.length - OUTPUT_MAX).toLocaleString("en-US")} characters too long. Shorten it to hand it in.`);
       if (Array.isArray(body.responses) && body.responses.some((x: unknown) => String(x ?? "").length > RESPONSE_MAX)) return fail(`An answer is over ${RESPONSE_MAX.toLocaleString("en-US")} characters. Shorten it to hand it in.`);
+      // The same card open on two devices (or tabs): writing from one that started from older writing than what the other
+      // has saved since isn't saved over it. Said instead, with the newer writing, for the page to show (and to offer to
+      // keep its own).
+      if (typeof body.output === "string" && typeof body.was === "string" && typeof body.tab === "string" && p.output !== undefined
+        && p.savedTab && p.savedTab !== body.tab.slice(0, 20) && p.output !== body.was && p.output !== body.output)
+        return Response.json({ ok: false, conflict: true, output: p.output, responses: p.responses, error: "This was changed on another device or tab." });
       // A save of their writing that arrives after a later one from the same page (the network can reorder them): its
       // writing is older than what's kept, so it's left out (anything else it says still counts).
       if ((typeof body.output === "string" || Array.isArray(body.responses)) && typeof body.tab === "string" && Number.isFinite(body.seq)) {
@@ -1571,7 +1594,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         p.submissions = [{ id: uid("v-"), at: p.handedAt, output: p.output, responses: p.responses, work: p.work ? structuredClone(p.work) : undefined }];
       if (!versions && typeof body.output === "string" && p.handedAt && (p.status === "done" || body.status === "done") && body.output.trim() !== (p.output ?? "").trim()) p.editedAt = Date.now();
       if (body.status) { if (body.status === "done" && p.status !== "done") p.handedAt = Date.now(); p.status = body.status; if (body.status === "done") p.reopened = undefined; }
-      if (typeof body.output === "string") p.output = body.output;
+      if (typeof body.output === "string") { p.output = body.output; if (typeof body.tab === "string") p.savedTab = body.tab.slice(0, 20); }
       // Submitted: kept as it is now, as a version of its own (the same work sent again isn't a new one).
       if (versions && body.status === "done") {
         const last = p.submissions?.at(-1);
@@ -1646,7 +1669,9 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!a) return fail("That file or link can’t be added");
       const p = mine(body.studentId, body.moduleId);
       if (postSeen(p, findModule(course, body.moduleId)?.mod)) return fail(SEEN_POST);
-      p.work = [...(p.work ?? []), a].slice(-12);
+      // Up to 12: one more is refused and said (it never pushes out the first, unseen).
+      if ((p.work?.length ?? 0) >= 12) return fail("You can add up to 12 files and links here. Remove one to add another.");
+      p.work = [...(p.work ?? []), a];
       if (p.handedAt) p.editedAt = Date.now();
       if (p.status === "todo") p.status = "doing";
       p.updatedAt = Date.now();
@@ -2070,7 +2095,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (!ids.length || !text) return fail("Choose who to remind and write a message");
       const list = (d.nudges[courseId] ??= []);
       for (const sid of ids) list.push({ id: uid("n-"), studentId: sid, text, moduleId: body.moduleId ? String(body.moduleId) : undefined, at: Date.now() });
-      if (list.length > 1000) list.splice(0, list.length - 1000);
+      trimTalk(list);
       extra = { sent: ids.length };
       break;
     }
@@ -2083,7 +2108,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
       const list = (d.nudges[courseId] ??= []);
       const msg = { id: uid("n-"), studentId: body.studentId, text, at: Date.now(), ...(body.op === "messageTeacher" ? { from: "student" as const } : {}) };
       list.push(msg);
-      if (list.length > 3000) list.splice(0, list.length - 3000);
+      trimTalk(list);
       extra = { message: msg };
       break;
     }
@@ -2483,6 +2508,13 @@ async function change(request: Request, courseId: string, body: Record<string, a
       if (post.studentId !== body.studentId) return fail("You can only change your own posts");
       if (body.remove) {
         d.posts[courseId] = list.filter((p) => p.id !== post.id);
+        // Their only post gone (or the replies under it that finished someone's card): the card isn't done any more.
+        const wm = findModule(course, post.moduleId)?.mod;
+        if (wm) for (const sid of new Set([post.studentId, ...(post.comments ?? []).map((c) => c.from)])) {
+          if (!course.students.some((st) => st.id === sid)) continue;
+          const q = d.progress[courseId]?.[sid]?.[post.moduleId];
+          if (q?.status === "done" && !wallProgress(d.posts[courseId], post.moduleId, sid, needed(course, wm, sid)).done) { q.status = "doing"; q.updatedAt = Date.now(); }
+        }
         break;
       }
       const text = String(body.text ?? "").trim();
@@ -2734,6 +2766,8 @@ async function change(request: Request, courseId: string, body: Record<string, a
     // Groups changed, whatever changed them: nobody loses a card or a page they'd begun.
     groupsChanged(course, groupsWere);
     for (const id of anonVoted) { const m = findModule(course, id)?.mod; if (m && !m.anonymous) m.anonymous = true; }
+    // What's given anonymously is marked on the students' own progress, to stay hidden whatever the card becomes.
+    markAnon(course, prog);
     // A copy that's been changed isn't one any more: its Copy tag goes for good (lib/copymark.ts), on the map and on Hold.
     if (!STUDENT_OPS.has(body.op)) {
       for (const w of course.weeks) for (const l of w.lessons) l.modules = l.modules.map(settleCopy);

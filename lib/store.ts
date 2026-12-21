@@ -32,7 +32,7 @@ export interface User {
   mustVerify?: boolean;
   /** The code sent to their address, hashed, while one is out; `claim` is a sign-up waiting to take over an address
    *  someone else signed up with but never confirmed (its password hash and name). */
-  verify?: { hash: string; exp: number; sent: number; tries: number; day: string; n: number; claim?: { hash: string; salt: string; first: string; last: string } };
+  verify?: { hash: string; exp: number; sent: number; tries: number; day: string; n: number; claim?: { hash: string; salt: string; first: string; last: string; ticket?: string } };
   /** Google account id, once they've signed in with Google. */
   google?: string;
   /** Their profile photo: Google's, refreshed at each Google sign-in, or one they uploaded (then kept). */
