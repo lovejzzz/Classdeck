@@ -1153,9 +1153,11 @@ async function change(request: Request, courseId: string, body: Record<string, a
       // —— teacher —— A poll's privacy and when students see its results: at once, not held for Deal (who can see a
       // vote mustn't wait for Update). Kept on the card and on any copy of it waiting on Hold.
       const pm = findModule(course, body.moduleId)?.mod;
-      if (!pm?.poll) return fail("This card isn’t a poll");
+      // (Any card with a vote question: a card of several questions can be anonymous too, set from its Answers tab.)
+      if (!pm || !asked(pm).some((q) => isVote(pm, q))) return fail("This card has no vote");
       const patch: Partial<Module> = {};
       if ("anonymous" in body) patch.anonymous = body.anonymous ? true : undefined;
+      if (patch.anonymous && pm.signup) return fail("This poll’s answers make groups, and the groups show who picked what");
       if (pm.anonymous && !patch.anonymous && "anonymous" in body && anonVoted.includes(pm.id)) return fail("Students voted on this poll anonymously, so it stays anonymous");
       if ("showResults" in body) patch.showResults = body.showResults === "due" || body.showResults === "never" ? body.showResults : undefined;
       if (patch.showResults === "due" && !pm.due) return fail("This card has no due date yet: set one in Access first");
@@ -2730,7 +2732,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
     if (!STUDENT_OPS.has(body.op)) syncBundles(course.weeks);
     // Groups changed, whatever changed them: nobody loses a card or a page they'd begun.
     groupsChanged(course, groupsWere);
-    for (const id of anonVoted) { const m = findModule(course, id)?.mod; if (m?.poll && !m.anonymous) m.anonymous = true; }
+    for (const id of anonVoted) { const m = findModule(course, id)?.mod; if (m && !m.anonymous) m.anonymous = true; }
     // After anything that adds or moves lessons, placeholder names follow position: Lesson 1, 2, 3 across the course.
     if (STRUCTURAL.has(body.op)) {
       // A week put in or taken out doesn't move the days of the weeks after it: the first that would have moved keeps its own.

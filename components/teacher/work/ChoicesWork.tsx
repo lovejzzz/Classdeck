@@ -90,25 +90,17 @@ function PollWork(p: WorkProps) {
   const voted = people.filter((s) => progress[s.id]?.[m.id]?.status === "done" || votes.some((q) => progress[s.id]?.[m.id]?.answers?.[q.id] !== undefined));
   const not = people.filter((s) => !voted.includes(s));
   const seg = (on: boolean) => `press rounded-[7px] px-2.5 py-1 text-[12.5px] ${on ? "bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,.08)]" : "text-ink-2"}`;
-  const setAnon = async (v: boolean) => {
-    if (v === anon) return;
-    // (Its choices deal cards: they still go out, and the teacher sees only how many got each.)
-    const deals = votes.some((q) => (q.next ?? []).some((x) => (Array.isArray(x) ? x.length : !!x)));
-    if (v && !(await ask({ title: "Make this poll anonymous?", body: `No one sees who voted what, you included: only how many picked each choice. Votes already in are hidden too.${deals ? " The cards its choices open still go out; you’ll see how many students got each, not who." : ""} Once someone votes, it can’t be turned back.`, confirm: "Make it anonymous" }))) return;
-    void saveCard(p, { anonymous: v || undefined });
-  };
+
   return (
     <section className="rounded-2xl border border-line bg-white" aria-label="Votes">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-2.5">
         <span className="flex-1 whitespace-nowrap text-[12.5px] text-ink-3">{voted.length} of {people.length} voted</span>
+        {/* (Anonymous is set in Answers, beside Can skip: here it's only said, and leads there.) */}
+        {anon && (p.onAnswers
+          ? <button onClick={p.onAnswers} data-anon-tag title="Set in Answers, beside Can skip" className="press inline-flex items-center gap-1 rounded-full bg-[#eef0fb] py-0.5 pl-1.5 pr-2.5 text-[12px] text-[#4b56a8] hover:bg-[#e2e5f7]"><Icon name="eye-off" size={12} />Anonymous</button>
+          : <span data-anon-tag className="inline-flex items-center gap-1 rounded-full bg-[#eef0fb] py-0.5 pl-1.5 pr-2.5 text-[12px] text-[#4b56a8]"><Icon name="eye-off" size={12} />Anonymous</span>)}
         {!readOnly && (
           <>
-            <span className="text-[12px] text-ink-3">Names</span>
-            <span className="inline-flex rounded-[9px] bg-lane p-0.5" role="group" aria-label="Names">
-              {/* (Once anyone has voted anonymously, it stays anonymous: they were told no one would see.) */}
-              <button onClick={() => void setAnon(false)} aria-pressed={!anon} disabled={anon && voted.length > 0} title={anon && voted.length > 0 ? "Students have voted anonymously, so it stays anonymous" : undefined} className={`${seg(!anon)} disabled:cursor-not-allowed disabled:opacity-40`}>Show who</button>
-              <button onClick={() => void setAnon(true)} aria-pressed={anon} className={seg(anon)}>Anonymous</button>
-            </span>
             <span className="text-[12px] text-ink-3">Students see results</span>
             <span className="inline-flex rounded-[9px] bg-lane p-0.5" role="group" aria-label="When students see the results">
               {([[undefined, "After voting"], ["due", "After the due date"], ["never", "Never"]] as const).map(([k, t]) => (

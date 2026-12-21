@@ -13,4 +13,6 @@ export type WorkProps = {
   /** Change the card's own settings (a poll's anonymity, when students see results), as the editor does. Unset: the view
    *  saves the card's lesson itself. */
   onCard?: (patch: Partial<Module>) => void;
+  /** Go to the card's Answers tab (where a vote is made anonymous). Unset outside the card's window. */
+  onAnswers?: () => void;
 };

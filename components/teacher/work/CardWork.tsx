@@ -25,7 +25,7 @@ export function workKind(m: Module): "page" | "discussion" | "choices" | "signup
   return "page";
 }
 
-export function CardWork({ course, m, progress, choices, readOnly, onChanged, onCard }: { course: Course; m: Module; progress: ProgressMap; choices?: Record<string, Record<string, string>>; readOnly?: boolean; onChanged: () => void; onCard?: (patch: Partial<Module>) => void }) {
+export function CardWork({ course, m, progress, choices, readOnly, onChanged, onCard, onAnswers }: { course: Course; m: Module; progress: ProgressMap; choices?: Record<string, Record<string, string>>; readOnly?: boolean; onChanged: () => void; onCard?: (patch: Partial<Module>) => void; onAnswers?: () => void }) {
   // (What the views read of the course as the teacher has it: with the paths students chose, so who has a card on a
   // path is counted right.)
   const state = useMemo(() => ({ course, progress, posts: [], toolUse: {}, events: [], choices: choices ?? {}, marks: [], uptake: {} }) as unknown as CourseState, [course, progress, choices]);
@@ -37,7 +37,7 @@ export function CardWork({ course, m, progress, choices, readOnly, onChanged, on
   if (anonFollowUps(course).has(m.id) && course.students.length) return <AnonWork courseId={course.id} m={m} progress={progress} />;
   if (!kind) return null;
   if (!course.students.length) return <p className="rounded-xl border border-line bg-white px-4 py-6 text-center text-[13px] text-ink-3">No students yet. When they answer or hand this card in, it shows here.</p>;
-  const props: WorkProps = { course, m, state, readOnly, onChanged, onCard, onPick: (sid) => { setPick(sid); setTimeout(() => document.getElementById("work-review")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30); } };
+  const props: WorkProps = { course, m, state, readOnly, onChanged, onCard, onAnswers, onPick: (sid) => { setPick(sid); setTimeout(() => document.getElementById("work-review")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30); } };
   const people = course.students.filter((s) => !s.demo || course.students.every((x) => x.demo));
   const st = pick ? course.students.find((s) => s.id === pick) : undefined;
   const waiting = people.filter((s) => s.id !== pick && waitsOn(m, progress[s.id]?.[m.id]));

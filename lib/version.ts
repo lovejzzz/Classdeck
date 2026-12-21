@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.99.97",
+    date: "2026-12-21",
+    changes: [
+      "A vote is made anonymous in the card's Answers tab: an Anonymous box beside Can skip, under the vote's options (it asks first). On a dealt card it takes effect at once, without Update; once anyone has voted it stays anonymous (greyed out). A card of several questions can have anonymous votes too",
+      "Anonymous and Make groups from the answers no longer go together (the groups would show who picked what): with one ticked, the other is greyed out",
+      "A poll's Work tab no longer has the Show who / Anonymous switch: an anonymous poll shows an Anonymous tag beside how many voted, which opens Answers; when students see the results is still set there",
+    ],
+  },
+  {
     version: "0.6.99.96",
     date: "2026-12-18",
     changes: [

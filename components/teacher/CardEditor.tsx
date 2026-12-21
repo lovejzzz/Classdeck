@@ -35,7 +35,7 @@ import { anonFollowUps } from "@/lib/anonpoll";
 import { choicesWaiting } from "./work/ChoicesWork";
 import { RichText } from "@/components/RichText";
 import { StartedNote } from "@/components/cards/StartedNote";
-import { asked, gradedOf, hasKey } from "@/lib/grading";
+import { asked, gradedOf, hasKey, isVote } from "@/lib/grading";
 import { WordMenu } from "./WordMenu";
 import { cardIconOf, faceOf, openAnswers } from "@/lib/kinds";
 import { PeerFeedback } from "./PeerFeedback";
@@ -49,7 +49,7 @@ import { CardFace } from "../cards/CardFace";
 import { AudioPlayer } from "../cards/Media";
 import { MediaLift } from "../cards/MediaLift";
 import { ImageEditor } from "../ImageEditor";
-import { uploadFile } from "@/lib/client";
+import { op, uploadFile } from "@/lib/client";
 import { useDropGuard } from "@/lib/filedrop";
 import { playableArt } from "../cards/PlayArt";
 import { Avatar, Icon } from "../Icon";
@@ -647,6 +647,25 @@ export function CardEditor({
   // Classmates give feedback on each other's pages (a page the whole class writes is everyone's already).
   const peerOn = page && writes !== "class";
   // The Feedback tab is where work handed in on this card is answered: cards where each student hands in their own.
+  // Anonymous votes, set in Answers beside Can skip. On a dealt card at once (who can see a vote mustn't wait for
+  // Update), as the Work tab did; on a card not dealt yet, with the rest of it.
+  // (An anonymous card's votes never reach this page, only that a student finished it: the server says no in any case.)
+  const votedOn = !!progress && students.some((s) => progress[s.id]?.[m.id]?.status === "done" || asked(m).some((q) => isVote(m, q) && progress[s.id]?.[m.id]?.answers?.[q.id] !== undefined));
+  const anonKept = !!live?.anonymous && votedOn;
+  const setAnon = async (v: boolean) => {
+    if (v === !!m.anonymous) return;
+    if (v) {
+      const dealsCards = asked(m).some((q) => isVote(m, q) && (q.next ?? []).some((x) => (Array.isArray(x) ? x.length : !!x)));
+      if (!(await ask({ title: "Make the votes anonymous?", body: `No one sees who voted what, you included: only how many picked each choice.${votedOn ? " Votes already in are hidden too." : ""}${dealsCards ? " The cards its choices open still go out; you’ll see how many students got each, not who." : ""} Once someone votes, it can’t be turned back.`, confirm: "Make it anonymous" }))) return;
+    }
+    if (live && course) {
+      const r = await op<{ ok?: boolean; error?: string }>(course.id, { op: "pollSettings", moduleId: m.id, anonymous: v || null });
+      if (r.ok === false) return void toast(r.error ?? "Couldn’t save that", { icon: "x", tone: "plain" });
+      // (The server puts it on any copy waiting on Hold too: nothing held for Update.)
+      return void onCourseChanged?.();
+    }
+    set({ anonymous: v || undefined });
+  };
   const feedbackTab = (peerOn || openAnswers(m)) && !!course && !!progress;
   // Once students have begun (not demo students, and not by only opening it), who writes it stays.
   const begunHere = page && !!me?.begun?.includes(m.id);
@@ -1106,7 +1125,7 @@ export function CardEditor({
                   {!!m.start?.trim() && <p className="mt-1.5 text-[12px] text-ink-3">Students see a short line saying you started it, until they change something. It’s theirs to change.</p>}
                 </div>
               )}
-              {kind === "choice" && <QuestionsEditor m={m} live={live} cards={[...everyCard, ...unitCards]} onTree={onTree} onGo={onGo} onChange={set} anyone={students.some((s) => !s.demo)} />}
+              {kind === "choice" && <QuestionsEditor m={m} live={live} cards={[...everyCard, ...unitCards]} onTree={onTree} onGo={onGo} onChange={set} anyone={students.some((s) => !s.demo)} onAnon={(v) => void setAnon(v)} anonKept={anonKept} />}
               {/* A card with several right answers has a score: it can deal cards, and be tried again. */}
               {kind === "choice" && scored(m) && (inGroup ? (
                 <p className="mt-3 text-[12px] text-ink-3">Attempts are set on the bundle it’s in.</p>
@@ -1120,8 +1139,10 @@ export function CardEditor({
               {isPoll(m) && (
                 // A sign-up: each option is a group, and a student's vote puts them in it.
                 <div className="mt-3 space-y-2 rounded-xl border border-line px-3 py-2.5 text-[12.5px]">
-                  <label className="flex items-center gap-2 font-medium">
-                    <input type="checkbox" checked={!!m.signup} onChange={(e) => {
+                  <label className={`flex items-center gap-2 font-medium ${m.anonymous && !m.signup ? "cursor-not-allowed text-ink-3" : ""}`} data-make-groups
+                    title={m.anonymous && !m.signup ? "The votes are anonymous: groups would show who picked what" : undefined}>
+                    {/* (Not on an anonymous vote: who's in which group would show who voted what.) */}
+                    <input type="checkbox" checked={!!m.signup} disabled={!!m.anonymous && !m.signup} onChange={(e) => {
                       const q = m.questions?.[0];
                       const dealt = e.target.checked && q ? q.options.map((_, i) => targetsOf(q, i)) : [];
                       if (!dealt.some((t) => t.length)) return set({ signup: e.target.checked ? { names: true } : undefined });
@@ -1136,7 +1157,7 @@ export function CardEditor({
                         return gs.length ? { ...x, audience: { kind: "student" as const, studentId: "", studentIds: [], groups: gs } } : x;
                       }) });
                       toast(elsewhere ? `Cards the answers dealt here now go to each answer’s group. ${elsewhere} in another lesson ${elsewhere === 1 ? "goes" : "go"} to everyone now: set who gets ${elsewhere === 1 ? "it" : "them"} under Who & when.` : "Cards the answers dealt now go to each answer’s group", { icon: "users" });
-                    }} className="accent-[#4b56a8]" />
+                    }} className="accent-[#4b56a8] disabled:opacity-40" />
                     Make groups from the answers
                   </label>
                   {m.signup ? (
@@ -1539,7 +1560,7 @@ export function CardEditor({
                   </div>
                 )) : undefined}
                 others={everyCard.reduce((t, c) => t + (c.id !== m.id && c.grade?.weight ? c.grade.weight : 0), 0)} />}
-              {course && progress && <CardWork course={course} m={m} progress={progress} choices={choices} onCard={(patch) => set(patch)} onChanged={() => void onCourseChanged?.()} />}
+              {course && progress && <CardWork course={course} m={m} progress={progress} choices={choices} onCard={(patch) => set(patch)} onAnswers={() => setTab("answers")} onChanged={() => void onCourseChanged?.()} />}
             </div>
           )}
 
@@ -1767,7 +1788,7 @@ function shortDay(day: string): string {
 }
 
 /** A Choices card's questions: each has one right answer, several, or is a vote (none). */
-function QuestionsEditor({ m, live, onChange, cards = [], onTree, onGo, anyone = true }: { m: Module; live?: Module; onChange: (patch: Partial<Module>) => void; cards?: Module[]; onTree?: () => void; onGo?: (id: string) => void; /** Real students in the course (else nothing to warn about for them). */ anyone?: boolean }) {
+function QuestionsEditor({ m, live, onChange, cards = [], onTree, onGo, anyone = true, onAnon, anonKept = false }: { m: Module; live?: Module; onChange: (patch: Partial<Module>) => void; cards?: Module[]; onTree?: () => void; onGo?: (id: string) => void; /** Real students in the course (else nothing to warn about for them). */ anyone?: boolean; /** Make the card's votes anonymous, or not. */ onAnon?: (v: boolean) => void; /** Students have voted anonymously: it stays so. */ anonKept?: boolean }) {
   // A card that's only one vote is a poll (kept on the card); here each question says what it is.
   const questions: Question[] = (m.questions?.length ? m.questions : [{ id: `${m.id}-q`, text: "", options: ["", ""] }]).map((q) => (m.poll ? { ...q, poll: true } : q));
   const put = (list: Question[]) => onChange(list.length === 1 && list[0].poll
@@ -1781,6 +1802,15 @@ function QuestionsEditor({ m, live, onChange, cards = [], onTree, onGo, anyone =
     <label title="This question only: students can hand in the card without answering it" data-can-skip
       className="ml-auto flex flex-none cursor-pointer select-none items-center gap-1.5 pl-3 text-[12px] font-normal text-ink-3 hover:text-ink-2">
       <input type="checkbox" checked={!!q.optional} onChange={(e) => set(q.id, { optional: e.target.checked || undefined })} className="h-3.5 w-3.5 accent-[#5f5f5c]" />Can skip
+    </label>
+  );
+  /** A vote's: the card's votes anonymous (the whole card, so every vote question shows the same box). */
+  // (Not with Make groups from the answers: who's in which group would show who voted what.)
+  const anonOff = (anonKept && !!m.anonymous) || (!!m.signup && !m.anonymous);
+  const anonBox = (q: Question) => onAnon && q.poll && (
+    <label title={anonKept ? "Students have voted anonymously, so it stays anonymous" : m.signup ? "The answers make groups, and the groups show who picked what" : "No one sees who voted what, you included: only the counts"} data-anon
+      className={`flex flex-none select-none items-center gap-1.5 pl-3 text-[12px] font-normal text-ink-3 ${anonOff ? "cursor-not-allowed" : "cursor-pointer hover:text-ink-2"}`}>
+      <input type="checkbox" checked={!!m.anonymous} disabled={anonOff} onChange={(e) => onAnon(e.target.checked)} className="h-3.5 w-3.5 accent-[#5f5f5c] disabled:opacity-40" />Anonymous
     </label>
   );
   async function drop(q: Question) {
@@ -1878,7 +1908,7 @@ function QuestionsEditor({ m, live, onChange, cards = [], onTree, onGo, anyone =
                   {q.options.length < 6 && (
                     <button onClick={(e) => { focusNewOption(e.currentTarget); set(q.id, { options: [...q.options, ""] }); }} className="btn btn-quiet press h-7 px-2 text-[12px]"><Icon name="plus" size={12} /> Option</button>
                   )}
-                  {canSkip(q)}
+                  <span className="ml-auto flex items-center">{anonBox(q)}{canSkip(q)}</span>
                 </div>
               </>
             )}
