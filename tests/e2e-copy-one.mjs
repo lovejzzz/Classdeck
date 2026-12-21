@@ -124,20 +124,35 @@ await page.getByRole("button", { name: "Done", exact: true }).click(); await set
   await page.mouse.up(); await settle(900); }
 // Duplicated on Hold, as it says: opened, its window doesn't count it a card still being made; the map shows its Hold
 // tag beside it, with the Copy tag after it.
-const sample = () => page.evaluate((id) => { const xs = (window.__copyXs = []); const t0 = performance.now(); const f = () => { const el = document.querySelector(`[data-map-copy="${id}"]`); if (el) xs.push(Math.round(parseFloat(getComputedStyle(el).marginLeft))); if (performance.now() - t0 < 1800) requestAnimationFrame(f); }; requestAnimationFrame(f); }, c1.id);
+const sample = () => page.evaluate((id) => { const xs = (window.__copyXs = []); const t0 = performance.now(); const f = () => { const el = document.querySelector(`[data-map-copy="${id}"]`); if (el) xs.push(Math.round(parseFloat(getComputedStyle(el).marginLeft))); if (performance.now() - t0 < 3400) requestAnimationFrame(f); }; requestAnimationFrame(f); }, c1.id);
 await page.locator(`[data-node="${c1.id}"] .tree-head`).click(); await settle(1200);
 check("window open: its Hold tag shows, the Copy tag after it", (await page.locator(`[data-hold="${c1.id}"]`).isVisible()) && parseFloat(await page.evaluate((id) => getComputedStyle(document.querySelector(`[data-map-copy="${id}"]`)).marginLeft, c1.id)) > 20);
 await page.screenshot({ path: process.env.SHOT ?? "/dev/null" }).catch(() => {});
 // Dealt: the Hold tag goes, and the Copy tag slides into its place (eased, several steps, not a jump).
-await sample(); await page.locator("[data-card-update]").click(); await settle(2500);
+await page.evaluate((id) => { const os = (window.__ops = []); const t0 = performance.now(); const f = () => { const n = document.querySelector(`[data-node="${id}"]`); if (n) os.push(Math.round(parseFloat(getComputedStyle(n).opacity) * 100) / 100); if (performance.now() - t0 < 2400) requestAnimationFrame(f); }; requestAnimationFrame(f); }, c1.id);
+// (And its Hold tag, frame by frame: struck out, flipped over to Dealt, then stars twinkle up out of it as it fades.)
+await page.evaluate((id) => { const hs = (window.__hold = []); const t0 = performance.now(); const f = () => { const h = document.querySelector(`[data-hold="${id}"]`);
+  const w = h?.querySelector(".tr-word"), fl = h?.querySelector(".tr-flip");
+  hs.push({ t: Math.round(performance.now() - t0), on: !!h, to: h?.dataset.retiring ?? "", strike: w ? new DOMMatrix(getComputedStyle(w, "::after").transform).a : 0, flip: fl ? new DOMMatrix(getComputedStyle(fl).transform).d : 1, op: fl ? parseFloat(getComputedStyle(fl).opacity) : 0, stars: h ? Math.max(0, ...[...h.querySelectorAll(".tr-star")].map((x) => parseFloat(getComputedStyle(x).opacity))) : 0 });
+  if (performance.now() - t0 < 3400) requestAnimationFrame(f); }; requestAnimationFrame(f); }, c1.id);
+await sample(); await page.locator("[data-card-update]").click(); await settle(3600);
+{ const hs = await page.evaluate(() => window.__hold);
+  const struck = hs.find((x) => x.to === "Dealt" && x.strike > 0.95), flipped = hs.find((x) => x.to === "Dealt" && x.flip < -0.95), sparkle = hs.find((x) => x.to === "Dealt" && x.stars > 0.6), faded = hs.find((x) => x.to === "Dealt" && x.op < 0.2);
+  check("dealt: its Hold tag is struck out, flips over to Dealt, then stars twinkle out of it as it fades", !!struck && !!flipped && !!sparkle && !!faded && struck.t <= flipped.t && flipped.t < sparkle.t && !hs.at(-1).on, { struck: struck?.t, flipped: flipped?.t, sparkle: sparkle?.t, faded: faded?.t, last: hs.at(-1) });
+  check("…nothing left behind on the map after it (no smoke, no stars)", (await page.locator(".tag-smoke, .tr-star").count()) === 0); }
+{ const os = await page.evaluate(() => window.__ops), mid = new Set(os.filter((o) => o > 0.52 && o < 0.98));
+  const half = os[Math.round(os.length * 1.05 / 2.4)] ?? 1; // about 1.05 s in (it's sampled for 2.4 s)
+  check("dealt: the card fills in softly from see-through, together with its tag going (still filling in at 1 s)", os[0] <= 0.55 && os.at(-1) === 1 && mid.size >= 12 && half > 0.55 && half < 0.95, { n: os.length, mid: mid.size, half }); }
 check("dealt: the Hold tag is gone", (await page.locator(`[data-hold="${c1.id}"]`).count()) === 0);
 { const xs = await page.evaluate(() => window.__copyXs);
   check("…the Copy tag slides into its place (eased, several steps)", xs[0] > 20 && xs.at(-1) === 0 && new Set(xs.filter((x) => x > 0 && x < xs[0])).size >= 3, { xs: [...new Set(xs)] }); }
 await page.goto(`${B}/teach/${cid}?card=${c1.id}`); await settle(1200);
 await page.getByRole("tab", { name: "Answers", exact: true }).first().click(); await settle(600);
 await page.locator("[data-question]").first().fill("What does a plant need most?"); await settle(400);
-await page.keyboard.press("Escape"); await settle(1500);
-check("changed: the Copy tag is gone", (await tag().count()) === 0);
+await page.keyboard.press("Escape"); await settle(900);
+check("changed: its Copy tag flips over to Edited", (await page.locator(`[data-map-copy="${c1.id}"][data-retiring="Edited"]`).count()) === 1);
+await settle(2600);
+check("…then it's gone", (await tag().count()) === 0);
 s = await T.get(`/api/course/${cid}`);
 check("…for good (the server dropped its mark)", !copyOf(s)?.copied && copyOf(s)?.questions?.[0]?.text === "What does a plant need most?", copyOf(s));
 check("no page errors", errors.length === 0, errors);

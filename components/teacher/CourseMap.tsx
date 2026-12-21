@@ -433,6 +433,30 @@ type Menu = { port: Port; x: number; y: number; mode: "port" | "new" } | { add: 
 /** Presses that already started a card's move (the head's, then the card's around it, hear the same one). */
 const started = new WeakSet<Event>();
 
+/** The longer of two words (a tag going is as wide as the longer of its before and after). */
+const longer = (a: string, b: string) => (b.length > a.length ? b : a);
+/**
+ * A tag that's done with: its word struck out, then it flips over (top to bottom) to what the card is now, before it
+ * goes up in smoke (globals.css, .tag-retire). Hold (or Edited) turns to Dealt (or Updated), in the map's blue; Copy turns
+ * to Edited, white with a green edge.
+ */
+function RetireFaces({ from, to, kind }: { from: string; to: string; kind: "hold" | "copy" }) {
+  const front = kind === "copy" ? "bg-[#2f7b56] text-white" : from === "Edited" ? "border border-[#a0561f] bg-white text-[#8a4818]" : "bg-[#a0561f] text-white";
+  const back = kind === "copy" ? "bg-white text-[#2f7b56] shadow-[inset_0_0_0_1.5px_#2f7b56]" : "bg-[#4b56a8] text-white";
+  return (
+    <>
+      <span className="tr-size" aria-hidden="true">{longer(from, to)}</span>
+      <span className="tr-flip">
+        <span className={`tr-face tr-front ${front}`}><span className="tr-word">{from}</span></span>
+        <span className={`tr-face tr-back ${back}`}>{to}</span>
+      </span>
+      {/* (Then a few little stars twinkle up out of it, in its new colour and gold, as it fades.) */}
+      {STARS.map(([x, y], i) => <span key={i} className="tr-star" aria-hidden="true" style={{ left: `${x}%`, top: `${y}%`, background: i % 2 ? (kind === "copy" ? "#2f7b56" : "#4b56a8") : "#f2b632", animationDelay: `${1400 + i * 70}ms` }} />)}
+    </>
+  );
+}
+/** Where a going tag's stars come up, across it (percent of its width and height). */
+const STARS: [number, number][] = [[2, 5], [34, -45], [72, -5], [92, 45], [18, 60], [56, 70]];
 /** A map tag's width (Hold, Undealt, Edited, Copy) at the tag size `u`: its word, and its padding. */
 const tagW = (word: string, u: number) => (word.length * 6.3 + 20) * u;
 /** A card's tags in a row: how wide all of them are (to centre them on its top edge while the cards wiggle). */
@@ -1742,7 +1766,44 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   // sleeve, and slides to its own place (the cards after it make room); the card gives a little as it comes free.
   // (Its tags, Hold and Copy, wait until it's in its place, then pop up on it: `landed` is the pull that's done.)
   const [pullDone, setPullDone] = useState(0);
+  // A tag that's done with (its card dealt, or its copy changed): it's struck out, flips over to what it is now (Dealt,
+  // Updated, Edited), and goes up in smoke. `retiring`: those still doing that, by card, with the words before and after.
+  const [retiring, setRetiring] = useState<Record<string, { hold?: { from: string; to: string }; copy?: { from: string; to: string } }>>({});
+  const tagsWas = useRef<Map<string, { hold: string; copy: boolean }> | null>(null);
   const pulling = (id: string) => !!pulled && pulled.to === id && pullDone !== pulled.at && Date.now() - pulled.at < 3000;
+  // What each card's tags say now (its Hold tag's word, or none; a Copy tag or not), to see which have just gone.
+  const holdWordOf = (id: string, members?: { id: string }[]) => {
+    const ids = held ? [id, ...(members ?? []).map((c) => c.id)].filter((x) => held.has(x)) : [];
+    if (!held || !ids.length || ids.every((x) => undecided?.has(x))) return "";
+    return ids[0] === id && !held.get(id) ? (undealt?.has(id) ? "Undealt" : "Hold") : "Edited";
+  };
+  const tagsNow = new Map([...nodes.values()].map((nd) => [nd.m.id, { hold: holdWordOf(nd.m.id, nd.members), copy: freshCopy(nd.m) }]));
+  const tagsKey = [...tagsNow].map(([id, t]) => `${id}:${t.hold}:${t.copy ? 1 : 0}`).join("|");
+  useEffect(() => {
+    const was = tagsWas.current;
+    tagsWas.current = tagsNow;
+    // (Not on the first look, nor before the held cards are known: nothing has changed yet.)
+    if (!was || !held) return;
+    const add: typeof retiring = {};
+    for (const [id, w] of was) {
+      const now = tagsNow.get(id);
+      if (!now) continue; // the card itself is gone (deleted, undone): its tags go with it
+      if (w.hold && !now.hold) add[id] = { ...add[id], hold: { from: w.hold, to: w.hold === "Edited" ? "Updated" : "Dealt" } };
+      if (w.copy && !now.copy) add[id] = { ...add[id], copy: { from: "Copy", to: "Edited" } };
+    }
+    const ids = Object.keys(add);
+    if (!ids.length) return;
+    setRetiring((r) => ({ ...r, ...Object.fromEntries(ids.map((id) => [id, { ...r[id], ...add[id] }])) }));
+    // A card dealt fills in from see-through together with its Hold tag going (struck out, flipped, up in smoke): one
+    // movement, the same length, not a quick fade before the tag has begun.
+    if (!reducedMotion()) for (const id of ids) {
+      if (!add[id].hold || add[id].hold!.to !== "Dealt") continue;
+      const n = scroller.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(id)}"]`);
+      n?.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 2250, easing: "cubic-bezier(0.45, 0, 0.25, 1)" });
+    }
+    setTimeout(() => setRetiring((r) => { const next = { ...r }; for (const id of ids) delete next[id]; return next; }), reducedMotion() ? 0 : 2600);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tagsKey, !!held]);
   useEffect(() => {
     if (!pulled) return;
     const at = pulled.at;
@@ -3862,7 +3923,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 yet, is solid: it's in their hands. */}
             {held && [...nodes.values()].map((nd) => {
               const ids = [nd.m.id, ...(nd.members ?? []).map((c) => c.id)].filter((x) => held.has(x));
-              if (!ids.length || ids.every((x) => undecided?.has(x)) || moving?.id === nd.m.id || pulling(nd.m.id)) return null;
+              const ret = retiring[nd.m.id]?.hold;
+              if (((!ids.length || ids.every((x) => undecided?.has(x))) && !ret) || moving?.id === nd.m.id || pulling(nd.m.id)) return null;
               const p = at(nd.m.id), hold = ids[0] === nd.m.id ? !held.get(nd.m.id) : false;
               // Its size steps up as the map zooms out, band by band (the same bands as the cards' words), so it never
               // reads smaller than about 11px: sized for the bottom of its band.
@@ -3873,33 +3935,37 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               // (Hidden while its card shows its back, which has its own tag: the face is set frame by frame, below.)
               // While the cards wiggle (a long press), its tags move up to the middle of the card's top edge, clear of the
               // buttons at its corners: Hold, and its Copy tag after it, centred together.
-              const word = hold ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited";
-              const mid = jiggle && !tiny ? tagRow(word, freshCopy(nd.m) && !pulling(nd.m.id), u) : null;
+              const word = ret ? longer(ret.from, ret.to) : hold ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited";
+              const mid = jiggle && !tiny ? tagRow(word, (freshCopy(nd.m) || !!retiring[nd.m.id]?.copy) && !pulling(nd.m.id), u) : null;
+              // (Going, it's the same element, so it's never taken away mid-way: it only loses its smoke-on-removal mark.)
               return (
-                <span key={`hold-${nd.m.id}`} data-hold={nd.m.id} data-smoke-tag data-smoke-of={nd.m.id}
-                  className={`tag-bubble pointer-events-none absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)] ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} style={{ ["--ring" as string]: "#a0561f", left: tiny ? p.x + W / 2 : mid ? p.x + W / 2 - mid.all / 2 : p.x - 8 * u, top: p.y - 10 * u, translate: tiny ? "-50% 0" : undefined, transition: TAG_SLIDE, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>{word}</span>
+                <span key={`hold-${nd.m.id}`} data-hold={nd.m.id} data-smoke-tag={ret ? undefined : ""} data-smoke-of={nd.m.id} data-retiring={ret ? ret.to : undefined}
+                  className={`${ret ? "tag-retire" : `tag-bubble ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} pointer-events-none absolute z-20 rounded-full font-semibold ${ret ? "" : "shadow-[0_2px_6px_rgba(20,20,18,0.2)]"}`} style={{ ["--ring" as string]: "#a0561f", left: tiny ? p.x + W / 2 : mid ? p.x + W / 2 - mid.all / 2 : p.x - 8 * u, top: p.y - 10 * u, translate: tiny ? "-50% 0" : undefined, transition: TAG_SLIDE, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>{ret ? <RetireFaces from={ret.from} to={ret.to} kind="hold" /> : word}</span>
               );
             })}
             {/* A copy not changed since it was made (lib/copymark.ts): the green Copy tag, as in The Zone, right after its Hold
                 tag (any change to it and it goes up in smoke). */}
             {[...nodes.values()].map((nd) => {
-              if (!freshCopy(nd.m) || moving?.id === nd.m.id || pulling(nd.m.id)) return null;
+              const ret = retiring[nd.m.id]?.copy;
+              if ((!freshCopy(nd.m) && !ret) || moving?.id === nd.m.id || pulling(nd.m.id)) return null;
               const p = at(nd.m.id);
               const tiny = zoom < 0.26;
               const low = zoom >= 1 ? 0 : zoom >= 0.8 ? 0.8 : zoom >= 0.55 ? 0.55 : zoom >= 0.4 ? 0.4 : 0.26;
               const f = tiny ? 10.5 / zoom : low ? 11 / low : 11.5, u = f / 11.5;
               // (After the Hold tag, when it has one: its width from its word.)
               const ids = held ? [nd.m.id, ...(nd.members ?? []).map((c) => c.id)].filter((x) => held.has(x)) : [];
-              const hasHold = !!held && ids.length > 0 && !ids.every((x) => undecided?.has(x));
-              const word = !hasHold ? "" : ids[0] === nd.m.id && !held!.get(nd.m.id) ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited";
+              // (A Hold tag going still takes its room, as its longer word, until it's gone.)
+              const holdRet = retiring[nd.m.id]?.hold;
+              const hasHold = (!!held && ids.length > 0 && !ids.every((x) => undecided?.has(x))) || !!holdRet;
+              const word = holdRet ? longer(holdRet.from, holdRet.to) : !hasHold ? "" : ids[0] === nd.m.id && !held!.get(nd.m.id) ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited";
               const after = hasHold ? tagW(word, u) + 4 * u : 0;
               // (While the cards wiggle: centred on the top edge, with its Hold tag: see the Hold tag.)
               const mid = jiggle && !tiny ? (hasHold ? tagRow(word, true, u) : { all: tagW("Copy", u) }) : null;
               return (
-                <span key={`copy-${nd.m.id}`} data-map-copy={nd.m.id} data-smoke-tag data-smoke-of={nd.m.id}
-                  className="tag-bubble pointer-events-none absolute z-20 rounded-full bg-[#2f7b56] font-semibold text-white shadow-[0_2px_6px_rgba(20,20,18,0.2)]"
+                <span key={`copy-${nd.m.id}`} data-map-copy={nd.m.id} data-smoke-tag={ret ? undefined : ""} data-smoke-of={nd.m.id} data-retiring={ret ? ret.to : undefined}
+                  className={`${ret ? "tag-retire" : "tag-bubble bg-[#2f7b56] text-white shadow-[0_2px_6px_rgba(20,20,18,0.2)]"} pointer-events-none absolute z-20 rounded-full font-semibold`}
                   // (Its place after the Hold tag is a margin, eased: when the Hold tag goes (dealt), it slides into its place.)
-                  style={{ left: tiny ? p.x + W / 2 : mid ? p.x + W / 2 - mid.all / 2 : p.x - 8 * u, marginLeft: tiny ? (hasHold ? after / 2 : 0) : after, top: p.y - 10 * u, translate: tiny ? (hasHold ? "0 0" : "-50% 0") : undefined, transition: `${TAG_SLIDE}, margin-left 320ms cubic-bezier(0.22, 1, 0.36, 1) 80ms`, ["--i" as string]: hasHold ? 3 : 0, ["--ring" as string]: "#2f7b56", fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>Copy</span>
+                  style={{ left: tiny ? p.x + W / 2 : mid ? p.x + W / 2 - mid.all / 2 : p.x - 8 * u, marginLeft: tiny ? (hasHold ? after / 2 : 0) : after, top: p.y - 10 * u, translate: tiny ? (hasHold ? "0 0" : "-50% 0") : undefined, transition: `${TAG_SLIDE}, margin-left 320ms cubic-bezier(0.22, 1, 0.36, 1) 80ms`, ["--i" as string]: hasHold ? 3 : 0, ["--ring" as string]: "#2f7b56", fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>{ret ? <RetireFaces from={ret.from} to={ret.to} kind="copy" /> : "Copy"}</span>
               );
             })}
             {flying.map((f) => (
