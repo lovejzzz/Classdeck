@@ -2765,8 +2765,23 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   /** The cards some of whose lines (to other cards) have to go round them. */
   // (Only lines drawn now: one to a card folded away has no ends.)
   const goesRound = new Set(drawn.filter((w) => !units.has(w.to)).flatMap((w) => { try { const { a, b } = straightEnds(w); return crossesOwn(w.from, a, b) ? [nodeOf(w.from)] : []; } catch { return []; } }));
+  /**
+   * A line into another lesson's card (drawn dashed): not straight across the lessons and cards between, but as the
+   * map's lines between lessons run, at right angles: out into the gap right of its card (each answer a lane further
+   * out), down (or up) that gap, across just above the row of the card it deals (each a little higher), and straight down
+   * into it. The gaps between cards line up from lesson to lesson, so it runs past cards, not over them.
+   */
+  const acrossLessons = (w: Wire, a: P, b: P): P[] => {
+    const nid = nodeOf(w.from), p = at(nid), lane = laneOf.get(w) ?? 0;
+    // (Layered as the map's other lines are: a lane 14 apart, each a step further out and turning a step higher, so
+    // lines side by side never sit on each other or cross; at most four lanes fit the gap.)
+    const gx = p.x + W + 16 + Math.min(lane, 3) * 14, gy = b.y - 18 - lane * 12;
+    return straightIn([a, { x: gx, y: a.y }, { x: gx, y: gy }, { x: b.x, y: gy }, b], p.x + W + 6, 10);
+  };
   const bandEnds = (w: Wire) => {
     const { a, b } = straightEnds(w);
+    const from = nodes.get(nodeOf(w.from)), to = nodes.get(w.to);
+    if (from && to && from.li !== to.li) return { a, b, pts: acrossLessons(w, a, b) };
     return { a, b, pts: roundCard(w.from, a, b, laneOf.get(w) ?? 0, goesRound.has(nodeOf(w.from))) };
   };
   /** Cut a band where the scissors are: they close (0.1 s), the line is deleted (asking first if that gives its card to
@@ -3286,7 +3301,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 if (!units.has(w.to)) {
                   const { pts } = bandEnds(w), key = keyOf(w);
                   return (
-                    <g key={key} style={{ opacity: dim ? 0.22 : 1, transition: "opacity 0.25s" }}>
+                    <g key={key} data-map-band={key} data-pts={JSON.stringify(pts.map((q) => [Math.round(q.x), Math.round(q.y)]))} style={{ opacity: dim ? 0.22 : 1, transition: "opacity 0.25s" }}>
                       <ElasticBand pts={pts} color={c} k={k} on={on || snip?.key === key} dashed={cross} flow={n > 0 && live} fresh={!!seenWires.current && !seenWires.current.has(key)} />
                     </g>
                   );

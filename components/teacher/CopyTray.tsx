@@ -3,6 +3,18 @@
 // screen rects are right as they are. (See lib/zoom.ts.)
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+// While something is being dragged (a line from a diamond, a card), the lines between The Zone and the map take no
+// presses: the place it's dropped on, a lesson's point right under the trunk say, gets it, not the line over it
+// (map-cards.css, html[data-dragging]).
+if (typeof window !== "undefined") {
+  let down: { x: number; y: number } | null = null;
+  // (Lifted once the drop has been taken: its own handlers look at what's under the pointer as the button comes up.)
+  const done = () => { down = null; setTimeout(() => { if (!down) delete document.documentElement.dataset.dragging; }, 0); };
+  window.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; }, true);
+  window.addEventListener("pointermove", (e) => { if (down && e.buttons && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) document.documentElement.dataset.dragging = ""; }, true);
+  window.addEventListener("pointerup", done, true);
+  window.addEventListener("pointercancel", done, true);
+}
 /** Drawn before this frame is shown: once what's running now is done (React may be drawing something else this very
  *  moment, and can't be asked to draw at once in the middle of that), still before the page is painted. */
 const drawSoon = (f: () => void) => queueMicrotask(() => flushSync(f));
@@ -845,12 +857,23 @@ export function CopyWires({ links, placed, zoom, mapPort, onCut, onHold }: { lin
       // or week's point), and down into it: square turns, never across the map's middle. The lanes go in the order of
       // where the lines end, top to bottom, so they don't cross on the trunk.
       const onMap = ends.filter((e) => trunked.has(e.key)).sort((x, y) => x.b.y - y.b.y || x.b.x - y.b.x);
-      onMap.forEach((e, i) => {
-        const x = m.left + (12 + i * 7) * zoom, toUnit = units.has(e.key);
+      // (Into a lesson's or week's point, which sits right at the map's edge: down the gap between The Zone and the map,
+      // left of the trunk, and straight across into it.)
+      onMap.filter((e) => units.has(e.key)).forEach((e, j) => {
+        const x = m.left - (8 + j * 10) * zoom;
+        if (x <= e.a.x + 6 * zoom) return;
+        out[e.key] = [e.a, { x, y: e.a.y }, { x, y: e.b.y }, e.b];
+      });
+      // (Where a line into a lesson's point goes across, at that point's height: no other line runs along beside it.)
+      const across = onMap.filter((e) => units.has(e.key) && out[e.key]?.length === 4).map((e) => ({ y: e.b.y, from: out[e.key][1].x, to: e.b.x }));
+      onMap.filter((e) => !units.has(e.key)).forEach((e, i) => {
+        const x = m.left + (12 + i * 14) * zoom;
         if (e.b.x < x + 12 * zoom) return;
-        out[e.key] = toUnit
-          ? [e.a, { x, y: e.a.y }, { x, y: e.b.y }, e.b]
-          : [e.a, { x, y: e.a.y }, { x, y: e.b.y - (22 + i * 4) * zoom }, { x: e.b.x, y: e.b.y - (22 + i * 4) * zoom }, e.b];
+        const gy = e.b.y - (18 + i * 12) * zoom, end = [{ x, y: gy }, { x: e.b.x, y: gy }, e.b];
+        // Leaving its diamond level with one of those: a step up (or down) just out of the diamond first, 12 clear of it.
+        const by = across.find((u) => Math.abs(u.y - e.a.y) < 10 * zoom && x > u.from && e.a.x < u.to);
+        if (by) { const y = by.y + (e.a.y >= by.y ? 12 : -12) * zoom, sx = e.a.x + 10 * zoom; out[e.key] = [e.a, { x: sx, y: e.a.y }, { x: sx, y }, { x, y }, ...end]; }
+        else out[e.key] = [e.a, { x, y: e.a.y }, ...end];
       });
       // (Over The Zone's cards, not its header; and over the map.)
       const z = tray.querySelector("[data-tray-body]")?.getBoundingClientRect() ?? t;

@@ -83,3 +83,6 @@
 .dup-sign .dup-back { transform-box: fill-box; color: #2f7b56; animation: dup-peel 1.8s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
 @keyframes dup-peel { 0%, 15% { transform: none; } 50%, 65% { transform: translate(-2.2px, -2.2px); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .dup-sign .dup-back { animation: none; } }
+
+/* (0.6.99.96) A drag going on: the lines between The Zone and the map take no presses (what's under them gets the drop). */
+html[data-dragging] [data-zone-line] { pointer-events: none !important; }

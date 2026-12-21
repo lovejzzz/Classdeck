@@ -64,9 +64,11 @@ check("set up: the quiz and its follow-ups are in The Zone", P && DARK, { P, DAR
 const port = (id, key) => `[data-tray-card="${id}"] [data-tray-port="${key}"] button`;
 await drag(mid(await box(port(P, `${P}|q1|2`))), mid(await box('[data-node="c-l3"] .tree-head')));
 await drag(mid(await box(port(DARK, `${DARK}|q2|1`))), mid(await box('[data-node="c-l2b"] .tree-head')));
-await drag(mid(await box(port(DARK, `${DARK}|q2|0`))), mid(await box(`[data-sign="${L3.id}"] [data-in]`)));
+const inPt = mid(await box(`[data-sign="${L3.id}"] [data-in]`));
+const underIn = await page.evaluate(({ x, y }) => { const el = document.elementFromPoint(x, y); return `${el?.tagName}.${String(el?.className?.baseVal ?? el?.className).slice(0, 40)} ${el?.closest("[data-unit]")?.dataset.unit ?? ""} ${el?.getAttribute("data-zone-line") ?? ""}`; }, inPt);
+await drag(mid(await box(port(DARK, `${DARK}|q2|0`))), inPt);
 const ZM = [`${P}|q1|2>c-l3`, `${DARK}|q2|1>c-l2b`, `${DARK}|q2|0>${L3.id}`];
-check("three lines from The Zone onto the map", ZM.every((k) => true) && (await lines()).filter((k) => ZM.includes(k)).length === 3, await lines());
+check("three lines from The Zone onto the map", (await lines()).filter((k) => ZM.includes(k)).length === 3, { lines: await lines(), underIn, inPt });
 
 // —— How they run ——
 /** A line as drawn (screen points), the map's box, its cards, and where each line should end and start. */
@@ -77,19 +79,22 @@ const shape = () => page.evaluate((keys) => {
   return { map: { l: map.left, t: map.top, r: map.right, b: map.bottom }, cards, lines: Object.fromEntries(keys.map((k) => [k, pts(k)])) };
 }, ZM);
 let sh = await shape();
+const sh0 = sh, zoom0 = parseInt(await page.locator('[aria-label="Fit the map"]').innerText()) / 100 || 1;
 // (A picture of it, to look at: SHOT=path node tests/e2e-zone-trunk.mjs)
 if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 for (const k of ZM) {
   const p = sh.lines[k], toUnit = k.endsWith(L3.id), to = k.split(">")[1];
   const square = p.length >= 3 && p.slice(1).every((q, i) => Math.abs(q.x - p[i].x) < 0.6 || Math.abs(q.y - p[i].y) < 0.6);
   check(`${toUnit ? "to a lesson" : `to “${to}”`}: square turns only`, square, p);
-  check(`${toUnit ? "to a lesson" : `to “${to}”`}: down a trunk just inside the map's left edge`, p.length >= 3 && p[1].x > sh.map.l && p[1].x < sh.map.l + 60, { trunk: p[1]?.x, map: sh.map.l });
+  if (toUnit) check("to a lesson: down the gap at the map's left edge", p.length >= 3 && p[1].x < sh.map.l && p[1].x > sh.map.l - 30, { down: p[1]?.x, map: sh.map.l });
+  // (The trunk: the stretch down before the last turn across; a line that steps aside first has one stretch more.)
+  else check(`to “${to}”: down a trunk just inside the map's left edge`, p.length >= 4 && p.at(-3).x > sh.map.l && p.at(-3).x < sh.map.l + 60, { trunk: p.at(-3)?.x, map: sh.map.l });
   // (Through a card: any stretch that runs inside a map card other than the one it ends in.)
   const through = sh.cards.filter((c) => c.id !== to).find((c) => p.slice(1).some((q, i) => { const a = p[i]; for (let f = 0.05; f < 1; f += 0.05) { const x = a.x + (q.x - a.x) * f, y = a.y + (q.y - a.y) * f; if (x > c.l + 3 && x < c.r - 3 && y > c.t + 3 && y < c.b - 3) return true; } return false; }));
   check(`${toUnit ? "to a lesson" : `to “${to}”`}: through no card of the map`, !through, through);
   if (!toUnit) { const e = p.at(-1), f = p.at(-2), c = sh.cards.find((x) => x.id === to); check(`to “${to}”: straight down into its top, in the middle`, Math.abs(e.x - f.x) < 0.6 && f.y < e.y && Math.abs(e.x - (c.l + c.r) / 2) < 2 && Math.abs(e.y - c.t) < 8, { e, f, c }); }
 }
-const trunks = ZM.map((k) => sh.lines[k][1]?.x);
+const trunks = ZM.map((k) => (k.endsWith(L3.id) ? sh.lines[k][1] : sh.lines[k].at(-3))?.x);
 check("each line has its own lane on the trunk", new Set(trunks.map((x) => Math.round(x))).size === 3, trunks);
 
 // —— Their ends on their diamonds, frame by frame ——
@@ -153,6 +158,36 @@ check(`pinch-zooming the map: still on them (worst ${r[0].worst}px)`, r[0].worst
 await settle(600);
 sh = await shape();
 check("afterwards: all still square turns", ZM.every((k) => { const p = sh.lines[k]; return p.length >= 3 && p.slice(1).every((q, i) => Math.abs(q.x - p[i].x) < 0.6 || Math.abs(q.y - p[i].y) < 0.6); }), sh.lines);
+
+// —— The map's own lines into another lesson's cards: square too, past cards, not over them ——
+const bands = await page.evaluate(() => {
+  const cards = [...document.querySelectorAll("[aria-label='Course map'] [data-node]")].map((n) => ({ id: n.dataset.node, l: n.offsetLeft, t: n.offsetTop, r: n.offsetLeft + n.offsetWidth, b: n.offsetTop + n.offsetHeight }));
+  return { cards, bands: [...document.querySelectorAll("[data-map-band]")].map((g) => ({ key: g.dataset.mapBand, pts: JSON.parse(g.dataset.pts ?? "[]").map(([x, y]) => ({ x, y })) })) };
+});
+for (const to of ["c-sun", "c-dark"]) {
+  const band = bands.bands.find((x) => x.key.startsWith("c-quiz-") && x.key.endsWith(`-${to}`)), p = band?.pts ?? [];
+  check(`the map's line from Lesson 1 into “${to}” (Lesson 2): square turns only`, p.length >= 3 && p.slice(1).every((q, i) => Math.abs(q.x - p[i].x) <= 1 || Math.abs(q.y - p[i].y) <= 1), p);
+  const through = bands.cards.filter((c) => c.id !== to && c.id !== "c-quiz").find((c) => p.slice(1).some((q, i) => { const a = p[i]; for (let f = 0.05; f < 1; f += 0.05) { const x = a.x + (q.x - a.x) * f, y = a.y + (q.y - a.y) * f; if (x > c.l + 3 && x < c.r - 3 && y > c.t + 3 && y < c.b - 3) return true; } return false; }));
+  check(`…through no other card`, !through, through);
+  const c = bands.cards.find((x) => x.id === to), e = p.at(-1), f = p.at(-2);
+  check(`…and straight down into the middle of its top`, c && e && f && Math.abs(e.x - f.x) <= 1 && f.y < e.y && Math.abs(e.x - (c.l + c.r) / 2) < 3, { e, f, c });
+}
+
+// (Layered, as the map's lines are: two lines that run side by side are at least 10px apart, never on each other.)
+const near = (p, q) => { let worst = Infinity; for (let i = 1; i < p.length; i++) for (let j = 1; j < q.length; j++) {
+  const [a, b, c, d] = [p[i - 1], p[i], q[j - 1], q[j]];
+  const va = Math.abs(a.x - b.x) <= 1, vc = Math.abs(c.x - d.x) <= 1, ha = Math.abs(a.y - b.y) <= 1, hc = Math.abs(c.y - d.y) <= 1;
+  const overlap = (lo1, hi1, lo2, hi2) => Math.min(hi1, hi2) - Math.max(lo1, lo2) > 8;
+  if (va && vc && overlap(Math.min(a.y, b.y), Math.max(a.y, b.y), Math.min(c.y, d.y), Math.max(c.y, d.y))) worst = Math.min(worst, Math.abs(a.x - c.x));
+  if (ha && hc && overlap(Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(c.x, d.x), Math.max(c.x, d.x))) worst = Math.min(worst, Math.abs(a.y - c.y));
+} return worst; };
+const quiz = ["c-sun", "c-dark"].map((to) => bands.bands.find((x) => x.key.startsWith("c-quiz-") && x.key.endsWith(`-${to}`))?.pts ?? []);
+const gap = near(quiz[0], quiz[1]);
+check(`the two lines out of one card run side by side at least 10px apart (${gap === Infinity ? "never side by side" : `${gap}px`})`, gap >= 10, gap);
+const zm = sh0;
+const gaps = []; for (let i = 0; i < ZM.length; i++) for (let j = i + 1; j < ZM.length; j++) gaps.push(near(zm.lines[ZM[i]], zm.lines[ZM[j]]));
+const zoomNow = zoom0;
+check(`lines from The Zone side by side on the trunk at least 10px apart at this zoom (closest ${Math.round(Math.min(...gaps) / zoomNow)}px)`, Math.min(...gaps) / zoomNow >= 10, gaps);
 
 // —— No little step above a card ——
 /** Every line drawn in The Zone and between The Zone and the map: none has a short stretch across just before it ends. */
