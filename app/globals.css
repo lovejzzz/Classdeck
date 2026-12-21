@@ -55,7 +55,9 @@ body {
 @keyframes tag-strike { to { transform: scaleX(1); } }
 @keyframes tag-flip { to { transform: rotateX(180deg); } }
 @keyframes tag-gone { to { visibility: hidden; } }
-.tag-retire .tr-flip { animation: tag-flip 0.52s cubic-bezier(0.34, 1.56, 0.64, 1) 0.5s both, tag-fade 0.42s ease-out 1.5s forwards; }
+/* (The fade is on its new face, never on what flips: an opacity there flattens the turn and shows the old word back to front.) */
+.tag-retire .tr-flip { animation: tag-flip 0.52s cubic-bezier(0.34, 1.56, 0.64, 1) 0.5s both; }
+.tag-retire .tr-back { animation: tag-fade 0.42s ease-out 1.5s forwards; }
 .tag-retire .tr-star { position: absolute; width: 0.8em; height: 0.8em; opacity: 0; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: tag-twinkle 0.7s ease-out forwards; }
 @keyframes tag-fade { to { opacity: 0; } }
 @keyframes tag-twinkle { 0% { opacity: 0; transform: scale(0); } 35% { opacity: 1; transform: scale(1.2) rotate(45deg); } 100% { opacity: 0; transform: translateY(-1em) scale(0.3) rotate(120deg); } }

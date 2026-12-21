@@ -133,9 +133,17 @@ await page.evaluate((id) => { const os = (window.__ops = []); const t0 = perform
 // (And its Hold tag, frame by frame: struck out, flipped over to Dealt, then stars twinkle up out of it as it fades.)
 await page.evaluate((id) => { const hs = (window.__hold = []); const t0 = performance.now(); const f = () => { const h = document.querySelector(`[data-hold="${id}"]`);
   const w = h?.querySelector(".tr-word"), fl = h?.querySelector(".tr-flip");
-  hs.push({ t: Math.round(performance.now() - t0), on: !!h, to: h?.dataset.retiring ?? "", strike: w ? new DOMMatrix(getComputedStyle(w, "::after").transform).a : 0, flip: fl ? new DOMMatrix(getComputedStyle(fl).transform).d : 1, op: fl ? parseFloat(getComputedStyle(fl).opacity) : 0, stars: h ? Math.max(0, ...[...h.querySelectorAll(".tr-star")].map((x) => parseFloat(getComputedStyle(x).opacity))) : 0 });
+  hs.push({ t: Math.round(performance.now() - t0), on: !!h, to: h?.dataset.retiring ?? "", strike: w ? new DOMMatrix(getComputedStyle(w, "::after").transform).a : 0, flip: fl ? new DOMMatrix(getComputedStyle(fl).transform).d : 1, op: fl ? parseFloat(getComputedStyle(h.querySelector(".tr-back")).opacity) : 0, stars: h ? Math.max(0, ...[...h.querySelectorAll(".tr-star")].map((x) => parseFloat(getComputedStyle(x).opacity))) : 0 });
   if (performance.now() - t0 < 3400) requestAnimationFrame(f); }; requestAnimationFrame(f); }, c1.id);
+// (DEAL_FRAMES=dir: the deal filmed frame by frame there, with each frame's time.)
+let dealFilm = null; const dealTimes = [];
+if (process.env.DEAL_FRAMES) { const fs = await import("node:fs"); dealFilm = await ctx.newCDPSession(page); let n = 0;
+  dealFilm.on("Page.screencastFrame", async (f) => { fs.writeFileSync(`${process.env.DEAL_FRAMES}/f${String(n++).padStart(5, "0")}.jpg`, Buffer.from(f.data, "base64")); dealTimes.push(f.metadata.timestamp); await dealFilm.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); });
+  await dealFilm.send("Page.startScreencast", { format: "jpeg", quality: 90 }); await settle(500); }
+await page.evaluate(() => { window.__ghosts = 0; new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains("tag-smoke")) window.__ghosts++; }).observe(document.body, { childList: true, subtree: true }); });
 await sample(); await page.locator("[data-card-update]").click(); await settle(3600);
+check("…its tags are never taken off and put back on the way (no smoke copy of one left behind)", (await page.evaluate(() => window.__ghosts)) === 0, await page.evaluate(() => window.__ghosts));
+if (dealFilm) { await dealFilm.send("Page.stopScreencast"); (await import("node:fs")).writeFileSync(`${process.env.DEAL_FRAMES}/ts.json`, JSON.stringify(dealTimes)); }
 { const hs = await page.evaluate(() => window.__hold);
   const struck = hs.find((x) => x.to === "Dealt" && x.strike > 0.95), flipped = hs.find((x) => x.to === "Dealt" && x.flip < -0.95), sparkle = hs.find((x) => x.to === "Dealt" && x.stars > 0.6), faded = hs.find((x) => x.to === "Dealt" && x.op < 0.2);
   check("dealt: its Hold tag is struck out, flips over to Dealt, then stars twinkle out of it as it fades", !!struck && !!flipped && !!sparkle && !!faded && struck.t <= flipped.t && flipped.t < sparkle.t && !hs.at(-1).on, { struck: struck?.t, flipped: flipped?.t, sparkle: sparkle?.t, faded: faded?.t, last: hs.at(-1) });

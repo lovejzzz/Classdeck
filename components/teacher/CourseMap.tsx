@@ -1779,18 +1779,26 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   };
   const tagsNow = new Map([...nodes.values()].map((nd) => [nd.m.id, { hold: holdWordOf(nd.m.id, nd.members), copy: freshCopy(nd.m) }]));
   const tagsKey = [...tagsNow].map(([id, t]) => `${id}:${t.hold}:${t.copy ? 1 : 0}`).join("|");
-  useEffect(() => {
-    const was = tagsWas.current;
-    tagsWas.current = tagsNow;
-    // (Not on the first look, nor before the held cards are known: nothing has changed yet.)
-    if (!was || !held) return;
+  /** Tags there before and gone now, their cards still here: they're going (struck out, flipped over, sparkling away). */
+  const goneTags = (was: Map<string, { hold: string; copy: boolean }> | null) => {
     const add: typeof retiring = {};
+    if (!was || !held) return add; // (not on the first look, nor before the held cards are known: nothing has changed)
     for (const [id, w] of was) {
       const now = tagsNow.get(id);
       if (!now) continue; // the card itself is gone (deleted, undone): its tags go with it
       if (w.hold && !now.hold) add[id] = { ...add[id], hold: { from: w.hold, to: w.hold === "Edited" ? "Updated" : "Dealt" } };
       if (w.copy && !now.copy) add[id] = { ...add[id], copy: { from: "Copy", to: "Edited" } };
     }
+    return add;
+  };
+  // (Seen already as this frame is drawn, not a frame later: taken off the page for one frame, a tag would go up in smoke
+  // and come back to go again.)
+  const goingNow = goneTags(tagsWas.current);
+  const tagsGoing: typeof retiring = { ...goingNow };
+  for (const [id, r] of Object.entries(retiring)) tagsGoing[id] = { ...tagsGoing[id], ...r };
+  useEffect(() => {
+    const add = goneTags(tagsWas.current);
+    tagsWas.current = tagsNow;
     const ids = Object.keys(add);
     if (!ids.length) return;
     setRetiring((r) => ({ ...r, ...Object.fromEntries(ids.map((id) => [id, { ...r[id], ...add[id] }])) }));
@@ -3923,7 +3931,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 yet, is solid: it's in their hands. */}
             {held && [...nodes.values()].map((nd) => {
               const ids = [nd.m.id, ...(nd.members ?? []).map((c) => c.id)].filter((x) => held.has(x));
-              const ret = retiring[nd.m.id]?.hold;
+              const ret = tagsGoing[nd.m.id]?.hold;
               if (((!ids.length || ids.every((x) => undecided?.has(x))) && !ret) || moving?.id === nd.m.id || pulling(nd.m.id)) return null;
               const p = at(nd.m.id), hold = ids[0] === nd.m.id ? !held.get(nd.m.id) : false;
               // Its size steps up as the map zooms out, band by band (the same bands as the cards' words), so it never
@@ -3936,7 +3944,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               // While the cards wiggle (a long press), its tags move up to the middle of the card's top edge, clear of the
               // buttons at its corners: Hold, and its Copy tag after it, centred together.
               const word = ret ? longer(ret.from, ret.to) : hold ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited";
-              const mid = jiggle && !tiny ? tagRow(word, (freshCopy(nd.m) || !!retiring[nd.m.id]?.copy) && !pulling(nd.m.id), u) : null;
+              const mid = jiggle && !tiny ? tagRow(word, (freshCopy(nd.m) || !!tagsGoing[nd.m.id]?.copy) && !pulling(nd.m.id), u) : null;
               // (Going, it's the same element, so it's never taken away mid-way: it only loses its smoke-on-removal mark.)
               return (
                 <span key={`hold-${nd.m.id}`} data-hold={nd.m.id} data-smoke-tag={ret ? undefined : ""} data-smoke-of={nd.m.id} data-retiring={ret ? ret.to : undefined}
@@ -3946,7 +3954,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
             {/* A copy not changed since it was made (lib/copymark.ts): the green Copy tag, as in The Zone, right after its Hold
                 tag (any change to it and it goes up in smoke). */}
             {[...nodes.values()].map((nd) => {
-              const ret = retiring[nd.m.id]?.copy;
+              const ret = tagsGoing[nd.m.id]?.copy;
               if ((!freshCopy(nd.m) && !ret) || moving?.id === nd.m.id || pulling(nd.m.id)) return null;
               const p = at(nd.m.id);
               const tiny = zoom < 0.26;
@@ -3955,7 +3963,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               // (After the Hold tag, when it has one: its width from its word.)
               const ids = held ? [nd.m.id, ...(nd.members ?? []).map((c) => c.id)].filter((x) => held.has(x)) : [];
               // (A Hold tag going still takes its room, as its longer word, until it's gone.)
-              const holdRet = retiring[nd.m.id]?.hold;
+              const holdRet = tagsGoing[nd.m.id]?.hold;
               const hasHold = (!!held && ids.length > 0 && !ids.every((x) => undecided?.has(x))) || !!holdRet;
               const word = holdRet ? longer(holdRet.from, holdRet.to) : !hasHold ? "" : ids[0] === nd.m.id && !held!.get(nd.m.id) ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited";
               const after = hasHold ? tagW(word, u) + 4 * u : 0;

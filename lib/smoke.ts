@@ -21,7 +21,7 @@ export function watchSmoke(root: HTMLElement): () => void {
         const ghost = n.cloneNode(true) as HTMLElement;
         for (const a of [...ghost.attributes]) if (a.name.startsWith("data-")) ghost.removeAttribute(a.name);
         ghost.setAttribute("aria-hidden", "true");
-        ghost.classList.remove("pop");
+        ghost.classList.remove("pop", "tag-bubble");
         ghost.classList.add("tag-smoke");
         ghost.style.pointerEvents = "none";
         // Its letters, each its own wisp.
