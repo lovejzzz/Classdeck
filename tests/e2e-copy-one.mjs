@@ -49,13 +49,23 @@ const frame = () => page.$eval("[data-copy-tray]", (el) => { const r = el.getBou
 const dup = async (open) => {
   await press('[data-node="c-quiz"] .tree-head');
   await page.locator('[data-node="c-quiz"] button[aria-label^="Duplicate"]').click({ force: true });
+  // (Watched frame by frame from the press: when its tags first show, and whether the copy is still moving then.)
+  await page.evaluate(() => { const seen = (window.__tags = []); const t0 = performance.now(); const f = () => {
+    const hold = [...document.querySelectorAll("[data-hold]")].find((e) => e.dataset.hold !== "c-quiz"), copy = document.querySelector("[data-map-copy]");
+    // (The copy coming out: a card on the map moving under a scripted animation, not a CSS one.)
+    const moving = [...document.querySelectorAll("[data-node]")].some((n) => n.dataset.node !== "c-quiz" && n.getAnimations().some((a) => a.playState === "running" && !(a instanceof CSSAnimation) && !(a instanceof CSSTransition)));
+    seen.push({ t: Math.round(performance.now() - t0), hold: !!hold, copy: !!copy, moving });
+    if (performance.now() - t0 < 2200) requestAnimationFrame(f); }; requestAnimationFrame(f); });
   await page.getByRole("button", { name: /Just this card/ }).click();
-  await settle(1800);
+  await settle(2400);
 };
 const copyOf = (st) => [...(st.held ?? []).flatMap((h) => Object.values(h.cards ?? {}).map((c) => c.now)), ...st.course.weeks.flatMap((w) => w.lessons.flatMap((l) => l.modules))].find((m) => m && m.id !== "c-quiz" && m.title === "What do plants need?");
 await dup();
 s = await T.get(`/api/course/${cid}`);
 const c1 = copyOf(s);
+{ const seen = await page.evaluate(() => window.__tags), first = seen.find((x) => x.hold || x.copy);
+  const lastMove = seen.filter((x) => x.moving).at(-1)?.t ?? -1;
+  check("its tags wait for the copy to come out and land, then pop up", !!first && lastMove > 0 && first.t > lastMove, { first: first?.t, lastMove }); }
 check("map: Just this card makes a copy", !!c1, s.held);
 check("…with no lines to the cards the original deals", c1 && !(c1.questions?.[0]?.next ?? []).some(Boolean), c1?.questions);
 const orig = s.course.weeks[0].lessons[0].modules.find((m) => m.id === "c-quiz");
@@ -72,19 +82,17 @@ check("a green Copy tag on it, after its Hold tag", await (async () => {
 check("the original has no Copy tag", (await page.locator('[data-map-copy="c-quiz"]').count()) === 0);
 await page.reload(); await page.waitForSelector('[data-node="c-quiz"]'); await settle(800);
 check("…kept over a reload", await tag().isVisible());
-// The Copy tag sits in the Hold tag's place when there's none: it slides there and back, eased, never jumps. (While
-// its window is open the Hold tag is hidden, so: open it, close it, and the tag slides back out after the Hold tag.)
+// Duplicated on Hold, as it says: opened, its window doesn't count it a card still being made; the map shows its Hold
+// tag beside it, with the Copy tag after it.
 const sample = () => page.evaluate((id) => { const xs = (window.__copyXs = []); const t0 = performance.now(); const f = () => { const el = document.querySelector(`[data-map-copy="${id}"]`); if (el) xs.push(Math.round(parseFloat(getComputedStyle(el).marginLeft))); if (performance.now() - t0 < 1800) requestAnimationFrame(f); }; requestAnimationFrame(f); }, c1.id);
 await page.locator(`[data-node="${c1.id}"] .tree-head`).click(); await settle(1200);
-check("window open: no Hold tag, the Copy tag in its place", (await page.locator(`[data-hold="${c1.id}"]`).count()) === 0 && (await page.evaluate((id) => getComputedStyle(document.querySelector(`[data-map-copy="${id}"]`)).marginLeft, c1.id)) === "0px");
-await sample(); await page.keyboard.press("Escape"); await settle(2000);
-{ const xs = await page.evaluate(() => window.__copyXs);
-  check("closed: the Hold tag back, the Copy tag slides out after it (eased, several steps)", xs[0] === 0 && xs.at(-1) > 20 && new Set(xs.filter((x) => x > 0 && x < xs.at(-1))).size >= 3, { xs: [...new Set(xs)] }); }
-// Dealt from its window: the Hold tag goes for good, and the Copy tag stays in its place.
-await page.locator(`[data-node="${c1.id}"] .tree-head`).click(); await settle(1200);
-await page.locator("[data-card-update]").click(); await settle(2500);
+check("window open: its Hold tag shows, the Copy tag after it", (await page.locator(`[data-hold="${c1.id}"]`).isVisible()) && parseFloat(await page.evaluate((id) => getComputedStyle(document.querySelector(`[data-map-copy="${id}"]`)).marginLeft, c1.id)) > 20);
+await page.screenshot({ path: process.env.SHOT ?? "/dev/null" }).catch(() => {});
+// Dealt: the Hold tag goes, and the Copy tag slides into its place (eased, several steps, not a jump).
+await sample(); await page.locator("[data-card-update]").click(); await settle(2500);
 check("dealt: the Hold tag is gone", (await page.locator(`[data-hold="${c1.id}"]`).count()) === 0);
-check("…the Copy tag is in its place", (await page.evaluate((id) => getComputedStyle(document.querySelector(`[data-map-copy="${id}"]`)).marginLeft, c1.id)) === "0px");
+{ const xs = await page.evaluate(() => window.__copyXs);
+  check("…the Copy tag slides into its place (eased, several steps)", xs[0] > 20 && xs.at(-1) === 0 && new Set(xs.filter((x) => x > 0 && x < xs[0])).size >= 3, { xs: [...new Set(xs)] }); }
 await page.goto(`${B}/teach/${cid}?card=${c1.id}`); await settle(1200);
 await page.getByRole("tab", { name: "Answers", exact: true }).first().click(); await settle(600);
 await page.locator("[data-question]").first().fill("What does a plant need most?"); await settle(400);

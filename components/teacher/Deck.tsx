@@ -879,7 +879,10 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     // On the map, the copy is pulled out of the card it's copied from (CourseMap).
     setPulled({ from: m.id, to: copies[0].id, at: Date.now() });
     if (!open) {
-      change({ ...l, modules: next }, true, {}, uid("h-"));
+      // (On Hold, as it says: kept at once, not a card still being made, so its Hold tag shows when its window opens.)
+      const unit = uid("h-");
+      change({ ...l, modules: next }, true, {}, unit);
+      setUnits(unitsNow.current.map((h) => (h.id === unit && !h.kept ? { ...h, kept: true } : h)));
       toast(`Duplicated “${m.title || "the card"}”, on Hold`, { icon: "copy", action: { label: "Undo", run: undo } });
       return;
     }

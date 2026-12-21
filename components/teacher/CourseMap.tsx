@@ -1720,8 +1720,13 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   });
   // A card duplicated: the card is squeezed, and its copy is drawn out from behind its right edge, like a card out of a
   // sleeve, and slides to its own place (the cards after it make room); the card gives a little as it comes free.
+  // (Its tags, Hold and Copy, wait until it's in its place, then pop up on it: `landed` is the pull that's done.)
+  const [pullDone, setPullDone] = useState(0);
+  const pulling = (id: string) => !!pulled && pulled.to === id && pullDone !== pulled.at && Date.now() - pulled.at < 3000;
   useEffect(() => {
     if (!pulled) return;
+    const at = pulled.at;
+    const done = setTimeout(() => setPullDone(at), reducedMotion() ? 0 : 30 + 900 + 40);
     const t = setTimeout(() => {
       const mom = document.querySelector<HTMLElement>(`[data-node="${CSS.escape(pulled.from)}"]`), kid = document.querySelector<HTMLElement>(`[data-node="${CSS.escape(pulled.to)}"]`);
       if (!mom || !kid || reducedMotion()) return;
@@ -1738,7 +1743,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
         { transform: "translate(0px, 0px)", clipPath: `inset(-${room} -${room} -${room} -${room})`, zIndex: 5 },
       ], { duration: D, easing: "cubic-bezier(0.45, 0, 0.2, 1)" });
     }, 30);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); clearTimeout(done); setPullDone(at); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pulled?.at]);
   const lessonName = (id: string) => `${weekOf[id] ? `${weekOf[id]} · ` : ""}${units.get(id)?.title ?? lessons.find((l) => l.id === id)?.title ?? ""}`;
@@ -3835,7 +3840,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 yet, is solid: it's in their hands. */}
             {held && !jiggle && [...nodes.values()].map((nd) => {
               const ids = [nd.m.id, ...(nd.members ?? []).map((c) => c.id)].filter((x) => held.has(x));
-              if (!ids.length || ids.every((x) => undecided?.has(x)) || moving?.id === nd.m.id) return null;
+              if (!ids.length || ids.every((x) => undecided?.has(x)) || moving?.id === nd.m.id || pulling(nd.m.id)) return null;
               const p = at(nd.m.id), hold = ids[0] === nd.m.id ? !held.get(nd.m.id) : false;
               // Its size steps up as the map zooms out, band by band (the same bands as the cards' words), so it never
               // reads smaller than about 11px: sized for the bottom of its band.
@@ -3852,7 +3857,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
             {/* A copy not changed since it was made (lib/copymark.ts): the green Copy tag, as in The Zone, right after its Hold
                 tag (any change to it and it goes up in smoke). */}
             {!jiggle && [...nodes.values()].map((nd) => {
-              if (!freshCopy(nd.m) || moving?.id === nd.m.id) return null;
+              if (!freshCopy(nd.m) || moving?.id === nd.m.id || pulling(nd.m.id)) return null;
               const p = at(nd.m.id);
               const tiny = zoom < 0.26;
               const low = zoom >= 1 ? 0 : zoom >= 0.8 ? 0.8 : zoom >= 0.55 ? 0.55 : zoom >= 0.4 ? 0.4 : 0.26;
@@ -3866,7 +3871,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                 <span key={`copy-${nd.m.id}`} data-map-copy={nd.m.id} data-smoke-tag data-smoke-of={nd.m.id}
                   className="pop pointer-events-none absolute z-20 rounded-full bg-[#2f7b56] font-semibold text-white shadow-[0_2px_6px_rgba(20,20,18,0.2)]"
                   // (Its place after the Hold tag is a margin, eased: when the Hold tag goes (dealt), it slides into its place.)
-                  style={{ left: tiny ? p.x + W / 2 : p.x - 8 * u, marginLeft: tiny ? (hasHold ? after / 2 : 0) : after, top: p.y - 10 * u, translate: tiny ? (hasHold ? "0 0" : "-50% 0") : undefined, transition: "margin-left 320ms cubic-bezier(0.22, 1, 0.36, 1) 80ms", fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>Copy</span>
+                  style={{ left: tiny ? p.x + W / 2 : p.x - 8 * u, marginLeft: tiny ? (hasHold ? after / 2 : 0) : after, top: p.y - 10 * u, translate: tiny ? (hasHold ? "0 0" : "-50% 0") : undefined, transition: "margin-left 320ms cubic-bezier(0.22, 1, 0.36, 1) 80ms", ["--i" as string]: hasHold ? 2 : 0, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>Copy</span>
               );
             })}
             {flying.map((f) => (
