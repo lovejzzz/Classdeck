@@ -518,7 +518,8 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
     edited?: string[];
     /** Minimized: in its pocket over the map, not open on its left. */
     min?: boolean;
-    returning?: { id: string; x: number; y: number; w: number; at: number };
+    /** Copies Undo took off the map, flying back into their places here: from where each was on the map. */
+    returning?: { cards: { id: string; x: number; y: number; w: number }[]; at: number };
     /** Copies flying in: as it opens, or (`add`) into it while it's open, with `slots` for them shown first, or flying
      *  in an arc off the map card they're copied from (`source`), which gives a little squeeze as they come out. */
     entering?: { at: number; from: { id: string; x: number; y: number; w: number }[]; add?: boolean; mini?: boolean; slots?: boolean; source?: string };
@@ -642,10 +643,11 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
   // one Undo took off the map (when it comes back). Each lands in its place there, a little after the one before.
   const [flies, setFlies] = useState<{ id: string; x: number; y: number; scale: number; glide: boolean; delay: number; slow: boolean }[]>([]);
   const returning = copying?.returning, entering = copying?.entering;
-  // Undo after the holding area closed: it opens again and the card flies back to its place in it (FlyCard: setting off
-  // gently and landing where its place is once the map has zoomed to fit, as the first time).
-  const [backAt, setBackAt] = useState<number | null>(null);
-  const returningNow = returning && backAt !== returning.at ? returning : null;
+  // Undo of putting copies on the map (The Zone open, or opening again after it closed with the last one): each flies
+  // back to its place in it, from where it was on the map, a little after the one before (FlyCard: setting off gently
+  // and landing where its place is once the map has zoomed to fit, as the first time).
+  const [backAt, setBackAt] = useState<{ at: number; ids: string[] }>({ at: 0, ids: [] });
+  const returningNow = returning ? returning.cards.filter((f) => !(backAt.at === returning.at && backAt.ids.includes(f.id))) : [];
   // The first time it opens: each copy flies from the Duplicate box's picture to its place (FlyCard), one after another.
   // As it opens, the map zooms (the holding area's cards are the map's size) so the whole copied tree fits in it: no
   // wider than the holding area can be, no taller than it is (and no closer than 100%).
@@ -2995,7 +2997,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           )} drop={trayDrop} onTidy={readOnly ? undefined : onTidyZone} order={trayOrder} onto={zoneLine?.over && zoneLine.ok ? zoneLine.over : trayOnto}
           onRemove={(id) => onRemoveCopy?.(id)} onDuplicate={(id) => onDuplicateCopy?.(id)} onRestore={(id) => onRestoreCopy?.(id)} onGather={(id) => { setTrayGather(id); setTrayJiggle(false); }} onDone={() => { setTrayJiggle(false); setTrayGather(null); }} items={copying.items} cards={copying.cards} placedIn={copyPlaced} where={lessonName} zoom={zoom} title={copying.title} fill={fill}
           heads={copying.names} slots={entering?.slots ? stillFlying : []} focus={entering?.add ? { at: entering.at, ids: entering.from.map((f) => f.id) } : undefined}
-          grabbing={copyDrag && !copyDrag.zone ? copyDrag.id : null} arriving={[...flies.map((f) => f.id), ...stillFlying, ...(returningNow ? [returningNow.id] : [])]} onGrab={grabCopy} onCallBack={(id) => onCallBack?.(id)} onGo={goToCopy} onStop={() => { void Promise.resolve(onStopCopying?.()).then((r) => { if (r === "min") minimizeZone(); }); }} />
+          grabbing={copyDrag && !copyDrag.zone ? copyDrag.id : null} arriving={[...flies.map((f) => f.id), ...stillFlying, ...returningNow.map((f) => f.id)]} onGrab={grabCopy} onCallBack={(id) => onCallBack?.(id)} onGo={goToCopy} onStop={() => { void Promise.resolve(onStopCopying?.()).then((r) => { if (r === "min") minimizeZone(); }); }} />
       )}
       {copying && !copying.min && (
         <div role="separator" aria-orientation="vertical" aria-label="Resize The Zone (double-click: reset)" title="Drag to resize · double-click to reset"
@@ -3020,7 +3022,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           const m = copying.cards.find((c) => c.id === f.id);
           return m && stillFlying.includes(f.id) ? <FlyCard key={`${entering.at}-${f.id}`} m={m} face={trayFace} from={f} to={f.id} mini={entering.mini !== false} arc={!!entering.source} delay={entering.slots ? SCROLL_MS + 80 : entering.add ? SCROLL_MS : 0} onDone={() => flyLanded(f.id)} /> : null;
         })}
-        {returningNow && (() => { const m = copying.cards.find((c) => c.id === returningNow.id); return m ? <FlyCard key={`back-${returningNow.at}`} m={m} face={trayFace} from={returningNow} to={returningNow.id} delay={60} onDone={() => setBackAt(returningNow.at)} /> : null; })()}
+        {returning && returningNow.map((f, i) => { const m = copying.cards.find((c) => c.id === f.id), at = returning.at; return m ? <FlyCard key={`back-${at}-${f.id}`} m={m} face={trayFace} from={f} to={f.id} arc delay={60 + 60 * Math.min(i, 8)} onDone={() => setBackAt((b) => ({ at, ids: [...(b.at === at ? b.ids : []), f.id] }))} /> : null; })}
         {flies.map((f) => { const m = copying.cards.find((c) => c.id === f.id); return m ? <TrayGhost key={f.id} face={trayFace} m={m} x={f.x} y={f.y} scale={f.scale} glide={f.glide} delay={f.delay} slow={f.slow} /> : null; })}
         {back && (() => { const m = lessons.flatMap((l) => l.modules).find((c) => c.id === back.id); return m ? <TrayGhost face={trayFace} m={m} x={back.x} y={back.y} scale={zoom * pageZoom()} glide={back.snap} /> : null; })()}
       </>, document.body)}
@@ -3843,7 +3845,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
               const f = tiny ? 10.5 / zoom : low ? 11 / low : 11.5, u = f / 11.5;
               // (Hidden while its card shows its back, which has its own tag: the face is set frame by frame, below.)
               return (
-                <span key={`hold-${nd.m.id}`} data-hold={nd.m.id} data-smoke-tag
+                <span key={`hold-${nd.m.id}`} data-hold={nd.m.id} data-smoke-tag data-smoke-of={nd.m.id}
                   className={`pop pointer-events-none absolute z-20 rounded-full font-semibold shadow-[0_2px_6px_rgba(20,20,18,0.2)] ${hold ? "bg-[#a0561f] text-white" : "border border-[#a0561f] bg-white text-[#8a4818]"}`} style={{ left: tiny ? p.x + W / 2 : p.x - 8 * u, top: p.y - 10 * u, translate: tiny ? "-50% 0" : undefined, fontSize: f, lineHeight: `${20 * u}px`, padding: `0 ${10 * u}px` }}>{hold ? (undealt?.has(nd.m.id) ? "Undealt" : "Hold") : "Edited"}</span>
               );
             })}

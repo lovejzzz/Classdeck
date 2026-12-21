@@ -777,11 +777,12 @@ export function FlyCard({ m, face, from, to, delay = 0, mini = false, arc = fals
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <div ref={el} className="pointer-events-none fixed left-0 top-0 z-[75] origin-top-left overflow-hidden rounded-[18px] bg-white" style={{ width: TRAY_W, height: TRAY_H, willChange: "transform" }}>
+    // (Not clipped: the diamonds on its edge, half outside it, fly with it whole. Only the box's small picture is.)
+    <div ref={el} data-fly={m.id} className="pointer-events-none fixed left-0 top-0 z-[75] origin-top-left rounded-[18px] bg-white" style={{ width: TRAY_W, height: TRAY_H, willChange: "transform" }}>
       <div ref={big} className="absolute inset-0" style={mini ? { opacity: 0 } : undefined}>{face(m)}</div>
       {mini && (
         // The box's picture, stretched to the card's size: MiniFace is drawn 92 × 128.
-        <div ref={small} className="absolute left-0 top-0 origin-top-left" style={{ width: 92, height: 128, transform: `scale(${TRAY_W / 92}, ${TRAY_H / 128})` }}><MiniFace m={m} /></div>
+        <div className="absolute inset-0 overflow-hidden rounded-[18px]"><div ref={small} className="absolute left-0 top-0 origin-top-left" style={{ width: 92, height: 128, transform: `scale(${TRAY_W / 92}, ${TRAY_H / 128})` }}><MiniFace m={m} /></div></div>
       )}
     </div>
   );

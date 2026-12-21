@@ -8,6 +8,7 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
     changes: [
       "Talking with Olive on a ChatGPT key now uses gpt-live-1.2 (a voice picked as gpt-live-1.1 moves up to it)",
       "Lines from The Zone onto the map run as the map's own lines between lessons do: down one trunk inside the map's left edge, each in its own lane (14 apart), across just above their card's row and straight down into it; never across a card. Into a lesson's point: down the gap beside the map and straight in",
+      "Undo of putting copies down from The Zone: every card it takes off the map flies back into its place in The Zone (before, only when The Zone opened again, and only one), its diamonds whole on the way (no longer cut off at its edge), and its Hold tag goes with it instead of going up in smoke on the map by itself",
       "A card dragged about in The Zone no longer pushes The Zone's edge out with it (only its inside grows, to scroll to), so it drags straight out onto the map",
       "A line on the map into another lesson's card (dashed) runs at right angles too: down the gap beside its card, across just above the row it goes into and straight down, layered like the map's other lines (lanes 14 apart, never on each other), instead of straight across lessons and cards",
       "While a line or card is being dragged, the lines between The Zone and the map don't catch the drop: a lesson's point under them takes it",

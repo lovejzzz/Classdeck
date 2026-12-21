@@ -645,17 +645,22 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
     if (back.length) { back.forEach((h) => sentHeld.current.delete(h.id)); setUnits([...unitsNow.current, ...back]); await sendHeld(); }
     return true;
   }
-  // Undo right after the last copy was put down (the holding area closed with it): the holding area comes back, that
-  // copy flying back into its place there. Redo puts it down again, and the holding area goes again.
+  // Undo of putting copies down: every copy it takes off the map flies back into its place in The Zone, from where it
+  // was. Right after the last copy was put down (the holding area closed with it), the holding area comes back with
+  // them. Redo puts them down again (and the holding area goes again).
   const undo = () => inOrder(async () => {
-    const c = closedTray.current, depth = undoStack.current.length;
-    const from = c && c.last && depth === c.depth ? document.querySelector(`[data-node="${CSS.escape(c.last)}"]`)?.getBoundingClientRect() : undefined;
+    const c = closedTray.current, depth = undoStack.current.length, reopen = !!c && depth === c.depth;
+    const t = reopen ? c!.t : copyingNow.current;
+    const was = new Map<string, DOMRect>();
+    for (const x of t?.items ?? []) { const r = document.querySelector(`[data-node="${CSS.escape(x.id)}"]`)?.getBoundingClientRect(); if (r?.width) was.set(x.id, r); }
     await undoOne();
-    if (c && depth === c.depth) {
+    const cards = [...was].filter(([id]) => !document.querySelector(`[data-node="${CSS.escape(id)}"]`)).map(([id, r]) => ({ id, x: r.left, y: r.top, w: r.width }));
+    const returning = cards.length ? { cards, at: Date.now() } : undefined;
+    if (reopen) {
       closedTray.current = null;
-      reopened.current = c.closed ? undoStack.current.length : null;
-      setCopying({ ...c.t, min: false, returning: from && c.last ? { id: c.last, x: from.left, y: from.top, w: from.width, at: Date.now() } : undefined });
-    }
+      reopened.current = c!.closed ? undoStack.current.length : null;
+      setCopying({ ...c!.t, min: false, returning });
+    } else if (returning) setCopying((z) => (z ? { ...z, returning } : z));
   });
   const redo = () => inOrder(async () => {
     await redoOne();
@@ -888,7 +893,7 @@ export function Deck({ onSchedule, course, onRefresh, progress = {}, choices = {
   // holding area until each is dragged into a lesson, on Hold there (one unit for the lot).
   const [pulled, setPulled] = useState<{ from: string; to: string; at: number } | null>(null);
   const [copyAsk, setCopyAsk] = useState<{ id: string; tree: CopyItem[]; open?: boolean } | null>(null);
-  const [copying, setCopying] = useState<(CopyTree & { unit: string; /** Locked: it stays open when every card in it is placed (or it's empty). */ locked?: boolean; /** Folded away into its small self over the map. */ min?: boolean; returning?: { id: string; x: number; y: number; w: number; at: number }; entering?: { at: number; from: { id: string; x: number; y: number; w: number }[]; add?: boolean; mini?: boolean; slots?: boolean; source?: string } }) | null>(null);
+  const [copying, setCopying] = useState<(CopyTree & { unit: string; /** Locked: it stays open when every card in it is placed (or it's empty). */ locked?: boolean; /** Folded away into its small self over the map. */ min?: boolean; returning?: { cards: { id: string; x: number; y: number; w: number }[]; at: number }; entering?: { at: number; from: { id: string; x: number; y: number; w: number }[]; add?: boolean; mini?: boolean; slots?: boolean; source?: string } }) | null>(null);
   const copyingNow = useRef(copying);
   useEffect(() => { copyingNow.current = copying; });
   // The Zone outlives a reload: kept in this browser, for this course, as it is (not its animations). Read back once

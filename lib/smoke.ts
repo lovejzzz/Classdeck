@@ -15,6 +15,9 @@ export function watchSmoke(root: HTMLElement): () => void {
       if (!parent.isConnected) continue;
       m.removedNodes.forEach((n) => {
         if (!(n instanceof HTMLElement) || !n.hasAttribute("data-smoke-tag")) return;
+        // (A label drawn beside its card, not in it (the map's Hold), names it: gone with it, not left behind either.)
+        const of = n.getAttribute("data-smoke-of");
+        if (of && !document.querySelector(`[data-node="${CSS.escape(of)}"]`)) return;
         const ghost = n.cloneNode(true) as HTMLElement;
         for (const a of [...ghost.attributes]) if (a.name.startsWith("data-")) ghost.removeAttribute(a.name);
         ghost.setAttribute("aria-hidden", "true");
