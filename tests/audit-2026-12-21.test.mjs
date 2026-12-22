@@ -157,6 +157,40 @@ async function joined(name) {
   check("B: the work a student's own anonymous vote dealt stays hidden, the line cut or not", !vic || vic.output === undefined, vic);
 }
 
+// —— Recheck B, again. Handed in, then voted, then the line cut; and a line drawn only after the vote ——
+{
+  const st = courseOf(await T.state(cid)), L = st.weeks[0].lessons[0];
+  const card = (id, title, extra = {}) => ({ id, type: "submit", kind: "page", suit: "do", title, body: "", audience: { kind: "all" }, tools: [], attachments: [], ...extra });
+  const poll = (next) => ({ ...card("rc-poll", "Pick one"), type: "practice", kind: "choice", poll: true, anonymous: true, questions: [{ id: "v", text: "Which?", options: ["Red", "Blue"], ...(next ? { next } : {}) }] });
+  await T.op(cid, { op: "saveLesson", lesson: { ...L, modules: [...L.modules, poll(), card("rc-one", "First work"), card("rc-two", "Second work"), card("rc-three", "Third work")] } });
+  const V = await joined("Val Voter");
+  const wire = async (next) => { const l = courseOf(await T.state(cid)).weeks[0].lessons[0]; const r = await T.op(cid, { op: "saveLesson", lesson: { ...l, modules: l.modules.map((m) => (m.id === "rc-poll" ? poll(next) : m)) } }); if (r.ok === false) console.log("wire failed", r); };
+  const hand = (mid, output) => V.op(cid, { op: "setProgress", studentId: V.sid, moduleId: mid, output, status: "done" });
+  const seen = async (mid) => (await T.state(cid)).progress?.[V.sid]?.[mid]?.output;
+  await hand("rc-one", "Before the vote");
+  await wire(["rc-one", null]);
+  const voted = await V.op(cid, { op: "answer", studentId: V.sid, moduleId: "rc-poll", qid: "v", choice: 0 });
+  check("B2: set up: voted, and while the vote deals the card, who has it isn't shown", voted.ok !== false && (await seen("rc-one")) === undefined, voted);
+  const pollRow = (await T.state(cid)).progress?.[V.sid]?.["rc-poll"];
+  check("B: what the teacher is sent of a vote doesn't name the cards it dealt", pollRow?.status === "done" && !JSON.stringify(pollRow).includes("rc-one"), pollRow);
+  await wire([null, null]);
+  check("B2: handed in, then voted, then the line cut: the teacher sees that work again", (await seen("rc-one")) === "Before the vote", await seen("rc-one"));
+  await V.op(cid, { op: "setProgress", studentId: V.sid, moduleId: "rc-one", output: "Written after it was cut" });
+  check("B2: …and what's written on it after", (await seen("rc-one")) === "Written after it was cut", await seen("rc-one"));
+  // The line drawn after the vote: work done while only that vote gives the card would show how they voted.
+  await wire(["rc-two", null]);
+  await hand("rc-two", "Only Red could write this");
+  await wire([null, null]);
+  check("B4: a line drawn after the vote: the work it dealt stays hidden once it's cut", (await seen("rc-two")) === undefined, await seen("rc-two"));
+  check("B4: …nor does the activity list say they did it", !(await T.state(cid)).events.some((e) => e.studentId === V.sid && e.moduleId === "rc-two"));
+  check("B4: …the student still has their own work", (await V.state(`${cid}?as=${V.sid}`)).progress?.[V.sid]?.["rc-two"]?.output === "Only Red could write this");
+  // Dealt, not touched, then cut: everyone has it now, so work on it says nothing about the vote.
+  await wire(["rc-three", null]);
+  await wire([null, null]);
+  await hand("rc-three", "Everyone has this now");
+  check("B2: a card not touched while the vote dealt it: work done once it's cut is seen", (await seen("rc-three")) === "Everyone has this now", await seen("rc-three"));
+}
+
 // —— Recheck D. Someone deleting their post doesn't undo a classmate's finished discussion card ——
 {
   const st = courseOf(await T.state(cid)), L = st.weeks[0].lessons[0];

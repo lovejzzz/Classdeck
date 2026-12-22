@@ -670,8 +670,9 @@ export interface Progress {
   /** A card this student's own anonymous vote dealt them (the poll's id): who has it, and their work on it, stays hidden
    *  for good. (`true`: marked before 0.6.99.97's recheck, looked at again.) */
   anonCard?: true | string;
-  /** On an anonymous poll: the cards this student's vote dealt, as the poll was wired when they voted. */
-  anonTo?: string[];
+  /** On an anonymous poll: the cards this student's vote deals as things are wired now, and since when (their work on
+   *  one from then on is hidden: anonCard). (A plain list: kept for a few hours of 0.6.99.97, without the times.) */
+  anonTo?: Record<string, number> | string[];
   /** Answers the teacher counted as right that weren't (a short answer's spelling): when, and what it was marked before,
    *  so it can be undone. The student is told. */
   counted?: Record<string, { at: number; was?: { result?: boolean; first?: boolean } }>;

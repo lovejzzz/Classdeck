@@ -102,6 +102,10 @@ function LengthLeft({ n, max }: { n: number; max: number }) {
 /** This page, and the order of its saves of a student's writing: the server ignores one that arrives after a later one. */
 const TAB = Math.random().toString(36).slice(2, 10);
 let saveSeq = 0;
+/** The cards open on this page, by id: puts writing into its box (Use mine, pressed after the card was closed, or
+ *  closed and opened again). */
+const boxes = new Map<string, (w: Writing) => void>();
+type Writing = { output: string; responses: string[] };
 /** The page of a card group turned to last, so the next one slides in from the side it was turned to. */
 let lastPage: { group: string; index: number } | null = null;
 /** Typing somewhere: arrow keys and swipes are the text's, not for turning pages. */
@@ -308,6 +312,21 @@ export function CardDetail(p: DetailProps) {
   // What's typed in the box this moment (for Use mine, after a clash with another device).
   const typedNow = useRef({ output, responses });
   useEffect(() => { typedNow.current = { output, responses }; });
+  useEffect(() => {
+    const put = (w: Writing) => { setOutput(w.output); setResponses(w.responses); };
+    boxes.set(m.id, put);
+    return () => { if (boxes.get(m.id) === put) boxes.delete(m.id); };
+  }, [m.id]);
+  /** Their own writing put back after a clash: into the card if it's open, else saved straight onto it. */
+  async function putMineBack(mine: Writing, over: string): Promise<void> {
+    const put = boxes.get(m.id);
+    if (put) return put(mine);
+    const again = (was: string) => ({ label: "Use mine", run: () => void putMineBack(mine, was) });
+    const r = await op<{ ok?: boolean; error?: string; conflict?: boolean; output?: string }>(p.courseId, { op: "setProgress", studentId: p.studentId, moduleId: m.id, output: prompts.length ? promptsToText(prompts, mine.responses) : mine.output, ...(prompts.length ? { responses: mine.responses } : {}), was: over, tab: TAB, seq: ++saveSeq });
+    if (r.ok === false) toast(r.conflict ? `“${m.title}” was changed on another device again.` : `Your writing on “${m.title}” isn’t saved yet.`, { icon: "x", tone: "plain", stay: true, action: again(r.output ?? over) });
+    else toast(`Your writing is back on “${m.title}”`);
+    await p.onChanged();
+  }
   function save(status?: "done", stay = false) {
     // A file still uploading into this work: handed in now, it would be left out. Wait for it.
     if (status === "done" && attaching() > 0) {
@@ -364,7 +383,7 @@ export function CardDetail(p: DetailProps) {
       if (r.responses) setResponses(r.responses);
       setSavedText(r.output);
       setRetry(0);
-      toast("This was changed on another device. Its newer writing is here now.", { icon: "reset", tone: "plain", stay: true, action: { label: "Use mine", run: () => { setOutput(mine.output); setResponses(mine.responses); } } });
+      toast("This was changed on another device. Its newer writing is here now.", { icon: "reset", tone: "plain", stay: true, action: { label: "Use mine", run: () => void putMineBack(mine, r.output!) } });
       return true;
     };
     if (!status) {

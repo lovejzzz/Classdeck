@@ -17,7 +17,7 @@ import { baseOf } from "../merge";
 import { uid } from "../profile";
 import { parentOf, topOf } from "../branching";
 import { db, save } from "../store";
-import { anonFollowUps, ANON_CARD } from "../anonpoll";
+import { anonWork, ANON_CARD } from "../anonpoll";
 import { hasLab } from "../labs";
 import type { Course, Lesson, Module } from "../types";
 import { COURSE_ID, ToolError, add, cardFor, change, courseFor, groupKeys, link, noRealStudents, stamp, zoneOf, obj, op, reachesStudents, ro, saveLesson, str, studentName, theirs, type Ctx, type Tool } from "./tools";
@@ -183,8 +183,8 @@ export const ADMIN_TOOLS: Tool[] = [
       const { m } = cardFor(c, a.card_id);
       const sid = str(a.student_id, "student_id", 60);
       if (!c.students.some((s) => s.id === sid)) throw new ToolError("No such student in this course (list_students).");
-      if (anonFollowUps(c).has(m.id)) throw new ToolError(ANON_CARD);
       const p = db().progress[c.id]?.[sid]?.[m.id];
+      if (anonWork(c, m.id, p)) throw new ToolError(ANON_CARD);
       if (!p) throw new ToolError(`${studentName(c, sid)} hasn't begun “${m.title}”.`);
       const ai = aiOf(ctx.user);
       if (!ai) throw new ToolError("Looking at work uses your own AI key, and none is connected: Questhand → Settings → AI.");

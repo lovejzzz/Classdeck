@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.99.98",
+    date: "2026-12-21",
+    changes: [
+      "Reading a Word file stays quick with any text in it, not only the kinds fixed before",
+      "Work handed in before an anonymous vote stays the teacher's to see once the card isn't dealt by that vote any more; so does work done after the line is cut",
+      "Work done while an anonymous vote deals a card stays hidden, a line drawn after the vote included, from the teacher's assistant too; nothing the teacher is sent about a vote hints at how the student voted",
+      "After a clash between two devices, Use mine works after the card is closed too: the writing is saved back onto the card",
+    ],
+  },
+  {
     version: "0.6.99.97",
     date: "2026-12-21",
     changes: [

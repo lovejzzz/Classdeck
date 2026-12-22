@@ -5,7 +5,7 @@
 // teacher's OK in a Questhand assistant (their annotations say so), as the other tools that do.
 import { unitsIn } from "../branching";
 import { db } from "../store";
-import { anonFollowUps, ANON_CARD } from "../anonpoll";
+import { anonWork, ANON_CARD } from "../anonpoll";
 import type { Lesson, Module, Question } from "../types";
 import { COURSE_ID, ToolError, cardFor, cardsIn, change, courseFor, link, obj, op, reachesStudents, ro, saveLesson, studentName, type Tool } from "./tools";
 import { call } from "./tools5";
@@ -113,8 +113,8 @@ export const GAP_TOOLS: Tool[] = [
       const c = courseFor(ctx, a.course_id, true);
       const { m } = cardFor(c, a.card_id);
       if (!c.students.some((s) => s.id === a.student_id)) throw new ToolError("No such student in this course (list_students).");
-      if (anonFollowUps(c).has(m.id)) throw new ToolError(ANON_CARD);
       const p = db().progress[c.id]?.[String(a.student_id)]?.[m.id];
+      if (anonWork(c, m.id, p)) throw new ToolError(ANON_CARD);
       const text = typeof a.text === "string" ? a.text.trim() : "";
       const name = studentName(c, String(a.student_id));
       if (String(a.round) === "current") {

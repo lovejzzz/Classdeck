@@ -76,6 +76,18 @@ function paragraphs(xml: string): string[] {
   return out;
 }
 
+/** Text without the tags in it (a "<" that no ">" follows is text), in one pass, however many "<" there are. */
+function untagged(s: string): string {
+  let out = "", i = 0;
+  for (let lt = s.indexOf("<"); lt !== -1; lt = s.indexOf("<", i)) {
+    const gt = s.indexOf(">", lt);
+    if (gt === -1) break;
+    out += s.slice(i, lt);
+    i = gt + 1;
+  }
+  return out + s.slice(i);
+}
+
 /** A paragraph's words: what's in its <w:t> runs, in order (a plain scan too). */
 function runsText(p: string): string {
   let out = "", i = 0;
@@ -87,7 +99,7 @@ function runsText(p: string): string {
     if (p[open - 1] === "/") { i = open + 1; continue; } // <w:t/>: empty
     const close = p.indexOf("</w:t>", open);
     if (close === -1) break;
-    out += p.slice(open + 1, close).replace(/<[^>]*>/g, "");
+    out += untagged(p.slice(open + 1, close));
     i = close + 6;
   }
   return out;

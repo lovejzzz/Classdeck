@@ -129,6 +129,7 @@ const boxText = () => box().evaluate((e) => e.innerText.trim()).catch(() => "");
   await pg.getByRole("button", { name: /^Hand in/ }).first().click(); await settle(800);
   check("8: uploading: Hand in waits, and says why", /still uploading/.test(await toastText(pg)) && (await mine("m-p"))?.status !== "done", await toastText(pg));
   release(); await settle(2500); await pg.unroute("**/api/upload**");
+  for (let i = 0; i < 20 && !((await mine("m-p"))?.work ?? []).length; i++) await settle(500);
   check("8: …the file is added", ((await mine("m-p"))?.work ?? []).length === 1, await mine("m-p"));
   await pg.getByRole("button", { name: /^Hand in/ }).first().click(); await settle(2500);
   const p = await mine("m-p");
@@ -159,6 +160,23 @@ const boxText = () => box().evaluate((e) => e.innerText.trim()).catch(() => "");
   check("E: the clash's Use mine is still there after 8 seconds", (await use.count()) >= 1);
   await use.first().click(); await settle(500);
   check("E: …Use mine brings back everything typed, the words typed while it was saving too", /ONE TWO$/.test(await boxText()), await boxText());
+  // Pressed after the card was closed: saved straight onto it. Closed and opened again: put into the open card.
+  await settle(2500);
+  for (const reopened of [false, true]) {
+    const had = (await mine("m-two"))?.output, word = reopened ? "REOPENED" : "CLOSED";
+    await api(S, C, { op: "setProgress", studentId: sid, moduleId: "m-two", output: `The phone again (${word}).`, was: had, tab: "phone", seq: reopened ? 4 : 3 });
+    await box().focus(); await pg.keyboard.press("End"); await pg.keyboard.type(` ${word}`); await settle(3500);
+    check(`E: set up (${word}): the clash is said`, (await boxText()) === `The phone again (${word}).` && (await use.count()) >= 1, await boxText());
+    await pg.keyboard.press("Escape"); await settle(1200);
+    if (await box().count()) { await pg.keyboard.press("Escape"); await settle(1200); }
+    check(`E: (${word}) the card is closed`, (await box().count()) === 0);
+    // (Opened from the board, as a student would: a reload would let the message go.)
+    if (reopened) { await pg.getByText("Two devices").first().click(); await settle(2500); check("E: opened again from the board", (await box().count()) === 1); }
+    await use.first().click(); await settle(3000);
+    if (reopened) check("E: Use mine after closing and opening it again: its own writing is in the box", (await boxText()).endsWith(` ${word}`), await boxText());
+    check(`E: Use mine (${word}): its own writing is saved`, ((await mine("m-two"))?.output ?? "").endsWith(` ${word}`), (await mine("m-two"))?.output);
+    if (!reopened) { await open("m-two"); check("E: …and it's there when the card is opened again", (await boxText()).endsWith(` ${word}`), await boxText()); }
+  }
 }
 
 // —— 7. A bundle handed in with no connection: it stays open, the last page's writing kept ——
