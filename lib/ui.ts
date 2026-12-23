@@ -26,9 +26,13 @@ export const suitOfKind = (k: CardKind): (typeof SUITS)[number] => SUITS.find((s
 
 export const TYPE_ORDER: ModuleType[] = SUITS.flatMap((s) => s.types);
 
+/** Collector cards put away for now: take one out of here to offer it again. */
+const HIDDEN = new Set(["c-dragon-eye"]);
+const collectorColor = (c: (typeof COLLECTOR)[number]): CardColor => ({ id: c.id, name: c.name, tint: c.tint, cover: c.base, frame: c.base, foil: "live" });
+
 /**
  * Colours a teacher can give a card (its ⋮ menu): nine soft washes like the families' own, three holographic foils,
- * then nine live finishes, nine holo foils and ten collector cards. `tint` is the edge, label and icon; `cover` the art's wash; `frame`, for the foils and
+ * then nine live finishes, nine holo foils and nine collector cards. `tint` is the edge, label and icon; `cover` the art's wash; `frame`, for the foils and
  * finishes, the card's edge as a gradient. (The metals, gold, silver and platinum, are retired: see RETIRED_COLORS.)
  */
 const LIVE_NAMES: Record<string, string> = { berry: "Berry", riso: "Risograph", beetle: "Beetle shell", torch: "Torchlight", opal: "Black opal", nightsky: "Night sky", diamond: "Diamond dust", rain: "Rain on glass", ink: "Ink in water" };
@@ -61,11 +65,12 @@ export const CARD_COLORS: CardColor[] = [
   }),
   // Holo foils (lib/finishes.ts HOLO_FOILS): nine foil boards in the "HOLO card" layout.
   ...HOLO_FOILS.map((h) => ({ id: h.id, name: h.name, tint: h.tint, cover: h.base, frame: h.base, foil: "live" as const })),
-  // Collector cards (lib/collector.ts): ten full-art cards, each a living picture.
-  ...COLLECTOR.map((c) => ({ id: c.id, name: c.name, tint: c.tint, cover: c.base, frame: c.base, foil: "live" as const })),
+  // Collector cards (lib/collector.ts): full-art cards, each a living picture.
+  ...COLLECTOR.filter((c) => !HIDDEN.has(c.id)).map(collectorColor),
 ];
-/** Colours no longer offered (gold, silver, platinum): cards that have one keep it. */
+/** Colours not offered (gold, silver, platinum, and the collector cards put away for now): cards that have one keep it. */
 export const RETIRED_COLORS: CardColor[] = [
+  ...COLLECTOR.filter((c) => HIDDEN.has(c.id)).map(collectorColor),
   { id: "gold", name: "Gold", tint: "#8c6a10", foil: "metal",
     cover: "linear-gradient(135deg, #fbecb4 0%, #dcb54c 28%, #fff6d2 48%, #c89a2c 70%, #f1d88c 100%)",
     frame: "linear-gradient(135deg, #f6e3a0, #c7962a 35%, #fff3c4 55%, #b48422 80%, #ecd17c)" },
