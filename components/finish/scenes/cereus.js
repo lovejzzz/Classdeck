@@ -1,5 +1,5 @@
 // Queen of the night: one great white flower comes out of a lacquer window toward the viewer, on a summer night with the moon above and behind it. Real petals on nested shells: they hide, shade and light each other. A hand that rests on the picture sees it open.
-const TAU = Math.PI * 2, RAD = Math.PI / 180, T = 96, D = 9, SWAY = 2.7, NU = 40, NV = 10, BACK = 13;
+const TAU = Math.PI * 2, RAD = Math.PI / 180, T = 96, D = 9, SWAY = 1.3, NU = 40, NV = 10, BACK = 13;
 const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t, s5 = (x) => { x = cl(x); return x * x * x * (x * (x * 6 - 15) + 10); }, ss = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const rnd = (s) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 const V = { add: (a, b, k = 1) => a.map((v, i) => v + b[i] * k), sub: (a, b) => a.map((v, i) => v - b[i]), dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], nor: (a) => { const m = Math.hypot(...a) || 1; return a.map((v) => v / m); } };

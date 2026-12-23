@@ -162,8 +162,8 @@ export function LookPanel({ m, onLook, onClose, inline = false }: { m: Module; o
           const on = own ? !look.color || look.color === c.id : look.color === c.id;
           return (
             <button key={c.id} role="menuitemradio" aria-checked={on} onClick={() => put({ ...look, color: own ? undefined : c.id })} title={own ? `${c.name} (its own colour)` : c.name} aria-label={c.name}
-              className="press relative aspect-square rounded-full transition-transform hover:scale-110"
-              // (The picked one's dark ring is SwatchRing, which slides from one to the next.)
+              className="press relative aspect-square rounded-full transition-transform hover:scale-110 aria-checked:outline-none!"
+              // (The picked one's dark ring is SwatchRing, which slides from one to the next: no second one for the focus.)
               style={{ background: (c.foil && skinPicture(c.id, true)) || c.cover, boxShadow: c.frame ? "inset 0 0 0 2px rgba(255,255,255,0.65), 0 1px 3px rgba(0,0,0,0.18)" : `inset 0 0 0 1.5px ${c.tint}55` }}>
               {!c.frame && <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ background: c.tint }} />}
             </button>

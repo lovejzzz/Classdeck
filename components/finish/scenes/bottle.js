@@ -1,7 +1,7 @@
 // A sea in a bottle: a round old flask lying askew in a coil of rope. Inside it a real small sea (Gerstner waves cut by the glass), a ship of planks and cloth that rides it, cloud with depth, and something large underneath.
 // Left alone it is a still morning. Lean the card and the water stays level, so it runs up the side leaned to; waves get up from that side, the sky draws in, and all of it lies down again over several seconds.
 // Shake it, hard and to and fro, and it is another sea: see MIND.
-const F = (a) => new Float32Array(a), TAU = Math.PI * 2, T = 60, T0 = 20, D = 9, SWAY = 3.1, PH = .27, RI = .94, LEV = -.22;
+const F = (a) => new Float32Array(a), TAU = Math.PI * 2, T = 60, T0 = 20, D = 9, SWAY = 1.35, PH = .27, RI = .94, LEV = -.22;
 const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ss = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a + (b - a) * t;
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], nrm = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const LAMP = nrm([-.60, .74, .24]);

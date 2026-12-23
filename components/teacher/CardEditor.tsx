@@ -178,11 +178,13 @@ export function TiltPreview({ m, group, onLook, onTitle, onSave, onShare, saved,
       style={{ width: w, height: h }}
       onPointerDown={(e) => { if (ref.current?.contains(e.target as Node)) setHushed(true); movePicture(e); }}
       onPointerMove={(e) => {
-        // (Not while its words are being typed: the card holds still.)
-        if (still || mini || icons || typing || moving.current || ref.current?.contains(document.activeElement)) return;
         const r = e.currentTarget.getBoundingClientRect();
         const x = (e.clientX - r.left) / r.width - 0.5;
         const y = (e.clientY - r.top) / r.height - 0.5;
+        // (Only over the card itself: its colours, letters and pictures open beside it and are part of this box too.)
+        if (Math.abs(x) > 0.5 || Math.abs(y) > 0.5) { if (ref.current && !moving.current) ref.current.style.transform = ""; return; }
+        // (Not while its words are being typed: the card holds still.)
+        if (still || mini || icons || typing || moving.current || ref.current?.contains(document.activeElement)) return;
         if (ref.current) ref.current.style.transform = `rotateX(${-y * 18}deg) rotateY(${x * 18}deg) translateY(-6px) scale(1.03)`;
       }}
       onPointerLeave={() => {

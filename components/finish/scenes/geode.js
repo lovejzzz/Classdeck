@@ -1,5 +1,5 @@
 // Amethyst geode: a stone split open. Every crystal is a true six-sided solid (twelve planes, always at the same angles, no two crystals alike), and the fragment shader follows the eye's ray through it.
-const D = 9, SWAY = 2.6, TAU = Math.PI * 2, LP = 13; // eye distance and travel; the drop falls every LP seconds
+const D = 9, SWAY = 1.3, TAU = Math.PI * 2, LP = 13; // eye distance and travel; the drop falls every LP seconds
 const RA = [1.13, 1.33], CEN = -1.1, SW = 1.22, DEEP = 1.75; // opening; the cave behind it is wider than its mouth
 const opening = (t) => ((t = Math.atan2(Math.sin(t), Math.cos(t))), 1 + .055 * Math.sin(2 * t + 1.2) + .020 * Math.sin(3 * t + 2.9) + .022 * Math.sin(5 * t + 2) + .014 * Math.sin(8 * t + .7) + .17 * Math.exp(-((t - .76) ** 2) * 26) + .10 * Math.exp(-((t + 2.44) ** 2) * 30)) / Math.hypot(Math.cos(t) / RA[0], Math.sin(t) / RA[1]);
 const GOLD = [.20, -.34, -2.28], TIP = [.29, .70, -1.92], HIT = [.29, -.10, -1.92]; // the one golden crystal; where water gathers, and where it lands

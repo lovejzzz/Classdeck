@@ -1,5 +1,5 @@
 // Blue morpho: a naturalist's case whose butterflies are alive. Real wings on a real sprig, a deep paper-lined box, pressed ferns, walnut and brass. It has no pane: the sprig leans out of it, the blue one comes and goes, two small ones live about it, and one of them may come and sit on a pointer that keeps still.
-const TAU = Math.PI * 2, T = 40, D = 9, SWAY = 2.6, ZB = -1.35, KL = [-.40, .46], SC = [0, .7], SH = 2.5;
+const TAU = Math.PI * 2, T = 40, D = 9, SWAY = 1.3, ZB = -1.35, KL = [-.40, .46], SC = [0, .7], SH = 2.5;
 const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ss = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a + (b - a) * t, RAD = Math.PI / 180;
 const rnd = (s) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 const v3 = { add: (a, b, k = 1) => a.map((v, i) => v + b[i] * k), sub: (a, b) => a.map((v, i) => v - b[i]), mul: (a, k) => a.map((v) => v * k), dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], nor: (a) => { const m = Math.hypot(...a) || 1; return a.map((v) => v / m); }, mix: (a, b, t) => a.map((v, i) => mix(v, b[i], t)) };

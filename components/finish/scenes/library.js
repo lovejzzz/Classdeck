@@ -1,7 +1,7 @@
 // The book well: looking down into a spiral library. Real treads, rails, shelves and books wound round a shaft; lamps on the rail light what is near them, some of the deep ones out,
 // a skylight throws one hard-edged patch down it, loose leaves circle up and sink again, readers with lanterns walk the stair, a few doors stand open below, and through a stone opening
 // at the bottom there is a night sky. Only the angle of view (tilt) and the card's own clock change it, and one thing more: where a hand comes to rest, the nearest book answers (see “The book that answers”).
-const TAU = Math.PI * 2, D = 3.2, SWAY = 1.45, R = 2.0, RI = 1.75, PT = 1.72, Z0 = -.62, FL = -.34, TH0 = 2.2, NB = 18, SP = 5 / 18, TURNS = 12, BT = 5, SH = .226, LH = .50, T = 60, LS = [-.50, .46], SM = 2.7, WAL = [.128, .060, .029], LU = (j) => j * SP + .045 * Math.sin(j * 2.4 + 1), DOOR = [53, 91, 126, 160];
+const TAU = Math.PI * 2, D = 3.2, SWAY = .52, R = 2.0, RI = 1.75, PT = 1.72, Z0 = -.62, FL = -.34, TH0 = 2.2, NB = 18, SP = 5 / 18, TURNS = 12, BT = 5, SH = .226, LH = .50, T = 60, LS = [-.50, .46], SM = 2.7, WAL = [.128, .060, .029], LU = (j) => j * SP + .045 * Math.sin(j * 2.4 + 1), DOOR = [53, 91, 126, 160];
 const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ss = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a + (b - a) * t, s5 = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * x * (x * (x * 6 - 15) + 10); };
 const rnd = (s) => () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
 const F = (x) => (Number.isInteger(x) ? x + "." : String(x)), ZB = Z0 - PT * TURNS;

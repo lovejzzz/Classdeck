@@ -1,7 +1,7 @@
 // Mechanical watch: an open pocket watch you look down into. Real wheels at true ratios (teeth engage, the phases are solved), a lever escapement that
 // ticks, a cut balance with its breathing hairspring, bridges, rubies; one light with real shadows; a singing bird in a box that opens now and then.
 // Units: 1 = 100 card px. The watch's middle is (0, 0); z = 0 is the card, below it the well, above it the case.
-const TAU = Math.PI * 2, D = 9, SWAY = 3.3, RI = 1.32, LS = [-.23, .31], BEAT = .6, PER = 26;
+const TAU = Math.PI * 2, D = 9, SWAY = 1.3, RI = 1.32, LS = [-.23, .31], BEAT = .6, PER = 26;
 const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ss = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a + (b - a) * t;
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; };
 // —— The train: where each arbor stands ——

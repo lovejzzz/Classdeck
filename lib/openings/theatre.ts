@@ -6,7 +6,7 @@ import { INKS } from "./covers.js";
 
 type Effect = { id: string; dur: number; peak: number; cap?: number };
 type Pose = { p: unknown; q: unknown; s: number };
-export interface Game { live(t: number): boolean; aim(t: number, x: number, y: number): void; bomb(t: number): void; reset(): void; length(t: number): number; sound?: { wake(): void; tick(t: number, on: boolean, rate: number): void; stop(): void } }
+export interface Game { live(t: number): boolean; aim(t: number, x: number, y: number): void; bomb(t: number): void; reset(): void; length(t: number): number }
 type Tex = { dispose(): void; image: HTMLCanvasElement; wide?: boolean; floor?: boolean; fill?: number };
 interface StageLike {
   canvas: HTMLCanvasElement; tex: Record<string, Tex>; meta: unknown; seed: number; corner: number; asp: number; game: Game | null; cards: unknown[]; cam: unknown;

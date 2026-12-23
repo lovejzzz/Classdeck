@@ -10,7 +10,7 @@ for (const [c, w1, p1, w0, p0] of [[SKY, .50, 1.62, .75, 2.1], [FRAME, 1.75, 2.8
 const fresh = () => ({ goal: 0, moon: 0, h: 0, hv: 0, hg: 0, give: 0, gv: 0, since: 99, far: 1, on: 0, off: 9, armed: true, went: 0, on2: false, took: false, busy: false, x: new Float64Array(MANY), v: new Float64Array(MANY), g: new Float64Array(MANY) });
 const whole = (m) => { const n = m.goal; m.moon = n; m.h = m.hv = m.hg = m.give = m.gv = 0; m.v.fill(0); m.x.fill(n); m.g.fill(n); m.x[DAWN] = m.g[DAWN] = 1 - n; m.since = 99; m.busy = false; };
 // where the disc is in this frame, in 340ths of the width
-const disc = (tilt, t, w, h) => { const H = h * 340 / w; return [HOME[0] - 60 * (tilt.x + .07 * Math.sin(t * .31)), H * HOME[1] - 60 * (tilt.y + .07 * Math.cos(t * .23)), H]; };
+const disc = (tilt, t, w, h) => { const H = h * 340 / w; return [HOME[0] - 60 * (tilt.x * .45 + .07 * Math.sin(t * .31)), H * HOME[1] - 60 * (tilt.y * .45 + .07 * Math.cos(t * .23)), H]; };
 const path = (h) => [-9 * Math.sin(h * 2.4), DROP * h]; // it goes down leaning a little
 function step(m, i) {
   if (i.still) return; if (i.gap) { whole(m); m.on = m.off = 0; return; }
@@ -84,7 +84,7 @@ u*=1.-.10*smoothstep(12.,26.,r)*(.5-.5*dot(q,l)/26.);return u*mix(vec3(1.),vec3(
 // a bat cut from one piece of paper, folded once along the back
 float bat(vec2 p,float s,float a,float fl){p=rot(a)*p/s;p.x=abs(p.x);float u=mix(.62,-.12,fl);vec2 t=vec2(1.,-.34*u-.08),k=vec2(.50,-.52*u-.10);float w=min(D(p,vec2(.0,-.13),k,vec2(.05,.24)),D(p,k,t,vec2(.05,.22)));w=max(w,.23-length(p-vec2(.40,.36-.12*u)));w=max(w,.19-length(p-vec2(.76,.14-.28*u)));float b=length(p*vec2(1.7,.8)-vec2(0.,.02))-.17;return s*min(min(w,b),D(p,vec2(.0,-.16),vec2(.085,-.31),vec2(.12,-.13)));}
 #endif
-vec3 at(vec2 uv,vec2 g){return foil(uv,pressed(-g.x*.9,-g.y*.9),E)+.10;}vec3 skin(vec2 uv,vec2 px){S=uRes.x/340.;HH=uRes.y/S;vec2 p=px/S;T=uTilt+.07*vec2(sin(uTime*.31),cos(uTime*.23));vec3 L=lamp(uv),sn=vec3(0,0,1);vec2 ld=L.xy*9.+vec2(-1.5,-5.);
+vec3 at(vec2 uv,vec2 g){return foil(uv,pressed(-g.x*.9,-g.y*.9),E)+.10;}vec3 skin(vec2 uv,vec2 px){S=uRes.x/340.;HH=uRes.y/S;vec2 p=px/S;T=uTilt*.45+.07*vec2(sin(uTime*.31),cos(uTime*.23));vec3 L=lamp(uv),sn=vec3(0,0,1);vec2 ld=L.xy*9.+vec2(-1.5,-5.);
 #ifdef NIGHT
 vec2 dl=uLt.xy-p;float dd=length(dl);dl/=dd+2.;float fall=uLt.z*(1.05*exp(-dd*.0115)+.14);
 #endif

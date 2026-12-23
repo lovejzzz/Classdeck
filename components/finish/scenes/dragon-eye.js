@@ -1,6 +1,6 @@
 // Dragon eye: the side of a dragon's head in a cave, and the one eye it has opened. Everything is solid: the hide is a relief of some thousands of scales, each its own
 // cell pressed against its neighbours; the lids are skins drawn round a ball; the horns stand on the brow. The ball is followed by the eye's ray through its clear cornea to the iris.
-const TAU = Math.PI * 2, D = 9, SWAY = 2.3, f1 = (v) => (Number.isInteger(v) ? v + "." : String(v));
+const TAU = Math.PI * 2, D = 9, SWAY = 1.2, f1 = (v) => (Number.isInteger(v) ? v + "." : String(v));
 const EY = [-.02, .62, -.86], ROLL = .15, R = 1.42, CR = .95, CZ = .727, IR = .86, IZ = 1.06; // the ball's centre, how the opening slants; ball; cornea: a tighter ball set forward; iris, and how deep it lies
 const RX = 2.35, RY = 3.05; // the relief reaches this far from the middle of the card (which is 3.4 wide)
 const DARK = 3.4; // seconds until the fire is low again

@@ -1,6 +1,6 @@
 // Koi pond: a lacquer box of water. A hand that rests over it lets one grain of food fall; a fish comes for it and goes back to its round (visit()).
 // Real fish (lofted bodies on a spine that follows the head's path), real stones, real shadows, a moving surface, pads and petals on it.
-const T = 44, T0 = 1.7, TAU = Math.PI * 2, NJ = 26, DJ = .06, D = 9, SWAY = 2.6, WZ = -.1, FZ = -2.5, LS = [-.20, .30];
+const T = 44, T0 = 1.7, TAU = Math.PI * 2, NJ = 26, DJ = .06, D = 9, SWAY = 1.3, WZ = -.1, FZ = -2.5, LS = [-.20, .30];
 // The water lies DROP below the rim of the box. The pond keeps its own measures (water at WZ, bed at FZ) and is seen KS times as large and as far, so that from straight ahead nothing moves; only a lean shows how deep it lies.
 const DROP = .80, KS = (D + DROP) / (D - WZ), LZ = D - (D - .24) / KS; // LZ: the big leaf, .24 over the rim, in the pond's measures
 const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ss = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a + (b - a) * t;

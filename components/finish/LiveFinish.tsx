@@ -57,7 +57,7 @@ export function LiveFinish({ id, seed = 7, card, className, host: hostSel }: { i
       const r = host.getBoundingClientRect(); if (!r.width || !r.height) return;
       const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
       // (A foil behind the picture only: the pointer is where it is over that part, and the lean is the whole card's.)
-      const c = cv.getBoundingClientRect(); ptr = !c.width || !c.height ? { x, y } : { x: (e.clientX - c.left) / c.width, y: (e.clientY - c.top) / c.height }; goal.x = (x - .5) * 1.1 * lean; goal.y = (y - .5) * 1.1 * lean; hot = true; dirty = true;
+      const c = cv.getBoundingClientRect(); ptr = !c.width || !c.height ? { x, y } : { x: (e.clientX - c.left) / c.width, y: (e.clientY - c.top) / c.height }; goal.x = (Math.max(0, Math.min(1, x)) - .5) * 1.1 * lean; goal.y = (Math.max(0, Math.min(1, y)) - .5) * 1.1 * lean; hot = true; dirty = true;
       down = e.pointerType !== "touch" && e.buttons > 0; // (A finger is always down: it counts as a hand.)
     };
     const touch = (e: PointerEvent) => { if (e.pointerType === "touch") move(e); }, up = () => { down = false; };
@@ -82,7 +82,8 @@ export function LiveFinish({ id, seed = 7, card, className, host: hostSel }: { i
       let level = true;
       if (reduced) { tilt.x = goal.x; tilt.y = goal.y; v.x = v.y = 0; }
       else for (const a of ["x", "y"] as const) {
-        v[a] += (goal[a] - tilt[a]) * .055 * dt; v[a] *= Math.pow(.84, dt); tilt[a] += v[a] * dt;
+        v[a] += (goal[a] - tilt[a]) * .055 * dt; v[a] *= Math.pow(heavy ? .7 : .84, dt); // (A room to look into comes round without swinging past.)
+        tilt[a] += v[a] * dt;
         if (Math.abs(goal[a] - tilt[a]) < .0006 && Math.abs(v[a]) < .0006) { tilt[a] = goal[a]; v[a] = 0; } else level = false;
       }
       try {
