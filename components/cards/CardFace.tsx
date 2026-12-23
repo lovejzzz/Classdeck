@@ -8,11 +8,12 @@ import { Icon, StatusIcon } from "../Icon";
 import { IconSheet } from "./CardFrame";
 import { PlayArt, playableArt } from "./PlayArt";
 import { faceLabel, faceMeta } from "@/lib/kinds";
-import { FinishCard, finishOf, kitType } from "../finish/FinishFace";
+import { FinishCard, finishOf, kitType, seedOf } from "../finish/FinishFace";
+import { LiveFinish } from "../finish/LiveFinish";
 
 /** The artwork window: the card's picture or video, or else a small paper card printed with its kind's icon. */
 /** How much smaller a long title is set on a live finish (1 for a short one, down to about two thirds). */
-const fitTitle = (t: string) => { const n = t.trim().length; return n <= 16 ? 1 : Math.max(0.64, Math.sqrt(16 / n)); };
+const fitTitle = (t: string, most = 16) => { const n = t.trim().length; return n <= most ? 1 : Math.max(0.64, Math.sqrt(most / n)); };
 
 export function Art({ m, playable, big, pick, sheet }: { m: Module; playable?: boolean; big?: boolean; /** The editor: its tile is pressed to change its picture. */ pick?: { open: boolean; onToggle: () => void }; /** The paper card's height, drawn small (a bundle's list of its cards). */ sheet?: number }) {
   const meta = suitOfCard(m);
@@ -103,9 +104,10 @@ export function CardFace({
       onText={edit.onTitle} onFocus={() => edit.onType?.("title")} onSelect={(sel) => edit.onSelect?.("title", sel)} className={className} style={style} />
   );
   if (live && foil) {
-    const base = big ? 17 : 13.5, own = kitType(live.face.kit, live.face.dark, live.tint, "title", base);
+    // (A collector card's words keep to the calm foot its picture has for them.)
+    const base = live.scene ? (big ? 12.6 : 11) : big ? 17 : 13.5, own = kitType(live.face.kit, live.face.dark, live.tint, "title", base, live.face.type);
     // (The teacher's own type over the finish's, lib/cardtype.)
-    const kindStyle = typed(kitType(live.face.kit, live.face.dark, live.tint, "kind", base), m.look?.type?.kind), titleStyle = typed({ ...own, fontSize: Number(own.fontSize) * fitTitle(m.title) }, m.look?.type?.title);
+    const kindStyle = typed(kitType(live.face.kit, live.face.dark, live.tint, "kind", base, live.face.type), m.look?.type?.kind), titleStyle = typed({ ...own, fontSize: Number(own.fontSize) * fitTitle(m.title, live.scene ? 12 : 16) }, m.look?.type?.title);
     const kindCase = kindStyle.textTransform ? "" : "uppercase";
     const words = edit ? (
       <>
@@ -137,9 +139,10 @@ export function CardFace({
   // The usual card's words, in the teacher's own type if they set one.
   const plainKind = typed({ color: ink, fontSize: big ? 11 : 9.5 }, m.look?.type?.kind), plainTitle = typed({ fontSize: big ? 17 : 13.5 }, m.look?.type?.title);
   return (
-    <div className="@container relative flex h-full w-full flex-col overflow-hidden rounded-[14px] bg-white text-center select-none shadow-[inset_0_0_0_1px_rgba(20,20,18,0.09)]">
+    <div data-finish-host={foil?.foil === "holo" ? "" : undefined} className="@container relative flex h-full w-full flex-col overflow-hidden rounded-[14px] bg-white text-center select-none shadow-[inset_0_0_0_1px_rgba(20,20,18,0.09)]">
       {/* the picture, on the card's colour (or its metal or foil) */}
-      <div className={`relative h-1/2 flex-none overflow-hidden transition-[filter] duration-500 ${foil?.foil === "holo" ? `holo holo-${foil.id}` : ""} ${status === "done" ? "saturate-[0.55]" : ""}`} style={{ background: foil?.foil ? foil.cover : blend ?? meta.tint }}>
+      <div className={`relative h-1/2 flex-none overflow-hidden transition-[filter] duration-500 ${foil?.foil === "holo" ? "isolate" : ""} ${status === "done" ? "saturate-[0.55]" : ""}`} style={{ background: foil?.foil ? foil.cover : blend ?? meta.tint }}>
+        {foil?.foil === "holo" && <LiveFinish id={foil.id} seed={seedOf(m)} className="pointer-events-none absolute inset-0 -z-10 h-full w-full" />}
         <Art m={m} playable={playable} big={big} pick={edit?.pick} />
         {tag && <span className="pill absolute bottom-1.5 left-1/2 z-[3] h-[18px] max-w-[80%] -translate-x-1/2 truncate px-1.5 text-[10px]">{tag}</span>}
       </div>

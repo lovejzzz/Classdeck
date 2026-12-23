@@ -2,6 +2,7 @@ import { shownFiles } from "@/lib/media";
 import { OUTPUT_MAX, RESPONSE_MAX } from "@/lib/limits";
 import { gradeMax, readGrade } from "@/lib/gradeview";
 import { isPackCover } from "@/lib/packcovers";
+import { isPackOpening } from "@/lib/openings/list";
 import { gradeRows } from "@/lib/gradebook";
 import { certificates } from "@/lib/certificate";
 import { verified } from "@/lib/verify";
@@ -1268,6 +1269,7 @@ async function change(request: Request, courseId: string, body: Record<string, a
         if (next.date !== undefined && !(typeof next.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(next.date))) next.date = undefined;
         // A pack cover is one of the covers there are (lib/packcovers.js), or none.
         if (next.pack !== undefined && !isPackCover(next.pack)) delete next.pack;
+        if (next.opening !== undefined && !isPackOpening(next.opening)) delete next.opening;
         for (const w of course.weeks) {
           const i = w.lessons.findIndex((l) => l.id === next.id);
           if (i < 0) continue;

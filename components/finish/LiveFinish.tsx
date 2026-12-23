@@ -1,51 +1,105 @@
 "use client";
-// zoom-safe: the pointer is taken as a fraction of the card's box (pointer and box both on the screen), never mixed with page pixels.
+// zoom-safe: the pointer is taken as a fraction of the card's box (pointer and box both on the screen), never mixed with page pixels;
+// the box against its page size only says how finely to draw.
 
 import { useEffect, useRef } from "react";
-import { FINISHES } from "@/lib/finishes";
+import { FINISHES, HALF_FOILS, skinPicture } from "@/lib/finishes";
+import { SCENES } from "./scenes";
+import { SKINS } from "./skins";
 
-type Ctl = { draw: (t: number, s: { tilt: { x: number; y: number }; vel: number; ptr: { x: number; y: number } | null; reduced: boolean }) => void };
+type Said = { ok: boolean; cover: boolean; calm: boolean };
+type Ctl = { draw: (t: number, s: { tilt: { x: number; y: number }; vel: number; ptr: { x: number; y: number } | null; down: boolean; reduced: boolean; cursor: string | null; scale: number }) => Said };
+
+// However many cards are on screen, only a few that aren't under the pointer are drawn in any one frame, those that have
+// waited longest first: a full map keeps scrolling smoothly. (A collector card costs more to draw than a foil.)
+// When frames start to come late there are fewer of them, so the one under the pointer stays smooth on any computer.
+const PER_FRAME = 5;
+let room = PER_FRAME, at = 0;
+function tick(t: number) { const gap = t - at; if (!gap) return; at = t; room = gap > 22 && gap < 500 ? Math.max(1, room - 1) : Math.min(PER_FRAME, room + .02); }
+let now = 0, drawn = 0, wait = 0, waited = 0;
+function turn(t: number, last: number, cost: number): boolean {
+  if (t !== now) { now = t; drawn = 0; wait = waited; waited = 0; }
+  const age = t - last;
+  if (drawn >= room || (last && age < wait * .8)) { waited = Math.max(waited, Math.min(age, 1000)); return false; }
+  drawn += cost; return true;
+}
+
+// How big a page pixel is on the screen, in steps (so a map being zoomed doesn't redraw every card at every size).
+const STEPS = [.2, .35, .5, .75, 1, 1.5, 2];
+const stepOf = (k: number) => STEPS.find((x) => x >= k * .97) ?? 2;
 
 /**
  * A live finish drawn over the whole of its parent (lib/finishes.ts): it follows the pointer over the card and leans
- * with it. It animates only while on screen, at full rate under the pointer and a calmer one otherwise; with reduced
- * motion it draws once and again only when the pointer moves. Without WebGL (or before it starts) the parent's own
+ * with it. It is drawn only while on screen, at full rate under the pointer and a calmer one otherwise; one that doesn't
+ * move by itself rests, undrawn, until the pointer comes, and with reduced motion they all do. It is drawn as fine as it
+ * shows: a map zoomed out needs fewer dots, zoomed in more. Without WebGL (or before it starts) the parent's own
  * background, the finish's cover, shows instead.
  */
-export function LiveFinish({ id, seed = 7, className, host: hostSel }: { id: string; seed?: number; className?: string; /** The element whose pointer it follows (closest match), when that isn't a [data-finish-host] above it. */ host?: string }) {
+export function LiveFinish({ id, seed = 7, card, className, host: hostSel }: { id: string; seed?: number; /** The card's own id: its views share one life (a collector card's cat is the same cat on the map and in its window). */ card?: string; className?: string; /** The element whose pointer it follows (closest match), when that isn't a [data-finish-host] above it. */ host?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const cv = ref.current, spec = FINISHES[id];
+    const cv = ref.current, spec = FINISHES[id] ?? HALF_FOILS[id];
     if (!cv || !spec) return;
     const host = ((hostSel ? cv.closest(hostSel) : null) ?? cv.closest("[data-finish-host]") ?? cv.parentElement!) as HTMLElement;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let ctl: Ctl | null = null, raf = 0, alive = true, visible = true, hot = false, last = 0, dirty = true;
-    let ptr: { x: number; y: number } | null = null;
+    const heavy = !!spec.scene;
+    let ctl: Ctl | null = null, raf = 0, alive = true, visible = true, near = true, hot = false, last = 0, dirty = true, calm = false, shown = false, still = false, rate = 33, scale = 1, sized = 0;
+    let ptr: { x: number; y: number } | null = null, down = false, lean = 1;
     const tilt = { x: 0, y: 0 }, v = { x: 0, y: 0 }, goal = { x: 0, y: 0 };
+    // Something on the card may settle on a still pointer (the butterflies). A page can't draw over the real one, so the card
+    // draws its own under the visitor and the real one is away until the hand moves.
+    let cursor: string | null = null, away = false, sx = 0, sy = 0;
+    const lift = () => { if (away) { away = false; host.classList.remove("cursor-away"); } };
     const move = (e: PointerEvent) => {
+      if (away && Math.hypot(e.clientX - sx, e.clientY - sy) > 4) lift();
+      if (!away) { sx = e.clientX; sy = e.clientY; }
+      if (heavy) { const c = e.pointerType === "mouse" && !e.buttons && e.target instanceof Element ? (away ? cursor : getComputedStyle(e.target).cursor) : null; cursor = c === "auto" ? "default" : c; }
       const r = host.getBoundingClientRect(); if (!r.width || !r.height) return;
       const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-      ptr = { x, y }; goal.x = (x - .5) * 1.1; goal.y = (y - .5) * 1.1; hot = true; dirty = true;
+      // (A foil behind the picture only: the pointer is where it is over that part, and the lean is the whole card's.)
+      const c = cv.getBoundingClientRect(); ptr = !c.width || !c.height ? { x, y } : { x: (e.clientX - c.left) / c.width, y: (e.clientY - c.top) / c.height }; goal.x = (x - .5) * 1.1 * lean; goal.y = (y - .5) * 1.1 * lean; hot = true; dirty = true;
+      down = e.pointerType !== "touch" && e.buttons > 0; // (A finger is always down: it counts as a hand.)
     };
-    const leave = () => { hot = false; ptr = null; goal.x = goal.y = 0; dirty = true; };
-    host.addEventListener("pointermove", move); host.addEventListener("pointerleave", leave);
-    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }); io.observe(cv);
+    const touch = (e: PointerEvent) => { if (e.pointerType === "touch") move(e); }, up = () => { down = false; };
+    const leave = () => { lift(); down = false; hot = false; ptr = null; goal.x = goal.y = 0; dirty = true; };
+    host.addEventListener("pointermove", move); host.addEventListener("pointerleave", leave); host.addEventListener("pointercancel", leave); host.addEventListener("pointerdown", touch); host.addEventListener("pointerup", up);
+    window.addEventListener("blur", lift); document.addEventListener("visibilitychange", lift); host.addEventListener("pointerdown", lift);
+    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (!visible) lift(); }); io.observe(cv);
+    // (Drawn once a little before it comes on screen, so it never arrives as a plain colour.)
+    const soon = new IntersectionObserver(([e]) => { near = e.isIntersecting; }, { rootMargin: "400px", scrollMargin: "400px" } as IntersectionObserverInit); soon.observe(cv);
+    const ro = new ResizeObserver(() => { dirty = true; }); ro.observe(cv);
+    // Where it can't be drawn (no WebGL), its picture instead.
+    const settle = () => { const u = skinPicture(id); if (u) cv.style.background = u; cv.style.opacity = u ? "1" : "0"; };
     const frame = (t: number) => {
-      raf = requestAnimationFrame(frame);
-      if (!visible || !ctl || (reduced && !dirty)) return;
-      if (!hot && t - last < 33) return;                     // off the pointer: about 30 frames a second is plenty
+      raf = requestAnimationFrame(frame); tick(t);
+      if (!ctl || (!visible && (shown || !near))) return;
+      if (!heavy && t - sized > 400) { sized = t + (seed % 7) * 20; const k = stepOf(cv.getBoundingClientRect().width / (cv.clientWidth || 1)); if (k !== scale) { scale = k; dirty = true; } }
+      if (reduced && heavy && t - last > 20000) dirty = true; // (The watch still tells the time.)
+      if (!dirty && (reduced || (still && calm))) return;
+      // Off the pointer, and settled again after it, a calmer rate is plenty.
+      if (shown && !hot && !dirty && (heavy || calm) && (t - last < rate || !turn(t, last, heavy ? 1 : .4))) return;
       const dt = Math.min(50, t - (last || t - 16)) / 16.7; last = t;
+      let level = true;
       if (reduced) { tilt.x = goal.x; tilt.y = goal.y; v.x = v.y = 0; }
-      else for (const a of ["x", "y"] as const) { v[a] += (goal[a] - tilt[a]) * .055 * dt; v[a] *= Math.pow(.84, dt); tilt[a] += v[a] * dt; }
-      ctl.draw(t, { tilt, vel: Math.hypot(v.x, v.y), ptr, reduced });
-      dirty = false;
+      else for (const a of ["x", "y"] as const) {
+        v[a] += (goal[a] - tilt[a]) * .055 * dt; v[a] *= Math.pow(.84, dt); tilt[a] += v[a] * dt;
+        if (Math.abs(goal[a] - tilt[a]) < .0006 && Math.abs(v[a]) < .0006) { tilt[a] = goal[a]; v[a] = 0; } else level = false;
+      }
+      try {
+        const said = ctl.draw(t, { tilt, vel: Math.hypot(v.x, v.y), ptr, down, reduced, cursor, scale });
+        if (!said.ok) return; // (Still being made ready: the cover shows till then.)
+        if (!shown) { shown = true; cv.style.opacity = "1"; }
+        dirty = false; calm = level && said.calm;
+        if (said.cover && ptr && cursor) { if (!away) { away = true; host.classList.add("cursor-away"); } } else lift();
+      } catch (e) { console.warn(`The ${id} finish can't be drawn here:`, e); ctl = null; lift(); settle(); }
     };
-    import("./engine.js").then(({ createFinish }) => {
+    Promise.all([import("./engine.js"), (spec.scene ? SCENES[spec.scene] : SKINS[id])?.().then((x) => x.default)]).then(([{ createFinish }, picture]) => {
       if (!alive) return;
-      try { ctl = createFinish(cv, spec, seed) as Ctl | null; } catch { ctl = null; }
-      if (ctl) { cv.style.opacity = "1"; raf = requestAnimationFrame(frame); }
-    });
-    return () => { alive = false; cancelAnimationFrame(raf); io.disconnect(); host.removeEventListener("pointermove", move); host.removeEventListener("pointerleave", leave); };
-  }, [id, seed, hostSel]);
+      const p = picture as { still?: boolean; rate?: number; lean?: number } | undefined; lean = p?.lean ?? 1; still = !heavy && !!p?.still; rate = (!heavy && p?.rate) || 33;
+      try { ctl = createFinish(cv, spec, seed, picture ?? "", card) as Ctl | null; } catch { ctl = null; }
+      if (ctl) raf = requestAnimationFrame(frame); else settle();
+    }).catch(() => {}); // (Its file didn't come, offline or after an update: the cover stays.)
+    return () => { alive = false; lift(); window.removeEventListener("blur", lift); document.removeEventListener("visibilitychange", lift); host.removeEventListener("pointerdown", lift); cancelAnimationFrame(raf); io.disconnect(); soon.disconnect(); ro.disconnect(); host.removeEventListener("pointermove", move); host.removeEventListener("pointerleave", leave); host.removeEventListener("pointercancel", leave); host.removeEventListener("pointerdown", touch); host.removeEventListener("pointerup", up); };
+  }, [id, seed, card, hostSel]);
   return <canvas ref={ref} aria-hidden="true" className={className ?? "pointer-events-none absolute inset-0 h-full w-full"} style={{ opacity: 0, transition: "opacity .4s" }} />;
 }

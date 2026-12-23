@@ -609,7 +609,7 @@ export default function LearnPage() {
   const isSealed = (l: Lesson) => !l.shelf && !opened.has(l.id) && opening?.lessonId !== l.id && cardsOf(l).length > 0 && !cardsOf(l).some((m) => server[m.id] || local[m.id]);
   const packInfo = (l: Lesson): PackInfo => {
     const wk = course.weeks.find((w) => w.lessons.includes(l));
-    return { eyebrow: wk ? wk.title.split(" · ")[0] : "Lesson", title: l.title, date: l.date ? shortDate(l.date) : undefined, count: cardsOf(l).length, tints: cardsOf(l).map((m) => suitOfCard(m).tint), cover: l.pack };
+    return { eyebrow: wk ? wk.title.split(" · ")[0] : "Lesson", title: l.title, date: l.date ? shortDate(l.date) : undefined, count: cardsOf(l).length, tints: cardsOf(l).map((m) => suitOfCard(m).tint), cover: l.pack, opening: l.opening };
   };
   /** After Start over: the week's lessons are sealed packs again; other weeks stay opened, as they would. */
   async function resealAll() {
@@ -721,6 +721,7 @@ export default function LearnPage() {
           <PackOpening
             key={l.id}
             from={packOpening.from}
+            seed={l.id}
             info={packInfo(l)}
             size={size}
             faces={cardsOf(l).map((m) => toCard(l, m, l.modules.indexOf(m)).front)}

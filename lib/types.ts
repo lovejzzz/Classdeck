@@ -499,6 +499,8 @@ export interface Lesson {
   openPaths?: boolean;
   /** Its pack's cover (lib/packcovers.js), picked on the course map. Unset: the plain paper pack. */
   pack?: string;
+  /** How its pack opens (lib/openings/list.ts), picked under Preview. Unset: it tears. */
+  opening?: string;
   /** The Shelf: cards students keep all term (a journal, a rubric). Only ever in the Shelf's week (lib/shelf.ts). */
   shelf?: boolean;
   /** Sent to students only: the card groups in this lesson, with their cards (shown framed together) and paths out. */

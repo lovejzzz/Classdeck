@@ -3,6 +3,18 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
   {
+    version: "0.6.99.99",
+    date: "2026-12-23",
+    changes: [
+      "Ten collector cards, new among a card's colours: small 3D scenes that answer to the pointer. Sleeping cat, Amethyst geode, Book well, Paper canyon, Bottled storm, Koi pond, Queen of the night, Blue morpho, Movement (a watch that tells your own time) and Dragon eye, each with its own lettering",
+      "The cat can be stroked: rub it quickly and it gets up, stretches and sits; stroke its head then and it washes, scratches behind its ear or shakes its head, and goes back to sleep once left alone",
+      "The holographic foils and live finishes are redrawn with more depth and finer light (Berry, Beetle shell, Ink in water and Black foil keep the look they had), and the round samples in the colour menu show the real material",
+      "Sixteen new ways for a lesson's pack to open, each a short 3D show: Forge, Pop-up book, Arcade, Dragon, Stardust, Make a planet, Bullet time, Disco, Flock, Into the picture, Mercury, Fireworks, Kaleidoscope, Alive, Summoning and Infinite. Pick one on the wheel under Preview in the pack's window; Tear stays the usual one",
+      "A lesson's pack peeks up larger from behind its name on the map",
+      "However many moving cards are on the page, the one under the pointer stays smooth; the others are drawn less often when the computer is busy",
+    ],
+  },
+  {
     version: "0.6.99.98",
     date: "2026-12-21",
     changes: [

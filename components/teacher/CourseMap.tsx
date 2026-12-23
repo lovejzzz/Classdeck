@@ -69,7 +69,7 @@ const HEAD = 60; // its kind and title
  *  run out of the head and under the card's text. */
 const mapFinishTitle = (st: React.CSSProperties, title: string): React.CSSProperties => {
   const n = title.trim().length, fit = n <= 16 ? 1 : Math.max(0.64, Math.sqrt(16 / n));
-  return { ...st, fontSize: Math.min(17, Number(st.fontSize) * fit), lineHeight: 1.05 };
+  return { ...st, fontSize: Math.min(17, Number(st.fontSize) * fit), lineHeight: 1.05, paddingBottom: ".16em", marginBottom: "-.16em" }; // (room for the tails of its letters, which the clamp would cut)
 };
 const TOP_ART = 148; // the coloured top of a card, with its picture
 const TOP_ROWS = 46; // the same on a card whose answers (or cards) fill the rest
@@ -115,7 +115,9 @@ const wantsQuestion = (m: Module) => kindOf(m) === "choice" && !branchQs(m).leng
 const hasBody = (m: Module) => branchQs(m).length > 0 || otherQs(m).length > 0 || isQuiz(m) || wantsQuestion(m);
 /** How tall a card's coloured top is: short above answers, unless it holds a picture, video or recording of its own. */
 // (A bundle keeps its sleeve, with its short top, at every zoom.)
-const artH = (m: Module, level: Level) => ((level === "far" && m.type !== "group") || !(hasBody(m) || m.type === "group") ? TOP_ART : mediaStrip(m) ? MEDIA : TOP_ROWS);
+/** A collector card with nothing under its name: all of its picture shows, its words on the calm foot the picture has for them. */
+const fullArt = (m: Module) => m.type !== "group" && !!liveOf(m)?.spec.scene && !hasBody(m);
+const artH = (m: Module, level: Level) => (fullArt(m) ? CARD_H - 94 : (level === "far" && m.type !== "group") || !(hasBody(m) || m.type === "group") ? TOP_ART : mediaStrip(m) ? MEDIA : TOP_ROWS);
 /** A card with answers and media of its own. */
 const mediaStrip = (m: Module) => m.type !== "group" && !!m.attachments?.length && hasBody(m);
 const letter = (i: number) => String.fromCharCode(65 + i);
@@ -3465,7 +3467,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                   {u.kind === "lesson" && !shelf && !readOnly && level !== "far" && (() => {
                     // Its pack, behind the name: up when the name is pointed at (components/teacher/PackCover.tsx).
                     const real = lessons.find((l) => l.id === u.id);
-                    return real ? <PackPeek info={packInfoOf(real, weekOf[u.id] ?? "")} h={g.h} onOpen={() => setPackFor(u.id)} /> : null;
+                    return real ? <PackPeek info={packInfoOf(real, weekOf[u.id] ?? "")} w={g.w} h={g.h} onOpen={() => setPackFor(u.id)} /> : null;
                   })()}
                   {shelf ? <ShelfPost w={g.w} h={g.h} point={enters} fill={can && !ways.length ? "#efeff6" : undefined} edge={over || (can && !ways.length) ? (over ? c : "#4b56a8") : hot === u.id ? "#c9c9c4" : "#dcdcd7"} />
                     : <SignPost w={g.w} h={g.h} edge={over ? c : hot === u.id ? "#c9c9c4" : "#dcdcd7"} />}
@@ -3499,7 +3501,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
 
             {packFor && (() => {
               const l = lessons.find((x) => x.id === packFor);
-              return l ? <PackCoverWindow lesson={l} info={packInfoOf(l, weekOf[l.id] ?? "")} onPick={(cover) => onChange({ ...l, pack: cover })} onClose={() => setPackFor(null)} /> : null;
+              return l ? <PackCoverWindow lesson={l} info={packInfoOf(l, weekOf[l.id] ?? "")} onPick={(cover) => onChange({ ...l, pack: cover })} onOpening={(opening) => onChange({ ...l, opening })} onClose={() => setPackFor(null)} /> : null;
             })()}
             {/* A lesson on the move: its name at the pointer, and a line where it would go. */}
             {lifted && (() => {
@@ -3661,7 +3663,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     }
                     onEdit(nd.lessonId, m.id);
                   }}
-                  className={`tree-node absolute flex cursor-pointer flex-col isolate rounded-[18px] border border-transparent ${liveOf(m)?.spec.face.dark ? "tree-dark" : ""} ${far8 ? "tree-flippable" : ""} ${flipped ? "tree-flipped" : ""} ${flipSnap === m.id || moving?.id === m.id ? "tree-snap" : ""} ${moving?.id === m.id || (copyDrag && copyDrag.id === nd.m.id) ? "opacity-35" : ""} ${settling === m.id ? (fresh === m.id ? "tree-land tree-land-ring" : "tree-land") : fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "" : "tree-target") : isSel || picks.has(m.id) ? "tree-picked" : drag?.over === m.id && targetable ? "tree-target" : drag && !targetable && m.id !== drag.port.from ? "opacity-45" : ""}`}
+                  className={`tree-node absolute flex cursor-pointer flex-col isolate rounded-[18px] border border-transparent ${liveOf(m) ? (liveOf(m)!.spec.face.dark ? "tree-dark" : "tree-lit") : ""} ${far8 ? "tree-flippable" : ""} ${flipped ? "tree-flipped" : ""} ${flipSnap === m.id || moving?.id === m.id ? "tree-snap" : ""} ${moving?.id === m.id || (copyDrag && copyDrag.id === nd.m.id) ? "opacity-35" : ""} ${settling === m.id ? (fresh === m.id ? "tree-land tree-land-ring" : "tree-land") : fresh === m.id ? "tree-fresh" : ""} ${moving?.into === m.id ? (whyInto(moving.id, m.id) ? "" : "tree-target") : isSel || picks.has(m.id) ? "tree-picked" : drag?.over === m.id && targetable ? "tree-target" : drag && !targetable && m.id !== drag.port.from ? "opacity-45" : ""}`}
                   style={{ ...(far8 ? { ["--flip-k" as string]: flipK, ...(flipShift?.id === m.id ? { ["--flip-dx" as string]: `${flipShift.dx}px`, ["--flip-dy" as string]: `${flipShift.dy}px` } : {}) } : {}), left: p.x, top: p.y, width: W, height: nd.h, animationDelay: `${Math.min(i, 14) * 25}ms`, ...(settling === m.id ? { ["--tilt" as string]: `${ghostTilt.current}deg` } : {}), opacity: held?.get(m.id) === false && moving?.id !== m.id ? (flipped ? 0.85 : 0.5) : undefined, ...(leaving === m.id && !flipped && far8 ? { zIndex: 39 } : {}), ...(moving?.onto === m.id ? { outline: "3px solid #4b56a8", outlineOffset: 6, borderRadius: 20 } : {}) }}
                 >
                   {far8 && (
@@ -3692,7 +3694,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       <CardPaper w={W} h={nd.h} right={level === "far" ? [] : nd.notches ?? []} top={inbound.length || joining || zoneIn ? (level === "far" ? 19 : 12) : 0} dashed={moving?.id === m.id}
                         className={sleeve ? "tree-sleeve" : ""} fill={lv ? lv.spec.base : sleeve ? undefined : `${layer} top / 100% ${iconOnly ? nd.h : artH(m, level) + 2}px no-repeat, #fff`}
                         edge={moving?.id === m.id ? "#4b56a8" : moving?.into === m.id ? (whyInto(moving.id, m.id) ? "#bf3e39" : "#4b56a8") : isSel || picks.has(m.id) || (drag?.over === m.id && targetable) ? "#4b56a8" : lv ? "rgba(20,20,18,.16)" : hot === m.id && !drag ? "#cfcfca" : "#deded9"}>
-                        {lv && <><LiveFinish id={lv.id} host=".tree-node" seed={seedOf(m)} />{lv.spec.face.icon === "huge" && <FinishIcon m={m} spec={lv.spec} size={level === "far" ? 60 : 40} />}{lv.spec.holo !== undefined && level !== "far" && <span aria-hidden="true" data-holo-panel={lv.spec.face.dark ? "dark" : "light"} className="pointer-events-none absolute inset-x-0 bottom-0 backdrop-blur-[6px]" style={{ top: artH(m, level), background: lv.spec.face.dark ? "rgba(12,12,16,.58)" : "rgba(255,255,255,.66)" }} />}</>}
+                        {lv && <><LiveFinish id={lv.id} host=".tree-node" seed={seedOf(m)} card={m.id} />{lv.spec.face.icon === "huge" && <FinishIcon m={m} spec={lv.spec} size={level === "far" ? 60 : 40} />}{(lv.spec.panel || lv.spec.scene) && level !== "far" && !fullArt(m) && <span aria-hidden="true" data-holo-panel={lv.spec.face.dark ? "dark" : "light"} className={`pointer-events-none absolute backdrop-blur-[6px] ${lv.spec.scene ? "inset-x-[9px] bottom-[9px] rounded-[9px]" : "inset-x-0 bottom-0"}`} style={{ top: artH(m, level), background: lv.spec.face.dark ? "rgba(12,12,16,.58)" : "rgba(255,255,255,.66)" }} />}</>}
                       </CardPaper>
                     );
                   })()}
@@ -3752,8 +3754,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                     return (
                       <>
                         {/* The coloured top, with the card's picture: dragging it moves the card, like its head. */}
-                        <div onPointerDown={(e) => { const t = e.target as HTMLElement; const own = t.closest("button, a, input, audio, video, [role=slider]"); if (!own || (own.tagName === "BUTTON" && (own as HTMLElement).dataset.art !== undefined)) startMove(e, m.id); }} className={`relative -mx-px -mt-px flex-none select-none overflow-hidden rounded-t-[18px] ${own?.foil === "holo" ? `holo holo-${own.id}` : ""} ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
+                        <div onPointerDown={(e) => { const t = e.target as HTMLElement; const own = t.closest("button, a, input, audio, video, [role=slider]"); if (!own || (own.tagName === "BUTTON" && (own as HTMLElement).dataset.art !== undefined)) startMove(e, m.id); }} className={`relative -mx-px -mt-px flex-none select-none overflow-hidden rounded-t-[18px] ${own?.foil === "holo" ? "isolate" : ""} ${readOnly ? "" : "cursor-grab active:cursor-grabbing"}`}
                           style={{ height: top, background: live ? "transparent" : own?.foil ? own.cover : blend ?? suit.tint, ...(inbound.length || joining ? { clipPath: (() => { const n = level === "far" ? 19 : 12, x = W / 2; return `path(evenodd, "M0 0H${W}V${top}H0ZM${x - n} -1L${x - 2.5} ${n - 3.5}Q${x} ${n - 1} ${x + 2.5} ${n - 3.5}L${x + n} -1Z")`; })() } : {}) }}>
+                          {own?.foil === "holo" && <LiveFinish id={own.id} seed={seedOf(m)} host=".tree-node" className="pointer-events-none absolute inset-0 -z-10 h-full w-full" />}
                           {live ? (live.spec.face.icon === "plain" && <span className="absolute inset-0 flex items-center justify-center"><FinishIcon m={m} spec={live.spec} size={iconOnly ? 110 : top <= 60 ? 22 : level === "far" ? 56 : top > 100 ? 44 : 22} /></span>) : <MapArt m={m} tint={suit.tint} h={iconOnly ? 160 : top <= 60 ? 34 : level === "far" ? 104 : top > 100 ? 92 : 34} cover={suit.cover} onMedia={(a, el, e) => { if (e.shiftKey || picking || jiggle || dragged || justMoved.current) return; e.stopPropagation(); setViewing({ a, title: m.title, from: el.getBoundingClientRect(), open: true }); }} />}
                         </div>
                       </>
@@ -3779,7 +3782,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       )
                     ) : (
                       <>
-                        <span className={`flex items-center justify-center gap-1 pt-[10px] text-[10px] font-semibold uppercase tracking-[0.05em] px-4`} style={{ ...(liveOf(m) ? { ...kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "kind", 13), fontSize: 10 } : { color: suit.tint }), ...(shrunk ? { fontSize: 11 / zoom, lineHeight: 1.1, paddingTop: 3 / zoom } : {}) }}>
+                        <span className={`flex items-center justify-center gap-1 pt-[10px] text-[10px] font-semibold uppercase tracking-[0.05em] px-4`} style={{ ...(liveOf(m) ? { ...kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "kind", 13, liveOf(m)!.spec.face.type), fontSize: 10 } : { color: suit.tint }), ...(shrunk ? { fontSize: 11 / zoom, lineHeight: 1.1, paddingTop: 3 / zoom } : {}) }}>
                           <span className="flex-none whitespace-nowrap" style={m.look?.type?.kind ? typed({ fontSize: shrunk ? 11 / zoom : 10 }, { ...m.look.type.kind, align: undefined }) : undefined}>{m.type === "group" ? (() => { const gs = (nd.members ?? []).filter((c) => c.type === "group").length, n = leavesOf(m, lessonCards).length; const cards = `${n} card${n === 1 ? "" : "s"}`; return gs ? `${gs} group${gs === 1 ? "" : "s"} · ${cards}` : cards; })() : <FaceWords text={faceLabel(m)} t={m.look?.type?.kind} />}</span>
                           <span className="truncate font-medium normal-case tracking-normal text-ink-3">
                             · {unfinished(m) ? <span className="text-[#a0561f]">{blankContent(m) ? "hidden until it has something in it" : "hidden until it has a question"}</span> : fromElsewhere ? `dealt in ${fromLesson?.title}` : inbound.length ? (inbound.some((w) => w.q !== SCORE) ? "dealt by an answer" : "dealt by a score") : m.audience.kind === "student" ? someOf(m) : gateOf(nd.lessonId) ?? "everyone"}{m.optional ? " · optional" : ""}
@@ -3787,7 +3790,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                         </span>
                         {typing?.id === m.id && typing.field === "title"
                           ? <span className="block px-5 pt-0.5">{typeBox("h-7 text-center text-[14px] font-semibold")}</span>
-                          : <span data-rename onDoubleClick={startTyping(m.id, "title", m.title)} className={`block px-7 pt-0.5 text-center text-[14px] font-semibold leading-snug text-ink ${liveOf(m) && !shrunk ? "line-clamp-2" : "truncate"}`} style={{ ...typed(liveOf(m) ? mapFinishTitle(kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "title", 11), m.title) : { fontSize: 14 }, m.look?.type?.title), ...(shrunk ? { fontSize: 13 / zoom, lineHeight: 1.1, paddingTop: 1 / zoom, paddingLeft: 12, paddingRight: 12 } : {}) }}>{m.title ? <FaceWords text={m.title} t={m.look?.type?.title} /> : "Untitled card"}</span>}
+                          : <span data-rename onDoubleClick={startTyping(m.id, "title", m.title)} className={`block px-7 pt-0.5 text-center text-[14px] font-semibold leading-snug text-ink ${liveOf(m) && !shrunk ? "line-clamp-2" : "truncate"}`} style={{ ...typed(liveOf(m) ? mapFinishTitle(kitType(liveOf(m)!.spec.face.kit, liveOf(m)!.spec.face.dark, liveOf(m)!.spec.tint, "title", 11, liveOf(m)!.spec.face.type), m.title) : { fontSize: 14 }, m.look?.type?.title), ...(shrunk ? { fontSize: 13 / zoom, lineHeight: 1.1, paddingTop: 1 / zoom, paddingLeft: 12, paddingRight: 12 } : {}) }}>{m.title ? <FaceWords text={m.title} t={m.look?.type?.title} /> : "Untitled card"}</span>}
                       </>
                     )}
                   </Head>
@@ -3874,7 +3877,7 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
                       )}
                     </div>
                   )}
-                  {!nd.members && <CardRest m={m} far={level === "far"} lines={hasBody(m) ? 8 : 4} />}
+                  {!nd.members && !fullArt(m) && <CardRest m={m} far={level === "far"} lines={hasBody(m) ? 8 : 4} />}
                   {dealsSome(m.id) && (() => {
                     // A paper tab at the top of the right edge, where the wires leave: fold the cards it deals away, or
                     // bring them back. White with an arrow: some are folded away; pale blue: they're showing.

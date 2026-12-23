@@ -1,4 +1,4 @@
-import { Abril_Fatface, Anton, Archivo_Black, Arimo, Bebas_Neue, Bodoni_Moda, Bungee, Caladea, Carlito, Caveat, Comic_Neue, Cormorant_Garamond, Cousine, Crimson_Text, DM_Sans, DM_Serif_Display, Dancing_Script, EB_Garamond, Fira_Sans, Fraunces, Gelasio, IBM_Plex_Sans, Instrument_Serif, Inter, JetBrains_Mono, Lato, Libre_Baskerville, Lora, Manrope, Merriweather, Montserrat, Nunito, Open_Sans, Oswald, Outfit, Pacifico, Patrick_Hand, Permanent_Marker, Playfair_Display, Poppins, Press_Start_2P, Raleway, Roboto, Rubik, Space_Grotesk, Space_Mono, Tinos, VT323, Work_Sans } from "next/font/google";
+import { Abril_Fatface, Anton, Archivo_Black, Arimo, Bebas_Neue, Berkshire_Swash, Bodoni_Moda, Bungee, Caladea, Carlito, Caveat, Cinzel, Comic_Neue, Cormorant_Garamond, Cormorant_Upright, Cousine, Crimson_Text, Dancing_Script, Delius, Delius_Swash_Caps, DM_Sans, DM_Serif_Display, EB_Garamond, Federo, Fira_Sans, Fraunces, Gelasio, Grenze_Gotisch, IBM_Plex_Sans, IM_Fell_English, IM_Fell_English_SC, Instrument_Serif, Inter, JetBrains_Mono, La_Belle_Aurore, Lato, Libre_Baskerville, Londrina_Solid, Lora, Manrope, Merriweather, Montserrat, Nunito, Open_Sans, Oswald, Outfit, Pacifico, Patrick_Hand, Permanent_Marker, Playfair_Display, Poppins, Press_Start_2P, Raleway, Roboto, Rubik, Shippori_Mincho, Space_Grotesk, Space_Mono, Special_Elite, Tinos, VT323, Work_Sans, Yuji_Boku } from "next/font/google";
 
 // Only fetched when a text on the page is in them. The familiar ones (Arial, Times New Roman…) are the computer's own,
 // or a free one of the same widths where it hasn't got them.
@@ -54,6 +54,22 @@ const f_spacemono = Space_Mono({ subsets: ["latin"], weight: ["400", "700"], sty
 const f_vt323 = VT323({ subsets: ["latin"], weight: "400", preload: false, display: "swap" });
 const f_worksans = Work_Sans({ subsets: ["latin"], preload: false, display: "swap" });
 
+// The collector cards' own lettering (lib/collector.ts), one face to a card's character. Not in the teacher's list (lib/fonts).
+const f_berkshire = Berkshire_Swash({ subsets: ["latin"], weight: "400", preload: false, display: "swap" });
+const f_cinzel = Cinzel({ subsets: ["latin"], preload: false, display: "swap" });
+const f_cormorantup = Cormorant_Upright({ subsets: ["latin"], weight: ["600", "700"], preload: false, display: "swap" });
+const f_delius = Delius({ subsets: ["latin"], weight: "400", preload: false, display: "swap" });
+const f_deliuscaps = Delius_Swash_Caps({ subsets: ["latin"], weight: "400", preload: false, display: "swap" });
+const f_federo = Federo({ subsets: ["latin"], weight: "400", preload: false, display: "swap" });
+const f_fell = IM_Fell_English({ subsets: ["latin"], weight: "400", preload: false, display: "swap" });
+const f_fellsc = IM_Fell_English_SC({ subsets: ["latin"], weight: "400", preload: false, display: "swap" });
+const f_grenze = Grenze_Gotisch({ subsets: ["latin"], preload: false, display: "swap" });
+const f_aurore = La_Belle_Aurore({ subsets: ["latin"], weight: "400", preload: false, display: "swap" });
+const f_londrina = Londrina_Solid({ subsets: ["latin"], weight: "400", preload: false, display: "swap" });
+const f_shippori = Shippori_Mincho({ subsets: ["latin"], weight: "600", preload: false, display: "swap" });
+const f_elite = Special_Elite({ subsets: ["latin"], weight: "400", preload: false, display: "swap" });
+const f_yuji = Yuji_Boku({ subsets: ["latin"], weight: "400", preload: false, display: "swap" });
+
 /** Each font's CSS family (lib/fonts has the list). */
 export const FAMILY: Record<string, string> = {
   arial: `Arial, ${arimo.style.fontFamily}, sans-serif`,
@@ -106,4 +122,18 @@ export const FAMILY: Record<string, string> = {
   spacemono: `${f_spacemono.style.fontFamily}, monospace`,
   vt323: `${f_vt323.style.fontFamily}, monospace`,
   worksans: `${f_worksans.style.fontFamily}, sans-serif`,
+  berkshire: `${f_berkshire.style.fontFamily}, cursive`,
+  cinzel: `${f_cinzel.style.fontFamily}, serif`,
+  cormorantup: `${f_cormorantup.style.fontFamily}, serif`,
+  delius: `${f_delius.style.fontFamily}, cursive`,
+  deliuscaps: `${f_deliuscaps.style.fontFamily}, cursive`,
+  federo: `${f_federo.style.fontFamily}, sans-serif`,
+  fell: `${f_fell.style.fontFamily}, serif`,
+  fellsc: `${f_fellsc.style.fontFamily}, serif`,
+  grenze: `${f_grenze.style.fontFamily}, serif`,
+  aurore: `${f_aurore.style.fontFamily}, cursive`,
+  londrina: `${f_londrina.style.fontFamily}, sans-serif`,
+  shippori: `${f_shippori.style.fontFamily}, serif`,
+  elite: `${f_elite.style.fontFamily}, monospace`,
+  yuji: `${f_yuji.style.fontFamily}, serif`,
 };

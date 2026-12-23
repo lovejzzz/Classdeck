@@ -1,5 +1,6 @@
 import type { Module, ModuleType, Status } from "./types";
-import { FINISHES, HOLO_FOILS } from "./finishes";
+import { COLLECTOR } from "./collector";
+import { FINISHES, HALF_FOILS, HOLO_FOILS } from "./finishes";
 import { familyOf, kindOf, PICKABLE, type CardKind } from "./kinds";
 import type { ToolResult } from "./connectors/types";
 
@@ -27,7 +28,7 @@ export const TYPE_ORDER: ModuleType[] = SUITS.flatMap((s) => s.types);
 
 /**
  * Colours a teacher can give a card (its ⋮ menu): nine soft washes like the families' own, three holographic foils,
- * then nine live finishes. `tint` is the edge, label and icon; `cover` the art's wash; `frame`, for the foils and
+ * then nine live finishes, nine holo foils and ten collector cards. `tint` is the edge, label and icon; `cover` the art's wash; `frame`, for the foils and
  * finishes, the card's edge as a gradient. (The metals, gold, silver and platinum, are retired: see RETIRED_COLORS.)
  */
 const LIVE_NAMES: Record<string, string> = { berry: "Berry", riso: "Risograph", beetle: "Beetle shell", torch: "Torchlight", opal: "Black opal", nightsky: "Night sky", diamond: "Diamond dust", rain: "Rain on glass", ink: "Ink in water" };
@@ -44,13 +45,13 @@ export const CARD_COLORS: CardColor[] = [
   { id: "brick", name: "Brick", tint: "#b04a37", cover: wash("#f2c2b6", "#f7dcd4", "#f3e6e1") },
   { id: "slate", name: "Slate", tint: "#4e5d6e", cover: wash("#cdd5de", "#e1e6ec", "#ebeef1") },
   { id: "aurora", name: "Aurora", tint: "#5a54b0", foil: "holo",
-    cover: "linear-gradient(120deg, #ffd3ec 0%, #d7e3ff 25%, #c9fbef 50%, #fff4c2 72%, #f1d2ff 100%)",
+    cover: HALF_FOILS.aurora.base,
     frame: "linear-gradient(120deg, #ff9ad5, #8fb3ff 25%, #7ef2d4 50%, #ffe27a 75%, #d59bff)" },
   { id: "nebula", name: "Nebula", tint: "#7a3f9c", foil: "holo",
-    cover: "linear-gradient(140deg, #e9d2ff 0%, #ffd0e6 30%, #cfe0ff 55%, #d7c6ff 78%, #ffc9dc 100%)",
+    cover: HALF_FOILS.nebula.base,
     frame: "linear-gradient(140deg, #b46bff, #ff7fb8 30%, #6f9bff 55%, #9d72ff 78%, #ff8fb6)" },
   { id: "prism", name: "Prism", tint: "#2f6f87", foil: "holo",
-    cover: "linear-gradient(110deg, #d4f6ff 0%, #e2ffd6 22%, #fff2c9 44%, #ffd6d6 66%, #e3d6ff 88%, #d4f6ff 100%)",
+    cover: HALF_FOILS.prism.base,
     frame: "linear-gradient(110deg, #5fd6ff, #9bf27a 22%, #ffd75a 44%, #ff8a8a 66%, #a98bff 88%, #5fd6ff)" },
   // Live finishes (lib/finishes.ts, drawn by components/finish): each covers the whole card and moves with the pointer.
   // `cover` is how they look where they can't move (the map's small cards, a mini card, no WebGL).
@@ -60,6 +61,8 @@ export const CARD_COLORS: CardColor[] = [
   }),
   // Holo foils (lib/finishes.ts HOLO_FOILS): nine foil boards in the "HOLO card" layout.
   ...HOLO_FOILS.map((h) => ({ id: h.id, name: h.name, tint: h.tint, cover: h.base, frame: h.base, foil: "live" as const })),
+  // Collector cards (lib/collector.ts): ten full-art cards, each a living picture.
+  ...COLLECTOR.map((c) => ({ id: c.id, name: c.name, tint: c.tint, cover: c.base, frame: c.base, foil: "live" as const })),
 ];
 /** Colours no longer offered (gold, silver, platinum): cards that have one keep it. */
 export const RETIRED_COLORS: CardColor[] = [

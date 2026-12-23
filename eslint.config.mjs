@@ -15,6 +15,12 @@ const eslintConfig = defineConfig([
     // The Kiln 3D engine and its renderer, kept as they came (public/kiln, lib/kiln).
     "public/kiln/**",
     "lib/kiln/**",
+    // The pack openings' engine and scenes, written packed (lib/openings/*.js).
+    "lib/openings/*.js",
+    "pack-opening/**",
+    // The cards' pictures, written packed (their K.use is no React hook).
+    "components/finish/scenes/*.js",
+    "components/finish/skins/*.js",
   ]),
 ]);
 

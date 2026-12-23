@@ -15,6 +15,8 @@
 .tree-node.tree-dark > :not(.tree-back) .text-ink, .tree-node.tree-dark > :not(.tree-back).text-ink { color: #f3efe6; }
 .tree-node.tree-dark > :not(.tree-back) .text-ink-2, .tree-node.tree-dark > :not(.tree-back).text-ink-2 { color: rgba(243, 239, 230, 0.82); }
 .tree-node.tree-dark > :not(.tree-back) .text-ink-3, .tree-node.tree-dark > :not(.tree-back).text-ink-3 { color: rgba(243, 239, 230, 0.62); }
+/* (On a light one the small words are a full ink: the usual grey is lost on its colour.) */
+.tree-node.tree-lit > :not(.tree-back) :is(.text-ink-2, .text-ink-3) { color: rgba(29, 27, 24, 0.8); }
 .tree-node.tree-dark > :not(.tree-back) .border-line { border-color: rgba(243, 239, 230, 0.18); }
 /* (Its little grey chips go see-through, and the green that marks a right answer goes lighter, to show on the dark.) */
 .tree-node.tree-dark > :not(.tree-back) .bg-lane { background-color: rgba(243, 239, 230, 0.16); }

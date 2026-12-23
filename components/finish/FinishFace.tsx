@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import { FINISHES, type FinishKit, type FinishSpec } from "@/lib/finishes";
+import { FINISHES, skinPicture, type FinishFace, type FinishKit, type FinishSpec } from "@/lib/finishes";
 import type { Module } from "@/lib/types";
 import { cardColor } from "@/lib/ui";
 import { CardIcon } from "../cards/CardFrame";
@@ -24,9 +24,10 @@ export const liveOf = (m: Pick<Module, "look">): { id: string; spec: FinishSpec 
  * Each finish's type, set in the app's own fonts: `base` is the title size the card would otherwise use, and each kit
  * sizes from it (display faces run larger, spaced capitals smaller).
  */
-export function kitType(kit: FinishKit, dark: boolean, tint: string, part: "kind" | "title", base: number): CSSProperties {
+export function kitType(kit: FinishKit, dark: boolean, tint: string, part: "kind" | "title", base: number, own?: FinishFace["type"]): CSSProperties {
+  if (own) { const { font, size, ...css } = own[part]; return { ...css, fontFamily: FAMILY[font], fontSize: part === "kind" ? Math.max(7.5, base * size) : base * size } as CSSProperties; }
   const ink = dark ? "#f3efe6" : "#1d1b18", soft = dark ? "rgba(243,239,230,.7)" : tint;
-  const K: Record<FinishKit, [CSSProperties, CSSProperties]> = {
+  const K: Record<Exclude<FinishKit, "art">, [CSSProperties, CSSProperties]> = {
     tone: [{ fontFamily: FAMILY.oswald, fontWeight: 700, textTransform: "uppercase", letterSpacing: "-.005em", lineHeight: .98, fontSize: base * 1.45, color: tint },
       { fontFamily: FAMILY.oswald, fontWeight: 500, letterSpacing: ".14em", fontSize: base * .72, color: tint }],
     dichroic: [{ fontFamily: FAMILY.manrope, fontWeight: 300, letterSpacing: "-.01em", fontSize: base * 1.35, backgroundImage: "linear-gradient(100deg, #19c3e6, #e23aa8 35%, #f2b81e 65%, #19c3e6)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" },
@@ -55,7 +56,7 @@ export function kitType(kit: FinishKit, dark: boolean, tint: string, part: "kind
     indie: [{ fontFamily: FAMILY.instrument, fontWeight: 400, textTransform: "lowercase", lineHeight: .98, fontSize: base * 1.75, color: ink },
       { fontFamily: FAMILY.outfit, fontWeight: 500, letterSpacing: ".5em", fontSize: base * .55, color: soft }],
   };
-  return K[kit][part === "title" ? 0 : 1];
+  return K[kit === "art" ? "gallery" : kit][part === "title" ? 0 : 1];
 }
 
 /** The card's icon as the finish wants it: by itself on the material (two-ink or glassy), or huge in a corner. */
@@ -70,6 +71,11 @@ export function FinishIcon({ m, spec, size }: { m: Module; spec: FinishSpec; siz
   if (kit === "holo" || kit === "holofoil") return (
     <span aria-hidden="true" className="inline-grid" style={kit === "holofoil" ? { color: "#f3efe6", filter: "drop-shadow(-1px 0 0 rgba(255,120,200,.7)) drop-shadow(1px 0 0 rgba(110,200,255,.7))" } : spec.face.dark ? { color: "#f7f4ee", filter: "drop-shadow(0 1px 3px rgba(0,0,0,.6))" } : { color: "#111111", filter: "drop-shadow(0 0 5px rgba(255,255,255,.8))" }}>
       <CardIcon m={m} size={size * 1.5} strokeWidth={1.9} />
+    </span>
+  );
+  if (kit === "art") return (
+    <span aria-hidden="true" className="inline-grid" style={{ color: spec.face.type?.icon?.color ?? (spec.face.dark ? "#f7f4ee" : "#1d1b18"), filter: spec.face.type?.icon?.filter }}>
+      <CardIcon m={m} size={size * 1.3} strokeWidth={1.7} />
     </span>
   );
   if (kit === "tone") return (
@@ -99,7 +105,7 @@ export function FinishCard({ id, m, words, extras, iconSize, pick }: { id: strin
           : { bottom: "12%", left: "8%", right: "8%" };
   return (
     <div data-finish-host data-finish-kit={f.kit} data-finish-dark={f.dark ? "1" : "0"} className="@container relative h-full w-full overflow-hidden rounded-[14px] select-none" style={{ background: spec.base }}>
-      <LiveFinish id={id} seed={seedOf(m)} />
+      <LiveFinish id={id} seed={seedOf(m)} card={m.id} />
       {f.words === "band" && <span aria-hidden="true" className="absolute -left-[12%] -right-[12%] bottom-[10%] h-[34%] -rotate-[8deg] backdrop-blur-[6px]" style={{ background: f.dark ? "rgba(10,10,30,.38)" : "rgba(255,255,255,.55)" }} />}
       {f.icon === "huge" && <FinishIcon m={m} spec={spec} size={iconSize} />}
       {f.icon === "huge" && pick && <button type="button" onClick={pick.onToggle} aria-label="Change the picture" aria-expanded={pick.open} title="Change the picture" className="finish-pick finish-pick-corner absolute bottom-0 right-0 z-[2] h-[40%] w-[48%] rounded-tl-[45%]" />}
@@ -115,3 +121,6 @@ export function FinishCard({ id, m, words, extras, iconSize, pick }: { id: strin
     </div>
   );
 }
+
+/** A card's coloured top, small and still: a soft foil's picture, or its colour's cover. Null when it wears no foil. */
+export const miniCover = (m: { look?: Module["look"] }) => { const c = cardColor(m); return c?.foil ? (c.foil === "metal" ? null : skinPicture(c.id)) ?? c.cover : null; };

@@ -7,12 +7,27 @@ import { reducedMotion } from "@/lib/spring";
 import { createPortal } from "react-dom";
 import "./lesson-pack.css";
 import { coverLayers, coverPaper, isPackCover, stripLayers } from "@/lib/packcovers";
+import { isPackOpening } from "@/lib/openings/list";
+
+const loadShow = () => import("./PackShow");
+const fetchShow = (id: string) => { void Promise.all([loadShow(), import("@/lib/openings/theatre").then((m) => m.fetchOpening(id))]).catch(() => {}); };
+/** The 3D openings' player, fetched when it's first needed: null until it's here, false if it can't be had. */
+function useShow(wanted: boolean) {
+  const [show, setShow] = useState<{ C: typeof import("./PackShow").PackShow } | false | null>(null);
+  useEffect(() => {
+    if (!wanted) return;
+    let on = true; const late = setTimeout(() => { if (on) setShow((s) => s ?? false); }, 6000);
+    loadShow().then((m) => { if (on) setShow((s) => s ?? { C: m.PackShow }); }, () => { if (on) setShow(false); });
+    return () => { on = false; clearTimeout(late); };
+  }, [wanted]);
+  return show;
+}
 
 // A lesson the student hasn't opened yet waits on the table as a paper pack. Opening it (a tear along the top, or a
 // click): it's held up, the strip comes off, the cards rise out of it each showing a strip of its colour, the pack
 // drops away and the cards slide out from under the first into their row (lesson-pack-ideas.html, option C).
 
-export interface PackInfo { eyebrow: string; title: string; date?: string; count: number; tints: string[]; /** The teacher's cover (lib/packcovers): unset, the plain paper pack. */ cover?: string }
+export interface PackInfo { eyebrow: string; title: string; date?: string; count: number; tints: string[]; /** The teacher's cover (lib/packcovers): unset, the plain paper pack. */ cover?: string; /** How it opens (lib/openings/list.ts): unset, it tears. */ opening?: string }
 type Size = { w: number; h: number };
 
 /** The pack's own size for cards of a size: a little wider, with a tear strip on top. */
@@ -43,6 +58,8 @@ const tilt = (e: React.PointerEvent<HTMLElement>) => {
 };
 const untilt = (e: React.PointerEvent<HTMLElement>) => { e.currentTarget.style.setProperty("--mx", "0"); e.currentTarget.style.setProperty("--my", "0"); };
 
+// The plain pack is white paper in every theme, so its print stays dark too.
+const INK = "#1b1b1a", FAINT = "#62625d";
 export function PackArt({ info, size, stripRef, flapRef }: { info: PackInfo; size: Size; stripRef?: React.Ref<HTMLDivElement>; flapRef?: React.Ref<HTMLDivElement> }) {
   const P = packSize(size);
   const k = P.k;
@@ -77,9 +94,9 @@ export function PackArt({ info, size, stripRef, flapRef }: { info: PackInfo; siz
       <div className="lp-body lp-paper" style={{ height: bodyH, clipPath: zig(P.w, bodyH, { bottom: true, a: 3.5 * k }) }}>
         <div className="lp-ridge" style={{ bottom: 0, height: 13 * k }} />
         <div className="absolute text-left" style={{ left: 16 * k, right: 16 * k, top: 26 * k }}>
-          <div className="font-bold uppercase text-ink-3" style={{ fontSize: 9 * k, letterSpacing: "0.2em" }}>{info.eyebrow}</div>
-          <div className="font-semibold text-ink" style={{ marginTop: 7 * k, fontSize: 20 * k, lineHeight: 1.15, letterSpacing: "-0.01em", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{info.title}</div>
-          <div className="text-ink-3" style={{ marginTop: 8 * k, fontSize: 11 * k }}>{[info.date, `${info.count} card${info.count === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</div>
+          <div className="font-bold uppercase" style={{ color: FAINT, fontSize: 9 * k, letterSpacing: "0.2em" }}>{info.eyebrow}</div>
+          <div className="font-semibold" style={{ color: INK, marginTop: 7 * k, fontSize: 20 * k, lineHeight: 1.15, letterSpacing: "-0.01em", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{info.title}</div>
+          <div style={{ color: FAINT, marginTop: 8 * k, fontSize: 11 * k }}>{[info.date, `${info.count} card${info.count === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</div>
         </div>
         <div className="lp-band absolute" style={{ left: 16 * k, right: 16 * k, bottom: 30 * k, height: 6 * k }}>
           {info.tints.slice(0, 12).map((t, i) => <i key={i} style={{ background: t }} />)}
@@ -99,6 +116,13 @@ export function PackArt({ info, size, stripRef, flapRef }: { info: PackInfo; siz
 
 /** The sealed pack in the lesson's row: pressed (or Enter), it opens. */
 export function SealedPack({ info, size, onOpen }: { info: PackInfo; size: Size; onOpen: (el: HTMLElement) => void }) {
+  // Its opening's code, fetched while the pack still lies there.
+  const { opening } = info;
+  useEffect(() => {
+    if (!isPackOpening(opening) || reducedMotion()) return;
+    const t = setTimeout(() => { fetchShow(opening); }, 600);
+    return () => clearTimeout(t);
+  }, [opening]);
   return (
     <button type="button" onClick={(e) => onOpen(e.currentTarget)} aria-label={`Open ${info.title}: ${info.count} card${info.count === 1 ? "" : "s"}`} className="lp-sealed block rounded-[6px] outline-offset-4" data-lesson-pack>
       <PackArt info={info} size={size} />
@@ -115,10 +139,31 @@ const tf = (p: Pose) => `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) rota
  * The opening, over the page. `targets` gives the row's card rects once it's drawn (hidden under this); `onReveal`
  * shows the row as the cards land on it, `onDone` takes this away.
  */
-export function PackOpening({ from, info, size, faces, targets, onReveal, onDone }: {
+export function PackOpening(props: OpeningProps & { /** The lesson's id. */ seed: string }) {
+  // An opening the teacher picked, unless it can't be shown here: then the pack tears, from where it was held.
+  const [failed, setFailed] = useState<DOMRect | null>(null);
+  const picked = isPackOpening(props.info.opening) ? props.info.opening : null, show = useShow(!!picked);
+  const waiting = !!picked && show === null, live = useRef(props);
+  useEffect(() => { live.current = props; });
+  useEffect(() => {
+    if (!waiting) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); live.current.onReveal(); live.current.onDone(); } };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [waiting]);
+  if (waiting) { // (It lies where it was meanwhile.)
+    const P = packSize(props.size), { left, top, width } = props.from;
+    return createPortal(<div aria-hidden="true" className="fixed z-[70]" style={{ left, top, width: P.w, height: P.h, transformOrigin: "0 0", transform: `scale(${width / P.w})` }}><PackArt info={props.info} size={props.size} /></div>, document.body);
+  }
+  if (picked && show && !failed) return <show.C {...props} opening={picked} onFail={setFailed} />;
+  return <TearOpening {...props} from={failed ?? props.from} veiled={!!failed} />;
+}
+
+interface OpeningProps {
   from: DOMRect; info: PackInfo; size: Size; faces: React.ReactNode[];
   targets: () => (DOMRect | null)[]; onReveal: () => void; onDone: () => void;
-}) {
+}
+function TearOpening({ from, info, size, faces, targets, onReveal, onDone, veiled }: OpeningProps & { /** The page is covered already. */ veiled: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
   const pack = useRef<HTMLDivElement>(null);
@@ -211,7 +256,7 @@ export function PackOpening({ from, info, size, faces, targets, onReveal, onDone
 
     (async () => {
       // 1 · Picked up: to the middle of the window, a small tilt on the way.
-      anim(veil.current!, [{ opacity: 0 }, { opacity: 1 }], { duration: 380, easing: "linear" });
+      anim(veil.current!, [{ opacity: veiled ? 1 : 0 }, { opacity: 1 }], { duration: 380, easing: "linear" });
       await anim(pk, [{ transform: tf(packFrom) }, { transform: tf({ x: packFrom.x * 0.4, y: packFrom.y * 0.3, r: -3, s: (z0 + held) / 2 }), offset: 0.55 }, { transform: tf(packHeld) }], { duration: 560, easing: OUT }).finished;
       if (!alive) return;
       cs.forEach((c) => { c.style.opacity = "1"; });
@@ -278,7 +323,7 @@ export function PackOpening({ from, info, size, faces, targets, onReveal, onDone
 
   return createPortal(
     <div ref={root} className="fixed inset-0 z-[70] touch-none select-none" aria-hidden="true" style={{ cursor: "pointer" }}>
-      <div ref={veil} className="absolute inset-0 bg-canvas/90" style={{ opacity: 0 }} />
+      <div ref={veil} className="absolute inset-0 bg-canvas/90" style={{ opacity: veiled ? 1 : 0 }} />
       {faces.map((f, i) => (
         <div key={i} ref={(e) => { cards.current[i] = e; }} className="absolute rounded-[14px] will-change-transform" style={{ left: cx - size.w / 2, top: cy - size.h / 2, width: size.w, height: size.h, zIndex: 10 + n - i, opacity: 0 }}>
           {f}
@@ -297,13 +342,46 @@ export function PackOpening({ from, info, size, faces, targets, onReveal, onDone
  * press it): its cards rise showing their colours, the pack drops away and they spread out; then it seals itself
  * again, to try once more. Nothing is marked opened.
  */
-export function PackPreview({ info, faces, box }: { info: PackInfo; faces: React.ReactNode[]; box: { w: number; h: number } }) {
+export function PackPreview({ info, faces, box, seed, play }: { info: PackInfo; faces: React.ReactNode[]; box: { w: number; h: number }; /** The lesson's id. */ seed: string; /** Another number: it opens by itself (an opening was just picked). */ play: number }) {
   const [run, setRun] = useState(0);
-  return <PreviewRun key={`${run}:${info.cover ?? ""}`} info={info} faces={faces.slice(0, 8)} box={box} onAgain={() => setRun((r) => r + 1)} />;
+  const [failed, setFailed] = useState(false);
+  const [played, setPlayed] = useState(play);
+  // One stage for all that's played here, put away with the window.
+  const theatre = useRef<import("@/lib/openings/theatre").Theatre | null>(null);
+  useEffect(() => () => { theatre.current?.dispose(); theatre.current = null; }, []);
+  const again = () => setRun((r) => r + 1);
+  const show = isPackOpening(info.opening) && !failed && !reducedMotion();
+  const key = `${info.opening ?? ""}:${play}:${info.cover ?? ""}:${box.h}`;
+  // (Opened by itself once for each pick: sealed again, or with another cover on, it waits to be pressed.)
+  const auto = play !== played;
+  const done = () => { setPlayed(play); again(); };
+  return show
+    ? <ShowPreview key={`${run}:${key}`} info={info} faces={faces.slice(0, 8)} box={box} seed={seed} auto={auto} theatre={theatre} onAgain={done} onFail={() => setFailed(true)} />
+    : <PreviewRun key={`${run}:${key}`} info={info} faces={faces.slice(0, 8)} box={box} auto={auto} onAgain={done} />;
+}
+
+/** The sealed pack in Preview, for an opening of the 3D kind: pressed, the stage takes over. */
+function ShowPreview({ info, faces, box, seed, auto, theatre, onAgain, onFail }: { info: PackInfo; faces: React.ReactNode[]; box: { w: number; h: number }; seed: string; auto: boolean; theatre: React.RefObject<import("@/lib/openings/theatre").Theatre | null>; onAgain: () => void; onFail: () => void }) {
+  const [on, setOn] = useState(auto), show = useShow(true);
+  useEffect(() => { if (show === false) onFail(); }, [show, onFail]);
+  const P = packSize(FACE);
+  const s = Math.min((box.h * 0.66) / P.h, (box.w * 0.62) / P.w);
+  const w = P.w * s, h = P.h * s, at = { left: (box.w - w) / 2, top: box.h * 0.47 - h / 2, width: w, height: h };
+  useEffect(() => { fetchShow(info.opening!); }, [info.opening]);
+  return (
+    <div className="lp-row-in relative overflow-hidden" style={{ width: box.w, height: box.h }}>
+      {(!on || !show) && (
+        <button type="button" aria-label="Open the pack as a student would" onClick={() => setOn(true)} className="absolute inset-0 cursor-pointer">
+          <span className="absolute block text-left" style={{ left: box.w / 2 - P.w / 2, top: box.h * 0.47 - P.h / 2, transform: `scale(${s})` }}><PackArt info={info} size={FACE} /></span>
+        </button>
+      )}
+      {on && show && <show.C opening={info.opening!} info={info} size={FACE} faces={faces} seed={seed} from={at} box={box} theatre={theatre} onDone={onAgain} onFail={onFail} />}
+    </div>
+  );
 }
 
 const FACE = { w: 180, h: 252 };
-function PreviewRun({ info, faces, box, onAgain }: { info: PackInfo; faces: React.ReactNode[]; box: { w: number; h: number }; onAgain: () => void }) {
+function PreviewRun({ info, faces, box, auto, onAgain }: { info: PackInfo; faces: React.ReactNode[]; box: { w: number; h: number }; auto: boolean; onAgain: () => void }) {
   const root = useRef<HTMLDivElement>(null);
   const pack = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -358,6 +436,7 @@ function PreviewRun({ info, faces, box, onAgain }: { info: PackInfo; faces: Reac
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
+    const start = auto ? setTimeout(autoTear, 350) : undefined;
     (async () => {
       await torn;
       if (!alive) return;
@@ -392,6 +471,7 @@ function PreviewRun({ info, faces, box, onAgain }: { info: PackInfo; faces: Reac
     })();
     return () => {
       alive = false;
+      clearTimeout(start);
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
