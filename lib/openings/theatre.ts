@@ -19,6 +19,7 @@ const LOAD: Record<string, () => Promise<{ default: unknown }>> = {
   bloom: () => import("./fx-bloom.js"), planet: () => import("./gx-planet.js"), freeze: () => import("./fx-freeze.js"), disco: () => import("./gx-disco.js"),
   birds: () => import("./fx-birds.js"), world: () => import("./fx-world.js"), mercury: () => import("./gx-mercury.js"), fireworks: () => import("./gx-fireworks.js"),
   kaleido: () => import("./fx-kaleido.js"), alive: () => import("./gx-alive.js"), summon: () => import("./gx-summon.js"), tunnel: () => import("./fx-tunnel.js"),
+  newyear: () => import("./ny.js"), // (Not on the wheel: the New Year welcome plays it, components/newyear.)
 };
 const BIG_SPARKS = new Set(["alive", "dragon", "mercury", "summon", "fireworks", "planet", "disco", "arcade"]);
 async function effectOf(id: string): Promise<Effect> {

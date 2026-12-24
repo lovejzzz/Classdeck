@@ -7,8 +7,8 @@ import { FINISHES, HALF_FOILS, skinPicture } from "@/lib/finishes";
 import { SCENES } from "./scenes";
 import { SKINS } from "./skins";
 
-type Said = { ok: boolean; cover: boolean; calm: boolean };
-type Ctl = { draw: (t: number, s: { tilt: { x: number; y: number }; vel: number; ptr: { x: number; y: number } | null; down: boolean; reduced: boolean; cursor: string | null; scale: number }) => Said };
+type Said = { ok: boolean; cover: boolean; calm: boolean; /** What the hand has brought about on it, while it lasts (a fish has eaten). */ did?: string | null };
+type Ctl = { draw: (t: number, s: { tilt: { x: number; y: number }; vel: number; ptr: { x: number; y: number } | null; down: boolean; reduced: boolean; cursor: string | null; scale: number; fine: number; sure: boolean; /** How far behind the hour it is (ms). */ late: number }) => Said };
 
 // However many cards are on screen, only a few that aren't under the pointer are drawn in any one frame, those that have
 // waited longest first: a full map keeps scrolling smoothly. (A collector card costs more to draw than a foil.)
@@ -35,8 +35,9 @@ const stepOf = (k: number) => STEPS.find((x) => x >= k * .97) ?? 2;
  * shows: a map zoomed out needs fewer dots, zoomed in more. Without WebGL (or before it starts) the parent's own
  * background, the finish's cover, shows instead.
  */
-export function LiveFinish({ id, seed = 7, card, className, host: hostSel }: { id: string; seed?: number; /** The card's own id: its views share one life (a collector card's cat is the same cat on the map and in its window). */ card?: string; className?: string; /** The element whose pointer it follows (closest match), when that isn't a [data-finish-host] above it. */ host?: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
+export function LiveFinish({ id, seed = 7, card, className, host: hostSel, fine = 1, sure = false, hold, laid }: { /** Laid out this many times as large as the card (and scaled back by whoever does so). */ laid?: number; /** While true it stands still, as it was; let go, it moves off again gently from there (a picture taken of it goes on being true). */ hold?: { readonly current: boolean }; /** A hand at rest is always answered (otherwise now and then it isn't). */ sure?: boolean; /** A collector card shown small: a part of the dots is enough (1: all). */ fine?: number; id: string; seed?: number; /** The card's own id: its views share one life (a collector card's cat is the same cat on the map and in its window). */ card?: string; className?: string; /** The element whose pointer it follows (closest match), when that isn't a [data-finish-host] above it. */ host?: string }) {
+  const ref = useRef<HTMLCanvasElement>(null), dots = useRef(fine);
+  useEffect(() => { dots.current = fine; }, [fine]);
   useEffect(() => {
     const cv = ref.current, spec = FINISHES[id] ?? HALF_FOILS[id];
     if (!cv || !spec) return;
@@ -45,15 +46,17 @@ export function LiveFinish({ id, seed = 7, card, className, host: hostSel }: { i
     const heavy = !!spec.scene;
     let ctl: Ctl | null = null, raf = 0, alive = true, visible = true, near = true, hot = false, last = 0, dirty = true, calm = false, shown = false, still = false, rate = 33, scale = 1, sized = 0;
     let ptr: { x: number; y: number } | null = null, down = false, lean = 1;
+    // Its own time, which can stand still (`hold`): how far it has come, how fast it goes, how far behind the hour that leaves it.
+    let own = 0, seen = 0, pace = 1, late = 0;
     const tilt = { x: 0, y: 0 }, v = { x: 0, y: 0 }, goal = { x: 0, y: 0 };
     // Something on the card may settle on a still pointer (the butterflies). A page can't draw over the real one, so the card
     // draws its own under the visitor and the real one is away until the hand moves.
-    let cursor: string | null = null, away = false, sx = 0, sy = 0;
+    let told: string | null = null, cursor: string | null = null, away = false, sx = 0, sy = 0;
     const lift = () => { if (away) { away = false; host.classList.remove("cursor-away"); } };
     const move = (e: PointerEvent) => {
       if (away && Math.hypot(e.clientX - sx, e.clientY - sy) > 4) lift();
       if (!away) { sx = e.clientX; sy = e.clientY; }
-      if (heavy) { const c = e.pointerType === "mouse" && !e.buttons && e.target instanceof Element ? (away ? cursor : getComputedStyle(e.target).cursor) : null; cursor = c === "auto" ? "default" : c; }
+      if (heavy) { const c = e.pointerType === "mouse" && !e.buttons && e.target instanceof Element ? (away ? cursor : (!e.isTrusted && host.dataset.pointer) || getComputedStyle(e.target).cursor) : null; cursor = c === "auto" ? "default" : c; }
       const r = host.getBoundingClientRect(); if (!r.width || !r.height) return;
       const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
       // (A foil behind the picture only: the pointer is where it is over that part, and the lean is the whole card's.)
@@ -73,6 +76,9 @@ export function LiveFinish({ id, seed = 7, card, className, host: hostSel }: { i
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame); tick(t);
       if (!ctl || (!visible && (shown || !near))) return;
+      const kept = !!hold?.current && shown, gap = seen ? t - seen : 0; seen = t;
+      if (!hold || !own) own = t; else { pace = kept ? 0 : Math.min(1, pace + gap / 900); own += gap * pace; late = kept ? late + gap : late * Math.exp(-gap / 700); }
+      if (kept && !dirty) return;
       if (!heavy && t - sized > 400) { sized = t + (seed % 7) * 20; const k = stepOf(cv.getBoundingClientRect().width / (cv.clientWidth || 1)); if (k !== scale) { scale = k; dirty = true; } }
       if (reduced && heavy && t - last > 20000) dirty = true; // (The watch still tells the time.)
       if (!dirty && (reduced || (still && calm))) return;
@@ -87,9 +93,10 @@ export function LiveFinish({ id, seed = 7, card, className, host: hostSel }: { i
         if (Math.abs(goal[a] - tilt[a]) < .0006 && Math.abs(v[a]) < .0006) { tilt[a] = goal[a]; v[a] = 0; } else level = false;
       }
       try {
-        const said = ctl.draw(t, { tilt, vel: Math.hypot(v.x, v.y), ptr, down, reduced, cursor, scale });
+        const said = ctl.draw(own, { tilt, vel: Math.hypot(v.x, v.y), ptr, down, reduced, cursor, scale, fine: dots.current, sure, late });
         if (!said.ok) return; // (Still being made ready: the cover shows till then.)
         if (!shown) { shown = true; cv.style.opacity = "1"; }
+        if ((said.did ?? null) !== told) { told = said.did ?? null; host.dispatchEvent(new CustomEvent("finish-did", { detail: told, bubbles: true })); }
         dirty = false; calm = level && said.calm;
         if (said.cover && ptr && cursor) { if (!away) { away = true; host.classList.add("cursor-away"); } } else lift();
       } catch (e) { console.warn(`The ${id} finish can't be drawn here:`, e); ctl = null; lift(); settle(); }
@@ -101,6 +108,6 @@ export function LiveFinish({ id, seed = 7, card, className, host: hostSel }: { i
       if (ctl) raf = requestAnimationFrame(frame); else settle();
     }).catch(() => {}); // (Its file didn't come, offline or after an update: the cover stays.)
     return () => { alive = false; lift(); window.removeEventListener("blur", lift); document.removeEventListener("visibilitychange", lift); host.removeEventListener("pointerdown", lift); cancelAnimationFrame(raf); io.disconnect(); soon.disconnect(); ro.disconnect(); host.removeEventListener("pointermove", move); host.removeEventListener("pointerleave", leave); host.removeEventListener("pointercancel", leave); host.removeEventListener("pointerdown", touch); host.removeEventListener("pointerup", up); };
-  }, [id, seed, card, hostSel]);
-  return <canvas ref={ref} aria-hidden="true" className={className ?? "pointer-events-none absolute inset-0 h-full w-full"} style={{ opacity: 0, transition: "opacity .4s" }} />;
+  }, [id, seed, card, hostSel, sure, hold]);
+  return <canvas ref={ref} data-laid={laid} aria-hidden="true" className={className ?? "pointer-events-none absolute inset-0 h-full w-full"} style={{ opacity: 0, transition: "opacity .4s" }} />;
 }

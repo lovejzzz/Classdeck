@@ -22,16 +22,16 @@ export function createFinish(canvas, spec, seed = 7, picture = "", card) {
   const scene = spec.scene ? sceneGL() : null, flakes = picture.flakes ? new Flakes(picture.flakes, seed) : null, kit = scene || flakes ? null : skinGL(); if (!scene && !kit && !flakes) return null;
   const key = card ? spec.scene + ":" + card : undefined;
   let w = 0, h = 0, W = 0, H = 0, trail = [], near = 0, at = { x: .5, y: .5 }, lastT = 0;
-  const fit = (scale) => {
-    const nw = canvas.clientWidth, nh = canvas.clientHeight; if (!nw || !nh) return false;
-    const d = scene ? dpr() : Math.min(3, (window.devicePixelRatio || 1) * scale, 1400 / nh), nW = Math.max(1, Math.round(nw * d)), nH = Math.max(1, Math.round(nh * d));
+  const fit = (scale, fine) => {
+    const laid = Number(canvas.dataset.laid) || 1, nw = canvas.clientWidth / laid, nh = canvas.clientHeight / laid; if (!nw || !nh) return false;
+    const d = scene ? dpr() * fine : Math.min(3, (window.devicePixelRatio || 1) * scale, 1400 / nh), nW = Math.max(1, Math.round(nw * d)), nH = Math.max(1, Math.round(nh * d));
     if (flakes && (nw !== w || nh !== h)) flakes.size(nw, nh);
     w = nw; h = nh; if (nW !== W || nH !== H) { W = canvas.width = nW; H = canvas.height = nH; }
     return true;
   };
   return {
     draw(t, s) {
-      if (!fit(s.scale || 1)) return { ok: false, cover: false, calm: false };
+      if (!fit(s.scale || 1, s.fine || 1)) return { ok: false, cover: false, calm: false };
       const light = s.tilt, dt = Math.min(6, lastT ? (t - lastT) / 16.7 : 1); lastT = t;
       // Where the pointer was stays put while its presence fades, so nothing on the card snaps away when it leaves.
       if (s.ptr) { const k = s.reduced || near < .02 ? 1 : 1 - Math.pow(.72, dt); at = { x: at.x + (s.ptr.x - at.x) * k, y: at.y + (s.ptr.y - at.y) * k }; }
@@ -45,10 +45,10 @@ export function createFinish(canvas, spec, seed = 7, picture = "", card) {
       }
       trail = trail.filter((p) => now - p.t < 1100);
       if (flakes) { ctx.setTransform(W / w, 0, 0, H / h, 0, 0); ctx.clearRect(0, 0, w, h); flakes.draw(ctx, w, h, t, { light, amt, vel: s.vel || 0, trail: s.reduced ? trail.slice(s.ptr ? -1 : trail.length) : trail, now, reduced: !!s.reduced }); return { ok: true, cover: false, calm: calm && (s.reduced || !trail.length) }; }
-      const day = new Date(), clock = day.getHours() + day.getMinutes() / 60 + (day.getSeconds() + day.getMilliseconds() / 1000) / 3600;
+      const day = new Date(Date.now() - (s.late || 0)), clock = day.getHours() + day.getMinutes() / 60 + (day.getSeconds() + day.getMilliseconds() / 1000) / 3600;
       // (Asked for each time: a lost WebGL context comes back as a new one. A mouse button held down is a drag, not a hand on the card.)
-      const said = sceneGL()?.draw(ctx, w, h, dpr(), spec.scene, picture, { card: key, clock, raw: s.down && picture.mind ? null : s.ptr, cursor: s.cursor || null, tilt: light, ptr: at, near, time, amt, seed, trail: s.reduced ? [] : trail.slice(-8).map((q) => [q.x, q.y, Math.max(0, 1 - (now - q.t) / 1100)]) });
-      return { ok: !!said, cover: !!(said && said.cover), calm: false };
+      const said = sceneGL()?.draw(ctx, w, h, dpr() * (s.fine || 1), spec.scene, picture, { card: key, clock, sure: !!s.sure, raw: s.down && picture.mind ? null : s.ptr, cursor: s.cursor || null, tilt: light, ptr: at, near, time, amt, seed, trail: s.reduced ? [] : trail.slice(-8).map((q) => [q.x, q.y, Math.max(0, 1 - (now - q.t) / 1100)]) });
+      return { ok: !!said, cover: !!(said && said.cover), did: (said && said.did) || null, calm: false };
     },
   };
 }

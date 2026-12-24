@@ -29,9 +29,11 @@ let GL;
 // A scene never sees the pointer live. It gets two things, and stays a function of what it is given:
 //   s.slow {x, y, e}: the card's lean, followed slowly (as heavy water would), and how stirred it is, 0–1: up in about a second, down in several.
 //   s.rest {x, y, at, left, n}: the hand came to rest at (x, y) (fractions of the card) at time `at` and moved off or left at `left` (null while it stays).
-// Which rests count is the module's to say: rest: { after: seconds still, lasts: from `at` until another may begin, back: the same from `left`, chance: 0–1 after the first, area: [x0, y0, x1, y1], min: px wide }.
+// Which rests count is the module's to say: rest: { after: seconds still, lasts: from `at` until another may begin, back: the same from `left`, chance: 0–1 after the first, area: [x0, y0, x1, y1], min: px wide, loose: px a still hand may tremble }.
+//   With many: n, up to n go on at once, and s.rests has them all, oldest first (each the same object from frame to frame; the scene writes on it  set: worked out, the next may begin, and  over: when it no longer counts among the n); a hand that stays on brings the next after `again` seconds.
 // A module that is touched (only the cat) says  mind: { make(seed) → mem, step(mem, i) }: a mind of its own for each card, handed to draw as s.mem.
 //   i = { t, dt, p, vx, vy, w, h, tilt, clock }: p {x, y} the bare pointer as fractions of the card (null: away, or a button is down), vx, vy in card px a second, clock 0–24 the hour of the day.
+// What the hand has brought about, for whoever wants to know (LiveFinish tells its host): did(s) → a word or null while it lasts, or  did  in what draw returns.
 //   dt is at most .05 (longer times come as several steps); after a gap of more than 2 s it is called once with gap: seconds, to be settled at a stroke.
 const MINDS = new Map();
 function think(ctx, mod, s, w, h) {
@@ -49,14 +51,21 @@ function feel(ctx, mod, s, w, h) {
   let m = MEM.get(ctx); if (!m || m.mod !== mod) MEM.set(ctx, m = { mod, t: s.time, x: 0, y: 0, e: 0, p: null, since: 0, ev: null, n: 0, no: 0, z: (s.seed || 7) * 7919 % 2147483647 || 1 });
   const t = s.time, dt = Math.max(0, Math.min(.25, t - m.t)), k = 1 - Math.exp(-dt / .7); m.t = t; m.x += (s.tilt.x - m.x) * k; m.y += (s.tilt.y - m.y) * k; m.e += (lean - m.e) * (1 - Math.exp(-dt / (lean > m.e ? .6 : 2.4)));
   const c = mod.rest, q = s.raw; if (c) {
-    if (!q) m.p = null; else if (!m.p || Math.hypot((q.x - m.p.x) * w, (q.y - m.p.y) * h) > STILL) { m.p = { x: q.x, y: q.y }; m.since = t; m.no = 0; if (m.ev && m.ev.left === null) m.ev.left = t; }
+    if (!q) m.p = null; else if (!m.p || Math.hypot((q.x - m.p.x) * w, (q.y - m.p.y) * h) > (c.loose || STILL)) { m.p = { x: q.x, y: q.y }; m.since = t; m.no = 0; if (m.ev && m.ev.left === null) m.ev.left = t; }
     if (!q && m.ev && m.ev.left === null) m.ev.left = t;
-    const at = s.spot || q, a = c.area || [.06, .05, .94, .68]; if (m.ev && m.ev.left === null && at) { m.ev.px = at.x; m.ev.py = at.y; }
+    const at = s.spot || q, a = c.area || [.06, .05, .94, .68];
+    if (c.many) {
+      const evs = m.evs = (m.evs || []).filter((r) => t >= r.at && t < r.at + c.lasts), last = evs[evs.length - 1]; if (last && last.left === null && (!m.p || m.since > last.at)) last.left = t;
+      if (m.p && t - m.since >= c.after && t >= m.no && w >= (c.min || 150) && at.x > a[0] && at.x < a[2] && at.y > a[1] && at.y < a[3] && (!last || last.set) && evs.filter((r) => !(r.over <= t)).length < c.many) { evs.push({ x: at.x, y: at.y, at: t, left: null, n: m.n++ }); m.no = t + c.again; }
+      return { slow: { x: m.x, y: m.y, e: m.e }, rest: evs[evs.length - 1] || null, rests: evs };
+    }
+    if (m.ev && m.ev.left === null && at) { m.ev.px = at.x; m.ev.py = at.y; }
+    if (m.was && t >= m.was.left + c.back) m.was = null; if (s.sure && c.pair && m.ev && m.ev.left !== null && !m.was) { m.was = m.ev; m.ev = null; } // (Two that take turns: the next may come while the last is still on its way home.)
     const busy = m.ev && ((c.lasts && t < m.ev.at + c.lasts) || (c.back && (m.ev.left === null || t < m.ev.left + c.back))); if (!busy) m.ev = null;
     if (!busy && m.p && t - m.since >= c.after && t >= m.no && w >= (c.min || 150) && (!c.cursor || s.cursor) && at.x > a[0] && at.x < a[2] && at.y > a[1] && at.y < a[3]) {
-      m.z = m.z * 16807 % 2147483647; if (!m.n || c.chance === undefined || m.z / 2147483647 < c.chance) m.ev = { x: at.x, y: at.y, px: at.x, py: at.y, at: t, left: null, n: m.n++ }; else m.no = t + 2.5; }
+      m.z = m.z * 16807 % 2147483647; if (!m.n || c.chance === undefined || s.sure || m.z / 2147483647 < c.chance) m.ev = { x: at.x, y: at.y, px: at.x, py: at.y, at: t, left: null, n: m.n++ }; else m.no = t + 2.5; }
   }
-  return { slow: { x: m.x, y: m.y, e: m.e }, rest: m.ev && { ...m.ev } };
+  return { slow: { x: m.x, y: m.y, e: m.e }, rest: m.ev && { ...m.ev }, was: m.was && { ...m.was } };
 }
 
 let tries = 0;
@@ -120,7 +129,7 @@ export function sceneGL() {
       const W = Math.round(w * d), H = Math.round(h * d); if (W > cv.width || H > cv.height) { cv.width = Math.max(W, cv.width); cv.height = Math.max(H, cv.height); } size = [W, H];
       let o = built.get(id); if (o === undefined) { try { o = mod.make(gl, K); } catch (e) { console.error(String(e?.message || e)); o = null; } built.set(id, o); } if (!o) return false;
       gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(true);
-      const said = o.draw({ ...s, ...feel(ctx, mod, s, w, h), ...(mod.mind ? { mem: think(ctx, mod, s, w, h), clock: s.clock ?? 20.5 } : null), w, h, d, W, H });
+      const S = { ...s, ...feel(ctx, mod, s, w, h), ...(mod.mind ? { mem: think(ctx, mod, s, w, h), clock: s.clock ?? 20.5 } : null), w, h, d, W, H }, told = o.draw(S), did = told?.did ?? (s.time && mod.did?.(S)) ?? null, said = did || told?.cover ? { ...told, did } : null;
       gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(true); gl.colorMask(true, true, true, true); gl.activeTexture(gl.TEXTURE0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(cv, 0, cv.height - H, W, H, 0, 0, W, H); return said || true;
     };

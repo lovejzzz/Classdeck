@@ -1,7 +1,17 @@
-// The site's version. Every change that ships bumps it by 0.0.1 and adds an entry at the top of CHANGELOG.
+// The site's version. Every change that ships bumps it by 0.0.001 (0.7.001, 0.7.002…) and adds an entry at the top of CHANGELOG.
 // The footer shows VERSION and links to /changelog.
 
-export const CHANGELOG: { version: string; date: string; changes: string[] }[] = [
+export const CHANGELOG: { version: string; date: string; changes: string[]; /** The New Year welcome can be played from here. */ play?: boolean }[] = [
+  {
+    version: "0.7",
+    date: "2026-12-24",
+    play: true,
+    changes: [
+      "Happy New Year! Questhand greets everyone once, from today through January 31: a pack breaks out of a midnight lake, 2027 goes up in fireworks, and the nine collector cards come down for you to play with. It can be played again any time from here",
+      "The collector cards answer sooner: the books of Book well open and the fish of Koi pond are fed after a shorter wait",
+      "The big butterfly of Blue morpho has a surprise of its own when the pointer rests on it",
+    ],
+  },
   {
     version: "0.6.99.99",
     date: "2026-12-23",

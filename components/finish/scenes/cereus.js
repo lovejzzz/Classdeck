@@ -197,6 +197,7 @@ export default {
   base: "radial-gradient(circle at 50% 52%, #f3e6a8 0 7%, transparent 12%), radial-gradient(ellipse 13% 40% at 50% 46%, #f7f9f4 60%, transparent 66%), radial-gradient(ellipse 40% 13% at 50% 50%, #e3ece9 60%, transparent 66%), conic-gradient(from 20deg at 50% 50%, #cfdcdb 0 6%, #12343c 9% 14%, #dfe9e6 17% 23%, #12343c 26% 31%, #c4d4d4 34% 40%, #0f2d35 43% 48%, #dbe6e3 51% 57%, #12343c 60% 65%, #cad8d8 68% 74%, #0f2d35 77% 82%, #e2ebe8 85% 91%, #12343c 95%)",
   face: { words: "foot", align: "center", icon: "none" },
   type: {"titleSize":1.75,"kindSize":0.6,"title":{"fontFamily":"Cormorant Upright","fontWeight":600,"color":"#eef4f1","lineHeight":1.02},"kind":{"fontFamily":"Cormorant Upright","fontWeight":700,"letterSpacing":".28em","color":"#a9c9c6","textTransform":"uppercase"},"icon":{"color":"#bcd6d3"}},
+  did: (s) => s.rest && s.rest.left == null && s.time - s.rest.at > 4.2 ? "open" : null,
   rest: { after: .7, back: BACK, area: [.08, .05, .92, .68], min: 150 },
   make(gl, K) {
     const VS = "#version 300 es\nin vec2 a; out vec2 vUv; void main(){ vUv = vec2(a.x * .5 + .5, .5 - a.y * .5); gl_Position = vec4(a, 0., 1.); }", kept = new Map(), sh = (t, x) => { let q = kept.get(x); if (!q) { q = gl.createShader(t); gl.shaderSource(q, x); gl.compileShader(q); kept.set(x, q); } return q; };

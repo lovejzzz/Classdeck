@@ -9,6 +9,7 @@ import { db, save } from "@/lib/store";
 import { giveStarterCourse } from "@/lib/newcourse";
 import { fullName, namePart, needsName, setAccountName, splitName } from "@/lib/names";
 import { checkCode, claimTicket, issueCode, ticketMatches, verified, verifyOn } from "@/lib/verify";
+import { newYearFor } from "@/lib/newyear";
 import { deliverPending } from "@/lib/pending";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
   // An account (it can teach some courses and be a student in others). "teacher" is its kind for older pages.
   // Templates sent to this address before it had a confirmed account arrive in the inbox now.
   if (t) deliverPending(t);
-  if (t) return Response.json({ kind: "teacher", name: t.name, firstName: t.firstName ?? null, lastName: t.lastName ?? null, needsName: needsName(t), email: t.email, verified: verified(t), verifyNeeded: !!t.mustVerify && !t.google && !t.emailVerified, picture: t.picture ?? null, firstRole: t.firstRole ?? null, google, signIn: { password: !!t.hash, google: !!t.google }, since: t.createdAt });
+  if (t) return Response.json({ kind: "teacher", name: t.name, firstName: t.firstName ?? null, lastName: t.lastName ?? null, needsName: needsName(t), email: t.email, verified: verified(t), verifyNeeded: !!t.mustVerify && !t.google && !t.emailVerified, picture: t.picture ?? null, firstRole: t.firstRole ?? null, google, signIn: { password: !!t.hash, google: !!t.google }, since: t.createdAt, newYear: newYearFor(t, request) });
   if (s?.kind === "student" && s.courseId) {
     const c = db().courses[s.courseId];
     const st = c?.students.find((x) => x.id === s.studentId) ?? c?.waiting?.find((x) => x.id === s.studentId);
@@ -307,6 +308,12 @@ export async function POST(request: Request) {
       setAccountName(u, first, last);
       save();
       return Response.json({ ok: true, name: u.name, firstName: first, lastName: last });
+    }
+    case "newYearSeen": {
+      const t = teacherOf(getSession(request));
+      if (!t) return fail("Sign in first", 401);
+      if (!t.newYear) { t.newYear = Date.now(); save(); }
+      return Response.json({ ok: true });
     }
     case "setPicture": {
       // A photo of their own: a picture this account uploaded (or none, to go back to Google's, or the initial).

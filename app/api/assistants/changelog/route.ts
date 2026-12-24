@@ -3,7 +3,7 @@ import { getSession, teacherOf, unauthorized } from "@/lib/auth";
 import { CHANGELOG } from "@/lib/version";
 import { OLIVE_VERSIONS, oliveVersion } from "@/lib/olivelog";
 
-const num = (v: string) => v.split(".").reduce((n, x) => n * 1000 + Number(x), 0);
+const num = (v: string) => [0, 1, 2, 3].reduce((n, i) => n * 1000 + Number(v.split(".")[i] ?? 0), 0); // (0.7 is after 0.6.99.99, however many parts each has.)
 
 export async function GET(request: Request) {
   const t = teacherOf(getSession(request));

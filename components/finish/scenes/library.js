@@ -142,8 +142,8 @@ if (q.z < .5 || lf){ vec2 u = lf ? vec2(bk > .5 ? 1. - q.x : q.x, q.y) : vec2(q.
 float nl = max(dot(N, LD), 0.); vec3 k = c * (SKY * (nl * 1.15 + (lf ? .34 : .12)) + vec3(1., .62, .30) * ((lf ? .30 : .16) + .46 * max(dot(N, normalize(vec3(.3, .75, .2))), 0.))) * occ; k += ks * pow(max(dot(N, normalize(LD + V)), 0.), 20.); o = fin(k); }`;
 // —— The book that answers ——
 // A hand comes to rest: the book under it (or the nearest one on the wall) works loose, slides out, sails up to the hand, opens, and turns a page now and then.
-// A pure function of s.rest and the time. One clock runs it all: `at` seconds forward while the hand stays (it stands still at FULL), and backward, along another curve, once the hand has left.
-const FULL = 4.70, BACK = 5.2, NIL = [0, 0, 0, 0], BD = .0042, TURN = 1.4, OUT = .170, ZH = .70, DUSTY = 3.5;
+// A pure function of s.rest and the time. One clock runs it all: forward, QUICK times as fast as the seconds, while the hand stays (it stands still at FULL), and backward, along another curve, once the hand has left.
+const FULL = 4.70, QUICK = 1.6, BACK = 5.2, NIL = [0, 0, 0, 0], BD = .0042, TURN = 1.4, OUT = .170, ZH = .70, DUSTY = 3.5;
 const HEROT = `const float BD = ${BD};
 // a section through the book: x across the spine, z away from it. Each leaf is an unstretched strip that rounds the hinge at its own distance dl from the board, then lies along it; sd -1 the front half, 1 the back half
 vec2 sec(float sd, float dl, float v, float pf, out vec2 m){ vec2 h = vec2(sd * dim.x * .5, 0.); float a0 = dl * ph; if (v < a0){ float a = v / dl; m = vec2(-sd * cos(a), sin(a)); return h + dl * m; } m = vec2(-sd * cos(ph), sin(ph)); vec2 t = vec2(sd * sin(ph), cos(ph)); float x = clamp((v - a0) / max(dim.z - a0, 1e-4), 0., 1.), k = pf * dl * sin(ph) * 6.75; vec2 r = h + dl * m + (v - a0) * t + m * k * x * (1. - x) * (1. - x); m = normalize(m - t * k * (1. - x) * (1. - 3. * x) / max(dim.z - a0, 1e-4)); return r; }`;
@@ -192,9 +192,9 @@ const slerp = (a, b, t) => { const d = a.reduce((s, x, i) => s + x * b[i], 0); i
 const q3 = ([x, y, z, w]) => [[1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)], [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)], [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)]], h1 = (x) => { x = Math.sin(x * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); }, bump = (a, b, x) => (x <= a || x >= b ? 0 : Math.sin(Math.PI * (x - a) / (b - a)) ** 2);
 const bez = (P, u) => { const v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, d = u * u * u; return [0, 1, 2].map((i) => P[0][i] * a + P[1][i] * b + P[2][i] * c + P[3][i] * d); };
 // the clock of the answer: forward while the hand stays, then slowing, turning and running back; place and speed never jump
-const clockOf = (t, left) => { const L = left === null ? 1e9 : left; if (t <= L) return Math.min(t, FULL); const a = Math.min(L, FULL), v0 = L < FULL ? 1 : 0, e = t - L, x = Math.min(1, e / .7), I = .7 * (x * x * x - x * x * x * x / 2); return Math.max(0, a + v0 * (Math.min(e, .7) - I) - (I + Math.max(0, e - .7)) * 1.10); };
+const clockOf = (t, left) => { const L = left === null ? 1e9 : left; if (t <= L) return Math.min(t * QUICK, FULL); const a = Math.min(L * QUICK, FULL), v0 = L * QUICK < FULL ? QUICK : 0, e = t - L, x = Math.min(1, e / .7), I = .7 * (x * x * x - x * x * x * x / 2); return Math.max(0, a + v0 * (Math.min(e, .7) - I) - (I + Math.max(0, e - .7)) * 1.10); };
 // when the k-th leaf goes over, seconds after the hand came to rest
-const leafTime = (k, z) => FULL + 2 + k * 6.4 + (k ? 1.6 * (h1(z + k * 3.1) - .5) : 0);
+const leafTime = (k, z) => FULL / QUICK + 1.6 + k * 6.4 + (k ? 1.6 * (h1(z + k * 3.1) - .5) : 0);
 // through given places at given times, at rest at each
 const keys = (K, t) => { if (t <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (t < K[i][0]) return mix(K[i - 1][1], K[i][1], ss(K[i - 1][0], K[i][0], t)); return K.at(-1)[1]; };
 // a way walked evenly: how far along the curve the f-th part of its length is, as the eye measures it
@@ -293,13 +293,14 @@ function answer(gl, K, books, nBk, LAMP, leafAt, LEAVES, an) {
     return { v, over: pos[2] > -.02, plan: q,
       shelf(P, go) { gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.depthMask(false); go(P.nook, nook, 0, { at: q.at, gap: q.gap, on: ss(0, .3, out) }); gl.depthMask(true); gl.disable(gl.BLEND); },
       draw(P, go) { gl.disable(gl.BLEND); go(P.hero, body, 0, val); if (act.length) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); for (const [k, g] of act) go(P.page, sheet, 0, { ...val, go: g, lif: Math.sin(Math.PI * g) ** 2, shd: dim(k).map((x, i) => x * (i ? ss(.6, 1, g) : ss(.4, 0, g))), pgn: [0, 0, kind(q.z, k * 2 + 1), kind(q.z, k * 2 + 2)] }); gl.disable(gl.POLYGON_OFFSET_FILL); } gl.enable(gl.BLEND); },
-      dust(P, go) { if (t < DUSTY) go(P.dust, dust, ND, { at: q.at, gap: q.gap, tm: t, lf: L, pxw: .8 * 3.4 / s.W / D, I: .74 + .26 * q.lamp }); } }; };
+      dust(P, go) { if (t < DUSTY) go(P.dust, dust, ND, { at: q.at, gap: q.gap, tm: t * QUICK, lf: L * QUICK, pxw: .8 * 3.4 / s.W / D, I: .74 + .26 * q.lamp }); } }; };
 }
 export default {
   id: "library", name: "Book well", tint: "#c98435", dark: true,
   base: "radial-gradient(circle at 56% 56%, #5f8fd8 0 7%, #16305c 9% 13%, transparent 14%), repeating-radial-gradient(circle at 54% 54%, #e3a24a 0 2%, #2a130a 4% 9%, #7a3f18 11% 13%, #1a0c07 15% 17%)",
   face: { words: "foot", align: "center", icon: "none" },
-  rest: { after: .7, back: BACK, area: [.09, .07, .91, .665], min: 150 },
+  did: (s) => s.rest && s.rest.left == null && s.time - s.rest.at > 3.6 / QUICK ? "read" : null,
+  rest: { after: .35, back: BACK, area: [.09, .07, .91, .665], min: 150 },
   type: {"titleSize":1.65,"kindSize":0.62,"title":{"fontFamily":"IM Fell English","fontWeight":400,"color":"#f7ecd6","lineHeight":1.08},"kind":{"fontFamily":"IM Fell English SC","fontWeight":400,"letterSpacing":".22em","color":"#dcb36a","textTransform":"uppercase"},"icon":{"color":"#e6c27c"}},
   make(gl, K) {
     const f32 = (a) => new Float32Array(a);

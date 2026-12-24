@@ -9,6 +9,7 @@ import { JellyPress } from "@/components/JellyPress";
 import { ConfirmHost } from "@/components/Confirm";
 import { MistHost } from "@/components/MistHost";
 import { NameGate } from "@/components/NameGate";
+import { NewYearGate } from "@/components/newyear/NewYearHost";
 import { VerifyGate } from "@/components/VerifyGate";
 import { AssistantShowLayer } from "@/components/teacher/AssistantShow";
 import "./globals.css";
@@ -43,6 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <JellyPress />
         <NameGate />
         <VerifyGate />
+        <NewYearGate />
         <ConfirmHost />
         <MistHost />
         <AssistantShowLayer />

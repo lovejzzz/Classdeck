@@ -46,6 +46,8 @@ export interface User {
   /** How they first came to Questhand: to teach (made an account themselves) or to learn (from an invitation or a
    *  class code). Their course list puts that side first. */
   firstRole?: "teacher" | "student";
+  /** When they saw the New Year 2027 welcome (it comes by itself once). */
+  newYear?: number;
   /** What they deleted from their inbox, by conversation: up to `trash` in the trash (since `binnedAt`), up to `gone`
    *  deleted for good. Only their own view; the other person keeps their copy. */
   inboxHidden?: Record<string, { trash?: number; binnedAt?: number; gone?: number }>;

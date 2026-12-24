@@ -372,7 +372,7 @@ const strands = (n, m) => { const P = [], I = []; for (let k = 0; k < 3; k++) { 
 // a shader without its tempest: every  if (tmp > 0.) …  and its like taken out of the text, so that a calm card neither compiles nor runs any of it
 const cutOut = (x) => { for (const c of ["if (tmp > 0.) ", "if (bo > 0.) ", "if (spn != 0.) ", "if (thu.x > 0.) "]) for (let i; (i = x.indexOf(c)) >= 0;) { let j = i + c.length, d = 0; if (x[j] === "{") do { d += x[j] === "{" ? 1 : x[j] === "}" ? -1 : 0; j++; } while (d); else j = x.indexOf(";", j) + 1; x = x.slice(0, i) + x.slice(j); } return x; };
 const SKIN = {
-  id: "bottle", name: "Bottled storm", tint: "#2f7f78", dark: true, mind: MIND,
+  id: "bottle", name: "Bottled storm", tint: "#2f7f78", dark: true, mind: MIND, did: ({ mem: m }) => m && m.T > .35 ? "storm" : null,
   base: "radial-gradient(ellipse 30% 9% at 50% 57%, #2a1509 0 80%, transparent 100%), conic-gradient(from 150deg at 50% 16%, #efe2c0 0 60deg, transparent 60deg), linear-gradient(transparent 58%, #1d7f74 58% 64%, #0f4a4c 82%, transparent 82%), radial-gradient(circle at 50% 50%, #d8b592 0, #6f8f97 34%, #3f5f6b 52%, #8fae8a 56% 60%, #2a160b 62%)",
   face: { words: "foot", align: "center", icon: "none" },
   type: {"titleSize":1.5,"kindSize":0.62,"title":{"fontFamily":"Berkshire Swash","fontWeight":400,"color":"#f6ead0","lineHeight":1.12},"kind":{"fontFamily":"IM Fell English SC","fontWeight":400,"letterSpacing":".22em","color":"#d6ab62","textTransform":"uppercase"},"icon":{"color":"#e2bb74"}},

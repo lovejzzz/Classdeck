@@ -1,0 +1,113 @@
+/* The New Year welcome (NewYear.tsx): the last night of the year, over the whole window. */
+.ny { position: fixed; inset: 0; z-index: 110; overflow: hidden; color: #f6ead0; touch-action: none; user-select: none; -webkit-user-select: none;
+  background: radial-gradient(ellipse 60% 26% at 50% 63%, #231a24 0%, transparent 100%), linear-gradient(#04060f 0%, #0a0f22 61%, #05070f 63%, #020308 100%); }
+/* (Over a page that is already there: the light goes, it doesn't snap off.) */
+.ny.come { animation: ny-come 0.7s ease-out; }
+@keyframes ny-come { from { opacity: 0; } }
+.ny-stage { position: absolute; inset: 0; isolation: isolate; z-index: 0; }
+/* The door: the night is there, but the eye isn't used to the dark yet. Entered, it slowly is. */
+.ny-dark { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse 75% 60% at 50% 46%, rgba(4, 5, 13, 0.86), rgba(1, 2, 6, 0.975)); transition: opacity 3.2s cubic-bezier(0.45, 0.05, 0.25, 1); }
+.ny-dark.lift { opacity: 0; }
+.ny-door { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 52px; padding-bottom: 5vh; }
+.ny-door h2 { display: flex; flex-direction: column; align-items: center; gap: 16px; line-height: 1.1; color: #f3e6c8; animation: ny-in 2.2s 0.3s ease-out both; }
+.ny-door h2 > span:first-child { color: rgba(243, 230, 200, 0.66); }
+.ny-name { display: flex; align-items: center; white-space: nowrap; }
+.ny-door .ny-go { animation: ny-in 1.6s 1.5s ease-out both; }
+/* (The mark is made to lie on white; on the night its cards let the light through instead of darkening it.) */
+.ny-name svg * { mix-blend-mode: normal !important; }
+.ny-door.gone { pointer-events: none; }
+.ny-door.gone svg, .ny-door.gone .ny-go { animation: ny-out 0.9s ease-in-out both; }
+@keyframes ny-out { to { opacity: 0; } }
+.ny-press { position: absolute; left: 50%; top: 44.5%; translate: -50% -50%; cursor: pointer; border-radius: 10px; outline-offset: 8px; }
+.ny:focus { outline: none; }
+.ny-press:focus-visible, .ny button:focus-visible { outline: 2px solid #f1cf85; }
+.ny-flat { display: block; width: 100%; height: 100%; filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.5)); transition: transform 0.7s cubic-bezier(0.5, 0, 0.8, 0.3), opacity 0.5s 0.2s; }
+.ny-say { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; text-shadow: 0 1px 12px rgba(2, 4, 12, 0.9); }
+.ny-in { animation: ny-in 0.6s ease-out both; }
+@keyframes ny-in { from { opacity: 0; } }
+.ny-hint { opacity: 0.86; font-size: 15px; }
+
+.ny-card { position: absolute; left: 50%; top: 50%; padding: 0; perspective: 1100px; opacity: 0; will-change: transform; transition: transform 0.62s cubic-bezier(0.22, 1.12, 0.36, 1); }
+.ny-card.on { opacity: 1; }
+.ny-card.still { transition: opacity 0.2s linear; } /* (Over its own likeness on the stage, which it takes over from.) */
+.ny-lean { position: relative; width: 100%; height: 100%; transition: transform 0.3s var(--ease-spring); box-shadow: 0 22px 44px -14px rgba(0, 0, 0, 0.65); }
+.ny-card .ny-lean > * { border-radius: inherit; }
+/* Rounded and leaning, a picture is drawn at one dot to a pixel: so it's laid out twice as large, and shown at half that. */
+.ny-face canvas { width: 200% !important; height: 200% !important; right: auto; bottom: auto; transform: scale(0.5); transform-origin: 0 0; border-radius: calc(var(--r) * 2); }
+.ny-words { position: absolute; left: 8%; right: 8%; bottom: 12%; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ny-small { cursor: pointer; }
+.ny-small:hover .ny-lean { transform: translateY(-9%) scale(1.06); }
+/* Collected: each card closes to a round of its own picture, and lies there as its sample in the colour menu does. The button over it is the ring. */
+.ny.kept .ny-card { transition: transform 0.85s cubic-bezier(0.5, 0, 0.15, 1); transition-delay: calc(var(--i) * 45ms); pointer-events: none; }
+/* (Cut only while it closes, lies closed or opens: a card that leans under the pointer would be drawn soft if it were cut.) */
+.ny.kept .ny-card:not(.ny-open) .ny-face { clip-path: var(--round); animation: ny-shut 0.85s calc(var(--i) * 45ms) cubic-bezier(0.5, 0, 0.15, 1) backwards; }
+.ny.kept.again .ny-card:not(.ny-open) .ny-face { animation: ny-shut 0.6s cubic-bezier(0.3, 0, 0.1, 1) backwards; }
+.ny.kept.again .ny-open .ny-face { animation: ny-unshut 0.6s cubic-bezier(0.3, 0, 0.1, 1); }
+@keyframes ny-shut { from { clip-path: var(--whole); } }
+@keyframes ny-unshut { from { clip-path: var(--round); } to { clip-path: var(--whole); } }
+.ny.kept .ny-card:not(.ny-open) .ny-lean { box-shadow: 0 22px 44px -14px transparent; transition: transform 0.3s var(--ease-spring), box-shadow 0.3s; }
+.ny-dot { position: absolute; border-radius: 50%; left: 50%; top: 50%; opacity: 0; box-shadow: 0 0 0 2px rgba(246, 234, 208, 0.9), 0 6px 18px rgba(0, 0, 0, 0.5); }
+.ny.kept .ny-dot { opacity: 1; cursor: pointer; z-index: 3; transition: opacity 0.28s linear, transform 0.3s var(--ease-spring), box-shadow 0.25s; transition-delay: calc(var(--i) * 45ms + 0.74s), 0s, 0s; }
+.ny.kept .ny-dot:hover:not([aria-pressed="true"]), .ny.kept .ny-dot:hover:not([aria-pressed="true"]) + .ny-card .ny-lean { transform: scale(1.14); }
+/* (Its picture, for while the card itself is away.) */
+.ny-dot i { position: absolute; inset: 0; border-radius: 50%; opacity: 0; transition: opacity 0.12s linear 0.6s; }
+.ny-dot[aria-pressed="true"] i, .ny.out .ny-dot i { opacity: 1; transition: none; }
+.ny.kept .ny-dot[aria-pressed="true"] { box-shadow: 0 0 0 2px #0b0f22, 0 0 0 4.5px #f1cf85, 0 6px 18px rgba(0, 0, 0, 0.5); }
+/* Opened again from its sample: it grows out of it, and goes back into it. */
+.ny.kept.again .ny-card { transition: transform 0.6s cubic-bezier(0.3, 0, 0.1, 1); transition-delay: 0s; }
+.ny.kept .ny-open { pointer-events: auto; }
+.ny-yours { transition: opacity 0.3s; }
+.ny-yours.away { animation: none; opacity: 0; }
+/* The buttons are only a line and a word; under the pointer they turn to gold. */
+.ny-go { position: relative; isolation: isolate; overflow: hidden; height: 46px; padding: 0 30px; border-radius: 23px; font-size: 16px; font-weight: 600; color: rgba(246, 234, 208, 0.86); background: transparent; box-shadow: inset 0 0 0 1px rgba(246, 234, 208, 0.34); cursor: pointer; transition: color 0.35s, box-shadow 0.35s; }
+.ny-go::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0; background: linear-gradient(100deg, #e9bd63, #fbe7ae 38%, #dda545 72%, #f3d288); transition: opacity 0.35s; }
+.ny-go:focus-visible, .ny-go:active { color: #3a0a0c; }
+.ny-go:focus-visible::before, .ny-go:active::before { opacity: 1; }
+@media (hover: hover) { .ny-go:hover { color: #3a0a0c; box-shadow: inset 0 0 0 1px rgba(255, 246, 214, 0.7), 0 10px 28px -8px rgba(0, 0, 0, 0.7); } .ny-go:hover::before { opacity: 1; } }
+.ny-alone { position: absolute; left: 50%; translate: -50% 0; }
+/* Collect All comes up through the lake's surface (the window's lower edge) and stays afloat on it. */
+.ny-rise { position: absolute; left: 50%; translate: -50% 0; z-index: 6; padding: 8px 12px 7px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 calc(100% - 6px), transparent); mask-image: linear-gradient(#000 calc(100% - 6px), transparent); }
+.ny-rise .ny-go { display: block; animation: ny-rise 3.4s cubic-bezier(0.22, 0.7, 0.25, 1) both, ny-float 4.6s 3.4s ease-in-out infinite; }
+@keyframes ny-rise { from { transform: translateY(62px); opacity: 0.2; } 45% { opacity: 1; } to { transform: translateY(0); } }
+@keyframes ny-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
+/* What shows how: a pointer on the card, and under the card the mouse that moves it. */
+.ny-ghost { position: fixed; left: 0; top: 0; z-index: 8; opacity: 0; pointer-events: none; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5)); }
+.ny-ghost svg { position: absolute; }
+.ny-ghost.sat svg { visibility: hidden; }
+.ny-mouse { position: absolute; left: 50%; width: 76px; height: 76px; margin-left: -38px; z-index: 6; opacity: 0; pointer-events: none; color: #f6ead0; }
+.ny-mouse svg { position: absolute; left: -18px; top: 0; translate: var(--x, 0) var(--y, 0); }
+.ny-trail { opacity: var(--go, 0); }
+.ny-mouse i { position: absolute; inset: 0; border-radius: 50%; opacity: calc(var(--rest, 0) * 8); background: conic-gradient(#f3cf86 calc(var(--rest, 0) * 360deg), rgba(246, 234, 208, 0.16) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); }
+@media (hover: none) { .ny-mouse { display: none; } .ny-ghost svg { display: none; } .ny-ghost { filter: none; } .ny-ghost::after { content: ""; position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border-radius: 50%; background: rgba(227, 54, 33, 0.82); border: 2.5px solid #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4); } }
+.ny-try { font-size: 24px; line-height: 1.3; padding: 0 6px; text-wrap: balance; }
+.ny-said { color: #f6cf80; animation: ny-said 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes ny-said { from { opacity: 0; scale: 0.7; } }
+/* (The next words wait for the last to blow away.) */
+:has(> .ny-ash) .ny-try:not(.ny-said, .ny-nudge) { animation-delay: 1.5s; }
+:has(> .ny-ash) .ny-said { animation-delay: 0.8s; }
+.ny-look { font-style: italic; }
+.ny-again { position: absolute; left: 50%; margin-left: -18px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: rgba(246, 234, 208, 0.62); cursor: pointer; transition: color 0.25s, background 0.25s; }
+.ny-again:hover { color: #f6ead0; background: rgba(246, 234, 208, 0.12); }
+.ny-ash { position: fixed; z-index: 7; pointer-events: none; }
+.ny-sound { position: absolute; z-index: 9; right: 18px; bottom: 18px; height: 40px; border-radius: 20px; display: flex; align-items: center; color: rgba(246, 234, 208, 0.72); box-shadow: inset 0 0 0 1px rgba(246, 234, 208, 0.28); animation: ny-in 1.6s 0.8s ease-out both; transition: color 0.25s, box-shadow 0.25s, background 0.25s; }
+.ny-sound.held button { animation: ny-held 2.4s ease-in-out infinite; }
+@keyframes ny-held { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+.ny-sound.held input { display: none; }
+.ny-sound button { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+.ny-sound input { appearance: none; width: 0; height: 40px; margin: 0; opacity: 0; background: none; cursor: pointer; outline: none; touch-action: none; transition: width 0.35s cubic-bezier(0.3, 0.9, 0.3, 1), margin 0.35s cubic-bezier(0.3, 0.9, 0.3, 1), opacity 0.2s; }
+.ny-sound input::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, #f3cf86 calc(var(--v) * 100%), rgba(246, 234, 208, 0.24) 0); }
+.ny-sound input::-moz-range-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, #f3cf86 calc(var(--v) * 100%), rgba(246, 234, 208, 0.24) 0); }
+.ny-sound input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5.5px; border-radius: 50%; background: #fbeecb; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.ny-sound input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fbeecb; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.ny-sound.open, .ny-sound:has(:focus-visible) { color: #f6ead0; background: rgba(12, 15, 32, 0.6); box-shadow: inset 0 0 0 1px rgba(246, 234, 208, 0.5); }
+.ny-sound.open input, .ny-sound:has(:focus-visible) input { width: 104px; margin-left: 18px; opacity: 1; }
+@media (hover: hover) { .ny-sound:hover { color: #f6ead0; background: rgba(12, 15, 32, 0.6); box-shadow: inset 0 0 0 1px rgba(246, 234, 208, 0.5); } .ny-sound:hover input { width: 104px; margin-left: 18px; opacity: 1; } }
+.ny-close { position: absolute; z-index: 9; right: 18px; top: 16px; width: 40px; height: 40px; border-radius: 50%; font-size: 22px; line-height: 1; color: rgba(246, 234, 208, 0.72); cursor: pointer; }
+.ny-close:hover { background: rgba(246, 234, 208, 0.12); color: #f6ead0; }
+/* The way out (leave.ts): what stood over the lake goes, and the nine lights go up, each to where it bursts. */
+.ny.out { background: none; }
+.ny.out > :is(p, button, .ny-sound, .ny-close):not(.ny-dot) { animation: ny-out 0.4s ease-in forwards; animation-delay: 0s !important; pointer-events: none; }
+.ny.out.kept .ny-card { visibility: hidden; }
+.ny.out.kept .ny-dot { pointer-events: none; transition: none; animation: ny-fly var(--fly) var(--at) cubic-bezier(0.2, 0.75, 0.35, 1) both; }
+@keyframes ny-fly { 0% { transform: none; } 45% { box-shadow: 0 0 0 2px rgba(255, 246, 220, 0.9), 0 0 26px 6px var(--tint); } 99% { transform: translate(var(--dx), var(--dy)) scale(0.12); opacity: 1; box-shadow: 0 0 0 30px rgba(255, 246, 220, 0.9), 0 0 160px 60px var(--tint); } 100% { transform: translate(var(--dx), var(--dy)) scale(0.12); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ny *, .ny { transition-duration: 0.01s !important; transition-delay: 0s !important; animation-duration: 0.01s !important; animation-delay: 0s !important; } }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BackButton } from "@/components/BackButton";
+import { PlayNewYear } from "@/components/newyear/NewYearHost";
 import { LogoMark } from "@/components/Logo";
 import { CHANGELOG } from "@/lib/version";
 
@@ -24,6 +25,7 @@ export default function Changelog() {
             <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-ink-2 marker:text-ink-3">
               {v.changes.map((c) => <li key={c}>{c}</li>)}
             </ul>
+            {v.play && <PlayNewYear />}
           </section>
         ))}
       </div>
