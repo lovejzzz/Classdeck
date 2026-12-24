@@ -12,6 +12,7 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
       "Sixteen new ways for a lesson's pack to open, each a short 3D show: Forge, Pop-up book, Arcade, Dragon, Stardust, Make a planet, Bullet time, Disco, Flock, Into the picture, Mercury, Fireworks, Kaleidoscope, Alive, Summoning and Infinite. Pick one on the wheel under Preview in the pack's window; Tear stays the usual one",
       "A lesson's pack peeks up larger from behind its name on the map",
       "However many moving cards are on the page, the one under the pointer stays smooth; the others are drawn less often when the computer is busy",
+      "Dragging a lesson by its name no longer draws a selection box as well, and a click on a name while they wiggle doesn't stop the wiggling",
     ],
   },
   {

@@ -3263,6 +3263,9 @@ export function CourseMap({ lessons, weekOf, todayId, students, live = true, pro
           // (not a card, a button, a box to type in, or a menu).
           const t = e.target as HTMLElement;
           if (t !== e.currentTarget && !t.dataset.canvas && (t.closest("[data-node], button, input, textarea, select, a, label, [role=menu], .pop") || !t.closest("[data-canvas]"))) return;
+          // (A signpost isn't empty space either: a press on it is for its name, or to move its lesson. The names take no
+          // pointer while they jiggle, so it's the signpost that is pressed. Space or the middle button still move the map.)
+          if (!readOnly && e.button === 0 && !spaceDown.current && t.closest("[data-sign]")) return;
           setMenu(null);
           if (jiggle) setJiggle(false);
           if (sorting) setSorting(false);
