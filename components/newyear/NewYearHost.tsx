@@ -31,36 +31,51 @@ function Over({ show: Show, me, onIn, onDone }: { show: Show; me: Me; onIn?: () 
     window.addEventListener("wheel", still, { passive: false }); window.addEventListener("keydown", key, true);
     return () => { if (page) page.inert = was; window.removeEventListener("wheel", still); window.removeEventListener("keydown", key, true); if (had?.isConnected && had !== document.body) had.focus({ preventScroll: true }); };
   }, [had]);
-  return <Safe onFail={onDone}><Show name={me.firstName ?? undefined} learner={!!me.newYear?.learner} onIn={onIn} onDone={onDone} /></Safe>;
+  return <Safe onFail={onDone}><Show name={me.firstName ?? undefined} who={me.kind !== "teacher" ? "guest" : me.newYear?.learner ? "learner" : "teacher"} onIn={onIn} onDone={onDone} /></Safe>;
 }
 
 const load = () => import("./NewYear").then((m) => m.NewYear as Show);
 const whoAmI = () => fetch("/api/auth").then((r) => r.json()) as Promise<Me>;
 
+/** What this browser remembers of it: "guest", seen before signing in (the first account to sign in here has seen it then,
+ *  and nobody after them); "done", seen, and no longer owed to an account. Null: not seen. Undefined: it can't remember. */
+const KEY = "qh-newyear";
+const noted = () => { try { return localStorage.getItem(KEY); } catch { return undefined; } };
+const note = (v: "guest" | "done") => { try { localStorage.setItem(KEY, v); } catch { /* storage blocked */ } };
+const tell = () => { fetch("/api/auth", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "newYearSeen" }) }).catch(() => {}); };
+// Not over signing in, an invitation, letting an app in, or the pages anyone reads.
+const QUIET = /^\/(login|legal|privacy|terms|changelog|guest|oauth|dev)(\/|$)|^\/learn\/[^/]+\/welcome/;
+
 /**
- * The New Year welcome, by itself: once for each account, on the first page opened signed in, through January 31, 2027
- * (their own date). Entered or closed counts as seen; a window shut at its door doesn't.
+ * The New Year welcome, by itself, through January 31, 2027 (their own date): once for each account, and once in each
+ * browser for whoever isn't signed in. Entered or closed counts as seen; a window shut at its door doesn't.
  */
 export function NewYearGate() {
   const path = usePathname(), asked = useRef(false), [it, setIt] = useState<{ show: Show; me: Me } | null>(null), told = useRef(false);
-  // (Not over signing in, an invitation, letting an app in, or the pages anyone reads.)
-  const quiet = /^\/(login|legal|privacy|terms|changelog|guest|oauth|dev)(\/|$)|^\/learn\/[^/]+\/welcome/.test(path ?? "");
+  const quiet = QUIET.test(path ?? "");
   useEffect(() => {
     // (Nor inside another page, or for a browser that's being driven: nobody is watching.)
-    if (quiet || asked.current || new Date() >= new Date(2027, 1, 1) || window.self !== window.top || navigator.webdriver) return;
+    if (quiet || asked.current || new Date() >= new Date(2027, 1, 1) || window.self !== window.top || navigator.webdriver || /bot|crawl|spider/i.test(navigator.userAgent)) return;
     let alive = true;
     whoAmI().then(async (me) => {
-      if (!alive || me.kind !== "teacher") return; // (Signed in on a later page: asked again there.)
-      if (me.needsName || me.verifyNeeded) return; // (That comes first, and starts the page again.)
+      if (!alive || me.needsName || me.verifyNeeded) return; // (Those come first, and start the page again.)
+      if (me.kind !== "teacher") {
+        if (noted() !== null) return; // (Signed in on a later page: asked again there.)
+        const show = await load(); if (!alive || QUIET.test(location.pathname)) return; // (Sent on to sign in meanwhile.)
+        asked.current = true; setIt({ show, me }); return;
+      }
       asked.current = true;
-      if (me.newYear?.due) { const show = await load(); setIt({ show, me }); }
+      if (!me.newYear?.due) { note("done"); return; }
+      if (noted() === "guest") { note("done"); tell(); return; }
+      const show = await load(); setIt({ show, me });
     }).catch(() => {});
     return () => { alive = false; };
   }, [quiet, path]);
+  const signedIn = it?.me.kind === "teacher";
   const seen = useCallback(() => {
     if (told.current) return; told.current = true;
-    fetch("/api/auth", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "newYearSeen" }) }).catch(() => {});
-  }, []);
+    if (signedIn) { note("done"); tell(); } else note("guest");
+  }, [signedIn]);
   const done = useCallback(() => { seen(); setIt(null); }, [seen]);
   return it && <Over show={it.show} me={it.me} onIn={seen} onDone={done} />;
 }

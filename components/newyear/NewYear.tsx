@@ -54,10 +54,10 @@ function lay(w: number, h: number, on: number) {
   return { big, small, top, x: (i: number) => (i - (N - 1) / 2) * (small + gap) + (i < on ? -1 : i > on ? 1 : 0) * ((big - small) / 2) + shift, s: (i: number) => (i === on ? 1 : small / big) };
 }
 
-type Props = { /** Their first name, if it's known. */ name?: string; onDone: () => void; /** They have come in (or turned away): it has been seen. */ onIn?: () => void; /** They are here to learn: a card's colours aren't theirs to pick. */ learner?: boolean; /** Straight to the end of it (for trying the way out). */ atEnd?: boolean };
+type Props = { /** Their first name, if it's known. */ name?: string; onDone: () => void; /** They have come in (or turned away): it has been seen. */ onIn?: () => void; /** Who is here: a teacher picks a card's colours, a learner doesn't, a guest has yet to sign in. */ who?: "teacher" | "learner" | "guest"; /** Straight to the end of it (for trying the way out). */ atEnd?: boolean };
 export function NewYear(props: Props) { const [run, setRun] = useState(0), [vol, setVol] = useState(0.7); return <Welcome key={run} {...props} atEnd={props.atEnd && run === 0} entered={run > 0 || !!props.atEnd} vol={vol} setVol={setVol} onAgain={() => setRun(run + 1)} />; }
 
-function Welcome({ name, onDone, onIn, learner, atEnd, onAgain, vol, setVol, entered }: Props & { /** Played again: no greeting at the door. */ entered: boolean; onAgain: () => void; /** How loud, 0 to 1 (kept when it's played again). */ vol: number; setVol: (v: number) => void }) {
+function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered }: Props & { /** Played again: no greeting at the door. */ entered: boolean; onAgain: () => void; /** How loud, 0 to 1 (kept when it's played again). */ vol: number; setVol: (v: number) => void }) {
   const wish = name?.trim() ? `Happy New Year, ${name.trim()}` : "Happy New Year";
   const [CARDS] = useState(byHand);
   const [phase, setPhase] = useState<"wait" | "sealed" | "show" | "hand" | "kept">("wait");
@@ -328,7 +328,7 @@ function Welcome({ name, onDone, onIn, learner, atEnd, onAgain, vol, setVol, ent
           <h2 className={`ny-say ny-in ny-yours ${again !== null ? "away" : ""}`} style={{ fontFamily: FAMILY.federo, fontSize: Math.min(40, win.w * 0.08), top: `calc(${50 + KEPT * 100}% - 112px)`, animationDelay: reopened ? "0.25s" : "1.1s" }}>They’re yours</h2>
           {said ? <Said key={said} id={cur!} text={said} root={root} style={{ top: `calc(${50 + KEPT * 100}% + 40px)` }} w={win.w} />
             : nudge ? <p key={nudge} className={`ny-say ny-in ny-try ${book}`} style={{ fontSize: Math.min(24, win.w * 0.056), top: `calc(${50 + KEPT * 100}% + 40px)`, ...(clue ? lettering(cur!) : { fontFamily: FAMILY.federo }) }}>{nudge}</p>
-            : <p className="ny-say ny-in ny-hint px-6" style={{ top: `calc(${50 + KEPT * 100}% + 46px)`, animationDelay: reopened ? "0s" : "1.3s" }}>{learner ? "Watch for them on your cards this year." : "From now on, find them in any card’s colours."}</p>}
+            : <p className="ny-say ny-in ny-hint px-6" style={{ top: `calc(${50 + KEPT * 100}% + 46px)`, animationDelay: reopened ? "0s" : "1.3s" }}>{who === "learner" ? "Watch for them on your cards this year." : who === "guest" ? "Sign in to find them in any card’s colours." : "From now on, find them in any card’s colours."}</p>}
           <button type="button" data-next className="ny-go ny-alone press ny-in" onClick={() => depart(true)} style={{ top: `calc(${50 + KEPT * 100}% + ${win.w < 480 ? 112 : 92}px)`, animationDelay: "1.5s" }}>Start 2027</button>
           <button type="button" aria-label="Play the welcome again" className="ny-again ny-in" onClick={onAgain} style={{ top: `calc(${50 + KEPT * 100}% + ${(win.w < 480 ? 112 : 92) + 60}px)`, animationDelay: "1.8s" }}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5" /><path d="M4 3.8v4.7h4.7" /></svg>

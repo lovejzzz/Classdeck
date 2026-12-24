@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { version: string; date: string; changes: string[]; /** The New Year welcome can be played from here. */ play?: boolean }[] = [
   {
+    version: "0.7.001",
+    date: "2026-12-24",
+    changes: [
+      "The New Year welcome greets visitors who haven't signed in too, once in each browser; whoever signs in after seeing it doesn't get it twice",
+    ],
+  },
+  {
     version: "0.7",
     date: "2026-12-24",
     play: true,
