@@ -39,6 +39,9 @@
 .lp-peek .lp-pack { filter: drop-shadow(0 0 0.75px rgba(20, 20, 18, 0.3)) drop-shadow(0 2px 3.5px rgba(20, 20, 18, 0.16)); }
 /* Up, it stands in front of whatever is above it. */
 .sign:has(.lp-peek):hover, .sign:has(.lp-peek-in:focus-visible) { z-index: 20; }
+/* While the names wiggle (to move a lesson) the pack stays down, pointed at or focused; one that was up slides away. */
+.sign.sign-loose .lp-peek { visibility: hidden; transition: visibility 0s 0.2s; }
+.sign.sign-loose .lp-peek .lp-peek-in { transform: translate(-50%, var(--down)); pointer-events: none; transition: transform 0.2s ease-in; }
 /* A printed cover is matte: no glare across it (the plain paper's sheen would sit on the picture like a stripe). */
 .lp-cover.lp-paper::after { background: none; }
 

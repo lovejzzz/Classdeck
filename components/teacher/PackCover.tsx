@@ -33,7 +33,8 @@ export function PackPeek({ info, w, h, onOpen }: { info: PackInfo; w: number; h:
   return (
     <span className="lp-peek" style={{ height: h / 2 + up, bottom: h / 2, "--down": `${Math.ceil(up + h / 2 + 4)}px` } as React.CSSProperties} aria-hidden="false">
       <button type="button" className="lp-peek-in" aria-label={`Pack for ${info.title}`} title="Pack"
-        onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpen(); }}>
+        // (Opened with the mouse, it lets go of the focus: closing the window with Escape would leave the pack standing.)
+        onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); if (e.detail) e.currentTarget.blur(); onOpen(); }}>
         <PackArt info={info} size={size} />
       </button>
     </span>

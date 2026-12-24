@@ -13,6 +13,7 @@ export const CHANGELOG: { version: string; date: string; changes: string[] }[] =
       "A lesson's pack peeks up larger from behind its name on the map",
       "However many moving cards are on the page, the one under the pointer stays smooth; the others are drawn less often when the computer is busy",
       "Dragging a lesson by its name no longer draws a selection box as well, and a click on a name while they wiggle doesn't stop the wiggling",
+      "A lesson's pack stays down while the names wiggle, and goes back down after its window is closed with Escape",
     ],
   },
   {
