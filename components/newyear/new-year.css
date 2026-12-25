@@ -102,7 +102,8 @@
 .ny-sound.open, .ny-sound:has(:focus-visible) { color: #f6ead0; background: rgba(12, 15, 32, 0.6); box-shadow: inset 0 0 0 1px rgba(246, 234, 208, 0.5); }
 .ny-sound.open input, .ny-sound:has(:focus-visible) input { width: 104px; margin-left: 18px; opacity: 1; }
 @media (hover: hover) { .ny-sound:hover { color: #f6ead0; background: rgba(12, 15, 32, 0.6); box-shadow: inset 0 0 0 1px rgba(246, 234, 208, 0.5); } .ny-sound:hover input { width: 104px; margin-left: 18px; opacity: 1; } }
-.ny-close { position: absolute; z-index: 9; right: 18px; top: 16px; width: 40px; height: 40px; border-radius: 50%; font-size: 22px; line-height: 1; color: rgba(246, 234, 208, 0.72); cursor: pointer; }
+.ny-close { position: absolute; z-index: 9; right: 18px; top: 16px; width: 40px; height: 40px; border-radius: 50%; font-size: 22px; line-height: 1; color: rgba(246, 234, 208, 0.72); cursor: pointer; animation: ny-close-in 1.6s 1s ease-out backwards; }
+@keyframes ny-close-in { from { opacity: 0; } }
 .ny-close:hover { background: rgba(246, 234, 208, 0.12); color: #f6ead0; }
 /* The way out (leave.ts): what stood over the lake goes, and the nine lights go up, each to where it bursts. */
 .ny.out { background: none; }

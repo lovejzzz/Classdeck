@@ -338,7 +338,8 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
       {heard !== null && (heard || !door) && (
         <Volume vol={vol} set={setVol} held={!heard} />
       )}
-      <button type="button" aria-label="Close" className="ny-close" onPointerDown={(e) => e.stopPropagation()} onClick={() => depart(false)}>×</button>
+      {/* (Once they have come in: nothing at the door but the way in.) */}
+      {!door && <button type="button" aria-label="Close" className="ny-close" onPointerDown={(e) => e.stopPropagation()} onClick={() => depart(false)}>×</button>}
     </div>,
     document.body,
   );

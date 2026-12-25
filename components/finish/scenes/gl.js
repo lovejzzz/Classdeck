@@ -51,16 +51,17 @@ function feel(ctx, mod, s, w, h) {
   let m = MEM.get(ctx); if (!m || m.mod !== mod) MEM.set(ctx, m = { mod, t: s.time, x: 0, y: 0, e: 0, p: null, since: 0, ev: null, n: 0, no: 0, z: (s.seed || 7) * 7919 % 2147483647 || 1 });
   const t = s.time, dt = Math.max(0, Math.min(.25, t - m.t)), k = 1 - Math.exp(-dt / .7); m.t = t; m.x += (s.tilt.x - m.x) * k; m.y += (s.tilt.y - m.y) * k; m.e += (lean - m.e) * (1 - Math.exp(-dt / (lean > m.e ? .6 : 2.4)));
   const c = mod.rest, q = s.raw; if (c) {
-    if (!q) m.p = null; else if (!m.p || Math.hypot((q.x - m.p.x) * w, (q.y - m.p.y) * h) > (c.loose || STILL)) { m.p = { x: q.x, y: q.y }; m.since = t; m.no = 0; if (m.ev && m.ev.left === null) m.ev.left = t; }
+    const a = c.area || [.06, .05, .94, .68], inside = (p) => p.x > a[0] && p.x < a[2] && p.y > a[1] && p.y < a[3];
+    if (!q) m.p = null; else if (!m.p || Math.hypot((q.x - m.p.x) * w, (q.y - m.p.y) * h) > (c.loose || STILL)) { m.p = { x: q.x, y: q.y }; m.since = t; m.no = 0; if (m.ev && m.ev.left === null && !(c.stay && inside(q))) m.ev.left = t; } // (stay: once begun, a hand may move about the picture; it ends when the hand leaves it.)
     if (!q && m.ev && m.ev.left === null) m.ev.left = t;
-    const at = s.spot || q, a = c.area || [.06, .05, .94, .68];
+    const at = s.spot || q;
     if (c.many) {
       const evs = m.evs = (m.evs || []).filter((r) => t >= r.at && t < r.at + c.lasts), last = evs[evs.length - 1]; if (last && last.left === null && (!m.p || m.since > last.at)) last.left = t;
       if (m.p && t - m.since >= c.after && t >= m.no && w >= (c.min || 150) && at.x > a[0] && at.x < a[2] && at.y > a[1] && at.y < a[3] && (!last || last.set) && evs.filter((r) => !(r.over <= t)).length < c.many) { evs.push({ x: at.x, y: at.y, at: t, left: null, n: m.n++ }); m.no = t + c.again; }
       return { slow: { x: m.x, y: m.y, e: m.e }, rest: evs[evs.length - 1] || null, rests: evs };
     }
     if (m.ev && m.ev.left === null && at) { m.ev.px = at.x; m.ev.py = at.y; }
-    if (m.was && t >= m.was.left + c.back) m.was = null; if (s.sure && c.pair && m.ev && m.ev.left !== null && !m.was) { m.was = m.ev; m.ev = null; } // (Two that take turns: the next may come while the last is still on its way home.)
+    if (m.was && t >= m.was.left + c.back) m.was = null; if ((s.sure || c.stay) && c.pair && m.ev && m.ev.left !== null && !m.was) { m.was = m.ev; m.ev = null; } // (Two that take turns: the next may come while the last is still on its way home.)
     const busy = m.ev && ((c.lasts && t < m.ev.at + c.lasts) || (c.back && (m.ev.left === null || t < m.ev.left + c.back))); if (!busy) m.ev = null;
     if (!busy && m.p && t - m.since >= c.after && t >= m.no && w >= (c.min || 150) && (!c.cursor || s.cursor) && at.x > a[0] && at.x < a[2] && at.y > a[1] && at.y < a[3]) {
       m.z = m.z * 16807 % 2147483647; if (!m.n || c.chance === undefined || s.sure || m.z / 2147483647 < c.chance) m.ev = { x: at.x, y: at.y, px: at.x, py: at.y, at: t, left: null, n: m.n++ }; else m.no = t + 2.5; }

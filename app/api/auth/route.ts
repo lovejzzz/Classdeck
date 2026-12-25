@@ -9,7 +9,7 @@ import { db, save } from "@/lib/store";
 import { giveStarterCourse } from "@/lib/newcourse";
 import { fullName, namePart, needsName, setAccountName, splitName } from "@/lib/names";
 import { checkCode, claimTicket, issueCode, ticketMatches, verified, verifyOn } from "@/lib/verify";
-import { newYearFor } from "@/lib/newyear";
+import { newYearFor, sawNewYear } from "@/lib/newyear";
 import { deliverPending } from "@/lib/pending";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -312,7 +312,7 @@ export async function POST(request: Request) {
     case "newYearSeen": {
       const t = teacherOf(getSession(request));
       if (!t) return fail("Sign in first", 401);
-      if (!t.newYear) { t.newYear = Date.now(); save(); }
+      if (!sawNewYear(t)) { t.newYear = Date.now(); save(); }
       return Response.json({ ok: true });
     }
     case "setPicture": {

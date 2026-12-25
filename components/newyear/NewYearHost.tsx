@@ -39,7 +39,7 @@ const whoAmI = () => fetch("/api/auth").then((r) => r.json()) as Promise<Me>;
 
 /** What this browser remembers of it: "guest", seen before signing in (the first account to sign in here has seen it then,
  *  and nobody after them); "done", seen, and no longer owed to an account. Null: not seen. Undefined: it can't remember. */
-const KEY = "qh-newyear";
+const KEY = "qh-newyear-2";
 const noted = () => { try { return localStorage.getItem(KEY); } catch { return undefined; } };
 const note = (v: "guest" | "done") => { try { localStorage.setItem(KEY, v); } catch { /* storage blocked */ } };
 const tell = () => { fetch("/api/auth", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "newYearSeen" }) }).catch(() => {}); };
