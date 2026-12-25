@@ -5,6 +5,7 @@ const WORDS: Record<string, Lines> = {
   "c-geode": { glow: ["Who woke me up?", "Five more million years…", "Oh! So that’s what light is.", "I only look like a rock.", "Is the Ice Age over yet?", "Shh. I’m glowing.", "It was so dark in here.", "Warm hands. Thank you.", "I saved this for you.", "Careful, I sparkle.", "Don’t tell the other rocks.", "Plain outside. Ta-da inside!", "You found my good side."] },
   "c-library": {
     away: ["Back to bed with you.", "Snap!", "Every book has a home.", "Shelved. Finally.", "Hey! I was enjoying the view.", "Good catch.", "The librarian says thank you.", "I was nearly out of the skylight!", "Right between my two best friends.", "One down. Who’s next?", "Closing time already?", "And don’t lose my page.", "Ahh. Home, dusty home."],
+    out: ["Again? Oh, good.", "Free! For a page or two.", "I knew you’d be back.", "Up we go!", "Renewed. No late fee.", "One more flight, then bed.", "Mind the dust.", "They always come back for me.", "Whee! Quietly. It’s a library.", "I never liked that shelf."],
     read: ["Psst… read me.", "Finally, a reader!", "Just one page. Then one more.", "300 years on that shelf!", "Don’t fold my corners.", "Now, where did we leave off?", "You picked me! Out of all of them!", "I know how it ends. I won’t say.", "Is it bedtime story time?", "The others are so jealous.", "Mind the dust.", "Chapter one. Get comfortable.", "Careful, I’m a page-turner."],
   },
   "c-paper-canyon": {

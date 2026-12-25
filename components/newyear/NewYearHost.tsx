@@ -1,7 +1,8 @@
 "use client";
 
-import { Component, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { NEW_YEAR_KEY as KEY, NEW_YEAR_QUIET as QUIET, newYearNight } from "@/lib/newyear-soon";
 import type { NewYear } from "./NewYear";
 
 type Show = ComponentType<Parameters<typeof NewYear>[0]>;
@@ -39,12 +40,9 @@ const whoAmI = () => fetch("/api/auth").then((r) => r.json()) as Promise<Me>;
 
 /** What this browser remembers of it: "guest", seen before signing in (the first account to sign in here has seen it then,
  *  and nobody after them); "done", seen, and no longer owed to an account. Null: not seen. Undefined: it can't remember. */
-const KEY = "qh-newyear-2";
 const noted = () => { try { return localStorage.getItem(KEY); } catch { return undefined; } };
 const note = (v: "guest" | "done") => { try { localStorage.setItem(KEY, v); } catch { /* storage blocked */ } };
 const tell = () => { fetch("/api/auth", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "newYearSeen" }) }).catch(() => {}); };
-// Not over signing in, an invitation, letting an app in, or the pages anyone reads.
-const QUIET = /^\/(login|legal|privacy|terms|changelog|guest|oauth|dev)(\/|$)|^\/learn\/[^/]+\/welcome/;
 
 /**
  * The New Year welcome, by itself, through January 31, 2027 (their own date): once for each account, and once in each
@@ -53,22 +51,27 @@ const QUIET = /^\/(login|legal|privacy|terms|changelog|guest|oauth|dev)(\/|$)|^\
 export function NewYearGate() {
   const path = usePathname(), asked = useRef(false), [it, setIt] = useState<{ show: Show; me: Me } | null>(null), told = useRef(false);
   const quiet = QUIET.test(path ?? "");
+  // The night lies over the page before it's first seen (NEW_YEAR_SCRIPT), and here when a page is come to from another.
+  // It's lifted once the show has the window, or as soon as it's known there's none to come.
+  useLayoutEffect(() => { if (quiet) newYearNight(false); else if (!asked.current) newYearNight(true); }, [quiet, path]);
+  useEffect(() => { if (!it) return; const id = setTimeout(() => newYearNight(false), 1200); return () => { clearTimeout(id); newYearNight(false); }; }, [it]);
   useEffect(() => {
     // (Nor inside another page, or for a browser that's being driven: nobody is watching.)
     if (quiet || asked.current || new Date() >= new Date(2027, 1, 1) || window.self !== window.top || navigator.webdriver || /bot|crawl|spider/i.test(navigator.userAgent)) return;
+    const none = () => newYearNight(false);
     let alive = true;
     whoAmI().then(async (me) => {
-      if (!alive || me.needsName || me.verifyNeeded) return; // (Those come first, and start the page again.)
+      if (!alive) return; if (me.needsName || me.verifyNeeded) { none(); return; } // (Those come first, and start the page again.)
       if (me.kind !== "teacher") {
-        if (noted() !== null) return; // (Signed in on a later page: asked again there.)
+        if (noted() !== null) { none(); return; } // (Signed in on a later page: asked again there.)
         const show = await load(); if (!alive || QUIET.test(location.pathname)) return; // (Sent on to sign in meanwhile.)
         asked.current = true; setIt({ show, me }); return;
       }
       asked.current = true;
-      if (!me.newYear?.due) { note("done"); return; }
-      if (noted() === "guest") { note("done"); tell(); return; }
+      if (!me.newYear?.due) { note("done"); none(); return; }
+      if (noted() === "guest") { note("done"); tell(); none(); return; }
       const show = await load(); setIt({ show, me });
-    }).catch(() => {});
+    }).catch(none);
     return () => { alive = false; };
   }, [quiet, path]);
   const signedIn = it?.me.kind === "teacher";

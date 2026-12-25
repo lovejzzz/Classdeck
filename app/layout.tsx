@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Atkinson_Hyperlegible, Geist, Geist_Mono } from "next/font/google";
 import { A11Y_SCRIPT } from "@/lib/prefs";
+import { NEW_YEAR_SCRIPT, NEW_YEAR_STYLE } from "@/lib/newyear-soon";
 import { LastPage } from "@/components/LastPage";
 import { DebugRecorder } from "@/components/DebugRecorder";
 import { SkipLink } from "@/components/SkipLink";
@@ -34,6 +35,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         {/* Theme, text size and the other Accessibility choices, before the first paint. */}
         <script dangerouslySetInnerHTML={{ __html: A11Y_SCRIPT }} />
+        {/* The New Year welcome, if it's to come: the page starts dark instead of being seen first. */}
+        <style dangerouslySetInnerHTML={{ __html: NEW_YEAR_STYLE }} />
+        <script dangerouslySetInnerHTML={{ __html: NEW_YEAR_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
         <SkipLink />
