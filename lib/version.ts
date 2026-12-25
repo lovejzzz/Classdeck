@@ -15,6 +15,7 @@ export const CHANGELOG: { version: string; date: string; changes: string[]; /** 
       "The books that float up Book well can be put away and taken out again, and the rubies of Movement don't like it",
       "While a card in the welcome hasn't answered yet, it keeps finding new ways to say what it wants; and its music plays on for as long as you stay",
       "The welcome is there from the first moment: the page under it no longer shows before it",
+      "The open books of Book well no longer carry a grey patch, and what flies in Movement flies more like the real thing",
     ],
   },
   {
