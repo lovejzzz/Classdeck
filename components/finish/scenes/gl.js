@@ -29,7 +29,7 @@ let GL;
 // A scene never sees the pointer live. It gets two things, and stays a function of what it is given:
 //   s.slow {x, y, e}: the card's lean, followed slowly (as heavy water would), and how stirred it is, 0–1: up in about a second, down in several.
 //   s.rest {x, y, at, left, n}: the hand came to rest at (x, y) (fractions of the card) at time `at` and moved off or left at `left` (null while it stays).
-// Which rests count is the module's to say: rest: { after: seconds still, lasts: from `at` until another may begin, back: the same from `left`, chance: 0–1 after the first, area: [x0, y0, x1, y1], min: px wide, loose: px a still hand may tremble }.
+// Which rests count is the module's to say: rest: { after: seconds still, lasts: from `at` until another may begin, back: the same from `left`, chance: 0–1 after the first, area: [x0, y0, x1, y1], min: px wide, loose: px a still hand may tremble, hold: (mem, t) → not now }.
 //   With many: n, up to n go on at once, and s.rests has them all, oldest first (each the same object from frame to frame; the scene writes on it  set: worked out, the next may begin, and  over: when it no longer counts among the n); a hand that stays on brings the next after `again` seconds.
 // A module that is touched (only the cat) says  mind: { make(seed) → mem, step(mem, i) }: a mind of its own for each card, handed to draw as s.mem.
 //   i = { t, dt, p, vx, vy, w, h, tilt, clock }: p {x, y} the bare pointer as fractions of the card (null: away, or a button is down), vx, vy in card px a second, clock 0–24 the hour of the day.
@@ -63,7 +63,7 @@ function feel(ctx, mod, s, w, h) {
     if (m.ev && m.ev.left === null && at) { m.ev.px = at.x; m.ev.py = at.y; }
     if (m.was && t >= m.was.left + c.back) m.was = null; if ((s.sure || c.stay) && c.pair && m.ev && m.ev.left !== null && !m.was) { m.was = m.ev; m.ev = null; } // (Two that take turns: the next may come while the last is still on its way home.)
     const busy = m.ev && ((c.lasts && t < m.ev.at + c.lasts) || (c.back && (m.ev.left === null || t < m.ev.left + c.back))); if (!busy) m.ev = null;
-    if (!busy && m.p && t - m.since >= c.after && t >= m.no && w >= (c.min || 150) && (!c.cursor || s.cursor) && at.x > a[0] && at.x < a[2] && at.y > a[1] && at.y < a[3]) {
+    if (!busy && !(c.hold && c.hold(MINDS.get(s.card ?? ctx)?.mem ?? {}, t)) && m.p && t - m.since >= c.after && t >= m.no && w >= (c.min || 150) && (!c.cursor || s.cursor) && at.x > a[0] && at.x < a[2] && at.y > a[1] && at.y < a[3]) {
       m.z = m.z * 16807 % 2147483647; if (!m.n || c.chance === undefined || s.sure || m.z / 2147483647 < c.chance) m.ev = { x: at.x, y: at.y, px: at.x, py: at.y, at: t, left: null, n: m.n++ }; else m.no = t + 2.5; }
   }
   return { slow: { x: m.x, y: m.y, e: m.e }, rest: m.ev && { ...m.ev }, was: m.was && { ...m.was } };

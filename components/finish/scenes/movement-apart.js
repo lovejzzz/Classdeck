@@ -8,6 +8,7 @@
 // Left alone, everything finds its way home.
 const TAU = Math.PI * 2, cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ss = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 
+// The rubies can't be turned: they only shiver when they're touched. And once all of it has come down, the bird leaves; it is back as the watch is put together.
 export const LOOSE = ({ W1, W2, W3, W4, FK, BL, BOX }) => {
   // the screws: place, plane they sit on, radius, how the slot stands. The first five hold a cock or the bridge, the sixth the click, then four of the striped plate, three of the main plate.
   const SCREWS = [[-.905, -.945, -.045, .056, .7], [1.115, -.085, -.34, .060, 1.1], [-1.02, .735, -.57, .062, .3], [1.015, .585, -.57, .062, 2], [.112, -.965, -.415, .042, .4], [-.86, .275, -.985, .032, 1.2], [1.13, .13, -1.02, .054, .9], [.30, -1.16, -1.02, .054, 2.4], [.62, 1.05, -1.02, .054, .2], [1.02, -.62, -1.02, .048, 1.9], [-1.02, -.18, -1.55, .056, 1], [-.18, -1.16, -1.55, .052, .1], [-.3, 1.2, -1.55, .052, 1.7]], NS = SCREWS.length, RISE = .34;
@@ -20,13 +21,16 @@ export const LOOSE = ({ W1, W2, W3, W4, FK, BL, BOX }) => {
     ...SCREWS.map(([x, y, z, r]) => ({ c: [x, y, z], r: r * 1.5, lift: -.42 - z - RISE, box: .34, pitch: TAU, rest: 1.25 }))];
   // which may not lie closer to each other than this: a wheel stops at its neighbour's arbor
   const NEAR = [[G1, G2, .80], [G2, G3, .42], [G3, G4, .27], [LCOCK, LEVER, .15], [CLICK, G4, .22], [G2, G4, .30], [TCOCK, LCOCK, .30]]; for (let i = 0; i < NS; i++) for (let j = 0; j < i; j++) NEAR.push([S0 + i, S0 + j, (SCREWS[i][3] + SCREWS[j][3]) * 1.25]);
+  // the rubies: place, height, radius, and what each is set in
+  const JEWELS = [[...BL, -.040, .056, COCK], [...W3, -.336, .050, TCOCK], [...W4, -.336, .038, TCOCK], [...W1, -.566, .072, BRIDGE], [...W2, -.566, .054, BRIDGE], [...FK, -.412, .028, LCOCK]], NJ = JEWELS.length;
   const TURNS = 2.6, STEP = .35, // three passes and it is out
      ORDER = [2.1, 1.35, .95, 1.75, 1.45, 1.75, .85, .6, .3, 0, .5, 0]; // when each goes home
+  const SETTLED = 4.6; // (the bird: from its first being seen again until the lid is down)
   const HOME = 4.6, fresh = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, a: 0, va: 0, tx: 0, ty: 0, wx: 0, wy: 0, free: false, qx: 0, qy: 0 });
 
-  const make = (seed) => ({ z: seed * 7919 % 2147483647 || 1, u: Array(NS).fill(0), uv: Array(NS).fill(0), to: Array(NS).fill(0), out: Array(NS).fill(false), b: BODY.map(fresh), done: Array(NS).fill(false), on: -1, last: null, idle: 0, wreck: 0, due: [], home: -1, spring: 0, sv: 0, power: 1, run: 0, stop: 0, beat: 0, amp: 1, hands: 0, t: 0, still: true });
+  const make = (seed) => ({ z: seed * 7919 % 2147483647 || 1, u: Array(NS).fill(0), uv: Array(NS).fill(0), to: Array(NS).fill(0), out: Array(NS).fill(false), b: BODY.map(fresh), done: Array(NS).fill(false), on: -1, last: null, idle: 0, wreck: 0, due: [], home: -1, spring: 0, sv: 0, power: 1, run: 0, stop: 0, beat: 0, amp: 1, hands: 0, t: 0, jw: Array(NJ).fill(0), jon: Array(NJ).fill(false), away: 0, back: 0, quiet: true, still: true });
   const rnd = (m) => (m.z = m.z * 16807 % 2147483647) / 2147483647, r2 = (m) => rnd(m) * 2 - 1;
-  const reset = (m) => { const { stop, z } = m; Object.assign(m, make(7), { z, stop, beat: stop }); };
+  const reset = (m) => { const { stop, z, away, back, quiet, jon } = m; Object.assign(m, make(7), { z, stop, beat: stop, away, back, quiet, jon }); };
 
   // what a screw let go of, and how hard it is thrown
   const free = (m, i, f = 1) => { const b = m.b[i]; if (b.free) return; const a = rnd(m) * TAU; b.free = true; b.vx += Math.cos(a) * .8 * f; b.vy += (Math.sin(a) * .8 + .5) * f; b.vz += (1 + rnd(m)) * f; b.va += r2(m) * 5 * f; b.wx += r2(m) * 4 * f; b.wy += r2(m) * 4 * f; b.qx = r2(m) * BODY[i].rest; b.qy = r2(m) * BODY[i].rest; };
@@ -40,13 +44,15 @@ export const LOOSE = ({ W1, W2, W3, W4, FK, BL, BOX }) => {
   const step = (m, i) => {
     const dt = i.dt, B = m.b; if (m.still && !i.at) return;
     // —— the hand ——
-    const hit = (i, q, k) => { const [x, y, z, r] = SCREWS[i], w = z / k.eye[2], X = q.x + (k.eye[0] - q.x) * w, Y = q.y + (k.eye[1] - q.y) * w; return [X - x, Y - y, Math.max(r * 1.5, .075)]; };
+    const hit = (i, q, k) => { const [x, y, z, r] = i, w = z / k.eye[2], X = q.x + (k.eye[0] - q.x) * w, Y = q.y + (k.eye[1] - q.y) * w; return [X - x, Y - y, Math.max(r * 1.5, .075)]; };
     if (i.at && i.clear && m.home < 0) { const was = m.last || i.at; let on = -1;
-      for (let j = 0; j < NS; j++) { if (m.out[j]) continue; const [ax, ay, R] = hit(j, was, i), [bx, by] = hit(j, i.at, i), dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, f = L > 1e-9 ? cl(-(ax * dx + ay * dy) / L) : 1, near = Math.hypot(ax + dx * f, ay + dy * f) < R, far = Math.hypot(bx, by), here = far < R; // (One pass is counted once: the hand has to get clear of a screw first. Rushing by on the way to somewhere else is none.)
+      for (let j = 0; j < NS; j++) { if (m.out[j]) continue; const [ax, ay, R] = hit(SCREWS[j], was, i), [bx, by] = hit(SCREWS[j], i.at, i), dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, f = L > 1e-9 ? cl(-(ax * dx + ay * dy) / L) : 1, near = Math.hypot(ax + dx * f, ay + dy * f) < R, far = Math.hypot(bx, by), here = far < R; // (One pass is counted once: the hand has to get clear of a screw first. Rushing by on the way to somewhere else is none.)
         if (here) on = j; if (far > R * 1.5 && !near) m.done[j] = false; if (!m.done[j] && (here || (near && L < .12))) { m.done[j] = far <= R * 1.5 || near; m.still = false; m.to[j] = Math.min(1.05, m.to[j] + STEP); m.idle = 0; } }
+      for (let j = 0; j < NJ; j++) { const J = JEWELS[j], b = m.b[J[4]]; if (b.free) continue; const at = [J[0] + b.x, J[1] + b.y, J[2] + b.z, J[3]], [ax, ay, R] = hit(at, was, i), [bx, by] = hit(at, i.at, i), dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, f = L > 1e-9 ? cl(-(ax * dx + ay * dy) / L) : 1, near = Math.hypot(ax + dx * f, ay + dy * f) < R, far = Math.hypot(bx, by); if (far > R * 1.4 && !near) m.jon[j] = false; if (!m.jon[j] && near) { m.jon[j] = true; m.jw[j] = 1; m.still = false; } }
       m.on = on; m.last = { ...i.at }; } else { m.last = null; m.on = -1; }
     if (m.still) return;
-    m.idle += dt; m.t += dt;
+    m.idle += dt; m.t += dt; for (let j = 0; j < NJ; j++) m.jw[j] = m.jw[j] < .01 ? 0 : m.jw[j] * Math.exp(-dt * 4.2);
+    if (m.wreck > .7 && !m.away) m.away = 1e-3; if (m.away) { m.away += dt; if (m.home > 2.4 && !m.back) m.back = 1e-3; if (m.back) { m.back += dt; if (m.back > SETTLED && m.quiet) m.away = m.back = 0; } }
     // —— the screws ——
     for (let j = 0; j < NS; j++) { if (m.out[j]) continue; if (m.idle > 7 && m.on !== j) m.to[j] = Math.max(0, m.to[j] - dt * .3); m.uv[j] += (100 * (m.to[j] - m.u[j]) - 19 * m.uv[j]) * dt; m.u[j] += m.uv[j] * dt; if (m.u[j] > .96) pop(m, j); }
     if (m.wreck) { m.wreck += dt; m.due = m.due.filter(([j, w]) => { if (m.wreck < w) return true; pop(m, j, 1.5); if (j === 1) { free(m, G3, 1.1); free(m, G4, 1.6); } if (j === 0) free(m, BAL, 1); return false; }); if (m.wreck > .5) for (const j of [G3, G4, BAL, LEVER]) free(m, j, .6); }
@@ -79,7 +85,7 @@ export const LOOSE = ({ W1, W2, W3, W4, FK, BL, BOX }) => {
     const any = o.some(Boolean); if (m.home < 0 && any && m.idle > (i.at ? 12 : 4)) { m.home = 0; for (const b of B) b.from = { x: b.x, y: b.y, z: b.z, a: b.a, tx: b.tx, ty: b.ty }; }
     if (m.home >= 0) { m.home += dt; for (let j = 0; j < B.length; j++) { const b = B[j], f = b.from, s = j - S0, at = s >= 0 ? 2.5 + s * .06 : ORDER[j], k = ss(at, at + (s >= 0 ? .7 : 1.0), m.home), w = 1 - k, z = BODY[j].pitch, a1 = Math.round(f.a / z) * z, out = s >= 0 && o[s]; b.x = f.x * w; b.y = f.y * w; b.z = f.z * w + .35 * Math.sin(Math.PI * k) * (Math.hypot(f.x, f.y) > .05 ? 1 : 0); b.tx = f.tx * w; b.ty = f.ty * w; b.a = f.a + (a1 - f.a) * k; if (out) { const d = ss(at + .7, at + 1.35, m.home); m.u[s] = 1 - d; } else if (s >= 0) { m.to[s] = 0; } }
       m.hands *= Math.exp(-dt * 1.6); if (m.home > HOME) { const h2 = m.hands; reset(m); m.still = false; m.hands = h2; m.amp = 0; } }
-    else if (!any && go) { m.hands *= Math.exp(-dt * 1.6); if (Math.abs(m.hands) < .02) m.hands = 0; if (m.amp > .97 && !m.hands && u.every((x, j) => x < .002 && !m.to[j])) { const { amp } = m; reset(m); m.amp = amp; } }
+    else if (!any && go) { m.hands *= Math.exp(-dt * 1.6); if (Math.abs(m.hands) < .02) m.hands = 0; if (m.amp > .97 && !m.hands && !m.away && m.jw.every((x) => !x) && u.every((x, j) => x < .002 && !m.to[j])) { const { amp } = m; reset(m); m.amp = amp; } }
   };
   /** Where a part stands now (column by column). from: true when its shape was drawn in place, not about its own middle; spin: turned by this as well */
   const pose = (M, k, b, c, { inPlace = false, spin = 0, own = true } = {}) => {
@@ -88,5 +94,7 @@ export const LOOSE = ({ W1, W2, W3, W4, FK, BL, BOX }) => {
     M.set([...C, 0, ...D, 0, ...E, 0, ...[0, 1, 2].map((i) => c[i] + [b.x, b.y, b.z][i] - C[i] * q[0] - D[i] * q[1] - E[i] * q[2]), 1], k * 16);
   };
   const screwPose = (M, k, m, j) => { const [x, y, z, , a] = SCREWS[j], b = m.b[S0 + j], u = m.u[j], w = .42 * ss(.15, .85, u) * (m.out[j] ? 0 : 1), t = u * TURNS * TAU; pose(M, k, { ...b, z: b.z + RISE * u, tx: b.tx + w * Math.cos(t * .5 + j), ty: b.ty + w * Math.sin(t * .5 + j) }, [x, y, z], { inPlace: null, spin: a + t }); };
-  return { SCREWS, NS, BODY, make, step, reset, pose, screwPose, id: { COCK, TCOCK, BRIDGE, LCOCK, LEVER, BAL, G4, G3, G2, G1, CLICK, RATCHET } };
+  /** A ruby: with what it's set in (P, that part's matrix), and shivering in its seat. */
+  const jewelPose = (M, k, m, j, parent) => { const J = JEWELS[j], a = m.jw[j], t = m.t, P = M.subarray(parent * 16, parent * 16 + 16); pose(M, k, { x: a * .34 * J[3] * Math.sin(t * 71 + j), y: a * .34 * J[3] * Math.cos(t * 83), z: a * J[3] * (.30 + .10 * Math.abs(Math.sin(t * 47))), a: a * .20 * Math.sin(t * 59), tx: a * .20 * Math.sin(t * 67), ty: a * .20 * Math.cos(t * 61) }, J, { inPlace: true }); const Q = Array.from(M.subarray(k * 16, k * 16 + 16)); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) M[k * 16 + c * 4 + r] = P[r] * Q[c * 4] + P[4 + r] * Q[c * 4 + 1] + P[8 + r] * Q[c * 4 + 2] + P[12 + r] * Q[c * 4 + 3]; };
+  return { JEWELS, NJ, jewelPose, SETTLED, SCREWS, NS, BODY, make, step, reset, pose, screwPose, id: { COCK, TCOCK, BRIDGE, LCOCK, LEVER, BAL, G4, G3, G2, G1, CLICK, RATCHET } };
 };

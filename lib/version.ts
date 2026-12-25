@@ -12,6 +12,8 @@ export const CHANGELOG: { version: string; date: string; changes: string[]; /** 
       "The big butterfly of Blue morpho has a surprise of its own when the pointer rests on it",
       "Queen of the night opens within a few seconds, and stays open while the pointer moves about it",
       "The screws of Movement can be turned out, and the watch takes it the way a real one would. It puts itself together again",
+      "The books that float up Book well can be touched, and the rubies of Movement don't like it",
+      "While a card in the welcome hasn't answered yet, it keeps finding new ways to say what it wants; and its music plays on for as long as you stay",
     ],
   },
   {

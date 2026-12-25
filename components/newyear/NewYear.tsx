@@ -11,7 +11,7 @@ import { toAsh } from "./ash";
 import { burst, FLIES, LASTS, Leave, SPOTS } from "./leave";
 import { cardColorById } from "./cards";
 import { NewYearSound } from "./sound";
-import { mild, nextLine, speaks } from "./words";
+import { clicked, mild, nextLine, nudged, riddled, speaks } from "./words";
 import { LogoMark } from "../Logo";
 import { kitType } from "../finish/FinishFace";
 import { LiveFinish } from "../finish/LiveFinish";
@@ -24,10 +24,8 @@ import "./new-year.css";
 
 /** How long it's said (ms) when no pointer is on the card: under one, it stays until that leaves. */
 const SAID = 3800;
-/** These want to be moved, not waited on: nobody is told to hold still over them. */
+/** These want to be moved, not waited on. */
 const MOVED = ["c-bottle", "c-cat"];
-/** These only answer when they're asked in their own way, or in the right place: a riddle to go looking by, in the card's own lettering. */
-const HINT: Record<string, string> = { "c-library": "One of these books has been waiting for you.", "c-bottle": "Calm seas never made a captain.", "c-paper-canyon": "Everyone sleeps when I go down. Who tucks me in?", "c-movement": "I have a face and two hands. What am I hiding?" };
 /** How large each card's lettering is beside the others at the same size. */
 const SET: Record<string, number> = { "c-geode": 0.88, "c-library": 1.12, "c-paper-canyon": 1.12, "c-bottle": 1.02, "c-morpho": 1.3, "c-koi": 1.02, "c-cereus": 1.28, "c-cat": 1.08, "c-movement": 1 };
 /** The nine, as they lie. The one in the middle shows how to look: a pointer that keeps still. */
@@ -73,6 +71,9 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
   const [line, setLine] = useState<{ id: string; text: string } | null>(null), doing = useRef<Record<string, string | null>>({}), hush = useRef(0), large = useRef<string | null>(null);
   // Which card the pointer is on (`under`, for the listeners), and which have answered already.
   const [over, setOver] = useState<string | null>(null), under = useRef<string | null>(null), [answered, setAnswered] = useState<string[]>([]);
+  // How often each has been tried without an answer, and what's said to a press.
+  const [tries, setTries] = useState<Record<string, number>>({}), [tap, setTap] = useState<{ id: string; text: string } | null>(null), tapped = useRef(0);
+  const press = useCallback((id: string) => { window.clearTimeout(tapped.current); setTap({ id, text: clicked() }); tapped.current = window.setTimeout(() => setTap(null), 2800); }, []);
   const said1 = useRef({ id: "", what: "", at: 0 }), later = useRef(0), lines = useRef(line), again1 = useRef<(id: string) => void>(() => {});
   useEffect(() => { lines.current = line; }, [line]);
   const heed = useCallback((id: string) => {
@@ -218,7 +219,7 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
     el.addEventListener("finish-did", did);
     return () => el.removeEventListener("finish-did", did);
   }, [phase, learn, heed, CARDS]);
-  useEffect(() => () => { window.clearTimeout(hush.current); window.clearTimeout(later.current); }, []);
+  useEffect(() => () => { window.clearTimeout(hush.current); window.clearTimeout(later.current); window.clearTimeout(tapped.current); }, []);
   // Their turn. Once it has answered them (or they've been at it a while) they know; and nobody waits for the button for ever.
   useEffect(() => {
     if (phase !== "hand" || learn === "show" || up) return;
@@ -264,12 +265,18 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
 
   const hand = phase === "hand", kept = phase === "kept", unit = win.h * 0.0782, packH = 5 * unit, bigH = L.big * 1.4;
   const still = reducedMotion(), cur = kept ? (again === null ? null : CARDS[again]) : CARDS[on], said = line && line.id === cur ? line.text : null;
-  // Until a card has answered: hold still, while the pointer is on it; and for the one that needs it, where to look.
+  // Until a card has answered: hold still, while the pointer is on it, in ever other words; and for one that needs it, where to look.
   // (Not on the first of all, where the plain words teach how to look.)
-  const clue = cur && !(hand && on === FIRST && !roamed) ? HINT[cur] : undefined, book = clue && cur === "c-library" ? "ny-look" : "";
+  const riddle = !!cur && riddled(cur) && !(hand && on === FIRST && !roamed), word = cur ? nudged(cur, tries[cur] ?? 0, riddle) : null, clue = !!word?.own, book = clue && cur === "c-library" ? "ny-look" : "";
   // Under its card, as wide as the window lets it be there.
   const beneath = (x: number) => { const half = win.w / 2 - Math.abs(x) - 10; return { left: win.w / 2 + x - half, right: win.w / 2 - x - half }; };
-  const nudge = !cur || still || learn === "show" || answered.includes(cur) ? null : clue ?? (over === cur && !MOVED.includes(cur) ? "Hold still…" : null);
+  const nudge = !cur || still || learn === "show" || answered.includes(cur) ? null : clue || over === cur ? word?.text ?? null : null;
+  const trying = !!cur && over === cur && !still && learn !== "show" && !answered.includes(cur), slowly = riddle || cur === "c-cat", told = tap && tap.id === cur ? tap.text : null;
+  useEffect(() => {
+    if (!trying || !cur) return;
+    const id = setInterval(() => setTries((t) => ({ ...t, [cur]: (t[cur] ?? 0) + 1 })), slowly ? 5000 : 3400);
+    return () => clearInterval(id);
+  }, [trying, cur, slowly]);
   const say = nudge ?? (still ? null : learn === "try" ? (byTouch() ? "Touch and hold" : "Hover and wait") : learn === "known" && on === FIRST && !roamed ? "Every collector card is interactive" : null);
   const dot = win.w < 640 ? 28 : 46, dotGap = win.w < 640 ? 9 : 18;
   return createPortal(
@@ -286,7 +293,7 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
           {(hand || kept) && <button type="button" disabled={!kept} aria-label={cardColorById(id).name} aria-pressed={again === i} onClick={() => { setReopened(true); setAgain(again === i ? null : i); heed(id); }} className="ny-dot" style={{ "--i": i, width: dot, height: dot, marginLeft: (i - (N - 1) / 2) * (dot + dotGap) - dot / 2, marginTop: win.h * KEPT - dot / 2, ...(out ? { "--dx": `${(SPOTS[i][0] - 0.5) * win.w - (i - (N - 1) / 2) * (dot + dotGap)}px`, "--dy": `${(SPOTS[i][1] - 0.5 - KEPT) * win.h}px`, "--at": `${burst(i) - FLIES}s`, "--fly": `${FLIES}s`, "--tint": cardColorById(id).tint } : {}) } as React.CSSProperties}><i style={{ background: skinPicture(id, true) }} /></button>}
           <div data-card={id} className={`ny-card ${hand || kept ? "on" : ""} ${settled ? "" : "still"} ${hand && !big ? "ny-small" : ""} ${open ? "ny-open" : ""}`}
             role={hand ? "button" : undefined} tabIndex={hand && !big ? 0 : -1} aria-label={cardColorById(id).name} aria-pressed={hand ? big : undefined}
-            onClick={() => { if (hand && !big) { setLearn("known"); setRoamed(true); setOn(i); heed(id); } }} onKeyDown={(e) => { if (hand && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); if (!big) { setLearn("known"); setRoamed(true); setOn(i); heed(id); } } }}
+            onClick={(e) => { if (hand && !big) { setLearn("known"); setRoamed(true); setOn(i); heed(id); } else if (big && (hand || open) && (e.nativeEvent as PointerEvent).pointerType !== "touch") press(id); }} onKeyDown={(e) => { if (hand && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); if (!big) { setLearn("known"); setRoamed(true); setOn(i); heed(id); } } }}
             onPointerMove={big && (hand || open) ? lean : undefined} onPointerEnter={() => enter(id)} onPointerLeave={(e) => { rest(e); leave(id, e.pointerType === "touch"); }}
             style={{ "--i": i, width: L.big, height: bigH, marginLeft: -L.big / 2, marginTop: -bigH / 2, transform: `translate(${x - (shut ? (cx - L.big / 2) * z : 0)}px, ${y - (shut ? (cy - bigH / 2) * z : 0)}px) scale(${z})`, zIndex: big ? 5 : 1, pointerEvents: hand || open ? undefined : "none" } as React.CSSProperties}>
             <div className="ny-lean" style={{ borderRadius: L.big * 0.0824, transformOrigin: shut ? `${cx}px ${cy}px` : undefined }}><Face id={id} w={L.big} round={`inset(${cy - r}px ${L.big - cx - r}px ${bigH - cy - r}px ${cx - r}px round ${r}px)`} hold={hold} fine={!big ? Math.min(1, (L.small / L.big) * 1.25) : 1} at={(el) => { faces.current[i] = el; }} /></div>
@@ -307,7 +314,8 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
       {hand && (
         <>
           <h2 className="ny-say ny-in" style={{ fontFamily: FAMILY.federo, fontSize: Math.min(44, win.w * 0.085, (win.w * 0.92) / (wish.length * 0.52)), whiteSpace: "nowrap", top: `calc(50% + ${L.top - bigH / 2}px)`, translate: "0 calc(-100% - 22px)" }}>{wish}</h2>
-          {said ? <Said key={said} id={cur!} text={said} root={root} style={{ ...beneath(L.x(on)), top: `calc(50% + ${L.top + bigH / 2 + 14}px)` }} w={win.w} />
+          {told ? <p key={told} role="status" className="ny-say ny-in ny-try ny-nudge" style={{ fontSize: Math.min(24, win.w * 0.056), ...beneath(L.x(on)), top: `calc(50% + ${L.top + bigH / 2 + 14}px)`, fontFamily: FAMILY.federo }}>{told}</p>
+            : said ? <Said key={said} id={cur!} text={said} root={root} style={{ ...beneath(L.x(on)), top: `calc(50% + ${L.top + bigH / 2 + 14}px)` }} w={win.w} />
             : say && <p key={say} className={`ny-say ny-in ny-try ${nudge ? "ny-nudge" : ""} ${nudge ? book : ""}`} style={{ fontSize: Math.min(24, win.w * 0.056), ...(nudge ? beneath(L.x(on)) : {}), top: `calc(50% + ${L.top + bigH / 2 + 14}px)`, ...(nudge && clue ? lettering(cur!) : { fontFamily: FAMILY.federo }) }}>{say}</p>}
           {settled && learn === "show" && (
             <div ref={mouse} className="ny-mouse" aria-hidden="true" style={{ top: `calc(50% + ${L.top + bigH / 2 + 20}px)` }}>
@@ -326,7 +334,8 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
       {kept && (
         <>
           <h2 className={`ny-say ny-in ny-yours ${again !== null ? "away" : ""}`} style={{ fontFamily: FAMILY.federo, fontSize: Math.min(40, win.w * 0.08), top: `calc(${50 + KEPT * 100}% - 112px)`, animationDelay: reopened ? "0.25s" : "1.1s" }}>They’re yours</h2>
-          {said ? <Said key={said} id={cur!} text={said} root={root} style={{ top: `calc(${50 + KEPT * 100}% + 40px)` }} w={win.w} />
+          {told ? <p key={told} role="status" className="ny-say ny-in ny-try" style={{ fontSize: Math.min(24, win.w * 0.056), top: `calc(${50 + KEPT * 100}% + 40px)`, fontFamily: FAMILY.federo }}>{told}</p>
+            : said ? <Said key={said} id={cur!} text={said} root={root} style={{ top: `calc(${50 + KEPT * 100}% + 40px)` }} w={win.w} />
             : nudge ? <p key={nudge} className={`ny-say ny-in ny-try ${book}`} style={{ fontSize: Math.min(24, win.w * 0.056), top: `calc(${50 + KEPT * 100}% + 40px)`, ...(clue ? lettering(cur!) : { fontFamily: FAMILY.federo }) }}>{nudge}</p>
             : <p className="ny-say ny-in ny-hint px-6" style={{ top: `calc(${50 + KEPT * 100}% + 46px)`, animationDelay: reopened ? "0s" : "1.3s" }}>{who === "learner" ? "Watch for them on your cards this year." : who === "guest" ? "Sign in to find them in any card’s colours." : "From now on, find them in any card’s colours."}</p>}
           <button type="button" data-next className="ny-go ny-alone press ny-in" onClick={() => depart(true)} style={{ top: `calc(${50 + KEPT * 100}% + ${win.w < 480 ? 112 : 92}px)`, animationDelay: "1.5s" }}>Start 2027</button>

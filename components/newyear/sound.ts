@@ -1,6 +1,6 @@
 "use client";
 // What the New Year welcome is heard with: a hum over the lake while the pack waits, the pack out of the
-// water, torn open (sounds.js) and away, and from the moment the year bursts one song, which the hum gives way to.
+// water, torn open (sounds.js) and away, and from the moment the year bursts one song, round and round, which the hum gives way to.
 import { tear } from "./sounds";
 
 const SONG = "/newyear/the-bells-still-ring.m4a";
@@ -29,7 +29,7 @@ export class NewYearSound {
   private touched = () => { const a = this.ctx; if (a && a.state !== "running" && !document.hidden) void a.resume().catch(() => {}); };
 
   /** `onSound(true)`: something can be heard now; `(false)`: the browser holds it back until the visitor presses something. */
-  constructor(private onSound: (heard: boolean) => void) { this.el = new Audio(); this.el.preload = "auto"; this.el.src = SONG; document.addEventListener("visibilitychange", this.hidden); for (const k of ["pointerdown", "pointerup", "click", "keydown"]) window.addEventListener(k, this.touched, true); }
+  constructor(private onSound: (heard: boolean) => void) { this.el = new Audio(); this.el.preload = "auto"; this.el.loop = true; /* (From its first bell again when it has ended, for as long as they stay.) */ this.el.src = SONG; document.addEventListener("visibilitychange", this.hidden); for (const k of ["pointerdown", "pointerup", "click", "keydown"]) window.addEventListener(k, this.touched, true); }
 
   private torn() { if (!this.made) { const x = tear(44100); this.made = new AudioBuffer({ length: x[0].length, numberOfChannels: 2, sampleRate: 44100 }); x.forEach((d: Float32Array, c: number) => this.made!.copyToChannel(d as Float32Array<ArrayBuffer>, c)); } return this.made; }
   /** Makes the sounds ready, and lets the hum begin as soon as it may. */
