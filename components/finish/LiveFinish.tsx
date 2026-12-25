@@ -7,7 +7,9 @@ import { FINISHES, HALF_FOILS, skinPicture } from "@/lib/finishes";
 import { SCENES } from "./scenes";
 import { SKINS } from "./skins";
 
-type Said = { ok: boolean; cover: boolean; calm: boolean; /** What the hand has brought about on it, while it lasts (a fish has eaten). */ did?: string | null };
+type Said = { ok: boolean; cover: boolean; calm: boolean; /** What the hand has brought about on it, while it lasts (a fish has eaten). */ did?: string | null } & Due;
+/** How soon the hand will bring something about if it goes on as it does: in seconds, or how much of the way it has come (0–1). Null: it won't. */
+export type Due = { due?: number | null; part?: number | null };
 type Ctl = { draw: (t: number, s: { tilt: { x: number; y: number }; vel: number; ptr: { x: number; y: number } | null; down: boolean; reduced: boolean; cursor: string | null; scale: number; fine: number; sure: boolean; /** How far behind the hour it is (ms). */ late: number }) => Said };
 
 // However many cards are on screen, only a few that aren't under the pointer are drawn in any one frame, those that have
@@ -35,7 +37,7 @@ const stepOf = (k: number) => STEPS.find((x) => x >= k * .97) ?? 2;
  * shows: a map zoomed out needs fewer dots, zoomed in more. Without WebGL (or before it starts) the parent's own
  * background, the finish's cover, shows instead.
  */
-export function LiveFinish({ id, seed = 7, card, className, host: hostSel, fine = 1, sure = false, hold, laid }: { /** Laid out this many times as large as the card (and scaled back by whoever does so). */ laid?: number; /** While true it stands still, as it was; let go, it moves off again gently from there (a picture taken of it goes on being true). */ hold?: { readonly current: boolean }; /** A hand at rest is always answered (otherwise now and then it isn't). */ sure?: boolean; /** A collector card shown small: a part of the dots is enough (1: all). */ fine?: number; id: string; seed?: number; /** The card's own id: its views share one life (a collector card's cat is the same cat on the map and in its window). */ card?: string; className?: string; /** The element whose pointer it follows (closest match), when that isn't a [data-finish-host] above it. */ host?: string }) {
+export function LiveFinish({ id, seed = 7, card, className, host: hostSel, fine = 1, sure = false, hold, laid, dues }: { /** Told under its id, frame by frame, how soon it answers. */ dues?: Map<string, Due>; /** Laid out this many times as large as the card (and scaled back by whoever does so). */ laid?: number; /** While true it stands still, as it was; let go, it moves off again gently from there (a picture taken of it goes on being true). */ hold?: { readonly current: boolean }; /** A hand at rest is always answered (otherwise now and then it isn't). */ sure?: boolean; /** A collector card shown small: a part of the dots is enough (1: all). */ fine?: number; id: string; seed?: number; /** The card's own id: its views share one life (a collector card's cat is the same cat on the map and in its window). */ card?: string; className?: string; /** The element whose pointer it follows (closest match), when that isn't a [data-finish-host] above it. */ host?: string }) {
   const ref = useRef<HTMLCanvasElement>(null), dots = useRef(fine);
   useEffect(() => { dots.current = fine; }, [fine]);
   useEffect(() => {
@@ -56,7 +58,7 @@ export function LiveFinish({ id, seed = 7, card, className, host: hostSel, fine 
     const move = (e: PointerEvent) => {
       if (away && Math.hypot(e.clientX - sx, e.clientY - sy) > 4) lift();
       if (!away) { sx = e.clientX; sy = e.clientY; }
-      if (heavy) { const c = e.pointerType === "mouse" && !e.buttons && e.target instanceof Element ? (away ? cursor : (!e.isTrusted && host.dataset.pointer) || getComputedStyle(e.target).cursor) : null; cursor = c === "auto" ? "default" : c; }
+      if (heavy) { const c = e.pointerType === "mouse" && !e.buttons && e.target instanceof Element ? (away ? cursor : getComputedStyle(e.target).cursor) : null; cursor = c === "auto" ? "default" : c; }
       const r = host.getBoundingClientRect(); if (!r.width || !r.height) return;
       const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
       // (A foil behind the picture only: the pointer is where it is over that part, and the lean is the whole card's.)
@@ -64,7 +66,7 @@ export function LiveFinish({ id, seed = 7, card, className, host: hostSel, fine 
       down = e.pointerType !== "touch" && e.buttons > 0; // (A finger is always down: it counts as a hand.)
     };
     const touch = (e: PointerEvent) => { if (e.pointerType === "touch") move(e); }, up = () => { down = false; };
-    const leave = () => { lift(); down = false; hot = false; ptr = null; goal.x = goal.y = 0; dirty = true; };
+    const leave = () => { lift(); dues?.delete(id); down = false; hot = false; ptr = null; goal.x = goal.y = 0; dirty = true; };
     host.addEventListener("pointermove", move); host.addEventListener("pointerleave", leave); host.addEventListener("pointercancel", leave); host.addEventListener("pointerdown", touch); host.addEventListener("pointerup", up);
     window.addEventListener("blur", lift); document.addEventListener("visibilitychange", lift); host.addEventListener("pointerdown", lift);
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (!visible) lift(); }); io.observe(cv);
@@ -97,6 +99,7 @@ export function LiveFinish({ id, seed = 7, card, className, host: hostSel, fine 
         if (!said.ok) return; // (Still being made ready: the cover shows till then.)
         if (!shown) { shown = true; cv.style.opacity = "1"; }
         if ((said.did ?? null) !== told) { told = said.did ?? null; host.dispatchEvent(new CustomEvent("finish-did", { detail: told, bubbles: true })); }
+        if (dues && ptr) dues.set(id, { due: said.due, part: said.part });
         dirty = false; calm = level && said.calm;
         if (said.cover && ptr && cursor) { if (!away) { away = true; host.classList.add("cursor-away"); } } else lift();
       } catch (e) { console.warn(`The ${id} finish can't be drawn here:`, e); ctl = null; lift(); settle(); }
@@ -108,6 +111,6 @@ export function LiveFinish({ id, seed = 7, card, className, host: hostSel, fine 
       if (ctl) raf = requestAnimationFrame(frame); else settle();
     }).catch(() => {}); // (Its file didn't come, offline or after an update: the cover stays.)
     return () => { alive = false; lift(); window.removeEventListener("blur", lift); document.removeEventListener("visibilitychange", lift); host.removeEventListener("pointerdown", lift); cancelAnimationFrame(raf); io.disconnect(); soon.disconnect(); ro.disconnect(); host.removeEventListener("pointermove", move); host.removeEventListener("pointerleave", leave); host.removeEventListener("pointercancel", leave); host.removeEventListener("pointerdown", touch); host.removeEventListener("pointerup", up); };
-  }, [id, seed, card, hostSel, sure, hold]);
+  }, [id, seed, card, hostSel, sure, hold, dues]);
   return <canvas ref={ref} data-laid={laid} aria-hidden="true" className={className ?? "pointer-events-none absolute inset-0 h-full w-full"} style={{ opacity: 0, transition: "opacity .4s" }} />;
 }

@@ -1,21 +1,15 @@
 // The site's version. Every change that ships bumps it by 0.0.001 (0.7.00.01, 0.7.00.02…) and adds an entry at the top of CHANGELOG.
 // The footer shows VERSION and links to /changelog.
 
-export const CHANGELOG: { version: string; date: string; changes: string[]; /** The New Year welcome can be played from here. */ play?: boolean }[] = [
+export const CHANGELOG: { version: string; date: string; changes: string[]; /** Happy New Year!: a part of its own above the changes, with what it is, and the welcome to play from there. */ greeting?: string }[] = [
   {
     version: "0.7",
     date: "2026-12-24",
-    play: true,
+    greeting: "A midnight lake, a pack, and nine collector cards to play with. It greets everyone once, through January 31.",
     changes: [
-      "Happy New Year! Questhand greets everyone once, from today through January 31: a pack breaks out of a midnight lake, 2027 goes up in fireworks, and the nine collector cards come down for you to play with. It can be played again any time from here",
-      "The collector cards answer sooner: the books of Book well open and the fish of Koi pond are fed after a shorter wait",
-      "The big butterfly of Blue morpho has a surprise of its own when the pointer rests on it",
-      "Queen of the night opens within a few seconds, and stays open while the pointer moves about it",
-      "The screws of Movement can be turned out, and the watch takes it the way a real one would. It puts itself together again",
-      "The books that float up Book well can be put away and taken out again, and the rubies of Movement don't like it",
-      "While a card in the welcome hasn't answered yet, it keeps finding new ways to say what it wants; and its music plays on for as long as you stay",
-      "The welcome is there from the first moment: the page under it no longer shows before it",
-      "The open books of Book well no longer carry a grey patch, and what flies in Movement flies more like the real thing",
+      "Collector cards answer sooner and have more to find. Try the watch, the books, the big butterfly and the night flower again",
+      "The books of Book well can be put away and taken out again",
+      "Movement comes apart like a real watch, and puts itself together again",
     ],
   },
   {

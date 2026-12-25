@@ -1179,6 +1179,7 @@ export default {
     if (q && q.kind !== "sit") return q.kind === "rise" ? "up" : "down"; if (q && q.re) return q.re.kind;
     if (m.vex > .3) return "cross"; if (z === "tail" || z === "root") return m.on > .5 ? "tail" : null; if (m.mv && m.on > .2) return "roll";
     return m.purr > .3 ? { chin: "chin", cheek: "chin", ear: "ear", brow: "head", belly: "belly", limb: "toes" }[z] || "purr" : null; },
+  part: ({ mem: m }) => m && !m.act && m.on > .2 && m.purr > 0 ? m.purr / .3 : null,
   make(gl, K) {
     // the programs are begun first and looked at last: the driver works on them while the cat is being modelled
     const QV = "#version 300 es\nin vec2 a; out vec2 vUv; void main(){ vUv = vec2(a.x * .5 + .5, .5 - a.y * .5); gl_Position = vec4(a, 0., 1.); }", begun = [], prog = (v, f, name, tf) => { const p = gl.createProgram(), sh = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([t, x]) => { const q = gl.createShader(t); gl.shaderSource(q, x); gl.compileShader(q); gl.attachShader(p, q); return q; }), o = { p, u: {}, sh, name }; gl.bindAttribLocation(p, 0, v === QV ? "a" : "pos"); if (tf) gl.transformFeedbackVaryings(p, tf, gl.INTERLEAVED_ATTRIBS); gl.linkProgram(p); begun.push(o); return o; }, frag = (f, name) => prog(QV, K.HEAD + f, name),

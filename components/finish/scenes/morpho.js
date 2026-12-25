@@ -150,7 +150,6 @@ const own = (i, t, g) => {
 // —— The visit ——
 const BACK = 5.4, POINTER = { default: { row: 0, hold: [2.6, 4.6, 4.2, 5.4] }, pointer: { row: 1, hold: [.6, 3.4, 2.4, 3.8] }, grab: { row: 2, hold: [-1.5, -5, 2.5, 6.5] } }; POINTER.grabbing = POINTER.grab;
 // (A larger one in another colour, for showing how: the New Year welcome moves it over the card by itself.)
-const GUIDE = 1.9; POINTER.guide = { row: 0, big: GUIDE, hold: POINTER.default.hold.map((v) => v * GUIDE) };
 const TURNS = [[0, 0], [4.3, 0], [5.1, .42], [9.4, .42], [10.3, -.22], [14.6, -.22], [15.3, .1], [99, .1]];
 // a rest counts only over a pointer it can draw; what was so when the rest began holds till its end, though the pointer changes or is gone by then, and so does the way it is held
 const RESTS = new Map(), known = (r, c) => { const k = r.at + "|" + r.x + "|" + r.y; if (!RESTS.has(k)) { if (RESTS.size > 40) RESTS.delete(RESTS.keys().next().value); RESTS.set(k, POINTER[c] ? c : r.left != null ? "default" : null); } return RESTS.get(k); };
@@ -410,7 +409,7 @@ export default {
       // 4. one that sits on the pointer: the page hides the real one, this is it, and the butterfly stands on it
       const guest = two.find((q) => q.on), cover = !!guest && !!POINTER[s.cursor]; if (cover) { const z = look.big || 1, hx = r.px ?? r.x, hy = r.py ?? r.y, d = s.W / s.w; gl.disable(gl.DEPTH_TEST); gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.floor((hx * s.w - 20 * z) * d), Math.floor((s.h - hy * s.h - 28 * z) * d), Math.ceil(48 * z * d), Math.ceil(48 * z * d)); K.use(P.arrow, { ...lit, uRes: [s.w, s.h], d, hot: [Math.round(hx * s.W) / d, Math.round(hy * s.H) / d], cur: arrows, row: look.row, seen: guest.seen, big: z, oy, H }); K.full(); gl.disable(gl.SCISSOR_TEST); gl.enable(gl.DEPTH_TEST); }
       gl.disable(gl.BLEND); gl.depthMask(true); if (guest) { gl.clear(gl.DEPTH_BUFFER_BIT); whole(guest); } gl.disable(gl.DEPTH_TEST); o.done();
-      K.screen(); K.use(P.out, { ...K.std(s), pic: o }); K.full(); gl.depthFunc(gl.LESS); gl.blendFunc(gl.ONE, gl.ZERO); const told = next && s.rest.left == null && shown > OFF ? "dazzle" : null; NOW = null; return cover ? { cover: true, did: "sit" } : told ? { did: told } : undefined;
+      K.screen(); K.use(P.out, { ...K.std(s), pic: o }); K.full(); gl.depthFunc(gl.LESS); gl.blendFunc(gl.ONE, gl.ZERO); const told = next && s.rest.left == null && shown > OFF ? "dazzle" : null; NOW = null; if (cover) return { cover: true, did: "sit" }; if (told) return { did: told }; const live = s.rest && s.rest.left == null, due = !t ? null : live ? (next ? OFF - next.y(t) : E ? E.down - t : null) : s.wait != null && s.raw ? s.wait + (onIt(s.raw.x, s.raw.y) ? OFF : 1.6) : null; return due !== null ? { due } : undefined;
     } };
   },
 };

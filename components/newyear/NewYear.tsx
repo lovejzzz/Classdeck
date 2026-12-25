@@ -11,10 +11,10 @@ import { toAsh } from "./ash";
 import { burst, FLIES, LASTS, Leave, SPOTS } from "./leave";
 import { cardColorById } from "./cards";
 import { NewYearSound } from "./sound";
-import { clicked, mild, nextLine, nudged, riddled, speaks } from "./words";
+import { clicked, mild, nextLine, nudged, quick, riddled, speaks } from "./words";
 import { LogoMark } from "../Logo";
 import { kitType } from "../finish/FinishFace";
-import { LiveFinish } from "../finish/LiveFinish";
+import { LiveFinish, type Due } from "../finish/LiveFinish";
 import { FAMILY } from "../fonts";
 import "./new-year.css";
 
@@ -36,9 +36,11 @@ const byTouch = () => window.matchMedia("(hover: none)").matches, byHand = () =>
 const ROUND: Record<string, number[]> = { "c-geode": [0.5, 0.68, 0.32], "c-library": [0.5, 0.693, 0.36], "c-paper-canyon": [0.5, 0.573, 0.38], "c-bottle": [0.5, 0.653, 0.393], "c-morpho": [0.5, 0.64, 0.42], "c-koi": [0.5, 0.627, 0.373], "c-cereus": [0.493, 0.58, 0.36], "c-movement": [0.5, 0.54, 0.367], "c-cat": [0.28, 0.593, 0.26] };
 /** How far below the middle the nine lie once collected (a part of the window's height): under the fireworks. */
 const KEPT = 0.13;
-/** Where on the middle card the showing pointer rests, how long it takes to get there, and how long it stays at most (ms). */
-const SPOT = { x: 0.85, y: 0.46 }, GLIDE = 1300, REST = 7000;
-/** The showing pointer: the arrow the butterfly's card draws (scenes/morpho.js, GUIDE: this large, this red), so that nothing changes when one sits on it. */
+/** Where on the middle card the showing pointer comes to rest, how long it takes to get there, and how long it stays (ms): a finger until the card has answered it, a pointer only long enough to be seen to stop. What comes of that is for their own. */
+const SPOT = { x: 0.85, y: 0.46 }, GLIDE = 1300, REST = () => (byTouch() ? 2900 : 1300);
+/** How still a hand is that rests: it may tremble this much (px, as scenes/gl.js has it), and is taken to rest after this long (ms). */
+const TREMBLE = 4, STILL = 180;
+/** The showing pointer. */
 const GUIDE = 1.9, ARROW = "M5 4.45L13.05 12.5Q13.6 13.1 13.35 13.6Q13.1 14 12.6 14L10 14L11.78 18.05A1.02 1.02 0 0 1 9.9 18.85L8.05 14.85L6.25 16.45Q5.7 16.8 5.3 16.5Q5 16.3 5 15.8Z";
 const FIRST = 4, N = NINE.length, LANDED = 7.9;
 type State = { go: number | null; fin: number | null; mx: number; my: number; hide: boolean; in: number; rip?: { x: number; y: number; at: number; off?: number } | null; out?: { at: number } };
@@ -68,7 +70,7 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
   const [again, setAgain] = useState<number | null>(null), [reopened, setReopened] = useState(false), opened = useRef(false);
   useEffect(() => { opened.current = again !== null; }, [again]);
   // What the large card has to say, once something has come about on it.
-  const [line, setLine] = useState<{ id: string; text: string } | null>(null), doing = useRef<Record<string, string | null>>({}), hush = useRef(0), large = useRef<string | null>(null);
+  const [line, setLine] = useState<{ id: string; text: string; /** An answer to a poke: it comes at once. */ quick: boolean } | null>(null), doing = useRef<Record<string, string | null>>({}), hush = useRef(0), large = useRef<string | null>(null);
   // Which card the pointer is on (`under`, for the listeners), and which have answered already.
   const [over, setOver] = useState<string | null>(null), under = useRef<string | null>(null), [answered, setAnswered] = useState<string[]>([]);
   // How often each has been tried without an answer, and what's said to a press.
@@ -81,9 +83,9 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
     window.clearTimeout(later.current); window.clearTimeout(hush.current);
     if (!speaks(id, what)) { setLine(null); return; }
     // (What's being read isn't snatched away: the next waits its turn, and is said only if it's still so.)
-    const wait = on ? (p.what === what ? 5000 : mild(what) && mild(p.what) ? 7000 : 2200) - (t - p.at) : 0;
+    const wait = on ? (quick(what) ? (p.what === what ? 1600 : 700) : quick(p.what) ? 6000 : p.what === what ? 5000 : mild(what) && mild(p.what) ? 7000 : 2200) - (t - p.at) : 0;
     if (wait > 0) { if (p.what !== what) later.current = window.setTimeout(() => { if (large.current === id && doing.current[id] === what) again1.current(id); }, wait); }
-    else { const next = { id, text: nextLine(id, what) }; said1.current = { id, what, at: t }; lines.current = next; setLine(next); setAnswered((a) => (a.includes(id) ? a : [...a, id])); }
+    else { const next = { id, text: nextLine(id, what), quick: quick(what) }; said1.current = { id, what, at: t }; lines.current = next; setLine(next); if (!quick(what)) setAnswered((a) => (a.includes(id) ? a : [...a, id])); }
     if (under.current !== id) hush.current = window.setTimeout(() => setLine(null), SAID);
   }, []);
   useEffect(() => { again1.current = heed; }, [heed]);
@@ -93,6 +95,8 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
   const leave = useCallback((id: string, touch: boolean) => { if (under.current === id) { under.current = null; setOver(null); } window.clearTimeout(hush.current); hush.current = window.setTimeout(() => setLine((l) => (l?.id === id ? null : l)), touch ? 1600 : 120); }, []);
   const sound = useRef<NewYearSound | null>(null), [heard, setHeard] = useState<boolean | null>(null);
   const level = useRef(vol); useEffect(() => { level.current = vol; sound.current?.volume(vol); }, [vol]);
+  // Their own pointer (or finger), and the ring that fills around it while they wait for a card's answer.
+  const spot = useRef<{ x: number; y: number; touch: boolean } | null>(null), ring = useRef<HTMLDivElement>(null), [dues] = useState(() => new Map<string, Due>()), [filling, setFilling] = useState(false);
   const ghost = useRef<HTMLDivElement>(null), mouse = useRef<HTMLDivElement>(null), go = useRef<HTMLButtonElement>(null), played = useRef(0);
   const [win, setWin] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), blank = useRef<HTMLDivElement>(null), faces = useRef<(HTMLDivElement | null)[]>([]);
@@ -185,29 +189,63 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
     s.rip = null; s.out = { at: clock.current }; sound.current?.leave(LASTS); setAgain(null); setOut(true);
   }, [flat, onDone, CARDS]);
 
-  // The showing pointer: it comes to the flower and rests, and the card answers it as it would a real one.
+  useEffect(() => {
+    const at = (e: PointerEvent) => { if (e.isTrusted) spot.current = { x: e.clientX, y: e.clientY, touch: e.pointerType === "touch" }; }, off = (e: PointerEvent) => { if (e.pointerType === "touch") spot.current = null; }, gone = () => { spot.current = null; };
+    window.addEventListener("pointermove", at, true); window.addEventListener("pointerdown", at, true); window.addEventListener("pointerup", off, true); window.addEventListener("pointercancel", off, true); document.documentElement.addEventListener("pointerleave", gone);
+    return () => { window.removeEventListener("pointermove", at, true); window.removeEventListener("pointerdown", at, true); window.removeEventListener("pointerup", off, true); window.removeEventListener("pointercancel", off, true); document.documentElement.removeEventListener("pointerleave", gone); };
+  }, []);
+  // A card that comes to lie, or grows, under a pointer that keeps still is told where on it that is; and whoever is there already needs no showing.
+  const lies = useRef(false), ready = useRef(false), shownOne = phase === "hand" ? on : phase === "kept" ? again : null;
+  useEffect(() => {
+    ready.current = false; if (!settled || shownOne === null) return;
+    const id = setTimeout(() => {
+      lies.current = ready.current = true; const p = spot.current, face = faces.current[shownOne]; if (!p || p.touch || !face || !face.contains(document.elementFromPoint(p.x, p.y))) return;
+      face.dispatchEvent(new PointerEvent("pointermove", { clientX: p.x, clientY: p.y, pointerType: "mouse", bubbles: true })); enter(CARDS[shownOne]); setLearn((l) => (l === "show" ? "try" : l));
+    }, lies.current ? 680 : 80);
+    return () => clearTimeout(id);
+  }, [settled, shownOne, enter, CARDS]);
+  // Until a card has once answered them: where their pointer rests a ring fills, as fast as this card takes (LiveFinish says how soon). Moved off, it's gone; at rest again, it begins again.
+  const waits = settled && shownOne !== null && learn !== "show" && !answered.length;
+  useEffect(() => {
+    const el = ring.current; if (!waits || !el || reducedMotion()) return;
+    let raf = 0, last = performance.now(), since = last, p = 0, on = false, most = 0, grew = 0, at = { x: -99, y: -99 };
+    const words = el.querySelector("p")!;
+    const tick = (t: number) => {
+      raf = requestAnimationFrame(tick); const dt = Math.min(100, t - last) / 1000; last = t;
+      const s = spot.current, id = under.current, d = ready.current && s && id && id === large.current ? dues.get(id) : undefined;
+      if (!s || !ready.current || Math.hypot(s.x - at.x, s.y - at.y) > TREMBLE) { if (s) at = { x: s.x, y: s.y }; since = t; if (d?.part == null) p = 0; }
+      let show = false;
+      if (d?.part != null) { if (d.part > most + 0.004) grew = t; most = d.part; show = d.part > 0.06 && t - grew < 450; if (show) p = Math.min(1, d.part); }
+      else if (d?.due != null) { most = 0; show = t - since > STILL; if (show) p += (1 - p) * Math.min(1, dt / Math.max(0.001, d.due)); }
+      if (s) el.style.translate = `${s.x}px ${s.y}px`;
+      if (show) el.style.setProperty("--rest", p.toFixed(4));
+      if (show !== on) { on = show; el.classList.toggle("on", on); if (on) { const now = MOVED.includes(id!) ? "Keep going…" : "Just wait…"; if (words.textContent !== now) words.textContent = now; } setFilling(on); }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); if (on && p > 0.5) { el.style.setProperty("--rest", "1"); el.classList.add("full"); } el.classList.remove("on"); setFilling(false); };
+  }, [waits, dues]);
+
+  // The showing pointer: it comes to the flower and rests.
   useEffect(() => {
     if (phase !== "hand" || !settled || learn !== "show") return;
     const el = ghost.current, face = faces.current[FIRST];
-    if (!el || !face || reducedMotion()) { const id = setTimeout(() => setLearn("try"), 0); return () => clearTimeout(id); }
-    let raf = 0, end = GLIDE + REST; const t0 = performance.now(), ease = (k: number) => 1 - Math.pow(1 - k, 3);
-    const tell = (type: string, x: number, y: number) => face.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerType: "mouse", bubbles: type === "pointermove" }));
+    if (!el || !face || reducedMotion()) { const id = window.setTimeout(() => setLearn("try"), 0); return () => clearTimeout(id); }
+    let raf = 0; const end = GLIDE + REST(), touch = byTouch(), t0 = performance.now(), ease = (k: number) => 1 - Math.pow(1 - k, 3);
+    // (A finger's card answers it. A pointer only makes the card lean, which goes by what is around the face.)
+    const tell = (type: string, x: number, y: number) => (touch ? face : face.parentElement!).dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerType: "mouse", bubbles: type === "pointermove" }));
     const step = (t: number) => {
       const a = t - t0 - 500, r = face.getBoundingClientRect(), k = ease(Math.max(0, Math.min(1, a / GLIDE)));
       const x = r.left + r.width * (1.12 + (SPOT.x - 1.12) * k), y = r.top + r.height * (0.86 + (SPOT.y - 0.86) * k - Math.sin(k * Math.PI) * 0.06);
       el.style.translate = `${x}px ${y}px`; el.style.opacity = String(Math.max(0, Math.min(1, a / 300)) * Math.max(0, Math.min(1, (end - a) / 350)));
-      // (Below the card, the mouse in the hand: it slides as the pointer does, stops, and a ring closes around it as it's left alone.)
-      const m = mouse.current; if (m) { m.style.opacity = el.style.opacity; m.style.setProperty("--x", `${((1 - k) * 96).toFixed(2)}px`); m.style.setProperty("--y", `${((1 - k) * 22).toFixed(2)}px`); m.style.setProperty("--go", String(a > 0 ? Math.min(1, (1 - k) * 2.2) : 0)); m.style.setProperty("--rest", String(Math.max(0, Math.min(1, (a - GLIDE) / 2600)))); }
-      // (A butterfly has come: the card draws the pointer under it now, just where ours is.)
-      const sat = face.classList.contains("cursor-away"); el.classList.toggle("sat", sat); if (sat) end = Math.min(end, a + 2600);
-      if (CARDS[FIRST] !== "c-morpho") end = Math.min(end, GLIDE + 2900);
+      // (Below the card, the mouse in the hand: it slides as the pointer does, and stops.)
+      const m = mouse.current; if (m) { m.style.opacity = el.style.opacity; m.style.setProperty("--x", `${((1 - k) * 96).toFixed(2)}px`); m.style.setProperty("--y", `${((1 - k) * 22).toFixed(2)}px`); m.style.setProperty("--go", String(a > 0 ? Math.min(1, (1 - k) * 2.2) : 0)); }
       if (a > 0 && a < GLIDE + 200 && x < r.right) tell("pointermove", x, y);
       if (a > end) { setLearn("try"); return; }
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => { cancelAnimationFrame(raf); tell("pointerleave", 0, 0); if (face.parentElement) face.parentElement.style.transform = ""; };
-  }, [phase, settled, learn, CARDS]);
+  }, [phase, settled, learn]);
   useEffect(() => {
     const el = root.current; if (!el || phase === "wait" || learn === "show") return;
     large.current ??= CARDS[FIRST];
@@ -296,7 +334,7 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
             onClick={(e) => { if (hand && !big) { setLearn("known"); setRoamed(true); setOn(i); heed(id); } else if (big && (hand || open) && (e.nativeEvent as PointerEvent).pointerType !== "touch") press(id); }} onKeyDown={(e) => { if (hand && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); if (!big) { setLearn("known"); setRoamed(true); setOn(i); heed(id); } } }}
             onPointerMove={big && (hand || open) ? lean : undefined} onPointerEnter={() => enter(id)} onPointerLeave={(e) => { rest(e); leave(id, e.pointerType === "touch"); }}
             style={{ "--i": i, width: L.big, height: bigH, marginLeft: -L.big / 2, marginTop: -bigH / 2, transform: `translate(${x - (shut ? (cx - L.big / 2) * z : 0)}px, ${y - (shut ? (cy - bigH / 2) * z : 0)}px) scale(${z})`, zIndex: big ? 5 : 1, pointerEvents: hand || open ? undefined : "none" } as React.CSSProperties}>
-            <div className="ny-lean" style={{ borderRadius: L.big * 0.0824, transformOrigin: shut ? `${cx}px ${cy}px` : undefined }}><Face id={id} w={L.big} round={`inset(${cy - r}px ${L.big - cx - r}px ${bigH - cy - r}px ${cx - r}px round ${r}px)`} hold={hold} fine={!big ? Math.min(1, (L.small / L.big) * 1.25) : 1} at={(el) => { faces.current[i] = el; }} /></div>
+            <div className="ny-lean" style={{ borderRadius: L.big * 0.0824, transformOrigin: shut ? `${cx}px ${cy}px` : undefined }}><Face id={id} w={L.big} round={`inset(${cy - r}px ${L.big - cx - r}px ${bigH - cy - r}px ${cx - r}px round ${r}px)`} hold={hold} dues={dues} fine={!big ? Math.min(1, (L.small / L.big) * 1.25) : 1} at={(el) => { faces.current[i] = el; }} /></div>
           </div>
           </Fragment>
         );
@@ -315,11 +353,10 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
         <>
           <h2 className="ny-say ny-in" style={{ fontFamily: FAMILY.federo, fontSize: Math.min(44, win.w * 0.085, (win.w * 0.92) / (wish.length * 0.52)), whiteSpace: "nowrap", top: `calc(50% + ${L.top - bigH / 2}px)`, translate: "0 calc(-100% - 22px)" }}>{wish}</h2>
           {told ? <p key={told} role="status" className="ny-say ny-in ny-try ny-nudge" style={{ fontSize: Math.min(24, win.w * 0.056), ...beneath(L.x(on)), top: `calc(50% + ${L.top + bigH / 2 + 14}px)`, fontFamily: FAMILY.federo }}>{told}</p>
-            : said ? <Said key={said} id={cur!} text={said} root={root} style={{ ...beneath(L.x(on)), top: `calc(50% + ${L.top + bigH / 2 + 14}px)` }} w={win.w} />
-            : say && <p key={say} className={`ny-say ny-in ny-try ${nudge ? "ny-nudge" : ""} ${nudge ? book : ""}`} style={{ fontSize: Math.min(24, win.w * 0.056), ...(nudge ? beneath(L.x(on)) : {}), top: `calc(50% + ${L.top + bigH / 2 + 14}px)`, ...(nudge && clue ? lettering(cur!) : { fontFamily: FAMILY.federo }) }}>{say}</p>}
+            : said ? <Said key={said} id={cur!} text={said} quick={line!.quick} root={root} style={{ ...beneath(L.x(on)), top: `calc(50% + ${L.top + bigH / 2 + 14}px)` }} w={win.w} />
+            : say && <p key={say} className={`ny-say ny-in ny-try ${nudge ? "ny-nudge" : ""} ${nudge ? book : ""} ${filling ? "ny-quiet" : ""}`} style={{ fontSize: Math.min(24, win.w * 0.056), ...(nudge ? beneath(L.x(on)) : {}), top: `calc(50% + ${L.top + bigH / 2 + 14}px)`, ...(nudge && clue ? lettering(cur!) : { fontFamily: FAMILY.federo }) }}>{say}</p>}
           {settled && learn === "show" && (
             <div ref={mouse} className="ny-mouse" aria-hidden="true" style={{ top: `calc(50% + ${L.top + bigH / 2 + 20}px)` }}>
-              <i />
               <svg width="112" height="76" viewBox="-56 -38 112 76" fill="none" stroke="currentColor" strokeLinecap="round">
                 <g className="ny-trail" strokeWidth="1.6"><path d="M25 -9h20" /><path d="M27 2h27" /><path d="M25 13h14" /></g>
                 <rect x="-14.5" y="-23" width="29" height="46" rx="14.5" fill="rgba(12,15,32,.72)" strokeWidth="1.8" />
@@ -335,8 +372,8 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
         <>
           <h2 className={`ny-say ny-in ny-yours ${again !== null ? "away" : ""}`} style={{ fontFamily: FAMILY.federo, fontSize: Math.min(40, win.w * 0.08), top: `calc(${50 + KEPT * 100}% - 112px)`, animationDelay: reopened ? "0.25s" : "1.1s" }}>They’re yours</h2>
           {told ? <p key={told} role="status" className="ny-say ny-in ny-try" style={{ fontSize: Math.min(24, win.w * 0.056), top: `calc(${50 + KEPT * 100}% + 40px)`, fontFamily: FAMILY.federo }}>{told}</p>
-            : said ? <Said key={said} id={cur!} text={said} root={root} style={{ top: `calc(${50 + KEPT * 100}% + 40px)` }} w={win.w} />
-            : nudge ? <p key={nudge} className={`ny-say ny-in ny-try ${book}`} style={{ fontSize: Math.min(24, win.w * 0.056), top: `calc(${50 + KEPT * 100}% + 40px)`, ...(clue ? lettering(cur!) : { fontFamily: FAMILY.federo }) }}>{nudge}</p>
+            : said ? <Said key={said} id={cur!} text={said} quick={line!.quick} root={root} style={{ top: `calc(${50 + KEPT * 100}% + 40px)` }} w={win.w} />
+            : nudge ? <p key={nudge} className={`ny-say ny-in ny-try ${book} ${filling ? "ny-quiet" : ""}`} style={{ fontSize: Math.min(24, win.w * 0.056), top: `calc(${50 + KEPT * 100}% + 40px)`, ...(clue ? lettering(cur!) : { fontFamily: FAMILY.federo }) }}>{nudge}</p>
             : <p className="ny-say ny-in ny-hint px-6" style={{ top: `calc(${50 + KEPT * 100}% + 46px)`, animationDelay: reopened ? "0s" : "1.3s" }}>{who === "learner" ? "Watch for them on your cards this year." : who === "guest" ? "Sign in to find them in any card’s colours." : "From now on, find them in any card’s colours."}</p>}
           <button type="button" data-next className="ny-go ny-alone press ny-in" onClick={() => depart(true)} style={{ top: `calc(${50 + KEPT * 100}% + ${win.w < 480 ? 112 : 92}px)`, animationDelay: "1.5s" }}>Start 2027</button>
           <button type="button" aria-label="Play the welcome again" className="ny-again ny-in" onClick={onAgain} style={{ top: `calc(${50 + KEPT * 100}% + ${(win.w < 480 ? 112 : 92) + 60}px)`, animationDelay: "1.8s" }}>
@@ -344,6 +381,7 @@ function Welcome({ name, onDone, onIn, who, atEnd, onAgain, vol, setVol, entered
           </button>
         </>
       )}
+      {(hand || kept) && <div ref={ring} className="ny-ring" aria-hidden="true"><i /><p style={{ fontFamily: FAMILY.federo }} /></div>}
       {heard !== null && (heard || !door) && (
         <Volume vol={vol} set={setVol} held={!heard} />
       )}
@@ -386,18 +424,18 @@ function Volume({ vol, set, held }: { vol: number; set: (v: number) => void; /**
 const lettering = (id: string) => { const { fontFamily, fontWeight, fontStyle, letterSpacing } = kitType("art", true, "#fff", "title", 24, FINISHES[id].face.type); return { fontFamily, fontWeight, fontStyle, letterSpacing }; };
 
 /** What the card says. When it's over, the words go as ash. */
-function Said({ id, text, root, style, w }: { id: string; text: string; root: React.RefObject<HTMLDivElement | null>; style: React.CSSProperties; w: number }) {
+function Said({ id, text, root, style, w, quick }: { quick: boolean; id: string; text: string; root: React.RefObject<HTMLDivElement | null>; style: React.CSSProperties; w: number }) {
   const p = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => { const el = p.current!, all = root.current, born = performance.now(); return () => { if (all && performance.now() - born > 150) toAsh(el, all); }; }, [root]);
-  return <p ref={p} className="ny-say ny-try ny-said" style={{ ...lettering(id), fontSize: Math.min(24, w * 0.056) * SET[id], ...style }}>“{text}”</p>;
+  return <p ref={p} className={`ny-say ny-try ny-said ${quick ? "ny-quick" : ""}`} style={{ ...lettering(id), fontSize: Math.min(24, w * 0.056) * SET[id], ...style }}>“{text}”</p>;
 }
 
 /** A collector card at any size: the picture, with its name in its own lettering. */
-function Face({ id, w, round, fine, hold, at }: { /** What shows of it once it has closed. */ round: string; hold: { readonly current: boolean }; id: string; w: number; fine: number; at: (el: HTMLDivElement | null) => void }) {
+function Face({ id, w, round, fine, hold, dues, at }: { dues: Map<string, Due>; /** What shows of it once it has closed. */ round: string; hold: { readonly current: boolean }; id: string; w: number; fine: number; at: (el: HTMLDivElement | null) => void }) {
   const spec = FINISHES[id], base = (12.6 * w) / 170, type = (part: "kind" | "title") => kitType("art", spec.face.dark, spec.tint, part, base, spec.face.type), title = type("title"), name = cardColorById(id).name;
   return (
-    <div ref={at} data-finish-host data-pointer="guide" className="ny-face relative h-full w-full" style={{ background: spec.base, borderRadius: "inherit", "--r": `${w * 0.0824}px`, "--round": round, "--whole": `inset(0px 0px 0px 0px round ${w * 0.0824}px)` } as React.CSSProperties}>
-      <LiveFinish id={id} card={`ny-${id}`} fine={fine} hold={hold} laid={2} sure />
+    <div ref={at} data-finish-host className="ny-face relative h-full w-full" style={{ background: spec.base, borderRadius: "inherit", "--r": `${w * 0.0824}px`, "--round": round, "--whole": `inset(0px 0px 0px 0px round ${w * 0.0824}px)` } as React.CSSProperties}>
+      <LiveFinish id={id} card={`ny-${id}`} fine={fine} hold={hold} dues={dues} laid={2} sure />
       <div className="ny-words">
         <div style={type("kind")}>Collector Edition</div>
         <div style={{ ...title, paddingTop: 2, fontSize: Number(title.fontSize) * Math.min(1, Math.max(0.72, 12 / name.length)) }}>{name}</div>

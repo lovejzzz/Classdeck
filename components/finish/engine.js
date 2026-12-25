@@ -48,7 +48,7 @@ export function createFinish(canvas, spec, seed = 7, picture = "", card) {
       const day = new Date(Date.now() - (s.late || 0)), clock = day.getHours() + day.getMinutes() / 60 + (day.getSeconds() + day.getMilliseconds() / 1000) / 3600;
       // (Asked for each time: a lost WebGL context comes back as a new one. A mouse button held down is a drag, not a hand on the card.)
       const said = sceneGL()?.draw(ctx, w, h, dpr() * (s.fine || 1), spec.scene, picture, { card: key, clock, sure: !!s.sure, raw: s.down && picture.mind ? null : s.ptr, cursor: s.cursor || null, tilt: light, ptr: at, near, time, amt, seed, trail: s.reduced ? [] : trail.slice(-8).map((q) => [q.x, q.y, Math.max(0, 1 - (now - q.t) / 1100)]) });
-      return { ok: !!said, cover: !!(said && said.cover), did: (said && said.did) || null, calm: false };
+      return { ok: !!said, cover: !!(said && said.cover), did: (said && said.did) || null, due: said?.due ?? null, part: said?.part ?? null, calm: false };
     },
   };
 }

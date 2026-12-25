@@ -173,9 +173,14 @@ export class Theatre {
     for (const dpr of [Math.min(2, window.devicePixelRatio || 1), 1]) {
       S.resize(o.w, o.h, dpr); S.load(fx, id, n);
       this.frame(fx.peak); this.frame(fx.dur * .75);
-      const ms = Math.min(this.frame(fx.peak + .05), this.frame(fx.peak + .1));
+      let ms = Math.min(this.frame(fx.peak + .05), this.frame(fx.peak + .1));
       if (ms < 24) break;
-      if (dpr === 1) { if (ms > 60) return false; break; }
+      if (dpr === 1) {
+        // (It may only have been busy with something else: looked at again before it's called too slow.)
+        for (let i = 0; i < 3 && ms > 60; i++) { await new Promise((r) => setTimeout(r, 350)); if (late()) return false; ms = Math.min(this.frame(fx.peak + .05), this.frame(fx.peak + .1)); }
+        if (ms > 60) return false;
+        break;
+      }
     }
     S.draw(0);
     return !this.gone;

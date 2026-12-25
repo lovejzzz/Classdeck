@@ -329,7 +329,7 @@ export default {
   id: "library", name: "Book well", tint: "#c98435", dark: true,
   base: "radial-gradient(circle at 56% 56%, #5f8fd8 0 7%, #16305c 9% 13%, transparent 14%), repeating-radial-gradient(circle at 54% 54%, #e3a24a 0 2%, #2a130a 4% 9%, #7a3f18 11% 13%, #1a0c07 15% 17%)",
   face: { words: "foot", align: "center", icon: "none" },
-  did: (s) => s.mem && s.mem.said > 0 && s.time - s.mem.said > .4 && s.time - s.mem.said < 4 ? s.mem.word : s.rest && s.rest.left == null && s.time - s.rest.at > 3.6 / QUICK ? "read" : null,
+  did: (s) => s.mem && s.mem.said > 0 && s.time - s.mem.said > .4 && s.time - s.mem.said < 4 ? s.mem.word : s.rest && s.rest.left == null && s.time - s.rest.at > 3.6 / QUICK ? "read" : null, due: (s, y) => y === null ? null : 3.6 / QUICK - y,
   rest: { after: .35, back: BACK, area: [.09, .07, .91, .665], min: 150, hold: (m, t) => m.said > 0 && t - m.said < 2.7 },
   mind: { make: () => ({ b: [0, 1, 2].map((n) => ({ n, off: 0, rot: 0, ev: null, shy: false })), said: 0, word: "away", n: 0, p: null, a: null }), step(m, i) { if (i.gap) { m.a = m.p = null; return; } m.a = m.p ?? i.p; m.p = i.p && { x: i.p.x, y: i.p.y }; } },
   type: {"titleSize":1.65,"kindSize":0.62,"title":{"fontFamily":"IM Fell English","fontWeight":400,"color":"#f7ecd6","lineHeight":1.08},"kind":{"fontFamily":"IM Fell English SC","fontWeight":400,"letterSpacing":".22em","color":"#dcb36a","textTransform":"uppercase"},"icon":{"color":"#e6c27c"}},

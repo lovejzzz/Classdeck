@@ -1,0 +1,5 @@
+/* "Happy New Year!" in the colours of the rainbow, drifting slowly through the letters. */
+.rainbow { color: transparent; background: linear-gradient(95deg, #e5484d, #f07a24 14%, #dca200 28%, #46a758 43%, #12a5b0 57%, #3f77e8 71%, #8e4ec6 85%, #e5484d) 0 0 / 120% 100%; -webkit-background-clip: text; background-clip: text; animation: rainbow 18s linear infinite; }
+@keyframes rainbow { to { background-position: 600% 0; } }
+@media (prefers-reduced-motion: reduce) { .rainbow { animation: none; background-size: 100% 100%; } }
+@media (forced-colors: active) { .rainbow { color: CanvasText; background: none; } }

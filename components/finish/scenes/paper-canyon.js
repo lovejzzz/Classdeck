@@ -286,6 +286,7 @@ export default {
   type: {"titleSize":1.85,"kindSize":0.66,"title":{"fontFamily":"Londrina Solid","fontWeight":400,"color":"#1d3340","lineHeight":1.04,"letterSpacing":".01em"},"kind":{"fontFamily":"Londrina Solid","fontWeight":400,"letterSpacing":".2em","color":"#8a3828","textTransform":"uppercase"},"icon":{"color":"#1d3340"}},
   mind: { make: fresh, step },
   did: ({ mem: m }) => !m || m.moon !== m.goal || m.h > .6 ? null : m.goal ? "night" : m.busy ? "day" : null,
+  due: ({ mem: m }) => !m ? null : m.busy ? (m.goal ? 2.7 : 2.35) - m.since : m.armed && m.on > 0 ? .2 - m.on + 2.7 : null, // (Only on the sun: nothing else here waits for a hand.)
   make(gl, K) {
     const TAIL = "\nvoid main(){ outC = vec4(clamp(skin(vUv, vUv * uRes), 0., 1.), 1.); }", NIGHT_SRC = "#define NIGHT\n" + PAPER + TAIL, day = K.frag(PAPER + TAIL, "paper-canyon"); let dusk = null, later = null, drawn = 0;
     // the second program is made aside, a moment after the card first shows, so that nothing halts when the sun is touched

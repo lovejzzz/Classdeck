@@ -329,7 +329,7 @@ export default {
   face: { words: "foot", align: "center", icon: "none" },
   type: {"titleSize":1.5,"kindSize":0.6,"title":{"fontFamily":"Federo","fontWeight":400,"color":"#f6efe0","lineHeight":1.12},"kind":{"fontFamily":"Federo","fontWeight":400,"letterSpacing":".26em","color":"#e2bd77","textTransform":"uppercase"},"icon":{"color":"#e2bd77"}},
   // a hand on the dial itself turns the film clear (elsewhere on the card it does nothing), and it clouds again a moment after it has gone
-  did: ({ mem: m }) => m && m.away > 3.8 && !m.back ? "flown" : m && m.back > 2.7 ? "home" : m && m.wreck > .4 && m.home < 0 ? "apart" : m && m.g > .8 ? "tick" : null,
+  did: ({ mem: m }) => m && m.away > 3.8 && !m.back ? "flown" : m && m.back > 2.7 ? "home" : m && m.nah > 0 ? "ruby" : m && m.wreck > .4 && m.home < 0 ? "apart" : m && m.g > .8 ? "tick" : null, part: ({ mem: m }) => m && m.near ? m.g / .8 : null,
   mind: { make: (seed) => ({ ...AP.make(seed), g: 0, v: 0, gone: 9, org: [0, 0], near: false }), step(m, i) { if (i.gap) { m.g = m.v = 0; m.near = false; m.away = m.back = 0; AP.reset(m); return; } if (i.p && onDial(i.p, i.w, i.h, m.near ? 1.44 : 1.34)) { if (!m.near && m.g < .25) m.org = [i.p.x, i.p.y]; m.near = true; m.gone = 0; } else { m.gone += i.dt; if (m.gone > .22) m.near = false; } const w = m.near ? 3.9 : 3.1, a = w * w * ((m.near ? 1 : 0) - m.g) - 2 * w * m.v; m.v += a * i.dt; m.g += m.v * i.dt;
     const H = 3.4 * i.h / i.w, k = fitted(H), cy = H / 2 - .30 - 1.52 * k; AP.step(m, { dt: i.dt, tilt: i.tilt, clear: m.g > .35, at: m.near && i.p ? { x: (i.p.x - .5) * 3.4 / k, y: ((.5 - i.p.y) * H - cy) / k } : null, eye: [i.tilt.x * SWAY / k, (-i.tilt.y * SWAY - cy) / k, D / k] }); } },
   make(gl, K) {

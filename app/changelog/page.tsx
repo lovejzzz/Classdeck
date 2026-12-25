@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BackButton } from "@/components/BackButton";
 import { PlayNewYear } from "@/components/newyear/NewYearHost";
+import { FAMILY } from "@/components/fonts";
 import { LogoMark } from "@/components/Logo";
 import { CHANGELOG } from "@/lib/version";
+import "./changelog.css";
 
 export const metadata: Metadata = { title: "Changelog · Questhand" };
 
@@ -22,10 +24,16 @@ export default function Changelog() {
               <span className="font-mono text-[17px] font-semibold">v{v.version}</span>
               <span className="text-[13px] text-ink-3">{new Date(`${v.date}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</span>
             </h2>
+            {v.greeting && (
+              <div className="mb-7 mt-5">
+                <h3 className="rainbow w-fit text-[44px] leading-[1.15] sm:text-[60px]" style={{ fontFamily: FAMILY.federo }}>Happy New Year!</h3>
+                <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{v.greeting}</p>
+                <PlayNewYear />
+              </div>
+            )}
             <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-ink-2 marker:text-ink-3">
               {v.changes.map((c) => <li key={c}>{c}</li>)}
             </ul>
-            {v.play && <PlayNewYear />}
           </section>
         ))}
       </div>

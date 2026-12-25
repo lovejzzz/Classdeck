@@ -28,7 +28,7 @@ export const LOOSE = ({ W1, W2, W3, W4, FK, BL, BOX }) => {
   const SETTLED = 4.6; // (the bird: from its first being seen again until the lid is down)
   const HOME = 4.6, fresh = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, a: 0, va: 0, tx: 0, ty: 0, wx: 0, wy: 0, free: false, qx: 0, qy: 0 });
 
-  const make = (seed) => ({ z: seed * 7919 % 2147483647 || 1, u: Array(NS).fill(0), uv: Array(NS).fill(0), to: Array(NS).fill(0), out: Array(NS).fill(false), b: BODY.map(fresh), done: Array(NS).fill(false), on: -1, last: null, idle: 0, wreck: 0, due: [], home: -1, spring: 0, sv: 0, power: 1, run: 0, stop: 0, beat: 0, amp: 1, hands: 0, t: 0, jw: Array(NJ).fill(0), jon: Array(NJ).fill(false), away: 0, back: 0, quiet: true, still: true });
+  const make = (seed) => ({ z: seed * 7919 % 2147483647 || 1, u: Array(NS).fill(0), uv: Array(NS).fill(0), to: Array(NS).fill(0), out: Array(NS).fill(false), b: BODY.map(fresh), done: Array(NS).fill(false), on: -1, last: null, idle: 0, wreck: 0, due: [], home: -1, spring: 0, sv: 0, power: 1, run: 0, stop: 0, beat: 0, amp: 1, hands: 0, t: 0, jw: Array(NJ).fill(0), jon: Array(NJ).fill(false), nah: 0, away: 0, back: 0, quiet: true, still: true });
   const rnd = (m) => (m.z = m.z * 16807 % 2147483647) / 2147483647, r2 = (m) => rnd(m) * 2 - 1;
   const reset = (m) => { const { stop, z, away, back, quiet, jon } = m; Object.assign(m, make(7), { z, stop, beat: stop, away, back, quiet, jon }); };
 
@@ -48,10 +48,10 @@ export const LOOSE = ({ W1, W2, W3, W4, FK, BL, BOX }) => {
     if (i.at && i.clear && m.home < 0) { const was = m.last || i.at; let on = -1;
       for (let j = 0; j < NS; j++) { if (m.out[j]) continue; const [ax, ay, R] = hit(SCREWS[j], was, i), [bx, by] = hit(SCREWS[j], i.at, i), dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, f = L > 1e-9 ? cl(-(ax * dx + ay * dy) / L) : 1, near = Math.hypot(ax + dx * f, ay + dy * f) < R, far = Math.hypot(bx, by), here = far < R; // (One pass is counted once: the hand has to get clear of a screw first. Rushing by on the way to somewhere else is none.)
         if (here) on = j; if (far > R * 1.5 && !near) m.done[j] = false; if (!m.done[j] && (here || (near && L < .12))) { m.done[j] = far <= R * 1.5 || near; m.still = false; m.to[j] = Math.min(1.05, m.to[j] + STEP); m.idle = 0; } }
-      for (let j = 0; j < NJ; j++) { const J = JEWELS[j], b = m.b[J[4]]; if (b.free) continue; const at = [J[0] + b.x, J[1] + b.y, J[2] + b.z, J[3]], [ax, ay, R] = hit(at, was, i), [bx, by] = hit(at, i.at, i), dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, f = L > 1e-9 ? cl(-(ax * dx + ay * dy) / L) : 1, near = Math.hypot(ax + dx * f, ay + dy * f) < R, far = Math.hypot(bx, by); if (far > R * 1.4 && !near) m.jon[j] = false; if (!m.jon[j] && near) { m.jon[j] = true; m.jw[j] = 1; m.still = false; } }
+      for (let j = 0; j < NJ; j++) { const J = JEWELS[j], b = m.b[J[4]]; if (b.free) continue; const at = [J[0] + b.x, J[1] + b.y, J[2] + b.z, J[3]], [ax, ay, R] = hit(at, was, i), [bx, by] = hit(at, i.at, i), dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, f = L > 1e-9 ? cl(-(ax * dx + ay * dy) / L) : 1, near = Math.hypot(ax + dx * f, ay + dy * f) < R, far = Math.hypot(bx, by); if (far > R * 1.4 && !near) m.jon[j] = false; if (!m.jon[j] && (far < R || (near && L < .3))) { m.jon[j] = true; if (m.last) { m.jw[j] = 1; m.nah = 1; m.still = false; } /* (Not one the hand happened to lie on when the film cleared.) */ } }
       m.on = on; m.last = { ...i.at }; } else { m.last = null; m.on = -1; }
     if (m.still) return;
-    m.idle += dt; m.t += dt; for (let j = 0; j < NJ; j++) m.jw[j] = m.jw[j] < .01 ? 0 : m.jw[j] * Math.exp(-dt * 4.2);
+    m.idle += dt; m.t += dt; m.nah = Math.max(0, m.nah - dt); for (let j = 0; j < NJ; j++) m.jw[j] = m.jw[j] < .01 ? 0 : m.jw[j] * Math.exp(-dt * 4.2);
     if (m.wreck > .7 && !m.away) m.away = 1e-3; if (m.away) { m.away += dt; if (m.home > 2.4 && !m.back) m.back = 1e-3; if (m.back) { m.back += dt; if (m.back > SETTLED && m.quiet) m.away = m.back = 0; } }
     // —— the screws ——
     for (let j = 0; j < NS; j++) { if (m.out[j]) continue; if (m.idle > 7 && m.on !== j) m.to[j] = Math.max(0, m.to[j] - dt * .3); m.uv[j] += (100 * (m.to[j] - m.u[j]) - 19 * m.uv[j]) * dt; m.u[j] += m.uv[j] * dt; if (m.u[j] > .96) pop(m, j); }

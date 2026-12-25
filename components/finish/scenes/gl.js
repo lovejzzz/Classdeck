@@ -34,6 +34,7 @@ let GL;
 // A module that is touched (only the cat) says  mind: { make(seed) → mem, step(mem, i) }: a mind of its own for each card, handed to draw as s.mem.
 //   i = { t, dt, p, vx, vy, w, h, tilt, clock }: p {x, y} the bare pointer as fractions of the card (null: away, or a button is down), vx, vy in card px a second, clock 0–24 the hour of the day.
 // What the hand has brought about, for whoever wants to know (LiveFinish tells its host): did(s) → a word or null while it lasts, or  did  in what draw returns.
+// How soon it will come about, if the hand goes on as it does: due(s, y) → seconds, y: since the hand came to rest (below 0: until that counts), null: it doesn't rest where that counts; or  part(s) → 0–1, for what a hand does rather than waits for; or  due  in what draw returns (s.wait: seconds until the rest counts, or null).
 //   dt is at most .05 (longer times come as several steps); after a gap of more than 2 s it is called once with gap: seconds, to be settled at a stroke.
 const MINDS = new Map();
 function think(ctx, mod, s, w, h) {
@@ -46,6 +47,8 @@ function think(ctx, mod, s, w, h) {
   k.p = p && { x: p.x, y: p.y }; return k.mem;
 }
 const MEM = new WeakMap(), STILL = 4;
+/** Seconds until a hand that keeps still counts as resting; null where it doesn't. */
+const until = (m, c, t, w, at) => { const a = c.area || [.06, .05, .94, .68]; return m.p && at && w >= (c.min || 150) && at.x > a[0] && at.x < a[2] && at.y > a[1] && at.y < a[3] ? Math.max(0, Math.max(m.since + c.after, m.no, m.ev && c.back && m.ev.left !== null ? m.ev.left + c.back : 0) - t) : null; };
 function feel(ctx, mod, s, w, h) {
   const lean = Math.min(1, Math.hypot(s.tilt.x, s.tilt.y) / .55); if (!s.time || s.still) return { slow: s.slow || { x: s.tilt.x, y: s.tilt.y, e: lean }, rest: s.rest || null };
   let m = MEM.get(ctx); if (!m || m.mod !== mod) MEM.set(ctx, m = { mod, t: s.time, x: 0, y: 0, e: 0, p: null, since: 0, ev: null, n: 0, no: 0, z: (s.seed || 7) * 7919 % 2147483647 || 1 });
@@ -58,7 +61,7 @@ function feel(ctx, mod, s, w, h) {
     if (c.many) {
       const evs = m.evs = (m.evs || []).filter((r) => t >= r.at && t < r.at + c.lasts), last = evs[evs.length - 1]; if (last && last.left === null && (!m.p || m.since > last.at)) last.left = t;
       if (m.p && t - m.since >= c.after && t >= m.no && w >= (c.min || 150) && at.x > a[0] && at.x < a[2] && at.y > a[1] && at.y < a[3] && (!last || last.set) && evs.filter((r) => !(r.over <= t)).length < c.many) { evs.push({ x: at.x, y: at.y, at: t, left: null, n: m.n++ }); m.no = t + c.again; }
-      return { slow: { x: m.x, y: m.y, e: m.e }, rest: evs[evs.length - 1] || null, rests: evs };
+      const now = evs[evs.length - 1] || null; return { slow: { x: m.x, y: m.y, e: m.e }, rest: now, rests: evs, wait: now && now.left === null ? null : until(m, c, t, w, at) };
     }
     if (m.ev && m.ev.left === null && at) { m.ev.px = at.x; m.ev.py = at.y; }
     if (m.was && t >= m.was.left + c.back) m.was = null; if ((s.sure || c.stay) && c.pair && m.ev && m.ev.left !== null && !m.was) { m.was = m.ev; m.ev = null; } // (Two that take turns: the next may come while the last is still on its way home.)
@@ -66,7 +69,7 @@ function feel(ctx, mod, s, w, h) {
     if (!busy && !(c.hold && c.hold(MINDS.get(s.card ?? ctx)?.mem ?? {}, t)) && m.p && t - m.since >= c.after && t >= m.no && w >= (c.min || 150) && (!c.cursor || s.cursor) && at.x > a[0] && at.x < a[2] && at.y > a[1] && at.y < a[3]) {
       m.z = m.z * 16807 % 2147483647; if (!m.n || c.chance === undefined || s.sure || m.z / 2147483647 < c.chance) m.ev = { x: at.x, y: at.y, px: at.x, py: at.y, at: t, left: null, n: m.n++ }; else m.no = t + 2.5; }
   }
-  return { slow: { x: m.x, y: m.y, e: m.e }, rest: m.ev && { ...m.ev }, was: m.was && { ...m.was } };
+  return { slow: { x: m.x, y: m.y, e: m.e }, rest: m.ev && { ...m.ev }, was: m.was && { ...m.was }, wait: c && !(m.ev && m.ev.left === null) && (!c.cursor || s.cursor) && !(c.hold && c.hold(MINDS.get(s.card ?? ctx)?.mem ?? {}, t)) ? until(m, c, t, w, s.spot || q) : null };
 }
 
 let tries = 0;
@@ -130,7 +133,7 @@ export function sceneGL() {
       const W = Math.round(w * d), H = Math.round(h * d); if (W > cv.width || H > cv.height) { cv.width = Math.max(W, cv.width); cv.height = Math.max(H, cv.height); } size = [W, H];
       let o = built.get(id); if (o === undefined) { try { o = mod.make(gl, K); } catch (e) { console.error(String(e?.message || e)); o = null; } built.set(id, o); } if (!o) return false;
       gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(true);
-      const S = { ...s, ...feel(ctx, mod, s, w, h), ...(mod.mind ? { mem: think(ctx, mod, s, w, h), clock: s.clock ?? 20.5 } : null), w, h, d, W, H }, told = o.draw(S), did = told?.did ?? (s.time && mod.did?.(S)) ?? null, said = did || told?.cover ? { ...told, did } : null;
+      const S = { ...s, ...feel(ctx, mod, s, w, h), ...(mod.mind ? { mem: think(ctx, mod, s, w, h), clock: s.clock ?? 20.5 } : null), w, h, d, W, H }, told = o.draw(S), did = told?.did ?? (s.time && mod.did?.(S)) ?? null, live = S.rest && S.rest.left == null, due = did || !s.time ? null : told?.due ?? mod.due?.(S, live ? s.time - S.rest.at : S.wait == null ? null : -S.wait) ?? null, part = did || !s.time ? null : mod.part?.(S) ?? null, said = did || told?.cover || due !== null || part !== null ? { ...told, did, due, part } : null;
       gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(true); gl.colorMask(true, true, true, true); gl.activeTexture(gl.TEXTURE0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(cv, 0, cv.height - H, W, H, 0, 0, W, H); return said || true;
     };

@@ -302,7 +302,7 @@ export default {
   base: "radial-gradient(circle at 56% 60%, #ffcf78 0 8%, transparent 15%), radial-gradient(circle, transparent 44%, #e9e0ee 48% 52%, #8f8fa8 55%, #b98a63 60%, #3a322f 64%), radial-gradient(circle at 46% 48%, rgba(214,120,255,.55) 0 8%, rgba(60,20,120,.45) 26%, transparent 46%), conic-gradient(from 12deg at 52% 52%, #3a1a66, #b48cf0 6%, #5a2c9c 11%, #2a1050 20%, #8b5cd6 27%, #e2ccff 31%, #4a2288 36%, #241044 48%, #9a6ce2 55%, #3c1a70 62%, #c8a6f6 70%, #4c248a 76%, #2a1050 87%, #7c4cc8 94%, #3a1a66)",
   face: { words: "foot", align: "center", icon: "none" },
   type: {"titleSize":1.32,"kindSize":0.52,"title":{"fontFamily":"Cinzel","fontWeight":700,"color":"#f4ecfb","lineHeight":1.14,"letterSpacing":".01em"},"kind":{"fontFamily":"Cinzel","fontWeight":600,"letterSpacing":".26em","color":"#d8b277","textTransform":"uppercase"},"icon":{"color":"#c9a7f5"}},
-  did: (s) => s.rest && s.rest.left == null && s.time - s.rest.at > 1.1 ? "glow" : null,
+  did: (s) => s.rest && s.rest.left == null && s.time - s.rest.at > 1.1 ? "glow" : null, due: (s, y) => y === null ? null : 1.1 - y,
   rest: { after: .6, back: DARK, area: [.07, .05, .93, .665] },
   make(gl, K) {
     // every shader is started at once and asked for only when it is needed, so that the driver can build them side by side

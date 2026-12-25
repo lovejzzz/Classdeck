@@ -73,18 +73,29 @@
 /* What shows how: a pointer on the card, and under the card the mouse that moves it. */
 .ny-ghost { position: fixed; left: 0; top: 0; z-index: 8; opacity: 0; pointer-events: none; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5)); }
 .ny-ghost svg { position: absolute; }
-.ny-ghost.sat svg { visibility: hidden; }
 .ny-mouse { position: absolute; left: 50%; width: 76px; height: 76px; margin-left: -38px; z-index: 6; opacity: 0; pointer-events: none; color: #f6ead0; }
 .ny-mouse svg { position: absolute; left: -18px; top: 0; translate: var(--x, 0) var(--y, 0); }
 .ny-trail { opacity: var(--go, 0); }
-.ny-mouse i { position: absolute; inset: 0; border-radius: 50%; opacity: calc(var(--rest, 0) * 8); background: conic-gradient(#f3cf86 calc(var(--rest, 0) * 360deg), rgba(246, 234, 208, 0.16) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); }
 @media (hover: none) { .ny-mouse { display: none; } .ny-ghost svg { display: none; } .ny-ghost { filter: none; } .ny-ghost::after { content: ""; position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border-radius: 50%; background: rgba(227, 54, 33, 0.82); border: 2.5px solid #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4); } }
+/* Around their own pointer while a card gathers itself: as full as the time is over (--rest). */
+.ny-ring { position: absolute; left: 0; top: 0; z-index: 8; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+.ny-ring.on { opacity: 1; }
+.ny-ring i { position: absolute; left: -29px; top: -26px; width: 66px; height: 66px; border-radius: 50%; background: conic-gradient(#f8d98f calc(var(--rest, 0) * 360deg), rgba(246, 234, 208, 0.3) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4.5px), #000 calc(100% - 3.5px)); mask: radial-gradient(closest-side, transparent calc(100% - 4.5px), #000 calc(100% - 3.5px)); }
+.ny-ring::before { content: ""; position: absolute; left: -29px; top: -26px; width: 66px; height: 66px; border-radius: 50%; box-shadow: 0 0 10px rgba(4, 6, 16, 0.55), inset 0 0 10px rgba(4, 6, 16, 0.55); }
+.ny-ring p { position: absolute; left: 4px; top: 48px; translate: -50% 0; white-space: nowrap; font-size: 17px; line-height: 1; color: #fdf3da; text-shadow: 0 0 3px rgba(3, 5, 14, 0.95), 0 0 9px rgba(3, 5, 14, 0.9), 0 1px 16px rgba(3, 5, 14, 0.9); }
+.ny-ring.full { animation: ny-full 0.5s ease-out both; }
+.ny-ring.full p { opacity: 0; }
+@keyframes ny-full { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 1.5; } }
+/* (A finger covers more, and what it covers can't be read.) */
+@media (hover: none) { .ny-ring i, .ny-ring::before { left: -52px; top: -52px; width: 104px; height: 104px; } .ny-ring p { display: none; } }
+.ny-quiet { opacity: 0; transition: opacity 0.25s; }
 .ny-try { font-size: 24px; line-height: 1.3; padding: 0 6px; text-wrap: balance; }
 .ny-said { color: #f6cf80; animation: ny-said 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
 @keyframes ny-said { from { opacity: 0; scale: 0.7; } }
 /* (The next words wait for the last to blow away.) */
 :has(> .ny-ash) .ny-try:not(.ny-said, .ny-nudge) { animation-delay: 1.5s; }
 :has(> .ny-ash) .ny-said { animation-delay: 0.8s; }
+:has(> .ny-ash) .ny-said.ny-quick { animation-delay: 0.12s; }
 .ny-look { font-style: italic; }
 .ny-again { position: absolute; left: 50%; margin-left: -18px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: rgba(246, 234, 208, 0.62); cursor: pointer; transition: color 0.25s, background 0.25s; }
 .ny-again:hover { color: #f6ead0; background: rgba(246, 234, 208, 0.12); }

@@ -20,6 +20,7 @@ const WORDS: Record<string, Lines> = {
     eat: ["Yummy!", "Nom nom nom.", "More, please!", "Got it!", "Hey, that one was mine!", "Is it dinner already?", "Compliments to the chef.", "Did you bring seconds?", "Mmm, crunchy.", "Gulp!", "I wasn’t even hungry.", "Same time tomorrow?", "Again! Again!"] },
   "c-cereus": { open: ["Just for tonight.", "You stayed, so I opened.", "I waited all year for this.", "Come closer. Breathe in.", "Don’t tell the daisies.", "The moon said you’d come.", "By morning I’ll be gone.", "One night is plenty.", "Good things open slowly.", "What lovely patience you have.", "I don’t do mornings.", "Look now. Remember later."] },
   "c-movement": { tick: ["Tick, tick, tick…", "You found my heart.", "Don’t rush me.", "Every wheel knows its neighbor.", "Right on time.", "Mind your fingers!", "Time flies. I just count.", "Busy, busy, busy.", "No batteries. Just patience.", "It’s always now in here.", "Oh! You’re looking at my gears.", "I never skip a beat.", "Six thousand ticks an hour. Easy."],
+    ruby: ["Nah…", "Nope. That one’s glued.", "It wiggles. That’s all it does.", "Not budging.", "That’s a ruby, not a screw.", "Okay, not that one.", "Wrong tool. Wrong finger.", "Stuck. On purpose, I think.", "Nice try, me.", "Nah. It likes it there.", "Come on… nah.", "Leave the red ones."],
     apart: ["Well. Now you know what’s inside.", "I was using those!", "Nobody move. I dropped a screw.", "Time out.", "Was that one important?", "I feel… lighter.", "My warranty!", "Two hundred parts. Good luck.", "Boing.", "Don’t worry. I know where it all goes.", "Time really does fly.", "You break it, I fix it.", "I’ve come undone."],
     flown: ["And there goes the bird.", "Even the bird has quit.", "Bye, bird!", "He never liked the ticking.", "Free as a… well.", "He’ll be back. He left his box.", "Somebody left the lid open.", "He’s been planning that for years.", "Send a postcard!", "Now it’s just me and the screws."],
     home: ["Look who’s back!", "Missed you, bird.", "All present and correct.", "Home by midnight. Good bird.", "Wipe your feet.", "Out there it’s all cuckoos.", "Good as new. Nearly.", "Where were we? Tick.", "He brought no souvenirs.", "Lid down, please."] },
@@ -43,6 +44,9 @@ const WORDS: Record<string, Lines> = {
 };
 /** The cat’s lines while it’s only being stroked: they follow the hand, but not at every step of it. */
 export const mild = (what: string) => ["purr", "head", "chin", "ear", "belly", "toes"].includes(what);
+
+/** Said at once, whatever is being read: it answers a poke. */
+export const quick = (what: string) => what === "ruby";
 
 /** While a card hasn't answered yet: said one after another, for as long as the hand keeps trying. */
 const WAIT = ["Hold still…", "Just wait there…", "Stiller than that…", "Let your hand take a nap…", "Pretend you’re a statue…", "Almost. Now don’t move…", "Slow down. It’s shy…", "Breathe in. Stay…", "Park it right there…", "Patience. Something’s listening…", "Shh. Stay put…", "You’re very lively today…", "One more second…"];
