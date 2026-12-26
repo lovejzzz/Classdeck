@@ -145,7 +145,7 @@ export default function Home() {
   const studentFirst = (firstRole ?? (list.length ? "teacher" : studying.length ? "student" : "teacher")) === "student";
   const showStudent = studying.length > 0 || !!codeParam || joining;
   const teacherPart = (
-    <section key="t" className="mt-8">
+    <section key="t" data-glide-each className="mt-8">
       <h2 className="text-[13px] font-medium uppercase tracking-[0.08em] text-ink-3">As Teacher</h2>
       <CourseGrid items={list} editing={editing} setEditing={setEditing} onOrder={(ids) => { setCourses(inOrder(ids, list)); reorder(ids); }}
         canDelete={(c) => c.role === "owner"} onDelete={setDeleting} render={(c) => <CourseCard c={c} />}>
@@ -160,7 +160,7 @@ export default function Home() {
     </section>
   );
   const studentPart = showStudent ? (
-    <section key="s" className="mt-8">
+    <section key="s" data-glide-each className="mt-8">
       <h2 className="text-[13px] font-medium uppercase tracking-[0.08em] text-ink-3">As Student</h2>
       <CourseGrid items={studying} editing={editing} setEditing={setEditing} onOrder={(ids) => { setStudying(inOrder(ids, studying)); reorder(ids); }} render={(c) => <StudyCard c={c} dealt={letIn.includes(c.id)} />}>
         <JoinTile code={codeParam} onJoined={(r) => { if (r.waiting) load(); else router.push(`/learn/${r.courseId}/${r.studentId}`); }} />
@@ -169,9 +169,9 @@ export default function Home() {
   ) : null;
   return (
     <>
-    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-8">
+    <main data-glide-each className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-8">
       {failed}
-      <header className="flex items-center gap-3">
+      <header data-glide-each className="flex items-center gap-3">
         <span className="flex items-center gap-2 text-[13px] font-medium text-ink-2"><LogoMark size={20} />Questhand</span>
         <span className="flex-1" />
         {/* The same Inbox as in a course: messages from every course, and (for a teacher) their assistants. */}
@@ -207,7 +207,7 @@ export default function Home() {
       {deleting && <DeleteCourseDialog course={deleting} onClose={() => setDeleting(null)} onDone={() => { const id = deleting.id; setDeleting(null); setEditing(false); setCourses((l) => (l ?? []).filter((c) => c.id !== id)); setBinned((n) => n + 1); }} />}
       {creating && <NewCourse from={newFrom || undefined} onClose={() => { setCreating(false); setNewClosed(true); if (newFrom) router.replace("/"); }} />}
     </main>
-    <SiteFooter />
+    <div data-glide-each><SiteFooter /></div>
     </>
   );
 }

@@ -31,9 +31,11 @@ export default function Changelog() {
                 <PlayNewYear />
               </div>
             )}
-            <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-ink-2 marker:text-ink-3">
-              {v.changes.map((c) => <li key={c}>{c}</li>)}
-            </ul>
+            {v.changes.length > 0 && (
+              <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-ink-2 marker:text-ink-3">
+                {v.changes.map((c) => <li key={c}>{c}</li>)}
+              </ul>
+            )}
           </section>
         ))}
       </div>

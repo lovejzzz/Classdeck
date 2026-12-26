@@ -136,7 +136,7 @@ export function CourseGrid<T extends { id: string; title: string }>({ items, ren
   }
 
   return (
-    <div ref={box} className="relative mt-3 grid justify-start gap-4" style={{ gridTemplateColumns: `repeat(auto-fill, ${W}px)` }}>
+    <div ref={box} data-glide-each className="relative mt-3 grid justify-start gap-4" style={{ gridTemplateColumns: `repeat(auto-fill, ${W}px)` }}>
       {shown.map((c) => (
         <div key={c.id} data-course={c.id} ref={(el) => { if (el) els.current.set(c.id, el); else els.current.delete(c.id); }}
           className={`relative select-none [-webkit-touch-callout:none] ${drag?.id === c.id ? "z-20 cursor-grabbing" : editing ? "cursor-grab" : ""}`} style={{ width: W, height: H }}

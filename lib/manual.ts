@@ -7,6 +7,9 @@ import path from "path";
 import { CHANGELOG, VERSION } from "./version";
 import { SPOTS } from "./spots";
 
+/** What a version brought, its greeting first when it has one. */
+const news = (c: (typeof CHANGELOG)[number]) => [...(c.greeting ? [`Happy New Year! ${c.greeting}`] : []), ...c.changes];
+
 export type ManualEntry = { kind: "note" | "spot" | "page" | "new"; title: string; text: string; where?: string };
 
 const ROOT = () => path.join(/*turbopackIgnore: true*/ process.cwd());
@@ -57,7 +60,7 @@ export function manual(): ManualEntry[] {
     entries.push({ kind: "page", title: route.replace(/\/$/, "") || "/", text: `A page at ${route}` });
   }
   // What changed lately, newest first.
-  for (const c of CHANGELOG.slice(0, 15)) entries.push({ kind: "new", title: `Version ${c.version} (${c.date})`, text: c.changes.join(" ") });
+  for (const c of CHANGELOG.slice(0, 15)) entries.push({ kind: "new", title: `Version ${c.version} (${c.date})`, text: news(c).join(" ") });
   cache = { version: VERSION, entries };
   return entries;
 }
@@ -78,5 +81,5 @@ export function searchManual(question: string, n = 6): string {
 
 /** What changed on the site lately, newest first (for "what's new?"). */
 export function whatsNew(n = 4): string {
-  return CHANGELOG.slice(0, Math.max(1, Math.min(10, n))).map((c) => `Version ${c.version} (${c.date}):\n${c.changes.map((x) => `- ${x}`).join("\n")}`).join("\n\n");
+  return CHANGELOG.slice(0, Math.max(1, Math.min(10, n))).map((c) => `Version ${c.version} (${c.date}):\n${news(c).map((x) => `- ${x}`).join("\n")}`).join("\n\n");
 }

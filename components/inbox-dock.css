@@ -1,4 +1,29 @@
 /* Olive v0.1: the Inbox docked beside the site (InboxCenter). The site gives up the right side to it and stays in use. */
-html.inbox-docked body { padding-right: var(--inbox-w); transition: padding-right 0.3s var(--ease-out, ease); }
+html.inbox-docked body { padding-right: var(--inbox-w); }
 html.inbox-docked .editor-frame { right: var(--inbox-w); }
 html.inbox-docked [data-olive-dock] { right: calc(var(--inbox-w) + 1rem); }
+/* While it comes or goes (lib/glide.ts has the same time and curve): the page moves with it. */
+html.inbox-sliding body { transition: padding-right 0.36s cubic-bezier(0.32, 0.72, 0, 1); }
+html.inbox-sliding .editor-frame { transition: right 0.36s cubic-bezier(0.32, 0.72, 0, 1), padding 0.42s cubic-bezier(0.4, 0.05, 0.1, 1); }
+html.inbox-sliding [data-olive-dock] { transition: right 0.36s cubic-bezier(0.32, 0.72, 0, 1); }
+
+/* The Inbox itself: in from the right edge, and out by it. */
+.inbox-in { animation: inbox-in 0.36s cubic-bezier(0.32, 0.72, 0, 1) both; }
+.inbox-out { animation: inbox-out 0.36s cubic-bezier(0.32, 0.72, 0, 1) both; }
+@keyframes inbox-in { from { transform: translateX(105%); } }
+@keyframes inbox-out { to { transform: translateX(105%); } }
+/* (Over the page, on a narrow screen or for a student: the shade behind it goes with it.) */
+.inbox-shade { animation: inbox-shade 0.36s ease-out both; }
+.inbox-shade.is-out { animation-name: inbox-shade-out; }
+@keyframes inbox-shade { from { background-color: transparent; } }
+@keyframes inbox-shade-out { to { background-color: transparent; } }
+@keyframes inbox-fade { from { opacity: 0; } }
+@keyframes inbox-fade-out { to { opacity: 0; } }
+html[data-motion="reduce"] .inbox-in { animation: inbox-fade 0.12s linear both; }
+html[data-motion="reduce"] .inbox-out { animation: inbox-fade-out 0.12s linear both; }
+html[data-motion="reduce"].inbox-sliding :is(body, .editor-frame, [data-olive-dock]) { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .inbox-in { animation: inbox-fade 0.12s linear both; }
+  .inbox-out { animation: inbox-fade-out 0.12s linear both; }
+  html.inbox-sliding :is(body, .editor-frame, [data-olive-dock]) { transition: none; }
+}
